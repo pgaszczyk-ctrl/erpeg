@@ -43,15 +43,18 @@ export interface Trudnosc {
   serca: number;
   celnosc: number;
   zuzycie: boolean;
+  /** Show where an enemy's blow will land (dark ground telegraph). Off from Przygoda up (owner, 28 Nov 2026:
+   *  „gracz musi sam obserwować ich zachowania i się dostosować”) – the wind-up pose still warns. */
+  zasiegAtaku: boolean;
 }
 
-const przygoda: Trudnosc = { nazwa: 'Przygoda', en: 'Adventure', opis: 'Zagadki dla 10+ lat, widać 200° aż do brzegu ekranu. Broń się tępi – trzeba ją naprawiać.', wiek: 12, hpWrogow: 2, obrazenia: 1, widok: { stopnie: 200, ekran: true }, tyl: 1.2, miecz: 0, potwory: 1, tempo: 0.7, pojedynek: 0.7, wyzwanie: 1.6, rywal: 1.5, farta: 0.08, serca: 5, celnosc: 0, zuzycie: true };
+const przygoda: Trudnosc = { nazwa: 'Przygoda', en: 'Adventure', opis: 'Zagadki dla 10+ lat, widać 200° aż do brzegu ekranu. Broń się tępi – trzeba ją naprawiać.', wiek: 12, hpWrogow: 2, obrazenia: 1, widok: { stopnie: 200, ekran: true }, tyl: 1.2, miecz: 0, potwory: 1, tempo: 0.7, pojedynek: 0.7, wyzwanie: 1.6, rywal: 1.5, farta: 0.08, serca: 5, celnosc: 0, zuzycie: true, zasiegAtaku: false };
 
 export const TRUDNOSCI: Trudnosc[] = [
-  { nazwa: 'Rodzinny', en: 'Family', opis: 'Zagadki dla 5–7 lat, potwory biją 4× słabiej, widać 220° aż do brzegu ekranu i daleko za plecami, miecz zatacza 280°, potwory chodzą o połowę wolniej.', wiek: 6, hpWrogow: 1, obrazenia: 0.25, widok: { stopnie: 220, ekran: true }, tyl: 3.2, miecz: 280, potwory: 1, tempo: 0.5, pojedynek: 0.3, wyzwanie: 2.5, rywal: 2.2, farta: 0, serca: 5, celnosc: 15, zuzycie: false },
-  { nazwa: 'Młody', en: 'Young', opis: 'Zagadki dla 7–10 lat, potwory biją 2× słabiej, widać 200° aż do brzegu ekranu, miecz zatacza 220°.', wiek: 9, hpWrogow: 1, obrazenia: 0.5, widok: { stopnie: 200, ekran: true }, tyl: 1.5, miecz: 220, potwory: 1, tempo: 0.6, pojedynek: 0.5, wyzwanie: 2, rywal: 1.8, farta: 0.05, serca: 5, celnosc: 15, zuzycie: false },
+  { nazwa: 'Rodzinny', en: 'Family', opis: 'Zagadki dla 5–7 lat, potwory biją 4× słabiej, widać 220° aż do brzegu ekranu i daleko za plecami, miecz zatacza 280°, potwory chodzą o połowę wolniej.', wiek: 6, hpWrogow: 1, obrazenia: 0.25, widok: { stopnie: 220, ekran: true }, tyl: 3.2, miecz: 280, potwory: 1, tempo: 0.5, pojedynek: 0.3, wyzwanie: 2.5, rywal: 2.2, farta: 0, serca: 5, celnosc: 15, zuzycie: false, zasiegAtaku: true },
+  { nazwa: 'Młody', en: 'Young', opis: 'Zagadki dla 7–10 lat, potwory biją 2× słabiej, widać 200° aż do brzegu ekranu, miecz zatacza 220°.', wiek: 9, hpWrogow: 1, obrazenia: 0.5, widok: { stopnie: 200, ekran: true }, tyl: 1.5, miecz: 220, potwory: 1, tempo: 0.6, pojedynek: 0.5, wyzwanie: 2, rywal: 1.8, farta: 0.05, serca: 5, celnosc: 15, zuzycie: false, zasiegAtaku: true },
   przygoda,
-  { nazwa: 'Wysoki', en: 'Hard', opis: 'Zagadki dla dorosłych, zwykły cios, widać 200° aż do brzegu ekranu, 3 serduszka. Broń się tępi – trzeba ją naprawiać.', wiek: 18, hpWrogow: 4, obrazenia: 1, widok: { stopnie: 200, ekran: true }, tyl: 1, miecz: 0, potwory: 1, tempo: 0.8, pojedynek: 1, wyzwanie: 1.35, rywal: 1.3, farta: 0.12, serca: 3, celnosc: 0, zuzycie: true },
+  { nazwa: 'Wysoki', en: 'Hard', opis: 'Zagadki dla dorosłych, zwykły cios, widać 200° aż do brzegu ekranu, 3 serduszka. Broń się tępi – trzeba ją naprawiać.', wiek: 18, hpWrogow: 4, obrazenia: 1, widok: { stopnie: 200, ekran: true }, tyl: 1, miecz: 0, potwory: 1, tempo: 0.8, pojedynek: 1, wyzwanie: 1.35, rywal: 1.3, farta: 0.12, serca: 3, celnosc: 0, zuzycie: true, zasiegAtaku: false },
   { ...przygoda, nazwa: 'Hardkor', en: 'Hardcore', opis: 'Wrogowie mają o 20% więcej HP i zadają o 20% większe obrażenia. Śmierć kosztuje 10% całego EXP i może obniżyć poziom.', wiek: 19, hpWrogow: przygoda.hpWrogow * 1.2, obrazenia: przygoda.obrazenia * 1.2 },
 ];
 

@@ -32,7 +32,7 @@ import { setTestVehicle } from './testTransport';
 import { odswiezSlownictwoMisji } from './content/slownictwo';
 import type { Proba } from './content/probyMaga';
 import { live } from './walka/live';
-import { freshProlog } from './prolog/state';
+import { freshProlog, PROLOG_WLACZONY } from './prolog/state';
 import { zapiszZasoby, wczytajZasoby } from './content/zasoby';
 import { scisnijMgle } from './map/mglaZapis';
 
@@ -295,7 +295,8 @@ export function startSession(r: LoginResult, remember = true) {
   }
   session.lokaty = [...(p.save.lokaty ?? [])];
   session.story = { st: 'start', walked: 0, ...(p.save.story ?? {}) };
-  if (r.newCharacter && live() && !session.story.prolog) session.story.prolog = freshProlog();
+  if (PROLOG_WLACZONY && r.newCharacter && live() && !session.story.prolog) session.story.prolog = freshProlog();
+  if (!PROLOG_WLACZONY && session.story.prolog?.status === 'active') session.story.prolog.status = 'skipped';
   // Power stones are gone (4 Oct 2026): each old one is worth one diamond resurrection.
   session.diamenty = Math.max(0, p.save.diamenty ?? 0) + Math.max(0, p.save.kamienie ?? 0) * WSKRZESZENIE.diamentow;
   session.flagi = { ...(p.save.flagi ?? {}) };

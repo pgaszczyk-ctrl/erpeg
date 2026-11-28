@@ -30,6 +30,8 @@ export const TEX = {
   bandit: 'bandit',
   arrowShot: 'arrow-shot',
   magicShot: 'magic-shot',
+  /** Kula ognia (the orb's special): one big pixel fireball, shown at ½ map px. */
+  fireball: 'kula-ognia',
   dummy: 'dummy',
   /** The second dummy (artist's picture only; else the plain dummy). */
   dummyFar: 'dummy-far',
@@ -1245,12 +1247,24 @@ function drawForestItems(scene: Phaser.Scene) {
 // Projectiles (pointing right, rotated in flight) and training stations.
 function drawCombatExtras(scene: Phaser.Scene) {
   {
-    const { tex, ctx } = canvasTexture(scene, TEX.arrowShot, 12, 5);
-    px(ctx, 0, 1, 2, 1, '#e8e8f0');
-    px(ctx, 0, 3, 2, 1, '#e8e8f0');
-    px(ctx, 1, 2, 9, 1, '#8a5a2b');
-    px(ctx, 9, 1, 2, 3, '#c0c4cc');
-    px(ctx, 11, 2, 1, 1, '#c0c4cc');
+    // A slim arrow in the chibi mock-up's pixels (owner, 28 Nov 2026: „za duża, zbyt wolna”): white fletching, a
+    // one-pixel shaft and a steel tip. Shown at scale ½ (GameScene.fireShot), so 4 map px long – a third of the hero.
+    const { tex, ctx } = canvasTexture(scene, TEX.arrowShot, 8, 3);
+    px(ctx, 0, 0, 1, 1, '#ffffff');
+    px(ctx, 0, 2, 1, 1, '#ffffff');
+    px(ctx, 1, 0, 1, 1, '#e8e2d2');
+    px(ctx, 1, 2, 1, 1, '#e8e2d2');
+    px(ctx, 0, 1, 6, 1, '#6e4124');
+    px(ctx, 6, 1, 1, 1, '#d9e2ea');
+    px(ctx, 7, 1, 1, 1, '#ffffff');
+    tex.refresh();
+  }
+  {
+    // Kula ognia from the chibi mock-up: a red rim, an orange body, a gold core and a white-hot heart (11×11 at ½ px).
+    const { tex, ctx } = canvasTexture(scene, TEX.fireball, 11, 11);
+    const kolko = (r: number, c: string) => { for (let y = 0; y < 11; y++) for (let x = 0; x < 11; x++) if (Math.hypot(x - 5, y - 5) <= r) px(ctx, x, y, 1, 1, c); };
+    kolko(5.2, '#1e1a24'); kolko(4.4, '#d4401c'); kolko(3.4, '#ff8a1f'); kolko(2.1, '#ffd34a');
+    px(ctx, 4, 4, 2, 2, '#fff7c2'); px(ctx, 3, 3, 1, 1, '#fff7c2');
     tex.refresh();
   }
   {

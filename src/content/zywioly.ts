@@ -3,7 +3,7 @@
 //
 //  Każdy cios i pocisk bohatera ma żywioł: zwykle `fizyczny` (miecz, strzała), czar różdżki to `magia`.
 //  Inny żywioł daje: esencja wtarta w broń (alchemik), moc przedmiotu (Excalibur = światło, Gromowładny = piorun)
-//  albo atak specjalny (Fala ognia = ogień, Łańcuch piorunów = piorun).
+//  albo atak specjalny (Kula ognia = ogień, Łańcuch piorunów = piorun).
 //  Wróg dostaje obrażenia × mnożnik z tabeli: < 1 odporny, > 1 słaby, 0 = całkiem odporny. Brak wpisu = 1.
 //  Liczby to pierwsza próba, do zbalansowania.
 // ============================================================================

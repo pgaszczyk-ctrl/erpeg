@@ -257,7 +257,9 @@ export class ArenaWalka {
     const v = Z.pociskPx;
     const obraz = this.h.scene.add.image(p.x, p.y - 4, skill === 'magia' ? TEX.magicShot : TEX.arrowShot)
       .setRotation(Math.atan2(k.y, k.x)).setDepth(1_100_000);
-    if (mocny) obraz.setScale(1.5).setTint(0xffd84a);
+    if (skill !== 'magia') obraz.setScale(mocny ? 0.7 : 0.5); // the slim arrow is drawn at ½ map px (art.ts)
+    if (mocny) obraz.setTint(0xffd84a);
+    if (mocny && skill === 'magia') obraz.setScale(1.5);
     this.h.cwiczenie(skill, 1);
     const trafi = Math.random() < hitChance(skill, mocny, gearAimBonus());
     const dmg = trafi ? shotDamage(bron, Math.random) * (mocny ? strongFactor(skill) : 1) : 0;
@@ -411,7 +413,7 @@ export class ArenaWalka {
       const v = Z.pociskDuchaPx;
       const trafi = Math.random() < d.trafienie;
       const obraz = this.h.scene.add.image(e.x, e.y - 6, d.magicznyAtak ? TEX.magicShot : TEX.arrowShot)
-        .setRotation(this.kat).setDepth(1_100_000).setTint(0xff9a8a);
+        .setRotation(this.kat).setDepth(1_100_000).setTint(0xff9a8a).setScale(d.magicznyAtak ? 1 : 0.5);
       this.pociski.push({ x: e.x, y: e.y - 6, vx: Math.cos(this.kat) * v, vy: Math.sin(this.kat) * v, zostalo: Z.zasiegStrzaluW * W, obraz, dmg: trafi ? d.strzal! : 0, magia: !!d.magicznyAtak, odBohatera: false });
       return this.przerwa(now, Z.odstepStrzalMs);
     }

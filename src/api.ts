@@ -250,8 +250,12 @@ export const api = {
   // Other test-only stories remain hidden on production, even though we fetch the full catalogue.
   content: async () => {
     const list = await rpc<(import('./content/fabula').Misja & { sekret?: boolean })[]>('game_content', { p_all: true });
-    const released = new Set(['sz_jarmark', 'sz_para', 'sz_chochliki', 'sz_czarcia_lapa', 'sz_slodki_trop', 'sz_herszt', 'sz_zegarmistrz', 'sz_serce', 'sz_cukiernia', 'cw_czarci_wyrok']);
-    return TEST ? list : list.filter((m) => !m.tylkoTest || released.has(m.id));
+    const released = new Set(['cw_czarci_wyrok']);
+    // Removed from the game (owner, 28 Nov 2026): the city-gate guard chain (Czarcia Łapa, Serce Zębatka and the
+    // rest of its sz_* stories) and the other Czarcia Łapa – the storyline is being rewritten quest by quest. The rows
+    // stay on the server (shared with production) until the new quests replace them.
+    const usuniete = (id: string) => id.startsWith('sz_') || id === 'sg_czarcia_lapa';
+    return list.filter((m) => !usuniete(m.id) && (TEST || !m.tylkoTest || released.has(m.id)));
   },
   redeem: (token: string, missionId: string, code: string) =>
     rpc<{ reward: string }>('redeem_code', { p_token: token, p_mission_id: missionId, p_code: code }),

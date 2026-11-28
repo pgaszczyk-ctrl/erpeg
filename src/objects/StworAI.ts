@@ -45,6 +45,8 @@ export interface StworHost {
   origin?: (s: Slime, node: string, now: number) => { x: number; y: number } | undefined;
   sounds?: CombatAudio;
   attackMarker?: (s: Slime) => number | undefined;
+  /** Draw the ground telegraph of a coming blow (difficulty `zasiegAtaku`); false = only the wind-up pose. */
+  zasiegAtaku?: () => boolean;
   /** Punkt pośredni, gdy prosta droga przecina ścianę siedliska (palisada): brama (src/siedliska/kolizje.ts obejscie). */
   przejscie?: (ax: number, ay: number, bx: number, by: number) => { x: number; y: number } | null;
 }
@@ -349,6 +351,7 @@ export class StworAI {
   private rysujZapowiedz(now: number) {
     const s = this.s, g = this.gfx, P = this.P;
     g.clear();
+    if (this.h.zasiegAtaku && !this.h.zasiegAtaku()) return;
     const caly = this.zapowiedzMs();
     const u = Phaser.Math.Clamp(1 - (this.until - now) / caly, 0, 1); // 0 → 1 w trakcie zapowiedzi
     const puls = 0.55 + 0.35 * Math.sin(now / 90);

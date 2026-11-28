@@ -29,7 +29,7 @@ export const UMIEJETNOSCI: Umiej[] = [
   { id: 'mocny_strzal', get nazwa() { return tx('Mocny strzał', 'Strong shot'); }, ikona: '🎯', bron: 'luk', poziom: 0, get opis() { return tx('Napięta do końca cięciwa: mocniej i celniej.', 'A fully drawn bowstring: harder and more accurate.'); } },
   { id: 'salwa', get nazwa() { return tx('Salwa', 'Volley'); }, ikona: '🏹', bron: 'luk', poziom: 3, get opis() { return tx('Trzy strzały naraz w wachlarzu.', 'Three arrows at once in a fan.'); } },
   { id: 'mocny_czar', get nazwa() { return tx('Mocny czar', 'Strong spell'); }, ikona: '✨', bron: 'magia', poziom: 0, get opis() { return tx('Skupiony czar: znacznie silniejszy pocisk.', 'A focused spell: a much stronger missile.'); } },
-  { id: 'wachlarz', get nazwa() { return tx('Fala ognia', 'Wave of fire'); }, ikona: '🔥', bron: 'magia', poziom: 3, get opis() { return tx('Pięć ognistych pocisków w szerokim wachlarzu.', 'Five fiery missiles in a wide fan.'); } },
+  { id: 'wachlarz', get nazwa() { return tx('Kula ognia', 'Fireball'); }, ikona: '🔥', bron: 'magia', poziom: 3, get opis() { return tx('Wielka kula ognia, która wybucha i pali wszystkich dookoła.', 'A great ball of fire that bursts and burns everyone around.'); } },
 ];
 
 /** The default skill of a weapon kind (the first, available from the start). */

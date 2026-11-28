@@ -41,6 +41,7 @@ export class SmokiNaMapie {
   constructor(private host: SmokiHost) {}
 
   update(hx: number, hy: number) {
+    if (!S.wlaczone) return;
     const now = performance.now();
     if (now < this.nastepne) return;
     this.nastepne = now + 1000;
