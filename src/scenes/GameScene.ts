@@ -2005,11 +2005,13 @@ export class GameScene extends Phaser.Scene {
     }
     if(!t){this.interactionSelection.clear();ustawInterakcjeHud(false);return;}
     const k=skrotKamery(), a=.5+.16*Math.sin(this.time.now/420);
-    // A person's visible silhouette; entrances remain small rounded markers at their feet.
-    const head=t.kind==='talk'?this.interactionOutline.draw(this,g,t.x,t.y,a):null;
-    const h=8/k, w=10;
-    if(head===null)g.lineStyle(.7,0xffd36a,a).strokeRoundedRect(t.x-w/2,t.y-h,w,h+1,2);
+    // The object's own silhouette (a person, the stairs, a sign, a chest); a door without a picture gets a small glowing
+    // ellipse on the ground – never a box (owner, 28 Nov 2026).
     const sign = this.placeSigns.get(t.id);
+    const head=this.interactionOutline.draw(this,g,t.x,t.y,a,{ body: sign?.board.visible ? sign.board : null, szukaj: t.kind!=='talk',
+      pomin: [this.player, ...((this.ludzik3d as { obrazy?: () => Phaser.GameObjects.GameObject[] } | undefined)?.obrazy?.() ?? [])] });
+    const h=8/k;
+    if(head===null){g.lineStyle(.7,0xffd36a,a).strokeEllipse(t.x,t.y,9,9*.45);g.fillStyle(0xffd36a,a*.25).fillEllipse(t.x,t.y,9,9*.45);}
     const bounds = sign?.board.getBounds();
     const label = sign?.place.kind === 'shop' || sign?.place.kind === 'gear' ? tx('Otwórz sklep', 'Open shop') : t.label;
     // Short and small: a long church name used to cover the hero (report #14).

@@ -147,6 +147,8 @@ export type { Klatka };
 
 export class LudzikChibi {
   private image?: Phaser.GameObjects.Image;
+  /** The hero's own pictures (never outlined as an interactive object). */
+  obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
   private skala = 1;
