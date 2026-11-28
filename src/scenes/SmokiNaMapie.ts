@@ -47,14 +47,15 @@ export class SmokiNaMapie {
   constructor(private host: SmokiHost) {}
 
   update(hx: number, hy: number) {
-    if (!S.wlaczone) return;
     const now = performance.now();
     if (now < this.nastepne) return;
     this.nastepne = now + 1000;
-    if (TEST) this.testowe(hx, hy);
+    // Strażnicy odłamków komety (ręcznie ustawione smoki) działają zawsze; losowe smoki tylko, gdy włączone.
+    if (TEST && S.wlaczone) this.testowe(hx, hy);
     this.odlamki(hx, hy);
     this.legowiska(hx, hy);
-    if (!this.host.odblokowane()) return;
+    this.pilnujZywych(hx, hy);
+    if (!S.wlaczone || !this.host.odblokowane()) return;
     const K = KRATKA_M * PX_PER_M;
     const cx = Math.floor(hx / K), cy = Math.floor(hy / K);
     for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
@@ -70,7 +71,10 @@ export class SmokiNaMapie {
       m.s = this.host.spawn(m.x, m.y, m.g);
       this.zywe.set(key, m);
     }
-    // Daleko od bohaterki i nie w walce: znika (wróci, gdy podejdzie).
+  }
+
+  /** Daleko od bohaterki i nie w walce: znika (wróci, gdy podejdzie). */
+  private pilnujZywych(hx: number, hy: number) {
     for (const [key, m] of this.zywe) {
       if (!m.s || !m.s.active) { this.zywe.delete(key); m.s = undefined; continue; }
       if (m.s.chasing) continue;
