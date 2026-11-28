@@ -8,7 +8,7 @@
 // and `smugaG` (the hero's blade trail, following his depth so a blade behind his body is behind it).
 import Phaser from 'phaser';
 import type { Slime, Trafienie } from '../objects/Slime';
-import type { PunktSmugi } from '../ludzik3d';
+import type { PunktSmugi } from '../chibi/LudzikChibi';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 
 export const OPRAWA = {

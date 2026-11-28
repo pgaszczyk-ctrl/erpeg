@@ -1,12 +1,10 @@
-// Which hero figure a scene shows: the code-drawn chibi (default), the 3D model (`?chibi=0`), or the drawn sheet.
+// The hero figure every scene shows: the code-drawn chibi. The 3D model (three.js + GLB) was removed on 28 Nov 2026
+// (owner: „GLB usuń z gry bez sentymentu”); without the chibi (`?chibi=0`) the drawn sheet stays as a fallback.
 import type Phaser from 'phaser';
-import { Ludzik3D, ludzik3d } from '../ludzik3d';
 import { LudzikChibi, chibi } from './LudzikChibi';
 
-export type Bohater = Ludzik3D | LudzikChibi;
+export type Bohater = LudzikChibi;
 
 export function nowyBohater(scene: Phaser.Scene, opcje: { klucz?: string; skala?: number } = {}): Bohater | undefined {
-  if (chibi()) return new LudzikChibi(scene, opcje);
-  if (ludzik3d()) return new Ludzik3D(scene, opcje);
-  return undefined;
+  return chibi() ? new LudzikChibi(scene, opcje) : undefined;
 }

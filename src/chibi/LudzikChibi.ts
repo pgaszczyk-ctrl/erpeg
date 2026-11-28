@@ -4,11 +4,10 @@
 // pixel at the world's own pixel size (1 frame px = 1 world px = ½ map px), lit from the north-west with the world's ink
 // outline, so it matches the generated buildings and trees. Frames are computed in a worker and cached as small textures:
 // 64 angles (turns smoothly to any direction), walk/run cycles, a hopping combat stance, sword cuts A/B, the strong
-// overhead blow, the spin (sword skill „Zamach”), the bow's draw/release and the mage's cast. Same public shape as
-// Ludzik3D (GameScene/Hala/Arena use either). `?chibi=0` brings the 3D model back (localStorage `exp-chibi`).
+// overhead blow, the spin (sword skill „Zamach”), the bow's draw/release and the mage's cast. The only hero figure since
+// 28 Nov 2026 (owner: „GLB usuń z gry bez sentymentu” – the three.js hero and townsfolk are gone).
 import Phaser from 'phaser';
 import type { Player } from '../objects/Player';
-import type { PunktSmugi } from '../ludzik3d';
 import { SKALA_POSTACI } from '../skala';
 import { session } from '../quests';
 import { gear, item } from '../inventory';
@@ -17,6 +16,9 @@ import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
 import { czubek, kula, E } from './rysownik';
 import { opisNaPostaci, type NaPostaci } from '../content/naPostaci';
+
+/** A point of the blade trail: tip (x, y) and the blade's middle (ix, iy) at time t; przod = in front of the body. */
+export type PunktSmugi = { x: number; y: number; ix: number; iy: number; t: number; przod: boolean };
 
 /** The renderer's equipment layers: the worn items' looks by body place. */
 function wygladEkwipunku(equip: Record<string, string | null>): Partial<Record<'helm' | 'bron' | 'druga' | 'zbroja' | 'buty', NaPostaci>> {

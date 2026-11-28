@@ -35,8 +35,8 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
-import { Stwory3D, stwory3d } from '../stwory3d';
 import { StworyChibi, stworyChibi } from '../chibi/StworyChibi';
+import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { LOOK_TOP, LOOK_H } from '../look';
 import { touchInput, keyboardDir, consumeAttack, attackAim, resetTouch, resetKeys } from '../controls';
 import { loadingGame, loadingMapError } from '../ui/loadingMap';
@@ -447,9 +447,10 @@ export class GameScene extends Phaser.Scene {
   private oprawa?: OprawaWalki;
   /** Movement feel: run-up/braking, look-ahead camera, dust, footsteps (src/ruch.ts). */
   private ruch?: DynamikaRuchu;
-  private stwory3d?: Stwory3D;
   /** Monsters as code-drawn clay chibis (chibi/StworyChibi.ts); the 3D models then draw only the townsfolk. */
   private stworyChibi?: StworyChibi;
+  /** Townsfolk, fixed characters, coachmen, the wizard and the dog as code-drawn chibis (src/chibi/LudzieChibi.ts). */
+  private ludzieChibi?: LudzieChibi;
   private enemies: Enemy[] = [];
   private pickups: Phaser.GameObjects.Image[] = [];
   private missions: ResolvedMission[] = [];
@@ -648,11 +649,8 @@ export class GameScene extends Phaser.Scene {
     this.testRide = new TestRide(this);
     this.stworyChibi = stworyChibi() ? new StworyChibi(this) : undefined;
     if (this.stworyChibi) { const sc = this.stworyChibi; this.events.once('shutdown', () => { sc.destroy(); if (this.stworyChibi === sc) this.stworyChibi = undefined; }); }
-    this.stwory3d = stwory3d() ? new Stwory3D(this) : undefined;
-    if (this.stwory3d) {
-      const models = this.stwory3d;
-      this.events.once('shutdown', () => { models.destroy(); if (this.stwory3d === models) this.stwory3d = undefined; });
-    }
+    this.ludzieChibi = ludzieChibi() ? new LudzieChibi(this, () => [this.player, ...((this.ludzik3d as { obrazy?: () => Phaser.GameObjects.GameObject[] } | undefined)?.obrazy?.() ?? [])]) : undefined;
+    if (this.ludzieChibi) { const lc = this.ludzieChibi; this.events.once('shutdown', () => { lc.destroy(); if (this.ludzieChibi === lc) this.ludzieChibi = undefined; }); }
     this.ludzik3d = nowyBohater(this);
     if (this.ludzik3d) {
       const l = this.ludzik3d;
@@ -1598,7 +1596,7 @@ export class GameScene extends Phaser.Scene {
     this.updateFog();
     this.weatherFx.update(dt, this.cameras.main, this.player, now, this.fogView.daylight);
     this.stworyChibi?.update(this.enemies, now);
-    this.stwory3d?.update(this.stworyChibi ? [] : this.enemies, now);
+    this.ludzieChibi?.update();
     this.drawMagic(now);
 
     this.animateCrops(now);
@@ -2711,9 +2709,7 @@ export class GameScene extends Phaser.Scene {
     return {
       scene: this,
       player: this.player,
-      origin: (s, node, now) => this.stworyChibi ? undefined : this.stwory3d?.socket(s, node, now),
       sounds: this.combatAudio,
-      attackMarker: (s) => this.stworyChibi ? undefined : this.stwory3d?.attackMarkerMs(s, 'impact'),
       zasiegAtaku: () => session.level.zasiegAtaku !== false,
       przejscie: (ax, ay, bx, by) => przejscieSiedlisk(this.city, ax, ay, bx, by),
       hurt: (from: Phaser.Math.Vector2, obrazenie: number, fizyczne = true) => {
