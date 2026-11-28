@@ -161,6 +161,8 @@ import { keepResume } from '../update';
 import { sesjaWygasla } from '../sesja';
 import { DemoRun } from './Demo';
 import { SmokAI, aktualizujEfekty, wyczyscEfekty, smokSmierc, type StanGracza } from '../objects/SmokAI';
+import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
+import { teksturaOdlamka } from '../odlamekObraz';
 import { GATUNKI_SMOKOW, ATAKI_SMOKA, TRUDNOSC_SMOKOW, SMOKI_NA_MAPIE, type GatunekId } from '../content/smoki';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 import { CombatAudio } from '../audio/CombatAudio';
@@ -968,7 +970,9 @@ export class GameScene extends Phaser.Scene {
       odblokowane: () => poziomPostaci(session.exp) >= SMOKI_NA_MAPIE.odPoziomu && (session.story.st === 'smok' || session.story.st === 'koniec'),
       scene: this,
       toast: (t, ms) => this.toast(t, ms),
+      zebrany: (id) => !!session.flagi[ODLAMKI_SMOK.klucz(id)],
     });
+    if (TEST) (window as unknown as { __odlamki?: typeof ODLAMKI }).__odlamki = ODLAMKI;
     (window as unknown as { __smok?: (g: GatunekId) => void }).__smok = (g) => {
       const a = Math.random() * Math.PI * 2;
       this.spawnDragon(this.player.x + Math.cos(a) * 70, this.player.y + Math.sin(a) * 50, g);
@@ -1636,7 +1640,7 @@ export class GameScene extends Phaser.Scene {
     const r = HOME_SAFE_M * PX_PER_M;
     for (const e of this.enemies) {
       const { x, y } = this.safeAt;
-      if (e.isDead || e.missionId || e.elzet || Math.abs(e.x - x) > r || Math.abs(e.y - y) > r) continue;
+      if (e.isDead || e.missionId || e.elzet || e.getData('odlamek') || Math.abs(e.x - x) > r || Math.abs(e.y - y) > r) continue;
       if (Math.hypot(e.x - x, e.y - y) > r) continue;
       this.enemies = this.enemies.filter((x) => x !== e);
       this.tweens.add({ targets: e, alpha: 0, scaleX: e.scaleX * 0.25, scaleY: e.scaleY * 0.25, duration: 250, onComplete: () => e.destroy() });
@@ -2608,6 +2612,36 @@ export class GameScene extends Phaser.Scene {
     this.gearChanged();
   }
 
+  /**
+   * A comet shard's guardian is beaten (content/odlamki.ts): the code-drawn crystal rises from the lair with a glow,
+   * floats to the hero, then a short dialog; saved as session.flagi['odlamek:<id>'] (day number).
+   */
+  private zdobadzOdlamek(id: string, x: number, y: number) {
+    const o = ODLAMKI.find((q) => q.id === id);
+    if (!o || session.flagi[ODLAMKI_SMOK.klucz(id)]) return;
+    session.flagi[ODLAMKI_SMOK.klucz(id)] = Math.floor(Date.now() / 86_400_000);
+    const key = teksturaOdlamka(this, o.kolor);
+    const glow = this.add.image(x, y - 6, 'odlamek-blask').setTint(o.kolor).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8).setScale(1.4).setDepth(y + 1);
+    const k = this.add.image(x, y - 4, key).setScale(0.5).setDepth(y + 2);
+    this.tweens.add({ targets: [k, glow], y: y - 22, duration: 900, ease: 'Sine.Out' });
+    this.tweens.add({ targets: glow, alpha: 0.35, yoyo: true, repeat: -1, duration: 420 });
+    this.time.delayedCall(1700, () => {
+      this.tweens.add({
+        targets: [k, glow], x: () => this.player.x, y: () => this.player.y - 10, scale: 0.2, duration: 650, ease: 'Quad.In',
+        onComplete: () => {
+          k.destroy(); glow.destroy();
+          const n = ODLAMKI.filter((q) => session.flagi[ODLAMKI_SMOK.klucz(q.id)]).length;
+          this.dialog({
+            title: `${tr(ODLAMKI_TEKSTY.tytul)} ${n}/${ODLAMKI.length}`,
+            text: `${tr(ODLAMKI_TEKSTY.zdobyty)}\n\n${tr(o.nazwa)}: ${tr(o.cecha)}`,
+            buttons: ['OK'], onChoose: () => {},
+          });
+          this.save(true);
+        },
+      });
+    });
+  }
+
   /** Index of the difficulty (0 Dziecięcy … 4 Hardkor) for the dragons' table. */
   private trudnoscIdx() {
     return Math.max(0, TRUDNOSCI.indexOf(session.level));
@@ -2771,6 +2805,8 @@ export class GameScene extends Phaser.Scene {
       this.enemies = this.enemies.filter((e) => e !== s);
       this.smokiNaMapie?.pokonany(s);
       this.smokLup(s.gatunek, s.x, s.y);
+      const odl = s.getData('odlamek') as string | undefined;
+      if (odl) this.zdobadzOdlamek(odl, s.x, s.y);
       session.stats.kills.smok = (session.stats.kills.smok ?? 0) + 1;
       this.emitHud();
       return;
@@ -8251,7 +8287,7 @@ export class GameScene extends Phaser.Scene {
   questLog(): QuestLine[] {
     // Story items (mission stages) show under the quests: „Masz: soczewka, korzeń dębu”.
     const items = session.fabula.length ? `\n📜 Masz: ${session.fabula.join(', ')}` : '';
-    return this.activeQuests().map((q, i) => {
+    return this.activeQuests().map((q, i): QuestLine => {
       const mission=session.gen[q.id] ?? this.missions.find(r=>r.m.id===q.id)?.m;
       const notes = mission ? missionNotes(mission) : q.id === PROLOG_ID && this.prolog?.state?.rewardsClaimed.includes('letter_done')
         ? tx('✓ Dostarczono list i oddano potwierdzenie (+20 EXP).', '✓ Letter delivered and receipt returned (+20 EXP).') : '';
@@ -8259,7 +8295,26 @@ export class GameScene extends Phaser.Scene {
       id: q.id, title: q.title, text: `${q.text}${notes ? `\n${notes}` : ''}${i === 0 ? items : ''}`, color: q.color, main: q.main, start: q.start,
       far: q.pos ? `${this.whereIs(q.pos.x, q.pos.y)} (${jakDaleko(Phaser.Math.Distance.Between(q.pos.x, q.pos.y, this.player.x, this.player.y) / PX_PER_M)})` : null,
       arrow: !session.bezStrzalki.includes(q.id),
-    };});
+    };}).concat(this.odlamkiWDzienniku());
+  }
+
+  /** „Odłamki komety N/M”: the nearest shard not yet taken, in words only (no arrow across the world). */
+  private odlamkiWDzienniku(): QuestLine[] {
+    const brak = ODLAMKI.filter((o) => !session.flagi[ODLAMKI_SMOK.klucz(o.id)]);
+    const n = ODLAMKI.length - brak.length;
+    let far: string | null = null;
+    if (brak.length) {
+      const tu = this.city.toLatLon(this.player.x, this.player.y);
+      const km = (o: { lat: number; lon: number }) => {
+        const r = Math.PI / 180, a = Math.sin(((o.lat - tu.lat) * r) / 2) ** 2 + Math.cos(tu.lat * r) * Math.cos(o.lat * r) * Math.sin(((o.lon - tu.lon) * r) / 2) ** 2;
+        return 12742 * Math.asin(Math.sqrt(a));
+      };
+      const best = brak.reduce((a, b) => (km(a) < km(b) ? a : b));
+      const d = km(best);
+      const ile = d < 5 ? tx('tuż obok', 'right here') : d < 100 ? `~${Math.round(d)} km` : `~${Math.round(d / 100) * 100} km`;
+      far = `${tx('Najbliższy', 'Nearest')}: ${tr(best.nazwa)} – ${lang === 'en' ? '' : kierunekSlownie(tu, best) + ', '}${ile}`;
+    }
+    return [{ id: 'odlamki', title: `${tr(ODLAMKI_TEKSTY.tytul)} ${n}/${ODLAMKI.length}`, text: tr(ODLAMKI_TEKSTY.wDzienniku), color: '#8fd8ff', main: false, far, arrow: false, bezStrzalki: true }];
   }
 
   /**

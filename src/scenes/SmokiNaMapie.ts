@@ -5,6 +5,8 @@ import { SMOKI_NA_MAPIE as S, SMOKI_TESTOWE, LEGOWISKO as L, GATUNKI_SMOKOW, typ
 import { GROUND_DEPTH } from '../map/MapRenderer';
 import { TEST } from '../version';
 import type { Slime } from '../objects/Slime';
+import { ODLAMKI, ODLAMKI_SMOK } from '../content/odlamki';
+import { tx } from '../i18n';
 
 // Smoki w terenie (właściciel 7.10.2026: „wg środowiska, rzadko”): w kratce 1 km z małą szansą, tylko poza centrum,
 // w punkcie, którego teren pasuje do gatunku. Kratki i miejsca stałe (z id mapy i kratki); pokonany smok nie wraca
@@ -18,6 +20,8 @@ interface Miejsce {
   key: string; x: number; y: number; g: GatunekId; s?: Slime;
   /** Dym nad legowiskiem (widać z daleka), czy już powiedziano, że to legowisko. */
   dym?: Phaser.GameObjects.Image[]; powiedziane?: boolean;
+  /** Legowisko strażnika odłamka komety (content/odlamki.ts). */
+  odlamek?: string;
 }
 
 export interface SmokiHost {
@@ -30,6 +34,8 @@ export interface SmokiHost {
   odblokowane: () => boolean;
   scene: Phaser.Scene;
   toast: (text: string, ms?: number) => void;
+  /** Czy ten odłamek komety jest już zebrany. */
+  zebrany: (id: string) => boolean;
 }
 
 export class SmokiNaMapie {
@@ -46,6 +52,7 @@ export class SmokiNaMapie {
     if (now < this.nastepne) return;
     this.nastepne = now + 1000;
     if (TEST) this.testowe(hx, hy);
+    this.odlamki(hx, hy);
     this.legowiska(hx, hy);
     if (!this.host.odblokowane()) return;
     const K = KRATKA_M * PX_PER_M;
@@ -94,6 +101,31 @@ export class SmokiNaMapie {
     }
   }
 
+  /** Strażnicy odłamków komety: legowisko w stałym miejscu świata, bez wymogu poziomu i historii (to cel gry). */
+  private odlamki(hx: number, hy: number) {
+    const c = this.host.city, M = PX_PER_M;
+    for (const o of ODLAMKI) {
+      const key = `odlamek|${o.id}`;
+      if (this.host.zebrany(o.id)) { const m = this.kratki.get(key); if (m) { this.zgasDym(m); this.kratki.delete(key); } continue; }
+      if (!this.kratki.has(key)) {
+        const p = c.fromLatLon(o.lat, o.lon);
+        if (Math.hypot(p.x - hx, p.y - hy) > ODLAMKI_SMOK.szukajM * M) continue;
+        const R = 120 * M;
+        if (!c.ready({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R })) continue;
+        const at = c.freeNear(p.x, p.y);
+        this.kratki.set(key, { key, x: at.x, y: at.y, g: o.gatunek, odlamek: o.id });
+      }
+      const m = this.kratki.get(key)!;
+      if (m.s || this.pokonane.has(key)) continue;
+      if (Math.hypot(m.x - hx, m.y - hy) > S.odRuchu * M * 0.6) continue;
+      m.s = this.host.spawn(m.x, m.y, m.g);
+      const e = m.s as Slime & { power?: number };
+      e.power = (e.power ?? 1) * ODLAMKI_SMOK.moc;
+      m.s.setData('odlamek', o.id);
+      this.zywe.set(key, m);
+    }
+  }
+
   /** Pokonany: nie wraca do końca tej wizyty (jego dym też znika). */
   pokonany(s: Slime) {
     for (const [key, m] of this.zywe) if (m.s === s) { this.pokonane.add(key); this.zywe.delete(key); m.s = undefined; this.zgasDym(m); }
@@ -105,12 +137,14 @@ export class SmokiNaMapie {
     for (const [key, m] of this.kratki) {
       if (!m) continue;
       const d = Math.hypot(m.x - hx, m.y - hy);
-      const zywy = !this.pokonane.has(key) && (key.startsWith('test|') || this.host.odblokowane());
+      const zywy = !this.pokonane.has(key) && (key.startsWith('test|') || !!m.odlamek || this.host.odblokowane());
       if (zywy && d < L.widacM * M) { if (!m.dym) this.rozpalDym(m); }
       else if (m.dym) this.zgasDym(m);
       if (zywy && !m.powiedziane && d < L.promienM * M * 1.2) {
         m.powiedziane = true;
-        this.host.toast(`🐉 Legowisko: ${GATUNKI_SMOKOW[m.g].nazwa.toLowerCase()}! Uważaj.`, 3500);
+        this.host.toast(m.odlamek
+          ? tx(`💠 Legowisko strażnika odłamka – ${GATUNKI_SMOKOW[m.g].nazwa.toLowerCase()}!`, `💠 Lair of a shard guardian – a dragon!`)
+          : `🐉 Legowisko: ${GATUNKI_SMOKOW[m.g].nazwa.toLowerCase()}! Uważaj.`, 3500);
       }
     }
   }
