@@ -46,6 +46,11 @@ export { AREA_FILL, ROAD_FILL };
 
 const CHUNK = 512; // px
 /**
+ * Gas lamps, hydrants and poster columns only in towns (owner, 29 Nov 2026: „latarnie poza miastami zupełnie nie pasują”).
+ * The worker turns cobbles into cart roads below 0.5 ± 0.15 (noisy edge), so above 0.65 no cart road can be beside them.
+ */
+const TYLKO_W_MIESCIE = 0.65;
+/**
  * Canvas pixels per map pixel in the map chunks: 2 on sharp screens (OSTROSC),
  * so the artist's 3× graphics keep twice the detail and roof edges and lamps
  * aren't blown-up blocks next to the detailed characters; 1 on slow phones.
@@ -1802,14 +1807,14 @@ export class MapRenderer {
         if (this.deco.hydrant) {
           this.along(l, D.hydrant.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const hx = x - uy * (off + PX_PER_M) * side, hy = y + ux * (off + PX_PER_M) * side;
-            if (free(hx, hy) && m.zabudowa(hx, hy) >= 0.5 && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
+            if (free(hx, hy) && m.zabudowa(hx, hy) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
           });
         }
         if (this.deco.slup && l.kind !== 'minor') {
           this.along(l, D.slup.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const offset = off + (rysowanaMakieta ? 4 : 2) * PX_PER_M;
             const px = x + uy * offset * side, py = y - ux * offset * side;
-            if (free(px, py) && m.zabudowa(px, py) >= 0.5 && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
+            if (free(px, py) && m.zabudowa(px, py) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
           });
         }
       }
@@ -1881,7 +1886,7 @@ export class MapRenderer {
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
           // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
-          if (edge && m.zabudowa(x, y) >= 0.5 && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
+          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
           side = -side;
           t += step;
         }
