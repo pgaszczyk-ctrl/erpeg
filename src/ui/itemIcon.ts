@@ -98,6 +98,8 @@ const GOODS_PICTURES: Partial<Record<Owoc | Grupa, string>> = {
   // in scripts/ikony-grup/), centred in 32×32 and shown 2× like the other icons.
   // Order 45 C2 (1 Nov 2026): the artist's own group icons.
   owoce: 'grupa_owoce', warzywa: 'grupa_warzywa', grzyby: 'grupa_grzyby',
+  // Healing potions as a backpack good (29 Nov 2026).
+  mikstura: 'mikstura', mikstury: 'mikstura',
 };
 
 /** The picture URL of a backpack good or goods group, if it has one. */

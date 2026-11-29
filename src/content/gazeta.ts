@@ -247,7 +247,7 @@ export interface Wiesc {
 export const NOWOSCI: Wiesc[] = [
   {
     data: '29.11.2026', tytul: { pl: 'Mikstury zamiast serduszek', en: 'Potions instead of hearts' },
-    tresc: { pl: 'Pokonane stwory nie gubią już serduszek – czasem zostawiają miksturę leczenia. Mikstura kosztuje teraz u alchemika 200 złota, a w plecaku zmieścisz ich aż 99. Planuj wyprawy z zapasem!', en: 'Defeated creatures no longer drop hearts – now and then they leave a healing potion. An alchemist now asks 200 gold for one, and you can carry up to 99. Plan your hunts with a supply!' },
+    tresc: { pl: 'Pokonane stwory nie gubią już serduszek – czasem zostawiają miksturę leczenia. Mikstura kosztuje teraz u alchemika 200 złota, a na jednym miejscu w plecaku mieści się ich 99 (miejsc możesz zająć ile chcesz). Planuj wyprawy z zapasem!', en: 'Defeated creatures no longer drop hearts – now and then they leave a healing potion. An alchemist now asks 200 gold for one, and 99 of them fit in one backpack slot (use as many slots as you like). Plan your hunts with a supply!' },
   },
   {
     data: '24.11.2026', tytul: { pl: 'Muzyka na powitanie', en: 'A welcome tune' },

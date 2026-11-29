@@ -1,4 +1,4 @@
-import { MIKSTURY_MAKS } from '../content/sklepy';
+import { addPotion } from '../inventory';
 import { SKALA_POSTACI } from '../skala';
 import Phaser from 'phaser';
 import { TEX, makeLookTexture } from '../art';
@@ -762,7 +762,7 @@ export class Story {
       return;
     }
     eatFruit(M.ile);
-    session.mikstury = Math.min(MIKSTURY_MAKS, session.mikstury + 1);
+    if (!addPotion()) session.mikstury++;
     this.busy = true;
     this.host.dialog({ title: `⚗ ${place.name}`, text: M.zrobione, buttons: ['Dziękuję!'], onChoose: () => {
       this.busy = false;
