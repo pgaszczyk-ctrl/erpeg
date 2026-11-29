@@ -123,6 +123,7 @@ import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
 import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
+import type { RysunekKamienia } from '../kamienie/rysunek';
 import { przejscieSiedlisk } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
 import { PrologRekruta } from './PrologRekruta';
@@ -8321,14 +8322,10 @@ export class GameScene extends Phaser.Scene {
   /** A milestone: the towns either way along the road, with a „guide me” for each (src/kamienie). */
   private czytajKamien(k: KamienMilowy) {
     const cele = k.cele ?? [];
-    const wiersze = this.kamienie?.wiersze(k) ?? [];
-    this.dialog({
-      title: tx('🪨 Kamień milowy', '🪨 Milestone'),
-      text: cele.length
-        ? tx(`Omszały kamień z mosiężną tabliczką. Wybite litery:\n\n${wiersze.join('\n')}`, `A mossy stone with a brass plate. The letters read:\n\n${wiersze.join('\n')}`)
-        : tx('Omszały kamień z mosiężną tabliczką – litery starł czas.', 'A mossy stone with a brass plate – time has worn the letters away.'),
-      buttons: [...cele.map((c) => tx(`🧭 ${c.nazwa}`, `🧭 ${c.nazwa}`)), tx('Odejdź', 'Leave')],
-      onChoose: (i) => { const c = cele[i]; if (c) this.prowadzDo({ nazwa: c.nazwa, lat: c.lat, lon: c.lon, rodzaj: 'cel', km: c.km }); },
+    const ui = this.scene.get('ui') as unknown as { openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void): void };
+    ui.openKamien(this.kamienie!.zblizenie(k), cele.length > 0, (i) => {
+      const c = cele[i];
+      if (c) this.prowadzDo({ nazwa: c.nazwa, lat: c.lat, lon: c.lon, rodzaj: 'cel', km: c.km });
     });
   }
 

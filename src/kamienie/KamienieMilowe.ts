@@ -9,6 +9,8 @@ import { miejscowosciWokol, type Miejscowosc } from '../map/world';
 import { osemka } from '../drogowskazy/Drogowskazy';
 import { hash } from '../gen/wspolne';
 import { lang, tx } from '../i18n';
+import { stylRegionu } from '../content/styleRegionow';
+import { rysujKamien, typKamienia, obrazKamieniaNaMapie, type TypKamienia, type RysunekKamienia } from './rysunek';
 
 export const KAMIENIE = {
   /** Jeden kamień na tyle metrów (komórka kwadratowa). */
@@ -27,6 +29,10 @@ export const KAMIENIE = {
   doKm: 32,
   /** Droga jest dłuższa niż prosta – na tabliczce km × tyle. */
   drogaRazy: 1.25,
+  /** Część kamieni z mosiądzem i zębatką; reszta to goła skała z wykutym napisem. */
+  zdobione: 0.6,
+  /** Część kamieni z jedną miejscowością (tą, która jest bliżej). */
+  jednaNazwa: 0.3,
 };
 
 const WAGA: Record<Miejscowosc['size'], number> = { city: 3, town: 2, village: 1 };
@@ -42,48 +48,13 @@ export interface KamienMilowy {
   /** Kierunek drogi przy kamieniu (jednostkowy). */
   dx: number; dy: number;
   cele?: CelKamienia[];
+  typ: TypKamienia;
+  zdobiony: boolean;
+  klimat?: string;
   czyta?: boolean;
   img?: Phaser.GameObjects.Image;
   cien?: Phaser.GameObjects.Image;
   napis?: Phaser.GameObjects.Text;
-}
-
-/** Kamień z mosiężną tabliczką (px świata = ½ px mapy): zaokrąglony czubek, światło z NW, obwódka atramentem. */
-export function obrazKamienia(wariant: number) {
-  const W = 12, H = 16;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d')!;
-  const px = (x: number, y: number, k: string) => { g.fillStyle = k; g.fillRect(x, y, 1, 1); };
-  const INK = '#1e1a24';
-  const SZARE = [['#d1cdc6', '#b1aca4', '#8f8a83', '#6c6862'], ['#cfc6b6', '#ada390', '#8b8170', '#685f51'], ['#c3c7c9', '#a1a6aa', '#7f8589', '#5d6367']][wariant % 3];
-  const w = 9, x0 = 1, top = 2, dol = H - 2;
-  const wewnatrz = (x: number, y: number) => {
-    if (x < x0 || x >= x0 + w || y < top || y > dol) return false;
-    // Zaokrąglony czubek (półokrąg na górze).
-    const r = w / 2, cx = x0 + r - 0.5, cy = top + r;
-    return y >= cy || (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
-  };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!wewnatrz(x, y)) continue;
-    const brzeg = !wewnatrz(x - 1, y) || !wewnatrz(x + 1, y) || !wewnatrz(x, y - 1) || !wewnatrz(x, y + 1);
-    if (brzeg) { px(x, y, INK); continue; }
-    // Światło z NW: lewa/górna część jaśniej, prawa ciemniej, plamki porostu.
-    const t = (x - x0) / w + (y - top) / (dol - top) * 0.35;
-    let k = SZARE[t < 0.3 ? 0 : t < 0.62 ? 1 : t < 0.9 ? 2 : 3];
-    if (hash(x, y, 71 + wariant) > 0.9) k = SZARE[3];
-    if (hash(x, y, 73 + wariant) > 0.95) k = '#7d8a4a';
-    px(x, y, k);
-  }
-  // Mosiężna tabliczka z wybitymi kreskami „napisu”.
-  for (let y = 7; y <= 10; y++) for (let x = 3; x <= 8; x++) {
-    const ramka = y === 7 || y === 10 || x === 3 || x === 8;
-    px(x, y, ramka ? (y === 7 || x === 3 ? '#f2d488' : '#8a6424') : (y === 8 && x > 3 && x < 8 && x !== 6) || (y === 9 && x > 4 && x < 7) ? '#5a3f18' : '#c99a3e');
-  }
-  // Trawa u stopy.
-  for (const x of [1, 3, 8, 10]) px(x, dol, '#5f8a3a');
-  px(2, dol - 1, '#7aa04a'); px(9, dol - 1, '#7aa04a');
-  return c;
 }
 
 /** Najbliższa miejscowość w kierunku (dx, dy) od punktu, wg odległości (miasta liczą się jako bliższe). */
@@ -160,7 +131,9 @@ export class KamienieMilowe {
       const off = best.w / 2 + odM * PX_PER_M;
       const x = Math.round(best.x - best.dy * off * s), y = Math.round(best.y + best.dx * off * s);
       if (!this.city.isFree(x, y, 3, 2) || this.city.roadAt(x, y)) continue;
-      this.kamienie.set(key, { id: `${this.city.id}:kamien:${key}`, x, y, dx: best.dx, dy: best.dy });
+      const ll = this.city.toLatLon(x, y);
+      const klimat = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : undefined;
+      this.kamienie.set(key, { id: `${this.city.id}:kamien:${key}`, x, y, dx: best.dx, dy: best.dy, typ: typKamienia(x, y), zdobiony: hash(cx, cy, 993) < KAMIENIE.zdobione, klimat });
       return;
     }
     this.puste.add(key);
@@ -182,14 +155,16 @@ export class KamienieMilowe {
       const m = celWKierunku(lista, ll.lat, ll.lon, k.dx * s, k.dy * s);
       if (m && !cele.some((c) => c.nazwa === m.nazwa)) cele.push({ nazwa: m.nazwa, km: Math.max(1, Math.round(m.km * KAMIENIE.drogaRazy)), kier: osemka(m.ex, m.ey), lat: m.lat, lon: m.lon });
     }
+    // Czasem tylko jedna nazwa (bliższa).
+    if (cele.length > 1 && hash(Math.round(k.x), Math.round(k.y), 995) < KAMIENIE.jednaNazwa) cele.splice(cele[0].km <= cele[1].km ? 1 : 0, 1);
     k.cele = cele;
     k.napis?.destroy(); k.napis = undefined;
   }
 
   private postaw(k: KamienMilowy) {
-    const w = Math.floor(hash(Math.round(k.x), Math.round(k.y), 77) * 3);
-    const klucz = `kamien-milowy-${w}`;
-    if (!this.scene.textures.exists(klucz)) this.scene.textures.addCanvas(klucz, obrazKamienia(w))?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    const w = Math.floor(hash(Math.round(k.x), Math.round(k.y), 77) * 4);
+    const klucz = `kamien-milowy-${k.typ}-${k.klimat ?? ''}-${w}`;
+    if (!this.scene.textures.exists(klucz)) this.scene.textures.addCanvas(klucz, obrazKamieniaNaMapie(k.typ, k.klimat, w))?.setFilter(Phaser.Textures.FilterMode.NEAREST);
     if (!this.scene.textures.exists('kamien-cien')) {
       const cc = document.createElement('canvas'); cc.width = 12; cc.height = 4;
       const g = cc.getContext('2d')!; g.fillStyle = 'rgba(30,26,36,0.35)';
@@ -203,6 +178,12 @@ export class KamienieMilowe {
   private zdejmij(k: KamienMilowy) {
     k.img?.destroy(); k.cien?.destroy(); k.napis?.destroy();
     k.img = k.cien = k.napis = undefined;
+  }
+
+  /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z km i strzałkami. */
+  zblizenie(k: KamienMilowy): RysunekKamienia {
+    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${c.km} km`, kier: c.kier }));
+    return rysujKamien(k.typ, k.klimat, (Math.round(k.x) * 7919 + Math.round(k.y) * 104729) | 0, wiersze, k.zdobiony);
   }
 
   /** Wiersze tabliczki: „Garbów – 4 km (na północny zachód)”. */
