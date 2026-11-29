@@ -109,7 +109,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'stalowy', nazwa: 'Stalowy miecz', miejsce: 'bron', moc: 7, cena: 6000, wytrzymalosc: 900 },
   { id: 'szabla_hartowana', nazwa: 'Szabla hartowana', miejsce: 'bron', moc: 10, cena: 12000, wytrzymalosc: 1050, opis: 'Polska szabla; ostrze z tęczowym nalotem po hartowaniu.' },
   { id: 'rycerski', nazwa: 'Rycerski miecz', miejsce: 'bron', moc: 12, cena: 22500, wytrzymalosc: 1200 },
-  { id: 'karabela_damascenska', nazwa: 'Karabela damasceńska', miejsce: 'bron', moc: 15, cena: 50000, wytrzymalosc: 1500, opis: 'Szlachecka karabela ze stali damasceńskiej, z odrobiną odłamka komety.' },
+  { id: 'karabela_damascenska', nazwa: 'Karabela damasceńska', miejsce: 'bron', moc: 15, cena: 50000, wytrzymalosc: 1500, opis: 'Szlachecka karabela ze stali damasceńskiej, jej rękojeść jest zawsze lekko ciepła.' },
   { id: 'szklany_miecz', nazwa: 'Szklany miecz', miejsce: 'bron', moc: 16, cena: 4000, wytrzymalosc: 15, szklany: true, opis: 'Bardzo mocny, ale kruchy: pęka po 15 trafionych ciosach – na każdym poziomie trudności.' },
   // Broń dystansowa (przytrzymaj i celuj)
   { id: 'luk', nazwa: 'Łuk', miejsce: 'bron', rodzaj: 'luk', moc: 4, cena: 3000, wytrzymalosc: 800 },

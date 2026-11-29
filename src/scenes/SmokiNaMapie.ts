@@ -5,8 +5,9 @@ import { SMOKI_NA_MAPIE as S, SMOKI_TESTOWE, LEGOWISKO as L, GATUNKI_SMOKOW, typ
 import { GROUND_DEPTH } from '../map/MapRenderer';
 import { TEST } from '../version';
 import type { Slime } from '../objects/Slime';
-import { ODLAMKI, ODLAMKI_SMOK } from '../content/odlamki';
-import { tx } from '../i18n';
+import { aktywneZloza, zlozaWlaczone, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
+import { tr } from '../i18n';
+import { ubierzSmoka } from '../objects/smokRysunki';
 
 // Smoki w terenie (właściciel 7.10.2026: „wg środowiska, rzadko”): w kratce 1 km z małą szansą, tylko poza centrum,
 // w punkcie, którego teren pasuje do gatunku. Kratki i miejsca stałe (z id mapy i kratki); pokonany smok nie wraca
@@ -20,9 +21,12 @@ interface Miejsce {
   key: string; x: number; y: number; g: GatunekId; s?: Slime;
   /** Dym nad legowiskiem (widać z daleka), czy już powiedziano, że to legowisko. */
   dym?: Phaser.GameObjects.Image[]; powiedziane?: boolean;
-  /** Legowisko strażnika odłamka komety (content/odlamki.ts). */
+  /** Smok-sąsiad przy Złożu Pierwotnym (content/odlamki.ts): id złoża. */
   odlamek?: string;
 }
+
+/** Smok-sąsiad przy złożu, jak go widzi scena gry (ZlozaPierwotne.ts przesuwa go po uspokojeniu). */
+export type SasiadZloza = Miejsce & { odlamek: string };
 
 export interface SmokiHost {
   city: CityMap;
@@ -34,7 +38,7 @@ export interface SmokiHost {
   odblokowane: () => boolean;
   scene: Phaser.Scene;
   toast: (text: string, ms?: number) => void;
-  /** Czy ten odłamek komety jest już zebrany. */
+  /** Czy próbka z tego Złoża Pierwotnego jest już zebrana. */
   zebrany: (id: string) => boolean;
 }
 
@@ -50,9 +54,9 @@ export class SmokiNaMapie {
     const now = performance.now();
     if (now < this.nastepne) return;
     this.nastepne = now + 1000;
-    // Strażnicy odłamków komety (ręcznie ustawione smoki) działają zawsze; losowe smoki tylko, gdy włączone.
+    // Smoki-sąsiedzi przy Złożach Pierwotnych (ręcznie ustawione, ukryte wyłącznikiem); losowe smoki tylko, gdy włączone.
     if (TEST && S.wlaczone) this.testowe(hx, hy);
-    this.odlamki(hx, hy);
+    if (zlozaWlaczone()) this.odlamki(hx, hy);
     this.legowiska(hx, hy);
     this.pilnujZywych(hx, hy);
     if (!S.wlaczone || !this.host.odblokowane()) return;
@@ -105,12 +109,15 @@ export class SmokiNaMapie {
     }
   }
 
-  /** Strażnicy odłamków komety: legowisko w stałym miejscu świata, bez wymogu poziomu i historii (to cel gry). */
+  /**
+   * Smoki-sąsiedzi przy Złożach Pierwotnych: legowisko w stałym miejscu świata, bez wymogu poziomu i historii.
+   * Smok jest spokojny (`peaceful`) – wygrzewa się i drży z zimna; nie atakuje, dopóki gracz sam nie wybierze walki.
+   */
   private odlamki(hx: number, hy: number) {
     const c = this.host.city, M = PX_PER_M;
-    for (const o of ODLAMKI) {
+    for (const o of aktywneZloza()) {
       const key = `odlamek|${o.id}`;
-      if (this.host.zebrany(o.id)) { const m = this.kratki.get(key); if (m) { this.zgasDym(m); this.kratki.delete(key); } continue; }
+      if (this.host.zebrany(o.id)) { const m = this.kratki.get(key); if (m?.dym) this.zgasDym(m); continue; }
       if (!this.kratki.has(key)) {
         const p = c.fromLatLon(o.lat, o.lon);
         if (Math.hypot(p.x - hx, p.y - hy) > ODLAMKI_SMOK.szukajM * M) continue;
@@ -123,11 +130,18 @@ export class SmokiNaMapie {
       if (m.s || this.pokonane.has(key)) continue;
       if (Math.hypot(m.x - hx, m.y - hy) > S.odRuchu * M * 0.6) continue;
       m.s = this.host.spawn(m.x, m.y, m.g);
-      const e = m.s as Slime & { power?: number };
-      e.power = (e.power ?? 1) * ODLAMKI_SMOK.moc;
+      (m.s as Slime & { peaceful?: boolean }).peaceful = true;
       m.s.setData('odlamek', o.id);
+      ubierzSmoka(this.host.scene, m.s, m.g, GATUNKI_SMOKOW[m.g].kolor, 1);
       this.zywe.set(key, m);
     }
+  }
+
+  /** Legowiska smoków-sąsiadów w pobliżu (z żywym smokiem albo bez – po walce lub zebraniu). */
+  sasiedzi(): SasiadZloza[] {
+    const out: SasiadZloza[] = [];
+    for (const m of this.kratki.values()) if (m?.odlamek) out.push(m as SasiadZloza);
+    return out;
   }
 
   /** Pokonany: nie wraca do końca tej wizyty (jego dym też znika). */
@@ -147,7 +161,7 @@ export class SmokiNaMapie {
       if (zywy && !m.powiedziane && d < L.promienM * M * 1.2) {
         m.powiedziane = true;
         this.host.toast(m.odlamek
-          ? tx(`💠 Legowisko strażnika odłamka – ${GATUNKI_SMOKOW[m.g].nazwa.toLowerCase()}!`, `💠 Lair of a shard guardian – a dragon!`)
+          ? tr(ODLAMKI_TEKSTY.legowisko)
           : `🐉 Legowisko: ${GATUNKI_SMOKOW[m.g].nazwa.toLowerCase()}! Uważaj.`, 3500);
       }
     }

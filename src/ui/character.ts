@@ -5,8 +5,8 @@ import { przewijanieDotykiem } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { collectStoryItems } from '../prolog/rewards';
 import { tx, tr } from '../i18n';
-import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
-import { obrazOdlamka } from '../odlamekObraz';
+import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from '../content/odlamki';
+import { obrazBryly } from '../odlamekObraz';
 import { MIEJSCA, PLECAK, UMIEJETNOSCI, MAKS_POZIOM, TALIZMANY, type Miejsce, type Umiejetnosc } from '../content/przedmioty';
 import { LECZENIE_OWOCAMI, OWOCE, GRUPY, type Owoc, type Grupa } from '../content/sklepy';
 
@@ -674,19 +674,20 @@ function show(host: CharacterHost) {
     body.append(s);
   };
 
-  // ---------------------------------------------------------------- Gablota odłamków (content/odlamki.ts)
+  // ------------------------------------------- Gablota (content/odlamki.ts): przyszły Rezonator – dowody i sygnatury.
+  // Pokazuje tylko zebrane próbki, bez licznika „N z M” i bez listy brakujących miejsc (gracz nie wie za dużo).
   const gablotaOdlamkow = () => {
-    const s = section(tr(ODLAMKI_TEKSTY.gablota));
     const mam = ODLAMKI.filter((o) => session.flagi[ODLAMKI_SMOK.klucz(o.id)]);
-    s.append(el('div', 'k-sub', `${tr(ODLAMKI_TEKSTY.tytul)}: ${mam.length} / ${ODLAMKI.length}`));
-    if (!mam.length) { s.append(el('div', 'k-sub', tr(ODLAMKI_TEKSTY.pusta))); return s; }
+    if (!zlozaWlaczone() || !mam.length) return null;
+    const s = section(`${tr(ODLAMKI_TEKSTY.gablota)}: ${tr(nazwaZloz(session.flagi))}`);
     const g = el('div', 'k-gablota');
     for (const o of mam) {
       const c = el('div', 'k-odlamek');
       const img = document.createElement('img');
-      img.src = obrazOdlamka(o.kolor).toDataURL();
+      img.src = obrazBryly(o.odcien).toDataURL();
       img.alt = tr(o.nazwa);
-      c.append(img, el('b', '', tr(o.nazwa)), el('small', '', tr(o.cecha)));
+      const sila = session.flagi[ODLAMKI_SMOK.droga(o.id)] === 3;
+      c.append(img, el('b', '', tr(o.nazwa)), el('small', '', sila ? `${tr(o.cecha)} (${tr(ODLAMKI_TEKSTY.zdobytaSila)})` : tr(o.cecha)));
       g.append(c);
     }
     s.append(g);
@@ -699,7 +700,8 @@ function show(host: CharacterHost) {
     const st = session.stats;
     const stan = stanOsiagniec();
     const zabite = stan.zabite;
-    body.append(gablotaOdlamkow());
+    const gablota = gablotaOdlamkow();
+    if (gablota) body.append(gablota);
     const s = section('Księga osiągnięć');
     const seals = el('div', 'k-seals');
     let got = 0;

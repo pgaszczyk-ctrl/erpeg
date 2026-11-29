@@ -10,41 +10,41 @@ Odbiorcy to w dużej mierze **dzieci i rodziny**: domyślny poziom trudności na
 
 ## 2. Twarde zasady (wynikają z tego, jak działa gra)
 
-- **Prawdziwe miejsca.** Akcja dzieje się pod prawdziwymi adresami i w prawdziwych rodzajach miejsc (dowolny kościół, dowolna biblioteka, konkretny zamek). Nie wymyślamy ulic.
-- **Brak teleportów.** Podróżuje się pieszo, konnym wozem woźnicy między stacjami albo pociągiem do dalekich miast. Podróż trwa realny czas.
-- **Śmierć jest ostateczna.** Martwy bohater trafia na „Tablicę pamięci” (pierwsze wskrzeszenie jest darmowe). To można wpleść w świat, na przykład jako pamięć poległych bohaterów.
+- **Prawdziwe miejsca.** Akcja dzieje się pod prawdziwymi adresami i w prawdziwych rodzajach miejsc (dowolna świątynia, dowolna biblioteka, konkretny zamek). Nie wymyślamy ulic.
+- **Brak teleportów.** Podróżuje się pieszo (bohater idzie ok. 70 km/h), konnym wozem woźnicy, pociągiem, promem, armatą miejską. Podróż trwa realny czas.
+- **Porażka nie jest końcem.** Pokonany bohater budzi się w najbliższym szpitalu i traci część złota z plecaka i doświadczenia.
 - **Bohater ma dom** tam, gdzie zaczął grę. Tam się leczy i trzyma skrzynię.
-- **Gracze są z różnych miast.** Historia nie może wymagać przyjazdu do Lublina: każdy wątek musi dać się przeżyć w dowolnym mieście (smok, mag, szkoły, kościoły są wszędzie).
-- **Najwyżej 3 zadania naraz**, poziomy postaci od 1 do 20.
+- **Gracze są z różnych miast.** Historia nie może wymagać przyjazdu do Lublina: każdy wątek musi dać się przeżyć w dowolnym mieście.
+- **Miejsca zakazane** (biblia arkionu): nigdy cmentarze, miejsca pamięci i kaźni, obiekty wojskowe, szkoły, prawdziwe szpitale jako miejsca zdarzeń; świątynie i miejsca święte tylko z zewnątrz i z szacunkiem – nic się z nich nie wynosi.
 
 ## 3. Klimat świata: lekki, baśniowy steampunk
 
-Ustaliliśmy jedną zasadę świata:
+> **To dzisiejszy świat, ale technika zatrzymała się na parze, mosiądzu i gazowych latarniach.**
 
-> **To dzisiejszy Lublin (i dzisiejszy świat), ale technika zatrzymała się na parze, mosiądzu i gazowych latarniach, a obok ludzi zawsze żyła magia.**
+- **Bardzo lekko.** Para jest ozdobą i smaczkiem, a nie przemysłowym brudem: parowozy, gazowe latarnie, zegary na wieżach, mosiężne rury, sterowiec na niebie. Ludzie żyją zwyczajnie.
+- **Bez laserów.** Nic nie świeci magicznym blaskiem; tajemnica świata to ciepło i drgania, a nie promienie.
+- **Miecz i łuk** są na porządku dziennym. (Czy magia graczy – różdżki, „Kula ognia” – pasuje do świata, jest otwartym pytaniem do właściciela.)
 
-- **Bardzo lekko.** Para jest ozdobą i smaczkiem, a nie przemysłowym brudem. Pojawiają się parowozy, tramwaje parowe, gazowe latarnie, zegary na wieżach, mosiężne gogle u części ludzi, może sterowiec na niebie. Ludzie żyją zwyczajnie: chodzą do sklepu, banku i szkoły.
-- **Miecz, łuk i magia są na porządku dziennym.** Kupuje się je w zwykłych sklepach, a magii uczą biblioteki.
-- **Woźnice z konnym wozem** jeżdżą między stacjami, a na dalekie trasy jeździ pociąg (docelowo parowóz).
+## 4. Rdzeń lore: arkion (obowiązuje od 29.11.2026)
 
-## 4. Proponowany rdzeń lore: Kometa
+Pełna wersja: „Arkion Worldwide – ujednolicona biblia fabularna i specyfikacja v2” (Claude Docs). Dawny lore v1.1 (Smoczy Pakt, Wielka Wojna o Tryby, Pęknięcie Magii, Rdza Umysłu, kometa podana wprost przez maga) jest **nieaktualny**.
 
-Właściciel gry podsunął kierunek, który wszystko spina. Poniżej jest szkic do rozwinięcia, a nie gotowy kanon.
+**Arkion (wielką literą)** to kometa, która wraca mniej więcej co 1000 lat. **arkion (małą literą)**, w dawnych księgach „ogień wieków”, to szary, ciężki minerał podobny do żelaza, który spadł przy jej pierwszym przelocie. W spoczynku lekko grzeje. Gdy kometa jest blisko, drga i oddaje więcej ciepła. Objaw zależy od tego, przez co drgania i ciepło się przenoszą: belka i półka (brzęczą garnki), mur (ciepła ściana), woda (cieplejsza studnia), skała.
 
-**Dawniej: Smoczy Pakt.** Smoki i ludzie żyli w zgodzie. Smoki pilnowały lasów i rzek, a ludzie przynosili im jabłka i śliwki. Driady opiekowały się lasami, a chochliki były psotnymi, ale niegroźnymi duszkami domów i ogrodów.
+**Dwa rodzaje arkionu:**
+- **Złoża Pierwotne** – tam, gdzie spadł: skały, gorące źródła, jaskinie, kaldery, rafy, dna jezior. Tu mieszkają smoki i opiekunowie źródeł.
+- **Bryły Wędrowne** – okruchy, które ludzie przez wieki wozili jako „wieczny ogień” szlakami kupieckimi: w murach, fundamentach, studniach, piecach, starych mechanizmach. Dlatego objawy pojawiają się w każdym starym mieście świata.
 
-**Pomysł do rozważenia:** żar smoczego oddechu dał ludziom pierwszą parę. Kotły ogrzewał smoczy ogień i stąd wzięła się cała technika tego świata. Pakt był więc także umową o energię.
+**Burze Arkionidów.** Mniej więcej raz na 150 lat Ziemia przechodzi przez smugę okruchów komety i przez kilka nocy arkion lekko drga. Stąd wpisy w starych księgach skarg w równych odstępach (np. ok. 1720 i 1870). Żaden żyjący człowiek nie pamięta poprzedniej burzy. Teraz drgania nie cichną po kilku nocach, tylko narastają.
 
-**Przelot Komety.** Pewnego dnia nad światem przeleciała kometa. Jej światło (pył? ogon? pieśń?) sprawiło, że:
-- smoki zdziczały albo zapadły w niespokojny, głęboki sen;
-- driady stały się złośliwe i atakują ludzi w lasach;
-- chochliki zbiły się w gangi pod wodzą hersztów i zajmują całe kwartały miasta (w grze leży tam czerwona mgiełka);
-- przy cmentarzach wstały szkielety, a przy wodzie zombie;
-- bez smoczego żaru technika zaczęła niedomagać.
+**Stworzenia reagują na ciepło i drgania:**
+- **Smoki** są głodne ciepła i rozdrażnione, a nie złe. Uspokaja je ciepło (otwarty odpływ, przekierowana para, stara melodia), a nie miecz. Smok wygnany z wyczerpanego złoża wędruje i pojawia się tam, gdzie go nikt nie widział.
+- **Driady** żyją w drzewach nad złożami. Ciepło z ziemi budzi je w środku zimy, drzewa kwitną nie w porę, niewyspane driady są złośliwe.
+- **Chochliki** uwielbiają ciepły metal: kradną drgające garnki, biją się o złom, podkradają bryły z murów. Stąd gangi.
 
-**Teraz.** Smoki się budzą. Nad miastem przelatuje cień smoka i to właśnie jest początek gry. Nie każdy smok jest zły: może kometa „zatruła” je tylko częściowo, a da się to odwrócić?
+**Zasada „gracz nie wie za dużo”.** Nikt w grze nie mówi „kometa”, zanim gracz sam tego nie odkryje (wiedza `KNOWS_COMET`); stacja i Naczelny Inżynier pojawiają się dopiero później. Mag i uczeni mówią o „dziwnym cieple i drganiach”, nie znając przyczyny.
 
-**Kim jest bohater?** To otwarta sprawa. W grze demo bohater budzi się pod Wawelem bez pamięci („Gdzie ja jestem…? I kim ja właściwie jestem?”), a potem nagle wykrzykuje „OOooo, już wiem kim jestem!”, walczy ze smokiem wawelskim i… budzi się naprawdę. To był sen. Można z tego zrobić motyw przewodni: sny o smokach, zapomniana tożsamość, może bohater urodzony w noc przelotu Komety albo taki, na którego kometa nie podziałała.
+**Ludzie Inżyniera** działają z prawdziwymi papierami i w dobrej wierze (to nie złoczyńcy z kreskówki). Główna oś (akty I–IV: Zgłoszenia, Źródło Odniesienia, Zimne Źródło, Stacja) jest opisana w biblii i będzie pisana z właścicielem quest po queście.
 
 ## 5. Co już jest w grze (fabuła, którą trzeba uwzględnić albo przepisać)
 
@@ -52,13 +52,13 @@ Właściciel gry podsunął kierunek, który wszystko spina. Poniżej jest szkic
 1. Po minucie gry nad bohaterem przelatuje cień smoka z piskiem. Potwory uciekają. Bohater: *„Co to za cień? Trochę to było straszne… i ten pisk? Muszę się dowiedzieć więcej.”*
 2. W szkołach, kościołach i na uczelniach można zapytać o cienie. Połowa miejsc coś wie (*„Stare księgi mówiły, że kiedyś wrócą…”*) i odsyła na uczelnię albo do ratusza.
 3. **Martin**, znawca smoków i kart, mówi, że to na pewno smok, i odsyła do maga. **Luigi**, hiszpańskojęzyczny macho, poleca Martina. Obaj zapraszają do tawerny „magicownia.pl” (prawdziwe miejsce, partner gry: fani gier karcianych).
-4. **Mag Albrecht** kręci się przy uczelni, nosi spiczastą czapkę. Od 5. poziomu postaci mówi: *„Smoki wróciły! Po wiekach snu znów latają nad naszą ziemią… Tylko pamiętaj: nie każdy smok jest zły.”* Wskazuje smoka za miastem.
+4. **Mag Albrecht** kręci się przy uczelni, nosi spiczastą czapkę. Od 5. poziomu postaci mówi, że smoki są niespokojne, bo w okolicy coś dziwnie grzeje i drga, i wskazuje leże za miastem. Przed 5. poziomem zleca próby (gang chochlików, lekcja o smokach, wypalony krąg, mikstura).
 5. **Spotkanie ze smokiem**, do wyboru:
    - walka i tytuł **„Pogromca smoka”**;
-   - rozmowa i tytuł **„Brat smoków”**. Smok mówi: *„Blask komety wyrwał mnie z ziemi… Wasz świat się zmienił. Pełno tu gryzącego dymu i ryczących maszyn parowych. Gdzie podziały się spokojne lasy, których strzegliśmy? Gdzie jabłka, które przynosili nam wasi przodkowie? Jeśli naprawdę pamiętasz dawny pakt, udowodnij to. Zagraj naszą melodię, a znów staniemy się waszymi strażnikami…”* (potem smocza melodia)
+   - rozmowa i tytuł **„Brat smoków”**. Smok skarży się, że skały pod jego leżem grzeją nierówno i nie może spać, i prosi o starą melodię ludzi z gór (potem smocza melodia).
 6. Na tym historia się dziś kończy.
 
-**Ustalone w lore v1.1 (już w grze):** dawna **Wielka Wojna o Tryby** (ludzka chciwość) wygnała smoki w mrok i uśpiła je. **Kometa** obudziła je i wywołała **Pęknięcie Magii**; część smoków po tak długim śnie zapadła na **Rdzę Umysłu** i postradała zmysły. Nowe teksty maga i smoka są w grze, a ścieżka „Brat smoków” kończy się **smoczą melodią**: smok nuci nutki (widać je na pięciolinii), gracz powtarza je na fujarce. Poza Lublinem zamiast maga Albrechta czeka **Wędrowny Mędrzec** z imieniem zależnym od kraju (lista w `src/content/historia.ts`, z imionami kobiecymi na czas, gdy będzie obrazek mędrczyni). Nowe misje: „Rury na ratuszu”, „Tajemnica stacji” (Podkowa Szczęścia: +10% monet z potworów i band; zniżka −25% u woźniców na zawsze i jeden kurs gratis na dworcu Lublin Główny) i „Zmarznięty smok” u Martina (15 drewna). Na później: Tępy Miecz (potwory ×3 życia dalej niż 5 km od domu), smary u Alchemika, regiony (strefa domu 5 km ma pierwszeństwo przed regionem Wschód). Dalszy ciąg powinien się rozgałęziać według tytułu.
+**Teksty w grze (29.11.2026, dostosowane do arkionu):** mag i jego próby mówią o dziwnym cieple i drganiach, bez komety, Paktu, Wojny o Tryby i Rdzy Umysłu; smok skarży się, że skały pod jego leżem grzeją nierówno. Ścieżka „Brat smoków” kończy się **smoczą melodią**: smok nuci nutki (widać je na pięciolinii), gracz powtarza je na fujarce. Poza Lublinem zamiast maga Albrechta czeka **Wędrowny Mędrzec** z imieniem zależnym od kraju (lista w `src/content/historia.ts`, z imionami kobiecymi na czas, gdy będzie obrazek mędrczyni). Nowe misje: „Rury na ratuszu”, „Tajemnica stacji” (Podkowa Szczęścia: +10% monet z potworów i band; zniżka −25% u woźniców na zawsze i jeden kurs gratis na dworcu Lublin Główny) i „Zmarznięty smok” u Martina (15 drewna). Na później: Tępy Miecz (potwory ×3 życia dalej niż 5 km od domu), smary u Alchemika, regiony (strefa domu 5 km ma pierwszeństwo przed regionem Wschód). Dalszy ciąg powinien się rozgałęziać według tytułu.
 
 **Postacie stałe** (każda ma swoje miejsce w Lublinie):
 - biało-czarny **pies**, który zgubił świnkę-zabawkę;
@@ -79,10 +79,10 @@ Właściciel gry podsunął kierunek, który wszystko spina. Poniżej jest szkic
 | Chochlik | w gangach wszędzie | psotny, złośliwy, kradnie |
 | Herszt / wielki herszt | środek terenu gangu | większy goblin z hełmem i maczugą; pokonany rozbija gang |
 | Driada | lasy | duch lasu, złośliwa |
-| Zombie | przy wodzie | |
-| Szkielet | przy cmentarzach | |
+| Zombie | przy wodzie | do przemyślenia w świetle arkionu |
+| Szkielet | przy cmentarzach | do przemyślenia (biblia wyklucza cmentarze jako miejsca zdarzeń) |
 | Bandyta | listy gończe policji | ludzie z przezwiskami: Mietek Łom, Zdzichu Wytrych, Czarny Kazik… |
-| Smok | tylko w historii | wielki, zieje ogniem; nie każdy zły |
+| Smok | w historii; ok. 12 ręcznie umieszczonych w ciepłych miejscach (w przygotowaniu) | głodny ciepła, rozdrażniony; uspokaja go ciepło |
 
 **Rola miejsc:**
 - **kościół i urząd** dają drobne zlecenia (przegoń chochliki, zanieś ciasto, przynieś grzyby na zupę dla ubogich);
@@ -97,21 +97,16 @@ Właściciel gry podsunął kierunek, który wszystko spina. Poniżej jest szkic
 - przy **rondzie** stoi wędrowny kupiec;
 - przy drogach za miastem stoją **drogowskazy**.
 
-## 6. Pytania, na które lore powinno odpowiedzieć
+## 6. Pytania otwarte (do decyzji właściciela)
 
-1. Czym dokładnie była Kometa, skąd przyleciała i czy wróci?
-2. Dlaczego kometa podziałała na smoki, driady i chochliki, a na ludzi nie (albo słabiej)?
-3. Jak wyglądał Smoczy Pakt i kto go pamięta: mag, stare księgi, babcie?
-4. Skąd wziął się mag Albrecht? Czy ma własne cele?
-5. Kim jest bohater i dlaczego to właśnie on słyszy smoki?
-6. Czy da się „uleczyć” smoki i driady? To droga „Brata smoków”. Co zyskuje „Pogromca”?
-7. Kto stoi nad hersztami gangów?
-8. Jak para i smoczy żar wiążą się z dzisiejszym miastem: tramwaje, dworce, latarnie?
-9. Co z innymi miastami (smok wawelski, Kraków) i czy każde ma swojego smoka?
+1. Czy „Cień smoka” to cień latającej stacji (zwrot z biblii), a arkion jest ciągiem dalszym tej historii czy jej nową wersją?
+2. Czy lochy pod cmentarzami (krypty) i krypta z questu „Czarci Wyrok” zostają? Biblia wyklucza cmentarze jako miejsca zdarzeń.
+3. Czy magia graczy (różdżki, „Kula ognia”) pasuje do świata „bez laserów”?
+4. Kanoniczna Dolina Wydobycia: Bieszczady czy Słowacja? Ile stacji latających?
 
 ## 7. Czego potrzebujemy od autora
 
-- **Tekst o świecie**: historia Paktu, Komety, smoków, driad i chochlików, maga oraz bohatera. Najlepiej z zaznaczeniem, co gracz ma odkrywać po kolei, a co zostaje tajemnicą na później.
+- **Tekst o świecie** zgodny z biblią arkionu: objawy w miastach, opiekunowie źródeł, smoki, driady i chochliki, mag oraz bohater. Najlepiej z zaznaczeniem, co gracz ma odkrywać po kolei, a co zostaje tajemnicą na później.
 - **Dalszy ciąg głównej historii** po spotkaniu ze smokiem, w krokach (kto, gdzie jako rodzaj miejsca, co mówi, co trzeba zrobić), osobno dla „Pogromcy smoka” i „Brata smoków”.
 - **Krótkie teksty w tonie gry.** To telefon, więc dialog ma 1–3 zdania na okienko. Ciepło, z humorem, zrozumiale dla dziecka.
 - Pomysły na **misje poboczne** mile widziane. Adresy i mechanikę dopasujemy sami.

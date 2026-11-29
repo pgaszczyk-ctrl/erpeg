@@ -138,8 +138,8 @@ export const WZORY_ZWIADU: WzorKartki[] = [
   {
     tytul: { pl: 'Potrzebny zwiadowca', en: 'Scout wanted' },
     tresc: {
-      pl: 'Od czasu komety coś się dzieje w miejscu: {miejsce}. Sprawdź ślady i wróć z relacją.',
-      en: 'Something has been going on at {miejsce} since the comet. Check the traces and come back with a report.',
+      pl: 'Ostatnio dzieje się coś dziwnego w miejscu: {miejsce}. Ludzie mówią o cieple i drganiach. Sprawdź ślady i wróć z relacją.',
+      en: 'Something strange has been going on at {miejsce} lately. People talk of warmth and trembling. Check the traces and come back with a report.',
     },
     cel: { pl: 'Sprawdź ślady: {miejsce}', en: 'Check the traces: {miejsce}' },
     koniec: { pl: 'Twoja relacja trafi do akt. Dziękujemy!', en: 'Your report goes into the files. Thank you!' },
@@ -149,7 +149,7 @@ export const WZORY_ZWIADU: WzorKartki[] = [
 /** What the hero finds round an odd place (clues; texts shown when one is looked at). */
 export const TROPY_ZWIADU: { tytul: Txt; tekst: Txt }[] = [
   { tytul: { pl: 'Zadrapania', en: 'Scratches' }, tekst: { pl: 'Świeże zadrapania małych pazurków – chochliki tu bywają.', en: 'Fresh scratches of small claws – imps come here.' } },
-  { tytul: { pl: 'Ciepły odłamek', en: 'A warm shard' }, tekst: { pl: 'Mały odłamek, wciąż ciepły i lekko świecący. Pachnie jak po burzy.', en: 'A small shard, still warm and faintly glowing. It smells like after a storm.' } },
+  { tytul: { pl: 'Ciepły okruch', en: 'A warm crumb' }, tekst: { pl: 'Mały szary okruch, ciężki jak żelazo i wciąż ciepły. Na dłoni lekko drży.', en: 'A small grey crumb, heavy as iron and still warm. It trembles faintly in your palm.' } },
   { tytul: { pl: 'Popiół', en: 'Ashes' }, tekst: { pl: 'Popiół po ognisku i kilka zardzewiałych zębatek.', en: 'Ashes of a campfire and a few rusty cogs.' } },
   { tytul: { pl: 'Ślady', en: 'Footprints' }, tekst: { pl: 'Ślady stóp – za małe na człowieka, za duże na kota.', en: 'Footprints – too small for a person, too big for a cat.' } },
   { tytul: { pl: 'Para', en: 'Steam' }, tekst: { pl: 'Spod kamieni sączy się cienka strużka pary.', en: 'A thin wisp of steam seeps from under the stones.' } },

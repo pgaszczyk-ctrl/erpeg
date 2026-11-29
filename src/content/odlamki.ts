@@ -1,74 +1,147 @@
-// Odłamki komety (właściciel, 27 XI 2026): nadrzędny cel gry. Smoki strzegą odłamków w kilkunastu znanych
-// miejscach świata; gracz je zbiera i porównuje w Gablocie (Kufer → Księga). Na końcu może się okazać, że to
-// wcale nie kometa – teksty zostawiają tajemnicę, niczego nie przesądzają. Bez miejsc świętych i zamkniętych.
-// Lista to propozycja do zatwierdzenia przez właściciela (miejsca w terenie, do których da się dojść).
+// Złoża Pierwotne arkionu (biblia „Arkion Worldwide” v2, 28 XI 2026; dawniej „odłamki komety”, 27 XI 2026).
+// arkion (małą literą) to szary, ciężki minerał podobny do żelaza: w spoczynku lekko grzeje, przy komecie drga.
+// Złoże Pierwotne leży tam, gdzie spadł przy pierwszym przelocie – w skałach, przy gorących źródłach, w kalderach.
+// Smok przy złożu to SĄSIAD głodny ciepła, nie strażnik: uspokaja się go ciepłem (odpływ, para, melodia smoków);
+// walka jest złą drogą z konsekwencją. Gracz nie wie za dużo: słowo „kometa” pada dopiero z wiedzą KNOWS_COMET.
+//
+// Na razie UKRYTE przed graczami (ZLOZA_WLACZONE = false) – fabuła powstaje z właścicielem quest po queście.
+// Zapisów graczy nie ruszamy: klucz flagi zostaje `odlamek:<id>`, wyłączone miejsca zostają na liście z powodem.
+// Lista to propozycja do zatwierdzenia przez właściciela.
 
 import type { GatunekId } from './smoki';
+import { TEST } from '../version';
 
 type T = { pl: string; en: string };
+
+/** Główny wyłącznik: złoża, smoki-sąsiedzi, wpis w dzienniku i Gablota. Na serwerze testowym `?zloza=1` włącza. */
+export const ZLOZA_WLACZONE = false;
+
+export function zlozaWlaczone(): boolean {
+  if (ZLOZA_WLACZONE) return true;
+  if (!TEST || typeof location === 'undefined') return false;
+  return new URLSearchParams(location.search).get('zloza') === '1';
+}
 
 export interface Odlamek {
   id: string;
   nazwa: T;
   lat: number;
   lon: number;
+  /** Smok, który mieszka przy złożu, bo grzeje. */
   gatunek: GatunekId;
-  /** Kolor kryształu (poświata, ikona). */
-  kolor: number;
-  /** „Czym się różni” – notatka w Gablocie, krótka i tajemnicza. */
+  /** Odcień szarości bryły (rdza, sadza, popiół) – próbki różnią się tylko lekko. */
+  odcien: number;
+  /** Notatka w Gablocie: krótka, rzeczowa, tajemnicza – bez słowa „kometa”. */
   cecha: T;
+  /** Wyłączone z generatora: zostawione fabule albo miejsce wrażliwe. Wpis zostaje dla zgodności zapisów. */
+  wylaczone?: string;
 }
 
 export const ODLAMKI: Odlamek[] = [
-  { id: 'tatry', nazwa: { pl: 'Tatry – Dolina Pięciu Stawów', en: 'Tatra Mountains – Five Lakes Valley' }, lat: 49.2135, lon: 20.0490, gatunek: 'gorski', kolor: 0x8fd8ff,
-    cecha: { pl: 'Zimny jak górski potok. Nocą pokrywa się szronem, choć wokół ciepło.', en: 'Cold as a mountain stream. At night it frosts over, though the air is warm.' } },
-  { id: 'salisbury', nazwa: { pl: 'Równina Salisbury', en: 'Salisbury Plain' }, lat: 51.1830, lon: -1.8380, gatunek: 'lesny', kolor: 0xb6f07a,
-    cecha: { pl: 'Pachnie mokrą trawą. Położony na kamieniu, kręci się powoli ku północy.', en: 'Smells of wet grass. Laid on a stone, it slowly turns to face north.' } },
-  { id: 'islandia', nazwa: { pl: 'Islandia – Landmannalaugar', en: 'Iceland – Landmannalaugar' }, lat: 63.9910, lon: -19.0600, gatunek: 'ognisty', kolor: 0xff9a4a,
-    cecha: { pl: 'Gorący. Pod palcami czuć bicie – równe, jak drugie serce.', en: 'Hot. Under your fingers there is a beat – steady, like a second heart.' } },
-  { id: 'norwegia', nazwa: { pl: 'Norwegia – Preikestolen', en: 'Norway – Preikestolen' }, lat: 58.9860, lon: 6.1900, gatunek: 'gorski', kolor: 0xa9c8ff,
-    cecha: { pl: 'Dźwięczy jak szkło, gdy wieje wiatr od morza.', en: 'It rings like glass when the wind blows from the sea.' } },
-  { id: 'kapadocja', nazwa: { pl: 'Kapadocja – Göreme', en: 'Cappadocia – Göreme' }, lat: 38.6430, lon: 34.8300, gatunek: 'ognisty', kolor: 0xffc36b,
-    cecha: { pl: 'W środku pływa pyłek, który zawsze opada w tę samą stronę.', en: 'A speck floats inside and always settles on the same side.' } },
-  { id: 'namib', nazwa: { pl: 'Namib – Sossusvlei', en: 'Namib – Sossusvlei' }, lat: -24.7300, lon: 15.3400, gatunek: 'trujacy', kolor: 0xd88cff,
-    cecha: { pl: 'Suchy jak piasek, a jednak zostawia na dłoni kroplę wody.', en: 'Dry as sand, yet it leaves a drop of water on your palm.' } },
-  { id: 'kilimandzaro', nazwa: { pl: 'Kilimandżaro – brama Machame', en: 'Kilimanjaro – Machame Gate' }, lat: -3.1700, lon: 37.2400, gatunek: 'gorski', kolor: 0xe8f4ff,
-    cecha: { pl: 'Lekki jak piórko. Rzucony w górę spada wolniej niż powinien.', en: 'Light as a feather. Tossed up, it falls slower than it should.' } },
-  { id: 'sigiriya', nazwa: { pl: 'Sigiriya – Lwia Skała', en: 'Sigiriya – Lion Rock' }, lat: 7.9570, lon: 80.7600, gatunek: 'lesny', kolor: 0x6fe0a8,
-    cecha: { pl: 'Na krawędzi wyryte znaki. Żaden uczony ich nie zna.', en: 'Signs are cut into its edge. No scholar knows them.' } },
-  { id: 'halong', nazwa: { pl: 'Zatoka Ha Long', en: 'Ha Long Bay' }, lat: 20.9550, lon: 107.0500, gatunek: 'kwasowy', kolor: 0x7ff0e0,
-    cecha: { pl: 'Słony w smaku. Przyłożony do ucha szumi jak muszla.', en: 'Tastes of salt. Held to your ear it hums like a shell.' } },
-  { id: 'tokio', nazwa: { pl: 'Tokio – Odaiba', en: 'Tokyo – Odaiba' }, lat: 35.6270, lon: 139.7760, gatunek: 'kwasowy', kolor: 0xff8fc8,
-    cecha: { pl: 'Mruga światłem, gdy w pobliżu przejeżdża pociąg.', en: 'It flickers whenever a train passes nearby.' } },
-  { id: 'kings_canyon', nazwa: { pl: 'Australia – Kings Canyon', en: 'Australia – Kings Canyon' }, lat: -24.2500, lon: 131.5700, gatunek: 'ognisty', kolor: 0xff6a4a,
-    cecha: { pl: 'Czerwony jak tutejsza ziemia. Cień rzuca w złą stronę.', en: 'Red as the soil here. Its shadow falls the wrong way.' } },
-  { id: 'wielki_kanion', nazwa: { pl: 'Wielki Kanion', en: 'Grand Canyon' }, lat: 36.0570, lon: -112.1400, gatunek: 'ognisty', kolor: 0xffb05a,
-    cecha: { pl: 'Ma warstwy jak skały kanionu. Jedna warstwa jest… nowsza.', en: 'Layered like the canyon walls. One layer is… newer.' } },
-  { id: 'mojave', nazwa: { pl: 'Pustynia Mojave – Red Rock', en: 'Mojave Desert – Red Rock' }, lat: 36.1350, lon: -115.4270, gatunek: 'trujacy', kolor: 0xc9a0ff,
-    cecha: { pl: 'Nuci. Cicho, tylko w nocy, zawsze tę samą melodię.', en: 'It hums. Quietly, only at night, always the same tune.' } },
-  { id: 'machu_picchu', nazwa: { pl: 'Peru – szlak do Aguas Calientes', en: 'Peru – trail to Aguas Calientes' }, lat: -13.1550, lon: -72.5250, gatunek: 'gorski', kolor: 0x9affc8,
-    cecha: { pl: 'Ciepły z jednej strony, zimny z drugiej. Strony się zamieniają co godzinę.', en: 'Warm on one side, cold on the other. The sides swap every hour.' } },
-  { id: 'patagonia', nazwa: { pl: 'Patagonia – Torres del Paine', en: 'Patagonia – Torres del Paine' }, lat: -50.9420, lon: -73.0000, gatunek: 'gorski', kolor: 0x8ab8ff,
-    cecha: { pl: 'Najcięższy ze wszystkich. Jakby chciał zostać w ziemi.', en: 'The heaviest of all. As if it wanted to stay in the ground.' } },
+  // Zostawione fabule (biblia: Źródło Odniesienia aktu II, Dalekie Węzły aktu IV).
+  { id: 'tatry', nazwa: { pl: 'Tatry – Dolina Pięciu Stawów', en: 'Tatra Mountains – Five Lakes Valley' }, lat: 49.2135, lon: 20.0490, gatunek: 'gorski', odcien: 0x6f747a,
+    cecha: { pl: 'Ciepła jak kamień po słonecznym dniu, choć leżała pod śniegiem.', en: 'Warm as a stone after a sunny day, though it lay under snow.' },
+    wylaczone: 'fabuła: Źródło Odniesienia (akt II)' },
+  { id: 'sigiriya', nazwa: { pl: 'Sigiriya – Lwia Skała', en: 'Sigiriya – Lion Rock' }, lat: 7.9570, lon: 80.7600, gatunek: 'lesny', odcien: 0x6c6f68,
+    cecha: { pl: 'Ciepła i wilgotna. Mech na niej rośnie szybciej niż obok.', en: 'Warm and damp. Moss grows on it faster than beside it.' },
+    wylaczone: 'fabuła: Daleki Węzeł (akt IV)' },
+  { id: 'halong', nazwa: { pl: 'Zatoka Hạ Long', en: 'Hạ Long Bay' }, lat: 20.9550, lon: 107.0500, gatunek: 'kwasowy', odcien: 0x666e70,
+    cecha: { pl: 'Woda wokół niej jest cieplejsza o dłoń.', en: 'The water around it is a hand’s width warmer.' },
+    wylaczone: 'fabuła: Daleki Węzeł (akt IV)' },
+  // Miejsca wrażliwe (biblia: obiekty wojskowe, święte miejsca – nic się z nich nie wynosi).
+  { id: 'salisbury', nazwa: { pl: 'Równina Salisbury', en: 'Salisbury Plain' }, lat: 51.1830, lon: -1.8380, gatunek: 'lesny', odcien: 0x707268,
+    cecha: { pl: 'Ciepła od spodu, zimna od góry.', en: 'Warm underneath, cold on top.' },
+    wylaczone: 'poligon wojskowy, ~1 km od Stonehenge' },
+  { id: 'tokio', nazwa: { pl: 'Tokio – Odaiba', en: 'Tokyo – Odaiba' }, lat: 35.6270, lon: 139.7760, gatunek: 'kwasowy', odcien: 0x6a6d72,
+    cecha: { pl: 'Brzęczy cicho, gdy obok przejeżdża pociąg.', en: 'It buzzes quietly whenever a train passes.' },
+    wylaczone: 'sztuczna wyspa na dawnych bateriach artylerii, nie złoże w skale – zastąpione przez Hakone' },
+  { id: 'kings_canyon', nazwa: { pl: 'Australia – Kings Canyon', en: 'Australia – Kings Canyon' }, lat: -24.2500, lon: 131.5700, gatunek: 'ognisty', odcien: 0x7a6a62,
+    cecha: { pl: 'Rdzawa jak tutejsza ziemia i równie ciepła.', en: 'Rust-red as the soil here, and as warm.' },
+    wylaczone: 'święte miejsca ludu Luritja – do decyzji właściciela' },
+  { id: 'wielki_kanion', nazwa: { pl: 'Wielki Kanion', en: 'Grand Canyon' }, lat: 36.0570, lon: -112.1400, gatunek: 'ognisty', odcien: 0x75695f,
+    cecha: { pl: 'Ma warstwy jak ściany kanionu; jedna jest cieplejsza.', en: 'Layered like the canyon walls; one layer is warmer.' },
+    wylaczone: 'miejsce święte kilku plemion – do decyzji właściciela' },
+
+  // Aktywne propozycje: ciepłe miejsca w skałach, kalderach i przy źródłach.
+  { id: 'islandia', nazwa: { pl: 'Islandia – Landmannalaugar', en: 'Iceland – Landmannalaugar' }, lat: 63.9910, lon: -19.0600, gatunek: 'ognisty', odcien: 0x6b6a6e,
+    cecha: { pl: 'Najcieplejsza ze wszystkich. Przyłożona do policzka grzeje jak kubek herbaty.', en: 'The warmest of all. Held to your cheek it warms like a cup of tea.' } },
+  { id: 'norwegia', nazwa: { pl: 'Norwegia – Preikestolen', en: 'Norway – Preikestolen' }, lat: 58.9860, lon: 6.1900, gatunek: 'gorski', odcien: 0x707680,
+    cecha: { pl: 'Gdy wieje od morza, drży tak drobno, że tylko woda w kubku to pokazuje.', en: 'When the sea wind blows it trembles so finely that only water in a cup shows it.' } },
+  { id: 'kapadocja', nazwa: { pl: 'Kapadocja – Dolina Miłości', en: 'Cappadocia – Love Valley' }, lat: 38.6630, lon: 34.8180, gatunek: 'ognisty', odcien: 0x7a7068,
+    cecha: { pl: 'Pokryta popiołem jak tutejsze skały. Pod popiołem – zwykły szary metal.', en: 'Coated in ash like the rocks here. Under the ash – plain grey metal.' } },
+  { id: 'namib', nazwa: { pl: 'Namib – Sossusvlei', en: 'Namib – Sossusvlei' }, lat: -24.7300, lon: 15.3400, gatunek: 'trujacy', odcien: 0x75706a,
+    cecha: { pl: 'Nocą na pustyni jako jedyna nie stygnie.', en: 'At night in the desert it is the only thing that does not cool.' } },
+  { id: 'kilimandzaro', nazwa: { pl: 'Kilimandżaro – brama Machame', en: 'Kilimanjaro – Machame Gate' }, lat: -3.1700, lon: 37.2400, gatunek: 'gorski', odcien: 0x6e7176,
+    cecha: { pl: 'Szron wokół niej topnieje kółkiem równym jak od cyrkla.', en: 'Frost around it melts in a ring as neat as a compass.' } },
+  { id: 'hakone', nazwa: { pl: 'Hakone – Ōwakudani', en: 'Hakone – Ōwakudani' }, lat: 35.2440, lon: 139.0190, gatunek: 'kwasowy', odcien: 0x6d6c66,
+    cecha: { pl: 'Pachnie siarką z doliny. Woda kapiąca na nią syczy.', en: 'Smells of the valley’s sulphur. Water dripping on it hisses.' } },
+  { id: 'mojave', nazwa: { pl: 'Pustynia Mojave – Red Rock', en: 'Mojave Desert – Red Rock' }, lat: 36.1350, lon: -115.4270, gatunek: 'trujacy', odcien: 0x786a64,
+    cecha: { pl: 'W nocy drży w równym rytmie, jakby coś daleko stukało.', en: 'At night it trembles in a steady beat, as if something far away were knocking.' } },
+  { id: 'machu_picchu', nazwa: { pl: 'Peru – gorące źródła Aguas Calientes', en: 'Peru – Aguas Calientes hot springs' }, lat: -13.1527, lon: -72.5207, gatunek: 'gorski', odcien: 0x6c7068,
+    cecha: { pl: 'Leżała w strumieniu. Woda za nią parowała, przed nią była zimna.', en: 'It lay in a stream. The water behind it steamed; before it, the water was cold.' } },
+  { id: 'patagonia', nazwa: { pl: 'Patagonia – Torres del Paine', en: 'Patagonia – Torres del Paine' }, lat: -50.9420, lon: -73.0000, gatunek: 'gorski', odcien: 0x686c74,
+    cecha: { pl: 'Najcięższa ze wszystkich. Jakby chciała zostać w ziemi.', en: 'The heaviest of all. As if it wanted to stay in the ground.' } },
 ];
 
-/** Tunables: smok strażnik jest silniejszy niż zwykłe smoki w terenie. */
+/** Złoża, które gra pokazuje (bez zostawionych fabule i wrażliwych). */
+export const aktywneZloza = () => ODLAMKI.filter((o) => !o.wylaczone);
+
 export const ODLAMKI_SMOK = {
-  /** Mnożnik siły (życie i ciosy) strażnika odłamka. */
-  moc: 2.5,
-  /** Od jakiej odległości od miejsca odłamka gra szuka legowiska (m). */
+  /** Od jakiej odległości od miejsca złoża gra szuka legowiska (m). */
   szukajM: 4000,
-  /** Klucz w session.flagi: odlamek:<id> = dzień zdobycia. */
+  /** Stary odpływ ciepła stoi tyle metrów od smoka. */
+  odplywM: 16,
+  /** O ile metrów uspokojony smok odchodzi na bok, odsłaniając bryłę. */
+  odsunM: 7,
+  /** Klucz w session.flagi: odlamek:<id> = dzień zdobycia próbki (stary klucz – zapisy graczy zostają). */
   klucz: (id: string) => `odlamek:${id}`,
+  /** Jak zdobyto próbkę: 1 ciepło, 2 melodia, 3 walka (zła droga). */
+  droga: (id: string) => `odlamek:${id}:droga`,
 };
 
+/** Wiedza gracza (biblia: KNOWS_MINERAL, KNOWS_COMET, KNOWS_STATION) – na razie nic jej nie daje. */
+export const wiedza = (flagi: Record<string, number>, k: 'KNOWS_MINERAL' | 'KNOWS_COMET' | 'KNOWS_STATION') => !!flagi[`wiedza:${k}`];
+
+/** Nazwy zależne od wiedzy: „kometa” i „arkion” dopiero, gdy gracz sam to odkryje. */
+export function nazwaZloz(flagi: Record<string, number>): T {
+  if (wiedza(flagi, 'KNOWS_COMET')) return { pl: 'Złoża Pierwotne', en: 'Primordial Deposits' };
+  if (wiedza(flagi, 'KNOWS_MINERAL')) return { pl: 'Bryły arkionu', en: 'Arkion lumps' };
+  return { pl: 'Ciepłe kamienie', en: 'Warm stones' };
+}
+
 export const ODLAMKI_TEKSTY = {
-  tytul: { pl: '💠 Odłamki komety', en: '💠 Comet shards' },
-  zdobyty: { pl: 'Smok pada, a z jego legowiska wysuwa się świecący kryształ. Odłamek komety… choć z bliska nie wygląda jak kamień z nieba.',
-    en: 'The dragon falls, and a glowing crystal slides out of its lair. A comet shard… though up close it does not look like a stone from the sky.' },
-  wDzienniku: { pl: 'Smoki strzegą odłamków w odległych zakątkach świata. Zbierz je i porównaj.', en: 'Dragons guard the shards in far corners of the world. Gather them and compare.' },
-  gablota: { pl: 'Gablota odłamków', en: 'Shard cabinet' },
-  pusta: { pl: 'Jeszcze pusta. Mówią, że pierwszego strzeże smok w Tatrach.', en: 'Still empty. They say the first is guarded by a dragon in the Tatras.' },
-  porownanie: { pl: 'Położone obok siebie, odłamki świecą mocniej. Każdy jest inny – jakby nie pochodziły z jednej komety.',
-    en: 'Laid side by side, the shards glow brighter. Each is different – as if they did not come from one comet.' },
+  ikona: '🪨',
+  smokPrzyZlozu: { pl: 'Smok na ciepłych skałach', en: 'Dragon on the warm rocks' },
+  odplyw: { pl: 'Stary odpływ ciepła', en: 'Old heat outlet' },
+  bryla: { pl: 'Szara bryła', en: 'Grey lump' },
+  legowisko: { pl: '🐉 Smok wygrzewa się na skałach. Nie wygląda na groźnego – raczej na zmarzniętego.', en: '🐉 A dragon is basking on the rocks. It does not look dangerous – more like cold.' },
+  smok: { pl: 'Smok leży na skałach i drży. Ziemia pod nim ledwie grzeje – za mało dla takiego cielska. Nie odejdzie, dopóki nie dostanie ciepła. Kilkanaście kroków dalej z ziemi wystaje stary zawór.',
+    en: 'The dragon lies on the rocks and shivers. The ground beneath barely warms – not enough for such a body. It will not move until it gets warmth. A dozen steps away an old valve sticks out of the ground.' },
+  zaczekaj: { pl: '👋 Zostaw go', en: '👋 Leave it be' },
+  melodia: { pl: '🎵 Zanuć melodię smoków', en: '🎵 Hum the dragons’ tune' },
+  atak: { pl: '⚔ Przegoń go siłą', en: '⚔ Drive it off by force' },
+  atakPewny: { pl: 'Smok nie jest tu wrogiem – jest głodny ciepła. Walka to zła droga i coś się przez nią zmieni. Na pewno?',
+    en: 'The dragon is no enemy here – it is hungry for warmth. Fighting is the wrong way and something will change because of it. Are you sure?' },
+  atakTak: { pl: 'Tak, walczę', en: 'Yes, fight' },
+  atakNie: { pl: 'Nie', en: 'No' },
+  odplywTekst: { pl: 'Zardzewiały zawór przy rurze, z której kiedyś szła ciepła woda. Koło ledwie się rusza.', en: 'A rusty valve on a pipe that once carried warm water. The wheel barely moves.' },
+  odkrec: { pl: '🔧 Odkręć zawór', en: '🔧 Open the valve' },
+  odkrecony: { pl: 'Zawór syczy, para płynie po skałach w stronę smoka. Smok przestaje drżeć, przeciąga się i przenosi bliżej ciepła. Tam, gdzie leżał, coś szarego wystaje z ziemi.',
+    en: 'The valve hisses and steam drifts over the rocks towards the dragon. It stops shivering, stretches and moves closer to the warmth. Where it lay, something grey sticks out of the ground.' },
+  poMelodii: { pl: 'Smok podnosi łeb, słucha i mruczy ten sam motyw. Przesuwa się na bok, jakby robił ci miejsce. Tam, gdzie leżał, coś szarego wystaje z ziemi.',
+    en: 'The dragon raises its head, listens and hums the same tune. It shifts aside as if making room. Where it lay, something grey sticks out of the ground.' },
+  brylaTekst: { pl: 'Szara, ciężka bryła. Wygląda jak kawał żelaza, ale jest ciepła – jak piec długo po wygaszeniu. Powietrze nad nią lekko faluje.',
+    en: 'A grey, heavy lump. It looks like a piece of iron, but it is warm – like a stove long after the fire went out. The air above it shimmers slightly.' },
+  wezProbke: { pl: '✋ Odłam kawałek na próbkę', en: '✋ Break off a sample' },
+  zostaw: { pl: 'Zostaw', en: 'Leave it' },
+  probka: { pl: 'Odłamujesz kawałek wielkości pięści. Ciężki jak żelazo i ciepły. Reszta zostaje w ziemi – smok ma przy czym leżeć.',
+    en: 'You break off a fist-sized piece. Heavy as iron, and warm. The rest stays in the ground – the dragon still has something to lie by.' },
+  poWalce: { pl: 'Smok odlatuje ranny. Zanim opadnie kurz, z zarośli wysypują się chochliki i rzucają na ciepłe skały. Udaje ci się wyrwać im okruch – resztę rozniosą po okolicy.',
+    en: 'The dragon flies off wounded. Before the dust settles, imps pour out of the bushes and throw themselves at the warm rocks. You snatch a crumb from them – they will scatter the rest around.' },
+  wDzienniku: { pl: 'Szare, ciężkie bryły, ciepłe jak piec po wygaszeniu. Leżą tam, gdzie wygrzewają się smoki. Ktoś mądry mógłby wiedzieć, skąd się biorą.',
+    en: 'Grey, heavy lumps, warm as a stove after the fire is out. They lie where dragons bask. Someone wise might know where they come from.' },
+  gablota: { pl: 'Gablota', en: 'Cabinet' },
+  zdobytaSila: { pl: 'zdobyta siłą – okruch wyrwany chochlikom', en: 'taken by force – a crumb snatched from imps' },
+  porownanie: { pl: 'Położone obok siebie wszystkie są ciepłe i wszystkie drżą tak samo drobno. Jakby były z jednego kawałka.',
+    en: 'Laid side by side, all are warm and all tremble just as finely. As if they came from one piece.' },
 };

@@ -73,7 +73,7 @@ import { note } from '../log';
 import { Townsfolk, isNight, type Folk } from './Townsfolk';
 import { PROSBY, MIESZKANCY } from '../content/mieszkancy';
 import { PODLOZE } from '../content/podloze';
-import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, expNaPoziom, MAKS_POZIOM_POSTACI, KARA_OD_POZIOMU } from '../content/historia';
+import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, expNaPoziom, MAKS_POZIOM_POSTACI, KARA_OD_POZIOMU, MELODIA, HISTORIA } from '../content/historia';
 import { HOTEL_CENA, HOTEL_PREMIA, NAMIOT } from '../content/hotele';
 import { WIDOK, TRUDNOSCI, trudnoscZWieku, WYBOR_TRUDNOSCI } from '../content/trudnosc';
 import { DIAMENT, DIAMENT_WSPIERAJACY, GRUPY, POJAZDY, type Grupa } from '../content/sklepy';
@@ -162,8 +162,9 @@ import { keepResume } from '../update';
 import { sesjaWygasla } from '../sesja';
 import { DemoRun } from './Demo';
 import { SmokAI, aktualizujEfekty, wyczyscEfekty, smokSmierc, type StanGracza } from '../objects/SmokAI';
-import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
-import { teksturaOdlamka } from '../odlamekObraz';
+import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from '../content/odlamki';
+import { ZlozaPierwotne } from './ZlozaPierwotne';
+import { playMelody } from '../ui/melody';
 import { GATUNKI_SMOKOW, ATAKI_SMOKA, TRUDNOSC_SMOKOW, SMOKI_NA_MAPIE, type GatunekId } from '../content/smoki';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 import { CombatAudio } from '../audio/CombatAudio';
@@ -573,6 +574,7 @@ export class GameScene extends Phaser.Scene {
   /** Fractions of a half-heart from dragons' attacks and lingering effects add up here. */
   private smokCarry = 0;
   private smokiNaMapie?: SmokiNaMapie;
+  private zlozaPierwotne?: ZlozaPierwotne;
   /** Blows that beat the story's dragon (its life is set when the fight starts). */
   static readonly SMOK_CIOSOW = 10;
   /** Łowiska test pilot (scenes/Lowiska.ts, content/lowiska.ts; ?lowiska=1): wolf packs in real forests. */
@@ -974,7 +976,28 @@ export class GameScene extends Phaser.Scene {
       toast: (t, ms) => this.toast(t, ms),
       zebrany: (id) => !!session.flagi[ODLAMKI_SMOK.klucz(id)],
     });
-    if (TEST) (window as unknown as { __odlamki?: typeof ODLAMKI }).__odlamki = ODLAMKI;
+    // Smoki-sąsiedzi przy Złożach Pierwotnych (content/odlamki.ts): ukryte wyłącznikiem ZLOZA_WLACZONE.
+    this.zlozaPierwotne?.destroy();
+    this.zlozaPierwotne = demo.on ? undefined : new ZlozaPierwotne({
+      scene: this, city: this.city, smoki: () => this.smokiNaMapie, player: () => this.player,
+      dialog: (r) => this.dialog(r), save: () => this.save(true),
+      chochliki: (x, y, ile) => {
+        for (let i = 0; i < ile; i++) {
+          const a = (i / ile) * Math.PI * 2, at = this.city.freeNear(x + Math.cos(a) * 18, y + Math.sin(a) * 14);
+          const e = this.spawnEnemy(at.x, at.y, undefined, 'glut');
+          e.chasing = true;
+        }
+      },
+      znaMelodie: () => session.story.title === HISTORIA.tytulBrat,
+      melodia: async () => {
+        this.scene.pause();
+        await playMelody(MELODIA.nut[session.level === TRUDNOSCI[0] ? 0 : 2] ?? 4);
+        this.scene.resume();
+        consumeAttack();
+        return true;
+      },
+    });
+    if (TEST) (window as unknown as { __odlamki?: unknown }).__odlamki = { lista: ODLAMKI, zloza: this.zlozaPierwotne, smoki: this.smokiNaMapie };
     (window as unknown as { __smok?: (g: GatunekId) => void }).__smok = (g) => {
       const a = Math.random() * Math.PI * 2;
       this.spawnDragon(this.player.x + Math.cos(a) * 70, this.player.y + Math.sin(a) * 50, g);
@@ -1611,6 +1634,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.loch) {
       this.smokiNaMapie?.update(this.player.x, this.player.y);
       this.smokiNaMapie?.dym(this.time.now);
+      this.zlozaPierwotne?.update();
     }
     this.updatePosts(now);
     this.zabytki.update(this.player.x, this.player.y);
@@ -1947,6 +1971,7 @@ export class GameScene extends Phaser.Scene {
     if(this.duelHp===null)for(const n of this.folk.interactionPeople())add(`folk:${n.id}`,n,'talk',n.name,()=>this.talkToFolk(n));
     if(!this.challenge)for(const n of this.training.visibleNpcs())add(`sport:${n.x}:${n.y}`,n,'talk',tx('Trener','Coach'),()=>this.talkSport(n));
     const robot=this.elzet?.interactionTarget();if(robot)out.push(robot);
+    out.push(...(this.zlozaPierwotne?.interactionTargets()??[]));
     const wizard=this.story.wizardSpot();if(wizard)add('wizard',wizard,'talk',tx('Mag','Wizard'),()=>this.story.talkToWizard());
     for(const w of this.lochy?.lista??[])add(`dungeon:${w.id}`,w,'enter',w.misja?.nazwa??(w.rodzaj==='jaskinia'?tx('Jaskinia','Cave'):tx('Piwnica','Cellar')),()=>this.lochDotyk(new Phaser.Math.Vector2(w.x,w.y-FEET.dy),w));
     if(this.loch) {
@@ -2649,36 +2674,6 @@ export class GameScene extends Phaser.Scene {
     this.gearChanged();
   }
 
-  /**
-   * A comet shard's guardian is beaten (content/odlamki.ts): the code-drawn crystal rises from the lair with a glow,
-   * floats to the hero, then a short dialog; saved as session.flagi['odlamek:<id>'] (day number).
-   */
-  private zdobadzOdlamek(id: string, x: number, y: number) {
-    const o = ODLAMKI.find((q) => q.id === id);
-    if (!o || session.flagi[ODLAMKI_SMOK.klucz(id)]) return;
-    session.flagi[ODLAMKI_SMOK.klucz(id)] = Math.floor(Date.now() / 86_400_000);
-    const key = teksturaOdlamka(this, o.kolor);
-    const glow = this.add.image(x, y - 6, 'odlamek-blask').setTint(o.kolor).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8).setScale(1.4).setDepth(y + 1);
-    const k = this.add.image(x, y - 4, key).setScale(0.5).setDepth(y + 2);
-    this.tweens.add({ targets: [k, glow], y: y - 22, duration: 900, ease: 'Sine.Out' });
-    this.tweens.add({ targets: glow, alpha: 0.35, yoyo: true, repeat: -1, duration: 420 });
-    this.time.delayedCall(1700, () => {
-      this.tweens.add({
-        targets: [k, glow], x: () => this.player.x, y: () => this.player.y - 10, scale: 0.2, duration: 650, ease: 'Quad.In',
-        onComplete: () => {
-          k.destroy(); glow.destroy();
-          const n = ODLAMKI.filter((q) => session.flagi[ODLAMKI_SMOK.klucz(q.id)]).length;
-          this.dialog({
-            title: `${tr(ODLAMKI_TEKSTY.tytul)} ${n}/${ODLAMKI.length}`,
-            text: `${tr(ODLAMKI_TEKSTY.zdobyty)}\n\n${tr(o.nazwa)}: ${tr(o.cecha)}`,
-            buttons: ['OK'], onChoose: () => {},
-          });
-          this.save(true);
-        },
-      });
-    });
-  }
-
   /** Index of the difficulty (0 Dziecięcy … 4 Hardkor) for the dragons' table. */
   private trudnoscIdx() {
     return Math.max(0, TRUDNOSCI.indexOf(session.level));
@@ -2839,9 +2834,10 @@ export class GameScene extends Phaser.Scene {
       if (s.ownLook) smokSmierc(this, s, s.gatunek); // the artist's dragon lies down and fades
       this.enemies = this.enemies.filter((e) => e !== s);
       this.smokiNaMapie?.pokonany(s);
-      this.smokLup(s.gatunek, s.x, s.y);
+      // A deposit's neighbour beaten (the wrong way): no reward, imps loot the warm rocks (ZlozaPierwotne).
       const odl = s.getData('odlamek') as string | undefined;
-      if (odl) this.zdobadzOdlamek(odl, s.x, s.y);
+      if (odl) this.zlozaPierwotne?.poWalce(odl, s.x, s.y);
+      else this.smokLup(s.gatunek, s.x, s.y);
       session.stats.kills.smok = (session.stats.kills.smok ?? 0) + 1;
       this.emitHud();
       return;
@@ -8334,23 +8330,13 @@ export class GameScene extends Phaser.Scene {
     };}).concat(this.odlamkiWDzienniku());
   }
 
-  /** „Odłamki komety N/M”: the nearest shard not yet taken, in words only (no arrow across the world). */
+  /**
+   * Warm stones (Złoża Pierwotne, content/odlamki.ts) in the journal: only once the hero holds a sample, with no
+   * count and no hint where the next one lies (bible: the player must not know too much).
+   */
   private odlamkiWDzienniku(): QuestLine[] {
-    const brak = ODLAMKI.filter((o) => !session.flagi[ODLAMKI_SMOK.klucz(o.id)]);
-    const n = ODLAMKI.length - brak.length;
-    let far: string | null = null;
-    if (brak.length) {
-      const tu = this.city.toLatLon(this.player.x, this.player.y);
-      const km = (o: { lat: number; lon: number }) => {
-        const r = Math.PI / 180, a = Math.sin(((o.lat - tu.lat) * r) / 2) ** 2 + Math.cos(tu.lat * r) * Math.cos(o.lat * r) * Math.sin(((o.lon - tu.lon) * r) / 2) ** 2;
-        return 12742 * Math.asin(Math.sqrt(a));
-      };
-      const best = brak.reduce((a, b) => (km(a) < km(b) ? a : b));
-      const d = km(best);
-      const ile = d < 5 ? tx('tuż obok', 'right here') : d < 100 ? `~${Math.round(d)} km` : `~${Math.round(d / 100) * 100} km`;
-      far = `${tx('Najbliższy', 'Nearest')}: ${tr(best.nazwa)} – ${lang === 'en' ? '' : kierunekSlownie(tu, best) + ', '}${ile}`;
-    }
-    return [{ id: 'odlamki', title: `${tr(ODLAMKI_TEKSTY.tytul)} ${n}/${ODLAMKI.length}`, text: tr(ODLAMKI_TEKSTY.wDzienniku), color: '#8fd8ff', main: false, far, arrow: false, bezStrzalki: true }];
+    if (!zlozaWlaczone() || !ODLAMKI.some((o) => session.flagi[ODLAMKI_SMOK.klucz(o.id)])) return [];
+    return [{ id: 'odlamki', title: `${ODLAMKI_TEKSTY.ikona} ${tr(nazwaZloz(session.flagi))}`, text: tr(ODLAMKI_TEKSTY.wDzienniku), color: '#a9a49a', main: false, far: null, arrow: false, bezStrzalki: true }];
   }
 
   /**

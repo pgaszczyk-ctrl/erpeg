@@ -36,7 +36,11 @@ export const HISTORIA = {
     /** Z jakiego poziomu postaci mag zdradzi tajemnicę. */
     wymaganyPoziom: 5,
     zaSlaby: 'Hmm… Czuję, że widziałeś cień. Ale jesteś jeszcze za słaby na tę opowieść. Wróć, gdy osiągniesz {poziom}. poziom.',
-    tekst: 'Smoki wróciły! Kometa, która niedawno przecięła niebo, obudziła je z wiekowego snu. Kiedyś żyliśmy w zgodzie, ale ludzka chciwość w dawnej Wojnie o Tryby wygnała je w mrok. Teraz wracają, lecz uważaj – od tak długiego snu niektóre z nich zapadły na Rdzę Umysłu i postradały zmysły. Znalazłem leże za miastem. Musisz tam iść, zanim bestia zrobi krzywdę sobie lub komuś z nas.',
+    // Lore arkionu (29.11.2026): mag mówi o dziwnym cieple i drganiach, nie zdradza przyczyny.
+    tekst: {
+      pl: 'Smoki są niespokojne. Od jakiegoś czasu w okolicy dzieją się dziwne rzeczy: garnki brzęczą na półkach, stare mury grzeją nocą, woda w studniach jest cieplejsza niż zwykle. Smoki czują to pierwsze – szukają ciepła i robią się rozdrażnione. Skąd to się bierze, jeszcze nie wiem. Znalazłem leże za miastem. Idź tam, zanim zmarznięta, rozdrażniona bestia zrobi krzywdę sobie lub komuś z nas.',
+      en: 'The dragons are restless. For some time strange things have been happening around here: pots ring on shelves, old walls are warm at night, well water is warmer than usual. Dragons feel it first – they look for warmth and grow irritable. Where it comes from, I do not know yet. I have found a lair outside the town. Go there before the cold, irritable beast hurts itself or one of us.',
+    },
   },
   /**
    * WĘDROWNY MĘDRZEC: poza Lublinem zamiast maga Albrechta. Imię zależy od
@@ -64,13 +68,22 @@ export const HISTORIA = {
   zbadaj: '🔍 Zbadaj to cudo',
   poZbadaj: 'Smok przekrzywia głowę i nie atakuje. Podejdź bliżej, może da się z nim porozmawiać.',
   rozmowa: [
-    'Smok odzywa się głębokim głosem: „Blask komety wyrwał mnie z ziemi… Wasz świat się zmienił. Pełno tu gryzącego dymu i ryczących maszyn parowych.”',
-    '„Gdzie podziały się spokojne lasy, których strzegliśmy? Gdzie jabłka, które przynosili nam wasi przodkowie?”',
-    '„Jeśli naprawdę pamiętasz dawny pakt, udowodnij to. Zagraj naszą melodię, a znów staniemy się waszymi strażnikami…”',
+    { pl: 'Smok odzywa się głębokim głosem: „Skały pod moim leżem grzeją nierówno… raz za słabo, raz drżą jak kocioł przed wybuchem. Nie mogę spać. Wasz świat się zmienił – pełno tu gryzącego dymu i ryczących maszyn parowych.”',
+      en: 'The dragon speaks in a deep voice: “The rocks under my lair warm unevenly… sometimes too little, sometimes they tremble like a boiler about to burst. I cannot sleep. Your world has changed – full of biting smoke and roaring steam engines.”' },
+    { pl: '„Gdzie podziały się spokojne lasy i ciepłe źródła, przy których żyliśmy obok waszych przodków? Gdzie jabłka, które nam przynosili?”',
+      en: '“Where are the quiet forests and warm springs where we lived beside your ancestors? Where are the apples they brought us?”' },
+    { pl: '„Jeśli naprawdę chcesz pomóc, zagraj naszą melodię. Starzy ludzie z gór ją znali. Wtedy uwierzę, że jesteś przyjacielem…”',
+      en: '“If you truly want to help, play our tune. The old mountain folk knew it. Then I will believe you are a friend…”' },
   ],
   /** Po zagraniu melodii (ui/melody.ts). */
-  poMelodii: 'Smok przymyka ślepia i mruczy z zadowoleniem: „Tak… to nasza pieśń. Pamiętasz pakt. Od dziś znów będziemy strzec waszych lasów i rzek – a ty, Bracie smoków, nie zapomnij o jabłkach.”',
-  wygrana: 'Smok pada z hukiem. Ziemia drży, a nad lasem unosi się dym. W jego oczach gaśnie mętny blask Rdzy Umysłu – już nikogo nie skrzywdzi. Pokonałeś smoka!',
+  poMelodii: {
+    pl: 'Smok przymyka ślepia i mruczy z zadowoleniem: „Tak… to nasza pieśń. Znasz ją, więc jesteś przyjacielem. Od dziś będę żył obok was spokojnie – a ty, Bracie smoków, nie zapomnij o jabłkach.”',
+    en: 'The dragon half-closes its eyes and purrs: “Yes… that is our song. You know it, so you are a friend. From now on I will live beside you in peace – and you, Brother of Dragons, do not forget the apples.”',
+  },
+  wygrana: {
+    pl: 'Smok pada z hukiem. Ziemia drży, a nad lasem unosi się dym. Jego niespokojne ślepia gasną – już nikogo nie skrzywdzi. Pokonałeś smoka… choć szukał tylko ciepła.',
+    en: 'The dragon falls with a crash. The ground shakes and smoke rises over the forest. Its restless eyes go dark – it will hurt no one now. You have defeated the dragon… though it was only looking for warmth.',
+  },
   tytulPogromca: 'Pogromca smoka',
   tytulBrat: 'Brat smoków',
   nagroda: { exp: 300, monety: 200 },

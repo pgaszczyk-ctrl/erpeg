@@ -5,6 +5,7 @@ import { fitHd, ensureHd } from '../sprites';
 import { PX_PER_M, type CityMap, type Place } from '../map/CityMap';
 import { HISTORIA, MELODIA, poziomPostaci, imieMedrca, expNaPoziom } from '../content/historia';
 import { TRUDNOSCI } from '../content/trudnosc';
+import { tr } from '../i18n';
 import { playMelody } from '../ui/melody';
 import { showBrag } from '../ui/brag';
 import { consumeAttack } from '../controls';
@@ -292,7 +293,7 @@ export class Story {
     }
     this.host.dialog({
       title: `🧙 ${m.imie}`,
-      text: m.tekst,
+      text: tr(m.tekst),
       buttons: ['Ruszam na smoka!'],
       onChoose: async () => {
         if (st.st !== 'smok' || !st.dragon || st.dragon.m !== this.city.id) {
@@ -398,7 +399,7 @@ export class Story {
     const pages = HISTORIA.rozmowa;
     const show = (i: number) => this.host.dialog({
       title: '🐉 Smok',
-      text: pages[i],
+      text: tr(pages[i]),
       buttons: [i < pages.length - 1 ? 'Słucham dalej…' : '🎵 Zagram waszą melodię'],
       onChoose: () => (i < pages.length - 1 ? show(i + 1) : this.melody()),
     });
@@ -412,13 +413,13 @@ export class Story {
     await playMelody(MELODIA.nut[lvl] ?? 4);
     this.scene.scene.resume();
     consumeAttack();
-    this.host.dialog({ title: '🐉 Smok', text: HISTORIA.poMelodii, buttons: ['Zostańmy przyjaciółmi!'], onChoose: () => this.finish(HISTORIA.tytulBrat, true) });
+    this.host.dialog({ title: '🐉 Smok', text: tr(HISTORIA.poMelodii), buttons: ['Zostańmy przyjaciółmi!'], onChoose: () => this.finish(HISTORIA.tytulBrat, true) });
   }
 
   /** The dragon fell in battle. */
   dragonKilled() {
     this.busy = true;
-    this.host.dialog({ title: '⚔ Zwycięstwo!', text: HISTORIA.wygrana, buttons: ['Hurra!'], onChoose: () => this.finish(HISTORIA.tytulPogromca, false) });
+    this.host.dialog({ title: '⚔ Zwycięstwo!', text: tr(HISTORIA.wygrana), buttons: ['Hurra!'], onChoose: () => this.finish(HISTORIA.tytulPogromca, false) });
   }
 
   private finish(title: string, friend: boolean) {
@@ -564,7 +565,7 @@ export class Story {
     if (!st.proby) {
       st.proby = { done: [], carry: 0 };
       const k = this.assignNext();
-      const intro = fill(st.luska?.done ? PROBY_MAGA.wstep : PROBY_MAGA.wstepBez, { poziom: need });
+      const intro = fill(tr(st.luska?.done ? PROBY_MAGA.wstep : PROBY_MAGA.wstepBez), { poziom: need });
       const text = k ? `${intro}\n\n${fill(PROBY_MAGA.nastepna, { proba: this.trialName(k) })}\n${this.trialOrder(k)}` : `${intro}\n\n${fill(PROBY_MAGA.poProbach, { brak: expNaPoziom(need) - session.exp, poziom: need })}`;
       this.host.dialog({ title, text, buttons: ['Zrobię to!'], onChoose: () => {
         this.host.hud();
@@ -601,7 +602,7 @@ export class Story {
     this.busy = true;
     this.host.dialog({
       title: PROBY_MAGA.golab,
-      text: `${PROBY_MAGA[k].liscik}\n\n+${exp} EXP\n\n${tail}`,
+      text: `${tr(PROBY_MAGA[k].liscik)}\n\n+${exp} EXP\n\n${tail}`,
       buttons: ['Dalej!'],
       onChoose: () => {
         this.busy = false;
@@ -731,8 +732,8 @@ export class Story {
     this.busy = true;
     this.host.dialog({
       title: `${L.tytul} – ${krotkaNazwa(place.name) ?? place.name}`,
-      text: `${r.opowiesc}\n\n${r.pytanie}`,
-      buttons: order.map((j) => r.odpowiedzi[j]),
+      text: `${tr(r.opowiesc)}\n\n${tr(r.pytanie)}`,
+      buttons: order.map((j) => tr(r.odpowiedzi[j])),
       odpowiedzi: true,
       onChoose: (b) => {
         if (order[b] !== 0) {
