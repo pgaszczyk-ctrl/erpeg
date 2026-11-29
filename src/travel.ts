@@ -115,6 +115,8 @@ export async function getMap(id: string) {
  */
 export async function getSurfaceMap(lat: number, lon: number): Promise<CityMap> {
   const id = worldMapId(lat, lon); // validate even when the point belongs to a prepared map
+  // Makieta wysokości (?wzgorza=): zawsze mapa świata (tylko ona umie się obracać, ?obrot=).
+  if (typeof location !== 'undefined' && location.search.includes('wzgorza=')) return getMap(id);
   const lublin = await getMap('lublin');
   if (lublin.hasLatLon(lat, lon)) return lublin;
   const candidates = world.towns.filter(t => t.bbox && lon >= t.bbox[0] && lat >= t.bbox[1] && lon <= t.bbox[2] && lat <= t.bbox[3])

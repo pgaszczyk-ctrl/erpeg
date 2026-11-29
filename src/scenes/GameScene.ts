@@ -1,3 +1,4 @@
+import { MakietaWzgorz, makietaWzgorz } from '../makieta/wzgorza';
 import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
 import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
@@ -652,6 +653,7 @@ export class GameScene extends Phaser.Scene {
     this.localTown = null;
     this.askingTown = false;
     this.mapView = new MapRenderer(this, this.city);
+    if (makietaWzgorz()) new MakietaWzgorz(this, this.city, () => [...((this.mapView as unknown as { chunks: Map<string, never> }).chunks.values())], () => this.player);
     this.testRide = new TestRide(this);
     this.stworyChibi = stworyChibi() ? new StworyChibi(this) : undefined;
     if (this.stworyChibi) { const sc = this.stworyChibi; this.events.once('shutdown', () => { sc.destroy(); if (this.stworyChibi === sc) this.stworyChibi = undefined; }); }
@@ -6430,7 +6432,7 @@ export class GameScene extends Phaser.Scene {
   private checkingBorder = false;
   /** Walking uses exactly the same geographic owner as every form of transport. */
   private crossBorder(now: number) {
-    if (this.travelling || this.checkingBorder || demo.on || this.city.loch || now < this.crossAt || this.player.isDead) return;
+    if (this.travelling || this.checkingBorder || demo.on || makietaWzgorz() || this.city.loch || now < this.crossAt || this.player.isDead) return;
     this.crossAt = now + 500;
     this.checkDroga();
     const { x, y } = this.player;

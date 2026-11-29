@@ -4,6 +4,25 @@
 // collision tests, address search and spawn-point picking.
 
 import type { Terrain } from './terrain';
+
+/**
+ * Makieta wysokości (29.11.2026): mapę świata można obejrzeć z czterech stron. `?obrot=90|180|270` obraca rzut
+ * (kamera stoi na wschodzie / północy / zachodzie i patrzy w przeciwną stronę); cały generator, kolizje i teren
+ * działają w obróconym układzie bez zmian. Tylko do makiety – zapisy pozycji i mgły nie znają obrotu.
+ */
+const OBROT = (() => {
+  try {
+    const v = Number(new URLSearchParams(location.search).get('obrot') ?? 0);
+    return [90, 180, 270].includes(v) ? v : 0;
+  } catch { return 0; }
+})();
+/** (e, s) = piksele na wschód i na południe → piksele mapy przy kamerze obróconej o `kat` (90 = kamera na wschodzie). */
+function obrocRzut(e: number, s: number, kat: number) {
+  if (kat === 90) return { x: -s, y: e };
+  if (kat === 180) return { x: -e, y: -s };
+  if (kat === 270) return { x: s, y: -e };
+  return { x: e, y: s };
+}
 import type { PlanLochu } from '../loch/plan';
 import type { Siedlisko } from '../siedliska/typy';
 
@@ -1076,7 +1095,8 @@ export class CityMap {
     const { lon: oLon, lat: oLat, lat0 } = this.origin;
     const mLat = 111132.954 - 559.822 * Math.cos((2 * lat0 * Math.PI) / 180);
     const mLon = 111412.84 * Math.cos((lat0 * Math.PI) / 180);
-    return { x: (lon - oLon) * mLon * PX_PER_M, y: (oLat - lat) * mLat * PX_PER_M };
+    const e = (lon - oLon) * mLon * PX_PER_M, s = (oLat - lat) * mLat * PX_PER_M;
+    return this.id.startsWith('w:') ? obrocRzut(e, s, OBROT) : { x: e, y: s };
   }
 
   /** Is this latitude/longitude on this map (inside its boundary)? */
@@ -1219,6 +1239,7 @@ export class CityMap {
     const { lon: oLon, lat: oLat, lat0 } = this.origin;
     const mLat = 111132.954 - 559.822 * Math.cos((2 * lat0 * Math.PI) / 180);
     const mLon = 111412.84 * Math.cos((lat0 * Math.PI) / 180);
+    if (this.id.startsWith('w:') && OBROT) ({ x, y } = obrocRzut(x, y, (360 - OBROT) % 360));
     return { lat: oLat - y / PX_PER_M / mLat, lon: oLon + x / PX_PER_M / mLon };
   }
 

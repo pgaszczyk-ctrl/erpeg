@@ -67,7 +67,9 @@ export const GROUND_DEPTH = -1e8;
  * chunk past the view, so 4–6 are needed while walking.
  */
 const LOW_MEMORY = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-const MAX_CHUNKS = DOTS > 1 ? (LOW_MEMORY ? 6 : 8) : 16;
+// Makieta wysokości (?wzgorza=…): szeroki widok i zapas na wypiętrzenie – więcej kawałków naraz.
+const MAKIETA_WZGORZ = typeof location !== 'undefined' && location.search.includes('wzgorza=');
+const MAX_CHUNKS = MAKIETA_WZGORZ ? 24 : DOTS > 1 ? (LOW_MEMORY ? 6 : 8) : 16;
 const CAR_ROADS = new Set(['major', 'medium', 'minor', 'pedestrian', 'service']);
 /**
  * Does a street object at (x, y) beside line `own` stand on (or right by)
