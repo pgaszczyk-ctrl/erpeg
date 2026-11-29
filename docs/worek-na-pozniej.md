@@ -1,0 +1,55 @@
+# Worek na później
+
+Pomysły odłożone na później. Co niedzielę rano Claude otwiera ten plik i podsumowuje, co w nim zostało do zrobienia.
+Gdy coś zostanie zrobione albo odrzucone, przenieś to do sekcji „Zamknięte” na dole (z datą i jednym zdaniem dlaczego).
+
+---
+
+## 1. Wysokość terenu: wzgórza w miastach i góry, które widać (odłożone 29.11.2026, wracamy ok. 6.12.2026)
+
+### Pomysł (właściciel)
+- Wzgórza i różnice wysokości mają być widoczne i ładne także w mieście: Zamek Królewski na skarpie w Warszawie,
+  wzgórze zamkowe w Lublinie, Droga pod Reglami w Zakopanem.
+- Góry mają robić wrażenie, a strome zbocza mogą wyglądać na strome.
+- Kłopot: strome zbocza zwrócone na północ odwracają się od kamery i znikają, więc nie widać, jak po nich iść.
+- Wzór wyglądu: zrzut z gry w stylu CrossCode, który przysłałeś (tarasy z wysokimi skalnymi ścianami, trawa na krawędziach,
+  głębia z chmurami tam, gdzie teren urywa się w dół).
+- Nie chcemy znaków wysokości (schodów, murów oporowych dodawanych tylko po to, żeby pokazać wzniesienie).
+- Jedno źródło wysokości dla całego świata: **Copernicus GLO-30** (30 m, cała Ziemia). Bez osobnych danych dla Polski.
+  Działa wszędzie tak samo, np. w Kuala Lumpur, bez ręcznej pracy dla pojedynczych miejsc.
+
+### Co już sprawdziliśmy (makieta na silniku gry, 29.11.2026)
+- Kod makiety jest na gałęzi `ccr-0ce68f6f-r135xq` i włącza się tylko z parametrem `?wzgorza=<plik wysokości>`
+  (`src/makieta/wzgorza.ts`).
+- **Obrót mapy w 4 strony działa** (`?obrot=0|90|180|270`, `src/map/CityMap.ts` `obrocRzut`): kamera może stanąć na
+  północy, południu, wschodzie albo zachodzie, a generator, kolizje i teren działają w obróconym układzie bez zmian.
+  To odpowiedź na zbocza od północy: z drugiej strony stają się widoczne.
+  Haczyk: obrazki od grafika (Zamek Lubelski, Targi, Brama Krakowska) mają tylko jeden widok.
+- **Ciągłe wypiętrzenie terenu** (każdy punkt ziemi przesunięty w górę ekranu o swoją wysokość, ukosem ścian budynków):
+  działa, ale efekt jest za słaby. Nawet przy trzykrotnym przewyższeniu wzgórze w Lublinie tylko się przesuwa.
+- **Tarasy liczone wprost z wysokości** (wysokość w stopniach): krawędzie przecinają drogi koślawo, więc ta wersja została
+  odrzucona.
+- Copernicus to model powierzchni (z budynkami i koronami drzew). Makieta odfiltrowuje budynki prostym filtrem
+  (wycina wybrzuszenia węższe niż ok. 60 m); las zostaje trochę wyżej.
+- Przy okazji: próbka mapy Warszawy (`data/world-sample/warszawa.pmtiles`) i naprawa instalacji narzędzia `pmtiles`
+  w workflow „World map sample”.
+
+### Proponowane rozwiązanie (do zrobienia)
+1. **Ściany tylko tam, gdzie teren naprawdę się urywa**: skarpa warszawska, zbocza wzgórza zamkowego, brzegi wąwozów,
+   zbocza gór. Łagodne stoki zostają ciągłe, tylko lekko wypiętrzone i cieniowane.
+2. **Krawędź ściany prowadzona po zieleni**, nigdy w poprzek ulicy ani przez budynek.
+3. **Każda droga, która przecina krawędź, staje się rampą**: stopień rozłożony wzdłuż drogi, z murkiem po bokach
+   (jak ścieżki w CrossCode). Od tego zależy, czy da się chodzić od każdej strony.
+4. **Głębia w dół**: tam, gdzie teren opada daleko, w tle mgła i dalekie zbocza (jak chmury na wzorcowym zrzucie).
+5. **Obrót kamery w 4 strony** jako opcja dla gracza, dopiero gdy zabytki od grafika dostaną widoki z 4 stron
+   albo zostaną narysowane kodem.
+6. Najpierw prototyp na wzgórzu zamkowym w Lublinie i skarpie warszawskiej, zrzuty dla właściciela, potem decyzja.
+
+Uwaga: to większa robota w generatorze mapy (rozpoznawanie stromych krawędzi, rampy na drogach), a nie szybka nakładka
+na obraz.
+
+---
+
+## Zamknięte
+
+(nic)
