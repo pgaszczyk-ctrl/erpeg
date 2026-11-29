@@ -1802,14 +1802,14 @@ export class MapRenderer {
         if (this.deco.hydrant) {
           this.along(l, D.hydrant.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const hx = x - uy * (off + PX_PER_M) * side, hy = y + ux * (off + PX_PER_M) * side;
-            if (free(hx, hy) && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
+            if (free(hx, hy) && m.zabudowa(hx, hy) >= 0.5 && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
           });
         }
         if (this.deco.slup && l.kind !== 'minor') {
           this.along(l, D.slup.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const offset = off + (rysowanaMakieta ? 4 : 2) * PX_PER_M;
             const px = x + uy * offset * side, py = y - ux * offset * side;
-            if (free(px, py) && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
+            if (free(px, py) && m.zabudowa(px, py) >= 0.5 && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
           });
         }
       }
@@ -1880,7 +1880,8 @@ export class MapRenderer {
           // At the road's edge: a little further out there is no more road (a dual carriageway's middle or a wide junction).
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
-          if (edge && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
+          // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
+          if (edge && m.zabudowa(x, y) >= 0.5 && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
           side = -side;
           t += step;
         }

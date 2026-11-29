@@ -65,6 +65,7 @@ try {
     page.on('console', (m) => { if (/Ludzik|WebGL|three/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 300)); });
     page.on('dialog', (d) => d.accept());
     const q = new URLSearchParams({ lang: JEZYK, pogoda: process.env.POGODA ?? 'czysto', miesiac: process.env.MIESIAC ?? '7' });
+    if (process.env.BEZ_ZAMKU) q.set('bezZamku', '1');
     if (process.env.SNIEG) q.set('snieg', process.env.SNIEG);
     if (process.env.PORA) q.set('pora', process.env.PORA);
     if (process.env.GORY === '0') q.set('gory', '0');
@@ -77,7 +78,7 @@ try {
       await page.evaluate(([la, lo]) => {
         const s = window.__game.scene.getScene('game');
         let p = s.city.fromLatLon(la, lo);
-        const b = s.city.findBuilding('Zamek w Lublinie');
+        const b = new URLSearchParams(location.search).has('bezZamku') ? null : s.city.findBuilding('Zamek w Lublinie');
         if (b) { p = { x: (b.x0 + b.x1) / 2 + Number(new URLSearchParams(location.search).get('dx') ?? 0), y: b.y1 + Number(new URLSearchParams(location.search).get('dy') ?? 70) }; }
         p = s.city.freeNear(p.x, p.y) ?? p;
         s.player.setPosition(p.x, p.y);
