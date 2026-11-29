@@ -18,7 +18,7 @@ export function losujJakosc(los: () => number) {
 }
 
 export interface WierszLupu {
-  /** Co: 'zloto', 'diament', 'mikstura', 'serce', id towaru (OWOCE), amunicji (AMUNICJA) albo przedmiotu (PRZEDMIOTY). */
+  /** Co: 'zloto', 'diament', 'mikstura' (stare 'serce' z panelu = mikstura), id towaru (OWOCE), amunicji (AMUNICJA) albo przedmiotu (PRZEDMIOTY). */
   co: string;
   ile: number;
   /** Szansa w procentach (0,05 = jeden raz na 2000). */
@@ -51,7 +51,6 @@ export function lupOpcje(): { id: string; nazwa: string; grupa: string }[] {
     { id: 'zloto', nazwa: 'Złoto (monety)', grupa: 'Pieniądze' },
     { id: 'diament', nazwa: 'Diament', grupa: 'Pieniądze' },
     { id: 'mikstura', nazwa: 'Mikstura leczenia', grupa: 'Leczenie' },
-    { id: 'serce', nazwa: 'Serce (leczy pół serca)', grupa: 'Leczenie' },
     ...(Object.keys(OWOCE) as Owoc[]).map((k) => ({ id: k, nazwa: OWOCE[k].nazwa, grupa: 'Towary' })),
     ...(Object.keys(AMUNICJA) as Amunicja[]).map((k) => ({ id: k, nazwa: AMUNICJA[k].nazwa, grupa: 'Amunicja' })),
     ...PRZEDMIOTY.filter(p => p.baza === p.id).map(p => ({ id: `los_${p.id}`, nazwa: `${p.nazwa.split(' — ')[0]} — losowa jakość (21/22/25/22/10%)`, grupa: p.miejsce === 'bron' ? 'Broń — losowa jakość' : 'Pancerze — losowa jakość' })),
@@ -79,15 +78,15 @@ export function ustawStwory(v: Record<string, { exp?: number | null; lup?: Wiers
 export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   // Animals (owner, 22 Nov 2026: „chochliki mogą mieć złoto, ale wilki nie; miecze tylko humanoidy”): no gold and no
   // gear – fangs instead (kieł sells for 15), so a hunt still pays about as much as before.
-  wilk: [{ co: 'kiel', ile: 1, szansa: 80 }, { co: 'kiel', ile: 1, szansa: 30 }, { co: 'serce', ile: 1, szansa: 15 }],
-  warg: [{ co: 'kiel', ile: 2, szansa: 90 }, { co: 'kiel', ile: 1, szansa: 55 }, { co: 'serce', ile: 1, szansa: 20 }, { co: 'mikstura', ile: 1, szansa: 4 }, { co: 'diament', ile: 1, szansa: 0.1 }],
+  wilk: [{ co: 'kiel', ile: 1, szansa: 80 }, { co: 'kiel', ile: 1, szansa: 30 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  warg: [{ co: 'kiel', ile: 2, szansa: 90 }, { co: 'kiel', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 6 }, { co: 'diament', ile: 1, szansa: 0.1 }],
   // Imps are thieves: gold and whatever they stole (some of the gear wolves used to carry went to them).
-  glut: [{ co: 'zloto', ile: 3, szansa: 70 }, { co: 'zloto', ile: 3, szansa: 30 }, { co: 'serce', ile: 1, szansa: 15 }, { co: 'jablko', ile: 1, szansa: 20 }, { co: 'strzaly', ile: 5, szansa: 10 }, { co: 'los_kijek', ile: 1, szansa: 2 }, { co: 'los_skorzane_buty', ile: 1, szansa: 1.5 }, { co: 'los_skorzany_helm', ile: 1, szansa: 1.5 }, { co: 'los_zelazny', ile: 1, szansa: 1 }],
-  koziol: [{ co: 'kiel', ile: 6, szansa: 100 }, { co: 'kiel', ile: 4, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 60 }, { co: 'serce', ile: 2, szansa: 100 }, { co: 'diament', ile: 1, szansa: 5 }],
+  glut: [{ co: 'zloto', ile: 3, szansa: 70 }, { co: 'zloto', ile: 3, szansa: 30 }, { co: 'mikstura', ile: 1, szansa: 3 }, { co: 'jablko', ile: 1, szansa: 20 }, { co: 'strzaly', ile: 5, szansa: 10 }, { co: 'los_kijek', ile: 1, szansa: 2 }, { co: 'los_skorzane_buty', ile: 1, szansa: 1.5 }, { co: 'los_skorzany_helm', ile: 1, szansa: 1.5 }, { co: 'los_zelazny', ile: 1, szansa: 1 }],
+  koziol: [{ co: 'kiel', ile: 6, szansa: 100 }, { co: 'kiel', ile: 4, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 100 }, { co: 'mikstura', ile: 1, szansa: 60 }, { co: 'diament', ile: 1, szansa: 5 }],
   bandyta: [{ co: 'zloto', ile: 10, szansa: 90 }, { co: 'zloto', ile: 8, szansa: 40 }, { co: 'strzaly', ile: 10, szansa: 25 }, { co: 'mikstura', ile: 1, szansa: 4 }, { co: 'los_zelazny', ile: 1, szansa: 3 }, { co: 'los_skorzany_helm', ile: 1, szansa: 3 }],
   wielki_glut: [{ co: 'zloto', ile: 25, szansa: 100 }, { co: 'zloto', ile: 20, szansa: 50 }, { co: 'mikstura', ile: 1, szansa: 15 }, { co: 'los_zelazny', ile: 1, szansa: 6 }, { co: 'los_skorzana_zbroja', ile: 1, szansa: 6 }, { co: 'los_kolczuga', ile: 1, szansa: 2 }, { co: 'los_stalowy', ile: 1, szansa: 2 }],
-  driada: [{ co: 'jablko', ile: 3, szansa: 60 }, { co: 'sliwka', ile: 2, szansa: 40 }, { co: 'serce', ile: 1, szansa: 40 }, { co: 'drewno', ile: 1, szansa: 30 }, { co: 'zloto', ile: 3, szansa: 40 }],
-  zombie: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'serce', ile: 1, szansa: 15 }, { co: 'los_skorzane_buty', ile: 1, szansa: 2 }],
+  driada: [{ co: 'jablko', ile: 3, szansa: 60 }, { co: 'sliwka', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 8 }, { co: 'drewno', ile: 1, szansa: 30 }, { co: 'zloto', ile: 3, szansa: 40 }],
+  zombie: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 3 }, { co: 'los_skorzane_buty', ile: 1, szansa: 2 }],
   szkielet: [{ co: 'zloto', ile: 6, szansa: 85 }, { co: 'zloto', ile: 4, szansa: 40 }, { co: 'strzaly', ile: 6, szansa: 20 }, { co: 'los_zelazny_helm', ile: 1, szansa: 1.5 }, { co: 'los_kijek', ile: 1, szansa: 3 }],
   herszt: [{ co: 'zloto', ile: 40, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'los_zelazny', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 1 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],

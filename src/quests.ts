@@ -25,7 +25,7 @@ import { zyciePostaci, poziomPostaci } from './content/historia';
 import type { StanDoOsiagniec } from './content/osiagniecia';
 import { loadSettings } from './settings';
 import { ustawStwory, type WierszLupu } from './content/stwory';
-import { WSKRZESZENIE } from './content/sklepy';
+import { WSKRZESZENIE, MIKSTURY_MAKS } from './content/sklepy';
 import { odrostDrzew } from './map/drzewa09';
 import { TEST } from './version';
 import { testLook } from './testAppearance';
@@ -303,7 +303,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.flagi = { ...(p.save.flagi ?? {}) };
   session.byl = Array.isArray(p.save.byl) ? p.save.byl.slice(-40) : [];
   session.immortal = !!p.immortal;
-  session.mikstury = Math.max(0, p.save.mikstury ?? 0);
+  session.mikstury = Math.min(MIKSTURY_MAKS, Math.max(0, p.save.mikstury ?? 0));
   session.bezStrzalki = Array.isArray(p.save.bezStrzalki) ? p.save.bezStrzalki.slice(0, 20) : [];
   session.mapyPodroznika = Array.isArray(p.save.mapyPodroznika) ? p.save.mapyPodroznika.filter((m) => typeof m?.lat === 'number' && typeof m?.lon === 'number' && Array.isArray(m.h)).slice(-200) : [];
   session.etap = p.save.etap && typeof p.save.etap === 'object' ? { ...p.save.etap } : {};

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const phone = process.env.TELEFON === '1';
 const language = phone ? 'en' : 'pl';
-const price = phone ? 75 : 60;
+const price = phone ? 75 : 200;
 const browser = await chromium.launch({
   executablePath: process.env.BROWSER_EXECUTABLE,
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
