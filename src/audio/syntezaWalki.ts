@@ -151,6 +151,18 @@ const PRZEPISY: Record<string, { dl: number; gen: (sr: number, v: number) => Gen
     const n = szum(161 + v), lp = filtr('lp', 420, 0.9, sr), sq = slizg(320 + v * 30, 140, 0.08, sr);
     return (t) => lp(n()) * obw(t, 0.005, 0.05) * 1.5 + sq(t) * obw(t - 0.02, 0.01, 0.04) * 0.35;
   } },
+  // Tilled field soil (owner, 29 Nov 2026: „po polu trawa szeleści, a idziesz po grządkach – prędzej błotko”): a soft
+  // damp press into loose earth – a low muffled thud, a faint wet give and a few crumbs of soil falling off the boot.
+  'krok-ziemia': { dl: 0.17, gen: (sr, v) => {
+    const n = szum(181 + v), los = szum(41 + v), lp = filtr('lp', 360 + v * 50, 0.8, sr), bp = filtr('bp', 1700 + v * 200, 1.4, sr);
+    const sq = slizg(240 + v * 25, 120, 0.07, sr);
+    let okruch = 0;
+    return (t, i) => {
+      if (i % 90 === 0) okruch = Math.abs(los()) > 0.8 && t > 0.03 ? 1 : okruch * 0.5;
+      return lp(n()) * obw(t, 0.006, 0.055) * 1.6 + sq(t) * obw(t - 0.015, 0.012, 0.035) * 0.22
+        + bp(n()) * okruch * obw(t - 0.03, 0.003, 0.05) * 0.35;
+    };
+  } },
 };
 
 export const SYNTEZA = Object.keys(PRZEPISY);

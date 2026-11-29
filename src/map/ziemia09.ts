@@ -3,7 +3,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
 import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
-import { tor, kolorPodloza , koleiny } from '../gen';
+import { tor, kolorPodloza, koleiny, ozdobyBruku, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
 import type { Rura09 } from './rury09';
 import { malujKociol } from './kociol09';
@@ -30,7 +30,10 @@ export type Rodzaj09 = Rodzaj | 'peron' | 'targ';
 export const RODZAJE: Rodzaj09[] = [
   'trawa', 'laka', 'park', 'las_lisciasty', 'las_iglasty', 'bruk', 'chodnik', 'plac', 'droga', 'piasek', 'woda',
   'pole_orka', 'pole_zboze', 'zarosla', 'parking', 'cmentarz', 'mokradlo', 'skala', 'tory', 'peron', 'targ', 'klepisko', 'bloto', 'plycizna',
+  // Not drawn on the kind canvas: cobbles outside built-up land become 'trakt' in the worker (zabudowa).
+  'trakt',
 ];
+const BRUK_ID = RODZAJE.indexOf('bruk'), TRAKT_ID = RODZAJE.indexOf('trakt');
 const PERON_ID = RODZAJE.indexOf('peron'), TORY_ID = RODZAJE.indexOf('tory'), TARG_ID = RODZAJE.indexOf('targ');
 
 /** Budynek do namalowania (współrzędne w px generatora = px mapy × GEN_DOTS). */
@@ -98,6 +101,11 @@ export interface Zlecenie {
   pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
   siedliska?: Siedlisko[];
+  /**
+   * Built-up land (CityMap.zabudowa) on a grid of `b` gen px, w × h corners from (x0, y0) gen px, 0..255: low = between
+   * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
+   */
+  zabudowa?: { x0: number; y0: number; b: number; w: number; h: number; v: Uint8Array };
 }
 
 /** Pole (farmland) albo działki (allotments) do obsiania pasami (src/gen/pola.ts, zadanie G11). */
@@ -305,16 +313,42 @@ function malujPerony(o: Obraz, ids: Uint8Array, S: number, X0: number, Y0: numbe
  */
 export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[] } {
   const { ids, S, X0, Y0, N } = z;
+  // Built-up land: streets outside towns become cart roads ('trakt'), grass there grows tall (owner, 29 Nov 2026).
+  const zb = z.zabudowa;
+  const miasto = zb ? (x: number, y: number) => {
+    const fx = Math.max(0, Math.min(zb.w - 1.001, (x - zb.x0) / zb.b)), fy = Math.max(0, Math.min(zb.h - 1.001, (y - zb.y0) / zb.b));
+    const i = Math.floor(fx), j = Math.floor(fy), ax = fx - i, ay = fy - j, q = j * zb.w + i, v = zb.v;
+    return ((v[q] * (1 - ax) + v[q + 1] * ax) * (1 - ay) + (v[q + zb.w] * (1 - ax) + v[q + zb.w + 1] * ax) * ay) / 255;
+  } : () => 1;
+  let ids2 = ids, droga: Uint8Array | null = null;
+  if (zb) for (let k = 0; k < S * S; k++) {
+    if (ids[k] !== BRUK_ID) continue;
+    const x = X0 - MARGINES + (k % S), y = Y0 - MARGINES + ((k / S) | 0);
+    // A ragged town edge: the threshold wanders with low-frequency noise.
+    if (miasto(x, y) >= 0.5 + (szum(x / 40 + 3, y / 40 + 1) - 0.5) * 0.3) continue;
+    if (ids2 === ids) ids2 = ids.slice();
+    ids2[k] = TRAKT_ID;
+  }
+  // Distance from the road's edge (cobbles and cart roads together): sand on cobbles, ruts and grassy edges on cart roads.
+  for (let k = 0; k < S * S; k++) if (ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID) { droga = new Uint8Array(S * S); break; }
+  if (droga) for (let k = 0; k < S * S; k++) droga[k] = ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID ? 1 : 0;
+  const odlD = droga ? odlegloscOdBrzegu(droga, S) : null;
+  const odl = (x: number, y: number) => {
+    const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
+    return odlD && i >= 0 && j >= 0 && i < S && j < S ? odlD[j * S + i] : 0;
+  };
   const rodzajW = (x: number, y: number): Rodzaj | null => {
     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
     if (i < 0 || j < 0 || i >= S || j >= S) return null;
-    const r = RODZAJE[ids[j * S + i]];
+    const r = RODZAJE[ids2[j * S + i]];
     return r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
   };
   const obraz = nowy(N, N);
-  malujPodloze(obraz, X0, Y0, rodzajW);
+  const opPodloza = { klimat: z.klimat, odl, miasto };
+  malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
+  if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
   const trzciny = malujWode(obraz, X0, Y0, rodzajW);
-  for (const k of posiejRuno(X0, Y0, N, N, rodzajW)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
+  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
   malujGroby(obraz, X0, Y0, N, rodzajW);

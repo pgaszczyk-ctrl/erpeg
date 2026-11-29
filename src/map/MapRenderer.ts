@@ -1089,7 +1089,19 @@ export class MapRenderer {
     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2) };
+    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0) };
+  }
+
+  /** Built-up land around the chunk (CityMap.zabudowa corners) for the painter: cobbles in towns, cart roads between. */
+  private zabudowaKawalka(x0: number, y0: number) {
+    const m = this.map;
+    if (m.loch) return undefined;
+    const K = CityMap.ZABUDOWA_KOM, marg = MARGINES / GEN_DOTS + K;
+    const i0 = Math.floor((x0 - marg) / K), j0 = Math.floor((y0 - marg) / K);
+    const i1 = Math.ceil((x0 + CHUNK + marg) / K), j1 = Math.ceil((y0 + CHUNK + marg) / K);
+    const w = i1 - i0 + 1, h = j1 - j0 + 1, v = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) v[j * w + i] = Math.round(m.zabudowaWezla(i0 + i, j0 + j) * 255);
+    return { x0: i0 * K * GEN_DOTS, y0: j0 * K * GEN_DOTS, b: K * GEN_DOTS, w, h, v };
   }
 
   /** Snow on a building's roof (coverage at its middle, in steps of 0.1 so the pictures can be cached). */
