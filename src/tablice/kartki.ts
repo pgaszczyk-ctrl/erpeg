@@ -3,6 +3,7 @@
 // quest pack: three kinds built from mechanisms the game already has – drive monsters out of a park/forest/cemetery,
 // carry a parcel to an address, bring mushrooms/wood from the forest – and the pay is collected from a public place
 // 100–400 m from the board (the giver), like the random jobs of temples and offices. Texts: content/kartki.ts.
+import { grzybyWLesie } from '../content/poryRoku';
 import type { CityMap, Place as CityPlace } from '../map/CityMap';
 import { PX_PER_M } from '../map/CityMap';
 import type { Misja } from '../content/fabula';
@@ -255,7 +256,10 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
     const deszcz = ['deszcz', 'ulewa', 'burza'].includes(weather.kind);
     const mroz = weather.kind === 'snieg' || (weather.temp !== null && weather.temp <= 2);
     const lato = mies >= 7 && mies <= 10 && weather.kind === 'czysto' && (weather.temp === null || weather.temp >= 15);
-    const pogoda = deszcz ? ZBIERANIE_POGODA.po_deszczu : mroz ? ZBIERANIE_POGODA.mroz : lato && r() < 0.6 ? ZBIERANIE_POGODA.owoce : null;
+    // Zimą grzybów w lesie nie ma (content/poryRoku.ts): zamiast nich drewno na opał.
+    const llT = city.toLatLon(t.x, t.y);
+    const zimaTu = !grzybyWLesie(Number.isFinite(llT?.lat) ? llT.lat : 52);
+    const pogoda = zimaTu ? ZBIERANIE_POGODA.mroz : deszcz ? ZBIERANIE_POGODA.po_deszczu : mroz ? ZBIERANIE_POGODA.mroz : lato && r() < 0.6 ? ZBIERANIE_POGODA.owoce : null;
     if (pogoda?.towar === 'jablko') {
       // Fruit grows in parks and gardens: point at the nearest park.
       const R = KARTKI.zbieranieDoM * M;

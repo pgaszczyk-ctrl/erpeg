@@ -76,8 +76,9 @@ export function osniezDach(o: Obraz, kind: Uint8Array, x0: number, y0: number, p
  * Czapa śniegu na koronie drzewa: piksele, nad którymi jest pusto (górne krawędzie liści i gałęzi), plus
  * część jaśniejszych pikseli od światła. Obraz zmieniany w miejscu.
  */
-export function osniezKorone(kor: Obraz, pokrycie: number, ziarno = 0) {
+export function osniezKorone(kor: Obraz, pokrycie: number, ziarno = 0, gole = false) {
   if (pokrycie <= 0) return;
+  if (gole) return osniezGalezie(kor, pokrycie, ziarno);
   const { w, h, px } = kor, src = px.slice();
   const pelny = (i: number, j: number) => i >= 0 && j >= 0 && i < w && j < h && (src[j * w + i] >>> 24) > 0;
   const grubosc = pokrycie > 0.7 ? 2 : 1;
@@ -94,3 +95,18 @@ export function osniezKorone(kor: Obraz, pokrycie: number, ziarno = 0) {
   }
 }
 
+
+/**
+ * Śnieg na gołych gałęziach (zima): tylko na górze poziomych i ukośnych gałęzi (piksel z sąsiadem z boku i pustką
+ * nad sobą), co drugi–trzeci; pionowe pojedyncze witki zostają ciemne, żeby drzewo nie zniknęło na białej ziemi.
+ */
+function osniezGalezie(kor: Obraz, pokrycie: number, ziarno: number) {
+  const { w, h, px } = kor, src = px.slice();
+  const pelny = (i: number, j: number) => i >= 0 && j >= 0 && i < w && j < h && (src[j * w + i] >>> 24) > 0;
+  for (let j = 1; j < h; j++) for (let i = 0; i < w; i++) {
+    if (!pelny(i, j) || pelny(i, j - 1) || !(pelny(i - 1, j) || pelny(i + 1, j))) continue;
+    if (hash(i, j, 913 + ziarno) >= 0.25 + pokrycie * 0.4) continue;
+    px[(j - 1) * w + i] = SNIEG[4];
+    if (pokrycie > 0.6) px[j * w + i] = SNIEG[3];
+  }
+}

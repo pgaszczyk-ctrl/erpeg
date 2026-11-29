@@ -1,3 +1,4 @@
+import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
 import { ustawPoziomBroni, ustawPoziomPostaci } from './inventory';
 import { zapamietajPostac } from './pamiecPostaci';
@@ -536,7 +537,9 @@ export function missionForPlace(city: CityMap, place: CityPlace): Misja | null {
   if (roll < 0.34) {
     const forest = forestNear(city, place.door.x, place.door.y, ZBIERANIE.lasDo * PX_PER_M, r);
     if (forest) {
-      const towar = place.kind === 'church' ? 'grzyb' : 'drewno';
+      // Zimą grzybów w lesie nie ma (content/poryRoku.ts) – świątynia też prosi wtedy o drewno.
+      const llL = city.toLatLon(forest.x, forest.y);
+      const towar = place.kind === 'church' && grzybyWLesie(Number.isFinite(llL?.lat) ? llL.lat : 52) ? 'grzyb' : 'drewno';
       const z = ZBIERANIE[towar];
       const ile = z.ile[0] + Math.floor(r() * (z.ile[1] - z.ile[0] + 1));
       const iluPL = `${ile} ${ile % 10 >= 2 && ile % 10 <= 4 && (ile % 100 < 12 || ile % 100 > 14) ? z.formy[0] : z.formy[1]}`;

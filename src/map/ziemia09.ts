@@ -16,7 +16,7 @@ import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
 import { stylPoId } from '../content/styleRegionow';
-import { osniezPodloze, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
+import { GATUNKI, osniezPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
 
 // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
 
@@ -94,6 +94,8 @@ export interface Zlecenie {
   szlaki?: { linie: { p: number[]; pol: number }[]; wolne: number; rzadziej: number; zostaje: number };
   /** Snow on the ground: constant coverage `p` (0..1), or a grid of coverage every `b` gen px (w × w corners from the kind map's corner; mountains: more snow higher up). */
   snieg?: { p: number } | { b: number; w: number; g: Float32Array };
+  /** Pora roku w kawałku (content/poryRoku.ts): kolor trawy i łąk, zimą gołe liściaste rzucają rzadki cień. */
+  pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
   siedliska?: Siedlisko[];
 }
@@ -147,10 +149,11 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
 }
 
 /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false) {
+function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, zima = false) {
   const cien = new Uint8Array(o.w * o.h);
   if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h, cien, o.w, o.h, X0, Y0);
-  for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0);
+  // Zimą gołe liściaste rzucają rzadki, ażurowy cień gałęzi (co trzeci piksel), nie pełną plamę korony.
+  for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, zima && !!GATUNKI[t.g]?.lisciaste);
   for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]);
   const lista: [number, Budynek09 | Drzewo09][] = [
     ...budynki.map((b) => [dolBudynku(b), b] as [number, Budynek09]),
@@ -176,7 +179,7 @@ function dolBudynku(b: Budynek09) {
 }
 
 /** Cień korony: owal przesunięty w prawo-w dół od pnia (słońce z lewej-góry). */
-function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number) {
+function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, azur = false) {
   const d = drzewoZ(t.g, t.w);
   const rx = d.korona.w * 0.36, ry = rx * 0.45, cx = t.x + rx * 0.45 - X0, cy = t.y - ry * 0.3 - Y0;
   for (let j = Math.floor(cy - ry); j <= cy + ry; j++) {
@@ -184,7 +187,7 @@ function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: num
     for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
       if (i < 0 || i >= w) continue;
       const u = (i - cx) / rx, v = (j - cy) / ry;
-      if (u * u + v * v <= 1) cien[j * w + i] = 1;
+      if (u * u + v * v <= 1 && (!azur || (i + j + X0 + Y0) % 3 === 0)) cien[j * w + i] = 1;
     }
   }
 }
@@ -315,6 +318,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
   malujGroby(obraz, X0, Y0, N, rodzajW);
+  // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
+  if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
   const zbior: DoZebrania[] = [];
   const wycinek = { x0: X0 - 2, y0: Y0 - 2, x1: X0 + N + 2, y1: Y0 + N + 2 };
@@ -394,7 +399,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [];
-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture);
+  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.pora === 'zima');
   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
   const fale: [number, number][] = [];

@@ -1,0 +1,20 @@
+// Pory roku i sezon owoców (content/poryRoku.ts): node --experimental-strip-types scripts/tests/pory-roku.mjs
+import { poraRoku, sezonOwocow, grzybyWLesie } from '../../src/content/poryRoku.ts';
+const ok = (w, m) => { if (!w) { console.error('BŁĄD:', m); process.exitCode = 1; } else console.log('ok:', m); };
+const f = (mies, dzien = 1) => mies - 1 + (dzien - 1) / 31;
+ok(poraRoku(51, f(4)) === 'wiosna', 'Lublin kwiecień = wiosna');
+ok(poraRoku(51, f(7)) === 'lato', 'Lublin lipiec = lato');
+ok(poraRoku(51, f(10)) === 'jesien', 'Lublin październik = jesień');
+ok(poraRoku(51, f(11, 10)) === 'jesien', 'Lublin 10 listopada = jesień');
+ok(poraRoku(51, f(11, 20)) === 'zima', 'Lublin 20 listopada = zima');
+ok(poraRoku(51, f(2)) === 'zima', 'Lublin luty = zima');
+ok(poraRoku(1.3, f(1)) === 'lato', 'Singapur styczeń = lato');
+ok(poraRoku(-34, f(1)) === 'lato', 'Sydney styczeń = lato (półkula południowa)');
+ok(poraRoku(-34, f(7)) === 'zima', 'Sydney lipiec = zima');
+ok(!sezonOwocow(51, f(4)), 'Lublin kwiecień: bez owoców');
+ok(sezonOwocow(51, f(5)), 'Lublin maj: owoce');
+ok(sezonOwocow(51, f(11, 10)), 'Lublin 10 listopada: owoce');
+ok(!sezonOwocow(51, f(11, 20)), 'Lublin 20 listopada: bez owoców');
+ok(!sezonOwocow(51, f(1)), 'Lublin styczeń: bez owoców');
+ok(sezonOwocow(1.3, f(1)), 'Singapur: owoce cały rok');
+ok(grzybyWLesie(1.3), 'Singapur: grzyby w lesie');

@@ -29,6 +29,7 @@ import { STAN } from './drzewa09';
 import { POLA, miesiacUpraw } from '../content/pola';
 import { idRosliny, ksztaltBudynku, pokrycieZCm, type WielkoscMiasta } from '../gen';
 import { weather } from '../weather';
+import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
 import { MOZAIKI } from '../content/mozaiki';
@@ -610,6 +611,8 @@ export class MapRenderer {
   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
     this.korony = new Korony(scene);
     this.korony.snieg = (x, y) => this.sniegW(x, y);
+    this.korony.pora = (x, y) => this.poraW(x, y);
+    this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
     this.wysokie = new Wysokie(scene, this.korony);
     const off = map.onTile((b) => {
       // Walls hang up to ~60 px below a footprint: one chunk of margin.
@@ -662,6 +665,18 @@ export class MapRenderer {
     return pokrycieZCm(cm * Math.max(0, Math.min(4, 1 + (h - e) / SNIEG_WYSOKOSC_M)));
   }
 
+  /** Latitude of a map point (the north as default where it is unknown, e.g. underground). */
+  private latW(x: number, y: number) {
+    if (this.map.loch) return 52;
+    const ll = this.map.toLatLon(x, y);
+    return Number.isFinite(ll?.lat) ? ll.lat : 52;
+  }
+
+  /** Season at a map point (content/poryRoku.ts): tropics always summer, the south half a year off. */
+  poraW(x: number, y: number): Pora {
+    return poraRoku(this.latW(x, y));
+  }
+
   /** Snow for a chunk's worker job (generator px grid from the kind map's corner, like strefyGor). */
   private sniegKawalka(x0: number, y0: number, S: number): Zlecenie['snieg'] {
     if (!(weather.snowCm > 0) || this.map.loch) return undefined;
@@ -679,7 +694,7 @@ export class MapRenderer {
   update(cam: Phaser.Cameras.Scene2D.Camera, budget = 2, prefetch = true) {
     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
     // Snow changed (the weather came in, it fell or melted): every chunk is repainted, the old picture stays until then.
-    const sk = `${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}`;
+    const sk = `${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}`;
     if (sk !== this.sniegKlucz) {
       const bylo = this.sniegKlucz;
       this.sniegKlucz = sk;
@@ -1074,7 +1089,7 @@ export class MapRenderer {
     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S) };
+    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2) };
   }
 
   /** Snow on a building's roof (coverage at its middle, in steps of 0.1 so the pictures can be cached). */

@@ -1,3 +1,4 @@
+import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
 import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
 import { czytelnaNazwa } from '../transliteracja';
@@ -259,6 +260,9 @@ const PLACE_LOOK = {
   port: { roof: '', wall: '', sign: 'sign-port' },
 } as const;
 /** „na północny zachód” – the way from `a` to `b` in words. */
+/** Zimowe grzyby zebrane w jaskiniach (na czas otwartej gry; scena jaskini tworzy się na nowo przy każdym zejściu). */
+const ZEBRANE_W_JASKINI = new Set<string>();
+
 function kierunekSlownie(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const dy = b.lat - a.lat;
   const dx = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
@@ -1104,6 +1108,7 @@ export class GameScene extends Phaser.Scene {
           },
         }, this.city)
       : undefined;
+    this.grzybyJaskini();
     this.prolog?.destroy();
     this.prolog = live() && !demo.on ? new PrologRekruta({
       scene: this, city: this.city, player: this.player, mapName: mapName(this.city.id),
@@ -2332,6 +2337,37 @@ export class GameScene extends Phaser.Scene {
   /** Reasons already explained once in this session (then only a short sign). */
   private treeSaid = new Set<string>();
 
+  /**
+   * Zima (właściciel 28.11.2026): grzyby nie rosną w lesie, tylko w jaskiniach – w każdej komnacie jaskini
+   * (poza wejściową) 1–3 grzyby do podniesienia, zawsze w tych samych miejscach; zebrane nie wracają do nowego logowania.
+   */
+  private grzybyJaskini() {
+    const p = this.city.loch;
+    if (!p || p.rodzaj !== 'jaskinia' || p.tutorial) return;
+    const m = /:(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)(?::|$)/.exec(this.city.id);
+    const lat = m ? Number(m[1]) : 52;
+    if (grzybyWLesie(lat)) return;
+    let ziarno = (p.seed ^ (p.poziom * 7919)) >>> 0;
+    const los = () => ((ziarno = (Math.imul(ziarno, 1664525) + 1013904223) >>> 0) / 4294967296);
+    let n = 0;
+    p.komnaty.forEach((k, ki) => {
+      if (k.wejscie) return;
+      const ile = 1 + Math.floor(los() * 3);
+      for (let i = 0; i < ile; i++) {
+        const tx = k.x0 + 1 + Math.floor(los() * Math.max(1, k.x1 - k.x0 - 2)), ty = k.y0 + 1 + Math.floor(los() * Math.max(1, k.y1 - k.y0 - 2));
+        if (p.siatka[ty * p.w + tx] !== 1) continue;
+        const x = (tx + 0.5) * p.T, y = (ty + 0.5) * p.T, id = `jaskinia:${this.city.id}:${ki}:${i}`;
+        if (ZEBRANE_W_JASKINI.has(id) || !this.city.isFree(x, y, 3, 3)) continue;
+        const img = this.add.image(x, y, GOODS_TEX.grzyb).setScale(artScale(GOODS_TEX.grzyb)).setDepth(y - 8);
+        img.setData('kind', 'fruit:grzyb');
+        img.setData('spot', id);
+        this.pickups.push(img);
+        n++;
+      }
+    });
+    if (n) this.time.delayedCall(2500, () => this.toast(tr(TEKSTY_POR.grzybyJaskinia), 3000));
+  }
+
   /** A swing lands on one of the generator's trees (SPEC_09 point 4: from the first blow you see what happens). */
   private treeHit(k: Korona, now: number) {
     const t = k.t;
@@ -2340,6 +2376,7 @@ export class GameScene extends Phaser.Scene {
     if (t.o === 'sad') {
       // Fruit trees: shaking, one fruit falls; bare ones say when fruit comes back.
       if (this.mapView.korony.strac(k)) this.dropFruit(x, y - 4, DRZEWA_09.owoc[t.g] ?? 'jablko');
+      else if (this.mapView.korony.pozaSezonem(t)) this.treeBubble(x, top, this.treeSaid.has('sezon') ? DRZEWA_09.krotko : tr(TEKSTY_POR.pozaSezonem), 'sezon');
       else this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
       return;
     }
@@ -3938,6 +3975,7 @@ export class GameScene extends Phaser.Scene {
       session.stats.fruit++;
       const spot = item.getData('spot') as string | undefined;
       if (spot) this.forest.picked(spot);
+      if (spot?.startsWith('jaskinia:')) ZEBRANE_W_JASKINI.add(spot);
       this.toast(`+1 ${OWOCE[f].nazwa}`, 800);
     } else {
       const n = luckyCoins((item.getData('n') as number | undefined) ?? 1);

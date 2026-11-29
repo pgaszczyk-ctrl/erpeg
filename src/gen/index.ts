@@ -10,3 +10,4 @@ export * from './pojazdy';
 export * from './pola';
 export * from './cienieChmur';
 export * from './snieg';
+export * from './pory';
