@@ -15,7 +15,7 @@ Odbiorcy to w dużej mierze **dzieci i rodziny**: domyślny poziom trudności na
 - **Porażka nie jest końcem.** Pokonany bohater budzi się w najbliższym szpitalu i traci część złota z plecaka i doświadczenia.
 - **Bohater ma dom** tam, gdzie zaczął grę. Tam się leczy i trzyma skrzynię.
 - **Gracze są z różnych miast.** Historia nie może wymagać przyjazdu do Lublina: każdy wątek musi dać się przeżyć w dowolnym mieście.
-- **Miejsca zakazane** (biblia arkionu): nigdy cmentarze, miejsca pamięci i kaźni, obiekty wojskowe, szkoły, prawdziwe szpitale jako miejsca zdarzeń; świątynie i miejsca święte tylko z zewnątrz i z szacunkiem – nic się z nich nie wynosi.
+- **Miejsca zakazane** (biblia arkionu, poprawione przez właściciela 29.11.2026): nigdy miejsca pamięci i kaźni (Majdanek, Auschwitz i inne byłe obozy – lista w `src/content/miejscaPamieci.ts`), obiekty wojskowe, szkoły, prawdziwe szpitale jako miejsca zdarzeń. Zwykłe cmentarze **mogą** mieć misje i krypty. Świątynie i miejsca święte tylko z zewnątrz i z szacunkiem – nic się z nich nie wynosi.
 
 ## 3. Klimat świata: lekki, baśniowy steampunk
 
@@ -23,7 +23,7 @@ Odbiorcy to w dużej mierze **dzieci i rodziny**: domyślny poziom trudności na
 
 - **Bardzo lekko.** Para jest ozdobą i smaczkiem, a nie przemysłowym brudem: parowozy, gazowe latarnie, zegary na wieżach, mosiężne rury, sterowiec na niebie. Ludzie żyją zwyczajnie.
 - **Bez laserów.** Nic nie świeci magicznym blaskiem; tajemnica świata to ciepło i drgania, a nie promienie.
-- **Miecz i łuk** są na porządku dziennym. (Czy magia graczy – różdżki, „Kula ognia” – pasuje do świata, jest otwartym pytaniem do właściciela.)
+- **Miecz, łuk i magia** są na porządku dziennym (właściciel: magia graczy – różdżki, „Kula ognia” – pasuje do świata).
 
 ## 4. Rdzeń lore: arkion (obowiązuje od 29.11.2026)
 
@@ -38,7 +38,7 @@ Pełna wersja: „Arkion Worldwide – ujednolicona biblia fabularna i specyfika
 **Burze Arkionidów.** Mniej więcej raz na 150 lat Ziemia przechodzi przez smugę okruchów komety i przez kilka nocy arkion lekko drga. Stąd wpisy w starych księgach skarg w równych odstępach (np. ok. 1720 i 1870). Żaden żyjący człowiek nie pamięta poprzedniej burzy. Teraz drgania nie cichną po kilku nocach, tylko narastają.
 
 **Stworzenia reagują na ciepło i drgania:**
-- **Smoki** są głodne ciepła i rozdrażnione, a nie złe. Uspokaja je ciepło (otwarty odpływ, przekierowana para, stara melodia), a nie miecz. Smok wygnany z wyczerpanego złoża wędruje i pojawia się tam, gdzie go nikt nie widział.
+- **Smoki** są głodne ciepła i rozdrażnione, a nie złe. Mieszkają w miejscach bardzo niedostępnych: przy szczytach, w jaskiniach, w lochach, głęboko w kanałach – nigdy na ulicach miasta (do 5 na kontynent, osiągalnych w paśmie odległości z biblii; lista kandydatów: `docs/lore/smoki-kandydaci.md`). Uspokaja je ciepło (otwarty odpływ, przekierowana para, stara melodia), a nie miecz. Smok wygnany z wyczerpanego złoża wędruje i pojawia się tam, gdzie go nikt nie widział.
 - **Driady** żyją w drzewach nad złożami. Ciepło z ziemi budzi je w środku zimy, drzewa kwitną nie w porę, niewyspane driady są złośliwe.
 - **Chochliki** uwielbiają ciepły metal: kradną drgające garnki, biją się o złom, podkradają bryły z murów. Stąd gangi.
 
@@ -80,9 +80,9 @@ Pełna wersja: „Arkion Worldwide – ujednolicona biblia fabularna i specyfika
 | Herszt / wielki herszt | środek terenu gangu | większy goblin z hełmem i maczugą; pokonany rozbija gang |
 | Driada | lasy | duch lasu, złośliwa |
 | Zombie | przy wodzie | do przemyślenia w świetle arkionu |
-| Szkielet | przy cmentarzach | do przemyślenia (biblia wyklucza cmentarze jako miejsca zdarzeń) |
+| Szkielet | przy cmentarzach (nie w miejscach pamięci) | do przemyślenia w świetle arkionu |
 | Bandyta | listy gończe policji | ludzie z przezwiskami: Mietek Łom, Zdzichu Wytrych, Czarny Kazik… |
-| Smok | w historii; ok. 12 ręcznie umieszczonych w ciepłych miejscach (w przygotowaniu) | głodny ciepła, rozdrażniony; uspokaja go ciepło |
+| Smok | w historii; do 5 na kontynent w miejscach niedostępnych (w przygotowaniu) | głodny ciepła, rozdrażniony; uspokaja go ciepło |
 
 **Rola miejsc:**
 - **kościół i urząd** dają drobne zlecenia (przegoń chochliki, zanieś ciasto, przynieś grzyby na zupę dla ubogich);
@@ -97,12 +97,17 @@ Pełna wersja: „Arkion Worldwide – ujednolicona biblia fabularna i specyfika
 - przy **rondzie** stoi wędrowny kupiec;
 - przy drogach za miastem stoją **drogowskazy**.
 
-## 6. Pytania otwarte (do decyzji właściciela)
+## 6. Rozstrzygnięcia i pytania otwarte
 
-1. Czy „Cień smoka” to cień latającej stacji (zwrot z biblii), a arkion jest ciągiem dalszym tej historii czy jej nową wersją?
-2. Czy lochy pod cmentarzami (krypty) i krypta z questu „Czarci Wyrok” zostają? Biblia wyklucza cmentarze jako miejsca zdarzeń.
-3. Czy magia graczy (różdżki, „Kula ognia”) pasuje do świata „bez laserów”?
-4. Kanoniczna Dolina Wydobycia: Bieszczady czy Słowacja? Ile stacji latających?
+Rozstrzygnięte przez właściciela (29.11.2026):
+- **„Cień smoka”** to cień jakiegoś obudzonego smoka (nie latającej stacji).
+- **Cmentarze** mogą mieć misje i krypty (także „Czarci Wyrok”), poza miejscami pamięci jak Majdanek czy Auschwitz.
+- **Magia graczy** pasuje do świata.
+- **Smoki**: tylko w miejscach niedostępnych, do 5 na kontynent.
+
+Otwarte:
+1. Kanoniczna Dolina Wydobycia: Bieszczady czy Słowacja? Ile stacji latających?
+2. Kings Canyon i Wielki Kanion (miejsca święte rdzennych ludów) na liście Złóż: wyłączyć na stałe?
 
 ## 7. Czego potrzebujemy od autora
 

@@ -2,6 +2,7 @@
 // (`LochyWejscia`), pod ziemią – rysunek labiryntu, pochodnie, schody w górę, skrzynia i potwory po komnatach
 // (`LochWnetrze`). Samo przejście między mapami i walka robi GameScene (jak przy przejściu Lublin ↔ mapa świata).
 import Phaser from 'phaser';
+import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
 import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, type RodzajLochu } from '../content/lochy';
@@ -339,12 +340,14 @@ export class LochyWejscia {
     const box = { x0: px - R, y0: py - R, x1: px + R, y1: py + R };
     for (const a of this.city.query(box).areas) {
       if (a.kind !== 'cemetery') continue;
+      if (punktPamieci(this.city, (a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2)) continue; // miejsca pamięci bez krypt
       const id = `c${a.id}`;
       if (this.znane.has(id) || !this.city.ready(a)) continue;
       this.dodaj(id, this.cmentarz(a));
     }
     for (const p of this.city.places) {
       if (p.kind !== 'church') continue;
+      if (punktPamieci(this.city, p.door.x, p.door.y)) continue;
       if (Math.abs(p.door.x - px) > R || Math.abs(p.door.y - py) > R) continue;
       const id = `k${p.id}`;
       if (this.znane.has(id) || !this.city.ready({ x0: p.door.x - 60, y0: p.door.y - 60, x1: p.door.x + 60, y1: p.door.y + 60 })) continue;

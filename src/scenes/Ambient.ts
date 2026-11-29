@@ -1,5 +1,6 @@
 import { grzybyWLesie } from '../content/poryRoku';
 import { SKALA_POSTACI } from '../skala';
+import { punktPamieci } from '../content/miejscaPamieci';
 import Phaser from 'phaser';
 import { SKLAD_GANGOW } from '../content/pogoda';
 import { GROUND_DEPTH } from '../map/MapRenderer';
@@ -488,6 +489,7 @@ export class StreetEnemies {
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
+    if (punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
     return this.avoid.some((p) => Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d);
   }
 

@@ -27,6 +27,7 @@
 // ============================================================================
 
 import Phaser from 'phaser';
+import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
 import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, type TypSiedliska } from '../content/siedliska';
 import { planujOboz } from '../siedliska/plan';
@@ -147,6 +148,8 @@ export class Lowiska {
     const key = `${cx},${cy}`;
     if (this.planned.has(key)) return;
     this.planned.add(key);
+    // Miejsca pamięci (Majdanek, Auschwitz…): żadnych łowisk ani obozów potworów.
+    if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) return;
     const E = LOWISKA_EPI;
     // Siedlisko (obóz z palisadą) ma pierwszeństwo: komórka z obozem nie dostaje łowiska. Obóz leży w środkowej
     // części komórki, więc nigdy nie zachodzi na łowiska sąsiednich komórek (ich zasięg ≤ 0,15 komórki + promień).

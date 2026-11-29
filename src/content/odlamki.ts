@@ -6,7 +6,9 @@
 //
 // Na razie UKRYTE przed graczami (ZLOZA_WLACZONE = false) – fabuła powstaje z właścicielem quest po queście.
 // Zapisów graczy nie ruszamy: klucz flagi zostaje `odlamek:<id>`, wyłączone miejsca zostają na liście z powodem.
-// Lista to propozycja do zatwierdzenia przez właściciela.
+// Lista to propozycja do zatwierdzenia przez właściciela. Smoki tylko w miejscach niedostępnych (szczyty, jaskinie,
+// lochy, głębokie kanały), nigdy w mieście (właściciel, 29.11.2026) – stąd Shira zamiast bramy parku i Salkantay
+// zamiast źródeł w miasteczku Aguas Calientes.
 
 import type { GatunekId } from './smoki';
 import { TEST } from '../version';
@@ -71,14 +73,14 @@ export const ODLAMKI: Odlamek[] = [
     cecha: { pl: 'Pokryta popiołem jak tutejsze skały. Pod popiołem – zwykły szary metal.', en: 'Coated in ash like the rocks here. Under the ash – plain grey metal.' } },
   { id: 'namib', nazwa: { pl: 'Namib – Sossusvlei', en: 'Namib – Sossusvlei' }, lat: -24.7300, lon: 15.3400, gatunek: 'trujacy', odcien: 0x75706a,
     cecha: { pl: 'Nocą na pustyni jako jedyna nie stygnie.', en: 'At night in the desert it is the only thing that does not cool.' } },
-  { id: 'kilimandzaro', nazwa: { pl: 'Kilimandżaro – brama Machame', en: 'Kilimanjaro – Machame Gate' }, lat: -3.1700, lon: 37.2400, gatunek: 'gorski', odcien: 0x6e7176,
+  { id: 'kilimandzaro', nazwa: { pl: 'Kilimandżaro – płaskowyż Shira', en: 'Kilimanjaro – Shira Plateau' }, lat: -3.0300, lon: 37.2500, gatunek: 'gorski', odcien: 0x6e7176,
     cecha: { pl: 'Szron wokół niej topnieje kółkiem równym jak od cyrkla.', en: 'Frost around it melts in a ring as neat as a compass.' } },
   { id: 'hakone', nazwa: { pl: 'Hakone – Ōwakudani', en: 'Hakone – Ōwakudani' }, lat: 35.2440, lon: 139.0190, gatunek: 'kwasowy', odcien: 0x6d6c66,
     cecha: { pl: 'Pachnie siarką z doliny. Woda kapiąca na nią syczy.', en: 'Smells of the valley’s sulphur. Water dripping on it hisses.' } },
   { id: 'mojave', nazwa: { pl: 'Pustynia Mojave – Red Rock', en: 'Mojave Desert – Red Rock' }, lat: 36.1350, lon: -115.4270, gatunek: 'trujacy', odcien: 0x786a64,
     cecha: { pl: 'W nocy drży w równym rytmie, jakby coś daleko stukało.', en: 'At night it trembles in a steady beat, as if something far away were knocking.' } },
-  { id: 'machu_picchu', nazwa: { pl: 'Peru – gorące źródła Aguas Calientes', en: 'Peru – Aguas Calientes hot springs' }, lat: -13.1527, lon: -72.5207, gatunek: 'gorski', odcien: 0x6c7068,
-    cecha: { pl: 'Leżała w strumieniu. Woda za nią parowała, przed nią była zimna.', en: 'It lay in a stream. The water behind it steamed; before it, the water was cold.' } },
+  { id: 'machu_picchu', nazwa: { pl: 'Peru – przełęcz Salkantay', en: 'Peru – Salkantay Pass' }, lat: -13.3600, lon: -72.5600, gatunek: 'gorski', odcien: 0x6c7068,
+    cecha: { pl: 'Leżała w lodowatym strumieniu pod przełęczą. Woda za nią parowała, przed nią była zimna.', en: 'It lay in an icy stream below the pass. The water behind it steamed; before it, the water was cold.' } },
   { id: 'patagonia', nazwa: { pl: 'Patagonia – Torres del Paine', en: 'Patagonia – Torres del Paine' }, lat: -50.9420, lon: -73.0000, gatunek: 'gorski', odcien: 0x686c74,
     cecha: { pl: 'Najcięższa ze wszystkich. Jakby chciała zostać w ziemi.', en: 'The heaviest of all. As if it wanted to stay in the ground.' } },
 ];
