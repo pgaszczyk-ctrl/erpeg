@@ -118,15 +118,31 @@ try {
   await hook();
   await spokoj();
   const b = await g(() => { const s = window.__game.scene.getScene('game'), p = s.city.loch; const c = {}; for (const z of p.zyly) c[z.s] = (c[z.s] ?? 0) + 1; return { id: s.city.id, normalne: p.normalne, zyly: c, w: p.w, h: p.h, nazwa: s.loch.nazwaPoziomu, zejscie: !!s.loch.zejscie, potwory: s.enemies.length }; });
-  console.log('Bogdanka', JSON.stringify(b));
+  console.log('Bogdanka', JSON.stringify(b), 'malowanie ms', await g(() => Math.round(window.__czasLochu)));
   assert.match(b.id, /:kw$/);
   assert.equal(b.normalne, 5);
   assert(b.zejscie, 'way down on level 1');
   await page.waitForTimeout(800);
   await page.screenshot({ path: `work/kopalnie/${tag}-4-bogdanka.png` });
-  await g(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(0.5); });
+  await g(() => { const s = window.__game.scene.getScene('game'); window.__z0 = s.cameras.main.zoom; s.cameras.main.setZoom(0.5); });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `work/kopalnie/${tag}-5-bogdanka-z-daleka.png` });
+  // 3. Naturalna jaskinia + zrzuty bez ciemności (do oceny ścian i podłogi).
+  const jasno = async (nazwa) => {
+    await g(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(s.cameras.main.zoom); s.loch.ciemno?.setAlpha(0); s.fog?.setVisible?.(false); s.fogView?.setVisible?.(false); for (const o of s.children.list) if (o.depth >= 999000 && o.depth < 1041000 && o.type === 'Image') o.setVisible(false); });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `work/kopalnie/${tag}-${nazwa}.png` });
+  };
+  await g(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(window.__z0 ?? 4); });
+  await jasno('6-bogdanka-jasno');
+  await g(() => { const s = window.__game.scene.getScene('game'); s.travelling = false; s.wyjdzZLochu(); });
+  await page.waitForFunction(() => { const s = window.__game.scene.getScene('game'); return window.__game.scene.isActive('game') && !s.loch && s.lochy && !s.travelling; }, null, { timeout: 60000 });
+  await g(() => { const s = window.__game.scene.getScene('game'); s.zejdzDoLochu({ id: 'test:jaskinia', rodzaj: 'jaskinia', x: s.player.x, y: s.player.y, seed: 777123, skala: 'zwykly' }); });
+  await wLochu();
+  await spokoj();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `work/kopalnie/${tag}-7-jaskinia.png` });
+  await jasno('8-jaskinia-jasno');
   console.log('błędy', errors);
   assert.equal(errors.length, 0, errors.join('\n'));
   console.log('OK');

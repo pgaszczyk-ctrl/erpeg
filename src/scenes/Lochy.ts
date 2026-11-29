@@ -758,6 +758,148 @@ function kafleSkaly(K: { plyta: string[]; spoina: string }, t: number): HTMLCanv
   return out;
 }
 
+/** Value noise (0..1) on a grid of `s` px, smooth (smoothstep), seeded. */
+function szum(seed: number) {
+  const h = (ix: number, iy: number) => {
+    let n = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ seed;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  return (x: number, y: number, s: number) => {
+    const u = x / s, v = y / s, ix = Math.floor(u), iy = Math.floor(v), fx = u - ix, fy = v - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+}
+
+/**
+ * Jaskinie i kopalnie (właściciel, 29.11.2026: „ściany nie mogą być takie równe – mają się zaginać, być obłe, organiczne;
+ * podłożom dodaj debris, piach, mech”). Granica skały liczona dla każdego piksela płótna: pole = dwuliniowo wygładzona
+ * kratka podłogi (narożniki się zaokrąglają) + szum o dwóch skalach (brzeg faluje ±~3 px mapy). Skała: ciemny wierzch
+ * z plamkami, lico od dołu (wysokość z szumu, smugi, w kopalni stemple co 4 kratki i belka), tusz na brzegu, cień pod
+ * licem. Na podłodze: zaspy piachu, plamy mchu przy ścianach (w kopalni zamiast mchu pył węglowy), żwir i odłamki
+ * u stóp ścian. Kolizje zostają na kratkach (brzeg odchyla się najwyżej o ~3 px mapy). Zwraca kapiące miejsca.
+ */
+function scianyOrganiczne(x: CanvasRenderingContext2D, W: number, H: number, t: number, pod: (tx: number, ty: number) => boolean,
+  K: { wierzch: string; lico: string; licoCien: string; akcent: string; plyta: string[]; spoina: string }, kopalnia: boolean, seed: number) {
+  const n1 = szum(seed ^ 0x1234567), n2 = szum(seed ^ 0x7654321), n3 = szum(seed ^ 0x2468ace), n4 = szum(seed ^ 0x13579b);
+  const tw = Math.ceil(W / t), th = Math.ceil(H / t);
+  // Narożniki kratek: średnia podłogi z 4 sąsiednich kratek.
+  const cv = new Float32Array((tw + 1) * (th + 1));
+  for (let cy = 0; cy <= th; cy++) for (let cx = 0; cx <= tw; cx++) {
+    cv[cy * (tw + 1) + cx] = ((pod(cx - 1, cy - 1) ? 1 : 0) + (pod(cx, cy - 1) ? 1 : 0) + (pod(cx - 1, cy) ? 1 : 0) + (pod(cx, cy) ? 1 : 0)) / 4;
+  }
+  // Skała (1) czy podłoga (0) na każdym pikselu + „bliskość ściany” (pole jeszcze niskie po stronie podłogi).
+  const skala = new Uint8Array(W * H), blisko = new Float32Array(W * H);
+  for (let Y = 0; Y < H; Y++) {
+    const v = Y / t, cy = Math.min(th - 1, Math.floor(v)), fy = v - cy;
+    for (let X = 0; X < W; X++) {
+      const u = X / t, cx = Math.min(tw - 1, Math.floor(u)), fx = u - cx;
+      const i0 = cy * (tw + 1) + cx;
+      const a = cv[i0], b = cv[i0 + 1], c = cv[i0 + tw + 1], d = cv[i0 + tw + 2];
+      if (a === 0 && b === 0 && c === 0 && d === 0) { skala[Y * W + X] = 1; continue; }
+      if (a === 1 && b === 1 && c === 1 && d === 1) { blisko[Y * W + X] = 0; continue; }
+      const f = a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+      const g = f + (n1(X, Y, 9) - 0.5) * 0.26 + (n2(X, Y, 23) - 0.5) * 0.22;
+      if (g < 0.5) skala[Y * W + X] = 1;
+      else blisko[Y * W + X] = Math.max(0, 1 - (g - 0.5) / 0.4);
+    }
+  }
+  const img = x.getImageData(0, 0, W, H), px = img.data;
+  const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const [wr, wg, wb] = hex(K.wierzch), [lr, lg, lb] = hex(K.lico), [cr, cg, cb] = hex(K.licoCien);
+  const set = (i: number, r: number, g: number, b: number) => { px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255; };
+  const mix = (i: number, r: number, g: number, b: number, a: number) => {
+    px[i * 4] += (r - px[i * 4]) * a; px[i * 4 + 1] += (g - px[i * 4 + 1]) * a; px[i * 4 + 2] += (b - px[i * 4 + 2]) * a;
+  };
+  // 1) Wierzch skały: ciemny, z plamkami.
+  for (let i = 0; i < W * H; i++) {
+    if (!skala[i]) continue;
+    const X = i % W, Y = (i - X) / W;
+    const k = 0.85 + n3(X, Y, 5) * 0.3;
+    set(i, wr * k, wg * k, wb * k);
+  }
+  // 2) Lico: od każdego piksela podłogi z skałą tuż nad nim – w górę do wysokości z szumu.
+  const kapiace: { x: number; y0: number; y1: number; okres: number; faza: number }[] = [];
+  const rk = rng(seed ^ 0x51ed27);
+  const lico = new Uint8Array(W * H);
+  for (let X = 0; X < W; X++) for (let Y = 1; Y < H; Y++) {
+    const i = Y * W + X;
+    if (skala[i] || !skala[i - W]) continue;
+    const hL = Math.round(t * 0.75 + n2(X, Y, 14) * t * 0.55);
+    let top = Y;
+    for (let k = 1; k <= hL && Y - k >= 0 && skala[i - k * W]; k++) top = Y - k;
+    for (let yy = top; yy < Y; yy++) {
+      const j = yy * W + X, d = (Y - 1 - yy) / Math.max(1, Y - top);
+      // Smugi pionowe i bryły: jaśniej u góry, ciemniej u dołu.
+      const s = 0.82 + n4(X, yy * 0.35, 4) * 0.32 + (1 - d) * -0.05;
+      const dol = yy >= Y - 2;
+      if (dol) set(j, cr * 0.9, cg * 0.9, cb * 0.9);
+      else set(j, lr * s, lg * s, lb * s);
+      lico[j] = 1;
+    }
+    // Kopalnia: stemple co 4 kratki (pionowy okrąglak) i belka u góry lica.
+    if (kopalnia && Y - top > 6) {
+      const wk = X % (4 * t);
+      if (wk >= t / 2 - 2 && wk <= t / 2 + 2) {
+        for (let yy = top + 1; yy < Y - 1; yy++) {
+          const j = yy * W + X;
+          if (wk === t / 2 - 2 || wk === t / 2 + 2) set(j, 30, 26, 36); else if (wk === t / 2 - 1) set(j, 154, 112, 64); else set(j, 122, 85, 48);
+        }
+      }
+      for (let yy = top; yy < Math.min(Y - 1, top + 3); yy++) set(yy * W + X, yy === top + 2 ? 30 : 110, yy === top + 2 ? 26 : 74, yy === top + 2 ? 36 : 40);
+    }
+    // Kapiąca woda: rzadko, w miejscach z wysokim licem.
+    if (!kopalnia && Y - top > 8 && rk() < DEKOR_LOCHU.kapanie / t) {
+      const [a, b] = DEKOR_LOCHU.kroplaCoS;
+      for (let yy = top + 2; yy < Y - 1; yy++) { mix(yy * W + X, 160, 210, 240, 0.35); if (X > 0) mix(yy * W + X - 1, 15, 25, 40, 0.4); }
+      kapiace.push({ x: (X + 0.5) / D, y0: (top + 2) / D, y1: (Y + 6) / D, okres: a + (b - a) * rk(), faza: rk() });
+    }
+  }
+  // 3) Tusz na brzegu skały i u góry lica; cień na podłodze pod licem i przy zachodnich ścianach.
+  const ink: number[] = [];
+  for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) {
+    const i = Y * W + X;
+    if (skala[i]) {
+      const brzeg = !skala[i - 1] || !skala[i + 1] || !skala[i - W] || !skala[i + W];
+      const goraLica = !lico[i] && (lico[i + W]);
+      if (brzeg || goraLica) ink.push(i);
+      else if (!lico[i] && (lico[i + W * 2] || !skala[i + W * 2])) mix(i, 255, 255, 255, 0.07);
+    } else {
+      // Cień: do 5 px pod skałą (słabnie), 3 px na prawo od skały.
+      for (let k = 1; k <= 5; k++) if (Y - k >= 0 && skala[i - k * W]) { mix(i, 0, 0, 0, 0.36 * (1 - (k - 1) / 5)); break; }
+      for (let k = 1; k <= 3; k++) if (X - k >= 0 && skala[i - k]) { mix(i, 0, 0, 0, 0.18 * (1 - (k - 1) / 3)); break; }
+    }
+  }
+  for (const i of ink) set(i, 30, 26, 36);
+  // 4) Podłoga: piach, mech (kopalnia: pył węglowy), żwir i odłamki u stóp ścian.
+  const piach = kopalnia ? [92, 84, 74] : [176, 152, 110], mech = kopalnia ? [34, 32, 36] : [88, 116, 60];
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const i = Y * W + X;
+    if (skala[i]) continue;
+    const zaspa = n1(X + 500, Y + 300, 31) * 0.75 + n3(X, Y, 7) * 0.25;
+    if (zaspa > 0.62) mix(i, piach[0], piach[1], piach[2], Math.min(0.42, (zaspa - 0.62) * 2.4) * (0.85 + n4(X, Y, 2) * 0.3));
+    const bl = blisko[i];
+    if (bl > 0.25) {
+      const m = n2(X + 900, Y + 100, 11) * 0.7 + n4(X, Y, 3) * 0.3;
+      if (m > 0.58 - bl * 0.12) mix(i, mech[0], mech[1], mech[2], Math.min(0.55, (m - 0.5) * 1.8) * bl);
+    }
+  }
+  x.putImageData(img, 0, 0);
+  // Żwir i odłamki: gęściej przy ścianach.
+  const rz = rng(seed ^ 0x2b1d3);
+  for (let n = 0; n < (W * H) / 380; n++) {
+    const X = Math.floor(rz() * W), Y = Math.floor(rz() * H), i = Y * W + X;
+    if (skala[i] || (blisko[i] < 0.35 && rz() > 0.25)) continue;
+    const w = 1 + Math.floor(rz() * 3), h = 1 + Math.floor(rz() * 2);
+    x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(X + 1, Y + 1, w, h);
+    x.fillStyle = rz() < 0.5 ? K.lico : K.licoCien; x.fillRect(X, Y, w, h);
+    if (w > 1) { x.fillStyle = 'rgba(255,240,210,0.18)'; x.fillRect(X, Y, 1, 1); }
+  }
+  return kapiace;
+}
+
 export class LochWnetrze {
   readonly plan: PlanLochu;
   private img: Phaser.GameObjects.Image[] = [];
@@ -781,7 +923,9 @@ export class LochWnetrze {
     this.stan = h.progress ? { zabici: new Set(h.progress.killed), skrzynia: h.progress.chest, ogloszony: false, sciana: 0, odkryte: false } : stany.get(this.key) ?? { zabici: new Set(), skrzynia: false, ogloszony: false, sciana: 0, odkryte: false };
     stany.set(this.key, this.stan);
     tekstury(h.scene);
+    const t0 = performance.now();
     this.maluj();
+    (window as unknown as { __czasLochu?: number }).__czasLochu = performance.now() - t0;
     this.planujPotwory();
     // Prologue: the old shortcut once the floor is clear. Every other dungeon: an escape button POZIOMY_LOCHU.przyciskPoS
     // seconds after arriving (owner, 24 Nov 2026), asking first and running up with a short animation.
@@ -894,6 +1038,7 @@ export class LochWnetrze {
     x.fillStyle = '#07070a';
     x.fillRect(0, 0, W, H);
     const pod = (tx: number, ty: number) => podloga(p, tx, ty);
+    const obokPodlogi = (tx: number, ty: number) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (pod(tx + dx, ty + dy)) return true; return false; };
     const UK = UKRYTY_POZIOM.kolory, DK = DEKOR_LOCHU;
     let kafle: HTMLCanvasElement[] | undefined;
     const wybrane = new Map<number, number>();
@@ -906,7 +1051,7 @@ export class LochWnetrze {
     for (const [a, b, cc, d] of p.sciany) for (let ty = b; ty < d; ty++) for (let tx = a; tx < cc; tx++) scianaKratka.add(ty * p.w + tx);
     // 1) Podłoga: płyty (po 2×2 kratki z przesunięciem co drugi rząd), spoiny, pęknięcia, mech/cegła.
     for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-      if (!pod(tx, ty)) continue;
+      if (!pod(tx, ty) && !(jaskiniowy(p.rodzaj) && obokPodlogi(tx, ty))) continue;
       const X = tx * t, Y = ty * t;
       const blok = ((Math.floor((tx + (Math.floor(ty / 2) % 2)) / 2) * 73856093) ^ (Math.floor(ty / 2) * 19349663)) >>> 0;
       if (marmur) {
@@ -950,14 +1095,6 @@ export class LochWnetrze {
         }
         x.drawImage(kafle[k], (tx & 1) * t, (ty & 1) * t, t, t, X, Y, t, t);
         // Rzadkie większe szczegóły na wierzchu (mogą zachodzić na sąsiedni kafel, więc nie widać siatki).
-        if (r() < 0.05) {
-          const cx = X + Math.floor(r() * t), cy = Y + Math.floor(r() * t), w = 2 + Math.floor(r() * 3);
-          x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(cx + 1, cy + 1, w, 2);
-          x.fillStyle = K.licoCien; x.fillRect(cx, cy, w, 2);
-          x.fillStyle = 'rgba(255,240,210,0.12)'; x.fillRect(cx, cy, w, 1);
-        }
-        if (!pod(tx, ty - 1)) { x.fillStyle = 'rgba(0,0,0,0.38)'; x.fillRect(X, Y, t, 5); }
-        if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(X, Y, 4, t); }
         continue;
       }
       x.fillStyle = K.plyta[blok % K.plyta.length];
@@ -990,9 +1127,11 @@ export class LochWnetrze {
       if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(X, Y, 4, t); }
     }
     const kapiace: { x: number; y0: number; y1: number; okres: number; faza: number }[] = [];
+    // Jaskinie i kopalnie: obłe, organiczne ściany liczone na pikselach (nie kratkami) + piach, mech, gruz na podłodze.
+    if (jaskiniowy(p.rodzaj)) kapiace.push(...scianyOrganiczne(x, W, H, t, pod, K, kopalnia, p.seed));
     // 2) Ściany: ciemny wierzch; tam, gdzie pod spodem podłoga – lico z kamieni/cegieł.
     for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-      if (pod(tx, ty) || !scianaKratka.has(ty * p.w + tx)) continue;
+      if (pod(tx, ty) || !scianaKratka.has(ty * p.w + tx) || jaskiniowy(p.rodzaj)) continue;
       const X = tx * t, Y = ty * t;
       x.fillStyle = marmur ? UK.wierzch : K.wierzch;
       x.fillRect(X, Y, t, t);
