@@ -19,8 +19,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 // w sklepie. W plecaku liczy się grupa (owoce, warzywa, grzyby, drewno): jedna
 // grupa = jedno miejsce, a to, ile jest czego, gra pamięta tylko do sprzedaży
 // (różne ceny). W innych krajach mogą dojść inne owoce i warzywa.
-export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel';
-export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce';
+export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura';
+export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
 /** `wielu` = dopełniacz liczby mnogiej („+5 jabłek” w powiadomieniach HUD-u). */
@@ -48,6 +48,9 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   luska: { nazwa: 'łuska smocza', mnoga: 'łuski smocze', wielu: 'łusek smoczych', cena: 40, jadalne: false, grupa: 'surowce' },
   // Łup z wilków/wargów (właściciel 26.10.2026, admin „🐺 Stworki”); na razie tylko do sprzedania.
   kiel: { nazwa: 'kieł', mnoga: 'kły', wielu: 'kłów', cena: 15, jadalne: false, grupa: 'surowce' },
+  // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
+  // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
+  mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },
 };
 
 /** Siekiera (przedmioty.ts `siekiera`): w każdym sklepie budowlanym i w co `coKtorySklep`-tym zwykłym (wg id sklepu, czyli stale te same). */
@@ -70,6 +73,7 @@ export const GRUPY: Record<Grupa, { nazwa: string; ikona: string }> = {
   grzyby: { nazwa: 'Grzyby', ikona: '🍄' },
   drewno: { nazwa: 'Drewno', ikona: '🪵' },
   surowce: { nazwa: 'Surowce', ikona: '🐉' },
+  mikstury: { nazwa: 'Mikstury', ikona: '🧪' },
 };
 
 /**
@@ -121,7 +125,16 @@ export const DIAMENT_WSPIERAJACY = 'Diamenty są też nagrodą dla wspierającyc
  * najtańsze) na miksturę leczącą: całe zdrowie i dodatkowe serduszko w innym
  * kolorze na kilka minut. Miksturę pije się przyciskiem leczenia (🧪, klawisz H).
  */
-export const ALCHEMIK = { owocow: 50, cena: 60, premiaSerc: 1, premiaMinut: 10 };
+export const ALCHEMIK = { owocow: 50, cena: 200, premiaSerc: 1, premiaMinut: 10 };
+
+/**
+ * Mikstury leczenia (owner, 29 Nov 2026: „zamiast dropu serduszka niech stwór dropuje health potion; cena 200,
+ * stack po 99”; potem: „limit to ilość w stacku w plecaku, gracz może mieć i 10 stacków”): ile mikstur mieści się
+ * na JEDNYM miejscu w plecaku. Miejsc może być dowolnie wiele (do pojemności plecaka).
+ */
+export const MIKSTURY_MAKS = 99;
+/** Szansa na miksturę z pospolitego stworka (stara walka bez tabeli łupu – tam, gdzie kiedyś wypadało serce). */
+export const MIKSTURA_Z_POTWORA = 0.04;
 
 
 /** Jedzenie owoców leczy: tyle owoców (dowolnych, najpierw najtańsze) = jedno serduszko. */

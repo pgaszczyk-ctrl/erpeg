@@ -5,7 +5,7 @@ import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
   PODKOWA, TALIZMANY, SZYBKOSC_TALIZMANU, ZYCIE_PRZEDMIOTU, CELNOSC_PRZEDMIOTU, type Miejsce, type Przedmiot, type Umiejetnosc,
 } from './content/przedmioty';
-import { OWOCE, GRUPY, type Grupa, type Owoc } from './content/sklepy';
+import { OWOCE, GRUPY, MIKSTURY_MAKS, type Grupa, type Owoc } from './content/sklepy';
 import { esencja } from './content/esencje';
 import type { Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
@@ -20,6 +20,11 @@ export type Goods = { goods: Grupa; counts: Partial<Record<Owoc, number>> };
 /** An essence flask (content/esencje.ts): dragged onto a weapon it imbues it for a while. */
 export type Flask = { esencja: string };
 export type Slot = { item: string } | Goods | Flask;
+
+/** How many things of one group fit in one backpack/chest slot (potions: MIKSTURY_MAKS, the rest PLECAK.owocowNaMiejsce). */
+export function stosGrupy(g: Grupa) {
+  return g === 'mikstury' ? MIKSTURY_MAKS : PLECAK.owocowNaMiejsce;
+}
 
 /** How many things are in a goods slot. */
 export function goodsN(s: Goods) {
@@ -45,7 +50,7 @@ export function goodsLabel(s: Goods) {
 
 /** Moves as much as fits from goods slot `a` onto `b` (same group). */
 export function mergeGoods(a: Goods, b: Goods) {
-  let room = PLECAK.owocowNaMiejsce - goodsN(b);
+  let room = stosGrupy(b.goods) - goodsN(b);
   for (const f of Object.keys(a.counts) as Owoc[]) {
     const take = Math.min(room, a.counts[f] ?? 0);
     if (!take) continue;
@@ -616,7 +621,7 @@ const dropEmpty = () => (gear.bag = gear.bag.filter((s) => !('goods' in s) || go
 
 export function addFruit(f: Owoc): boolean {
   const g = OWOCE[f].grupa;
-  const slot = goodsSlots().find((s) => s.goods === g && goodsN(s) < PLECAK.owocowNaMiejsce);
+  const slot = goodsSlots().find((s) => s.goods === g && goodsN(s) < stosGrupy(g));
   if (slot) {
     slot.counts[f] = (slot.counts[f] ?? 0) + 1;
     return true;
@@ -648,9 +653,30 @@ export function fruitValue() {
 
 /** Removes all goods from the backpack; returns their value in coins. */
 export function sellAllFruit() {
-  const v = fruitValue();
-  gear.bag = gear.bag.filter((s) => !('goods' in s));
+  // Potions are kept: „Sprzedaj wszystko” is for harvests, a supply of potions is sold only on purpose.
+  const v = goodsSlots().reduce((a, s) => a + (s.goods === 'mikstury' ? 0 : groupSlotValue(s)), 0);
+  gear.bag = gear.bag.filter((s) => !('goods' in s) || s.goods === 'mikstury');
   return v;
+}
+const groupSlotValue = (s: Goods) => (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0);
+
+// ---------------------------------------------------------------- healing potions (goods of the group 'mikstury')
+
+/** Healing potions in the backpack. */
+export function potionCount() {
+  return fruitCount('mikstura');
+}
+/** One more potion into the backpack; false when no stack has room and the backpack is full. */
+export function addPotion() {
+  return addFruit('mikstura');
+}
+/** Would one more potion fit (a stack with room or a free slot)? */
+export function potionFits() {
+  return goodsSlots().some((s) => s.goods === 'mikstury' && goodsN(s) < MIKSTURY_MAKS) || gear.bag.length < PLECAK.miejsc;
+}
+/** Takes one potion out of the backpack; false if there is none. */
+export function takePotion() {
+  return takeFruit('mikstura', 1);
 }
 
 /** Things one can eat (fruit, vegetables, mushrooms – not wood). */

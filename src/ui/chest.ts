@@ -1,4 +1,4 @@
-import { gear, goodsN, moveThing, type Slot, type Place } from '../inventory';
+import { gear, goodsN, stosGrupy, moveThing, type Slot, type Place } from '../inventory';
 import { PLECAK } from '../content/przedmioty';
 import { session } from '../quests';
 import { slotCell, slotDrag, slotLabel } from './slots';
@@ -49,7 +49,7 @@ export function showChest(onClose: () => void, where = 'w twoim domku') {
     if ('goods' in a) {
       for (let j = 0; j < n; j++) {
         const b = at2(j);
-        if (b && 'goods' in b && b.goods === a.goods && goodsN(b) < PLECAK.owocowNaMiejsce) moveThing(at, { zone: to, i: j }, chest);
+        if (b && 'goods' in b && b.goods === a.goods && goodsN(b) < stosGrupy(b.goods)) moveThing(at, { zone: to, i: j }, chest);
         const still = from === 'bag' ? gear.bag[at.i] : chest[at.i];
         if (!still || still !== a) return;
       }

@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const phone = process.env.TELEFON === '1';
 const language = phone ? 'en' : 'pl';
-const price = phone ? 75 : 60;
+const price = phone ? 75 : 200;
 const browser = await chromium.launch({
   executablePath: process.env.BROWSER_EXECUTABLE,
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
@@ -26,7 +26,7 @@ try {
         player: {
           name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000,
           map_scale: 1.92, exp: 400, dead: false, age: 12,
-          save: { coins: price, fruits: { jablko: 50 }, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 } },
+          save: { coins: price, fruits: { jablko: 50 }, mikstury: 3, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 } },
         },
       };
     }
@@ -67,31 +67,64 @@ try {
   }
   const state = () => page.evaluate(() => {
     const { coins, mikstury, stats } = window.__session;
-    return { coins, mikstury, spent: stats.spent };
+    const g = window.__game.scene.getScene('game');
+    return { coins, potions: g.potions(), legacy: mikstury, spent: stats.spent };
   });
+  const stacks = () => page.evaluate(() => window.__gear.bag.filter(s => s.goods === 'mikstury').map(s => s.counts.mikstura));
 
+  // An old save's counter (3) moved into the backpack at login.
+  assert.deepEqual(await state(), { coins: price, potions: 3, legacy: 0, spent: 0 });
+  assert.deepEqual(await stacks(), [3]);
   const buttons = await open();
   assert.equal(buttons[1], phone ? `🪙 Buy potion – ${price} gold` : `🪙 Kup miksturę – ${price} złota`);
-  await chooseAndCheckSave(1, 1, 50);
-  assert.deepEqual(await state(), { coins: 0, mikstury: 1, spent: price });
+  await chooseAndCheckSave(1, 4, 50);
+  assert.deepEqual(await state(), { coins: 0, potions: 4, legacy: 0, spent: price });
   await open();
   await choose(1);
-  assert.deepEqual(await state(), { coins: 0, mikstury: 1, spent: price });
+  assert.deepEqual(await state(), { coins: 0, potions: 4, legacy: 0, spent: price });
   await open();
-  await chooseAndCheckSave(0, 2, 0);
-  assert.deepEqual(await state(), { coins: 0, mikstury: 2, spent: price });
+  await chooseAndCheckSave(0, 5, 0);
+  assert.equal((await state()).potions, 5);
+  // 99 per backpack slot, as many slots as the player wants.
+  await page.evaluate(() => { window.__session.coins = 100000; window.__gear.bag = [{ goods: 'mikstury', counts: { mikstura: 99 } }]; });
+  await open();
+  await choose(1);
+  assert.deepEqual(await stacks(), [99, 1]);
+  // A backpack full of full stacks: the alchemist refuses, a dropped potion stays on the ground.
+  await page.evaluate(() => { window.__gear.bag = Array.from({ length: 20 }, () => ({ goods: 'mikstury', counts: { mikstura: 99 } })); });
+  const coins0 = (await state()).coins;
+  await open();
+  await choose(1);
+  assert.equal((await state()).potions, 1980);
+  assert.equal((await state()).coins, coins0);
+  await page.evaluate(() => { const g = window.__game.scene.getScene('game'); g.upuscRzecz(g.player.x, g.player.y, 'mikstura'); });
+  await page.waitForTimeout(2500);
+  assert.equal((await state()).potions, 1980);
+  await page.evaluate(() => { window.__gear.bag[3].counts.mikstura = 98; });
+  await page.waitForTimeout(1500);
+  assert.equal((await state()).potions, 1980);
+  assert.equal(await page.evaluate(() => window.__game.scene.getScene('game').pickups.filter(p => p.active && p.getData('kind') === 'mikstura').length), 0);
+  // Drinking takes one from the backpack.
+  await page.evaluate(() => { const g = window.__game.scene.getScene('game'); g.player.hp = 1; g.healButton(); });
+  assert.equal((await state()).potions, 1979);
+  // An old admin-panel row 'serce' now drops a potion, not a heart.
+  await page.evaluate(() => { const g = window.__game.scene.getScene('game'); g.lupZPanelu(g.player.x + 200, g.player.y, [{ co: 'serce', ile: 1 }]); });
+  assert.equal(await page.evaluate(() => window.__game.scene.getScene('game').pickups.filter(p => p.active && p.getData('kind') === 'heart').length), 0);
   assert.deepEqual(errors, []);
   console.log(`PASS alchemist (${phone ? 'mobile EN, configured price' : 'desktop PL, default price'})`);
 
+  function potionsIn(save) {
+    return (save.bag ?? []).reduce((n, slot) => n + (slot?.counts?.mikstura ?? 0), 0) + (save.mikstury ?? 0);
+  }
   async function chooseAndCheckSave(index, potions, apples) {
     await Promise.all([
       page.waitForEvent('response', {
         predicate: r => r.url().endsWith('/save_game') && r.ok()
-          && r.request().postDataJSON().p_save.mikstury === potions,
+          && potionsIn(r.request().postDataJSON().p_save) === potions,
       }),
       choose(index),
     ]);
-    const save = saves.find(s => s.mikstury === potions);
+    const save = saves.find(s => potionsIn(s) === potions);
     assert.equal(save?.coins, 0);
     assert.equal(save.bag.reduce((count, slot) => count + (slot.counts?.jablko ?? 0), 0), apples);
   }
