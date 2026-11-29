@@ -1,0 +1,97 @@
+diff --git a/src/chibi/LudzikChibi.ts b/src/chibi/LudzikChibi.ts
+index bf044a8..91feb95 100644
+--- a/src/chibi/LudzikChibi.ts
++++ b/src/chibi/LudzikChibi.ts
+@@ -59,6 +59,10 @@ export function chibi(): boolean {
+ 
+ const PZ_ZAMACH = Array.from({ length: 15 }, (_, i) => +(-0.9 + 0.3 * i).toFixed(2));
+ const PZ_CIOS = Array.from({ length: 11 }, (_, i) => +(-0.9 + 0.3 * i).toFixed(2));
++// A blow while walking keeps the legs stepping (owner, 29 Nov 2026: „ludzik po uderzeniu nie rusza nogami”): fewer arm poses
++// × the two legs-apart walk phases, so a direction's frames are ready within the first swing.
++const PZ_KROK: Record<string, number[]> = { zamach: [-0.9, 0.6, 2.1, 3.3], cios: [-0.9, 0.6, 2.1] };
++const FAZY_KROKU = [0.25, 0.75];
+ const najbl = (l: number[], a: number) => l.reduce((b, x) => (Math.abs(x - a) < Math.abs(b - a) ? x : b), l[0]);
+ const HOP: [number, number][] = [[0, 0.9], [1.0, 1], [1.8, 1.04], [1.0, 1]];
+ const sE = Math.sin(E), cE = Math.cos(E);
+@@ -166,6 +170,8 @@ export class LudzikChibi {
+   private strojO: Record<string, unknown> = {};
+   private attackSound?: { fn: (remainingMs: number) => void; leadMs: number };
+   private disposed = false;
++  private idzie = false;
++  private biegnie = false;
+   readonly smuga: PunktSmugi[] = [];
+   onKrok?: () => void;
+ 
+@@ -228,6 +234,13 @@ export class LudzikChibi {
+   }
+ 
+   private z(dod: Record<string, unknown>) { return Object.assign({}, this.strojO, dod); }
++  /** The blow's pose with walking legs (coarser arm poses, see PZ_KROK). */
++  private wRuchu(o: Record<string, unknown>, bieg: boolean) {
++    const pz = o.poza as { typ: string; a?: number } | undefined;
++    const r: Record<string, unknown> = Object.assign({}, o, bieg ? { bieg: 1 } : { chod: 1 });
++    if (pz && pz.a !== undefined && PZ_KROK[pz.typ]) r.poza = Object.assign({}, pz, { a: najbl(PZ_KROK[pz.typ], pz.a) });
++    return r;
++  }
+   private rodzajBroni(): Rodzaj { const b = this.strojO.bron; return b === 'luk' ? 'luk' : b === 'kostur' ? 'magia' : 'miecz'; }
+ 
+   /** Movement frames first (standing, walking, running at 16 angles, then all 64). */
+@@ -264,7 +277,13 @@ export class LudzikChibi {
+     this.emitAttackSound();
+     // The cut's frames at this angle (on demand, right away).
+     const k = this.katIdx(this.kat);
+-    for (const a of this.klatkiCiosu(this.cios)) pracownia!.klatka(a, k, 0, 30);
++    const klatki = this.klatkiCiosu(this.cios);
++    if (this.idzie) {
++      const ruch = new Map<string, Record<string, unknown>>();
++      for (const a of klatki) { const r = this.wRuchu(a, this.biegnie); ruch.set(JSON.stringify(r), r); }
++      for (const r of ruch.values()) for (const f of FAZY_KROKU) pracownia!.klatka(r, k, f, 31);
++    }
++    for (const a of klatki) pracownia!.klatka(a, k, 0, 30);
+     if (rodzaj === 'magia') this.dodajMagie(now);
+     return true;
+   }
+@@ -325,12 +344,14 @@ export class LudzikChibi {
+       if (mx * mx + my * my > 4 && mx * mx + my * my < 1e6) { vx = mx; vy = my; fx = mx; fy = my; }
+     }
+     const v = Math.hypot(vx, vy), idzie = v > 1;
++    this.idzie = idzie;
+     const cel = this.cios ? this.cios.kat : Math.atan2(fx, fy);
+     let d = cel - this.kat;
+     d = Math.atan2(Math.sin(d), Math.cos(d));
+     this.kat += d * (1 - Math.exp(-dt * CHIBI.obrot));
+     const baza = (this.scene as Phaser.Scene & { player?: Player }).player?.speed ?? 37;
+     const bieg = v / Math.max(1, baza) >= CHIBI.biegOd;
++    this.biegnie = bieg;
+     if (idzie) {
+       this.faza = (this.faza + v * dt * CHIBI.cyklNaPx) % 1;
+       if (Math.floor(this.faza * 2) !== Math.floor(this.ostatniaFaza * 2)) this.onKrok?.();
+@@ -364,7 +385,14 @@ export class LudzikChibi {
+     } else o = this.strojO;
+     const k = this.katIdx(yaw);
+     const p = pracownia!;
+-    let kl = p.klatka(o, k, faza, 20);
++    let kl: Klatka | undefined;
++    if (cc && idzie) {
++      // Walking legs under the blow: the stepping frame, else the standing blow, else plain walking.
++      const r = this.wRuchu(o, bieg), f = FAZY_KROKU[Math.floor(this.faza * 2) % 2];
++      faza = Math.floor(this.faza * 4) / 4;
++      kl = p.klatka(r, k, f, 31) ?? p.ma(o, k, 0) ?? this.najblizsza(r, k, f);
++      if (!kl) p.klatka(o, k, 0, 30);
++    } else kl = p.klatka(o, k, faza, 20);
+     if (!kl) kl = this.najblizsza(o, k, faza) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
+     if (!kl) {
+       // Nothing computed yet: keep the drawn hero hidden for a moment, then show him until frames are in.
+diff --git a/src/version.ts b/src/version.ts
+index 8cfa3fb..f5a7c69 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.081';
++export const WERSJA = '1.082';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
