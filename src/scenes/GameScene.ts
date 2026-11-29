@@ -104,7 +104,7 @@ import { schoolQuiz, quizAnswered } from '../quizzes';
 import { krajMapy, krajWPunkcie } from '../kraj';
 import { tr, tx } from '../i18n';
 import { rng } from '../rng';
-import { OWOCE, LECZENIE_OWOCAMI, ALCHEMIK, WARZYWA, LAS, SIEKIERA, type Owoc } from '../content/sklepy';
+import { OWOCE, LECZENIE_OWOCAMI, ALCHEMIK, MIKSTURY_MAKS, MIKSTURA_Z_POTWORA, WARZYWA, LAS, SIEKIERA, type Owoc } from '../content/sklepy';
 import { producerRecipe, foodIcon } from '../content/wytworcy';
 import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
@@ -199,7 +199,6 @@ import { SladyStop } from '../sladyStop';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
-const HEART_DROP_CHANCE = 0.25;
 const RESPAWN_MS = 20000;
 const DOOR_RADIUS = 14;
 /** How close one has to come to a riddle-giver to talk. */
@@ -3097,13 +3096,10 @@ export class GameScene extends Phaser.Scene {
           const at = obok();
           this.dropPickup(at.x, at.y, false, k, od, opozn());
         }
-      } else if (co === 'diament' || co === 'mikstura') {
-        for (let i = 0; i < Math.min(ile, 5); i++) { const at = obok(); this.upuscRzecz(at.x, at.y, co, od, opozn()); }
-      } else if (co === 'serce') {
-        for (let i = 0; i < Math.min(ile, 6); i++) {
-          const at = obok();
-          this.dropPickup(at.x, at.y, true, 1, od, opozn());
-        }
+      } else if (co === 'diament' || co === 'mikstura' || co === 'serce') {
+        // Hearts are gone from loot (owner, 29 Nov 2026): an old admin row 'serce' drops a healing potion instead.
+        const rzecz = co === 'diament' ? 'diament' : 'mikstura';
+        for (let i = 0; i < Math.min(ile, 5); i++) { const at = obok(); this.upuscRzecz(at.x, at.y, rzecz, od, opozn()); }
       } else if (co in OWOCE) {
         const f = co as Owoc;
         for (let i = 0; i < ile; i++) {
@@ -3127,7 +3123,7 @@ export class GameScene extends Phaser.Scene {
   private dropLoot(x: number, y: number, kind: RodzajWroga = 'glut') {
     if (kind === 'herszt' || kind === 'wielki_herszt' || kind === 'koziol' || kind === 'upior') return this.dropBossLoot(x, y);
     if (kind === 'driada') {
-      if (this.player.hp < PLAYER.maxHp && Math.random() < 0.5) this.dropPickup(x, y, true);
+      if (Math.random() < MIKSTURA_Z_POTWORA * 2) this.upuscRzecz(x, y, 'mikstura');
       else this.dropFruit(x, y + 6, Math.random() < 0.5 ? 'jablko' : 'sliwka');
       return;
     }
@@ -3136,7 +3132,9 @@ export class GameScene extends Phaser.Scene {
       for (let i = 0; i < n; i++) this.dropPickup(x + (i - (n - 1) / 2) * 6, y + (i % 2) * 3, false);
       return;
     }
-    this.dropPickup(x, y, Math.random() < HEART_DROP_CHANCE && this.player.hp < PLAYER.maxHp);
+    // A healing potion instead of the old heart (owner, 29 Nov 2026), rarer: it is worth ~200 gold and stacks to 99.
+    if (Math.random() < MIKSTURA_Z_POTWORA) this.upuscRzecz(x + 5, y, 'mikstura');
+    this.dropPickup(x, y, false);
   }
 
   /**
@@ -4023,7 +4021,15 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (kind === 'diament') { session.diamenty += 1; this.toast('💎 +1', 1200); brzdek(20); }
-    else if (kind === 'mikstura') { session.mikstury += 1; this.toast(tx('🧪 +1 mikstura', '🧪 +1 potion'), 1200); pipe(740, 110); }
+    else if (kind === 'mikstura') {
+      // Up to MIKSTURY_MAKS in the stack; a full stack leaves the potion lying (like a full backpack).
+      if (session.mikstury >= MIKSTURY_MAKS) {
+        if (!item.getData('warned')) this.toast(tx(`Masz już ${MIKSTURY_MAKS} mikstur – więcej nie uniesiesz.`, `You already carry ${MIKSTURY_MAKS} potions – no room for more.`), 1800);
+        item.setData('warned', true);
+        return;
+      }
+      session.mikstury += 1; this.toast(tx('🧪 +1 mikstura', '🧪 +1 potion'), 1200); pipe(740, 110);
+    }
     else if (kind === 'heart') this.player.heal(2);
     else if (kind.startsWith('fruit:')) {
       const f = kind.slice(6) as Owoc;
@@ -7718,6 +7724,7 @@ export class GameScene extends Phaser.Scene {
       buttons,
       zamknij: buttons.length - 1,
       onChoose: (i) => {
+        if ((i === 0 || i === 1) && session.mikstury >= MIKSTURY_MAKS) return this.toast(tx(`Masz już ${MIKSTURY_MAKS} mikstur – więcej nie uniesiesz.`, `You already carry ${MIKSTURY_MAKS} potions – no room for more.`), 2500);
         if (i === 1) {
           if (session.coins < cena) return this.toast(tx('Za mało złota na miksturę.', 'Not enough gold for a potion.'), 2500);
           spend(cena);

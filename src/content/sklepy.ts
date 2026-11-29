@@ -121,7 +121,15 @@ export const DIAMENT_WSPIERAJACY = 'Diamenty są też nagrodą dla wspierającyc
  * najtańsze) na miksturę leczącą: całe zdrowie i dodatkowe serduszko w innym
  * kolorze na kilka minut. Miksturę pije się przyciskiem leczenia (🧪, klawisz H).
  */
-export const ALCHEMIK = { owocow: 50, cena: 60, premiaSerc: 1, premiaMinut: 10 };
+export const ALCHEMIK = { owocow: 50, cena: 200, premiaSerc: 1, premiaMinut: 10 };
+
+/**
+ * Mikstury leczenia (owner, 29 Nov 2026: „zamiast dropu serduszka niech stwór dropuje health potion; cena 200,
+ * stack po 99”): ile ich gracz może nosić naraz. Pełny zapas = mikstura zostaje na ziemi, alchemik nie sprzedaje.
+ */
+export const MIKSTURY_MAKS = 99;
+/** Szansa na miksturę z pospolitego stworka (stara walka bez tabeli łupu – tam, gdzie kiedyś wypadało serce). */
+export const MIKSTURA_Z_POTWORA = 0.04;
 
 
 /** Jedzenie owoców leczy: tyle owoców (dowolnych, najpierw najtańsze) = jedno serduszko. */

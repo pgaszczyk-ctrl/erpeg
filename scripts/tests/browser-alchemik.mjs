@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const phone = process.env.TELEFON === '1';
 const language = phone ? 'en' : 'pl';
-const price = phone ? 75 : 60;
+const price = phone ? 75 : 200;
 const browser = await chromium.launch({
   executablePath: process.env.BROWSER_EXECUTABLE,
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader'],
@@ -80,6 +80,24 @@ try {
   await open();
   await chooseAndCheckSave(0, 2, 0);
   assert.deepEqual(await state(), { coins: 0, mikstury: 2, spent: price });
+  // Stack cap 99: the alchemist refuses, a dropped potion is picked up only below the cap.
+  await page.evaluate(() => { window.__session.coins = 1000; window.__session.mikstury = 99; });
+  await open();
+  await choose(1);
+  assert.equal((await state()).mikstury, 99);
+  assert.equal((await state()).coins, 1000);
+  await page.evaluate(() => {
+    window.__session.mikstury = 98;
+    const g = window.__game.scene.getScene('game');
+    g.upuscRzecz(g.player.x, g.player.y, 'mikstura');
+    g.upuscRzecz(g.player.x, g.player.y, 'mikstura');
+  });
+  await page.waitForTimeout(2500);
+  assert.equal((await state()).mikstury, 99);
+  assert.equal(await page.evaluate(() => window.__game.scene.getScene('game').pickups.filter(p => p.active && p.getData('kind') === 'mikstura').length), 1);
+  // An old admin-panel row 'serce' now drops a potion, not a heart.
+  await page.evaluate(() => { const g = window.__game.scene.getScene('game'); g.lupZPanelu(g.player.x + 200, g.player.y, [{ co: 'serce', ile: 1 }]); });
+  assert.equal(await page.evaluate(() => window.__game.scene.getScene('game').pickups.filter(p => p.active && p.getData('kind') === 'heart').length), 0);
   assert.deepEqual(errors, []);
   console.log(`PASS alchemist (${phone ? 'mobile EN, configured price' : 'desktop PL, default price'})`);
 
