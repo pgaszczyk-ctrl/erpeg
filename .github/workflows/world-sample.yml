@@ -19,6 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/install-pmtiles.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Extract samples
         run: |
           set -euo pipefail
