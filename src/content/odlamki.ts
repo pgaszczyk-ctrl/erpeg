@@ -92,7 +92,7 @@ export const ODLAMKI_SMOK = {
   /** Stary odpływ ciepła stoi tyle metrów od smoka. */
   odplywM: 16,
   /** O ile metrów uspokojony smok odchodzi na bok, odsłaniając bryłę. */
-  odsunM: 7,
+  odsunM: 30,
   /** Klucz w session.flagi: odlamek:<id> = dzień zdobycia próbki (stary klucz – zapisy graczy zostają). */
   klucz: (id: string) => `odlamek:${id}`,
   /** Jak zdobyto próbkę: 1 ciepło, 2 melodia, 3 walka (zła droga). */
