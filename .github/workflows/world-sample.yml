@@ -40,6 +40,8 @@ jobs:
           # Photos for the owner: Triglav's summit and Marina Bay in Singapore.
           pmtiles extract "https://build.protomaps.com/$B" data/world-sample/triglav.pmtiles --bbox=13.80,46.36,13.87,46.40 --maxzoom=15
           pmtiles extract "https://build.protomaps.com/$B" data/world-sample/singapur.pmtiles --bbox=103.845,1.272,103.875,1.295 --maxzoom=15
+          # Wzgórze zamkowe w Warszawie i skarpa (makieta wysokości terenu, 29.11.2026).
+          pmtiles extract "https://build.protomaps.com/$B" data/world-sample/warszawa.pmtiles --bbox=20.995,52.235,21.040,52.262 --maxzoom=15
           { echo "build $B"; ls -l data/world-sample; pmtiles show data/world-sample/zakopane.pmtiles; } > data/world-sample/info.txt 2>&1
           cat data/world-sample/info.txt
       - name: Commit
