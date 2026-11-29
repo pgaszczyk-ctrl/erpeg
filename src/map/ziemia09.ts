@@ -3,7 +3,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
 import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
-import { tor, kolorPodloza, koleiny, ozdobyBruku, odlegloscOdBrzegu, szum } from '../gen';
+import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
 import type { Rura09 } from './rury09';
 import { malujKociol } from './kociol09';
@@ -363,6 +363,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     for (const q of malujPas(obraz, pas, u, z.miesiac, X0, Y0, 0, { wycinek, rysunki: RYSUNKI, zebrane, dojrzale: z.dojrzale }))
       if (q.x >= X0 && q.y >= Y0 && q.x < X0 + N && q.y < Y0 + N) zbior.push(q);
   }
+  // Roadside bits by cart roads (boulders, a bit of fence, a trough, a hay feeder), over grass and fields.
+  if (zb) ozdobyTraktu(obraz, X0, Y0, rodzajW, z.klimat);
   // Tory: podsypka, podkłady, szyny (generator), potem perony na wierzchu (płyty z jasną krawędzią i żółtą linią).
   const wodaPod = (x: number, y: number) => {
     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;

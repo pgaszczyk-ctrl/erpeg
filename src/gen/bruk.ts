@@ -251,3 +251,128 @@ export function odlegloscOdBrzegu(droga: Uint8Array, S: number, maks = 30): Uint
   for (let k = 0; k < S * S; k++) out[k] = D[k] ? Math.max(1, Math.round(D[k] / 3)) : 0;
   return out;
 }
+
+// ---------------------------------------------------------------- przydrożne drobiazgi przy traktach
+// (właściciel, 29.11.2026: „czasem jakieś inne głazy mogą leżeć, jakiś kawałek płotka, poidło lub paśnik”)
+type Drobiazg = 'glazy' | 'plotek' | 'poidlo' | 'pasnik';
+const ZIELONE = new Set(['trawa', 'laka', 'park', 'zarosla', 'pole_orka', 'pole_zboze']);
+/** Szansa na komórkę 32×32 px przy skraju traktu i udziały rodzajów (bez paśnika i poidła w krajach suchych – tam więcej głazów). */
+const DROBIAZGI = { komorka: 32, szansa: 0.05, udzialy: { glazy: 0.45, plotek: 0.3, poidlo: 0.13, pasnik: 0.12 } as Record<Drobiazg, number> };
+
+function wybierzDrobiazg(u: number, klimat?: string): Drobiazg {
+  const w = { ...DROBIAZGI.udzialy };
+  if (klimat === 'suchy') { w.glazy += w.pasnik; w.pasnik = 0; }
+  let s = 0;
+  const suma = Object.values(w).reduce((a, b) => a + b, 0);
+  for (const [k, v] of Object.entries(w) as [Drobiazg, number][]) { s += v / suma; if (u < s) return k; }
+  return 'glazy';
+}
+
+/**
+ * Rzadkie drobiazgi na trawie tuż przy traktach. Komórki świata 32×32 px: w wylosowanej szuka piksela traktu
+ * z trawą 2 px obok (sprawdzane lokalnie, więc sąsiednie kawałki mapy wybierają to samo), stawia przedmiot 6 px
+ * od skraju w stronę trawy. Rysowane w ziemi (bez kolizji), kodem, w pikselach świata.
+ */
+export function ozdobyTraktu(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => string | null, klimat?: string) {
+  const C = DROBIAZGI.komorka;
+  for (let cy = Math.floor((y0 - C) / C) * C; cy < y0 + o.h + C; cy += C)
+    for (let cx = Math.floor((x0 - C) / C) * C; cx < x0 + o.w + C; cx += C) {
+      const kx = cx / C, ky = cy / C;
+      if (hash(kx, ky, 701) >= DROBIAZGI.szansa) continue;
+      const start = Math.floor(hash(kx, ky, 702) * C * C);
+      let miejsce: { x: number; y: number; nx: number; ny: number } | null = null;
+      for (let k = 0; k < C * C && !miejsce; k += 3) {
+        const q = (start + k) % (C * C), x = cx + (q % C), y = cy + Math.floor(q / C);
+        if (rodzajW(x, y) !== 'trakt') continue;
+        for (const [nx, ny] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+          const g = rodzajW(x + nx * 2, y + ny * 2);
+          if (g && ZIELONE.has(g) && ZIELONE.has(rodzajW(x + nx * 8, y + ny * 8) ?? '') && ZIELONE.has(rodzajW(x + nx * 12, y + ny * 12) ?? '')) { miejsce = { x, y, nx, ny }; break; }
+        }
+      }
+      if (!miejsce) continue;
+      const od = miejsce.nx ? 10 : 7; // a side road (west/east of us): the bit is wider than tall
+      const px = miejsce.x + miejsce.nx * od, py = miejsce.y + miejsce.ny * (miejsce.ny > 0 ? 12 : 4);
+      const rodzaj = wybierzDrobiazg(hash(kx, ky, 703), klimat);
+      rysujDrobiazg(o, px - x0, py - y0, rodzaj, miejsce.nx !== 0, (kx * 7919 + ky * 104729) | 0, klimat);
+    }
+}
+
+const INK = hex('#1e1a24');
+function pix(o: Obraz, x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < o.w && y < o.h) o.px[y * o.w + x] = c; }
+function cien(o: Obraz, x: number, y: number) { if (x >= 0 && y >= 0 && x < o.w && y < o.h) o.px[y * o.w + x] = mieszaj(o.px[y * o.w + x], INK, 0.35); }
+
+/** Jeden drobiazg, (x, y) = punkt na ziemi pod jego środkiem; `pionowo` = droga biegnie z północy na południe. */
+function rysujDrobiazg(o: Obraz, x: number, y: number, r: Drobiazg, pionowo: boolean, seed: number, klimat?: string) {
+  const DREWNO = [hex('#c08a55'), hex('#9a6a3e'), hex('#7a4f2d'), hex('#5a3820')];
+  if (r === 'glazy') {
+    // 1–3 obłe głazy w odcieniach skał klimatu, z cieniem na SE.
+    const ile = 1 + Math.floor(hash(seed, 1, 711) * 3);
+    const SK = klimat === 'afryka' || klimat === 'suchy' ? ['#c9a77a', '#a88457', '#86663f', '#634a2c'] : ['#a8a2a2', '#8a8488', '#6c676c', '#4e4a50'];
+    for (let n = 0; n < ile; n++) {
+      const w = n === 0 ? 8 + Math.floor(hash(seed, 2, 712) * 5) : 4 + Math.floor(hash(seed, n + 3, 713) * 3);
+      const h = Math.max(3, Math.round(w * 0.7));
+      const bx = x + (n === 0 ? 0 : (hash(seed, n, 714) < 0.5 ? -1 : 1) * (4 + n * 2)), by = y + (n === 0 ? 0 : 1 + n);
+      for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) {
+        const dx = (i + 0.5 - w / 2) / (w / 2), dy = (j + 0.5 - h / 2) / (h / 2);
+        const d = dx * dx + dy * dy;
+        if (d > 1.05) { if (d < 1.6 && dx + dy > 0.6) cien(o, bx - (w >> 1) + i + 1, by - h + 1 + j + 1); continue; }
+        const v = -(dx * 0.6 + dy * 0.8) + (hash(i, j, seed + n) - 0.5) * 0.35;
+        const brzeg = d > 0.72;
+        pix(o, bx - (w >> 1) + i, by - h + 1 + j, brzeg && (dy > 0.2 || dx > 0.4) ? INK : hex(SK[v > 0.45 ? 0 : v > 0 ? 1 : v > -0.45 ? 2 : 3]));
+      }
+    }
+  } else if (r === 'plotek') {
+    // Kawałek krzywego płotu z żerdzi: 3–5 słupków, dwie żerdzie, czasem jedna złamana.
+    const slupki = 3 + Math.floor(hash(seed, 1, 721) * 3), krok = 5, zlamana = hash(seed, 2, 722) < 0.35;
+    if (!pionowo) {
+      const x0 = x - ((slupki - 1) * krok) / 2;
+      for (let n = 0; n < slupki; n++) {
+        const sx = Math.round(x0 + n * krok), dy = hash(seed, n, 723) < 0.3 ? 1 : 0;
+        for (let j = 0; j < 7; j++) { pix(o, sx, y - j + dy, j === 6 ? DREWNO[0] : DREWNO[2]); pix(o, sx + 1, y - j + dy, DREWNO[3]); }
+        cien(o, sx + 2, y + 1);
+      }
+      for (const [hy, kol] of [[4, DREWNO[1]], [2, DREWNO[0]]] as [number, number][])
+        for (let i = 0; i <= (slupki - 1) * krok; i++) {
+          if (zlamana && hy === 2 && i > (slupki - 1) * krok * 0.6) break;
+          pix(o, Math.round(x0 + i), y - hy, kol); pix(o, Math.round(x0 + i), y - hy + 1, DREWNO[3]);
+        }
+    } else {
+      const y0 = y - ((slupki - 1) * krok) / 2;
+      for (let i = 0; i <= (slupki - 1) * krok; i++) {
+        if (zlamana && i > (slupki - 1) * krok * 0.6) break;
+        pix(o, x, Math.round(y0 + i) - 4, DREWNO[1]); pix(o, x + 1, Math.round(y0 + i) - 4, DREWNO[3]); cien(o, x + 2, Math.round(y0 + i) - 2);
+      }
+      for (let n = 0; n < slupki; n++) {
+        const sy = Math.round(y0 + n * krok);
+        for (let j = 0; j < 7; j++) { pix(o, x, sy - j, j === 6 ? DREWNO[0] : DREWNO[2]); pix(o, x + 1, sy - j, DREWNO[3]); }
+        cien(o, x + 2, sy); cien(o, x + 2, sy + 1);
+      }
+    }
+  } else if (r === 'poidlo') {
+    // Drewniane koryto z wodą na krótkich nóżkach (widziane z góry i lekko z przodu).
+    const w = 11, x0 = x - 5;
+    for (let i = -1; i <= w; i++) { cien(o, x0 + i + 1, y + 1); cien(o, x0 + i + 1, y + 2); }
+    for (let j = 0; j < 6; j++) for (let i = 0; i < w; i++) {
+      const brzeg = j === 0 || j === 5 || i === 0 || i === w - 1;
+      const woda = j >= 1 && j <= 2 && i > 0 && i < w - 1;
+      const front = j >= 3;
+      pix(o, x0 + i, y - 5 + j, brzeg ? INK : woda ? hex(i % 4 === 1 && j === 1 ? '#8fc4d8' : '#3b7892') : front ? (j === 3 ? DREWNO[1] : DREWNO[2]) : DREWNO[0]);
+    }
+    pix(o, x0 + 1, y + 1, INK); pix(o, x0 + w - 2, y + 1, INK);
+  } else {
+    // Paśnik: drewniana drabinka na kozłach z sianem i daszkiem z desek.
+    const w = 11, x0 = x - 5;
+    for (let i = 0; i < w + 1; i++) { cien(o, x0 + i + 1, y + 1); }
+    // Kozły (nogi).
+    for (let j = 0; j < 4; j++) { pix(o, x0 + j, y - j, DREWNO[2]); pix(o, x0 + w - 1 - j, y - j, DREWNO[2]); }
+    // Drabinka z sianem.
+    for (let j = 4; j < 10; j++) for (let i = 1; i < w - 1; i++) {
+      const szczebel = i % 3 === 1;
+      pix(o, x0 + i, y - j, szczebel ? DREWNO[1] : hex(hash(i, j, seed) < 0.3 ? '#e8cf78' : hash(i, j, seed + 1) < 0.5 ? '#c9a94a' : '#a88a38'));
+    }
+    for (let i = 0; i < w; i++) { pix(o, x0 + i, y - 4, INK); pix(o, x0 + i, y - 10, DREWNO[0]); pix(o, x0 + i, y - 11, INK); }
+    // Daszek.
+    for (let i = -1; i <= w; i++) { pix(o, x0 + i, y - 12, i % 2 ? DREWNO[2] : DREWNO[1]); pix(o, x0 + i, y - 13, INK); }
+    pix(o, x0, y - 11, INK); pix(o, x0 + w - 1, y - 11, INK);
+  }
+}
