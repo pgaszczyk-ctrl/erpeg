@@ -14,6 +14,7 @@ import {
 import { hdOn, useHdHero, fitHd, ensureHd } from '../sprites';
 import { PLAYER_TEX } from '../art';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
+import { LudzieChibi } from '../chibi/LudzieChibi';
 import { GAZETA } from '../content/gazeta';
 import { ustawInterakcjeHud } from '../ui/hudLive';
 import { nazwaIMozaika } from '../artillery/kulociag';
@@ -125,6 +126,11 @@ export class HalaScene extends Phaser.Scene {
       this.events.on('postupdate', krok);
       this.events.once('shutdown', () => { this.events.off('postupdate', krok); l.destroy(); if (this.ludzik === l) this.ludzik = undefined; });
     }
+    // The newsboy and the other people in the hall as chibis too.
+    const ludzie = new LudzieChibi(this, () => [this.player, ...(this.ludzik?.obrazy() ?? [])], H.hallNaMape);
+    const ludzieKrok = () => ludzie.update();
+    this.events.on('postupdate', ludzieKrok);
+    this.events.once('shutdown', () => { this.events.off('postupdate', ludzieKrok); ludzie.destroy(); });
 
     this.ustawLudzi();
     this.napis = this.add.text(0, 0, '', {

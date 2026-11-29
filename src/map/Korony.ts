@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { klatkiWiatru, GATUNKI, para, klatkaPary, type Obraz, type ZrodloPary } from '../gen';
+import { klatkiWiatru, osniezKorone, GATUNKI, para, klatkaPary, type Obraz, type ZrodloPary, type PoraDrzewa } from '../gen';
 import { drzewoZ, idDrzewa, OWOCOWE, STAN, type Drzewo09 } from './drzewa09';
 import { hash } from '../gen';
 import { GEN_DOTS } from './ziemia09';
@@ -47,14 +47,35 @@ export class Korony {
 
   constructor(private scene: Phaser.Scene) {}
 
+  /** Snow coverage 0..1 at a map point (MapRenderer.sniegW); crowns get a snow cap in steps of a quarter. */
+  snieg: (x: number, y: number) => number = () => 0;
+  /** Pora roku w punkcie mapy (MapRenderer.poraW): liściaste kwitną, brązowieją, gubią liście. */
+  pora: (x: number, y: number) => PoraDrzewa = () => 'lato';
+  /** Czy w punkcie mapy są teraz owoce na drzewach (od maja do połowy listopada, w tropikach zawsze). */
+  sezon: (x: number, y: number) => boolean = () => true;
+
+  /** Wygląd korony w punkcie mapy: pora i śnieg (w ćwiartkach). */
+  private wyglad(t: Drzewo09) {
+    const x = t.x / GEN_DOTS, y = t.y / GEN_DOTS;
+    return { pora: this.pora(x, y), sn: Math.round(this.snieg(x, y) * 4) };
+  }
+
+  /** Drzewo owocowe bez owoców tylko dlatego, że to nie ich pora. */
+  pozaSezonem(t: Drzewo09) {
+    return OWOCOWE.has(t.g) && !this.sezon(t.x / GEN_DOTS, t.y / GEN_DOTS);
+  }
+
   /** Tekstura z 5 klatkami wiatru dla gatunku i wariantu (owoce kołyszą się razem z koroną). */
-  private arkusz(g: string, w: number, bezOwocow = false): Arkusz {
-    const key = `drz09-${g}-${w}${bezOwocow ? '-p' : ''}`;
+  private arkusz(g: string, w: number, bezOwocow = false, sn = 0, pora: PoraDrzewa = 'lato'): Arkusz {
+    // Pora tylko dla liściastych (iglaste wyglądają tak samo przez cały rok – jedna tekstura).
+    if (!GATUNKI[g].lisciaste) pora = 'lato';
+    const key = `drz09-${g}-${w}${bezOwocow ? '-p' : ''}${sn ? `-s${sn}` : ''}${pora !== 'lato' ? `-${pora}` : ''}`;
     let a = this.arkusze.get(key);
     if (a) return a;
-    const d = drzewoZ(g, w);
+    const d = drzewoZ(g, w, pora);
     const kor: Obraz = { w: d.korona.w, h: d.korona.h, px: d.korona.px.slice() };
     if (d.owoce && !bezOwocow) for (let i = 0; i < kor.px.length; i++) if (d.owoce.px[i] >>> 24) kor.px[i] = d.owoce.px[i];
+    if (sn) osniezKorone(kor, sn / 4, w, pora === 'zima' && !!GATUNKI[g].lisciaste);
     const klatki = klatkiWiatru(kor, d.koronaGora, d.koronaDol, GATUNKI[g].sztywnosc, MARGINES);
     const W = klatki[0].w, H = klatki[0].h;
     if (!this.scene.textures.exists(key)) {
@@ -74,8 +95,9 @@ export class Korony {
 
   make(t: Drzewo09): Korona {
     const pusta = OWOCOWE.has(t.g) && this.owoce(t) === 0;
-    const a = this.arkusz(t.g, t.w, pusta);
     const x = t.x / GEN_DOTS, y = t.y / GEN_DOTS;
+    const wy = this.wyglad(t);
+    const a = this.arkusz(t.g, t.w, pusta, wy.sn, wy.pora);
     const im = this.scene.add.image(x, y, a.key, 'w0').setOrigin(a.kx / a.w, a.ky / a.h).setScale(1 / GEN_DOTS).setDepth(y);
     const k: Korona = { t, im, a, k: 2, r: 0, szelest: 0, ziarno: (t.x * 7919 + t.y * 104729) % 1000, pusta };
     this.wszystkie.add(k);
@@ -224,6 +246,7 @@ export class Korony {
 
   /** Ile owoców zostało na drzewie (na początku 2–5, jak dawne drzewa owocowe). */
   owoce(t: Drzewo09) {
+    if (this.pozaSezonem(t)) return 0;
     const id = idDrzewa(t);
     if (!STAN.owoce.has(id)) STAN.owoce.set(id, 2 + Math.floor(hash(t.x, t.y, 611) * 4));
     return STAN.owoce.get(id)!;
@@ -267,7 +290,8 @@ export class Korony {
     STAN.owoce.set(idDrzewa(k.t), n - 1);
     if (n - 1 === 0) {
       // Bez owoców: ten sam kształt, inna tekstura (też w klatkach wiatru).
-      k.a = this.arkusz(k.t.g, k.t.w, true);
+      const wy = this.wyglad(k.t);
+      k.a = this.arkusz(k.t.g, k.t.w, true, wy.sn, wy.pora);
       k.pusta = true;
       this.zdejmijDziure(k);
       k.im.setTexture(k.a.key, `w${KLATKI[k.k]}`);

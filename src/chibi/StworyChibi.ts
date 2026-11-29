@@ -3,7 +3,7 @@
 // hero's figure in other clothes (bandit, gang bosses, zombie, wodnik). The pose comes from what the actor is doing –
 // idle breathing, walking, the AI's wind-up (StworAI modelAttack start → contact), the strike (contact → end), a hit,
 // the fall – and the frame (32 directions) from the shared worker pool. Gameplay stays on the Slime: only its texture,
-// scale and origin are swapped (like stwory3d.ts did, which keeps the townsfolk). `?stworyChibi=0` = the 3D models.
+// scale and origin are swapped (townsfolk: chibi/LudzieChibi.ts). `?stworyChibi=0` = the old drawn sprites.
 import Phaser from 'phaser';
 import type { Slime } from '../objects/Slime';
 import type { RodzajWroga } from '../content/fabula';
@@ -28,6 +28,8 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   herszt: { o: C({ kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'szabla', naramiennik: 1, mankiet: 1 }), wys: 1, bron: true },
   wielki_herszt: { o: C({ kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'miecz', naramiennik: 1, tarcza: 1, mankiet: 1 }), wys: 1, bron: true },
   zombie: { o: C({ kolory: { skora: '#93b07c', wlosy: '#4a3a2a', mundur: '#6a5a4a', spodnie: '#3e4a5a' }, rekaPrzod: 1, kolorOczu: '#f2f0c8', bezRumiencow: true, ustaD: { y: -0.42, w: 0.18 } }), wys: 1 },
+  // A townsperson who took up the hero's challenge (duel): plain clothes, bare fists.
+  wojownik: { o: C({ kolory: { skora: '#e0a878', wlosy: '#3b2a20', mundur: '#8a4a36', spodnie: '#3a3030' }, fryz: 'krotkie', podwiniete: 1, pas: 1 }), wys: 1 },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

@@ -1,5 +1,9 @@
 /** One origin story per character, across every city. Kept inside the existing saved Story object. */
 export const PROLOG_ID = 'prolog.recruit.v1';
+/** Switched off (owner, 28 Nov 2026): the town-guard quests go – „w straży mamy łuk, a za minutę już magię”. The
+ *  storyline is being rewritten quest by quest; until then new characters start with the short start tutorial and an
+ *  unfinished first duty is closed as skipped (its saved state stays, nothing else depends on it). */
+export const PROLOG_WLACZONY = false;
 /** A signpost before enrollment, separate from the quest and its saved completion marker. */
 export const PROLOG_LEAD_ID = `${PROLOG_ID}:lead`;
 export const STAGES = ['intro', 'letter_deliver', 'letter_return', 'rescue_find', 'rescue_fight', 'rescue_reward', 'bow_trial', 'rescue_return', 'dungeon_enter', 'dungeon_first_group', 'magic_pickup', 'magic_trial', 'dungeon_recover', 'dungeon_return', 'library_visit', 'completed'] as const;

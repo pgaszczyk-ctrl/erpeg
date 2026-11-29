@@ -2,6 +2,7 @@
 // (`LochyWejscia`), pod ziemią – rysunek labiryntu, pochodnie, schody w górę, skrzynia i potwory po komnatach
 // (`LochWnetrze`). Samo przejście między mapami i walka robi GameScene (jak przy przejściu Lublin ↔ mapa świata).
 import Phaser from 'phaser';
+import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
 import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, jaskiniowy, type RodzajLochu } from '../content/lochy';
@@ -396,12 +397,14 @@ export class LochyWejscia {
     const box = { x0: px - R, y0: py - R, x1: px + R, y1: py + R };
     for (const a of this.city.query(box).areas) {
       if (a.kind !== 'cemetery') continue;
+      if (punktPamieci(this.city, (a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2)) continue; // miejsca pamięci bez krypt
       const id = `c${a.id}`;
       if (this.znane.has(id) || !this.city.ready(a)) continue;
       this.dodaj(id, this.cmentarz(a));
     }
     for (const p of this.city.places) {
       if (p.kind !== 'church') continue;
+      if (punktPamieci(this.city, p.door.x, p.door.y)) continue;
       if (Math.abs(p.door.x - px) > R || Math.abs(p.door.y - py) > R) continue;
       const id = `k${p.id}`;
       if (this.znane.has(id) || !this.city.ready({ x0: p.door.x - 60, y0: p.door.y - 60, x1: p.door.x + 60, y1: p.door.y + 60 })) continue;
@@ -454,6 +457,7 @@ export class LochyWejscia {
         if (r() > JASKINIE.szansa * (reg ? JASKINIE.wRegionie : 1)) { this.znane.set(id, null); continue; }
         const p = c.fromLatLon(lat, lon);
         if (!c.ready({ x0: p.x - 200, y0: p.y - 200, x1: p.x + 200, y1: p.y + 200 })) continue;
+        if (punktPamieci(c, p.x, p.y)) { this.znane.set(id, null); continue; } // miejsca pamięci bez jaskiń
         const q = this.miejsceJaskini(p.x, p.y, 150 * M, true);
         if (!q) { this.znane.set(id, null); continue; }
         const kop = r() < (reg ? JASKINIE.kopalnieWRegionie : JASKINIE.kopalnie);
@@ -682,7 +686,7 @@ export interface LochHost {
   wyjdz: () => void;
   /** The escape button (shown PRZYCISK s after arriving): asks, then runs up to the surface. */
   uciekaj: () => void;
-  spawn: (x: number, y: number, kind: RodzajWroga, home: { x: number; y: number; r: number }) => Phaser.GameObjects.Sprite & { isDead: boolean; hp: number; power?: number };
+  spawn: (x: number, y: number, kind: RodzajWroga, home: { x: number; y: number; r: number }) => Phaser.GameObjects.Sprite & { isDead: boolean; hp: number; power?: number; poziomLochu: number; rolaKrypty?: 'tarczownik' | 'lucznik' };
   toast: (t: string, ms?: number) => void;
   /** Numer logowania – stan lochu (pokonani, skrzynia) trwa tylko do następnego. */
   nonce: string | number;
@@ -1531,11 +1535,19 @@ export class LochWnetrze {
         }
       }
     });
+    const komnatyZLucznikiem = new Set<number>();
     this.lokatorzy.forEach((l, i) => {
+      // Assign roles before skipping defeated enemies so revisits keep the same roster.
+      const obstawa = p.rodzaj === 'krypta' && p.poziom >= 3 && !l.straznik && (l.kind === 'zombie' || l.kind === 'szkielet');
+      const lucznik = obstawa && p.poziom >= 5 && !komnatyZLucznikiem.has(l.komnata);
+      if (lucznik) komnatyZLucznikiem.add(l.komnata);
       if (this.stan.zabici.has(i)) return;
       const k = p.komnaty[l.komnata];
       const R = Math.max(k.x1 - k.x0, k.y1 - k.y0) * T * 0.9 + 4 * T;
-      const e = this.h.spawn(l.x, l.y, l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
+      const e = this.h.spawn(l.x, l.y, lucznik ? 'szkielet' : l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
+      if (!p.tutorial) e.poziomLochu = p.poziom;
+      if (lucznik) e.rolaKrypty = 'lucznik';
+      else if (obstawa && l.kind === 'szkielet') e.rolaKrypty = 'tarczownik';
       // Jaskinia pod wielkim obozem: groźniejsza niż krypta (właściciel: „trudniejsze potworki”) – życie i ciosy ×1,4.
       // Niżej położone poziomy – coraz groźniej; ukryty najgroźniej.
       const moc = (jaskiniowy(p.rodzaj) && !p.tutorial ? (p.rodzaj === 'jaskinia' ? 1.4 : 1.25) : 1) * (1 + POZIOMY_LOCHU.mocNaPoziom * (p.poziom - 1)) * (p.ukrytyPoziom ? POZIOMY_LOCHU.mocUkrytego : 1);

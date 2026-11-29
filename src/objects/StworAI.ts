@@ -45,6 +45,8 @@ export interface StworHost {
   origin?: (s: Slime, node: string, now: number) => { x: number; y: number } | undefined;
   sounds?: CombatAudio;
   attackMarker?: (s: Slime) => number | undefined;
+  /** Draw the ground telegraph of a coming blow (difficulty `zasiegAtaku`); false = only the wind-up pose. */
+  zasiegAtaku?: () => boolean;
   /** Punkt pośredni, gdy prosta droga przecina ścianę siedliska (palisada): brama (src/siedliska/kolizje.ts obejscie). */
   przejscie?: (ax: number, ay: number, bx: number, by: number) => { x: number; y: number } | null;
 }
@@ -174,7 +176,7 @@ export class StworAI {
           const v = P.predkosc * M * 0.55, radial = Phaser.Math.Clamp((this.home.krazy - d) / (3 * M), -1, 1);
           s.vel.set((-dy / d + (dx / d) * radial) * v, (dx / d + (dy / d) * radial) * v);
         }
-        if (dist < P.wzrokM * M) this.stan = 'podejscie';
+        if (!s.ignoresTraveller && dist < P.wzrokM * M) this.stan = 'podejscie';
         return;
 
       case 'powrot': {
@@ -349,6 +351,7 @@ export class StworAI {
   private rysujZapowiedz(now: number) {
     const s = this.s, g = this.gfx, P = this.P;
     g.clear();
+    if (this.h.zasiegAtaku && !this.h.zasiegAtaku()) return;
     const caly = this.zapowiedzMs();
     const u = Phaser.Math.Clamp(1 - (this.until - now) / caly, 0, 1); // 0 → 1 w trakcie zapowiedzi
     const puls = 0.55 + 0.35 * Math.sin(now / 90);
@@ -611,6 +614,13 @@ export class StworAI {
       q.zostalo -= krok;
       if (q.zostalo <= 0) return false;
       g.fillStyle(0x1e1a24, 1);
+      if (this.s.rolaKrypty === 'lucznik') {
+        const speed = Math.hypot(q.vx, q.vy) || 1;
+        const dx = q.vx / speed, dy = q.vy / speed;
+        g.lineStyle(1.5, 0xd4b277).lineBetween(q.x - dx * 7, q.y - dy * 7, q.x, q.y);
+        g.fillStyle(0xcbd6de).fillTriangle(q.x + dx * 2, q.y + dy * 2, q.x - dx * 2 - dy * 2, q.y - dy * 2 + dx * 2, q.x - dx * 2 + dy * 2, q.y - dy * 2 - dx * 2);
+        return true;
+      }
       g.fillCircle(q.x, q.y, 2.2);
       g.fillStyle(0x9a6a32, 1);
       g.fillCircle(q.x, q.y, 1.5);

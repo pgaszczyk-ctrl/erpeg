@@ -64,7 +64,9 @@ try {
     page.on('pageerror', (e) => console.log('pageerror', e.message));
     page.on('console', (m) => { if (/Ludzik|WebGL|three/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 300)); });
     page.on('dialog', (d) => d.accept());
-    const q = new URLSearchParams({ lang: JEZYK, pogoda: 'czysto', miesiac: '7' });
+    const q = new URLSearchParams({ lang: JEZYK, pogoda: process.env.POGODA ?? 'czysto', miesiac: process.env.MIESIAC ?? '7' });
+    if (process.env.SNIEG) q.set('snieg', process.env.SNIEG);
+    if (process.env.PORA) q.set('pora', process.env.PORA);
     if (process.env.GORY === '0') q.set('gory', '0');
     if (process.env.DX) q.set('dx', process.env.DX);
     if (process.env.DY) q.set('dy', process.env.DY);
@@ -103,7 +105,7 @@ try {
       for (const k of klawisze) await page.keyboard.down(k);
       await page.waitForTimeout(Number(process.env.KROK_MS ?? 650));
     }
-    await page.screenshot({ path: `${OUT}/${nazwa}${JEZYK === 'en' ? '-en' : ''}${mobile ? '-tel' : ''}.png` });
+    await page.screenshot({ path: `${OUT}/${nazwa}${process.env.PORA ? '-' + process.env.PORA : ''}${JEZYK === 'en' ? '-en' : ''}${mobile ? '-tel' : ''}.png` });
     for (const k of klawisze) await page.keyboard.up(k);
     await context.close();
   }

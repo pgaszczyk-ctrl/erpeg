@@ -61,11 +61,11 @@ export const ATAKI_SMOKA = {
 
 /** Trudność (Dziecięcy, Młody, Średni, Wysoki, Hardkor): obrażenia ×, czas telegrafu ×, kule kwasu. */
 export const TRUDNOSC_SMOKOW = {
-  obrazenia: [0.5, 0.75, 1, 1.2, 1.5],
-  telegraf: [1.5, 1.25, 1, 0.85, 0.7],
-  kulKwasu: [1, 1, 2, 2, 3],
+  obrazenia: [0.5, 0.75, 1, 1.2, 1.2],
+  telegraf: [1.5, 1.25, 1, 0.85, 1],
+  kulKwasu: [1, 1, 2, 2, 2],
   /** Dziecięcy: dłuższe mignięcia cienia przed upadkiem. */
-  odstepLotu: [1000, 850, 700, 700, 650],
+  odstepLotu: [1000, 850, 700, 700, 700],
 };
 
 /** Limity efektów (wydajność): kałuże, plamy, pęknięcia, chmury naraz. */
@@ -84,7 +84,10 @@ export const LIMIT_EFEKTOW = 24;
  */
 export const LEGOWISKO = { promienM: 45, widacM: 1400, klebyCoPx: 9, klebyPx: [22, 46] as [number, number], klebyAlfa: [0.3, 0.6] as [number, number], rozrzut: 14, sadza: 0x4a4550, wnetrzeAlfa: 0.18 };
 
-export const SMOKI_NA_MAPIE = { odPoziomu: 5, szansa: 0.18, maksMiejsc: 4, prob: 14, odDomuM: 600, odMiejscM: 120, odRuchu: 1600 };
+// Wyłączone (właściciel 28.11.2026: „bijąc bandytów przypadkiem natknąłem się na smoka – nieklimatyczne”): losowe smoki
+// w kratkach i smok testowy przy Decathlonie znikają. Docelowo kilkanaście smoków ustawionych ręcznie w trudno
+// dostępnych miejscach i w jaskiniach, rysowanych kodem.
+export const SMOKI_NA_MAPIE = { wlaczone: false, odPoziomu: 5, szansa: 0.18, maksMiejsc: 4, prob: 14, odDomuM: 600, odMiejscM: 120, odRuchu: 1600 };
 
 /**
  * Rysunki smoków od grafika (zamówienie 15b; robi je scripts/smok-gorski.py ze źródeł w scripts/smoki-zrodla/):

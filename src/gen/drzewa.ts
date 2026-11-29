@@ -19,7 +19,11 @@ export interface Gatunek {
   owoc?: string;      // kolor owoców (drzewa owocowe)
   kwiaty?: string;    // kolor kwiatków (krzak kwitnący)
   sciecie: boolean;   // czy gatunek bywa do ścięcia (dostaje pień z zaciosem)
+  lisciaste?: boolean; // gubi liście zimą, kwitnie wiosną, brązowieje jesienią (pory roku)
 }
+
+/** Pora roku dla wyglądu korony (content/poryRoku.ts; tu bez zależności, generator działa też w Web Workerze). */
+export type PoraDrzewa = 'wiosna' | 'lato' | 'jesien' | 'zima';
 
 const L = {
   dab: ['#1f3826', '#2d4f2f', '#3f6b38', '#5a8a44', '#7da556'],
@@ -38,15 +42,15 @@ const L = {
 };
 
 export const GATUNKI: Record<string, Gatunek> = {
-  dab:     { plotno: [96, 112], r: 38, fy: 0.82, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 9, kora: 'braz', paleta: L.dab, sztywnosc: 1.3, sciecie: true },
-  buk:     { plotno: [96, 112], r: 36, fy: 0.95, kepy: 13, ksztalt: 'kepy', pienH: 22, pienW: 8, kora: 'szary', paleta: L.buk, sztywnosc: 1.2, sciecie: true },
-  lipa:    { plotno: [88, 112], r: 33, fy: 1.15, kepy: 12, ksztalt: 'kepy', pienH: 20, pienW: 8, kora: 'braz', paleta: L.lipa, sztywnosc: 1.3, sciecie: false },
-  brzoza:  { plotno: [64, 104], r: 23, fy: 1.35, kepy: 10, ksztalt: 'kepy', pienH: 26, pienW: 5, kora: 'brzoza', paleta: L.brzoza, sztywnosc: 2.1, sciecie: true },
-  olcha:   { plotno: [72, 96],  r: 25, fy: 1.25, kepy: 10, ksztalt: 'kepy', pienH: 20, pienW: 6, kora: 'ciemny', paleta: L.olcha, sztywnosc: 1.4, sciecie: true },
-  wierzba: { plotno: [96, 104], r: 34, fy: 0.75, kepy: 11, ksztalt: 'zwisajaca', pienH: 20, pienW: 9, kora: 'szary', paleta: L.wierzba, sztywnosc: 2.3, sciecie: false },
-  jablon:  { plotno: [64, 72],  r: 25, fy: 0.8,  kepy: 10, ksztalt: 'kepy', pienH: 14, pienW: 6, kora: 'braz', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c8463a', sciecie: false },
-  grusza:  { plotno: [64, 88],  r: 23, fy: 1.2,  kepy: 10, ksztalt: 'kepy', pienH: 16, pienW: 6, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c9b240', sciecie: false },
-  sliwa:   { plotno: [56, 68],  r: 22, fy: 0.85, kepy: 9,  ksztalt: 'kepy', pienH: 13, pienW: 5, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.5, owoc: '#5b3a7a', sciecie: false },
+  dab:     { plotno: [96, 112], r: 38, fy: 0.82, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 9, kora: 'braz', paleta: L.dab, sztywnosc: 1.3, sciecie: true, lisciaste: true },
+  buk:     { plotno: [96, 112], r: 36, fy: 0.95, kepy: 13, ksztalt: 'kepy', pienH: 22, pienW: 8, kora: 'szary', paleta: L.buk, sztywnosc: 1.2, sciecie: true, lisciaste: true },
+  lipa:    { plotno: [88, 112], r: 33, fy: 1.15, kepy: 12, ksztalt: 'kepy', pienH: 20, pienW: 8, kora: 'braz', paleta: L.lipa, sztywnosc: 1.3, sciecie: false, lisciaste: true },
+  brzoza:  { plotno: [64, 104], r: 23, fy: 1.35, kepy: 10, ksztalt: 'kepy', pienH: 26, pienW: 5, kora: 'brzoza', paleta: L.brzoza, sztywnosc: 2.1, sciecie: true, lisciaste: true },
+  olcha:   { plotno: [72, 96],  r: 25, fy: 1.25, kepy: 10, ksztalt: 'kepy', pienH: 20, pienW: 6, kora: 'ciemny', paleta: L.olcha, sztywnosc: 1.4, sciecie: true, lisciaste: true },
+  wierzba: { plotno: [96, 104], r: 34, fy: 0.75, kepy: 11, ksztalt: 'zwisajaca', pienH: 20, pienW: 9, kora: 'szary', paleta: L.wierzba, sztywnosc: 2.3, sciecie: false, lisciaste: true },
+  jablon:  { plotno: [64, 72],  r: 25, fy: 0.8,  kepy: 10, ksztalt: 'kepy', pienH: 14, pienW: 6, kora: 'braz', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c8463a', sciecie: false, lisciaste: true },
+  grusza:  { plotno: [64, 88],  r: 23, fy: 1.2,  kepy: 10, ksztalt: 'kepy', pienH: 16, pienW: 6, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c9b240', sciecie: false, lisciaste: true },
+  sliwa:   { plotno: [56, 68],  r: 22, fy: 0.85, kepy: 9,  ksztalt: 'kepy', pienH: 13, pienW: 5, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.5, owoc: '#5b3a7a', sciecie: false, lisciaste: true },
   sosna:   { plotno: [72, 120], r: 30, fy: 0.55, kepy: 10, ksztalt: 'plaska', pienH: 50, pienW: 6, kora: 'rudy', paleta: L.sosna, sztywnosc: 1.0, sciecie: true },
   swierk:  { plotno: [56, 112], r: 26, fy: 1, kepy: 7, ksztalt: 'pietra', pienH: 8, pienW: 4, kora: 'ciemny', paleta: L.swierk, sztywnosc: 0.8, sciecie: true },
   jodla:   { plotno: [60, 116], r: 28, fy: 1, kepy: 8, ksztalt: 'pietra', pienH: 9, pienW: 5, kora: 'szary', paleta: L.jodla, sztywnosc: 0.8, sciecie: true },
@@ -55,9 +59,23 @@ export const GATUNKI: Record<string, Gatunek> = {
   // Klimat ciepły (raport 19.11.2026): palma = wysoki pień ze zwisającymi liśćmi, cyprys = wąska ciemna kolumna.
   palma:   { plotno: [80, 124], r: 30, fy: 0.5, kepy: 8, ksztalt: 'palma', pienH: 54, pienW: 5, kora: 'rudy', paleta: L.palma, sztywnosc: 1.8, sciecie: false },
   cyprys:  { plotno: [36, 104], r: 12, fy: 3, kepy: 0, ksztalt: 'kolumna', pienH: 4, pienW: 4, kora: 'braz', paleta: L.cyprys, sztywnosc: 0.6, sciecie: false },
-  krzak:   { plotno: [40, 32],  r: 16, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, sciecie: false },
-  krzak_kwitnacy: { plotno: [40, 32], r: 15, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, kwiaty: '#e8a0c0', sciecie: false },
+  krzak:   { plotno: [40, 32],  r: 16, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, sciecie: false, lisciaste: true },
+  krzak_kwitnacy: { plotno: [40, 32], r: 15, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, kwiaty: '#e8a0c0', sciecie: false, lisciaste: true },
 };
+
+/** Jesień: liście w brązach, rdzy i żółci (gatunek → 5 odcieni od najciemniejszego). */
+const JESIEN: Record<string, string[]> = {
+  dab: ['#3a2414', '#5e3a1c', '#7f5226', '#a06c34', '#c08c48'],
+  buk: ['#43200f', '#6e3318', '#984a20', '#bf6a2c', '#dc8f42'],
+  lipa: ['#4a3410', '#7a5718', '#a67c22', '#cfa232', '#ecc858'],
+  brzoza: ['#4c3a10', '#7d6418', '#ad8e20', '#d6b832', '#f0dc66'],
+  olcha: ['#2e2614', '#4b3e1e', '#685628', '#866f34', '#a38a44'],
+  wierzba: ['#4a4214', '#71661e', '#978a2a', '#bcae3c', '#d8cc5c'],
+  owocowe: ['#4a1e14', '#73301c', '#9c4a24', '#c06a30', '#d98e48'],
+  krzak: ['#3e1a16', '#64281e', '#8a3c26', '#ad5630', '#c87842'],
+};
+/** Wiosna: świeże, jaśniejsze liście i kwiaty (drzewa owocowe gęsto białe/różowe, reszta drobne bazie). */
+const KWIATY_WIOSNY = { owocowe: ['#f6f0f2', '#f2bcd0'], inne: ['#e8eec0', '#f4f0d8'] };
 
 const KORA: Record<Kora, string[]> = {
   braz: ['#2e211b', '#46321f', '#5e4430', '#7a5a3e', '#97754f'],
@@ -77,12 +95,15 @@ export interface Drzewo {
 interface Ksztaltka { x: number; y: number; rx: number; ry: number; tier?: number }
 
 /** Korona: kępy (koła) albo piętra (świerk), cieniowane z lewej-góry, z ciemną linią pod kępami i obrysem. */
-function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number) {
+function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number, pora: PoraDrzewa = 'lato', nazwa = '') {
   const R = rng(seed);
   const o = nowy(w, h);
   const own = new Int16Array(w * h).fill(-1);
   const val = new Float32Array(w * h);
-  const P = g.paleta.map(hex);
+  const owocowe = !!g.owoc;
+  const jesienna = g.lisciaste && pora === 'jesien' ? JESIEN[owocowe ? 'owocowe' : nazwa.startsWith('krzak') ? 'krzak' : nazwa] : undefined;
+  let P = (jesienna ?? g.paleta).map(hex);
+  if (g.lisciaste && pora === 'wiosna') P = P.map((c, i) => mieszaj(c, hex('#b8e070'), 0.12 + i * 0.03));
   let ks: Ksztaltka[] = [];
   if (g.ksztalt === 'pietra') {
     const n = g.kepy, ry = Math.max(4, r * 0.32), krok = (r * 2.6) / n;
@@ -157,9 +178,21 @@ function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: num
     if (below > s && below < ks.length && v < 0.25 && hash(x >> 2, y, seed + 4) < 0.7) t = Math.max(0, t - 2); // cień nad kępą z przodu (przerywany, nie ciągła kreska)
     o.px[k] = P[t];
   }
-  if (g.kwiaty) {
+  if (g.kwiaty && !(g.lisciaste && pora === 'jesien')) {
     const K = hex(g.kwiaty);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (own[y * w + x] >= 0 && hash(x, y, seed + 21) < 0.05 && val[y * w + x] > -0.3) o.px[y * w + x] = K;
+  }
+  // Wiosna: kwiaty na drzewach owocowych (gęste kępki 2×2, biel i róż), na reszcie drobne jasne bazie.
+  if (g.lisciaste && pora === 'wiosna' && !g.kwiaty) {
+    const [k1, k2] = (owocowe ? KWIATY_WIOSNY.owocowe : KWIATY_WIOSNY.inne).map(hex);
+    const gest = owocowe ? 0.16 : 0.035;
+    for (let y = 0; y < h - 1; y += 2) for (let x = 0; x < w - 1; x += 2) {
+      if (own[y * w + x] < 0 || val[y * w + x] < -0.4 || hash(x >> 1, y >> 1, seed + 23) >= gest) continue;
+      const c = hash(x, y, seed + 24) < 0.5 ? k1 : k2;
+      o.px[y * w + x] = c;
+      if (owocowe && own[y * w + x + 1] >= 0) o.px[y * w + x + 1] = c;
+      if (owocowe && own[(y + 1) * w + x] >= 0) o.px[(y + 1) * w + x] = mieszaj(c, P[2], 0.35);
+    }
   }
   obrysuj(o, OBRYS, () => P[0]);
   return { o, own, val, gora, dol };
@@ -214,7 +247,7 @@ function pieniek(g: Gatunek, w: number, h: number, cx: number, seed: number) {
 /** Decyzja właściciela 4.10: drzewa 0,6 rozmiarów bazowych z GATUNKI (proporcje względem budynków) i gęściej. */
 export const SKALA_DRZEW = 0.6;
 
-export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo {
+export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW, pora: PoraDrzewa = 'lato'): Drzewo {
   const g0 = GATUNKI[nazwa];
   const g: Gatunek = skala === 1 ? g0 : { ...g0, plotno: [Math.round(g0.plotno[0] * skala), Math.round(g0.plotno[1] * skala)], r: g0.r * skala, pienH: Math.round(g0.pienH * skala), pienW: Math.max(g0.pienW ? 2 : 0, Math.round(g0.pienW * skala)), kepy: Math.max(g0.ksztalt === 'pietra' ? 4 : 6, Math.round(g0.kepy * (0.5 + skala / 2))) };
   const [w, h] = g.plotno, R = rng(seed);
@@ -222,9 +255,11 @@ export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo
   const cx = w / 2;
   const kepy = g.ksztalt === 'pietra';
   const cy = kepy ? h - g.pienH - r * 1.25 : g.ksztalt === 'kolumna' ? h - r * 2.3 : h - g.pienH - r * g.fy * 0.85;
-  const k = korona(g, w, h, cx, cy, r, seed);
   const gornyPnia = Math.round(kepy ? h - g.pienH - 6 : cy);
-  const owoce = g.owoc ? warstwaOwocow(g, k.o, w, h, seed) : null;
+  // Zima: liściaste bez liści – same gałęzie (pień w kawałku mapy jest ten sam co latem).
+  const gole = !!g.lisciaste && pora === 'zima';
+  const k = gole ? galezie(g, w, h, cx, cy, r, seed) : korona(g, w, h, cx, cy, r, seed, pora, nazwa);
+  const owoce = g.owoc && !gole ? warstwaOwocow(g, k.o, w, h, seed) : null;
   const sg: Gatunek = { ...g, r: g.r * 0.32, pienH: 6, pienW: Math.max(2, Math.round(g.pienW / 3)) };
   const sad = nowy(w, h);
   if (g.kora) {
@@ -242,6 +277,58 @@ export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo
     kotwica: [Math.floor(cx), h - 1],
     koronaGora: k.gora, koronaDol: k.dol,
   };
+}
+
+/**
+ * Gołe drzewo (zima): rozgałęzienia od szczytu pnia w obrysie, jaki miałaby korona – grubsze przy pniu,
+ * na końcach pojedyncze piksele; jasny bok od lewej-góry. Krzak: pęk gałązek od ziemi.
+ */
+function galezie(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number) {
+  const o = nowy(w, h);
+  const R = rng(seed + 31);
+  const K = KORA[g.kora ?? 'ciemny'].map(hex);
+  const ciemna = K[1], srodek = K[2], jasna = K[3];
+  const fy = g.ksztalt === 'zwisajaca' ? 0.8 : Math.max(0.7, Math.min(1.3, g.fy));
+  const kropka = (x: number, y: number, c: number) => { const xx = Math.round(x), yy = Math.round(y); if (xx >= 0 && yy >= 0 && xx < w && yy < h) o.px[yy * w + xx] = c; };
+  const galaz = (x: number, y: number, kat: number, dl: number, grub: number, gl: number) => {
+    const kroki = Math.max(2, Math.ceil(dl));
+    let ex = x, ey = y;
+    for (let i = 0; i <= kroki; i++) {
+      const t = i / kroki;
+      const k = kat + Math.sin(t * 3 + seed) * 0.08;
+      ex = x + Math.cos(k) * dl * t;
+      ey = y + Math.sin(k) * dl * t * fy;
+      const gr = grub * (1 - t * 0.5);
+      if (gr >= 1.6) { kropka(ex - 1, ey, jasna); kropka(ex, ey, srodek); kropka(ex + 1, ey, ciemna); }
+      else if (gr >= 1.1) { kropka(ex, ey, jasna); kropka(ex + 1, ey, ciemna); }
+      else kropka(ex, ey, t > 0.6 ? ciemna : srodek);
+    }
+    if (gl <= 0) return;
+    const dzieci = 2 + (R() < 0.6 ? 1 : 0);
+    for (let i = 0; i < dzieci; i++) {
+      const t = i === dzieci - 1 ? 1 : 0.45 + R() * 0.4;
+      const sx = x + Math.cos(kat) * dl * t, sy = y + Math.sin(kat) * dl * t * fy;
+      const odch = (i % 2 ? 1 : -1) * (0.35 + R() * 0.45);
+      galaz(sx, sy, kat + odch, dl * (0.55 + R() * 0.2), Math.max(0.8, grub * 0.62), gl - 1);
+    }
+    // wierzba: cienkie zwisające witki z końców
+    if (g.ksztalt === 'zwisajaca' && gl === 1) for (let j = 1; j < 6 + R() * 6; j++) kropka(ex + Math.sin(j) * 0.4, ey + j, srodek);
+  };
+  if (!g.kora || g.pienH === 0) {
+    // krzak: pęk gałązek od ziemi
+    const n = 5 + Math.floor(R() * 3);
+    for (let i = 0; i < n; i++) galaz(cx + (R() - 0.5) * 3, h - 2, -Math.PI / 2 + ((i / (n - 1)) - 0.5) * 2.2, r * (0.7 + R() * 0.3), 1, 2);
+  } else {
+    const grub = Math.max(1.2, g.pienW * 0.55);
+    const glowne = 3 + (R() < 0.5 ? 1 : 0);
+    for (let i = 0; i < glowne; i++) {
+      const kat = -Math.PI / 2 + (i - (glowne - 1) / 2) * 0.5 + (R() - 0.5) * 0.2;
+      galaz(cx, cy + r * 0.3, kat, r * (0.62 + R() * 0.2), grub, 4);
+    }
+  }
+  let gora = h, dol = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (o.px[y * w + x] >>> 24) { gora = Math.min(gora, y); dol = Math.max(dol, y); }
+  return { o, own: new Int16Array(0), val: new Float32Array(0), gora: gora > dol ? 0 : gora, dol };
 }
 
 function warstwaOwocow(g: Gatunek, kor: Obraz, w: number, h: number, seed: number) {

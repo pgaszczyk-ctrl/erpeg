@@ -4,22 +4,34 @@
 // pixel at the world's own pixel size (1 frame px = 1 world px = ½ map px), lit from the north-west with the world's ink
 // outline, so it matches the generated buildings and trees. Frames are computed in a worker and cached as small textures:
 // 64 angles (turns smoothly to any direction), walk/run cycles, a hopping combat stance, sword cuts A/B, the strong
-// overhead blow, the spin (sword skill „Zamach”), the bow's draw/release and the mage's cast. Same public shape as
-// Ludzik3D (GameScene/Hala/Arena use either). `?chibi=0` brings the 3D model back (localStorage `exp-chibi`).
+// overhead blow, the spin (sword skill „Zamach”), the bow's draw/release and the mage's cast. The only hero figure since
+// 28 Nov 2026 (owner: „GLB usuń z gry bez sentymentu” – the three.js hero and townsfolk are gone).
 import Phaser from 'phaser';
 import type { Player } from '../objects/Player';
-import type { PunktSmugi } from '../ludzik3d';
 import { SKALA_POSTACI } from '../skala';
 import { session } from '../quests';
 import { gear, item } from '../inventory';
 import { testVehicle, hasTestVehicle } from '../testTransport';
-import { koloryZWygladu } from '../przebarwienie3d';
-import { SKORY_MODUL, WLOSY_MODUL, UBRANIA_MODUL } from '../content/modul';
+import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
+import { wygladGracza, fryzura } from '../ui/postacEdytor';
 import { czubek, kula, E } from './rysownik';
+import { opisNaPostaci, type NaPostaci } from '../content/naPostaci';
+
+/** A point of the blade trail: tip (x, y) and the blade's middle (ix, iy) at time t; przod = in front of the body. */
+export type PunktSmugi = { x: number; y: number; ix: number; iy: number; t: number; przod: boolean };
+
+/** The renderer's equipment layers: the worn items' looks by body place. */
+function wygladEkwipunku(equip: Record<string, string | null>): Partial<Record<'helm' | 'bron' | 'druga' | 'zbroja' | 'buty', NaPostaci>> {
+  const out: Partial<Record<'helm' | 'bron' | 'druga' | 'zbroja' | 'buty', NaPostaci>> = {};
+  const ze = (id: string | null | undefined) => opisNaPostaci(id, item(id ?? '')?.baza);
+  const pary: [keyof typeof out, string | null | undefined][] = [['helm', equip.helm], ['bron', equip.bron], ['druga', equip.dystans], ['zbroja', equip.zbroja], ['buty', equip.buty]];
+  for (const [miejsce, id] of pary) { const o = ze(id); if (o) out[miejsce] = o; }
+  return out;
+}
 
 export const CHIBI = {
-  /** Height in world px (owner: „ludzik 20 pixeli super”). */
-  wysokosc: 20,
+  /** Height in world px. */
+  wysokosc: 24,
   katy: 64,
   /** Walking cycles per map px walked (like the 3D hero: ≈ 2.4 cycles/s at 70 km/h). */
   cyklNaPx: 0.064,
@@ -47,8 +59,6 @@ export function chibi(): boolean {
   return true;
 }
 
-type Rgb = [number, number, number];
-const hex = (c: Rgb, k = 1) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0')).join('');
 const PZ_ZAMACH = Array.from({ length: 15 }, (_, i) => +(-0.9 + 0.3 * i).toFixed(2));
 const PZ_CIOS = Array.from({ length: 11 }, (_, i) => +(-0.9 + 0.3 * i).toFixed(2));
 const najbl = (l: number[], a: number) => l.reduce((b, x) => (Math.abs(x - a) < Math.abs(b - a) ? x : b), l[0]);
@@ -139,6 +149,8 @@ export type { Klatka };
 
 export class LudzikChibi {
   private image?: Phaser.GameObjects.Image;
+  /** The hero's own pictures (never outlined as an interactive object). */
+  obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
   private skala = 1;
@@ -185,25 +197,31 @@ export class LudzikChibi {
 
   /** What the hero wears, as the renderer's outfit (from the equipment and the look's colours). */
   private ubierz() {
-    const k = koloryZWygladu(session.look.modul, session.name);
-    const S = SKORY_MODUL[k.s % SKORY_MODUL.length] as Rgb, W = WLOSY_MODUL[k.w % WLOSY_MODUL.length] as Rgb;
-    const U = UBRANIA_MODUL[k.u % UBRANIA_MODUL.length] as Rgb, U2 = UBRANIA_MODUL[k.u2 % UBRANIA_MODUL.length] as Rgb;
+    // The editor's look (pack 51): skin, hair colour and hairstyle; the clothes are always the recruit's linen
+    // shirt and leather trousers (owner, 25 Nov 2026).
+    const wy = wygladGracza(session.look, session.name);
     const o: Record<string, unknown> = {
       styl: 'A',
-      kolory: { skora: hex(S, 0.95), wlosy: hex(W), mundur: hex(U, 0.82), spodnie: hex(U2, 0.7) },
+      kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie },
+      fryz: fryzura(wy.p, wy.f).chibi,
     };
     if ((session.look.guard3d ?? session.look.modul?.p) === 'k') o.plec = 'k';
     const bron = gear.equip.bron ? item(gear.equip.bron) : undefined;
+    // Each worn item's own look (content/naPostaci.ts); an item without one falls back to the generic picture.
+    const eq = wygladEkwipunku(gear.equip);
+    if (Object.keys(eq).length) o.eq = eq;
     const helm = gear.equip.helm;
-    if (helm) { o.helm = 1; o.helmTyp = /helm/.test(helm) ? 'kopula' : 'kaszkiet'; }
-    if (gear.equip.zbroja) o.naramiennik = 1;
-    if (gear.equip.dystans && /tarcza/.test(gear.equip.dystans)) o.tarcza = 1;
+    if (helm && !eq.helm) { o.helm = 1; o.helmTyp = /helm/.test(helm) ? 'kopula' : 'kaszkiet'; }
+    if (gear.equip.zbroja && !eq.zbroja) o.naramiennik = 1;
+    if (gear.equip.dystans && /tarcza/.test(gear.equip.dystans) && !eq.druga) o.tarcza = 1;
+    if (eq.druga?.ksztalt === 'kolczan') o.pas = 1;
     if (bron?.rodzaj === 'luk') { o.bron = 'luk'; o.pas = 1; }
-    else if (bron?.rodzaj === 'magia') { o.bron = 'kostur'; o.peleryna = 'niebieska'; }
+    else if (bron?.rodzaj === 'magia') { o.bron = 'kostur'; if (eq.zbroja?.ksztalt !== 'plaszcz') o.peleryna = 'niebieska'; }
     else if (gear.equip.bron === 'kijek' || !gear.equip.bron) o.bron = 'galaz';
     else if (/szabla|karabela/.test(gear.equip.bron)) o.bron = 'szabla';
     else o.bron = 'miecz';
-    o.mankiet = 1;
+    // armour: leather cuffs; the plain linen shirt has its sleeves rolled up (bare forearms, as the artist drew)
+    if (gear.equip.zbroja) o.mankiet = 1; else o.podwiniete = 1;
     const s = JSON.stringify(o);
     if (s === this.stroj) return false;
     this.stroj = s;

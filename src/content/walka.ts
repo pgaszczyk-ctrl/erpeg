@@ -27,12 +27,13 @@
 export type Tabela = [poziom: number, wartosc: number][];
 
 export const WALKA = {
+  tempoGracza: 0.75,
   zaMoc: 1.5,
   mocnyPoMs: 1000,
   zasiegMiecz: 1.3,
   /** 19.11.2026 (raport): od 1. poziomu 4× miecz (ok. 1/3 ekranu), potem +6% na poziom (20. poziom ≈ 12× miecz;
    *  dawne 1.2/poziom dawało 44× – przesada w drugą stronę). */
-  dystans: { start: 4, odPoziomu: 2, naPoziom: 1.06, mocny: 1.3, mocnyOd: 4, lotStartS: 0.55, lukLotuPx: 6 },
+  dystans: { start: 4, odPoziomu: 2, naPoziom: 1.06, mocny: 1.3, mocnyOd: 4, lotStartS: 0.55, lukLotuPx: 2.5 },
   /** Zwykły cios wybiera jednego przeciwnika w tym kącie przed bohaterem. */
   ciosStopnie: 70,
   /** Mocny atak (przycisk Q): szeroki łuk przed bohaterem, ×2 obrażeń, odrzut i krótkie ogłuszenie (raport 19.11.2026). */
@@ -102,6 +103,9 @@ export const WALKA_SPECJALNE = {
   tarcza: { zasieg: 1.2, katStopnie: 100, mnoznik: 0.6, ogluszenieMs: 1200 },
   /** Krąg mocy: reach (× the sword's) all round, damage share of a spell. */
   krag: { zasieg: 1.8, mnoznik: 0.9 },
+  /** Kula ognia (wand + orb): one big fireball that bursts where it lands – the struck enemy takes ×bezposrednio,
+   *  everyone within zasieg × the sword's reach of the burst takes ×obszar (owner, 28 Nov 2026: was five small balls). */
+  kulaOgnia: { bezposrednio: 2, obszar: 1.2, zasieg: 1.6, predkosc: 150 },
   /** Blask Excalibura: reach all round, damage share of a blow (light element), how long the survivors are blinded. */
   blask: { zasieg: 1.8, mnoznik: 1.1, oslepienieMs: 900 },
 };

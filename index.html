@@ -26,13 +26,30 @@
       canvas { display: block; image-rendering: pixelated; }
 
       /* The tiny blurred map appears before the game bundle finishes loading. */
-      #loading-map { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #2d190f; touch-action: none; }
+      #loading-map { position: fixed; inset: 0; z-index: 8; container-type: size; overflow: hidden; background: #2d190f; touch-action: none; }
       #loading-map[hidden] { display: none; }
-      .lm-soft { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover;
-        filter: blur(20px) brightness(.68); }
+      /* The opening and each painted sheet share a centred, proportional cover crop. */
+      .lm-soft, .lm-atlas-sheet { position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+        width: max(100cqw, calc(100cqh * var(--sheet-ratio, 2.11))); height: auto;
+        aspect-ratio: var(--sheet-ratio, 2.11); }
+      .lm-soft { height: max(100cqh, calc(100cqw / 2.11)); }
       .lm-plate { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; margin-left: -640px; margin-top: -360px; opacity: 0; transition: opacity .45s; transform-origin: center; will-change: transform, opacity; }
       .lm-plate img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
-      @media (orientation: portrait) { .lm-soft { object-position: 51.2% 29.3%; transform: scale(1.8); transform-origin: 51.2% 29.3%; } }
+      .lm-atlas { position: absolute; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; background: #342a20; }
+      .lm-atlas.on { opacity: 1; transition: opacity .25s; }
+      .lm-atlas[hidden] { display: none; }
+      .lm-atlas-region { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; }
+      .lm-atlas-sheet { opacity: 0; }
+      .lm-atlas-sheet[data-sheet="world"] { opacity: 1; }
+      .lm-atlas-sheet > img:first-child { display: block; width: 100%; height: 100%; }
+      .lm-atlas-marker { position: absolute; width: clamp(29px, 4.5%, 56px); aspect-ratio: 1; object-fit: cover;
+        border-radius: 50%; border: 2px solid #fff0c5; box-shadow: 0 0 12px #fff0c5, 0 2px 6px #3d271b;
+        transform: translate(-50%, -50%); opacity: 0; }
+      .lm-atlas-clouds { position: absolute; inset: -20%; opacity: 0;
+        background: radial-gradient(ellipse at 35% 32%, #fff1dc 0 14%, transparent 43%),
+          radial-gradient(ellipse at 64% 56%, #fff0d7 0 17%, transparent 45%),
+          radial-gradient(ellipse at 41% 70%, #fbe6c6 0 13%, transparent 42%); }
+      .lm-atlas-sheet[data-sheet="poland"] { --sheet-ratio: 2.087; }
       .lm-okolica { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .7s; pointer-events: none; }
       .lm-okolica.on { opacity: 1; }
       .lm-shade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse, transparent 30%, rgba(22,11,5,.5)); }
@@ -197,6 +214,11 @@
       .k-res-group { cursor: pointer; } .k-res-kinds { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; } .k-res-kinds[hidden] { display: none; }
       .k-gold { padding: 10px; border: 2px solid #6b4a1f; border-radius: 8px; background: #241913; flex-wrap: wrap; }
       .k-seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+      .k-gablota { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 6px 0; }
+      .k-odlamek { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; background: #1e1a24; border: 2px solid #b08a3e; text-align: center; }
+      .k-odlamek img { width: 84px; height: 60px; image-rendering: pixelated; }
+      .k-odlamek b { font-size: 12px; color: #f2dfae; }
+      .k-odlamek small { font-size: 11px; color: #cfc2a6; line-height: 1.25; }
       .k-seal { background: #241913; border: 2px dashed #5e4a30; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; opacity: 0.75; }
       .k-seal-on { border: 2px solid #e2b25a; opacity: 1; box-shadow: 0 0 12px rgba(247,200,67,.25); }
       .k-seal-ic { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; background: #3a2a1c; filter: grayscale(1); }
@@ -287,6 +309,29 @@
         #character .c-card-name { font-size: 14px; }
         #character .c-card-body .c-stat { font-size: 12px; }
         #character .c-card-desc { font-size: 11px; }
+      }
+      /* Editor look tab (pack 51): the artist's figure beside three choices. */
+      .k-dag-pic .k-wyg-plotno { width: 100%; height: 100%; object-fit: contain; object-position: 50% 0; transform: scale(1.12); transform-origin: 50% 0; }
+      #character .k-wyg-row { display: flex; align-items: center; justify-content: center; gap: 24px; flex-wrap: wrap; }
+      #character .k-wyg-ramka { width: min(300px, 40vw, calc((100dvh - 210px) / 1.5)); aspect-ratio: 2 / 3; border-radius: 50% 50% 8px 8px / 26% 26% 8px 8px;
+        background: radial-gradient(ellipse at 50% 40%, #f3e7c8, #c9b285 85%); box-shadow: 0 0 0 3px #1a110b, 0 0 0 9px #b07c30, 0 0 0 12px #1a110b; overflow: hidden; display: flex; }
+      #character .k-wyg-ramka .k-wyg-plotno { width: 100%; height: 100%; }
+      #character .k-wyg-ster { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 240px; max-width: 360px; flex: 1 1 260px; }
+      #character .k-wyg-wybor { display: flex; align-items: center; gap: 8px; }
+      #character .k-wyg-strz { width: 46px; height: 46px; padding: 0; font-size: 18px; flex: none; }
+      #character .k-wyg-opis { flex: 1; text-align: center; background: #f1e3c2; color: #2a1c10; border: 2px solid #8a6a32; border-radius: 6px; padding: 5px 8px; min-height: 46px; box-sizing: border-box; }
+      #character .k-wyg-nazwa { font: 12px 'Alegreya Sans', sans-serif; text-transform: uppercase; letter-spacing: .08em; color: #7a5a2a; }
+      #character .k-wyg-wart { font: 600 16px 'Alegreya Sans', sans-serif; display: flex; align-items: center; justify-content: center; gap: 7px; }
+      #character .k-wyg-probka { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #1e1a24; flex: none; }
+      #character .k-wyg-los { align-self: center; padding: 8px 18px; font-size: 16px; }
+      #character .k-wyg-uwaga { text-align: center; font-size: 12px; }
+      @media (max-width: 960px) and (orientation: landscape) {
+        #character .k-wyg-row { flex-wrap: nowrap; gap: 16px; }
+        #character .k-wyg-ramka { width: calc((100dvh - 175px) / 1.5); }
+        #character .k-wyg > .k-plate { display: none; }
+        #character .k-wyg-ster { gap: 6px; }
+        #character .k-wyg-strz { width: 40px; height: 40px; }
+        #character .k-wyg-opis { min-height: 40px; padding: 3px 6px; }
       }
       /* „Wygląd” tab: a big daguerreotype beside the look controls. */
       #character .k-wyglad-row { display: flex; align-items: center; justify-content: center; gap: 28px; flex-wrap: wrap; }
@@ -611,7 +656,7 @@
   <body>
     <div id="game"></div>
     <div id="loading-map" data-phase="boot" aria-label="Wczytywanie gry" aria-busy="true">
-      <img class="lm-soft" src="./loading36/map-preview.webp" alt="" fetchpriority="high" />
+      <img class="lm-soft" src="./loading36/atlas/world.webp" alt="" fetchpriority="high" />
       <div class="lm-plate" aria-hidden="true"></div>
       <div class="lm-shade"></div>
       <div class="lm-lamp" aria-hidden="true"></div>

@@ -1,5 +1,31 @@
 # Przekazanie projektu Exp-lore — ChatGPT
 
+## 2026-11-27 — propozycje imion i tytułów
+
+- `src/content/imiona.ts`: 40 polskich i 150 angielskich imion z arkusza RPG Steampunk, z podziałem na płeć. `src/content/tytulyPostaci.ts`: dopisano tytuły do odpowiednich pul i pominięto duplikaty. Łącznie 79 polskich par i 187 angielskich tytułów.
+- Sprawdzono zgodność wszystkich podpowiedzi z arkuszem, limit pełnej nazwy, TypeScript i kompilację Vite. Playwright sprawdził kreator PL i EN bezpośrednio oraz z dawnego linku QR na komputerze i telefonie, z testowymi odpowiedziami mapy i API.
+- `scripts/tests/browser-plec.mjs`: dostosowano test do nowej puli imion i przekierowania dawnych linków QR do głównego kreatora.
+
+## 2026-11-26 — spokojniejszy bruk na TEST
+
+- `src/gen/podloze.ts`: kamienie 8 × 6 zamiast 5 × 4 pikseli generatora, łagodniejsze fugi, jeden odcień na kamień i mniej obliczeń podczas rysowania. Wzór jest wspólny dla sąsiednich fragmentów, także przy ujemnych współrzędnych.
+- Kompilacje `npm run build` i `VITE_TEST=1 npx vite build` przeszły. Playwright zweryfikował paletę skompilowanego renderera i zapisał zrzuty przy szerokości 390 i 1200 px. Pełny lokalny spacer po mapie utknął na przygotowywaniu widoku. Wrażenia w ruchu i FPS wymagają sprawdzenia na urządzeniu.
+
+## 2026-11-26 — produkcja 1.079
+
+- Wydanie bohatera chibi w 24 px na produkcję. W porównaniu z 1.078 kod gry obejmuje zmianę rysowania chibi i numer wersji.
+- `npm run build` i `npx vite build` przeszły. Playwright potwierdził wersję 1.079 w menu i klatki bohatera 24 px po wejściu do gry na komputerze i emulowanym telefonie. Test lokalny korzystał z `wyglad=0` i zastąpił odpowiedzi serwera danymi testowymi.
+
+## 2026-11-26 — bohater chibi 24 px
+
+- `src/chibi/LudzikChibi.ts` zleca renderowanie bohatera w 24 px. `src/chibi/rysownik.ts` zostawia dodatkowe miejsce wokół bohatera, szczególnie pod stopami dla poświaty opuszczonej broni. Kształty, cieniowanie, obrys i punkt zaczepienia stóp są te same. Stwory zachowują własną skalę.
+- `npm run build` i `npx vite build` przeszły. Sprawdzono 96 klatek na brzegi obrazu (cztery wyglądy, osiem kierunków, trzy pozy), a także skompilowany rysownik w Chromium na komputerze i telefonie. Test trzech zestawów ekwipunku w grze przeszedł na emulowanym telefonie z parametrem `wyglad=0`.
+
+## 2026-11-26 — portrety i fryzury, 1.078
+
+- Mniejsze głowy, czarne oczy, cieńsze brwi i dopasowanie 23 fryzur w `public/postacie/edytor/{k,m}` (PR #71). Oczy rekrutki przesunięte po 12 px do środka.
+- TypeScript i kompilacja Vite przeszły. Playwright sprawdził Kufer oraz zapis wyglądu na komputerze i telefonie emulowanym w poziomie. W kompilacji sprawdzono składanie wszystkich sylwetek i portretów oraz położenie oczu w bobie.
+
 ## 2026-11-25 — imię i tytuł postaci
 
 - Kreator proponuje jedną pełną nazwę w polu Imię. Są 40 tytułów PL/EN, a wybór płci odświeża tylko podpowiedź, której gracz nie edytował. Cała nazwa jest zapisywana i służy do wczytania postaci.
@@ -974,3 +1000,7 @@ Kontrola: TypeScript i Vite build poprawne; zbudowana gra w Playwright z prawdzi
 
 ## 2026-11-04 — wyczerpane złoże znika
 - Złoże po ostatniej grudce natychmiast znika wraz z interakcją. Zapisany dzienny stan utrzymuje ukrycie po odejściu/powrocie i wczytaniu; następnego dnia wraca w tym samym miejscu. Zamiast przygaszania skały wspólny warunek dostępności w Zloza i GameScene. Regresja browser-mining obejmuje znikanie, brak interakcji, odtworzenie z dziennym stanem i powrót następnego dnia. PASS: npm run build, ponowny vite build, Playwright/preview PC i 390×844; obejrzano zrzuty po zniknięciu skały i etykiety.
+
+## 27 XI 2026 — plan silnika, punkt 1: mikstura za złoto
+
+Alchemik sprzedaje gotową miksturę (domyślnie 60 złota, panel ⚙ Ustawienia → Leczenie). Zakup, warzenie i zapis korzystają z dotychczasowego licznika mikstur. Zmiany w `GameScene.ts`, `sklepy.ts`, `ustawienia.ts` i `settings.ts`. Przeszły `VITE_TEST=1 npm run build` oraz `browser-alchemik.mjs` w Vite Preview na komputerze (PL) i telefonie (EN, zmieniona cena). Następny punkt: apteki jako alchemicy.

@@ -1,3 +1,4 @@
+import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
 import { ustawPoziomBroni, ustawPoziomPostaci } from './inventory';
 import { zapamietajPostac } from './pamiecPostaci';
@@ -32,7 +33,7 @@ import { setTestVehicle } from './testTransport';
 import { odswiezSlownictwoMisji } from './content/slownictwo';
 import type { Proba } from './content/probyMaga';
 import { live } from './walka/live';
-import { freshProlog } from './prolog/state';
+import { freshProlog, PROLOG_WLACZONY } from './prolog/state';
 import { zapiszZasoby, wczytajZasoby } from './content/zasoby';
 import { scisnijMgle } from './map/mglaZapis';
 
@@ -262,7 +263,7 @@ export function startSession(r: LoginResult, remember = true) {
   if (remember) zapamietajPostac(p.name, p.idik);
   session.trudnoscWybrana = p.trudnosc_wybrana !== false;
   session.trudnoscDzis = !!p.trudnosc_dzis;
-  session.age = p.age ?? 7;
+  session.age = TRUDNOSCI[trudnoscZWieku(p.age ?? 12)].wiek;
   session.level = TRUDNOSCI[trudnoscZWieku(session.age)];
   // Hearts by difficulty, plus the level bonus (half-hearts count, like hp).
   PLAYER.maxHp = zyciePostaci(session.level.serca, p.exp);
@@ -295,7 +296,8 @@ export function startSession(r: LoginResult, remember = true) {
   }
   session.lokaty = [...(p.save.lokaty ?? [])];
   session.story = { st: 'start', walked: 0, ...(p.save.story ?? {}) };
-  if (r.newCharacter && live() && !session.story.prolog) session.story.prolog = freshProlog();
+  if (PROLOG_WLACZONY && r.newCharacter && live() && !session.story.prolog) session.story.prolog = freshProlog();
+  if (!PROLOG_WLACZONY && session.story.prolog?.status === 'active') session.story.prolog.status = 'skipped';
   // Power stones are gone (4 Oct 2026): each old one is worth one diamond resurrection.
   session.diamenty = Math.max(0, p.save.diamenty ?? 0) + Math.max(0, p.save.kamienie ?? 0) * WSKRZESZENIE.diamentow;
   session.flagi = { ...(p.save.flagi ?? {}) };
@@ -536,7 +538,9 @@ export function missionForPlace(city: CityMap, place: CityPlace): Misja | null {
   if (roll < 0.34) {
     const forest = forestNear(city, place.door.x, place.door.y, ZBIERANIE.lasDo * PX_PER_M, r);
     if (forest) {
-      const towar = place.kind === 'church' ? 'grzyb' : 'drewno';
+      // Zimą grzybów w lesie nie ma (content/poryRoku.ts) – świątynia też prosi wtedy o drewno.
+      const llL = city.toLatLon(forest.x, forest.y);
+      const towar = place.kind === 'church' && grzybyWLesie(Number.isFinite(llL?.lat) ? llL.lat : 52) ? 'grzyb' : 'drewno';
       const z = ZBIERANIE[towar];
       const ile = z.ile[0] + Math.floor(r() * (z.ile[1] - z.ile[0] + 1));
       const iluPL = `${ile} ${ile % 10 >= 2 && ile % 10 <= 4 && (ile % 100 < 12 || ile % 100 > 14) ? z.formy[0] : z.formy[1]}`;

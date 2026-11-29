@@ -33,6 +33,81 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  const g=fn=>page.evaluate(fn);
  await g(()=>{const s=window.__game.scene.getScene('game');s.noHurtUntil=Infinity;s.protectUntil=Infinity;window.__session.immortal=true;for(const e of s.enemies)e.destroy();s.enemies=[];});
 
+ // Check enemy HP and the real stairs interaction for a level-one character.
+ const progression = await g(() => {
+   const scene = window.__game.scene.getScene('game'), session = window.__session;
+   const previous = {level: session.level, age: session.age, exp: session.exp, dungeon: scene.loch,
+     entrances: scene.lochy, ready: scene.talkReadyAt, dialog: scene.dialog, move: scene.przejdzPoziom,
+     combat: scene.inCombat, exit: scene.wyjdzZLochu};
+   try {
+     const hp = [1, 2, 4].map(multiplier => {
+       session.level = {...previous.level, hpWrogow: multiplier};
+       const e = scene.spawnEnemy(scene.player.x, scene.player.y, undefined, 'szkielet');
+       const value = e.hp / (e.power ?? 1);
+       scene.enemies.splice(scene.enemies.indexOf(e), 1);
+       e.destroy();
+       return value;
+     });
+     const protection = [6, 9, 12, 18, 19].map(age => {
+       session.age = age;
+       return scene.ochronaPoZejsciu();
+     });
+     session.age = 12;
+     session.exp = 0;
+     scene.lochy = undefined;
+     let stairs = 'zejscie';
+     scene.loch = {plan: {poziom: 1, normalne: 2}, zostalo: 3, przy: () => stairs};
+     scene.talkReadyAt = 0;
+     scene.inCombat = () => true;
+     const floors = [];
+     scene.przejdzPoziom = n => floors.push(n);
+     scene.wyjdzZLochu = () => floors.push(0);
+     scene.dialog = request => request.onChoose(0);
+     scene.lochDotyk(scene.player.facing);
+     stairs = 'schody';
+     scene.loch.plan.poziom = 2;
+     scene.lochDotyk(scene.player.facing);
+     scene.loch.plan.poziom = 1;
+     scene.lochDotyk(scene.player.facing);
+     return {hp, protection, floors};
+   } finally {
+     session.level = previous.level; session.age = previous.age; session.exp = previous.exp;
+     scene.loch = previous.dungeon; scene.lochy = previous.entrances; scene.talkReadyAt = previous.ready;
+     scene.dialog = previous.dialog; scene.przejdzPoziom = previous.move;
+     scene.inCombat = previous.combat; scene.wyjdzZLochu = previous.exit;
+   }
+ });
+ assert.deepEqual(progression, {hp: [10, 20, 40], protection: [true, false, false, false, false], floors: [2, 1, 0]});
+
+ // Dungeon combat uses the same hit and AI damage entry points as the surface.
+ const dungeon = await g(() => {
+   const scene = window.__game.scene.getScene('game'), hero = scene.player;
+   const check = (kind, rodzaj, zywiol, mocny = false, role, front = true) => {
+     const enemy = scene.spawnEnemy(hero.x, hero.y + 30, undefined, kind);
+     enemy.hp = 100;
+     enemy.rolaKrypty = role;
+     enemy.kierunekTarczy = 0;
+     const from = hero.facing.clone().set(enemy.x + (front ? 10 : -10), enemy.y);
+     const now = scene.time.now;
+     enemy.hit(from, now, 8, {rodzaj, zywiol, mocny, bohater: true});
+     const result = [100 - enemy.hp, enemy.ogluszony(now)];
+     scene.enemies.splice(scene.enemies.indexOf(enemy), 1);
+     enemy.destroy();
+     return result;
+   };
+   return [
+     check('szkielet', 'strzala', 'fizyczny', true),
+     check('szkielet', 'tepe', 'fizyczny'),
+     check('szkielet', 'ostrze', 'fizyczny', true),
+     check('zombie', 'magia', 'mroz', true),
+     check('szkielet', 'magia', 'mroz', true),
+     check('zombie', 'ostrze', 'fizyczny'),
+     check('szkielet', 'ostrze', 'fizyczny', false, 'tarczownik'),
+     check('szkielet', 'ostrze', 'fizyczny', false, 'tarczownik', false)
+   ];
+ });
+ assert.deepEqual(dungeon, [[0,false],[8,false],[6,true],[0,false],[0,false],[8,false],[1.5,false],[6,false]]);
+
  // Real live-combat entry point: compare identical physical hits with/without armour.
  const combat=await g(()=>{
   const s=window.__game.scene.getScene('game'),p=s.player,eq=window.__gear.equip;

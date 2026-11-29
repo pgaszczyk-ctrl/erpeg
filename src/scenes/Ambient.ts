@@ -1,4 +1,6 @@
+import { grzybyWLesie } from '../content/poryRoku';
 import { SKALA_POSTACI } from '../skala';
+import { punktPamieci } from '../content/miejscaPamieci';
 import Phaser from 'phaser';
 import { SKLAD_GANGOW } from '../content/pogoda';
 import { GROUND_DEPTH } from '../map/MapRenderer';
@@ -316,6 +318,8 @@ export class Forest {
           if (s.sprite || Math.hypot(s.x - px, s.y - py) > NEAR) continue;
           if (s.kind !== 'drzewo') {
             if (this.gone.has(s.id)) continue;
+            // Zimą grzybów w lesie nie ma (rosną w jaskiniach, content/poryRoku.ts); warzywa w grządkach zostają.
+            if (s.kind === 'grzyb' && !this.grzybyTeraz()) continue;
             s.sprite = this.spawn(s);
           } else {
             s.sprite = this.scene.add.image(s.x, s.y, TEX.pine, this.gone.has(s.id) ? 'stump' : 'full').setOrigin(0.5, 0.92).setScale(artScale(TEX.pine)).setDepth(s.y);
@@ -324,6 +328,12 @@ export class Forest {
         }
       }
     }
+  }
+
+  /** Czy w lesie rosną teraz grzyby (zimą nie – szerokość z miejsca mapy). */
+  private grzybyTeraz() {
+    const ll = this.city.toLatLon(this.cell * 0.5, this.cell * 0.5);
+    return grzybyWLesie(Number.isFinite(ll?.lat) ? ll.lat : 52);
   }
 
   /** A mushroom was picked up: it stays gone until the next login. */
@@ -479,6 +489,7 @@ export class StreetEnemies {
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
+    if (punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
     return this.avoid.some((p) => Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d);
   }
 

@@ -1,4 +1,4 @@
-import { drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo } from '../gen';
+import { drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo, type PoraDrzewa } from '../gen';
 
 // Drzewa overhaulu 09 (docs/paczka-dla-programisty/dane/gatunki_osm.json, SPEC_09 punkt 3): rozmieszczenie gęste
 // i deterministyczne we współrzędnych świata (px generatora = px mapy × 2), więc każdy kawałek mapy i każdy telefon
@@ -115,11 +115,11 @@ function losuj(wagi: [string, number][], u: number) {
 
 /** Gotowe drzewa (gatunek × wariant), liczone raz. */
 const gotowe = new Map<string, Drzewo>();
-export function drzewoZ(g: string, w: number): Drzewo {
-  const k = `${g}-${w}`;
+export function drzewoZ(g: string, w: number, pora: PoraDrzewa = 'lato'): Drzewo {
+  const k = `${g}-${w}-${pora}`;
   let d = gotowe.get(k);
   if (!d) {
-    d = drzewo(g, 1000 + w * 77 + g.length * 13);
+    d = drzewo(g, 1000 + w * 77 + g.length * 13, undefined, pora);
     gotowe.set(k, d);
   }
   return d;
