@@ -1,6 +1,6 @@
 import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
-import { ustawPoziomBroni, ustawPoziomPostaci } from './inventory';
+import { ustawPoziomBroni, ustawPoziomPostaci, addPotion } from './inventory';
 import { zapamietajPostac } from './pamiecPostaci';
 import { effectiveStage } from './content/questy/progress';
 import { sesjaWygasla, toWygasla } from './sesja';
@@ -25,7 +25,7 @@ import { zyciePostaci, poziomPostaci } from './content/historia';
 import type { StanDoOsiagniec } from './content/osiagniecia';
 import { loadSettings } from './settings';
 import { ustawStwory, type WierszLupu } from './content/stwory';
-import { WSKRZESZENIE, MIKSTURY_MAKS } from './content/sklepy';
+import { WSKRZESZENIE } from './content/sklepy';
 import { odrostDrzew } from './map/drzewa09';
 import { TEST } from './version';
 import { testLook } from './testAppearance';
@@ -303,7 +303,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.flagi = { ...(p.save.flagi ?? {}) };
   session.byl = Array.isArray(p.save.byl) ? p.save.byl.slice(-40) : [];
   session.immortal = !!p.immortal;
-  session.mikstury = Math.min(MIKSTURY_MAKS, Math.max(0, p.save.mikstury ?? 0));
+  session.mikstury = Math.max(0, p.save.mikstury ?? 0);
   session.bezStrzalki = Array.isArray(p.save.bezStrzalki) ? p.save.bezStrzalki.slice(0, 20) : [];
   session.mapyPodroznika = Array.isArray(p.save.mapyPodroznika) ? p.save.mapyPodroznika.filter((m) => typeof m?.lat === 'number' && typeof m?.lon === 'number' && Array.isArray(m.h)).slice(-200) : [];
   session.etap = p.save.etap && typeof p.save.etap === 'object' ? { ...p.save.etap } : {};
@@ -321,6 +321,9 @@ export function startSession(r: LoginResult, remember = true) {
   session.artilleryHero=p.save.artilleryHero??null;
   session.coins = p.save.coins ?? 0;
   loadGear(p.save);
+  // Potions used to be a counter (save.mikstury); now they lie in the backpack, MIKSTURY_MAKS per slot. What doesn't
+  // fit stays in the counter (still drinkable) and moves in at a later login.
+  while (session.mikstury > 0 && addPotion()) session.mikstury--;
   if (r.newCharacter && !gear.equip.zbroja) gear.equip.zbroja = 'skorzana_zbroja_jakosc0';
   // The test server's first essences were a count and a blow counter: now flasks in the backpack.
   for (let i = 0; i < Math.min(20, p.save.esencje ?? 0); i++) addEssence('dab');

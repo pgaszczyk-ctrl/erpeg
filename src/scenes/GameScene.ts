@@ -104,13 +104,13 @@ import { schoolQuiz, quizAnswered } from '../quizzes';
 import { krajMapy, krajWPunkcie } from '../kraj';
 import { tr, tx } from '../i18n';
 import { rng } from '../rng';
-import { OWOCE, LECZENIE_OWOCAMI, ALCHEMIK, MIKSTURY_MAKS, MIKSTURA_Z_POTWORA, WARZYWA, LAS, SIEKIERA, type Owoc } from '../content/sklepy';
+import { OWOCE, LECZENIE_OWOCAMI, ALCHEMIK, MIKSTURA_Z_POTWORA, WARZYWA, LAS, SIEKIERA, type Owoc } from '../content/sklepy';
 import { producerRecipe, foodIcon } from '../content/wytworcy';
 import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, PLECAK, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
-  gear, item, addItem, addFruit, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
+  gear, item, addItem, addFruit, addPotion, takePotion, potionCount, potionFits, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, groupValue, sellGroup, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
@@ -4022,13 +4022,13 @@ export class GameScene extends Phaser.Scene {
     }
     if (kind === 'diament') { session.diamenty += 1; this.toast('💎 +1', 1200); brzdek(20); }
     else if (kind === 'mikstura') {
-      // Up to MIKSTURY_MAKS in the stack; a full stack leaves the potion lying (like a full backpack).
-      if (session.mikstury >= MIKSTURY_MAKS) {
-        if (!item.getData('warned')) this.toast(tx(`Masz już ${MIKSTURY_MAKS} mikstur – więcej nie uniesiesz.`, `You already carry ${MIKSTURY_MAKS} potions – no room for more.`), 1800);
+      // Into the backpack, MIKSTURY_MAKS per slot; with no room it stays lying (like fruit).
+      if (!addPotion()) {
+        if (!item.getData('warned')) this.toast(tx('Plecak pełny!', 'Backpack full!'), 1200);
         item.setData('warned', true);
         return;
       }
-      session.mikstury += 1; this.toast(tx('🧪 +1 mikstura', '🧪 +1 potion'), 1200); pipe(740, 110);
+      pipe(740, 110);
     }
     else if (kind === 'heart') this.player.heal(2);
     else if (kind.startsWith('fruit:')) {
@@ -7673,7 +7673,7 @@ export class GameScene extends Phaser.Scene {
   healButton() {
     if (this.player.isDead) return;
     if (this.player.hp >= PLAYER.maxHp) return this.toast('Masz pełne zdrowie.', 1200);
-    if (session.mikstury > 0) return this.drinkPotion();
+    if (this.potions() > 0) return this.drinkPotion();
     if (totalFruit() >= this.fruitPerHeart()) return this.eatFruit();
     if (nextFood()) return this.eatPreparedFood();
     this.toast(`Nie masz czym się uleczyć: zbierz ${this.fruitPerHeart()} owoców albo kup miksturę u alchemika (stacja benzynowa).`, 3000);
@@ -7693,8 +7693,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A potion: full health and a bonus (blue) heart for a while; it also cures a dragon's poison, burns and acid. */
+  /** Healing potions: the backpack's stacks plus what an old save's counter still holds. */
+  potions() {
+    return potionCount() + session.mikstury;
+  }
+
   private drinkPotion() {
-    session.mikstury--;
+    if (!takePotion()) session.mikstury--;
     this.stany = {};
     this.player.heal(PLAYER.maxHp);
     this.player.extra = ALCHEMIK.premiaSerc * 2;
@@ -7718,13 +7723,13 @@ export class GameScene extends Phaser.Scene {
     this.dialog({
       title: tx(`⚗️ Alchemik – ${p.name}`, `⚗️ Alchemist – ${p.name}`),
       text: tx(
-        `W kociołku bulgocze mikstura. Wyleczy cię do pełna i da dodatkowe serce na ${ALCHEMIK.premiaMinut} min. Uwarzę ci ją z owoców lub grzybów. Gotową możesz kupić za złoto.\n\nZapasy: ${totalFruit()} owoców i grzybów, ${session.mikstury} 🧪, ${session.coins} złota. Wypij miksturę przyciskiem 🧪 lub klawiszem H.`,
-        `A potion bubbles in the cauldron. It restores full health and grants an extra heart for ${ALCHEMIK.premiaMinut} min. I can brew one from fruit or mushrooms, or sell you one for gold.\n\nSupplies: ${totalFruit()} fruit and mushrooms, ${session.mikstury} 🧪, ${session.coins} gold. Drink a potion with the 🧪 button or the H key.`,
+        `W kociołku bulgocze mikstura. Wyleczy cię do pełna i da dodatkowe serce na ${ALCHEMIK.premiaMinut} min. Uwarzę ci ją z owoców lub grzybów. Gotową możesz kupić za złoto.\n\nZapasy: ${totalFruit()} owoców i grzybów, ${this.potions()} 🧪, ${session.coins} złota. Wypij miksturę przyciskiem 🧪 lub klawiszem H.`,
+        `A potion bubbles in the cauldron. It restores full health and grants an extra heart for ${ALCHEMIK.premiaMinut} min. I can brew one from fruit or mushrooms, or sell you one for gold.\n\nSupplies: ${totalFruit()} fruit and mushrooms, ${this.potions()} 🧪, ${session.coins} gold. Drink a potion with the 🧪 button or the H key.`,
       ),
       buttons,
       zamknij: buttons.length - 1,
       onChoose: (i) => {
-        if ((i === 0 || i === 1) && session.mikstury >= MIKSTURY_MAKS) return this.toast(tx(`Masz już ${MIKSTURY_MAKS} mikstur – więcej nie uniesiesz.`, `You already carry ${MIKSTURY_MAKS} potions – no room for more.`), 2500);
+        if ((i === 0 || i === 1) && !potionFits()) return this.toast(tx('Plecak pełny – nie ma gdzie schować mikstury.', 'Backpack full – no room for the potion.'), 2500);
         if (i === 1) {
           if (session.coins < cena) return this.toast(tx('Za mało złota na miksturę.', 'Not enough gold for a potion.'), 2500);
           spend(cena);
@@ -7734,7 +7739,7 @@ export class GameScene extends Phaser.Scene {
           if (i >= 2 && i < buttons.length - 1) this.brewEssence(ESENCJE[i - 2]);
           return;
         }
-        session.mikstury++;
+        addPotion();
         this.toast(tx('🧪 Masz nową miksturę!', '🧪 You have a new potion!'), 1800);
         this.emitHud();
         this.save();
@@ -8669,8 +8674,8 @@ export class GameScene extends Phaser.Scene {
       zatruty: !!this.stany.zatrucie,
       heal: this.player.hp >= PLAYER.maxHp || this.player.isDead
         ? null
-        : session.mikstury > 0
-          ? { icon: '🧪', n: session.mikstury }
+        : this.potions() > 0
+          ? { icon: '🧪', n: this.potions() }
           : totalFruit() >= this.fruitPerHeart()
             ? { icon: '🍎', n: Math.floor(totalFruit() / this.fruitPerHeart()) }
             : preparedFood ? { icon: foodIcon(preparedFood.id) ?? '🥣', n: foodCount(preparedFood.id) } : null,
@@ -8690,7 +8695,7 @@ export class GameScene extends Phaser.Scene {
       street: this.city.streetNear(this.player.x, this.player.y),
       pogoda: weatherLabel(isNight()),
       quests: quests.map(({ id, text, pos, waypoint, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : waypoint ?? pos, color, main })),
-      potions: session.mikstury,
+      potions: this.potions(),
       fruit: totalFruit(),
       fruitPerHeal: this.fruitPerHeart(),
       expShare: this.expShare(),

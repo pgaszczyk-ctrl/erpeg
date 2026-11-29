@@ -17,6 +17,7 @@ import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
 import {
   gear, item, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA } from '../content/zuzycie';
@@ -598,7 +599,7 @@ function show(host: CharacterHost) {
       s.append(line(pic, 'Diamenty', session.diamenty, 4));
     }
     const obrazek = (url: string | null, zast: string) => (url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : zast);
-    s.append(line(obrazek(rzeczUrl('mikstura'), '🧪'), 'Mikstury', session.mikstury, 4));
+    s.append(line(obrazek(rzeczUrl('mikstura'), '🧪'), 'Mikstury', potionCount() + session.mikstury, 4));
     for (const k of ownedAmmo()) {
       const pic = document.createElement('img');
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl(k)}`;
@@ -610,6 +611,7 @@ function show(host: CharacterHost) {
     const goods = goodsByKind();
     const pic = (url: string | undefined, alt: string) => (url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : alt);
     for (const g of Object.keys(GRUPY) as Grupa[]) {
+      if (g === 'mikstury') continue; // shown on its own line above
       const kinds = (Object.keys(OWOCE) as Owoc[]).filter((f) => OWOCE[f].grupa === g && (goods[f] ?? 0) > 0);
       if (!kinds.length) continue;
       const total = kinds.reduce((a, f) => a + (goods[f] ?? 0), 0);
