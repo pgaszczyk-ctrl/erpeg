@@ -10,11 +10,25 @@ export class InteractionOutline {
   private sampledAt = -Infinity;
   private pixels = new Uint8ClampedArray();
 
-  draw(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number): number | null {
-    const body = [...scene.children.list].reverse().find((o): o is Phaser.GameObjects.Sprite | Phaser.GameObjects.Image =>
-      (o instanceof Phaser.GameObjects.Sprite || o instanceof Phaser.GameObjects.Image) &&
-      o.visible && o.alpha > 0 && Math.abs(o.x-x)<.1 && Math.abs(o.y-y)<.1 &&
-      !o.isCropped && o.displayHeight > 6 && o.displayWidth > 3);
+  draw(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number,
+    opts: { body?: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image | null; szukaj?: boolean; pomin?: Phaser.GameObjects.GameObject[] } = {}): number | null {
+    const obraz = (o: Phaser.GameObjects.GameObject): o is Phaser.GameObjects.Sprite | Phaser.GameObjects.Image =>
+      (o instanceof Phaser.GameObjects.Sprite || o instanceof Phaser.GameObjects.Image) && o.visible && o.alpha > 0 && !o.isCropped;
+    let body = opts.body ?? [...scene.children.list].reverse().find((o): o is Phaser.GameObjects.Sprite | Phaser.GameObjects.Image =>
+      obraz(o) && Math.abs(o.x-x)<.1 && Math.abs(o.y-y)<.1 && o.displayHeight > 6 && o.displayWidth > 3);
+    // Objects (stairs, a signpost, a chest, an ore rock…): the smallest picture standing on the spot – its own outline,
+    // never a box round the tile (owner, 28 Nov 2026: „obwódka wokół kwadratu jest dziwna”).
+    if (!body && opts.szukaj) {
+      let best = Infinity;
+      for (const o of scene.children.list) {
+        if (!obraz(o) || Math.abs(o.x - x) > 50 || Math.abs(o.y - y) > 60 || opts.pomin?.includes(o) || o.depth < -1e6) continue;
+        const w = o.displayWidth, h = o.displayHeight;
+        if (w < 2 || h < 2 || w > 90 || h > 90) continue;
+        const b = o.getBounds();
+        if (x < b.left - 1 || x > b.right + 1 || y < b.top - 1 || y > b.bottom + 3) continue;
+        if (w * h < best) { best = w * h; body = o; }
+      }
+    }
     if (!body) return null;
     const f=body.frame, sx=Math.abs(body.scaleX), sy=Math.abs(body.scaleY);
     const w=Math.max(1,Math.ceil(f.cutWidth*sx)), h=Math.max(1,Math.ceil(f.cutHeight*sy));

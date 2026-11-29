@@ -3,7 +3,7 @@
 // budynków: kamienna podstawa z mosiężną obręczą, obrotnica, żeliwne łoże, miedziany kocioł i mosiężna lufa pod kątem,
 // schodki od zachodu, siatka do łapania od wschodu. Piksel płótna = piksel świata (pół piksela mapy), obrys jak
 // u budynków, cień na południowy wschód. Animacje w kodzie: obrót wieży, odrzut lufy z błyskiem i dymem przy strzale,
-// ugięcie siatki przy łapaniu. Model grafika (public/modele/armata_C.glb) zostaje w plikach, nieużywany.
+// ugięcie siatki przy łapaniu. Model grafika (GLB) usunięty z gry 28.11.2026.
 import { SKALA_POSTACI } from '../skala';
 import { Bryly, rasteruj, wpisz, hex, add, sub, mul, norm, cross, len, rzut, type V, type Wzor } from '../gen/bryly';
 

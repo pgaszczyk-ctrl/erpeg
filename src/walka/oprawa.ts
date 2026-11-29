@@ -8,7 +8,7 @@
 // and `smugaG` (the hero's blade trail, following his depth so a blade behind his body is behind it).
 import Phaser from 'phaser';
 import type { Slime, Trafienie } from '../objects/Slime';
-import type { PunktSmugi } from '../ludzik3d';
+import type { PunktSmugi } from '../chibi/LudzikChibi';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 
 export const OPRAWA = {
@@ -58,11 +58,13 @@ export function slabeUrzadzenie(): boolean {
 
 type Rodzaj = 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
 interface Efekt {
-  typ: 'iskry' | 'blysk' | 'pyl' | 'smierc' | 'dlon';
+  typ: 'iskry' | 'blysk' | 'pyl' | 'smierc' | 'dlon' | 'wybuch';
   x: number; y: number; kat: number; od: number; ms: number;
   kolor: number; kolor2: number; n: number; r: number; ziarno: number; mocny: boolean;
 }
-interface Slad { obj: Phaser.GameObjects.Components.Transform & { active: boolean }; pkt: { x: number; y: number; t: number }[]; kolor: number; magia: boolean; mocny: boolean }
+interface Slad { obj: Phaser.GameObjects.Components.Transform & { active: boolean }; pkt: { x: number; y: number; t: number }[]; kolor: number; magia: boolean; mocny: boolean; ogien?: boolean }
+/** Flame colours of Kula ognia, hot to smoke (the chibi mock-up's palette). */
+const PLOMIEN = [0xfff7c2, 0xffd34a, 0xff8a1f, 0xd4401c, 0x6b2a24, 0x3a3036];
 
 /** Deterministic little noise for an effect's sparks (no Math.random per frame: they don't flicker). */
 const los = (z: number, i: number) => { const v = Math.sin(z * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -165,6 +167,19 @@ export class OprawaWalki {
     this.slady.push({ obj, pkt: [], kolor: magia ? k.magia : mocny ? 0xffe08a : 0xf4ecda, magia, mocny });
   }
 
+  /** Kula ognia in flight: embers and a red glow behind the ball instead of the thin magic tail. */
+  sledzOgien(obj: Slad['obj']) {
+    this.slady.push({ obj, pkt: [], kolor: 0xff8a1f, magia: true, mocny: true, ogien: true });
+  }
+
+  /** Kula ognia bursts: white flash, a ring over the ground, a scorched crater and flames thrown all round. */
+  wybuch(x: number, y: number, r: number) {
+    this.dodaj({ typ: 'wybuch', x, y, kat: 0, ms: 900, kolor: 0xff8a1f, kolor2: 0xd4401c, n: this.lekko ? 18 : 40, r, mocny: true });
+    this.host.dzwiek('hit-heavy', 1);
+    this.host.dzwiek('hit-magic', 0.9);
+    this.wstrzas('krytyk');
+  }
+
   /** Where a projectile ended without a creature: dust and splinters on a wall or the ground. */
   uderzenieWTeren(x: number, y: number, kat: number, magia: boolean) {
     const k = this.host.kolory();
@@ -207,6 +222,7 @@ export class OprawaWalki {
         case 'blysk': this.blysk(e, u); break;
         case 'pyl': this.pyl(e, u); break;
         case 'smierc': this.smiercRysuj(e, u); break;
+        case 'wybuch': this.wybuchRysuj(e, u); break;
         case 'dlon': l.fillStyle(e.kolor2, 0.5 * (1 - u)).fillCircle(e.x, e.y, e.r * (0.6 + u)); l.fillStyle(e.kolor, 0.8 * (1 - u)).fillCircle(e.x, e.y, e.r * 0.45); break;
       }
     }
@@ -236,7 +252,8 @@ export class OprawaWalki {
       s.pkt.push({ x: s.obj.x, y: s.obj.y, t: now });
       if (s.pkt.length > 10) s.pkt.shift();
     }
-    const zycie = s.magia ? 160 : 90;
+    if (s.ogien) return this.rysujOgien(s, now);
+    const zycie = s.magia ? 160 : 110;
     s.pkt = s.pkt.filter(p => now - p.t < zycie);
     const pk = s.pkt;
     for (let i = 1; i < pk.length; i++) {
@@ -245,7 +262,8 @@ export class OprawaWalki {
         this.swiatlo.lineStyle(3.2 * w + 0.6, s.kolor, 0.45 * w);
         this.swiatlo.lineBetween(pk[i - 1].x, pk[i - 1].y, pk[i].x, pk[i].y);
       } else {
-        this.gora.lineStyle(s.mocny ? 1.2 : 0.8, s.kolor, 0.35 * w);
+        // A thin white streak behind the arrow (the mock-up's fading pixels), not a rope.
+        this.gora.lineStyle(s.mocny ? 0.8 : 0.5, s.kolor, 0.55 * w);
         this.gora.lineBetween(pk[i - 1].x, pk[i - 1].y, pk[i].x, pk[i].y);
       }
     }
@@ -257,6 +275,49 @@ export class OprawaWalki {
         this.swiatlo.fillStyle(0xffffff, 0.35).fillCircle(p.x, p.y, s.mocny ? 2.4 : 1.7);
       }
     }
+  }
+
+  private rysujOgien(s: Slad, now: number) {
+    if (s.obj.active) {
+      s.pkt.push({ x: s.obj.x, y: s.obj.y, t: now });
+      if (s.pkt.length > 14) s.pkt.shift();
+    }
+    const zycie = 320;
+    s.pkt = s.pkt.filter(p => now - p.t < zycie);
+    for (const [i, p] of s.pkt.entries()) {
+      const u = (now - p.t) / zycie, z = p.t * 0.37;
+      // Each ember drifts up and sideways as it cools from gold to soot.
+      for (let j = 0; j < (this.lekko ? 1 : 2); j++) {
+        const ex = p.x + (los(z, j) - 0.5) * 4, ey = p.y + (los(z, j + 3) - 0.5) * 3 - u * 6;
+        this.gora.fillStyle(PLOMIEN[Math.min(5, 1 + Math.floor(u * 5))], 1 - u).fillRect(ex - 0.5, ey - 0.5, 1, 1);
+      }
+      if (i === s.pkt.length - 1 && s.obj.active) {
+        this.swiatlo.fillStyle(0xd4401c, 0.35 + 0.15 * Math.sin(now / 30)).fillCircle(p.x, p.y, 6);
+        this.swiatlo.fillStyle(0xffd34a, 0.4).fillCircle(p.x, p.y, 3);
+      }
+    }
+  }
+
+  private wybuchRysuj(e: Efekt, u: number) {
+    const g = this.gora, l = this.swiatlo, a = 1 - u, sp = 0.5; // ground is seen at ~30° (ellipses half as tall)
+    if (u < 0.14) l.fillStyle(0xfffbe8, 0.8 * (1 - u / 0.14)).fillCircle(e.x, e.y - 3, e.r * 0.9);
+    // Scorched crater: soot pixels with a few glowing ones, fading slowly.
+    for (let i = 0; i < 46; i++) {
+      const k = i * 2.4, d = (i % 7) * e.r * 0.11;
+      g.fillStyle(i % 4 ? 0x2a2024 : 0xff8a1f, 0.7 * a).fillRect(e.x + Math.cos(k) * d - 0.5, e.y + Math.sin(k) * d * sp - 0.5, 1, 1);
+    }
+    // The shock ring over the ground.
+    if (u < 0.5) { const v = u / 0.5, rr = 3 + v * e.r * 1.2; g.lineStyle(1, v < 0.4 ? 0xfff6e0 : 0xd9c9a8, 0.85 * (1 - v)); g.strokeEllipse(e.x, e.y, rr * 2, rr * 2 * sp); }
+    // Flames thrown out and up, cooling through the palette.
+    for (let i = 0; i < e.n; i++) {
+      const k = los(e.ziarno, i) * Math.PI * 2, v = 0.45 + 0.55 * los(e.ziarno, i + 11), life = 0.45 + 0.55 * los(e.ziarno, i + 23);
+      const w = Math.min(1, u / life);
+      if (w >= 1) continue;
+      const d = e.r * v * Math.sqrt(w), h = 4 + 10 * los(e.ziarno, i + 31) * w;
+      const c = PLOMIEN[Math.min(5, Math.floor(w * 6))], s = w < 0.35 ? 2 : 1;
+      g.fillStyle(c, w > 0.66 ? (1 - w) * 2.5 : 1).fillRect(e.x + Math.cos(k) * d - s / 2, e.y + Math.sin(k) * d * sp - h - s / 2, s, s);
+    }
+    if (u < 0.4) l.fillStyle(0xff8a1f, 0.35 * (1 - u / 0.4)).fillEllipse(e.x, e.y - 2, e.r * 1.6, e.r);
   }
 
   private iskry(e: Efekt, u: number) {

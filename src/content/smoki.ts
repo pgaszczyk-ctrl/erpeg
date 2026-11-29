@@ -84,7 +84,10 @@ export const LIMIT_EFEKTOW = 24;
  */
 export const LEGOWISKO = { promienM: 45, widacM: 1400, klebyCoPx: 9, klebyPx: [22, 46] as [number, number], klebyAlfa: [0.3, 0.6] as [number, number], rozrzut: 14, sadza: 0x4a4550, wnetrzeAlfa: 0.18 };
 
-export const SMOKI_NA_MAPIE = { odPoziomu: 5, szansa: 0.18, maksMiejsc: 4, prob: 14, odDomuM: 600, odMiejscM: 120, odRuchu: 1600 };
+// Wyłączone (właściciel 28.11.2026: „bijąc bandytów przypadkiem natknąłem się na smoka – nieklimatyczne”): losowe smoki
+// w kratkach i smok testowy przy Decathlonie znikają. Docelowo kilkanaście smoków ustawionych ręcznie w trudno
+// dostępnych miejscach i w jaskiniach, rysowanych kodem.
+export const SMOKI_NA_MAPIE = { wlaczone: false, odPoziomu: 5, szansa: 0.18, maksMiejsc: 4, prob: 14, odDomuM: 600, odMiejscM: 120, odRuchu: 1600 };
 
 /**
  * Rysunki smoków od grafika (zamówienie 15b; robi je scripts/smok-gorski.py ze źródeł w scripts/smoki-zrodla/):

@@ -5,6 +5,8 @@ import { przewijanieDotykiem } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { collectStoryItems } from '../prolog/rewards';
 import { tx, tr } from '../i18n';
+import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
+import { obrazOdlamka } from '../odlamekObraz';
 import { MIEJSCA, PLECAK, UMIEJETNOSCI, MAKS_POZIOM, TALIZMANY, type Miejsce, type Umiejetnosc } from '../content/przedmioty';
 import { LECZENIE_OWOCAMI, OWOCE, GRUPY, type Owoc, type Grupa } from '../content/sklepy';
 
@@ -171,6 +173,8 @@ export interface QuestLine {
   far: string | null;
   /** Its guiding arrow is on. */
   arrow: boolean;
+  /** No arrow or map button at all (e.g. comet shards: only words). */
+  bezStrzalki?: boolean;
 }
 
 /** The own tent: can it go up here (why not), and pitching it. */
@@ -638,7 +642,7 @@ function show(host: CharacterHost) {
     const s = section('Dziennik zadań');
     const quests = host.quests();
     const log = el('div', 'c-quests');
-    if (!quests.length) log.append(el('div', 'c-quest', 'Brak aktywnych zadań. Zapytaj w świątyni, urzędzie, na policji albo porozmawiaj z mieszkańcami.'));
+    if (!quests.some((q) => q.id !== 'odlamki')) log.append(el('div', 'c-quest', 'Brak aktywnych zadań. Zapytaj w świątyni, urzędzie, na policji albo porozmawiaj z mieszkańcami.'));
     for (const q of quests) {
       const row = el('div', 'c-quest');
       const dot = el('span', 'c-qdot', q.main ? '⭐' : '');
@@ -650,7 +654,7 @@ function show(host: CharacterHost) {
       if (q.start) txt.append(el('small', '', `📍 Start: ${q.start}`));
       txt.append(el('small', '', `👉 Teraz: ${q.text}`));
       if (q.far) txt.append(el('small', '', `🧭 Cel: ${q.far}`));
-      if (q.far) {
+      if (q.far && !q.bezStrzalki) {
         const b = el('button', `c-btn c-arrow${q.arrow ? '' : ' c-muted'}`, q.arrow ? '➤ Strzałka włączona' : '➤ Włącz strzałkę') as HTMLButtonElement;
         b.onclick = () => {
           host.toggleArrow(q.id);
@@ -670,11 +674,32 @@ function show(host: CharacterHost) {
     body.append(s);
   };
 
+  // ---------------------------------------------------------------- Gablota odłamków (content/odlamki.ts)
+  const gablotaOdlamkow = () => {
+    const s = section(tr(ODLAMKI_TEKSTY.gablota));
+    const mam = ODLAMKI.filter((o) => session.flagi[ODLAMKI_SMOK.klucz(o.id)]);
+    s.append(el('div', 'k-sub', `${tr(ODLAMKI_TEKSTY.tytul)}: ${mam.length} / ${ODLAMKI.length}`));
+    if (!mam.length) { s.append(el('div', 'k-sub', tr(ODLAMKI_TEKSTY.pusta))); return s; }
+    const g = el('div', 'k-gablota');
+    for (const o of mam) {
+      const c = el('div', 'k-odlamek');
+      const img = document.createElement('img');
+      img.src = obrazOdlamka(o.kolor).toDataURL();
+      img.alt = tr(o.nazwa);
+      c.append(img, el('b', '', tr(o.nazwa)), el('small', '', tr(o.cecha)));
+      g.append(c);
+    }
+    s.append(g);
+    if (mam.length >= 2) s.append(el('div', 'k-sub', tr(ODLAMKI_TEKSTY.porownanie)));
+    return s;
+  };
+
   // ---------------------------------------------------------------- Księga osiągnięć
   const pageKsiega = () => {
     const st = session.stats;
     const stan = stanOsiagniec();
     const zabite = stan.zabite;
+    body.append(gablotaOdlamkow());
     const s = section('Księga osiągnięć');
     const seals = el('div', 'k-seals');
     let got = 0;

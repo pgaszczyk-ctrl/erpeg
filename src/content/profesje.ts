@@ -16,8 +16,9 @@ export const PROFESJE: Record<ProfesjaId, { nazwa: { pl: string; en: string }; i
 
 export const PROFESJA = {
   odPoziomu: 5,
-  /** „Druga służba”: tyle zleceń straży (listów gończych z posterunku) przed wyborem profesji. */
-  sluzb: 2,
+  /** „Druga służba”: tyle zleceń straży (listów gończych z posterunku) przed wyborem profesji. 0 od 28.11.2026: questy
+   *  straży miejskiej usunięte (właściciel), profesja od samego poziomu. */
+  sluzb: 0,
   glowna: 1.5,
   inne: 0.7,
   /** Zmiana profesji kosztuje tyle diamentów (nigdy „wcale” – kto źle wybrał, odszedłby z gry). */

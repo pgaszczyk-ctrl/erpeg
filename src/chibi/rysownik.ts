@@ -669,7 +669,10 @@ function modelStwora(o, faza) {
     const wag = chod ? sw * 1.2 : zam ? 2 : 0;
     add(kaps([0, by + 1.2, -6.2], [wag, by + 3.2, -10], 1.1), 'futro');
     add(sph([wag, by + 3.4, -10.4], 1.1), 'futroJasne');
-    extra = { kolory: w ? { futro: '#5a4234', futroCiemne: '#2e2420', futroJasne: '#8a7058', pysk: '#7a604a', nos: '#1e1a24' } : { futro: '#8b8d96', futroCiemne: '#53525c', futroJasne: '#d4cfc6', pysk: '#c9c2b6', nos: '#2a2430' },
+    // A dog (townsfolk's pet): the wolf's body in a black-and-white coat, kind dark eyes.
+    if (o.pies) extra = { kolory: { futro: '#2a2628', futroCiemne: '#16141a', futroJasne: '#f2ece0', pysk: '#efe8dc', nos: '#1e1a24' },
+      kolorOczu: '#2b1b16', oczyX: 0.42, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+    else extra = { kolory: w ? { futro: '#5a4234', futroCiemne: '#2e2420', futroJasne: '#8a7058', pysk: '#7a604a', nos: '#1e1a24' } : { futro: '#8b8d96', futroCiemne: '#53525c', futroJasne: '#d4cfc6', pysk: '#c9c2b6', nos: '#2a2430' },
       kolorOczu: w ? '#ff4a3a' : '#ffd34a', oczyX: 0.42, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: w ? 2 : 1 };
   } else if (g === 'chochlik') {
     const bob = chod ? Math.abs(cw) * 0.7 : 0;
