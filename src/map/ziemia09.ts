@@ -3,6 +3,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
 import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
+import { malujMost, type Most } from '../gen';
 import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
 import type { Rura09 } from './rury09';
@@ -106,6 +107,8 @@ export interface Zlecenie {
    * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
    */
   zabudowa?: { x0: number; y0: number; b: number; w: number; h: number; v: Uint8Array };
+  /** Bridges/viaducts (gen px), drawn over the ground, tracks and platforms. */
+  mosty?: Most[];
 }
 
 /** Pole (farmland) albo działki (allotments) do obsiania pasami (src/gen/pola.ts, zadanie G11). */
@@ -375,6 +378,19 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   for (const t of z.tramwaje ?? []) koleiny(obraz, t, X0, Y0);
   for (const t of z.tory) tor(obraz, t, X0, Y0, wodaPod);
   malujPerony(obraz, ids, S, X0, Y0);
+  for (const m of z.mosty ?? []) {
+    // Village: no viaducts over roads (no giant interchanges there) – only a bridge where water is under it.
+    if (m.wies) {
+      let nadWoda = false;
+      for (let i = 0; i + 3 < m.pts.length && !nadWoda; i += 2) for (let t = 0; t <= 1 && !nadWoda; t += 0.125) {
+        const x = Math.round(m.pts[i] + (m.pts[i + 2] - m.pts[i]) * t), y = Math.round(m.pts[i + 1] + (m.pts[i + 3] - m.pts[i + 1]) * t);
+        const o = Math.ceil(m.w / 2) + 4;
+        nadWoda = wodaPod(x + o, y) || wodaPod(x - o, y) || wodaPod(x, y + o) || wodaPod(x, y - o);
+      }
+      if (!nadWoda) continue;
+    }
+    malujMost(obraz, m, X0, Y0, wodaPod);
+  }
   stragany(obraz, X0, Y0, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
   // Śnieg (właściciel 27.11.2026): na ziemi, torach i peronach, pod budynkami, drzewami, rurami i dekoracjami peronów.
   if (z.snieg) {
