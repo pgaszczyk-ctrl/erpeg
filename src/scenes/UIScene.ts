@@ -31,8 +31,9 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
 );
 import { live } from '../walka/live';
 import { ODSTEP_OD_KRAWEDZI } from '../ui/hudLive';
+import { hudKompakt, bezpieczneMarginesy } from '../ui/kompakt';
 import { zainstaluj, jakoAplikacja } from '../instalacja';
-import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, joyHome, attackHome, healHome, dialogRail } from '../controls';
+import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
 import type { HudState, DialogRequest, GameScene, Rozmowca } from './GameScene';
 import { toggleMinimap, closeMinimap, isMinimapOpen } from '../ui/minimap';
 import { otworzTablice, tablicaOtwarta } from '../ui/tablicaMiasta';
@@ -67,6 +68,7 @@ export class UIScene extends Phaser.Scene {
   private lastWarn = false;
   private overlay?: Phaser.GameObjects.Container;
   private ui = 3; // pixel scale for HUD art
+  private skillW = 140;
 
   private joyBase!: Phaser.GameObjects.Arc | Phaser.GameObjects.Image;
   private joyKnob!: Phaser.GameObjects.Arc;
@@ -166,8 +168,10 @@ export class UIScene extends Phaser.Scene {
     this.toastText = label(18, '#ffffff').setOrigin(0.5).setAlpha(0).setDepth(10);
     // Skill progress while training (shown for a moment after each practice hit):
     // an icon and a clear bar with a light frame (the soft blurred one was too faint on the map).
-    const bw = 70 * this.ui;
-    const bh = 5 * this.ui;
+    // Compact HUD (small phones sideways): a short thin bar instead of half the screen's width.
+    this.skillW = (hudKompakt() ? 34 : 70) * this.ui;
+    const bw = this.skillW;
+    const bh = (hudKompakt() ? 2.5 : 5) * this.ui;
     this.skillLabel = this.add.text(-bw / 2 - 6, bh / 2, '⚔', { fontFamily: 'sans-serif', fontSize: `${9 * this.ui}px`, color: '#ffffff', stroke: '#1e1a24', strokeThickness: 4 }).setOrigin(1, 0.5);
     const back = this.add.rectangle(0, 0, bw, bh, 0x1e1a24, 0.85).setOrigin(0.5, 0).setStrokeStyle(2, 0xffffff, 0.8);
     this.skillFill = this.add.rectangle(-bw / 2, 0, bw, bh, 0xf7c531, 1).setOrigin(0, 0);
@@ -310,7 +314,7 @@ export class UIScene extends Phaser.Scene {
   /** "Krzepa – poziom 2" with a bar filling up to the next level. */
   private showPractice(p: { skill: string; into: number; need: number; max: boolean; gain?: number }) {
     this.skillLabel.setText(p.skill === 'luk' ? '🏹' : p.skill === 'magia' ? '✨' : '⚔');
-    const full = 70 * this.ui;
+    const full = this.skillW;
     this.skillFill.setSize(Math.max(2 * this.ui, full * (p.max ? 1 : p.into / p.need)), this.skillFill.height);
     this.tweens.killTweensOf(this.skillBar);
     this.skillBar.setAlpha(1);
@@ -321,7 +325,7 @@ export class UIScene extends Phaser.Scene {
     if (p.max || !p.gain) return;
     const b = this.skillBar;
     const t = this.add
-      .text(b.x + 35 * this.ui + 4, b.y, `+${p.gain}`, { fontFamily: 'monospace', fontSize: `${8 * this.ui}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 3 })
+      .text(b.x + this.skillW / 2 + 4, b.y, `+${p.gain}`, { fontFamily: 'monospace', fontSize: `${8 * this.ui}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 3 })
       .setOrigin(0, 0.5)
       .setDepth(6)
       .setResolution(OSTROSC);
@@ -339,11 +343,16 @@ export class UIScene extends Phaser.Scene {
     const wrap = Math.min(width - 40, 520);
     this.goalText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.2);
     this.toastText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.3);
-    this.skillBar.setPosition(width / 2, height * 0.6);
+    this.skillBar.setPosition(width / 2, height * (hudKompakt() ? 0.63 : 0.6));
 
     const r = JOY_RADIUS;
     // Live mode (fixed joystick): further in from the screen's edge, where the thumb rests (owner, 26 Oct 2026).
-    this.joyHome.set(pad + r + (live() ? 16 + ODSTEP_OD_KRAWEDZI : 16), height - pad - r - (live() ? 30 : 16));
+    // Compact HUD: a little closer to the corner (smaller joystick, the safe area is added by the browser's own insets).
+    // Compact: the notch/rounded corners are kept clear by the safe-area insets (not on a turned page – there the
+    // insets belong to the upright screen).
+    const sa = hudKompakt() && !document.documentElement.classList.contains('exp-obrot') ? bezpieczneMarginesy() : { l: 0, b: 0 };
+    const odX = hudKompakt() ? 22 + ODSTEP_OD_KRAWEDZI / 2 + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
+    this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 + sa.b : 30) : 16));
     joyHome.x = this.joyHome.x;
     joyHome.y = this.joyHome.y;
     this.joyArrows.setPosition(this.joyHome.x, this.joyHome.y);
@@ -474,6 +483,8 @@ export class UIScene extends Phaser.Scene {
   private createTouchControls() {
     // Phones/tablets show the controls right away; touch laptops once touched.
     this.touch = window.matchMedia('(pointer: coarse)').matches || touchInput.used;
+    // Compact HUD on small phones: a smaller joystick (owner, 29 Nov 2026: the controls covered the playing field).
+    ustawPromienJoysticka(hudKompakt() && live() ? 44 : 56);
     if (comicHud && live()) {
       if (!this.textures.exists('comic-joystick')) {
         const tex = this.textures.createCanvas('comic-joystick', 240, 250)!;
@@ -1365,7 +1376,11 @@ export class UIScene extends Phaser.Scene {
     if (live()) {
       // New controls test: the joystick always stands bottom-left; the knob follows the thumb.
       for (const o of [this.joyBase, this.joyKnob, this.joyArrows]) o.setVisible(!this.hasDialog && !this.overlay);
-      this.joyBase.setPosition(this.joyHome.x, this.joyHome.y).setAlpha(comicHud ? 1 : t.joyActive ? 1 : 0.75);
+      // Compact HUD: half see-through until the thumb takes it.
+      const idle = hudKompakt() ? 0.55 : comicHud ? 1 : 0.75;
+      this.joyBase.setPosition(this.joyHome.x, this.joyHome.y).setAlpha(t.joyActive ? 1 : idle);
+      this.joyArrows.setAlpha(t.joyActive ? 1 : idle);
+      this.joyKnob.setAlpha(t.joyActive ? 1 : idle);
       this.joyArrows.setPosition(this.joyHome.x, this.joyHome.y);
       if (t.joyActive) this.joyKnob.setPosition(t.joyX, t.joyY);
       else this.joyKnob.setPosition(this.joyHome.x, this.joyHome.y);

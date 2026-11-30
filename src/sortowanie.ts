@@ -21,15 +21,20 @@ export function szybszeSortowanie() {
     for (let i = 1; i < l.length; i++) if (l[i]._depth < l[i - 1]._depth && ++zlych > MAKS_ZLYCH) break;
     if (!zlych) return;
     if (zlych > MAKS_ZLYCH) return pelne(l, this.sortByDepth);
+    // Bug report 80 (29 Nov 2026): an object far from its place (a train's shadow at depth −1e8, the dog at 0) was
+    // slid one step at a time through ~9000 objects. Now its place is found by binary search (after equal depths, so
+    // the order stays stable) and the rest is moved in one native copy.
     for (let i = 1; i < l.length; i++) {
       const o = l[i], d = o._depth;
       if (d >= l[i - 1]._depth) continue;
-      let j = i - 1;
-      while (j >= 0 && l[j]._depth > d) {
-        l[j + 1] = l[j];
-        j--;
+      let lo = 0, hi = i - 1;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (l[m]._depth > d) hi = m;
+        else lo = m + 1;
       }
-      l[j + 1] = o;
+      l.copyWithin(lo + 1, lo, i);
+      l[lo] = o;
     }
   };
 }

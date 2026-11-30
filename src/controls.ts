@@ -14,7 +14,11 @@
 import { live } from './walka/live';
 import { naEkranie } from './obrot';
 
-export const JOY_RADIUS = 56;
+export let JOY_RADIUS = 56;
+/** The compact HUD on small phones draws a smaller joystick (ui/kompakt.ts); the thumb's reach follows it. */
+export function ustawPromienJoysticka(r: number) {
+  JOY_RADIUS = r;
+}
 
 /** Explicit interaction input, shared by E, the HUD and object clicks. */
 let interakcja: { x: number; y: number; target?: WorldInteraction | null } | null = null;

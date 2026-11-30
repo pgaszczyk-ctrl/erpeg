@@ -7,6 +7,7 @@ import { createMachineV5 } from './hudMachineV5';
 import { createReservoirHud } from './hudReservoir';
 import { MAPA_GLADKA, lupaGladka, SAKIEWKA_GLADKA, DIAMENT_GLADKI, zamontujTeleskop, odmontujTeleskop, twarzTeleskopu, ustawTeleskop, teleskopAwatar, teleskopPortret, teleskopWidoczny, teleskopRurki, type AkcjaTeleskopu } from './hudTeleskop';
 import { live } from '../walka/live';
+import { hudKompakt, zastosujKompakt, pokazNaChwile } from './kompakt';
 import { zamontujHudLive, odmontujHudLive, hudLiveWidoczny, ustawHudLive } from './hudLive';
 const hudStyle = new URLSearchParams(location.search).get('hud');
 /**
@@ -182,6 +183,26 @@ const CSS = `
 #hud .hud-reservoir .hud-heal.low::after { content: ''; position: absolute; inset: 26% 12% 10%; border-radius: 50%; animation: hud-pulse 0.9s ease-in-out infinite; pointer-events: none; }
 #hud .hud-reservoir .hud-avpic { image-rendering: pixelated; }
 #hud .hud-reservoir .hud-vehicle:disabled img { opacity: 0.32; filter: grayscale(1); }
+
+/* Compact HUD on small phones sideways (owner, 29 Nov 2026; ui/kompakt.ts): only the round map/zoom buttons stay,
+   the town/weather line shows for a moment when it changes; the quest is a numbered dot, its text slides out for a
+   moment when it changes; the purse only when gold changes; pickups at the top middle. */
+html body.hud-kompakt #hud .hud-plate { padding: 3px !important; gap: 5px; }
+html body.hud-kompakt #hud .hud-plate .hud-lines { display: none; }
+html body.hud-kompakt #hud .hud-plate.pokaz { padding-right: 9px !important; }
+html body.hud-kompakt #hud .hud-plate.pokaz .hud-lines { display: flex; }
+html body.hud-kompakt #hud .hud-money { display: none; }
+html body.hud-kompakt #hud .hud-money.pokaz { display: flex; font-size: 15px; padding: 2px 9px 2px 6px; }
+html body.hud-kompakt #hud .hud-money.pokaz img, html body.hud-kompakt #hud .hud-money.pokaz svg { width: 20px; height: 20px; }
+html body.hud-kompakt #hud .hud-quest { padding: 3px !important; }
+html body.hud-kompakt #hud .hud-quest .t, html body.hud-kompakt #hud .hud-quest .more { display: none; }
+html body.hud-kompakt #hud .hud-quest.pokaz { padding-right: 9px !important; }
+html body.hud-kompakt #hud .hud-quest.pokaz .t { display: block; }
+html body.hud-kompakt #hud .hud-quest .dot { width: 22px; height: 22px; font-size: 13px; }
+html body.hud-kompakt #hud .hud-quest::before, html body.hud-kompakt #hud .hud-quest::after { display: none; }
+html body.hud-kompakt #hud .hud-picks { align-items: center; gap: 3px; }
+html body.hud-kompakt #hud .hud-pick { font-size: 12px; padding: 2px 8px; }
+html body.hud-kompakt #hud .hud-pick img { width: 14px; height: 14px; }
 `;
 
 const img = (name: string) => {
@@ -317,6 +338,8 @@ export function mountHud(on: HudHandlers) {
   }
   pics ??= { baza: img('baza'), mikstura: img('mikstura'), owoc: img('owoc') };
   for (const p of Object.values(pics)) if (!p.complete) p.addEventListener('load', draw, { once: true });
+  zastosujKompakt();
+  lastPlace = lastQuest = '';
   root = document.createElement('div');
   root.id = 'hud';
   const btn = (cls: string, label: string, fn: () => void) => {
@@ -575,10 +598,20 @@ function layout() {
   if (machineV5) Object.assign(parts.picks.style, { right: `${M}px`, bottom: `calc(16px + env(safe-area-inset-bottom) + ${parts.m.style.height})` });
   if (teleskop()) Object.assign(parts.picks.style, { right: `${M}px`, bottom: `calc(${M}px + env(safe-area-inset-bottom))` });
   if (live()) Object.assign(parts.picks.style, { right: `${M}px`, bottom: `calc(210px + env(safe-area-inset-bottom))` });
+  // Compact: pickups at the top middle, between the portrait and the plaque – nothing else stands there.
+  if (hudKompakt()) Object.assign(parts.picks.style, { right: '', left: '50%', bottom: '', top: `calc(${M}px + env(safe-area-inset-top))`, transform: 'translateX(-50%)' });
   draw();
 }
 
 let lastMoney = '';
+let lastPlace = '';
+let lastQuest = '';
+let czekaMiejsce = false;
+let czekaZadanie = false;
+/** Compact HUD: how long the town line / quest text / purse stay out after a change. */
+const KOMPAKT_MIEJSCE_MS = 4000;
+const KOMPAKT_ZADANIE_MS = 6000;
+const KOMPAKT_ZLOTO_MS = 3000;
 export function setHud(v: HudView) {
   view = v;
   if (!parts) return;
@@ -589,6 +622,7 @@ export function setHud(v: HudView) {
   });
   const money = `${v.coins}|${v.diamonds}`;
   if (money !== lastMoney) {
+    if (lastMoney && hudKompakt()) pokazNaChwile(parts.money, KOMPAKT_ZLOTO_MS);
     lastMoney = money;
     const n = (x: number) => x.toLocaleString('pl-PL');
     parts.coins.innerHTML = `${teleskop() ? SAKIEWKA_GLADKA : SAKIEWKA_SVG}${n(v.coins)}`;
@@ -621,13 +655,25 @@ export function setHud(v: HudView) {
   parts.weather.textContent = v.weather;
   parts.detail.textContent = v.detail;
   parts.detail.style.display = v.detail ? '' : 'none';
+  const place = `${v.town}|${v.weather}|${v.detail}`;
+  if (place !== lastPlace) {
+    lastPlace = place;
+    czekaMiejsce = true;
+  }
+  // Compact: shown once the loading cover is gone (under it nobody would see the line slide out).
+  const odkryte = document.getElementById('loading-map')?.hidden !== false;
+  if (czekaMiejsce && odkryte) {
+    czekaMiejsce = false;
+    if (hudKompakt()) pokazNaChwile(parts.town.closest<HTMLElement>('.hud-plate')!, KOMPAKT_MIEJSCE_MS);
+  }
   const q = v.quest;
   parts.quest.style.display = q ? '' : 'none';
   if (q) {
     parts.quest.innerHTML = '';
     const dot = document.createElement('span');
     dot.className = 'dot';
-    dot.textContent = '!';
+    // Compact: the dot tells how many quests there are (the text is hidden most of the time).
+    dot.textContent = hudKompakt() ? String(1 + q.more) : '!';
     dot.style.background = q.color;
     const t = document.createElement('span');
     t.className = 't';
@@ -640,6 +686,15 @@ export function setHud(v: HudView) {
       parts.quest.append(more);
     }
     parts.quest.setAttribute('aria-label', `Bieżące zadanie: ${q.text}. Otwórz dziennik zadań`);
+    parts.quest.title = q.text;
+    if (q.text !== lastQuest) {
+      lastQuest = q.text;
+      czekaZadanie = true;
+    }
+    if (czekaZadanie && odkryte) {
+      czekaZadanie = false;
+      if (hudKompakt()) pokazNaChwile(parts.quest, KOMPAKT_ZADANIE_MS);
+    }
   }
   draw();
 }

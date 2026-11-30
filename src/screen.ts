@@ -1,3 +1,4 @@
+import { hudKompakt } from './ui/kompakt';
 // How many canvas pixels per CSS pixel the game draws. 1 = like before (the
 // browser enlarges the picture on phones); 2 = the phone's real pixels, so the
 // detailed 64 px characters stay sharp. `?ostrosc=1|2` forces it (tests).
@@ -67,10 +68,14 @@ export const PRZYBLIZENIE = 1.3;
 /** Third step (owner, 27 Oct 2026: „dodaj jeszcze jeden poziom zooma, 2x bliżej niż obecny default”). */
 export const PRZYBLIZENIE_MOCNE = 2;
 const ZOOM_KEY = 'exp-przyblizenie';
+// Small phones sideways start one step closer (owner, 29 Nov 2026: the hero was tiny next to the HUD); a choice made
+// with the magnifier is remembered as before.
 /** 0 = the usual picture, 1 = ~30 % closer, 2 = twice as close (remembered on this device). */
 let zoomPoziom = (() => {
   try {
-    const v = Number(localStorage.getItem(ZOOM_KEY));
+    const zapis = localStorage.getItem(ZOOM_KEY);
+    const v = Number(zapis);
+    if (zapis === null && hudKompakt()) return 1;
     return v === 1 || v === 2 ? v : 0;
   } catch {
     return 0;

@@ -419,7 +419,72 @@ function cutGate(outer: number[], hole: number[], a: number, b: number, y0: numb
   return { ring, glebokosc: (da + db) / 2 };
 }
 
+/**
+ * Band index of a big outline (bug report 80, 29 Nov 2026: an iPhone at 5 fps on the edge of Lublin). Lublin's merged
+ * `paved` area has ~100 000 vertices with thousands of building holes and a bounding box over the whole city, so every
+ * point test (areaKindsAt, surfaceAt, settlement planning – thousands per new 1 km cell) walked all of its edges.
+ * The index puts every edge into the horizontal bands its y-range covers; a test then looks only at the edges of
+ * the point's band. Those are exactly the edges that can straddle the point's y, checked with the same arithmetic,
+ * so the answer is identical to the plain scan.
+ */
+interface PasyObrysu { n: number; suma: number; y0: number; krok: number; start: Int32Array; krawedzie: Int32Array }
+const PASY_OD = 1024; // vertices from which an outline gets an index
+const pasy = new WeakMap<number[][], PasyObrysu | number>();
+function pasyObrysu(rings: number[][], n: number, suma: number): PasyObrysu {
+  let y0 = Infinity, y1 = -Infinity;
+  for (const r of rings) for (let i = 1; i < r.length; i += 2) { if (r[i] < y0) y0 = r[i]; if (r[i] > y1) y1 = r[i]; }
+  const ile = Math.max(1, Math.min(8192, Math.ceil(n / 8)));
+  const krok = Math.max(1e-6, (y1 - y0) / ile);
+  const pas = (y: number) => Math.min(ile - 1, Math.max(0, Math.floor((y - y0) / krok)));
+  const licz = new Int32Array(ile + 1);
+  const each = (fn: (k: number, i: number, j: number, a: number, b: number) => void) => {
+    for (let k = 0; k < rings.length; k++) {
+      const r = rings[k];
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const yi = r[i + 1], yj = r[j + 1];
+        if (yi === yj) continue; // never straddles
+        fn(k, i, j, pas(Math.min(yi, yj)), pas(Math.max(yi, yj)));
+      }
+    }
+  };
+  each((_k, _i, _j, a, b) => { for (let p = a; p <= b; p++) licz[p + 1]++; });
+  for (let p = 0; p < ile; p++) licz[p + 1] += licz[p];
+  const start = licz.slice();
+  const krawedzie = new Int32Array(licz[ile] * 3);
+  const poz = licz.slice(0, ile);
+  each((k, i, j, a, b) => { for (let p = a; p <= b; p++) { const o = poz[p]++ * 3; krawedzie[o] = k; krawedzie[o + 1] = i; krawedzie[o + 2] = j; } });
+  return { n, suma, y0, krok, start, krawedzie };
+}
+
 export function pointInRings(rings: number[][], x: number, y: number) {
+  let n = 0, suma = 0;
+  for (const r of rings) if (r.length) { n += r.length; suma += r[0] + r[1] * 0.37 + r[r.length - 2] * 1.13; }
+  if (n >= PASY_OD * 2) {
+    // Built on the second test of the same outline (one-off temporary ring lists don't pay for an index).
+    const z = pasy.get(rings);
+    if (z === undefined) pasy.set(rings, n);
+    else {
+      let P = typeof z === 'number' ? null : z;
+      if (!P || P.n !== n || P.suma !== suma) { P = pasyObrysu(rings, n, suma); pasy.set(rings, P); }
+      const ile = P.start.length - 1;
+      const p = Math.floor((y - P.y0) / P.krok);
+      if (p < 0 || p >= ile + 1) return false;
+      const pp = Math.min(ile - 1, p);
+      let inside = false;
+      const K = P.krawedzie;
+      for (let e = P.start[pp] * 3, end = P.start[pp + 1] * 3; e < end; e += 3) {
+        const r = rings[K[e]], i = K[e + 1], j = K[e + 2];
+        const yi = r[i + 1];
+        const yj = r[j + 1];
+        if (yi > y !== yj > y) {
+          const xi = r[i];
+          const xj = r[j];
+          if (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+      }
+      return inside;
+    }
+  }
   let inside = false;
   for (const r of rings) {
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
@@ -1571,10 +1636,20 @@ export class CityMap {
 
   /** Towns and villages a start address can name: the index's towns plus the villages. */
   townList(): { name: string; x: number; y: number }[] {
+    // Asked every frame by the HUD's place line (bug report 80): remembered until the towns or villages change.
+    const wsie = this.settlements();
+    const c = this.townListCache;
+    if (c && c.wsie === wsie && c.nazwane === this.namedTowns.length) return c.out;
     const out = [...this.namedTowns];
-    for (const s of this.settlements()) if (!out.some((t) => normAddress(t.name) === normAddress(s.name))) out.push(s);
+    const znane = new Set(out.map((t) => normAddress(t.name)));
+    for (const s of wsie) {
+      const k = normAddress(s.name);
+      if (!znane.has(k)) { znane.add(k); out.push(s); }
+    }
+    this.townListCache = { wsie, nazwane: this.namedTowns.length, out };
     return out;
   }
+  private townListCache?: { wsie: { name: string; x: number; y: number }[]; nazwane: number; out: { name: string; x: number; y: number }[] };
 
   /**
    * A start address that may name a town: "Garbów", "Kościelna 5, Garbów",
