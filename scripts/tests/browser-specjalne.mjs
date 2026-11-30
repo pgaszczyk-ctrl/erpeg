@@ -47,6 +47,14 @@ try{for(const mobile of [false,true]){
   // Wand alone: Krąg mocy; wand + orb: Fala ognia.
   reset();gear.equip.bron='rozdzka';out.rozdzka=s.umiejetnosc().id;a=spawn(14);b=spawn(-14,5);fire();out.krag=[a.hp<10000,b.hp<10000];
   gear.equip.dystans='kula';out.kula=s.umiejetnosc().id;gear.equip.dystans=null;
+  // Owner 30 Nov 2026: every weapon family has its own special.
+  gear.skills.luk=lv(13);gear.skills.magia=lv(13);gear.skills.miecz=lv(13);
+  const daje=(b,d)=>{gear.equip.bron=b;gear.equip.dystans=d;return s.umiejetnosc().id;};
+  out.nowe=[daje('luk','kolczan_lowcy'),daje('kusza',null),daje('pistolet_parowy',null),daje('kostur_krysztalowy',null),daje('siekiera',null),daje('szabla_hartowana',null)];
+  reset();gear.equip.bron='kostur_krysztalowy';gear.equip.dystans=null;a=spawn(14);b=spawn(-30);fire();out.lod=[a.hp<10000,b.hp<10000,(a.dazedUntil??0)>s.time.now];
+  reset();gear.equip.bron='siekiera';a=spawn(14);b=spawn(-14,4);fire();out.ziemia=[a.hp<10000,b.hp<10000];
+  reset();gear.ammo.naboje=10;gear.equip.bron='pistolet_parowy';a=spawn(14);fire();out.para=[a.hp<10000,gear.ammo.naboje===9];
+  gear.skills.miecz=lv(3);
   // Mythic sword: wieldable at skill 3, its light waits for skill 5.
   gear.equip.bron='swietlisty';gear.skills.miecz=lv(3);
   return out;});
@@ -62,6 +70,8 @@ try{for(const mobile of [false,true]){
  assert.equal(r.tarcza,'tarcza');assert.deepEqual(r.tarczaHit.slice(0,2),[true,false]);
  assert.equal(r.luk,'przebicie');assert.deepEqual(r.przebicie,[true,true,true,false],'pierces 2 more, stops at the 4th');
  assert.equal(r.rozdzka,'krag');assert.deepEqual(r.krag,[true,true]);assert.equal(r.kula,'wachlarz');
+ assert.deepEqual(r.nowe,['salwa','belt','parowy','lodowa_fala','ziemia','mocny']);
+ assert.deepEqual(r.lod,[true,false,true],'frost cone ahead freezes, not behind');assert.deepEqual(r.ziemia,[true,true]);assert.deepEqual(r.para,[true,true],'steam blast hits and uses one bullet');
  const moc=karta.find(k=>/Moc od/.test(k.t));assert(moc&&moc.brak,'power row red below skill 5: '+JSON.stringify(karta));
  assert(karta.some(k=>/Atak specjalny/.test(k.t)),'special row on the card');
  assert.deepEqual(errors,[]);

@@ -1,0 +1,392 @@
+diff --git a/src/art.ts b/src/art.ts
+index c4b28e3..9ee895a 100644
+--- a/src/art.ts
++++ b/src/art.ts
+@@ -30,6 +30,8 @@ export const TEX = {
+   bandit: 'bandit',
+   arrowShot: 'arrow-shot',
+   magicShot: 'magic-shot',
++  /** Kula ognia (the orb's special): one big pixel fireball, shown at ½ map px. */
++  fireball: 'kula-ognia',
+   dummy: 'dummy',
+   /** The second dummy (artist's picture only; else the plain dummy). */
+   dummyFar: 'dummy-far',
+@@ -1245,12 +1247,24 @@ function drawForestItems(scene: Phaser.Scene) {
+ // Projectiles (pointing right, rotated in flight) and training stations.
+ function drawCombatExtras(scene: Phaser.Scene) {
+   {
+-    const { tex, ctx } = canvasTexture(scene, TEX.arrowShot, 12, 5);
+-    px(ctx, 0, 1, 2, 1, '#e8e8f0');
+-    px(ctx, 0, 3, 2, 1, '#e8e8f0');
+-    px(ctx, 1, 2, 9, 1, '#8a5a2b');
+-    px(ctx, 9, 1, 2, 3, '#c0c4cc');
+-    px(ctx, 11, 2, 1, 1, '#c0c4cc');
++    // A slim arrow in the chibi mock-up's pixels (owner, 28 Nov 2026: „za duża, zbyt wolna”): white fletching, a
++    // one-pixel shaft and a steel tip. Shown at scale ½ (GameScene.fireShot), so 4 map px long – a third of the hero.
++    const { tex, ctx } = canvasTexture(scene, TEX.arrowShot, 8, 3);
++    px(ctx, 0, 0, 1, 1, '#ffffff');
++    px(ctx, 0, 2, 1, 1, '#ffffff');
++    px(ctx, 1, 0, 1, 1, '#e8e2d2');
++    px(ctx, 1, 2, 1, 1, '#e8e2d2');
++    px(ctx, 0, 1, 6, 1, '#6e4124');
++    px(ctx, 6, 1, 1, 1, '#d9e2ea');
++    px(ctx, 7, 1, 1, 1, '#ffffff');
++    tex.refresh();
++  }
++  {
++    // Kula ognia from the chibi mock-up: a red rim, an orange body, a gold core and a white-hot heart (11×11 at ½ px).
++    const { tex, ctx } = canvasTexture(scene, TEX.fireball, 11, 11);
++    const kolko = (r: number, c: string) => { for (let y = 0; y < 11; y++) for (let x = 0; x < 11; x++) if (Math.hypot(x - 5, y - 5) <= r) px(ctx, x, y, 1, 1, c); };
++    kolko(5.2, '#1e1a24'); kolko(4.4, '#d4401c'); kolko(3.4, '#ff8a1f'); kolko(2.1, '#ffd34a');
++    px(ctx, 4, 4, 2, 2, '#fff7c2'); px(ctx, 3, 3, 1, 1, '#fff7c2');
+     tex.refresh();
+   }
+   {
+diff --git a/src/content/umiejetnosci.ts b/src/content/umiejetnosci.ts
+index ae39c97..2f6af09 100644
+--- a/src/content/umiejetnosci.ts
++++ b/src/content/umiejetnosci.ts
+@@ -29,7 +29,7 @@ export const UMIEJETNOSCI: Umiej[] = [
+   { id: 'mocny_strzal', get nazwa() { return tx('Mocny strzał', 'Strong shot'); }, ikona: '🎯', bron: 'luk', poziom: 0, get opis() { return tx('Napięta do końca cięciwa: mocniej i celniej.', 'A fully drawn bowstring: harder and more accurate.'); } },
+   { id: 'salwa', get nazwa() { return tx('Salwa', 'Volley'); }, ikona: '🏹', bron: 'luk', poziom: 3, get opis() { return tx('Trzy strzały naraz w wachlarzu.', 'Three arrows at once in a fan.'); } },
+   { id: 'mocny_czar', get nazwa() { return tx('Mocny czar', 'Strong spell'); }, ikona: '✨', bron: 'magia', poziom: 0, get opis() { return tx('Skupiony czar: znacznie silniejszy pocisk.', 'A focused spell: a much stronger missile.'); } },
+-  { id: 'wachlarz', get nazwa() { return tx('Fala ognia', 'Wave of fire'); }, ikona: '🔥', bron: 'magia', poziom: 3, get opis() { return tx('Pięć ognistych pocisków w szerokim wachlarzu.', 'Five fiery missiles in a wide fan.'); } },
++  { id: 'wachlarz', get nazwa() { return tx('Kula ognia', 'Fireball'); }, ikona: '🔥', bron: 'magia', poziom: 3, get opis() { return tx('Wielka kula ognia, która wybucha i pali wszystkich dookoła.', 'A great ball of fire that bursts and burns everyone around.'); } },
+ ];
+ 
+ /** The default skill of a weapon kind (the first, available from the start). */
+diff --git a/src/content/walka.ts b/src/content/walka.ts
+index 04d8a4e..616a782 100644
+--- a/src/content/walka.ts
++++ b/src/content/walka.ts
+@@ -33,7 +33,7 @@ export const WALKA = {
+   zasiegMiecz: 1.3,
+   /** 19.11.2026 (raport): od 1. poziomu 4× miecz (ok. 1/3 ekranu), potem +6% na poziom (20. poziom ≈ 12× miecz;
+    *  dawne 1.2/poziom dawało 44× – przesada w drugą stronę). */
+-  dystans: { start: 4, odPoziomu: 2, naPoziom: 1.06, mocny: 1.3, mocnyOd: 4, lotStartS: 0.55, lukLotuPx: 6 },
++  dystans: { start: 4, odPoziomu: 2, naPoziom: 1.06, mocny: 1.3, mocnyOd: 4, lotStartS: 0.55, lukLotuPx: 2.5 },
+   /** Zwykły cios wybiera jednego przeciwnika w tym kącie przed bohaterem. */
+   ciosStopnie: 70,
+   /** Mocny atak (przycisk Q): szeroki łuk przed bohaterem, ×2 obrażeń, odrzut i krótkie ogłuszenie (raport 19.11.2026). */
+@@ -103,6 +103,9 @@ export const WALKA_SPECJALNE = {
+   tarcza: { zasieg: 1.2, katStopnie: 100, mnoznik: 0.6, ogluszenieMs: 1200 },
+   /** Krąg mocy: reach (× the sword's) all round, damage share of a spell. */
+   krag: { zasieg: 1.8, mnoznik: 0.9 },
++  /** Kula ognia (wand + orb): one big fireball that bursts where it lands – the struck enemy takes ×bezposrednio,
++   *  everyone within zasieg × the sword's reach of the burst takes ×obszar (owner, 28 Nov 2026: was five small balls). */
++  kulaOgnia: { bezposrednio: 2, obszar: 1.2, zasieg: 1.6, predkosc: 150 },
+   /** Blask Excalibura: reach all round, damage share of a blow (light element), how long the survivors are blinded. */
+   blask: { zasieg: 1.8, mnoznik: 1.1, oslepienieMs: 900 },
+ };
+diff --git a/src/content/zywioly.ts b/src/content/zywioly.ts
+index 129774e..0305bb0 100644
+--- a/src/content/zywioly.ts
++++ b/src/content/zywioly.ts
+@@ -3,7 +3,7 @@
+ //
+ //  Każdy cios i pocisk bohatera ma żywioł: zwykle `fizyczny` (miecz, strzała), czar różdżki to `magia`.
+ //  Inny żywioł daje: esencja wtarta w broń (alchemik), moc przedmiotu (Excalibur = światło, Gromowładny = piorun)
+-//  albo atak specjalny (Fala ognia = ogień, Łańcuch piorunów = piorun).
++//  albo atak specjalny (Kula ognia = ogień, Łańcuch piorunów = piorun).
+ //  Wróg dostaje obrażenia × mnożnik z tabeli: < 1 odporny, > 1 słaby, 0 = całkiem odporny. Brak wpisu = 1.
+ //  Liczby to pierwsza próba, do zbalansowania.
+ // ============================================================================
+diff --git a/src/scenes/ArenaWalka.ts b/src/scenes/ArenaWalka.ts
+index 534aa52..f3d6d4e 100644
+--- a/src/scenes/ArenaWalka.ts
++++ b/src/scenes/ArenaWalka.ts
+@@ -257,7 +257,9 @@ export class ArenaWalka {
+     const v = Z.pociskPx;
+     const obraz = this.h.scene.add.image(p.x, p.y - 4, skill === 'magia' ? TEX.magicShot : TEX.arrowShot)
+       .setRotation(Math.atan2(k.y, k.x)).setDepth(1_100_000);
+-    if (mocny) obraz.setScale(1.5).setTint(0xffd84a);
++    if (skill !== 'magia') obraz.setScale(mocny ? 0.7 : 0.5); // the slim arrow is drawn at ½ map px (art.ts)
++    if (mocny) obraz.setTint(0xffd84a);
++    if (mocny && skill === 'magia') obraz.setScale(1.5);
+     this.h.cwiczenie(skill, 1);
+     const trafi = Math.random() < hitChance(skill, mocny, gearAimBonus());
+     const dmg = trafi ? shotDamage(bron, Math.random) * (mocny ? strongFactor(skill) : 1) : 0;
+@@ -411,7 +413,7 @@ export class ArenaWalka {
+       const v = Z.pociskDuchaPx;
+       const trafi = Math.random() < d.trafienie;
+       const obraz = this.h.scene.add.image(e.x, e.y - 6, d.magicznyAtak ? TEX.magicShot : TEX.arrowShot)
+-        .setRotation(this.kat).setDepth(1_100_000).setTint(0xff9a8a);
++        .setRotation(this.kat).setDepth(1_100_000).setTint(0xff9a8a).setScale(d.magicznyAtak ? 1 : 0.5);
+       this.pociski.push({ x: e.x, y: e.y - 6, vx: Math.cos(this.kat) * v, vy: Math.sin(this.kat) * v, zostalo: Z.zasiegStrzaluW * W, obraz, dmg: trafi ? d.strzal! : 0, magia: !!d.magicznyAtak, odBohatera: false });
+       return this.przerwa(now, Z.odstepStrzalMs);
+     }
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index 94fdc8d..fb56236 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -234,7 +234,8 @@ const LINGER_MS = 10000;
+ const HIDE_IN = new Set(['forest', 'scrub', 'wetland']);
+ /** Hold the attack this long (ms) to aim a ranged attack. */
+ const AIM_DELAY = 250;
+-const ARROW_SPEED = 260;
++/** Arrows fly fast and straight (owner, 28 Nov 2026: „zbyt wolna”); never slowed to fit a short range. */
++const ARROW_SPEED = 380;
+ const ARROW_RANGE = 170;
+ const MAGIC_SPEED = 180;
+ const MAGIC_RANGE = 140;
+@@ -397,6 +398,8 @@ interface Shot {
+   przebija?: number;
+   /** The shot's element (content/zywioly.ts); none = from the weapon (its essence/power), else physical/arcane. */
+   zywiol?: Zywiol;
++  /** Kula ognia: bursts where it lands, burning everyone within this radius (px). */
++  wybuch?: number;
+ }
+ 
+ type Challenge =
+@@ -496,8 +499,10 @@ export class GameScene extends Phaser.Scene {
+   private bezKosztuStrzalu = false;
+   /** The next shot flies through this many enemies (Strzał przebijający). */
+   private przebicieStrzalu = 0;
+-  /** Element for the shots fired right now by a special (Fala ognia = fire). */
++  /** Element for the shots fired right now by a special (Kula ognia = fire). */
+   private zywiolStrzalu?: Zywiol;
++  /** The next shot is Kula ognia: its burst radius (px). */
++  private kulaOgniaStrzalu = 0;
+   /** Element hints already given this session (kind:element). */
+   private zywiolPodpowiedzi = new Set<string>();
+   private aimLine!: Phaser.GameObjects.Graphics;
+@@ -6772,18 +6777,20 @@ export class GameScene extends Phaser.Scene {
+     const foe = this.nearestFoe(this.shotRange(u.bron === 'magia' ? 'magia' : 'luk', u.id !== 'salwa' && u.id !== 'wachlarz'));
+     const base = foe ? { x: foe.x - this.player.x, y: foe.y - this.player.y } : { x: this.player.facing.x, y: this.player.facing.y };
+     const a0 = Math.atan2(base.y, base.x);
+-    const katy = u.id === 'salwa' ? [-0.2, 0, 0.2] : u.id === 'wachlarz' ? [-0.5, -0.25, 0, 0.25, 0.5] : [0];
++    const katy = u.id === 'salwa' ? [-0.2, 0, 0.2] : [0];
+     this.bezKosztuStrzalu = true; // the skill was paid as a whole above
+     this.przebicieStrzalu = u.id === 'przebicie' ? WALKA_SPECJALNE.przebicie : 0;
+     this.zywiolStrzalu = u.id === 'wachlarz' ? 'ogien' : undefined;
++    this.kulaOgniaStrzalu = u.id === 'wachlarz' ? this.swingReach(WALKA_SPECJALNE.kulaOgnia.zasieg) : 0;
+     for (const [i, k] of katy.entries()) {
+       // A volley's side arrows fly where they are aimed (no aim help that would bring them all onto one target).
+-      this.fireShot(weapon, { x: Math.cos(a0 + k), y: Math.sin(a0 + k) }, katy.length === 1, now, i === 0, katy.length === 1);
++      this.fireShot(weapon, { x: Math.cos(a0 + k), y: Math.sin(a0 + k) }, katy.length === 1 && u.id !== 'wachlarz', now, i === 0, katy.length === 1);
+       this.lastShot = now;
+     }
+     this.bezKosztuStrzalu = false;
+     this.przebicieStrzalu = 0;
+     this.zywiolStrzalu = undefined;
++    this.kulaOgniaStrzalu = 0;
+   }
+ 
+   /**
+@@ -7063,19 +7070,36 @@ export class GameScene extends Phaser.Scene {
+     if (sound) this.combatAudio.at(shotSound(skill, strong || this.bezKosztuStrzalu), 0, () => !this.player.isDead && !this.leaving);
+     this.prolog?.shot(skill);
+     const range = this.shotRange(skill, strong);
+-    const speed = Math.min(skill === 'magia' ? MAGIC_SPEED : ARROW_SPEED, live() ? range / WALKA.dystans.lotStartS : Infinity);
++    const kula = skill === 'magia' ? this.kulaOgniaStrzalu : 0;
++    const speed = skill === 'luk' ? ARROW_SPEED : kula ? WALKA_SPECJALNE.kulaOgnia.predkosc : Math.min(MAGIC_SPEED, live() ? range / WALKA.dystans.lotStartS : Infinity);
+     // Starts at the hero, so nothing standing right next to them is skipped.
+     const sprite = this.add
+-      .image(this.player.x, this.player.y, skill === 'magia' ? TEX.magicShot : TEX.arrowShot)
++      .image(this.player.x, this.player.y, kula ? TEX.fireball : skill === 'magia' ? TEX.magicShot : TEX.arrowShot)
+       .setRotation(Math.atan2(dir.y, dir.x))
+       .setDepth(1_040_000);
+     // Held long enough: a strong shot (bigger, golden, harder).
+-    if (strong) sprite.setScale(1.5).setTint(0xffd84a);
+-    this.oprawa?.sledz(sprite, skill === 'magia', strong);
++    if (skill === 'luk') sprite.setScale(strong ? 0.7 : 0.5);
++    if (strong && !kula) sprite.setScale(skill === 'luk' ? 0.7 : 1.5).setTint(0xffd84a);
++    if (kula) { sprite.setScale(0.6); this.oprawa?.sledzOgien(sprite); }
++    else this.oprawa?.sledz(sprite, skill === 'magia', strong);
+     this.shots.push({ sprite, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
+-      arc: live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
++      arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
+       vx: dir.x * speed, vy: dir.y * speed, left: range, damage: shotDamage(weapon, Math.random) * (strong ? strongFactor(skill) : 1) * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
+-      zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined) });
++      zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined });
++  }
++
++  /** Kula ognia bursts: everyone within its radius burns (the struck one already took the direct hit). */
++  private wybuchKuli(shot: Shot, bezposredni: Enemy | null) {
++    const now = this.time.now, r = shot.wybuch!, K = WALKA_SPECJALNE.kulaOgnia;
++    this.oprawa?.wybuch(shot.x, shot.y, r);
++    let landed = !!bezposredni;
++    for (const e of [...this.enemies]) {
++      if (e === bezposredni || e.isDead || e.inAir || e.peaceful) continue;
++      if (Math.hypot(e.x - shot.x, (e.y - shot.y) * 1.4) > r + e.size) continue;
++      landed = true;
++      if (e.hit(new Phaser.Math.Vector2(shot.x, shot.y), now, shot.damage * K.obszar, { rodzaj: 'magia', mocny: true, bohater: true, zywiol: 'ogien' })) this.onEnemyKilled(e);
++    }
++    if (landed) this.practiced('magia');
+   }
+ 
+   private updateShots(dt: number) {
+@@ -7084,7 +7108,7 @@ export class GameScene extends Phaser.Scene {
+       const speed = Math.hypot(shot.vx, shot.vy);
+       const step = Math.min(shot.left, speed * dt);
+       const sp = shot.sprite;
+-      let done = false, wTeren = false;
++      let done = false, wTeren = false, trafiony: Enemy | null = null;
+       // Small ordered steps: the first wall / creature stops the shot, even during a slow frame.
+       const n = Math.max(1, Math.ceil(step / 2));
+       for (let i = 0; i < n && !done; i++) {
+@@ -7098,19 +7122,21 @@ export class GameScene extends Phaser.Scene {
+           && Math.hypot(e.x - shot.originX, e.y - shot.originY) <= shot.range + 1e-7
+           && distToSegment(e.x, e.y, ox, oy, shot.x, shot.y) < e.size + 3)
+           .sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
+-        if (foe && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - (shot.celnoscMinus ?? 0))) {
++        if (foe && !shot.wybuch && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - (shot.celnoscMinus ?? 0))) {
+           shot.missed.add(foe);
+           this.practiced(shot.skill);
+           this.missText(foe.x, foe.y - 4 * foe.kind.scale);
+         } else if (foe) {
+           // A piercing shot flies on through the next enemies (each hit only once).
+           if (shot.przebija) { shot.przebija--; shot.missed.add(foe); } else done = true;
++          trafiony = foe;
+           this.practiced(shot.skill);
+           const imb = imbueOf(shot.weapon)?.e;
+           const instant = shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
+           const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol };
+           const hpPrzed = foe.hp;
+-          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, instant ? foe.hp : shot.damage * this.essenceBoost(imb, foe), fx)) this.onEnemyKilled(foe);
++          const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe);
++          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, instant ? foe.hp : dmg, fx)) this.onEnemyKilled(foe);
+           else if (foe.hp < hpPrzed) this.essenceHit(imb, foe, now);
+         } else if (this.training.hitAt(shot.x, shot.y, 8, shot.skill)) {
+           done = true;
+@@ -7124,7 +7150,8 @@ export class GameScene extends Phaser.Scene {
+       // A shot spent without a creature: it hits the wall, or drops to the ground at the end of its range.
+       if (!done && shot.left <= 1e-7) wTeren = true;
+       done ||= shot.left <= 1e-7;
+-      if (done && wTeren) this.oprawa?.uderzenieWTeren(shot.x, shot.y, Math.atan2(shot.vy, shot.vx), shot.skill === 'magia');
++      if (done && shot.wybuch) this.wybuchKuli(shot, trafiony);
++      else if (done && wTeren) this.oprawa?.uderzenieWTeren(shot.x, shot.y, Math.atan2(shot.vy, shot.vx), shot.skill === 'magia');
+       if (done) {
+         this.shots = this.shots.filter(x => x !== shot);
+         // A spent shot falls and fades only; there are no more collision checks.
+diff --git a/src/version.ts b/src/version.ts
+index 880111d..9ccaa44 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.091';
++export const WERSJA = '1.092';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
+diff --git a/src/walka/oprawa.ts b/src/walka/oprawa.ts
+index d826a38..421464c 100644
+--- a/src/walka/oprawa.ts
++++ b/src/walka/oprawa.ts
+@@ -58,11 +58,13 @@ export function slabeUrzadzenie(): boolean {
+ 
+ type Rodzaj = 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
+ interface Efekt {
+-  typ: 'iskry' | 'blysk' | 'pyl' | 'smierc' | 'dlon';
++  typ: 'iskry' | 'blysk' | 'pyl' | 'smierc' | 'dlon' | 'wybuch';
+   x: number; y: number; kat: number; od: number; ms: number;
+   kolor: number; kolor2: number; n: number; r: number; ziarno: number; mocny: boolean;
+ }
+-interface Slad { obj: Phaser.GameObjects.Components.Transform & { active: boolean }; pkt: { x: number; y: number; t: number }[]; kolor: number; magia: boolean; mocny: boolean }
++interface Slad { obj: Phaser.GameObjects.Components.Transform & { active: boolean }; pkt: { x: number; y: number; t: number }[]; kolor: number; magia: boolean; mocny: boolean; ogien?: boolean }
++/** Flame colours of Kula ognia, hot to smoke (the chibi mock-up's palette). */
++const PLOMIEN = [0xfff7c2, 0xffd34a, 0xff8a1f, 0xd4401c, 0x6b2a24, 0x3a3036];
+ 
+ /** Deterministic little noise for an effect's sparks (no Math.random per frame: they don't flicker). */
+ const los = (z: number, i: number) => { const v = Math.sin(z * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+@@ -165,6 +167,19 @@ export class OprawaWalki {
+     this.slady.push({ obj, pkt: [], kolor: magia ? k.magia : mocny ? 0xffe08a : 0xf4ecda, magia, mocny });
+   }
+ 
++  /** Kula ognia in flight: embers and a red glow behind the ball instead of the thin magic tail. */
++  sledzOgien(obj: Slad['obj']) {
++    this.slady.push({ obj, pkt: [], kolor: 0xff8a1f, magia: true, mocny: true, ogien: true });
++  }
++
++  /** Kula ognia bursts: white flash, a ring over the ground, a scorched crater and flames thrown all round. */
++  wybuch(x: number, y: number, r: number) {
++    this.dodaj({ typ: 'wybuch', x, y, kat: 0, ms: 900, kolor: 0xff8a1f, kolor2: 0xd4401c, n: this.lekko ? 18 : 40, r, mocny: true });
++    this.host.dzwiek('hit-heavy', 1);
++    this.host.dzwiek('hit-magic', 0.9);
++    this.wstrzas('krytyk');
++  }
++
+   /** Where a projectile ended without a creature: dust and splinters on a wall or the ground. */
+   uderzenieWTeren(x: number, y: number, kat: number, magia: boolean) {
+     const k = this.host.kolory();
+@@ -207,6 +222,7 @@ export class OprawaWalki {
+         case 'blysk': this.blysk(e, u); break;
+         case 'pyl': this.pyl(e, u); break;
+         case 'smierc': this.smiercRysuj(e, u); break;
++        case 'wybuch': this.wybuchRysuj(e, u); break;
+         case 'dlon': l.fillStyle(e.kolor2, 0.5 * (1 - u)).fillCircle(e.x, e.y, e.r * (0.6 + u)); l.fillStyle(e.kolor, 0.8 * (1 - u)).fillCircle(e.x, e.y, e.r * 0.45); break;
+       }
+     }
+@@ -236,7 +252,8 @@ export class OprawaWalki {
+       s.pkt.push({ x: s.obj.x, y: s.obj.y, t: now });
+       if (s.pkt.length > 10) s.pkt.shift();
+     }
+-    const zycie = s.magia ? 160 : 90;
++    if (s.ogien) return this.rysujOgien(s, now);
++    const zycie = s.magia ? 160 : 110;
+     s.pkt = s.pkt.filter(p => now - p.t < zycie);
+     const pk = s.pkt;
+     for (let i = 1; i < pk.length; i++) {
+@@ -245,7 +262,8 @@ export class OprawaWalki {
+         this.swiatlo.lineStyle(3.2 * w + 0.6, s.kolor, 0.45 * w);
+         this.swiatlo.lineBetween(pk[i - 1].x, pk[i - 1].y, pk[i].x, pk[i].y);
+       } else {
+-        this.gora.lineStyle(s.mocny ? 1.2 : 0.8, s.kolor, 0.35 * w);
++        // A thin white streak behind the arrow (the mock-up's fading pixels), not a rope.
++        this.gora.lineStyle(s.mocny ? 0.8 : 0.5, s.kolor, 0.55 * w);
+         this.gora.lineBetween(pk[i - 1].x, pk[i - 1].y, pk[i].x, pk[i].y);
+       }
+     }
+@@ -259,6 +277,49 @@ export class OprawaWalki {
+     }
+   }
+ 
++  private rysujOgien(s: Slad, now: number) {
++    if (s.obj.active) {
++      s.pkt.push({ x: s.obj.x, y: s.obj.y, t: now });
++      if (s.pkt.length > 14) s.pkt.shift();
++    }
++    const zycie = 320;
++    s.pkt = s.pkt.filter(p => now - p.t < zycie);
++    for (const [i, p] of s.pkt.entries()) {
++      const u = (now - p.t) / zycie, z = p.t * 0.37;
++      // Each ember drifts up and sideways as it cools from gold to soot.
++      for (let j = 0; j < (this.lekko ? 1 : 2); j++) {
++        const ex = p.x + (los(z, j) - 0.5) * 4, ey = p.y + (los(z, j + 3) - 0.5) * 3 - u * 6;
++        this.gora.fillStyle(PLOMIEN[Math.min(5, 1 + Math.floor(u * 5))], 1 - u).fillRect(ex - 0.5, ey - 0.5, 1, 1);
++      }
++      if (i === s.pkt.length - 1 && s.obj.active) {
++        this.swiatlo.fillStyle(0xd4401c, 0.35 + 0.15 * Math.sin(now / 30)).fillCircle(p.x, p.y, 6);
++        this.swiatlo.fillStyle(0xffd34a, 0.4).fillCircle(p.x, p.y, 3);
++      }
++    }
++  }
++
++  private wybuchRysuj(e: Efekt, u: number) {
++    const g = this.gora, l = this.swiatlo, a = 1 - u, sp = 0.5; // ground is seen at ~30° (ellipses half as tall)
++    if (u < 0.14) l.fillStyle(0xfffbe8, 0.8 * (1 - u / 0.14)).fillCircle(e.x, e.y - 3, e.r * 0.9);
++    // Scorched crater: soot pixels with a few glowing ones, fading slowly.
++    for (let i = 0; i < 46; i++) {
++      const k = i * 2.4, d = (i % 7) * e.r * 0.11;
++      g.fillStyle(i % 4 ? 0x2a2024 : 0xff8a1f, 0.7 * a).fillRect(e.x + Math.cos(k) * d - 0.5, e.y + Math.sin(k) * d * sp - 0.5, 1, 1);
++    }
++    // The shock ring over the ground.
++    if (u < 0.5) { const v = u / 0.5, rr = 3 + v * e.r * 1.2; g.lineStyle(1, v < 0.4 ? 0xfff6e0 : 0xd9c9a8, 0.85 * (1 - v)); g.strokeEllipse(e.x, e.y, rr * 2, rr * 2 * sp); }
++    // Flames thrown out and up, cooling through the palette.
++    for (let i = 0; i < e.n; i++) {
++      const k = los(e.ziarno, i) * Math.PI * 2, v = 0.45 + 0.55 * los(e.ziarno, i + 11), life = 0.45 + 0.55 * los(e.ziarno, i + 23);
++      const w = Math.min(1, u / life);
++      if (w >= 1) continue;
++      const d = e.r * v * Math.sqrt(w), h = 4 + 10 * los(e.ziarno, i + 31) * w;
++      const c = PLOMIEN[Math.min(5, Math.floor(w * 6))], s = w < 0.35 ? 2 : 1;
++      g.fillStyle(c, w > 0.66 ? (1 - w) * 2.5 : 1).fillRect(e.x + Math.cos(k) * d - s / 2, e.y + Math.sin(k) * d * sp - h - s / 2, s, s);
++    }
++    if (u < 0.4) l.fillStyle(0xff8a1f, 0.35 * (1 - u / 0.4)).fillEllipse(e.x, e.y - 2, e.r * 1.6, e.r);
++  }
++
+   private iskry(e: Efekt, u: number) {
+     const g = this.gora, l = this.swiatlo;
+     const a = 1 - u;
