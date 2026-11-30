@@ -17,6 +17,18 @@
       h2 { color: var(--gold); margin: 6px 0 12px; font-size: 18px; }
       h3 { margin: 14px 0 6px; font-size: 15px; color: var(--gold); }
       .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+      .ataki { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+      .atak { background: var(--box); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
+      .atak.martwy { opacity: .65; }
+      .atak img, .atak-brak { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; image-rendering: pixelated; display: block; }
+      .atak-brak { display: grid; place-items: center; color: var(--muted); }
+      .atak-opis { padding: 10px 12px; }
+      .atak h3 { margin: 0 0 4px; color: var(--gold); }
+      .atak dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0 0; }
+      .atak dt { color: var(--muted); }
+      .atak dd { margin: 0; }
+      .chip { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--line); }
+      .chip.prod { background: #2c5a2c; } .chip.test { background: #6a5a1c; } .chip.martwy { background: #5a2c2c; }
       .tile { background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
       .tile b { display: block; font-size: 24px; color: var(--gold); }
       .tile span { color: var(--muted); font-size: 13px; }

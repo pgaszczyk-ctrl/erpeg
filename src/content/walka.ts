@@ -97,6 +97,8 @@ export function zTabeli(t: Tabela, poziom: number) {
  * Numbers are a first try, to be balanced later.
  */
 export const WALKA_SPECJALNE = {
+  /** Zamach (sword alone): a spin – everyone within zasieg × the sword's reach all round takes ×mnoznik. */
+  zamach: { zasieg: 1.3, mnoznik: 0.8 },
   /** Strzał przebijający: flies through this many more enemies after the first hit. */
   przebicie: 2,
   /** Uderzenie tarczą: reach (× the sword's), arc, damage share, stun. */

@@ -7083,7 +7083,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Zamach (sword skill): a full turn with the weapon, every enemy around takes a blow (×0.8). */
   private zamach(now: number) {
-    const reach = this.swingReach(1.3);
+    const Z = WALKA_SPECJALNE.zamach;
+    const reach = this.swingReach(Z.zasieg);
     this.drawSweep(0, Math.PI * 2, reach);
     this.animateMelee(Math.atan2(this.player.facing.y, this.player.facing.x), true, true);
     this.swingWeapon(Math.atan2(this.player.facing.y, this.player.facing.x), true);
@@ -7092,7 +7093,7 @@ export class GameScene extends Phaser.Scene {
       if (e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * 0.8, { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * Z.mnoznik, { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
     }
     if (landed) {
       this.wearWeapon(gear.equip.bron);
