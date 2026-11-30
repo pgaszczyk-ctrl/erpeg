@@ -110,9 +110,9 @@ export const PROSBY = {
   ],
   /** {co} – co ukradły, {gdzie} – dokąd uciekły, {kierunek}, {m} – ile metrów. */
   prosba: [
-    'Ojej, pomóż! Chochliki ukradły mi {co} i uciekły {gdzie}, jakieś {m} m na {kierunek}! Odzyskasz?',
-    'Dzień dobry… Mam kłopot: banda chochlików porwała {co}. Widziałem, jak biegły {gdzie}, tak {m} m na {kierunek}.',
-    'Te przeklęte chochliki! Zabrały {co} i uciekły {gdzie} – ze {m} m stąd, na {kierunek}. Pomożesz?',
+    'Ojej, pomóż! Chochliki ukradły mi {co} i uciekły {gdzie}, jakieś {m} drogi na {kierunek}! Odzyskasz?',
+    'Dzień dobry… Mam kłopot: banda chochlików porwała {co}. Widziałem, jak biegły {gdzie}, tak {m} drogi na {kierunek}.',
+    'Te przeklęte chochliki! Zabrały {co} i uciekły {gdzie} – {m} drogi stąd, na {kierunek}. Pomożesz?',
   ],
   czekam: 'Czekam tutaj! Chochliki są {gdzie}, na {kierunek}.',
   dziekuje: 'Jest! {nazwa}! Dziękuję z całego serca! Weź to w podzięce.',

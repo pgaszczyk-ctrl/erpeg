@@ -1,3 +1,4 @@
+import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
 import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
 import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
@@ -54,7 +55,7 @@ import { torStacji } from '../map/perony';
 import { WYGLAD_09 } from '../map/Podloze09';
 import { straganObraz } from '../map/targ09';
 import { GEN_DOTS } from '../map/ziemia09';
-import { DRZEWA_09 } from '../content/korony';
+import { DRZEWA_09, ZBIERANIE_AKCJA } from '../content/korony';
 import { Explored, FogView, visionPolygon, BASE_VIEW_RANGE, pointInPolygon, markBuilding, FOG_CELL } from '../map/Fog';
 import { LUP_HERSZTA, BERSERKER } from '../content/gangi';
 import { MISJE, WROGOWIE, ZADAN_NARAZ, KOLOR_GLOWNEGO, KOLORY_ZADAN, jakDaleko, type RodzajWroga, type Misja } from '../content/fabula';
@@ -78,7 +79,7 @@ import { HOTEL_CENA, HOTEL_PREMIA, NAMIOT } from '../content/hotele';
 import { WIDOK, TRUDNOSCI, trudnoscZWieku, WYBOR_TRUDNOSCI } from '../content/trudnosc';
 import { DIAMENT, DIAMENT_WSPIERAJACY, GRUPY, POJAZDY, type Grupa } from '../content/sklepy';
 import { STRZALY, AMUNICJA, type Amunicja } from '../content/zuzycie';
-import { WOZNICA, POCIAG } from '../content/pociagi';
+import { WOZNICA } from '../content/pociagi';
 import { Zabytki } from '../map/Zabytki';
 import { WOZY, SLUPY_SZYLDOW, SNOP_SZYLDU, POSWIATA_SZYLDU } from '../content/swiat';
 import { BANK, LOKATY } from '../content/banki';
@@ -117,7 +118,7 @@ import {
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
 import { hold, mouse, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
-import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot } from './Ambient';
+import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot, type FruitTree } from './Ambient';
 import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
@@ -1527,6 +1528,7 @@ export class GameScene extends Phaser.Scene {
     this.zloza.update(this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y));
     this.landmarks.update(this.player.x, this.player.y);
     this.updateHarvests(now);
+    this.updateCzynnosc(now);
     // The QR demo's dragon: nobody strolls near it (owner, 19 Oct 2026: a granny walked right into it).
     const smokDemo = this.demoRun?.smokDoOminiecia() ?? null;
     this.folk.fear = smokDemo ?? this.story.dragonAt();
@@ -2015,6 +2017,7 @@ export class GameScene extends Phaser.Scene {
     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
+    if(live()&&!this.loch)out.push(...this.celeDrzew());
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
   }
 
@@ -2033,7 +2036,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.interactionMark?.active)this.interactionMark=this.add.graphics().setDepth(1_149_999);
     if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
     const g=this.interactionMark;g.clear();this.interactionLabel.setVisible(false);
-    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36);
+    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36,this.player.facing);
     this.prolog?.updateNameplates(t);
     if (rysowanaMakieta) {
       for (const { place, board } of this.placeSigns.values()) {
@@ -2064,7 +2067,7 @@ export class GameScene extends Phaser.Scene {
     // Short and small: a long church name used to cover the hero (report #14).
     this.interactionLabel.setText(label.length > 26 ? `${label.slice(0, 25).trimEnd()}…` : label)
       .setPosition(bounds?.centerX ?? t.x, t.id.startsWith('znak:') ? t.y + 9 : (bounds?.top ?? head ?? t.y-h)-3).setVisible(true); // a signpost's painting stays readable
-    ustawInterakcjeHud(true, label);
+    ustawInterakcjeHud(true, label, t.krotko);
   }
   private worldTargetAt(sx:number,sy:number, outOfReach = false):WorldInteraction|null {
     if(this.interactionBlocked())return null;
@@ -2246,7 +2249,9 @@ export class GameScene extends Phaser.Scene {
     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);
     const drill = !!this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
     // A bow or wand in hand: a tap shoots (unless it lands on a character, a door, a tree or a vegetable).
-    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()));
+    // New controls: trees, fruit and vegetables answer only ACT (owner, 30 Nov 2026: „atak służy tylko do walki”).
+    const zbieraAtakiem = !live();
+    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || (zbieraAtakiem && (this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()))));
     // An interaction is not a blow (and must not play its sound).
     const foeNear = this.enemies.some((e) => !e.isDead && !e.peaceful && Math.hypot(e.x - hit.x, e.y - hit.y) < 14 + e.size);
     if (!live() && this.interactChain(hit, strong, foeNear)) return;
@@ -2339,8 +2344,19 @@ export class GameScene extends Phaser.Scene {
     // Jaskinie i kopalnie: żyła rudy w ścianie (kilof).
     const zyla = this.loch?.zylaPrzy(hit.x, hit.y, 16) ?? this.loch?.zylaPrzy(this.player.x, this.player.y, 22);
     if (zyla) { this.kopZyle(zyla); return; }
-    // Fruit trees: each swing knocks one fruit down.
+    // Fruit trees: each swing knocks one fruit down (old controls and the QR demo only; live mode: ACT, celeDrzew).
     // Fruit trees don't count as sword practice.
+    if (zbieraAtakiem) this.zbierzAtakiem(hit, now);
+    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
+    if (dummy) {
+      hits++;
+      this.dummyHit(dummy);
+    }
+    if (hits) this.practiced('miecz');
+  }
+
+  /** The old way (no ACT button: QR demo, `?live=0`): a swing shakes fruit, chops and picks vegetables. */
+  private zbierzAtakiem(hit: Phaser.Math.Vector2, now: number) {
     const tree = this.orchards.hitAt(hit.x, hit.y, 12 * this.player.reach);
     if (tree && this.orchards.shake(tree)) this.dropFruit(tree.x, tree.y, tree.fruit);
     // Pines in the forest: a few blows fell one and give wood.
@@ -2357,12 +2373,6 @@ export class GameScene extends Phaser.Scene {
     const veg = this.forest.vegAt(hit.x, hit.y, 12 * this.player.reach, busy);
     if (veg) this.startHarvest(veg, now);
     // (Ripe vegetables on the 09 fields are picked by walking over them: ripeCrop.)
-    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
-    if (dummy) {
-      hits++;
-      this.dummyHit(dummy);
-    }
-    if (hits) this.practiced('miecz');
   }
 
   private zloza!: Zloza;
@@ -2481,6 +2491,122 @@ export class GameScene extends Phaser.Scene {
     const got = this.chopYield();
     this.dropFruit(x, y - 2, got);
     this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
+  }
+
+  /**
+   * ACT targets for trees (live mode; owner, 30 Nov 2026): a fruit tree says „Zbierz jabłka” (other fruit: „Zbierz owoce”),
+   * a tree that may be felled says „Ścinaj”; vegetables in the old beds „Zbierz”. Protected trees (parks, cemeteries,
+   * thick ones) are no target at all. One press starts a few-second activity (startCzynnosc).
+   */
+  private celeDrzew(): InteractionTarget[] {
+    const out: InteractionTarget[] = [];
+    const px = this.player.x, py = this.player.y, R = 26;
+    const cel = (id: string, x: number, y: number, krotko: string, run: () => void) =>
+      out.push({ id, x, y, kind: 'use', label: krotko, krotko, run, range: 22 });
+    const owocowe = (f: Owoc) => (f === 'jablko' ? tx('Zbierz jabłka', 'Pick apples') : tx('Zbierz owoce', 'Pick fruit'));
+    for (const k of this.mapView.korony.blisko(px, py, R)) {
+      const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, id = `drzewo:${t.x},${t.y}`;
+      if (t.o === 'sad') cel(id, x, y, owocowe(DRZEWA_09.owoc[t.g] ?? 'jablko'), () => this.zbierzZKorony(k));
+      else if (t.c) cel(id, x, y, tx('Ścinaj', 'Chop'), () => this.scinajKorone(k));
+    }
+    for (const t of this.orchards.near(px, py, R)) cel(`sad:${t.id}`, t.x, t.y, owocowe(t.fruit), () => this.zbierzZDrzewa(t));
+    for (const p of this.forest.pinesNear(px, py, R)) cel(`sosna:${p.id}`, p.x, p.y, tx('Ścinaj', 'Chop'), () => this.scinajSosne(p));
+    const busy = new Set(this.harvests.map((h) => h.spot.id));
+    for (const v of this.forest.vegNear(px, py, R)) if (!busy.has(v.id)) cel(`warzywo:${v.id}`, v.x, v.y, tx('Zbierz', 'Pick'), () => this.startHarvest(v, this.time.now));
+    return out;
+  }
+
+  /**
+   * One activity at a time started by ACT: a bar over the object fills for `ms`, `tik` runs every `tikMs` (a blow, a
+   * shake), `koniec` when it's full. A hit on the hero (life or bonus hearts going down) or walking away stops it
+   * (owner, 30 Nov 2026: „czynność trwająca kilka sekund i przerywana trafieniem” – meant to serve later „Pomóż zebrać”).
+   */
+  private czynnosc: { id: string; x: number; y: number; barY: number; od: number; ms: number; tikMs: number; tiki: number;
+    sx: number; sy: number; hp: number; bar: Phaser.GameObjects.Graphics; kolor: number;
+    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void } | null = null;
+
+  private startCzynnosc(o: { id: string; x: number; y: number; barY: number; ms: number; tikMs?: number; kolor?: number;
+    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void }) {
+    if (this.czynnosc?.id === o.id) return; // already doing it
+    this.przerwijCzynnosc();
+    this.czynnosc = { ...o, tikMs: o.tikMs ?? 0, tiki: 0, od: this.time.now, sx: this.player.x, sy: this.player.y,
+      hp: this.player.hp + this.player.extra, kolor: o.kolor ?? 0xe8c56a, bar: this.add.graphics().setDepth(1_050_000) };
+    this.player.face(o.x - this.player.x, o.y - this.player.y);
+    if (this.czynnosc.tikMs) { this.czynnosc.tiki = 1; o.tik?.(1); }
+  }
+
+  private przerwijCzynnosc(powod?: string) {
+    const c = this.czynnosc;
+    if (!c) return;
+    this.czynnosc = null;
+    c.bar.destroy();
+    c.przerwij?.();
+    if (powod) this.toast(powod, 1400);
+  }
+
+  private updateCzynnosc(now: number) {
+    const c = this.czynnosc;
+    if (!c) return;
+    if (this.player.isDead) return this.przerwijCzynnosc();
+    if (this.player.hp + this.player.extra < c.hp) return this.przerwijCzynnosc(tx('💥 Trafienie przerwało pracę!', '💥 The hit stopped your work!'));
+    if (Math.hypot(this.player.x - c.sx, this.player.y - c.sy) > 14) return this.przerwijCzynnosc();
+    const u = Math.min(1, (now - c.od) / c.ms);
+    if (c.tikMs) {
+      const n = 1 + Math.floor((now - c.od) / c.tikMs);
+      while (c.tiki < n && c.tiki * c.tikMs < c.ms) c.tik?.(++c.tiki);
+    }
+    c.bar.clear().fillStyle(0x1e1a24, 0.85).fillRect(c.x - 8, c.barY, 16, 3).fillStyle(c.kolor, 1).fillRect(c.x - 7.5, c.barY + 0.5, 15 * u, 2);
+    if (u < 1) return;
+    this.czynnosc = null;
+    c.bar.destroy();
+    c.koniec();
+  }
+
+  /** ACT at a generator fruit tree: a short shake, then every fruit left falls down. */
+  private zbierzZKorony(k: Korona) {
+    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
+    const korony = this.mapView.korony;
+    if (korony.owoce(t) <= 0) {
+      korony.trzes(k);
+      if (korony.pozaSezonem(t)) this.treeBubble(x, top, this.treeSaid.has('sezon') ? DRZEWA_09.krotko : tr(TEKSTY_POR.pozaSezonem), 'sezon');
+      else this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
+      return;
+    }
+    const owoc = DRZEWA_09.owoc[t.g] ?? 'jablko';
+    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
+      kolor: 0x9fd35a, tik: () => korony.trzes(k),
+      koniec: () => { let i = 0; while (korony.strac(k)) this.dropFruit(x + (i % 3 - 1) * 3, y - 4, owoc, undefined, 90 * i++); } });
+  }
+
+  /** ACT at an old fruit tree (Orchards: demo-planted and pre-09 look). */
+  private zbierzZDrzewa(t: FruitTree) {
+    if (t.left <= 0) { this.orchards.shake(t); this.toast(DRZEWA_09.pusto, 1400); return; }
+    this.startCzynnosc({ id: `sad:${t.id}`, x: t.x, y: t.y, barY: t.y - 26, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
+      kolor: 0x9fd35a, tik: () => { if (t.sprite) this.tweens.add({ targets: t.sprite, angle: { from: -4, to: 4 }, duration: 60, yoyo: true, onComplete: () => t.sprite?.setAngle(0) }); },
+      koniec: () => { let i = 0; while (this.orchards.shake(t)) this.dropFruit(t.x + (i % 3 - 1) * 3, t.y, t.fruit, undefined, 90 * i++); } });
+  }
+
+  /** ACT at a notched generator tree: blows every `cios` ms by themselves until it falls (the old bar of blows). */
+  private scinajKorone(k: Korona) {
+    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
+    const ciosy = LAS.uderzenNaDrzewo;
+    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
+      tik: () => { this.mapView.korony.trzes(k, true); this.woodChips(x, y - 3); navigator.vibrate?.(15); this.animateMelee(Math.atan2(y - this.player.y, x - this.player.x), false); },
+      koniec: () => {
+        this.mapView.korony.zetnij(k, this.player.x < x);
+        this.mapView.redrawAround(x, y);
+        const got = this.chopYield();
+        this.dropFruit(x, y - 2, got);
+        this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
+      } });
+  }
+
+  /** ACT at an old forest pine (pre-09 look). */
+  private scinajSosne(p: ForestSpot) {
+    const ciosy = Math.max(1, p.left);
+    this.startCzynnosc({ id: `sosna:${p.id}`, x: p.x, y: p.y, barY: p.y - 30, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
+      tik: (n) => { if (n < ciosy) this.forest.chop(p); this.woodChips(p.x, p.y - 4); this.animateMelee(Math.atan2(p.y - this.player.y, p.x - this.player.x), false); },
+      koniec: () => { while (!this.forest.chop(p)) { /* the last blow fells it */ } this.dropFruit(p.x, p.y, this.chopYield()); this.toast('🪓 Drzewo ścięte!', 1000); } });
   }
 
   private axeHintShown = false;
@@ -5273,12 +5399,12 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const where = (t: Trip) => (t.to.mapName === t.to.name || t.to.name.startsWith(t.to.mapName) ? t.to.name : `${t.to.name} (${t.to.mapName})`);
-    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${t.km.toFixed(0)} km, ${session.immortal ? 'od razu' : rideText(t.km, 1, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
+    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${session.immortal ? 'od razu' : formatCzasKm(t.km, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
     const next = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000);
     const hh = `${next.getHours()}:${String(next.getMinutes()).padStart(2, '0')}`;
     this.dialog({
       title,
-      text: `„Wio, koniku! ${side ? `Jeżdżę ${STRONY[side]}. ` : ''}${free ? 'Za odzyskanego konia jeden kurs masz u mnie gratis! ' : ''}Dziś jadę tam:” Masz ${session.coins} monet.${cut < 1 ? ` Twoja zniżka: −${Math.round(WOZNICA.znizka * 100)}%.` : ''}\n\n${lines.join('\n')}\n\nKoniem jedziemy ok. ${WOZNICA.kmh} km/h${trips.some((t) => t.train) ? `, pociągiem 🚂 ok. ${POCIAG.kmh} km/h` : ''}. Po przyjeździe grę wczytasz już na tamtym peronie. Nowe kursy od ${hh}.`,
+      text: `„Wio, koniku! ${side ? `Jeżdżę ${STRONY[side]}. ` : ''}${free ? 'Za odzyskanego konia jeden kurs masz u mnie gratis! ' : ''}Dziś jadę tam:” Masz ${session.coins} monet.${cut < 1 ? ` Twoja zniżka: −${Math.round(WOZNICA.znizka * 100)}%.` : ''}\n\n${lines.join('\n')}\n\n${trips.some((t) => t.train) ? 'Pociągiem 🚂 szybciej niż koniem. ' : ''}Po przyjeździe grę wczytasz już na tamtym peronie. Nowe kursy od ${hh}.`,
       buttons: [...trips.map((t) => `${t.level ? '🚂 ' : ''}${where(t)} – ${t.gratis ? 'gratis 🎟' : `${t.price} 💰`}`), `💎 Dowolne miasto, w którym byłeś`, ...(this.mamMapePodroznika() ? [] : [`🗺 Przepisz dworce z mapy – ${MAPA_PODROZNIKA.cena} 💰`]), 'Zostaję'],
       onChoose: (i) => {
         if (i === trips.length) return this.diamondRide(title);
@@ -5333,7 +5459,7 @@ export class GameScene extends Phaser.Scene {
     this.portyRzekl = true;
     const p = far[0];
     if (!p || odleglosc(p, ll) <= PROM.widacKm) return;
-    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ok. ${Math.round(odleglosc(p, ll))} km ${kierunekSlownie(ll, p)}.`, 6000);
+    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ${formatCzasKm(odleglosc(p, ll))} drogi ${kierunekSlownie(ll, p)}.`, 6000);
   }
 
   /** The port the hero stands in (its captain), if any. */
@@ -5403,7 +5529,7 @@ export class GameScene extends Phaser.Scene {
     const more = all.length > (page + 1) * n;
     const time = (km: number) => (session.immortal ? 'od razu' : rideText(km, 1, PROM.kmh));
     const dokad = (r: Rejs) => `${r.siec === 'liniowiec' ? '🚢 ' : ''}${r.do.nazwa}${r.siec ? ` (${r.siec === 'flagowy' ? 'port główny, ' : r.siec === 'liniowiec' ? 'liniowiec, ' : ''}${nazwaKraju(krajPortu(r.do)[0])})` : ''}`;
-    const lines = list.map((r) => `• ${dokad(r)}: ${r.km} km, ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
+    const lines = list.map((r) => `• ${dokad(r)}: ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
     const intro = list.length
       ? `„Ahoj! ${page ? 'A dalej pływamy tam:' : 'Stąd pływamy:'}” Masz ${session.coins} monet.\n\n${lines.join('\n')}\n\nProm płynie ok. ${PROM.kmh} km/h, naprawdę – także gdy zamkniesz grę. Po przypłynięciu grę wczytasz już w tamtym porcie.`
       : '„Ahoj! Stąd na razie pływają tylko kutry rybackie. Ale powiedz, dokąd chciałbyś popłynąć – popytam innych kapitanów.”';
@@ -5424,8 +5550,8 @@ export class GameScene extends Phaser.Scene {
         this.dialog({
           title,
           text: session.immortal
-            ? `Rejs do: ${r.do.nazwa} (${r.km} km). Postać testowa płynie od razu. Płyniesz?`
-            : `Rejs do: ${r.do.nazwa} (${r.km} km) potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
+            ? `Rejs do: ${r.do.nazwa}. Postać testowa płynie od razu. Płyniesz?`
+            : `Rejs do: ${r.do.nazwa} potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
           buttons: [`⛴ Płynę – ${price} 💰`, 'Zostaję'],
           onChoose: (k) => {
             if (k === 0) this.travel({ to, km: r.km, via: null, price, statek: true });
@@ -5458,7 +5584,7 @@ export class GameScene extends Phaser.Scene {
       const r = (port ? rejsyZ(port, session.byl.filter((b) => b.key.startsWith('port|')), true) : []).find((q) => q.do === pierwszy);
       return this.dialog({
         title,
-        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ok. ${t.km} km po morzu, ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
+        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
         buttons: [...(r ? [`⛴ ${pierwszy.nazwa} – ${cenaRejsu(r.km)} 💰`] : []), 'Dobrze'],
         onChoose: (i) => {
           if (i !== 0 || !r) return;
@@ -5928,7 +6054,7 @@ export class GameScene extends Phaser.Scene {
     const ang = Math.atan2(spot.y - f.y, spot.x - f.x);
     const kierunek = ['wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód', 'północ', 'północny wschód'][((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
     const m = Math.round(Math.hypot(spot.x - f.x, spot.y - f.y) / PX_PER_M / 50) * 50;
-    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', String(m)).replace('{kierunek}', kierunek);
+    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', formatCzasPodrozy(m)).replace('{kierunek}', kierunek);
     this.dialog({
       title: `😟 ${f.name}`,
       text, // no reward told up front (owner 7 Oct 2026)
@@ -7694,7 +7820,7 @@ export class GameScene extends Phaser.Scene {
       { id: 'library:riddle', index: learn.length + offers.length + Number(!!surveyBtn), name: riddleBtn.replace(/^[^\p{L}\p{N}]+/u, ''),
         category: 'services', description: 'Bibliotekarka przygotowała zagadki.', action: 'ROZMAWIAJ' },
       ...(mapBtn ? [{ id: 'library:mapa', index: learn.length + offers.length + Number(!!surveyBtn) + 1, name: 'Przepisz dworce z mapy', category: 'services' as const,
-        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${MAPA_PODROZNIKA.promienKm} km.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
+        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
     ];
     this.shopDialog(p, {
       title: `📚 ${p.name}`,
@@ -8308,13 +8434,13 @@ export class GameScene extends Phaser.Scene {
     if (this.samouczekCel) {
       const c = this.samouczekCel;
       const m = Phaser.Math.Distance.Between(c.x, c.y, this.player.x, this.player.y) / PX_PER_M;
-      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${Math.round(m)} m)`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
+      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${formatCzasPodrozy(m)})`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
     }
     // The traveller's map's guide: its own arrow, not counted among the quests.
     if (droga) {
       const pos = this.city.fromLatLon(droga.lat, droga.lon);
       const km = Phaser.Math.Distance.Between(pos.x, pos.y, this.player.x, this.player.y) / PX_PER_M / 1000;
-      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`})`, pos, color: MAPA_PODROZNIKA.kolor });
+      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${formatCzasKm(km)})`, pos, color: MAPA_PODROZNIKA.kolor });
     }
     // Underground the surface's goals lie on another map: no arrows; one line about the dungeon instead (no arrow
     // either – finding the way is the point).
@@ -8468,7 +8594,7 @@ export class GameScene extends Phaser.Scene {
     const cena = MAPA_PODROZNIKA.cena;
     this.dialog({
       title: `🗺 ${kto}`,
-      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${MAPA_PODROZNIKA.promienKm} km stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
+      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
       buttons: [`Przepisuję – ${cena} 💰`, 'Nie teraz'],
       onChoose: (i) => {
         if (i !== 0) return back();

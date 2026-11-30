@@ -1,3 +1,4 @@
+import { formatCzasKrotki } from '../czasPodrozy';
 import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
 import { specjalnyZEkwipunku, umiejetnoscOId } from '../content/umiejetnosci';
 import { ZYWIOLY } from '../content/zywioly';
@@ -741,7 +742,7 @@ function show(host: CharacterHost) {
     const t = section('Kronika');
     const kills = (Object.entries(st.kills) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     t.append(rows([
-      ['🚶 Przebyte', `${(st.m / 1000).toFixed(1).replace('.', ',')} km`],
+      ['🚶 W drodze', formatCzasKrotki(st.m)],
       ['👹 Pokonane potwory', String(zabite)],
       ...kills.map(([k, n]) => [`   ${ENEMY_KINDS[k as keyof typeof ENEMY_KINDS]?.name ?? k}`, String(n)] as [string, string]),
       ['🏆 Rozbite gangi', String(st.gangs ?? 0)],

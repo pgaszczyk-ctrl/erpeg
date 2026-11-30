@@ -19,6 +19,19 @@ export const KORONY = {
 };
 
 /** Drzewa overhaulu 09: ścinanie i owoce (SPEC_09 punkt 4); dymki nad drzewem, którego nie wolno ściąć. */
+/**
+ * Trees under the ACT button (live mode; owner, 30 Nov 2026: „atak służy tylko do walki”): one press starts the work,
+ * a hit on the hero or walking away stops it. Times in ms.
+ */
+export const ZBIERANIE_AKCJA = {
+  /** Shaking a fruit tree until every fruit left falls. */
+  owoceMs: 1600,
+  /** A shake of the crown every … while picking. */
+  potrzasnijMs: 400,
+  /** One axe blow while chopping (LAS.uderzenNaDrzewo blows fell a tree). */
+  ciosMs: 550,
+};
+
 export const DRZEWA_09 = {
   /** Pasek postępu gaśnie po tylu ms bez ciosu, a postęp przepada. */
   pasekGasnieMs: 3000,

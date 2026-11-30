@@ -99,6 +99,14 @@ html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px * var(--k))
 html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px * var(--k))!important;bottom:calc(var(--kb) + 108px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
 html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hud-ster .hs-lecz.ukryj{opacity:0!important;transform:scale(.5);pointer-events:none!important}
 html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
+/* The verb of the selected object (owner, 30 Nov 2026: „przycisk pokazuje napis Zbierz jabłka albo Ścinaj”) – above the
+   button, also on the compact HUD where the other labels are hidden. */
+#hud-ster .hs-anapis{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:800 12px/1 'Alegreya Sans',sans-serif;
+  color:#fff3ce;background:#272224;border:2px solid #171519;padding:3px 6px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 #000}
+#hud-ster .hs-anapis[hidden]{display:none}
+/* Desktop HUD stacks HEAL right above ACT: the plate goes to the left of the button there. */
+html body:not(.hud-kompakt) #hud-ster .hs-anapis{left:auto;right:calc(100% + 6px);bottom:50%;transform:translateY(50%)}
+html body.hud-kompakt #hud-ster .hs-anapis{font-size:calc(11px * var(--k))}
 html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
 #hud-ster .hs-koszt{display:none}
 html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
@@ -111,7 +119,7 @@ let el: {
   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement;
   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
   picker: HTMLDivElement; slider: HTMLInputElement;
-  akcja: HTMLButtonElement;
+  akcja: HTMLButtonElement; akcjaNapis: HTMLElement;
   lecz: HTMLButtonElement; leczIk: HTMLElement; leczN: HTMLElement;
 } | null = null;
 
@@ -209,7 +217,8 @@ export function zamontujHudLive() {
   const akcjaIk = document.createElement('span'); akcjaIk.className = 'hs-icon';
   akcjaIk.innerHTML = comicIcon('interact');
   const akcjaSmall = document.createElement('small'); akcjaSmall.textContent = tx('AKCJA', 'ACT');
-  akcja.append(akcjaIk, akcjaSmall);
+  const akcjaNapis = document.createElement('span'); akcjaNapis.className = 'hs-anapis'; akcjaNapis.hidden = true;
+  akcja.append(akcjaIk, akcjaSmall, akcjaNapis);
   // Native button click supports touch, mouse and Enter without sending a weapon press.
   akcja.addEventListener('click', e => { e.preventDefault(); requestInteraction(); });
 
@@ -232,7 +241,7 @@ export function zamontujHudLive() {
   });
   ster.append(picker, spec, lecz, akcja, atak);
   document.body.append(ster);
-  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja };
+  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
 }
 
 export function odmontujHudLive() {
@@ -304,7 +313,8 @@ export function ustawZasobyHud(z: LiveZasoby) {
 
 
 /** The label and availability describe the one selected world object used by E and ACT. */
-export function ustawInterakcjeHud(ready: boolean, label?: string) {
+export function ustawInterakcjeHud(ready: boolean, label?: string, krotko?: string) {
   el?.akcja.classList.toggle('gotowa', ready);
+  if (el) { const n = ready && krotko ? krotko : ''; if (el.akcjaNapis.textContent !== n) el.akcjaNapis.textContent = n; el.akcjaNapis.hidden = !n; }
   if(el) el.akcja.title=el.akcja.ariaLabel=label??tx('Podejdź do celu interakcji','Approach an interaction target');
 }

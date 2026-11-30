@@ -82,8 +82,8 @@ export const ROZNOSZENIE = {
   } as Txt,
   tytulDaleko: { pl: 'Wielka runda – {ulica}', en: 'The big round – {ulica}' } as Txt,
   opisDaleko: {
-    pl: 'Mamy kłopot w innej dzielnicy – {ulica}, jakieś {km} km stąd! Chłopak, który tam roznosi gazety, rozchorował się, a czeka {ile} prenumeratorów. Weźmiesz całą torbę? Zapłacę jak za dwóch.',
-    en: 'The boy who delivers on {ulica} is sick in bed, and it’s a fair walk from here – about {km} km! {ile} subscribers are waiting. Will you take the whole bag? I’ll pay you double.',
+    pl: 'Mamy kłopot w innej dzielnicy – {ulica}, jakieś {km} drogi stąd! Chłopak, który tam roznosi gazety, rozchorował się, a czeka {ile} prenumeratorów. Weźmiesz całą torbę? Zapłacę jak za dwóch.',
+    en: 'The boy who delivers on {ulica} is sick in bed, and it’s a fair walk from here – about {km} away! {ile} subscribers are waiting. Will you take the whole bag? I’ll pay you double.',
   } as Txt,
   cel: { pl: 'Roznieś gazety: {ulica}', en: 'Deliver papers: {ulica}' } as Txt,
   dom: { pl: 'Tu mieszkają prenumeratorzy Kuriera. Wsunąć gazetę w szparę drzwi?', en: 'Courier subscribers live here. Slip a paper under the door?' } as Txt,
@@ -100,8 +100,8 @@ export const ROZNOSZENIE = {
   ] as Txt[],
   tytulKlient: { pl: 'Pilna gazeta: {adres}', en: 'Urgent paper: {adres}' } as Txt,
   opisKlient: {
-    pl: 'O nie, zapomniałem! {kto} zawsze dostaje pierwszy egzemplarz, jeszcze ciepły z drukarni. Mieszka pod adresem {adres} – to jakieś {km} km stąd. Jeśli gazeta nie dotrze, redakcja mnie zwolni! Pobiegniesz? Płaci sowicie.',
-    en: 'Oh no, I forgot! {kto} always gets the very first copy, still warm from the press. The address is {adres} – about {km} km from here. If it doesn’t arrive, the editors will sack me! Will you run? They pay handsomely.',
+    pl: 'O nie, zapomniałem! {kto} zawsze dostaje pierwszy egzemplarz, jeszcze ciepły z drukarni. Mieszka pod adresem {adres} – to jakieś {km} drogi stąd. Jeśli gazeta nie dotrze, redakcja mnie zwolni! Pobiegniesz? Płaci sowicie.',
+    en: 'Oh no, I forgot! {kto} always gets the very first copy, still warm from the press. The address is {adres} – about {km} from here. If it doesn’t arrive, the editors will sack me! Will you run? They pay handsomely.',
   } as Txt,
   celKlient: { pl: 'Zanieś gazetę: {adres}', en: 'Deliver the paper: {adres}' } as Txt,
   koniecKlient: {
@@ -211,8 +211,8 @@ export const LAMIGLOWKA = {
   niePelne: { pl: 'Jeszcze nie wszystkie pola są wypełnione.', en: 'Not every cell is filled in yet.' } as Txt,
   malo: { pl: 'Postaw wszystkie {n} królowe.', en: 'Place all {n} queens.' } as Txt,
   zle: { pl: 'Coś się nie zgadza… Popatrz jeszcze raz!', en: 'Something doesn’t add up… Take another look!' } as Txt,
-  dlugosc: { pl: 'Twoja trasa: {m} m', en: 'Your route: {m} m' } as Txt,
-  krotsza: { pl: 'Dotarłeś na metę ({m} m), ale da się krócej!', en: 'You reached the finish ({m} m), but there’s a shorter way!' } as Txt,
+  dlugosc: { pl: 'Twoja trasa: {m}', en: 'Your route: {m}' } as Txt,
+  krotsza: { pl: 'Dotarłeś na metę ({m}), ale da się krócej!', en: 'You reached the finish ({m}), but there’s a shorter way!' } as Txt,
   brawo: { pl: 'Brawo! Łamigłówka rozwiązana. +{exp} EXP', en: 'Well done! Puzzle solved. +{exp} EXP' } as Txt,
   juz: { pl: 'Dzisiejsza łamigłówka rozwiązana – jutro w Kurierze nowa!', en: 'Today’s puzzle is solved – a new one in tomorrow’s Courier!' } as Txt,
   start: { pl: 'Start', en: 'Start' } as Txt,
@@ -233,8 +233,8 @@ export const RANKINGI = {
   gratulacje: { pl: 'Gratulacje od redakcji!', en: 'Congratulations from the editors!' } as Txt,
   moje: { pl: 'Wczoraj do twojej Księgi osiągnięć trafiła nowa pieczęć: {odznaki}. Kurier Parowy pisze o tobie!', en: 'Yesterday a new seal joined your Book of Deeds: {odznaki}. The Steam Courier writes about you!' } as Txt,
   mojeDzis: { pl: 'Dziś do twojej Księgi osiągnięć trafiła nowa pieczęć: {odznaki}. Kurier Parowy pisze o tobie!', en: 'Today a new seal joined your Book of Deeds: {odznaki}. The Steam Courier writes about you!' } as Txt,
-  mojeKm: { pl: 'Przebyta droga tego dnia: {km} km.', en: 'Distance walked that day: {km} km.' } as Txt,
-  stopka: { pl: 'Rankingi drukujemy codziennie o północy. Liczą się kilometry przebyte pieszo i pieczęcie z Księgi osiągnięć.', en: 'Rankings are printed every midnight. Kilometres on foot and seals from the Book of Deeds count.' } as Txt,
+  mojeKm: { pl: 'Czas w drodze tego dnia: {km}.', en: 'Time on the road that day: {km}.' } as Txt,
+  stopka: { pl: 'Rankingi drukujemy codziennie o północy. Liczy się czas w drodze pieszo i pieczęcie z Księgi osiągnięć.', en: 'Rankings are printed every midnight. Time on the road on foot and seals from the Book of Deeds count.' } as Txt,
 };
 
 export interface Wiesc {
@@ -347,7 +347,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '11.10.2026', tytul: { pl: 'Codzienne rankingi w Kurierze', en: 'Daily rankings in the Courier' },
-    tresc: { pl: 'Na stronie „Ludzie” gazeta pisze, kto wczoraj przewędrował najwięcej kilometrów na świecie, w twoim kraju i mieście, i kto zdobył wybitne pieczęcie. Jeśli i ty zdobędziesz pieczęć – redakcja ci pogratuluje!', en: 'The “People” page tells who walked the most kilometres yesterday in the world, your country and your town, and who earned outstanding seals. Earn one yourself and the editors will congratulate you!' },
+    tresc: { pl: 'Na stronie „Ludzie” gazeta pisze, kto wczoraj najdłużej wędrował na świecie, w twoim kraju i mieście, i kto zdobył wybitne pieczęcie. Jeśli i ty zdobędziesz pieczęć – redakcja ci pogratuluje!', en: 'The “People” page tells who walked the longest yesterday in the world, your country and your town, and who earned outstanding seals. Earn one yourself and the editors will congratulate you!' },
   },
   {
     data: '11.10.2026', tytul: { pl: 'Gazeciarze na ulicach!', en: 'Newsboys on the streets!' },

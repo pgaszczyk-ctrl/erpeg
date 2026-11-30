@@ -3,6 +3,7 @@
 // i strzałką do najbliższego średniego lub większego siedliska potworów. Bez nowych danych mapy: skrzyżowania z linii
 // dróg, cel z tych samych stałych planów siedlisk co w Lowiska (dalsze komórki planowane na żądanie, gdy ich kafle
 // się wczytają). Znaki bez celu w zasięgu nie stają wcale.
+import { formatCzasPodrozy } from '../czasPodrozy';
 import Phaser from 'phaser';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import type { Lowiska } from '../scenes/Lowiska';
@@ -37,11 +38,9 @@ export function osemka(dx: number, dy: number) {
   return ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
 }
 
+/** A distance as walking time (owner, 30 Nov 2026: the player sees time, never km). */
 export function opisOdleglosci(m: number) {
-  if (m < 950) return tx(`ok. ${Math.max(100, Math.round(m / 100) * 100)} m`, `about ${Math.max(100, Math.round(m / 100) * 100)} m`);
-  const km = Math.round(m / 500) / 2;
-  const t = String(km).replace('.', ',');
-  return tx(`ok. ${t} km`, `about ${km} km`);
+  return formatCzasPodrozy(m);
 }
 
 /** Najważniejsze skrzyżowanie w pudełku: wierzchołek wspólny dróg o stopniu ≥ 3, w którym spotykają się duże drogi. */

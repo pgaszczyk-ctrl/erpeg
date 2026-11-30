@@ -1,3 +1,4 @@
+import { formatCzasKrotki, formatCzasPodrozy } from '../czasPodrozy';
 import { tx } from '../i18n';
 import type { GameScene } from '../scenes/GameScene';
 import { PX_PER_M } from '../map/CityMap';
@@ -133,6 +134,20 @@ function showMinimap(game: GameScene, questId?: string) {
   btn('+', () => setZoom(zoom - 1));
   btn('✕', closeMinimap);
   root.append(canvas, bar, legend);
+  // First map opening on this device: why times, not km (owner, 30 Nov 2026).
+  try {
+    if (!localStorage.getItem('exp-czas-wyjasniony')) {
+      localStorage.setItem('exp-czas-wyjasniony', '1');
+      const rada = document.createElement('div');
+      rada.className = 'mm-rada';
+      rada.textContent = tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
+        'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.');
+      rada.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:2;cursor:pointer;max-width:min(520px,92vw);color:#fff3ce;background:#272224;border:2px solid #171519;padding:6px 10px;font:600 14px/1.3 \'Alegreya Sans\',sans-serif;text-align:center';
+      root.append(rada);
+      rada.addEventListener('click', () => rada.remove());
+      setTimeout(() => rada.remove(), 8000);
+    }
+  } catch { /* private mode */ }
   root.onclick = (e) => {
     if (e.target === root) closeMinimap();
   };
@@ -152,7 +167,7 @@ function showMinimap(game: GameScene, questId?: string) {
       return;
     }
     const radiusM = sk.r;
-    const km = `${radiusM * 2 >= 1000 ? `${(radiusM * 2) / 1000} km` : `${radiusM * 2} m`}`;
+    const km = formatCzasKrotki(radiusM * 2); // the view's width as walking time (never km)
     const name = sk.nazwa ? mapName(game.city.id) : '';
     label.textContent = name && name !== 'Daleko' ? name : km;
     const R = radiusM * PX_PER_M;
@@ -227,7 +242,7 @@ function hubPopup(game: GameScene, root: HTMLDivElement, h: Hub, redraw: () => v
   box.className = 'mm-hub';
   const prowadzi = game.drogaDo()?.nazwa === h.nazwa && game.drogaDo()?.lat === h.lat;
   const nazwa = { kolej: 'Dworzec kolejowy', autobus: 'Dworzec autobusowy', port: 'Port promowy', armata: 'Armata miejska', metro: 'Właz metra (pinball)', wylot: 'Wylot z miasta', cel: 'Cel' }[h.rodzaj];
-  box.innerHTML = `<b>${IKONA_HUBA[h.rodzaj]} ${h.nazwa.replace(/</g, '&lt;')}</b><span>${nazwa} · ${h.km < 1 ? `${Math.round(h.km * 1000)} m` : `${h.km.toFixed(h.km < 10 ? 1 : 0)} km`} stąd</span>`;
+  box.innerHTML = `<b>${IKONA_HUBA[h.rodzaj]} ${h.nazwa.replace(/</g, '&lt;')}</b><span>${nazwa} · ${formatCzasPodrozy(h.km * 1000)} drogi</span>`;
   const row = document.createElement('div');
   const b = (text: string, fn: () => void) => {
     const x = document.createElement('button');
@@ -288,7 +303,7 @@ function drawHubs(ctx: CanvasRenderingContext2D, S: number, u: number, game: Gam
     if (on || i < names || edge) {
       ctx.font = `bold ${Math.round(10 * u)}px monospace`;
       const n = h.nazwa.length > 22 ? `${h.nazwa.slice(0, 21)}…` : h.nazwa;
-      const t = edge ? `${n} · ${h.km < 10 ? h.km.toFixed(1) : Math.round(h.km)} km` : n;
+      const t = edge ? `${n} · ${formatCzasKrotki(h.km * 1000)}` : n;
       const w = ctx.measureText(t).width;
       // Above the icon, or below it when another name is already there.
       const free = (ly: number) => !napisy.some((n) => Math.abs(n.x - x) < (n.w + w) / 2 + 4 * u && Math.abs(n.y - ly) < 12 * u);
@@ -541,7 +556,7 @@ function renderGeo(game: GameScene, canvas: HTMLCanvasElement, kind: 'wojewodztw
   ctx.fillRect(16 * u, S - 14 * u, km * s, 3 * u);
   ctx.font = `${Math.round(11 * u)}px monospace`;
   ctx.textAlign = 'left';
-  ctx.fillText(`${km} km`, 16 * u, S - 20 * u);
+  ctx.fillText(formatCzasKrotki(km * 1000), 16 * u, S - 20 * u);
 }
 
 /**
@@ -733,8 +748,8 @@ function render(game: GameScene, canvas: HTMLCanvasElement, R: number, c: { x: n
   ctx.stroke();
   ctx.restore();
 
-  // Scale bar: 100 m, or 1 km on the whole-city view.
-  const barM = R > 3000 * PX_PER_M ? 1000 : 100;
+  // Scale bar: 500 m (half a minute on foot), or 1 km (a minute) on the whole-city view – labelled as time.
+  const barM = R > 3000 * PX_PER_M ? 1000 : 500;
   const bar = barM * PX_PER_M * s;
   ctx.fillStyle = 'rgba(0,0,0,0.6)';
   ctx.fillRect(8 * u, S - 26 * u, bar + 16 * u, 18 * u);
@@ -742,5 +757,5 @@ function render(game: GameScene, canvas: HTMLCanvasElement, R: number, c: { x: n
   ctx.fillRect(16 * u, S - 14 * u, bar, 3 * u);
   ctx.font = `${Math.round(11 * u)}px monospace`;
   ctx.textAlign = 'left';
-  ctx.fillText(barM >= 1000 ? '1 km' : '100 m', 16 * u, S - 20 * u);
+  ctx.fillText(barM >= 1000 ? '1 min' : '½ min', 16 * u, S - 20 * u);
 }

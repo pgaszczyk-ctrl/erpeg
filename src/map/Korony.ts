@@ -266,6 +266,15 @@ export class Korony {
     return best;
   }
 
+  /** Stojące drzewa (pień) w promieniu `r` od (x, y), w px mapy – dla przycisku Akcja. */
+  blisko(x: number, y: number, r: number): Korona[] {
+    const out: Korona[] = [];
+    for (let gy = Math.floor((y - r) / 32); gy <= Math.floor((y + r) / 32); gy++)
+      for (let gx = Math.floor((x - r) / 32); gx <= Math.floor((x + r) / 32); gx++)
+        for (const k of this.siatka.get(`${gx},${gy}`) ?? []) if (!k.pada && Math.hypot(k.t.x / GEN_DOTS - x, k.t.y / GEN_DOTS - y) <= r) out.push(k);
+    return out;
+  }
+
   /** Czy w punkcie (px mapy) stoi pień (kolizje postaci); krzaki i pieńki nie zatrzymują. */
   blocked(x: number, y: number) {
     for (const k of this.siatka.get(this.kratka(x, y)) ?? []) {
@@ -332,6 +341,8 @@ export class Korony {
     const m = 40;
     for (const k of this.wszystkie) {
       const im = k.im;
+      // A felled crown only plays its falling tween and is destroyed after it (setTexture on it threw).
+      if (k.pada || !im.active) continue;
       // Off-screen crowns are not drawn at all (report 56: 5000 crowns alive, ~500 on screen, phone at 21 fps).
       if (im.x < cam.x - m || im.x > cam.right + m || im.y < cam.y - m || im.y > cam.bottom + 2 * m) {
         if (im.visible && !k.pada) im.setVisible(false);
