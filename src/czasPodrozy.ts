@@ -5,7 +5,9 @@
  * kilometres or metres: every distance on screen is a walking time from `formatCzasPodrozy`. Coordinates, thresholds
  * and maths stay in metres/km in the code – only the text changes. No DOM, no Phaser (unit-tested in Node).
  */
-import { tx } from './i18n';
+/** „ok.” / „about”: i18n.ts tells us the language (no import here, so Node tests can load this file). */
+let angielski = false;
+export function ustawJezykCzasu(jezyk: 'pl' | 'en') { angielski = jezyk === 'en'; }
 
 /** Base walking speed in km/h; vehicles, level and hotel bonuses multiply it (Player.ts, settings.ts). */
 export const PREDKOSC_PIESZO_KMH = 60;
@@ -24,16 +26,24 @@ export function pxNaSekunde(kmh: number, skala = 1) {
  * 730 km → „ok. 12 h”. Trains pass their own speed (150 km/h: 100 km → „ok. 40 min”).
  */
 export function formatCzasPodrozy(metry: number, predkoscKmh = PREDKOSC_PIESZO_KMH): string {
+  const t = formatCzasKrotki(metry, predkoscKmh);
+  return t.startsWith('<') ? t : `${angielski ? 'about' : 'ok.'} ${t}`;
+}
+
+/**
+ * The bare time without „ok.” (for a sentence that already says „jakieś”, a map scale, a milestone's carving):
+ * same rounding as formatCzasPodrozy – „<1 min”, „7 min”, „1 h 40 min”, „2 h”, „12 h”.
+ */
+export function formatCzasKrotki(metry: number, predkoscKmh = PREDKOSC_PIESZO_KMH): string {
   const min = (Math.max(0, metry) / 1000 / predkoscKmh) * 60;
-  const ok = tx('ok.', 'about');
   if (min < 1) return '<1 min';
-  if (min <= 60) return `${ok} ${Math.max(1, Math.round(min))} min`;
+  if (min <= 60) return `${Math.max(1, Math.round(min))} min`;
   if (min < 600) {
     const r = Math.round(min / 5) * 5;
     const h = Math.floor(r / 60), m = r % 60;
-    return m ? `${ok} ${h} h ${m} min` : `${ok} ${h} h`;
+    return m ? `${h} h ${m} min` : `${h} h`;
   }
-  return `${ok} ${Math.round(min / 60)} h`;
+  return `${Math.round(min / 60)} h`;
 }
 
 /** The same for kilometres (most of the game keeps distances in km). */

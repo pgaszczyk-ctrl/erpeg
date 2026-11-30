@@ -1,3 +1,4 @@
+import { ustawJezykCzasu } from './czasPodrozy';
 // Language of the device: Polish for Polish devices, English for all others.
 // Texts that exist in both languages are written as { pl, en }.
 
@@ -17,6 +18,7 @@ function detect(): Lang {
 }
 
 export let lang: Lang = detect();
+ustawJezykCzasu(lang);
 /** Explicit device choice takes precedence over a profile loaded later. */
 export function setLanguage(saved?: Lang) {
   try {
@@ -24,7 +26,7 @@ export function setLanguage(saved?: Lang) {
     const selected = localStorage.getItem('exp-language');
     if (forced === 'pl' || forced === 'en' || selected === 'pl' || selected === 'en') return;
   } catch { /* tests/private mode */ }
-  if (saved === 'pl' || saved === 'en') lang = saved;
+  if (saved === 'pl' || saved === 'en') { lang = saved; ustawJezykCzasu(lang); }
 }
 
 /** The text in the device's language. */
