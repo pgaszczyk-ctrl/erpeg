@@ -11,6 +11,7 @@ import { tx } from '../i18n';
 import { naEkranie } from '../obrot';
 import { ustawRurki } from './hudTeleskop';
 import { comicHud, mountComicHud, comicIcon } from './comicHud';
+import { zastosujKompakt } from './kompakt';
 
 export interface LiveHudView {
   hp: number;
@@ -81,12 +82,32 @@ const CSS = `
   #hud-ster .hs-lecz{bottom:calc(140px + env(safe-area-inset-bottom));right:calc(${58 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));width:50px;height:50px}}
 @media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-akcja{bottom:calc(125px + env(safe-area-inset-bottom));right:calc(178px + env(safe-area-inset-right));width:50px;height:50px}}
 @media (pointer:fine){#hud-ster .hs{transform:scale(.85);transform-origin:right bottom}}
+
+/* Compact (small phones sideways, ui/kompakt.ts; owner, 29 Nov 2026): ATTACK in the bottom-right corner, the rest close
+   on an arc round it, icons only (cost/cooldown as a small number), half see-through until touched; ACT shows only with
+   something to act on, HEAL only when hurt with something to heal with. Arc: attack centre C, skill at 180°, heal at
+   135°, act at 90°, 86 px from C. */
+html body.hud-kompakt #hud-ster{--kr:calc(18px + env(safe-area-inset-right));--kb:calc(12px + env(safe-area-inset-bottom))}
+html body.hud-kompakt #hud-ster small{display:none!important}
+html body.hud-kompakt #hud-ster .hs{opacity:.72;transition:opacity .15s,transform .18s}
+html body.hud-kompakt #hud-ster .hs:active,html body.hud-kompakt #hud-ster .hs-atak.on{opacity:1}
+html body.hud-kompakt #hud-ster .hs-atak{right:var(--kr)!important;bottom:var(--kb)!important;width:92px!important;height:96px!important}
+html body.hud-kompakt #hud-ster .hs-spec{right:calc(var(--kr) + 102px)!important;bottom:calc(var(--kb) + 17px)!important;width:60px!important;height:63px!important}
+html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px)!important;bottom:calc(var(--kb) + 83px)!important;width:50px!important;height:53px!important}
+html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px)!important;bottom:calc(var(--kb) + 108px)!important;width:50px!important;height:53px!important}
+html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hud-ster .hs-lecz.ukryj{opacity:0!important;transform:scale(.5);pointer-events:none!important}
+html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
+html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px)!important;bottom:calc(var(--kb) + 26px)!important;width:78px!important}
+#hud-ster .hs-koszt{display:none}
+html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
+  border:2px solid #19171b;border-radius:3px;background:#e4b34c;color:#201a17;font:900 10px/12px sans-serif;text-align:center;pointer-events:none}
+html body.hud-kompakt #hud-ster .hs-koszt.czeka{background:#302b28;color:#fff1c9}
 `;
 
 let ster: HTMLDivElement | null = null;
 let el: {
   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement;
-  spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement;
+  spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
   picker: HTMLDivElement; slider: HTMLInputElement;
   akcja: HTMLButtonElement;
   lecz: HTMLButtonElement; leczIk: HTMLElement; leczN: HTMLElement;
@@ -104,6 +125,7 @@ export function zamontujHudLive() {
   odmontujHudLive();
   style();
   mountComicHud();
+  zastosujKompakt();
   ster = document.createElement('div');
   ster.id = 'hud-ster';
   const mk = (cls: string, label: string) => {
@@ -159,7 +181,10 @@ export function zamontujHudLive() {
   const specCd = document.createElement('span');
   specCd.className = 'hs-cd';
   const specSmall = document.createElement('small');
-  spec.append(specIk, specCd, specSmall);
+  // Compact HUD: the cost (or seconds left) as a small number instead of the long label.
+  const specKoszt = document.createElement('span');
+  specKoszt.className = 'hs-koszt';
+  spec.append(specIk, specCd, specSmall, specKoszt);
   spec.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     requestStrong();
@@ -205,7 +230,7 @@ export function zamontujHudLive() {
   });
   ster.append(picker, spec, lecz, akcja, atak);
   document.body.append(ster);
-  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, picker, slider, lecz, leczIk, leczN, akcja };
+  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja };
 }
 
 export function odmontujHudLive() {
@@ -239,6 +264,8 @@ export function ustawHudLive(v: LiveHudView) {
   } else el.leczIk.textContent = v.potions > 0 ? '🧪' : '🍎';
   el.leczN.textContent = `${v.potions > 0 ? v.potions : v.fruit}`;
   el.lecz.classList.toggle('nie', v.noHeal || v.hp >= v.maxHp);
+  // Compact HUD hides it while it can't do anything (full life, or nothing to heal with).
+  el.lecz.classList.toggle('ukryj', v.noHeal || v.hp >= v.maxHp);
   el.lecz.title = el.lecz.ariaLabel = v.hp >= v.maxHp ? tx('Leczenie: pełne życie', 'Heal: full health')
     : v.noHeal ? tx('Leczenie: za mało owoców i brak mikstur', 'Heal: not enough fruit and no potions')
     : tx('Leczenie', 'Heal');
@@ -254,6 +281,9 @@ export function ustawZasobyHud(z: LiveZasoby) {
   } else el.specIk.textContent = z.umiej.ikona;
   // The seconds left show on the button itself; no stamina = „BRAK SIŁ” (report #10).
   el.specSmall.textContent = !z.gotowy && z.cooldownLeft ? `${z.cooldownLeft} s` : !z.stac ? (z.magia ? tx('BRAK MANY', 'NO MANA') : tx('BRAK SIŁ', 'NO STAMINA')) : `${z.umiej.nazwa.toUpperCase()} · ${z.cost ?? ''}`;
+  const czeka = !z.gotowy && !!z.cooldownLeft;
+  el.specKoszt.textContent = czeka ? `${z.cooldownLeft}s` : z.cost !== undefined ? String(z.cost) : '';
+  el.specKoszt.classList.toggle('czeka', czeka);
   const resource = z.magia ? tx('mana', 'mana') : tx('siły', 'stamina');
   const cost = z.cost === undefined ? '' : ` · ${tx('Koszt', 'Cost')} ${z.cost} (${resource})`;
   const reason = !z.stac ? ` · ${z.magia ? tx('Za mało many', 'Not enough mana') : tx('Za mało sił', 'Not enough stamina')}` : '';
