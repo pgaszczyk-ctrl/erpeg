@@ -27,7 +27,7 @@ const m09Zabronione = (b: Building) => !!b.open;
 import type { Terrain } from './terrain';
 import { STAN } from './drzewa09';
 import { POLA, miesiacUpraw } from '../content/pola';
-import { idRosliny, ksztaltBudynku, pokrycieZCm, type WielkoscMiasta } from '../gen';
+import { idRosliny, ksztaltBudynku, pokrycieZCm, stylMostu, type WielkoscMiasta, type Most } from '../gen';
 import { weather } from '../weather';
 import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
@@ -1094,7 +1094,24 @@ export class MapRenderer {
     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0) };
+    const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
+    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0) };
+  }
+
+  /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
+   *  In villages only bridges over water are drawn (owner: no giant interchanges there) – the worker checks water. */
+  private mostyKawalka(lines: Line[], x0: number, y0: number, klimat: string, lat: number): Most[] {
+    const out: Most[] = [];
+    for (const l of lines) {
+      if (!l.bridge || l.kind === 'rail' || l.kind === 'tram' || l.kind === 'platform' || l.kind === 'river' || l.kind === 'stream' || l.kind === 'ditch') continue;
+      if (l.x1 < x0 - 12 || l.y1 < y0 - 12 || l.x0 > x0 + CHUNK + 24 || l.y0 > y0 + CHUNK + 24) continue;
+      const n = l.pts.length / 2, mi = Math.floor(n / 2) * 2;
+      const zb = this.map.loch ? 1 : this.map.zabudowa(l.pts[mi], l.pts[mi + 1]);
+      let dl = 0;
+      for (let i = 0; i + 3 < l.pts.length; i += 2) dl += Math.hypot(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]);
+      out.push({ pts: l.pts.map((v) => v * GEN_DOTS), w: trackWidth(l) * GEN_DOTS, styl: stylMostu(klimat, lat, l.kind, zb, dl / PX_PER_M), seed: l.id & 0xffff, wies: zb < 0.3 });
+    }
+    return out;
   }
 
   /** Built-up land around the chunk (CityMap.zabudowa corners) for the painter: cobbles in towns, cart roads between. */
