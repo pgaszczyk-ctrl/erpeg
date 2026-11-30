@@ -3,6 +3,7 @@
 // drogi najbliższy środkowi komórki (zawsze ten sam), stawia obok niski kamień z mosiężną tabliczką, a po podejściu
 // czyta miejscowości z kafli świata i wybiera w obie strony drogi najbliższą miejscowość leżącą w tym kierunku.
 // Kamienie powstają tylko w okolicy bohatera i znikają, gdy się oddali – „bilion kamieni” nic nie kosztuje.
+import { formatCzasKrotki, formatCzasPodrozy } from '../czasPodrozy';
 import Phaser from 'phaser';
 import { PX_PER_M, distToPolyline, type CityMap, type Line } from '../map/CityMap';
 import { miejscowosciWokol, type Miejscowosc } from '../map/world';
@@ -182,13 +183,13 @@ export class KamienieMilowe {
 
   /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z km i strzałkami. */
   zblizenie(k: KamienMilowy): RysunekKamienia {
-    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${c.km} km`, kier: c.kier }));
+    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`, kier: c.kier }));
     return rysujKamien(k.typ, k.klimat, (Math.round(k.x) * 7919 + Math.round(k.y) * 104729) | 0, wiersze, k.zdobiony);
   }
 
-  /** Wiersze tabliczki: „Garbów – 4 km (na północny zachód)”. */
+  /** Wiersze tabliczki: „Garbów – ok. 4 min (na północny zachód)” – czas pieszo, nie km. */
   wiersze(k: KamienMilowy) {
-    return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][1]})`));
+    return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][1]})`));
   }
 
   private napisy(hx: number, hy: number) {
@@ -204,7 +205,7 @@ export class KamienieMilowe {
     for (const k of this.kamienie.values()) if (k !== naj && k.napis) { k.napis.destroy(); k.napis = undefined; }
     if (naj && !naj.napis) {
       const k = naj;
-      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${c.km} km`).join('  ·  ');
+      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`).join('  ·  ');
       k.napis = this.scene.add.text(k.x, k.y - 24, tekst, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center' })
         .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);
     }

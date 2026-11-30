@@ -1,3 +1,4 @@
+import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
 import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
 import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
@@ -5391,7 +5392,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const where = (t: Trip) => (t.to.mapName === t.to.name || t.to.name.startsWith(t.to.mapName) ? t.to.name : `${t.to.name} (${t.to.mapName})`);
-    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${t.km.toFixed(0)} km, ${session.immortal ? 'od razu' : rideText(t.km, 1, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
+    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${session.immortal ? 'od razu' : formatCzasKm(t.km, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
     const next = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000);
     const hh = `${next.getHours()}:${String(next.getMinutes()).padStart(2, '0')}`;
     this.dialog({
@@ -5451,7 +5452,7 @@ export class GameScene extends Phaser.Scene {
     this.portyRzekl = true;
     const p = far[0];
     if (!p || odleglosc(p, ll) <= PROM.widacKm) return;
-    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ok. ${Math.round(odleglosc(p, ll))} km ${kierunekSlownie(ll, p)}.`, 6000);
+    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ${formatCzasKm(odleglosc(p, ll))} drogi ${kierunekSlownie(ll, p)}.`, 6000);
   }
 
   /** The port the hero stands in (its captain), if any. */
@@ -5521,7 +5522,7 @@ export class GameScene extends Phaser.Scene {
     const more = all.length > (page + 1) * n;
     const time = (km: number) => (session.immortal ? 'od razu' : rideText(km, 1, PROM.kmh));
     const dokad = (r: Rejs) => `${r.siec === 'liniowiec' ? '🚢 ' : ''}${r.do.nazwa}${r.siec ? ` (${r.siec === 'flagowy' ? 'port główny, ' : r.siec === 'liniowiec' ? 'liniowiec, ' : ''}${nazwaKraju(krajPortu(r.do)[0])})` : ''}`;
-    const lines = list.map((r) => `• ${dokad(r)}: ${r.km} km, ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
+    const lines = list.map((r) => `• ${dokad(r)}: ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
     const intro = list.length
       ? `„Ahoj! ${page ? 'A dalej pływamy tam:' : 'Stąd pływamy:'}” Masz ${session.coins} monet.\n\n${lines.join('\n')}\n\nProm płynie ok. ${PROM.kmh} km/h, naprawdę – także gdy zamkniesz grę. Po przypłynięciu grę wczytasz już w tamtym porcie.`
       : '„Ahoj! Stąd na razie pływają tylko kutry rybackie. Ale powiedz, dokąd chciałbyś popłynąć – popytam innych kapitanów.”';
@@ -5542,8 +5543,8 @@ export class GameScene extends Phaser.Scene {
         this.dialog({
           title,
           text: session.immortal
-            ? `Rejs do: ${r.do.nazwa} (${r.km} km). Postać testowa płynie od razu. Płyniesz?`
-            : `Rejs do: ${r.do.nazwa} (${r.km} km) potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
+            ? `Rejs do: ${r.do.nazwa}. Postać testowa płynie od razu. Płyniesz?`
+            : `Rejs do: ${r.do.nazwa} potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
           buttons: [`⛴ Płynę – ${price} 💰`, 'Zostaję'],
           onChoose: (k) => {
             if (k === 0) this.travel({ to, km: r.km, via: null, price, statek: true });
@@ -5576,7 +5577,7 @@ export class GameScene extends Phaser.Scene {
       const r = (port ? rejsyZ(port, session.byl.filter((b) => b.key.startsWith('port|')), true) : []).find((q) => q.do === pierwszy);
       return this.dialog({
         title,
-        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ok. ${t.km} km po morzu, ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
+        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
         buttons: [...(r ? [`⛴ ${pierwszy.nazwa} – ${cenaRejsu(r.km)} 💰`] : []), 'Dobrze'],
         onChoose: (i) => {
           if (i !== 0 || !r) return;
@@ -6046,7 +6047,7 @@ export class GameScene extends Phaser.Scene {
     const ang = Math.atan2(spot.y - f.y, spot.x - f.x);
     const kierunek = ['wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód', 'północ', 'północny wschód'][((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
     const m = Math.round(Math.hypot(spot.x - f.x, spot.y - f.y) / PX_PER_M / 50) * 50;
-    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', String(m)).replace('{kierunek}', kierunek);
+    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', formatCzasPodrozy(m)).replace('{kierunek}', kierunek);
     this.dialog({
       title: `😟 ${f.name}`,
       text, // no reward told up front (owner 7 Oct 2026)
@@ -7719,7 +7720,7 @@ export class GameScene extends Phaser.Scene {
       { id: 'library:riddle', index: learn.length + offers.length + Number(!!surveyBtn), name: riddleBtn.replace(/^[^\p{L}\p{N}]+/u, ''),
         category: 'services', description: 'Bibliotekarka przygotowała zagadki.', action: 'ROZMAWIAJ' },
       ...(mapBtn ? [{ id: 'library:mapa', index: learn.length + offers.length + Number(!!surveyBtn) + 1, name: 'Przepisz dworce z mapy', category: 'services' as const,
-        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${MAPA_PODROZNIKA.promienKm} km.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
+        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
     ];
     this.shopDialog(p, {
       title: `📚 ${p.name}`,
@@ -8333,13 +8334,13 @@ export class GameScene extends Phaser.Scene {
     if (this.samouczekCel) {
       const c = this.samouczekCel;
       const m = Phaser.Math.Distance.Between(c.x, c.y, this.player.x, this.player.y) / PX_PER_M;
-      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${Math.round(m)} m)`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
+      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${formatCzasPodrozy(m)})`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
     }
     // The traveller's map's guide: its own arrow, not counted among the quests.
     if (droga) {
       const pos = this.city.fromLatLon(droga.lat, droga.lon);
       const km = Phaser.Math.Distance.Between(pos.x, pos.y, this.player.x, this.player.y) / PX_PER_M / 1000;
-      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`})`, pos, color: MAPA_PODROZNIKA.kolor });
+      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${formatCzasKm(km)})`, pos, color: MAPA_PODROZNIKA.kolor });
     }
     // Underground the surface's goals lie on another map: no arrows; one line about the dungeon instead (no arrow
     // either – finding the way is the point).
@@ -8493,7 +8494,7 @@ export class GameScene extends Phaser.Scene {
     const cena = MAPA_PODROZNIKA.cena;
     this.dialog({
       title: `🗺 ${kto}`,
-      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${MAPA_PODROZNIKA.promienKm} km stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
+      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
       buttons: [`Przepisuję – ${cena} 💰`, 'Nie teraz'],
       onChoose: (i) => {
         if (i !== 0) return back();

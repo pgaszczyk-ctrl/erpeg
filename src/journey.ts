@@ -91,7 +91,7 @@ export function showJourney(j: Journey): Promise<void> {
       : 'Możesz zamknąć grę – podróż trwa dalej. Gdy wrócisz po przyjeździe, będziesz już na peronie.'}</div>`;
   box.querySelector('.j-a')!.textContent = j.from;
   box.querySelector('.j-b')!.textContent = j.to;
-  box.querySelector('.j-eta')!.textContent = `${j.km.toFixed(0)} km · ${j.statek ? 'w porcie' : 'przyjazd'} ${fmtArrival(j.end)}`;
+  box.querySelector('.j-eta')!.textContent = `${j.statek ? 'W porcie' : 'Przyjazd'} ${fmtArrival(j.end)}`;
   document.body.append(box);
   return new Promise((done) => {
     const tick = () => {

@@ -30,10 +30,10 @@ export interface Osiagniecie {
 }
 
 const achievements: Osiagniecie[] = [
-  { id: 'ziemia', ikona: '💎', nazwa: tx('Okrążenie Ziemi','Around the Earth'), opis: tx('Przejdź łącznie 40 075 km.','Travel a total of 40,075 km.'), cel:40075, ile:(s)=>s.km },
-  { id: 'km1', ikona: '🥾', nazwa: 'Pierwsze kroki', opis: 'Przejdź 1 km.', cel: 1, ile: (s) => s.km },
-  { id: 'km25', ikona: '🗺', nazwa: 'Wędrowiec', opis: 'Przejdź 25 km.', cel: 25, ile: (s) => s.km },
-  { id: 'km100', ikona: '🧭', nazwa: 'Podróżnik', opis: 'Przejdź 100 km.', cel: 100, ile: (s) => s.km },
+  { id: 'ziemia', ikona: '💎', nazwa: tx('Okrążenie Ziemi','Around the Earth'), opis: tx('Obejdź Ziemię dookoła – łącznie ok. 668 h drogi.','Walk once around the Earth – about 668 h on the road in total.'), cel:40075, ile:(s)=>s.km },
+  { id: 'km1', ikona: '🥾', nazwa: 'Pierwsze kroki', opis: 'Przejdź pierwszą minutę drogi.', cel: 1, ile: (s) => s.km },
+  { id: 'km25', ikona: '🗺', nazwa: 'Wędrowiec', opis: 'Bądź w drodze łącznie 25 min.', cel: 25, ile: (s) => s.km },
+  { id: 'km100', ikona: '🧭', nazwa: 'Podróżnik', opis: 'Bądź w drodze łącznie 1 h 40 min.', cel: 100, ile: (s) => s.km },
   { id: 'krew', ikona: '⚔', nazwa: 'Pierwsza krew', opis: 'Pokonaj pierwszego potwora.', cel: 1, ile: (s) => s.zabite },
   { id: 'zabite100', ikona: '👹', nazwa: 'Pogromca chochlików', opis: 'Pokonaj 100 potworów.', cel: 100, ile: (s) => s.zabite },
   { id: 'gangi5', ikona: '🏴', nazwa: 'Postrach gangów', opis: 'Rozbij 5 gangów.', cel: 5, ile: (s) => s.gangi },

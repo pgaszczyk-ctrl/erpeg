@@ -1,3 +1,4 @@
+import { formatCzasKrotki } from './czasPodrozy';
 import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
 import { ustawPoziomBroni, ustawPoziomPostaci, addPotion } from './inventory';
@@ -589,7 +590,7 @@ export function mapMissionForLibrary(city: CityMap, place: CityPlace): Misja | n
   const cel = far[Math.floor(r() * far.length)];
   const d = Math.max(B.odKm, Math.round(km(cel)));
   const at = city.toLatLon(cel.x, cel.y);
-  const fill = (t: string) => legacyText(t).replace('{cel}', cel.name).replace('{km}', String(d));
+  const fill = (t: string) => legacyText(t).replace('{cel}', cel.name).replace('{km}', formatCzasKrotki(d * 1000));
   return {
     id, placeId: place.id, adres: place.name,
     tytul: fill(B.tytuly[Math.floor(r() * B.tytuly.length)]),
@@ -681,7 +682,7 @@ export function newsboyDelivery(city: CityMap, folk: { id: string; x: number; y:
   const r = rng(hash(`${folk.id}:${session.nonce}:roznos`));
   const dist = (p: { x: number; y: number }) => Math.hypot(p.x - folk.x, p.y - folk.y) / PX_PER_M;
   const ll = (p: { x: number; y: number }) => { const q = city.toLatLon(p.x, p.y); return { lat: q.lat, lon: q.lon }; };
-  const kmTxt = (m: number) => (Math.round(m / 100) / 10).toLocaleString(lang === 'pl' ? 'pl-PL' : 'en-GB');
+  const kmTxt = (m: number) => formatCzasKrotki(m); // walking time, never km (owner, 30 Nov 2026)
   const base = { id, placeId: `gazeta:${city.id}:${Math.round(folk.x)}:${Math.round(folk.y)}`, adres: folk.name, naMiejscu: true };
   // Houses by street (the street = the address without its number).
   const houses = (odM: number, doM: number) => {

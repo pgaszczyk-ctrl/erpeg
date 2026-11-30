@@ -1,3 +1,4 @@
+import { formatCzasKrotki } from '../czasPodrozy';
 import { SKALA_POSTACI } from '../skala';
 import Phaser from 'phaser';
 import { TEX } from '../art';
@@ -196,9 +197,9 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
       const line = km(where, c);
       const road = line * (line > 100 ? DROGA_RAZY.daleko : DROGA_RAZY.blisko);
       const r20 = (v: number) => Math.max(20, Math.round(v / 20) * 20);
-      const near = 'Tak, blisko – jakieś 5 km';
-      const mid = 'No tak średnio, jakieś 20 km';
-      const far = (v: number) => `Oj, kawał drogi – jakieś ${v} km`;
+      const near = 'Tak, blisko – jakieś 5 minut drogi';
+      const mid = 'No tak średnio, jakieś 20 minut drogi';
+      const far = (v: number) => `Oj, kawał drogi – jakieś ${formatCzasKrotki(v * 1000)}`;
       const x = r20(road);
       let y = r20(road * (r() < 0.5 ? 1.8 : 0.5));
       if (y === x || y <= 20) y = x + 100;

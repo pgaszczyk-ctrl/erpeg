@@ -1,3 +1,4 @@
+import { formatCzasKrotki } from '../czasPodrozy';
 import './gazeta.css';
 import { GAZETA, LAMIGLOWKA, NOWOSCI, PLANY, RANKINGI, STRONY, type Wiesc } from '../content/gazeta';
 import { odznaka } from '../content/osiagniecia';
@@ -252,7 +253,7 @@ export function showGazeta(h: GazetaHost): Promise<boolean> {
         for (const r of z.km) {
           const li = el('li');
           const row = el('div', 'gz-li');
-          row.append(el('span', 'gz-who', r.n), el('span', 'gz-dots'), el('span', 'gz-val', `${r.km.toLocaleString(locale())} km`));
+          row.append(el('span', 'gz-who', r.n), el('span', 'gz-dots'), el('span', 'gz-val', formatCzasKrotki(r.km * 1000)));
           li.append(row);
           ol.append(li);
         }
@@ -284,7 +285,7 @@ export function showGazeta(h: GazetaHost): Promise<boolean> {
       if (moje.length) {
         const box = el('article', 'gz-story gz-box gz-me');
         box.append(kicker(tr(RANKINGI.gratulacje)), el('p', 'gz-text', fmt(w.dzis ? RANKINGI.mojeDzis : RANKINGI.moje, { odznaki: moje.join(', ') })));
-        if (w.ja && w.ja.km >= 0.1) box.append(el('p', 'gz-dateline', fmt(RANKINGI.mojeKm, { km: w.ja.km.toLocaleString(locale()) })));
+        if (w.ja && w.ja.km >= 0.1) box.append(el('p', 'gz-dateline', fmt(RANKINGI.mojeKm, { km: formatCzasKrotki(w.ja.km * 1000) })));
         out.push(box);
       }
       const c = [kolumna(tr(RANKINGI.swiat), w.swiat)];

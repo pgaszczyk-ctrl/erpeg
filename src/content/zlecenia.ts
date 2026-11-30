@@ -105,8 +105,8 @@ export const BIBLIOTEKA_MAPA = {
   expZaKm: 60,
   tytuly: ['Mapa drogi: {cel}', 'Wyprawa badawcza: {cel}', 'Atlas okolic: {cel}'],
   opisy: [
-    'Bibliotekarka rozkłada starą mapę: „Nasze towarzystwo naukowe tworzy atlas okolicy. Brakuje nam drogi do miejscowości {cel} – to ok. {km} km stąd. Dojdź tam, zapamiętaj drogę i wróć z relacją!”',
-    '„Profesor z towarzystwa naukowego prosi o pomoc: potrzebujemy zbadać drogę do miejscowości {cel} (ok. {km} km w linii prostej). Dotrzyj tam i wróć – zapłacimy za każdy kilometr!”',
+    'Bibliotekarka rozkłada starą mapę: „Nasze towarzystwo naukowe tworzy atlas okolicy. Brakuje nam drogi do miejscowości {cel} – to ok. {km} drogi stąd. Dojdź tam, zapamiętaj drogę i wróć z relacją!”',
+    '„Profesor z towarzystwa naukowego prosi o pomoc: potrzebujemy zbadać drogę do miejscowości {cel} (ok. {km} drogi w linii prostej). Dotrzyj tam i wróć – im dalej, tym lepiej zapłacimy!”',
   ],
   zakonczenie: 'Wspaniale! Twoja relacja trafi do atlasu towarzystwa naukowego. Oto obiecana nagroda.',
 };
