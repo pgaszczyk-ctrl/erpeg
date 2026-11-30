@@ -2,9 +2,9 @@
 // kamienne, drewniane, liany w dżunglach; na wsi nie ma potrzeby robić gigantycznych skrzyżowań”).
 // Pomost idzie wzdłuż linii drogi oznaczonej w OSM jako most: nawierzchnia w poprzek/wzdłuż (płyty, deski, deski
 // z przerwami), balustrady po obu stronach, cień na tym, co pod spodem (woda, droga), filary w wodzie.
-import { type Obraz, hex, hash, mieszaj, skladowe, rgb, alfa, OBRYS, szum } from './wspolne';
+import { type Obraz, hex, hash, mieszaj, skladowe, rgb, alfa, OBRYS } from './wspolne';
 
-export type StylMostu = 'kamien' | 'drewno' | 'liny';
+export type StylMostu = 'kamien' | 'drewno' | 'liny' | 'wiszacy';
 /** Most w px generatora (współrzędne świata): łamana, szerokość pomostu, styl. */
 export interface Most { pts: number[]; w: number; styl: StylMostu; seed: number; /** village: drawn only over water */ wies?: boolean }
 
@@ -12,6 +12,8 @@ const KAMIEN = ['#d8d2c4', '#bdb6a6', '#a39b8b', '#857d6f', '#655e54'].map(hex);
 const DREWNO = ['#c99a62', '#a87a48', '#8a6036', '#6a4626', '#4a3020'].map(hex);
 const LINA = ['#d9c08a', '#b39a64', '#7d6a40'].map(hex);
 const LIANA = ['#6fae4a', '#4f8a36', '#356626'].map(hex);
+const STAL = ['#b9c2c8', '#8d989f', '#66717a', '#47505a', '#2e343c'].map(hex);
+const MOSIADZ_M = ['#f1d27a', '#c99a3e', '#8a6224'].map(hex);
 
 function przyciemnij(c: number, t: number) {
   const [r, g, b] = skladowe(c);
@@ -49,6 +51,8 @@ export function malujMost(o: Obraz, m: Most, X0: number, Y0: number, woda: (x: n
   const zas = pol + por + 1;
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (let i = 0; i < pts.length; i += 2) { a = Math.min(a, pts[i]); b = Math.min(b, pts[i + 1]); c = Math.max(c, pts[i]); d = Math.max(d, pts[i + 1]); }
+  // Wiszący: przęsła co ~56 px (nisko podwieszony, częste pylony), tyle samo przęseł na całej długości.
+  const przeslo = dlug / Math.max(1, Math.round(dlug / 56));
   const CX = 4, CY = 7; // cień na SE (światło z NW, pomost nad ziemią)
   const x0 = Math.max(X0, Math.floor(a - zas)), y0 = Math.max(Y0, Math.floor(b - zas));
   const x1 = Math.min(X0 + o.w - 1, Math.ceil(c + zas + CX)), y1 = Math.min(Y0 + o.h - 1, Math.ceil(d + zas + CY));
@@ -75,19 +79,19 @@ export function malujMost(o: Obraz, m: Most, X0: number, Y0: number, woda: (x: n
   }
   // Filary w wodzie (kamień: łuki co ~34 px, drewno: pale co ~16 px), pod południową krawędzią pomostu.
   if (m.styl !== 'liny') {
-    const co = m.styl === 'kamien' ? 34 : 16;
-    for (let s = co / 2 + (m.seed % 7); s < dlug - 4; s += co) {
+    const co = m.styl === 'kamien' ? 34 : m.styl === 'wiszacy' ? przeslo : 16;
+    for (let s = m.styl === 'wiszacy' ? przeslo : co / 2 + (m.seed % 7); s < dlug - 4; s += co) {
       let i = 0; while (i + 1 < dl.length - 1 && dl[i + 1] < s) i++;
       const t = (s - dl[i]) / Math.max(1e-6, dl[i + 1] - dl[i]);
       const cx = Math.round(pts[i * 2] + (pts[i * 2 + 2] - pts[i * 2]) * t), cy = Math.round(pts[i * 2 + 1] + (pts[i * 2 + 3] - pts[i * 2 + 1]) * t);
-      const sz = m.styl === 'kamien' ? 3 : 1;
+      const sz = m.styl === 'drewno' ? 1 : 3;
       for (let dx = -sz; dx <= sz; dx++) {
         const x = cx + dx;
         let ye = cy; while (ye < y1 + 1 && k(x, ye + 1)) ye++;
         for (let j = 1; j <= (m.styl === 'kamien' ? 6 : 5); j++) {
           const y = ye + j;
           if (x < x0 || y < y0 || x > x1 || y > y1 || !woda(x, y)) break;
-          const col = m.styl === 'kamien' ? KAMIEN[dx === -sz ? 1 : dx === sz ? 4 : j > 4 ? 3 : 2] : DREWNO[dx < 0 ? 2 : 3];
+          const col = m.styl === 'wiszacy' ? STAL[dx === -sz ? 1 : dx === sz ? 4 : 2] : m.styl === 'kamien' ? KAMIEN[dx === -sz ? 1 : dx === sz ? 4 : j > 4 ? 3 : 2] : DREWNO[dx < 0 ? 2 : 3];
           ustaw(x, y, j === 1 ? przyciemnij(col, 0.35) : col);
         }
       }
@@ -97,15 +101,11 @@ export function malujMost(o: Obraz, m: Most, X0: number, Y0: number, woda: (x: n
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const q = (y - y0) * W + (x - x0);
     if (kl[q] !== 1) continue;
+    // Kamienny i wiszący: nawierzchnia zostaje taka jak droga (właściciel: „nie licuje się z drogą – dodaj tylko boczki”).
+    if (m.styl === 'kamien' || m.styl === 'wiszacy') continue;
     const s = sv[q], t = tv[q];
     let col: number;
-    if (m.styl === 'kamien') {
-      // Płyty 7 wzdłuż × 5 w poprzek, co drugi rząd przesunięty, fugi ciemniejsze.
-      const rz = Math.floor((t + pol) / 5), sp = s + (rz & 1) * 3.5;
-      const fuga = (sp % 7) < 1 || ((t + pol) % 5) < 0.9;
-      const ton = hash(Math.floor(sp / 7), rz, m.seed) * 0.6 + szum(x / 6, y / 6) * 0.4;
-      col = fuga ? KAMIEN[3] : KAMIEN[ton < 0.35 ? 0 : ton < 0.7 ? 1 : 2];
-    } else {
+    {
       // Deski w poprzek: 3 px wzdłuż, szpara co deskę; w moście linowym co trzecia deska brakuje.
       const nr = Math.floor(s / 3), wDesce = s - nr * 3;
       const brak = m.styl === 'liny' && hash(nr, 1, m.seed) < 0.18;
@@ -129,6 +129,10 @@ export function malujMost(o: Obraz, m: Most, X0: number, Y0: number, woda: (x: n
       const slupek = (s % 12) < 2.2;
       col = KAMIEN[!k(x, y - 1) ? 0 : slupek ? 1 : 2];
       if (!k(x, y + 1)) col = KAMIEN[4];
+    } else if (m.styl === 'wiszacy') {
+      // Stalowy dźwigar z nitami i mosiężną poręczą od strony światła.
+      col = !k(x, y - 1) ? MOSIADZ_M[1] : STAL[(s % 4) < 1 ? 1 : 2];
+      if (!k(x, y + 1)) col = STAL[4];
     } else if (m.styl === 'drewno') {
       const slupek = (s % 8) < 1.6;
       col = slupek ? DREWNO[3] : DREWNO[!k(x, y - 1) ? 0 : 1];
@@ -149,14 +153,68 @@ export function malujMost(o: Obraz, m: Most, X0: number, Y0: number, woda: (x: n
       ustaw(x, y, m.styl === 'liny' ? mieszaj(OBRYS, wez(x, y), 0.4) : OBRYS);
     }
   }
+  if (m.styl === 'wiszacy') nadMostem(o, m, pts, dl, dlug, pol + por - 0.5, przeslo, X0, Y0);
+}
+
+/** Wiszący most: pylony na obu brzegach pomostu co przęsło, liny nośne zwisające nisko między nimi i wieszaki.
+ *  Wysokość h rysowana jak ściany budynków: punkt (x, y) na wysokości h → (x − 0.35·h, y − h). */
+function nadMostem(o: Obraz, m: Most, pts: number[], dl: number[], dlug: number, bok: number, przeslo: number, X0: number, Y0: number) {
+  const SKOS = 0.35, HP = 22, HMIN = 7; // wysokość pylonu i najniższy punkt liny (px generatora)
+  const ustaw = (x: number, y: number, col: number) => {
+    const xi = Math.round(x), yi = Math.round(y);
+    if (xi < X0 || yi < Y0 || xi >= X0 + o.w || yi >= Y0 + o.h) return;
+    o.px[(yi - Y0) * o.w + (xi - X0)] = col;
+  };
+  const punkt = (s: number) => {
+    let i = 0; while (i + 1 < dl.length - 1 && dl[i + 1] < s) i++;
+    const L = Math.max(1e-6, dl[i + 1] - dl[i]), t = (s - dl[i]) / L;
+    const ax = pts[i * 2], ay = pts[i * 2 + 1], vx = pts[i * 2 + 2] - ax, vy = pts[i * 2 + 3] - ay;
+    return { x: ax + vx * t, y: ay + vy * t, nx: -vy / L, ny: vx / L };
+  };
+  const wys = (s: number) => { // lina: przy pylonie HP, w środku przęsła HMIN (parabola)
+    const u = (s % przeslo) / przeslo;
+    return HMIN + (HP - 2 - HMIN) * (2 * u - 1) ** 2;
+  };
+  const strony = [-1, 1].sort((a, b) => { const p = punkt(dlug / 2); return (p.y + p.ny * bok * a) - (p.y + p.ny * bok * b); }); // dalsza (północna) najpierw
+  for (const st of strony) {
+    const brzeg = (s: number) => { const p = punkt(s); return { x: p.x + p.nx * bok * st, y: p.y + p.ny * bok * st }; };
+    // Wieszaki co 5 px, potem lina (gruba 2 px: ciemna i jasna od światła).
+    for (let s = 2; s < dlug - 2; s += 5) {
+      const b = brzeg(s), h = wys(s);
+      for (let z = 0; z <= h; z += 0.5) ustaw(b.x - SKOS * z, b.y - z, STAL[(Math.round(s / 5) & 1) ? 1 : 0]);
+    }
+    let poprz: { x: number; y: number } | null = null;
+    for (let s = 0; s <= dlug; s += 0.5) {
+      const b = brzeg(s), h = wys(s) + (s < 1 || s > dlug - 1 ? 0 : 0);
+      const q = { x: b.x - SKOS * h, y: b.y - h };
+      ustaw(q.x, q.y, STAL[3]); ustaw(q.x, q.y - 1, STAL[0]);
+      poprz = q;
+    }
+    void poprz;
+    // Pylony: na obu końcach i co przęsło – stalowa kratownica 3 px z mosiężną głowicą.
+    for (let s = 0; s <= dlug + 0.01; s += przeslo) {
+      const b = brzeg(Math.min(dlug - 0.5, Math.max(0.5, s)));
+      for (let z = 0; z <= HP; z += 0.5) {
+        const x = b.x - SKOS * z, y = b.y - z;
+        ustaw(x - 1.5, y, OBRYS); ustaw(x + 1.5, y, OBRYS);
+        ustaw(x - 0.5, y, STAL[(Math.round(z) % 4) < 1 ? 0 : 1]); ustaw(x + 0.5, y, STAL[(Math.round(z * 2) % 7) < 1 ? 1 : 3]);
+      }
+      const g = { x: b.x - SKOS * HP, y: b.y - HP };
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 0; j++) ustaw(g.x + i, g.y + j, Math.abs(i) === 2 || j === -2 ? OBRYS : MOSIADZ_M[i < 0 ? 0 : 1]);
+      ustaw(g.x, g.y - 1, MOSIADZ_M[0]);
+    }
+  }
+  void m;
 }
 
 /** Styl mostu: dżungla (Afryka, Ameryka Łacińska, Azja w tropikach) poza miastem – linowy z lianami; ścieżki,
  *  wsie i północ – drewniany; reszta – kamienny. */
-export function stylMostu(region: string, lat: number, kind: string, zabudowa: number): StylMostu {
+export function stylMostu(region: string, lat: number, kind: string, zabudowa: number, dlugM = 0): StylMostu {
   const sciezka = kind === 'path' || kind === 'track' || kind === 'steps' || kind === 'footway' || kind === 'cycleway';
   const tropik = Math.abs(lat) < 23.5 && (region === 'afryka' || region === 'ameryka_lacinska' || region === 'azja');
   if (tropik && (sciezka || zabudowa < 0.3)) return 'liny';
   if (sciezka || zabudowa < 0.3 || (region === 'polnoc' && zabudowa < 0.6)) return 'drewno';
+  // Duże mosty (≥ 120 m na drodze dla wozów) – wiszące, z lekkim industrialem (właściciel, 30.11.2026).
+  if (dlugM >= 120 && (kind === 'major' || kind === 'medium' || kind === 'minor')) return 'wiszacy';
   return 'kamien';
 }

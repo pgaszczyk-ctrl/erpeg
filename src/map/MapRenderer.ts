@@ -1104,10 +1104,12 @@ export class MapRenderer {
     const out: Most[] = [];
     for (const l of lines) {
       if (!l.bridge || l.kind === 'rail' || l.kind === 'tram' || l.kind === 'platform' || l.kind === 'river' || l.kind === 'stream' || l.kind === 'ditch') continue;
-      if (l.x1 < x0 - 12 || l.y1 < y0 - 12 || l.x0 > x0 + CHUNK + 12 || l.y0 > y0 + CHUNK + 24) continue;
+      if (l.x1 < x0 - 12 || l.y1 < y0 - 12 || l.x0 > x0 + CHUNK + 24 || l.y0 > y0 + CHUNK + 24) continue;
       const n = l.pts.length / 2, mi = Math.floor(n / 2) * 2;
       const zb = this.map.loch ? 1 : this.map.zabudowa(l.pts[mi], l.pts[mi + 1]);
-      out.push({ pts: l.pts.map((v) => v * GEN_DOTS), w: trackWidth(l) * GEN_DOTS, styl: stylMostu(klimat, lat, l.kind, zb), seed: l.id & 0xffff, wies: zb < 0.3 });
+      let dl = 0;
+      for (let i = 0; i + 3 < l.pts.length; i += 2) dl += Math.hypot(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]);
+      out.push({ pts: l.pts.map((v) => v * GEN_DOTS), w: trackWidth(l) * GEN_DOTS, styl: stylMostu(klimat, lat, l.kind, zb, dl / PX_PER_M), seed: l.id & 0xffff, wies: zb < 0.3 });
     }
     return out;
   }

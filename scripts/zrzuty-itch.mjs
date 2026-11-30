@@ -118,12 +118,12 @@ try {
     }
     if (process.env.MOST) {
       // Bridges (src/gen/mosty.ts): put the hero beside the nearest loaded bridge line (MOST=2: the 2nd nearest…).
-      const mo = await page.evaluate(([nr, kind]) => { const s = window.__game.scene.getScene('game'), c = s.city;
-        const b = c.query({ x0: s.player.x - 2500, y0: s.player.y - 2500, x1: s.player.x + 2500, y1: s.player.y + 2500 }).lines.filter((l) => l.bridge && !['rail', 'tram'].includes(l.kind) && (!kind || kind.split(',').includes(l.kind)));
+      const mo = await page.evaluate(([nr, kind, minM]) => { const s = window.__game.scene.getScene('game'), c = s.city;
+        const b = c.query({ x0: s.player.x - 2500, y0: s.player.y - 2500, x1: s.player.x + 2500, y1: s.player.y + 2500 }).lines.filter((l) => l.bridge && !['rail', 'tram'].includes(l.kind) && (!kind || kind.split(',').includes(l.kind)) && (() => { let d = 0; for (let i = 0; i + 3 < l.pts.length; i += 2) d += Math.hypot(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]); return d / 1.92 >= minM; })());
         const mid = (l) => { const i = Math.floor(l.pts.length / 4) * 2; return [l.pts[i], l.pts[i + 1]]; };
         b.sort((p, q) => { const a = mid(p), d = mid(q); return Math.hypot(a[0] - s.player.x, a[1] - s.player.y) - Math.hypot(d[0] - s.player.x, d[1] - s.player.y); });
         const l = b[Math.max(0, nr - 1)]; if (!l) return { ile: 0 }; const [x, y] = mid(l); s.player.setPosition(x + 30, y + 30);
-        return { ile: b.length, kind: l.kind, name: l.name, x, y }; }, [Number(process.env.MOST), process.env.MOST_RODZAJ ?? '']);
+        return { ile: b.length, kind: l.kind, name: l.name, x, y }; }, [Number(process.env.MOST), process.env.MOST_RODZAJ ?? '', Number(process.env.MOST_MIN ?? 0)]);
       console.log('most', JSON.stringify(mo));
       await page.waitForTimeout(Number(process.env.CZEKAJ_MOST ?? 9000));
       await page.screenshot({ path: `${OUT}/${nazwa}-most${process.env.MOST}.png` });
