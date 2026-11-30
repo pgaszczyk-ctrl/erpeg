@@ -1,0 +1,154 @@
+diff --git a/src/scenes/UIScene.ts b/src/scenes/UIScene.ts
+index 7c14a36..24bada4 100644
+--- a/src/scenes/UIScene.ts
++++ b/src/scenes/UIScene.ts
+@@ -31,7 +31,7 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
+ );
+ import { live } from '../walka/live';
+ import { ODSTEP_OD_KRAWEDZI } from '../ui/hudLive';
+-import { hudKompakt, bezpieczneMarginesy } from '../ui/kompakt';
++import { hudKompakt, bezpieczneMarginesy, skalaKontrolek } from '../ui/kompakt';
+ import { zainstaluj, jakoAplikacja } from '../instalacja';
+ import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
+ import type { HudState, DialogRequest, GameScene, Rozmowca } from './GameScene';
+@@ -351,8 +351,9 @@ export class UIScene extends Phaser.Scene {
+     // Compact: the notch/rounded corners are kept clear by the safe-area insets (not on a turned page – there the
+     // insets belong to the upright screen).
+     const sa = hudKompakt() && !document.documentElement.classList.contains('exp-obrot') ? bezpieczneMarginesy() : { l: 0, b: 0 };
+-    const odX = hudKompakt() ? 22 + ODSTEP_OD_KRAWEDZI / 2 + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
+-    this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 + sa.b : 30) : 16));
++    const k = skalaKontrolek();
++    const odX = hudKompakt() ? (22 + ODSTEP_OD_KRAWEDZI / 2) * k + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
++    this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 * k + sa.b : 30) : 16));
+     joyHome.x = this.joyHome.x;
+     joyHome.y = this.joyHome.y;
+     this.joyArrows.setPosition(this.joyHome.x, this.joyHome.y);
+@@ -484,7 +485,7 @@ export class UIScene extends Phaser.Scene {
+     // Phones/tablets show the controls right away; touch laptops once touched.
+     this.touch = window.matchMedia('(pointer: coarse)').matches || touchInput.used;
+     // Compact HUD on small phones: a smaller joystick (owner, 29 Nov 2026: the controls covered the playing field).
+-    ustawPromienJoysticka(hudKompakt() && live() ? 44 : 56);
++    ustawPromienJoysticka(hudKompakt() && live() ? Math.round(44 * skalaKontrolek()) : 56);
+     if (comicHud && live()) {
+       if (!this.textures.exists('comic-joystick')) {
+         const tex = this.textures.createCanvas('comic-joystick', 240, 250)!;
+diff --git a/src/screen.ts b/src/screen.ts
+index d91a71e..a9efd78 100644
+--- a/src/screen.ts
++++ b/src/screen.ts
+@@ -68,7 +68,7 @@ export const PRZYBLIZENIE = 1.3;
+ /** Third step (owner, 27 Oct 2026: „dodaj jeszcze jeden poziom zooma, 2x bliżej niż obecny default”). */
+ export const PRZYBLIZENIE_MOCNE = 2;
+ const ZOOM_KEY = 'exp-przyblizenie';
+-// Small phones sideways start one step closer (owner, 29 Nov 2026: the hero was tiny next to the HUD); a choice made
++// Touch screens (compact HUD) start one step closer (owner, 29 Nov 2026: the hero was tiny next to the HUD); a choice made
+ // with the magnifier is remembered as before.
+ /** 0 = the usual picture, 1 = ~30 % closer, 2 = twice as close (remembered on this device). */
+ let zoomPoziom = (() => {
+diff --git a/src/ui/hudLive.ts b/src/ui/hudLive.ts
+index 70ccaeb..3d53ae9 100644
+--- a/src/ui/hudLive.ts
++++ b/src/ui/hudLive.ts
+@@ -83,21 +83,23 @@ const CSS = `
+ @media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-akcja{bottom:calc(125px + env(safe-area-inset-bottom));right:calc(178px + env(safe-area-inset-right));width:50px;height:50px}}
+ @media (pointer:fine){#hud-ster .hs{transform:scale(.85);transform-origin:right bottom}}
+ 
+-/* Compact (small phones sideways, ui/kompakt.ts; owner, 29 Nov 2026): ATTACK in the bottom-right corner, the rest close
++/* Compact (small phones sideways, ui/kompakt.ts; owner, 29 Nov 2026): ATTACK in the bottom-right corner (sizes × --ks, bigger on tablets), the rest close
+    on an arc round it, icons only (cost/cooldown as a small number), half see-through until touched; ACT shows only with
+    something to act on, HEAL only when hurt with something to heal with. Arc: attack centre C, skill at 180°, heal at
+    135°, act at 90°, 86 px from C. */
+-html body.hud-kompakt #hud-ster{--kr:calc(18px + env(safe-area-inset-right));--kb:calc(12px + env(safe-area-inset-bottom))}
++html body.hud-kompakt #hud-ster{--k:var(--ks,1);--kr:calc(18px * var(--k) + env(safe-area-inset-right));--kb:calc(12px * var(--k) + env(safe-area-inset-bottom))}
+ html body.hud-kompakt #hud-ster small{display:none!important}
+ html body.hud-kompakt #hud-ster .hs{opacity:.72;transition:opacity .15s,transform .18s}
+ html body.hud-kompakt #hud-ster .hs:active,html body.hud-kompakt #hud-ster .hs-atak.on{opacity:1}
+-html body.hud-kompakt #hud-ster .hs-atak{right:var(--kr)!important;bottom:var(--kb)!important;width:92px!important;height:96px!important}
+-html body.hud-kompakt #hud-ster .hs-spec{right:calc(var(--kr) + 102px)!important;bottom:calc(var(--kb) + 17px)!important;width:60px!important;height:63px!important}
+-html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px)!important;bottom:calc(var(--kb) + 83px)!important;width:50px!important;height:53px!important}
+-html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px)!important;bottom:calc(var(--kb) + 108px)!important;width:50px!important;height:53px!important}
++html body.hud-kompakt #hud-ster .hs-atak{right:var(--kr)!important;bottom:var(--kb)!important;width:calc(92px * var(--k))!important;height:calc(96px * var(--k))!important}
++html body.hud-kompakt #hud-ster .hs-atak .nub{width:calc(46px * var(--k))!important;height:calc(46px * var(--k))!important;margin:calc(-23px * var(--k)) 0 0 calc(-23px * var(--k))!important}
++html body.hud-kompakt #hud-ster .hs-atak .nub img{width:calc(32px * var(--k));height:calc(32px * var(--k))}
++html body.hud-kompakt #hud-ster .hs-spec{right:calc(var(--kr) + 102px * var(--k))!important;bottom:calc(var(--kb) + 17px * var(--k))!important;width:calc(60px * var(--k))!important;height:calc(63px * var(--k))!important}
++html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px * var(--k))!important;bottom:calc(var(--kb) + 83px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
++html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px * var(--k))!important;bottom:calc(var(--kb) + 108px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
+ html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hud-ster .hs-lecz.ukryj{opacity:0!important;transform:scale(.5);pointer-events:none!important}
+ html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
+-html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px)!important;bottom:calc(var(--kb) + 26px)!important;width:78px!important}
++html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
+ #hud-ster .hs-koszt{display:none}
+ html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
+   border:2px solid #19171b;border-radius:3px;background:#e4b34c;color:#201a17;font:900 10px/12px sans-serif;text-align:center;pointer-events:none}
+diff --git a/src/ui/kompakt.ts b/src/ui/kompakt.ts
+index 65dd668..a90a183 100644
+--- a/src/ui/kompakt.ts
++++ b/src/ui/kompakt.ts
+@@ -1,10 +1,14 @@
+-// Compact HUD for small phones held sideways (owner, 29 Nov 2026, iPhone screenshot: „GUI zajmuje tyle miejsca, że nie da
+-// się grać”). Decided once per page from the screen's shorter side (the turned page keeps the same min), so the layout
+-// never jumps mid-game; `?kompakt=0|1` forces it for comparison.
++// Compact HUD on touch screens (owner, 29 Nov 2026, iPhone screenshot: „GUI zajmuje tyle miejsca, że nie da się grać”;
++// 30 Nov: „też na innych urządzeniach, np. Galaxy S9; tablet trzymany dwoma rękami – joystick blisko krawędzi i
++// odpowiednio wyskalowany”). Every touch screen (phones and tablets) gets it; the controls grow with the screen's
++// shorter side (`skalaKontrolek`). Decided once per page, so the layout never jumps mid-game; `?kompakt=0|1` forces it.
+ const wymus = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('kompakt');
+ 
+-/** Shorter screen side up to this many CSS px on a touch screen = compact HUD. */
+-export const KOMPAKT_DO_PX = 500;
++/** Shorter screen side (CSS px) at which the controls have their phone size, and the size where they stop growing. */
++export const SKALA_OD_PX = 390;
++export const SKALA_DO_PX = 820;
++/** The controls' size on the biggest tablets (× the phone size). */
++export const SKALA_MAKS = 1.45;
+ 
+ let stan: boolean | null = null;
+ export function hudKompakt(): boolean {
+@@ -12,14 +16,31 @@ export function hudKompakt(): boolean {
+   if (wymus === '0' || wymus === '1') return (stan = wymus === '1');
+   if (typeof window === 'undefined') return (stan = false);
+   const dotyk = window.matchMedia?.('(pointer: coarse)').matches ?? false;
++  return (stan = dotyk);
++}
++
++/** The screen's shorter side in CSS px (the same for an upright phone and its turned page). */
++function krotszyBok() {
++  if (typeof window === 'undefined') return SKALA_OD_PX;
+   const s = window.screen;
+-  const krotszy = Math.min(s?.width || window.innerWidth, s?.height || window.innerHeight, window.innerWidth, window.innerHeight);
+-  return (stan = dotyk && krotszy <= KOMPAKT_DO_PX);
++  return Math.min(s?.width || window.innerWidth, s?.height || window.innerHeight, window.innerWidth, window.innerHeight);
++}
++
++/** How much bigger the compact controls are: 1 on phones, growing on tablets up to SKALA_MAKS (so thumbs of a
++ * two-handed grip still reach them, and they don't look like stamps on a big screen). */
++let skala: number | null = null;
++export function skalaKontrolek(): number {
++  if (skala !== null) return skala;
++  if (!hudKompakt()) return (skala = 1);
++  const t = Math.max(0, Math.min(1, (krotszyBok() - SKALA_OD_PX) / (SKALA_DO_PX - SKALA_OD_PX)));
++  return (skala = Math.round((1 + t * (SKALA_MAKS - 1)) * 100) / 100);
+ }
+ 
+ /** Puts the `hud-kompakt` class on <body> (CSS of hud.ts / hudLive.ts reads it). */
+ export function zastosujKompakt() {
+-  if (typeof document !== 'undefined') document.body.classList.toggle('hud-kompakt', hudKompakt());
++  if (typeof document === 'undefined') return;
++  document.body.classList.toggle('hud-kompakt', hudKompakt());
++  document.body.style.setProperty('--ks', String(skalaKontrolek()));
+ }
+ 
+ /** Shows `el` (class `pokaz`) for `ms`, then hides it again; a new call restarts the timer. */
+diff --git a/src/version.ts b/src/version.ts
+index 3c23118..800904d 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.089';
++export const WERSJA = '1.090';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';

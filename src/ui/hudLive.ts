@@ -83,21 +83,23 @@ const CSS = `
 @media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-akcja{bottom:calc(125px + env(safe-area-inset-bottom));right:calc(178px + env(safe-area-inset-right));width:50px;height:50px}}
 @media (pointer:fine){#hud-ster .hs{transform:scale(.85);transform-origin:right bottom}}
 
-/* Compact (small phones sideways, ui/kompakt.ts; owner, 29 Nov 2026): ATTACK in the bottom-right corner, the rest close
+/* Compact (small phones sideways, ui/kompakt.ts; owner, 29 Nov 2026): ATTACK in the bottom-right corner (sizes × --ks, bigger on tablets), the rest close
    on an arc round it, icons only (cost/cooldown as a small number), half see-through until touched; ACT shows only with
    something to act on, HEAL only when hurt with something to heal with. Arc: attack centre C, skill at 180°, heal at
    135°, act at 90°, 86 px from C. */
-html body.hud-kompakt #hud-ster{--kr:calc(18px + env(safe-area-inset-right));--kb:calc(12px + env(safe-area-inset-bottom))}
+html body.hud-kompakt #hud-ster{--k:var(--ks,1);--kr:calc(18px * var(--k) + env(safe-area-inset-right));--kb:calc(12px * var(--k) + env(safe-area-inset-bottom))}
 html body.hud-kompakt #hud-ster small{display:none!important}
 html body.hud-kompakt #hud-ster .hs{opacity:.72;transition:opacity .15s,transform .18s}
 html body.hud-kompakt #hud-ster .hs:active,html body.hud-kompakt #hud-ster .hs-atak.on{opacity:1}
-html body.hud-kompakt #hud-ster .hs-atak{right:var(--kr)!important;bottom:var(--kb)!important;width:92px!important;height:96px!important}
-html body.hud-kompakt #hud-ster .hs-spec{right:calc(var(--kr) + 102px)!important;bottom:calc(var(--kb) + 17px)!important;width:60px!important;height:63px!important}
-html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px)!important;bottom:calc(var(--kb) + 83px)!important;width:50px!important;height:53px!important}
-html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px)!important;bottom:calc(var(--kb) + 108px)!important;width:50px!important;height:53px!important}
+html body.hud-kompakt #hud-ster .hs-atak{right:var(--kr)!important;bottom:var(--kb)!important;width:calc(92px * var(--k))!important;height:calc(96px * var(--k))!important}
+html body.hud-kompakt #hud-ster .hs-atak .nub{width:calc(46px * var(--k))!important;height:calc(46px * var(--k))!important;margin:calc(-23px * var(--k)) 0 0 calc(-23px * var(--k))!important}
+html body.hud-kompakt #hud-ster .hs-atak .nub img{width:calc(32px * var(--k));height:calc(32px * var(--k))}
+html body.hud-kompakt #hud-ster .hs-spec{right:calc(var(--kr) + 102px * var(--k))!important;bottom:calc(var(--kb) + 17px * var(--k))!important;width:calc(60px * var(--k))!important;height:calc(63px * var(--k))!important}
+html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px * var(--k))!important;bottom:calc(var(--kb) + 83px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
+html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px * var(--k))!important;bottom:calc(var(--kb) + 108px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
 html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hud-ster .hs-lecz.ukryj{opacity:0!important;transform:scale(.5);pointer-events:none!important}
 html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
-html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px)!important;bottom:calc(var(--kb) + 26px)!important;width:78px!important}
+html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
 #hud-ster .hs-koszt{display:none}
 html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
   border:2px solid #19171b;border-radius:3px;background:#e4b34c;color:#201a17;font:900 10px/12px sans-serif;text-align:center;pointer-events:none}
