@@ -129,10 +129,10 @@ export function rysujKamien(typ: TypKamienia, klimat: string | undefined, seed: 
   const plytaMosiezna = typ === 'plyta' && zdobiony;
   const W = Math.min(220, Math.max(64, wierszW + (typ === 'slupek' ? 20 : typ === 'glaz' ? 34 : plytaMosiezna ? 32 : 38)));
   const tresc = Math.max(1, wiersze.length) * wierszH + (wiersze.length > 1 ? 3 : 0);
-  const gora = typ === 'slupek' ? Math.round(W * 0.2) + (zdobiony ? 14 : 6) : typ === 'glaz' ? (zdobiony ? 24 : 16) : zdobiony ? 18 : 14;
-  // Proporcje jak we wzorze: słupek i głaz wyższe niż szersze, płyta niższa (i trochę losu).
-  const proporcja = (typ === 'slupek' ? 1.1 : typ === 'glaz' ? 1.2 : 0.72) + (hash(seed, 99, 4471) - 0.5) * 0.16;
-  const H = Math.max(gora + tresc + (typ === 'plyta' ? 22 : 24), Math.round(W * proporcja));
+  const gora = typ === 'slupek' ? Math.round(W * 0.12) + (zdobiony ? 13 : 6) : typ === 'glaz' ? (zdobiony ? 24 : 16) : zdobiony ? 18 : 14;
+  // Niskie i krępe (właściciel, 30.11.2026: „mogą być niższe – ten wygląda jak nagrobek, a nie jak kamień”).
+  const proporcja = (typ === 'slupek' ? 0.72 : typ === 'glaz' ? 0.8 : 0.55) + (hash(seed, 99, 4471) - 0.5) * 0.16;
+  const H = Math.max(gora + tresc + (typ === 'plyta' ? 20 : 20), Math.round(W * proporcja));
   const p = new Plotno(W, H);
   const r = (k: number) => hash(seed, k, 4471);
 
@@ -141,7 +141,7 @@ export function rysujKamien(typ: TypKamienia, klimat: string | undefined, seed: 
   const podst = H - 7; // linia ziemi
   let tx0 = 0, tx1 = W, ty0 = gora;
   if (typ === 'slupek') {
-    const x0 = 6, x1 = W - 7, luk = Math.round(W * 0.2), y0 = 6;
+    const x0 = 6, x1 = W - 7, luk = Math.round(W * 0.12), y0 = 4;
     for (let y = y0; y < podst - 3; y++) for (let x = x0; x <= x1; x++) {
       const t = (x - (x0 + x1) / 2) / ((x1 - x0) / 2);
       const szczyt = y0 + luk * (1 - Math.sqrt(Math.max(0, 1 - t * t))) * 0.9;
@@ -166,7 +166,7 @@ export function rysujKamien(typ: TypKamienia, klimat: string | undefined, seed: 
     tx0 = 8; tx1 = W - 8;
   } else {
     // Płyta: trapez (góra węższa) na dwustopniowym cokole.
-    const x0 = 8, x1 = W - 9, y0 = 8, sk = 6;
+    const x0 = 8, x1 = W - 9, y0 = 5, sk = 4;
     for (let y = y0; y < podst - 6; y++) {
       const t = (y - y0) / (podst - 6 - y0);
       const a = Math.round(x0 + sk * (1 - t)), b = Math.round(x1 - sk * (1 - t));
@@ -318,10 +318,72 @@ export function rysujKamien(typ: TypKamienia, klimat: string | undefined, seed: 
     else { p.set(x, y, K[2]); p.set(x + 1, y, K[3]); p.set(x, y - 1, K[1]); p.set(x + 2, y, INK); }
   }
 
+  // Głębia: widać wierzch i prawy bok bryły, lekko z góry (właściciel: „jakąś głębię, a nie płaski placek”).
+  const D = Math.max(4, Math.min(8, Math.round(Math.min(W, H) * 0.08)));
+  const g = glebia(p, wnetrze, K, M, D, seed, typ === 'glaz', podst - 8);
   const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
-  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.px.buffer as ArrayBuffer), W, H), 0, 0);
-  return { canvas, wiersze: rzedy };
+  canvas.width = g.p.w; canvas.height = g.p.h;
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(g.p.px.buffer as ArrayBuffer), g.p.w, g.p.h), 0, 0);
+  return { canvas, wiersze: rzedy.map((q) => ({ ...q, y: q.y + g.dy })) };
+}
+
+/** Wyciąga lico kamienia w głąb (w prawo-do góry): wierzch jasny, prawy bok ciemny, nowa obwódka wokół całości.
+ *  Lico wkleja się o `D` niżej; zwraca nowe płótno i to przesunięcie. */
+function glebia(src: Plotno, maska: Uint8Array, K: number[], M: number[], D: number, seed: number, mech: boolean, ozdobyDo = 0) {
+  const dx = (t: number) => Math.round(t * 0.6);
+  const W = src.w + dx(D), H = src.h + D;
+  const p = new Plotno(W, H);
+  const lico = (x: number, y: number) => x >= 0 && y >= 0 && x < src.w && y < src.h && maska[y * src.w + x] > 0;
+  const bryla = new Uint8Array(W * H); // 1 lico, 2 wierzch, 3 bok
+  const zrodlo = new Int32Array(W * H);
+  // Normalna sylwetki lica (gradient maski w oknie 7×7) – kierunek, w który patrzy dany kawałek brzegu.
+  const normalna = (i: number): [number, number] => {
+    const x0 = i % src.w, y0 = (i / src.w) | 0;
+    let gx = 0, gy = 0;
+    for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (!lico(x0 + k, y0 + j)) { gx += k; gy += j; }
+    const d = Math.hypot(gx, gy) || 1;
+    return [gx / d, gy / d];
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = x, sy = y - D;
+    if (lico(sx, sy)) { bryla[y * W + x] = 1; continue; }
+    for (let t = 1; t <= D; t++) {
+      const fx = sx - dx(t), fy = sy + t;
+      if (!lico(fx, fy)) continue;
+      bryla[y * W + x] = lico(fx, fy - 1) ? 3 : 2;
+      zrodlo[y * W + x] = fy * src.w + fx;
+      break;
+    }
+  }
+  const b = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H ? bryla[y * W + x] : 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = bryla[y * W + x];
+    if (k < 2) continue;
+    // Światło z normalnej krawędzi lica, z której ta ściana wyrasta (gładko, bez prążków na łukach).
+    const [nx, ny] = normalna(zrodlo[y * W + x]);
+    const jasnosc = -ny * 0.85 - nx * 0.35 + (szum(x / 5 + seed % 97, y / 4) - 0.5) * 0.35 + (hash(x, y, seed + 21) - 0.5) * 0.15;
+    let c = jasnosc > 0.55 ? K[0] : jasnosc > 0.2 ? K[1] : jasnosc > -0.15 ? K[2] : jasnosc > -0.5 ? K[3] : K[4];
+    if (k === 2 && mech && szum(x / 4 + 13, y / 3) > 0.6) c = M[hash(x, y, seed + 5) < 0.5 ? 1 : 2];
+    p.set(x, y, c);
+  }
+  // Lico na wierzch; na ścianach bryły zostają tylko ozdoby wystające nad lico (zębatka), nie trawa/cień ani stara obwódka.
+  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
+    const c = src.get(x, y);
+    if (!c) continue;
+    const k = bryla[(y + D) * W + x];
+    if (k >= 2 && (y >= ozdobyDo || c === INK)) { if (!(k === 3 && c === INK)) continue; }
+    p.set(x, y + D, c);
+  }
+  // Krawędź między licem a wierzchem/bokiem: lico ma tam już obwódkę (stary INK) – zostaje jako linia załamania,
+  // tylko rozjaśniona przy wierzchu, żeby nie dzieliła bryły na dwa kamienie.
+  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
+    if (!lico(x, y)) continue;
+    if (!lico(x, y - 1) && b(x, y - 1 + D) === 2) p.set(x, y - 1 + D, mieszaj(K[4], INK, 0.35));
+  }
+  // Nowa obwódka wokół całej bryły.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (!bryla[y * W + x] && (b(x - 1, y) || b(x + 1, y) || b(x, y - 1) || b(x, y + 1)) && y < H - 1 - Math.floor(D / 2)) p.set(x, y, INK);
+  return { p, dy: D };
 }
 
 /** Typ kamienia z jego miejsca (słupek 40 %, głaz 30 %, płyta 30 %). */
@@ -334,14 +396,14 @@ export function typKamienia(x: number, y: number): TypKamienia {
 export function obrazKamieniaNaMapie(typ: TypKamienia, klimat: string | undefined, seed: number) {
   const S = SKALY[klimat ?? ''] ?? SKALY.umiarkowany;
   const K = S.k.map(hex), M = S.mech.map(hex);
-  const W = 14, H = 18, podst = H - 2;
+  const W = 14, H = 14, podst = H - 2;
   const p = new Plotno(W, H);
   const w = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let jest = false;
-    if (typ === 'slupek') { const t = (x - 6.5) / 4.5; jest = x >= 2 && x <= 11 && y < podst && y >= 4 + (Math.abs(t) > 0.55 ? 2 * (Math.abs(t) - 0.55) / 0.45 : 0); if (y >= podst - 2 && x >= 1 && x <= 12 && y < podst) jest = true; }
-    else if (typ === 'glaz') { const dx = (x - 7 - (podst - y) * 0.06) / 5, dy = (y - 9.5) / 7; jest = y < podst && dx * dx + dy * dy * (dy < 0 ? 1.15 : 0.7) <= 1 + (hash(x, y, seed) - 0.5) * 0.15; }
-    else { const t = (y - 5) / (podst - 5); jest = y >= 5 && y < podst && x >= Math.round(3 + 2 * (1 - t)) && x <= Math.round(10 - 2 * (1 - t)); if (y >= podst - 2 && y < podst && x >= 1 && x <= 12) jest = true; }
+    if (typ === 'slupek') { const t = (x - 6.5) / 4.5; jest = x >= 2 && x <= 11 && y < podst && y >= 2 + (Math.abs(t) > 0.55 ? 2 * (Math.abs(t) - 0.55) / 0.45 : 0); if (y >= podst - 2 && x >= 1 && x <= 12 && y < podst) jest = true; }
+    else if (typ === 'glaz') { const dx = (x - 7 - (podst - y) * 0.06) / 5, dy = (y - 7) / 5.5; jest = y < podst && dx * dx + dy * dy * (dy < 0 ? 1.15 : 0.7) <= 1 + (hash(x, y, seed) - 0.5) * 0.15; }
+    else { const t = (y - 4) / (podst - 4); jest = y >= 4 && y < podst && x >= Math.round(3 + 2 * (1 - t)) && x <= Math.round(10 - 2 * (1 - t)); if (y >= podst - 2 && y < podst && x >= 1 && x <= 12) jest = true; }
     if (jest) w[y * W + x] = 1;
   }
   const in_ = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && w[y * W + x] === 1;
@@ -355,16 +417,17 @@ export function obrazKamieniaNaMapie(typ: TypKamienia, klimat: string | undefine
     } else if (in_(x - 1, y) || in_(x + 1, y) || in_(x, y - 1) || in_(x, y + 1)) p.set(x, y, INK);
   }
   // Mosiądz: obręcz (słupek), płytka (płyta), zębatka-kropka (głaz).
-  if (typ === 'slupek') for (let x = 2; x <= 11; x++) { p.set(x, 6, MOSIADZ[1]); p.set(x, 7, MOSIADZ[3]); }
-  if (typ === 'plyta') for (let y = 8; y <= 11; y++) for (let x = 4; x <= 9; x++) p.set(x, y, y === 8 ? MOSIADZ[0] : y === 11 || x === 9 ? MOSIADZ[3] : MOSIADZ[2]);
-  if (typ === 'glaz') { p.set(7, 6, MOSIADZ[1]); p.set(6, 6, MOSIADZ[2]); p.set(7, 7, MOSIADZ[3]); p.set(8, 6, MOSIADZ[2]); }
+  if (typ === 'slupek') for (let x = 2; x <= 11; x++) { p.set(x, 4, MOSIADZ[1]); p.set(x, 5, MOSIADZ[3]); }
+  if (typ === 'plyta') for (let y = 6; y <= 9; y++) for (let x = 4; x <= 9; x++) p.set(x, y, y === 6 ? MOSIADZ[0] : y === 9 || x === 9 ? MOSIADZ[3] : MOSIADZ[2]);
+  if (typ === 'glaz') { p.set(7, 3, MOSIADZ[1]); p.set(6, 3, MOSIADZ[2]); p.set(7, 4, MOSIADZ[3]); p.set(8, 3, MOSIADZ[2]); }
   // Wyryte kreski w miejscu napisu.
-  for (const yy of typ === 'plyta' ? [9, 10] : [9, 12]) for (let x = 5; x <= 8; x++) if (x !== 7 || yy % 2) p.set(x, yy, typ === 'plyta' ? MOSIADZ[4] : K[4]);
+  for (const yy of typ === 'plyta' ? [7, 8] : [7, 9]) for (let x = 5; x <= 8; x++) if (x !== 7 || yy % 2) p.set(x, yy, typ === 'plyta' ? MOSIADZ[4] : K[4]);
   for (const x of [1, 3, 10, 12]) p.set(x, podst, M[1]);
   p.set(2, podst - 1, M[0]); p.set(11, podst - 1, M[0]);
+  const g = glebia(p, w, K, M, 2, seed, typ === 'glaz', podst - 4).p;
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(p.px.buffer as ArrayBuffer), W, H), 0, 0);
+  c.width = g.w; c.height = g.h;
+  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(g.px.buffer as ArrayBuffer), g.w, g.h), 0, 0);
   return c;
 }
 
