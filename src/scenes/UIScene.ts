@@ -31,7 +31,7 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
 );
 import { live } from '../walka/live';
 import { ODSTEP_OD_KRAWEDZI } from '../ui/hudLive';
-import { hudKompakt, bezpieczneMarginesy } from '../ui/kompakt';
+import { hudKompakt, bezpieczneMarginesy, skalaKontrolek } from '../ui/kompakt';
 import { zainstaluj, jakoAplikacja } from '../instalacja';
 import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
 import type { HudState, DialogRequest, GameScene, Rozmowca } from './GameScene';
@@ -351,8 +351,9 @@ export class UIScene extends Phaser.Scene {
     // Compact: the notch/rounded corners are kept clear by the safe-area insets (not on a turned page – there the
     // insets belong to the upright screen).
     const sa = hudKompakt() && !document.documentElement.classList.contains('exp-obrot') ? bezpieczneMarginesy() : { l: 0, b: 0 };
-    const odX = hudKompakt() ? 22 + ODSTEP_OD_KRAWEDZI / 2 + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
-    this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 + sa.b : 30) : 16));
+    const k = skalaKontrolek();
+    const odX = hudKompakt() ? (22 + ODSTEP_OD_KRAWEDZI / 2) * k + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
+    this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 * k + sa.b : 30) : 16));
     joyHome.x = this.joyHome.x;
     joyHome.y = this.joyHome.y;
     this.joyArrows.setPosition(this.joyHome.x, this.joyHome.y);
@@ -484,7 +485,7 @@ export class UIScene extends Phaser.Scene {
     // Phones/tablets show the controls right away; touch laptops once touched.
     this.touch = window.matchMedia('(pointer: coarse)').matches || touchInput.used;
     // Compact HUD on small phones: a smaller joystick (owner, 29 Nov 2026: the controls covered the playing field).
-    ustawPromienJoysticka(hudKompakt() && live() ? 44 : 56);
+    ustawPromienJoysticka(hudKompakt() && live() ? Math.round(44 * skalaKontrolek()) : 56);
     if (comicHud && live()) {
       if (!this.textures.exists('comic-joystick')) {
         const tex = this.textures.createCanvas('comic-joystick', 240, 250)!;
