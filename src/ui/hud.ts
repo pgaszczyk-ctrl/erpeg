@@ -606,6 +606,8 @@ function layout() {
 let lastMoney = '';
 let lastPlace = '';
 let lastQuest = '';
+let czekaMiejsce = false;
+let czekaZadanie = false;
 /** Compact HUD: how long the town line / quest text / purse stay out after a change. */
 const KOMPAKT_MIEJSCE_MS = 4000;
 const KOMPAKT_ZADANIE_MS = 6000;
@@ -656,6 +658,12 @@ export function setHud(v: HudView) {
   const place = `${v.town}|${v.weather}|${v.detail}`;
   if (place !== lastPlace) {
     lastPlace = place;
+    czekaMiejsce = true;
+  }
+  // Compact: shown once the loading cover is gone (under it nobody would see the line slide out).
+  const odkryte = document.getElementById('loading-map')?.hidden !== false;
+  if (czekaMiejsce && odkryte) {
+    czekaMiejsce = false;
     if (hudKompakt()) pokazNaChwile(parts.town.closest<HTMLElement>('.hud-plate')!, KOMPAKT_MIEJSCE_MS);
   }
   const q = v.quest;
@@ -681,6 +689,10 @@ export function setHud(v: HudView) {
     parts.quest.title = q.text;
     if (q.text !== lastQuest) {
       lastQuest = q.text;
+      czekaZadanie = true;
+    }
+    if (czekaZadanie && odkryte) {
+      czekaZadanie = false;
       if (hudKompakt()) pokazNaChwile(parts.quest, KOMPAKT_ZADANIE_MS);
     }
   }
