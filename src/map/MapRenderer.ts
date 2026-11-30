@@ -671,15 +671,18 @@ export class MapRenderer {
   /** Shadow length/strength the chunks are painted with (content/slonce.ts), recomputed every CIEN_SLONCA.coMs. */
   slonce: CienSlonca = CIEN_STALY;
   private slonceAt = -Infinity;
+  private slonceChmury = -1;
 
   /** Sun shadows for the view's centre (real sun height + cloud cover), rounded to steps; constant when off. */
   private przeliczSlonce(x: number, y: number) {
     const now = performance.now();
-    if (now - this.slonceAt < CIEN_SLONCA.coMs) return;
-    this.slonceAt = now;
-    if (!slonceWlaczone() || this.map.loch || makieta) { this.slonce = CIEN_STALY; return; }
+    if (now - this.slonceAt < CIEN_SLONCA.coMs && weather.cloud === this.slonceChmury) return;
+    this.slonceChmury = weather.cloud;
+    if (!slonceWlaczone() || this.map.loch || makieta) { this.slonceAt = now; this.slonce = CIEN_STALY; return; }
+    // The camera has no centre on the very first frames: ask again next frame instead of keeping the plain shadow 30 s.
     const ll = this.map.toLatLon(x, y);
-    if (!Number.isFinite(ll?.lat) || !Number.isFinite(ll?.lon)) { this.slonce = CIEN_STALY; return; }
+    if (!Number.isFinite(ll?.lat) || !Number.isFinite(ll?.lon)) return;
+    this.slonceAt = now;
     const wym = wymuszoneSlonce();
     this.slonce = cienZeSlonca(wym ?? wysokoscSlonca(ll.lat, ll.lon), weather.cloud);
   }
