@@ -932,11 +932,11 @@ function itemCard(id: string) {
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {
     const druga = gear.equip.bron === id ? gear.equip.dystans : null;
-    list.push(['Atak specjalny', umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga)).nazwa]);
+    list.push(['Atak specjalny', umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id)).nazwa]);
   } else if (it?.miejsce === 'dystans') {
     const reka = gear.equip.bron ? skillOfItem(gear.equip.bron) : null;
     const z = it.rodzaj === 'magia' ? 'magia' : it.rodzaj === 'luk' ? 'luk' : 'miecz';
-    if (z === 'miecz' || !reka || reka === z) list.push(['Atak specjalny', umiejetnoscOId(specjalnyZEkwipunku(z, id)).nazwa]);
+    if (z === 'miecz' || !reka || reka === z) list.push(['Atak specjalny', umiejetnoscOId(specjalnyZEkwipunku(z, id, gear.equip.bron)).nazwa]);
   }
   // The item's own power (glow, lightning, the blows' element, its own special): from skill N (red until then).
   const moce = [

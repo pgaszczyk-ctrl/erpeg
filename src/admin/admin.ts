@@ -14,6 +14,8 @@ import { POKRETLA } from '../content/ustawienia';
 import { etapyEditor } from './etapyEditor';
 import { lamiglowkaDnia, rodzajDnia, dzienLamiglowki, POZIOMY_LAMIGLOWEK, type Lamiglowka } from '../lamiglowki';
 import { LAMIGLOWKA } from '../content/gazeta';
+import { BUILD } from '../version';
+import { ATAKI_SPECJALNE, STATUSY_ATAKOW } from '../content/atakiSpecjalne';
 import { STWORY, lupOpcje, type WierszLupu } from '../content/stwory';
 
 // The admin panel (admin.html): characters and their statistics, missions
@@ -135,7 +137,7 @@ function loginScreen(error = '') {
 }
 
 function render() {
-  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['settings', '⚙ Ustawienia']];
+  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['settings', '⚙ Ustawienia']];
   const header = el('header', {}, [
     el('h1', {}, ['EXP-LORE admin']),
     ...tabs.map(([id, label]) => btn(label, () => {
@@ -165,6 +167,7 @@ function render() {
   else if (tab === 'bron') void bronTab(main);
   else if (tab === 'pancerze') void pancerzTab(main);
   else if (tab === 'stwory') void stworyTab(main);
+  else if (tab === 'ataki') atakiTab(main);
   else settings(main);
 }
 
@@ -1094,6 +1097,36 @@ async function stworyTab(main: HTMLElement) {
       ]),
     ]));
   }
+}
+
+/** Special attacks: a GIF recorded in the game + name, reach, width, power (content/atakiSpecjalne.ts). */
+function atakiTab(main: HTMLElement) {
+  const ile = (st: string) => ATAKI_SPECJALNE.filter((a) => a.status === st).length;
+  main.append(
+    el('h2', {}, ['💥 Ataki specjalne']),
+    el('p', { className: 'muted' }, [
+      `Atak pod złotym przyciskiem (Q) wynika z ekwipunku: broń w ręce + to, co w drugiej ręce. Na produkcji ${ile('prod')}, tylko na teście ${ile('test')}, w kodzie bez dostępu ${ile('martwy')}. `,
+      'Liczby czyta prosto z gry. Zasięg w „wzrostach postaci” (bohater = 1). Siła względem zwykłego ciosu/strzału/czaru tej samej broni. Animacje nagrane w grze na manekinach (scripts/nagraj-ataki.mjs).',
+    ]),
+    el('div', { className: 'ataki' }, ATAKI_SPECJALNE.map((a) => el('div', { className: `atak ${a.status}` }, [
+      a.gif
+        ? el('img', { src: `ataki/${a.id}.webp?v=${BUILD}`, alt: a.nazwa, loading: 'lazy' })
+        : el('div', { className: 'atak-brak' }, ['brak nagrania']),
+      el('div', { className: 'atak-opis' }, [
+        el('h3', {}, [`${a.ikona} ${a.nazwa}`]),
+        el('span', { className: `chip ${a.status}` }, [STATUSY_ATAKOW[a.status]]),
+        a.uwagaStatusu ? el('p', { className: 'muted' }, [a.uwagaStatusu]) : el('span'),
+        el('dl', {}, [
+          el('dt', {}, ['Skąd']), el('dd', {}, [a.skad]),
+          el('dt', {}, ['Zasięg']), el('dd', {}, [a.zasieg]),
+          el('dt', {}, ['Szerokość']), el('dd', {}, [a.szerokosc]),
+          el('dt', {}, ['Siła']), el('dd', {}, [a.sila]),
+          el('dt', {}, ['Efekty']), el('dd', {}, [a.efekty.join(' · ') || '—']),
+          el('dt', {}, ['Wygląd']), el('dd', {}, [a.animacja]),
+        ]),
+      ]),
+    ]))),
+  );
 }
 
 async function bronTab(main: HTMLElement) {

@@ -7,7 +7,8 @@
 import type { Umiejetnosc } from './przedmioty';
 import { tx } from '../i18n';
 
-export type IdUmiejetnosci = 'mocny' | 'zamach' | 'tarcza' | 'mocny_strzal' | 'przebicie' | 'salwa' | 'mocny_czar' | 'wachlarz' | 'krag' | 'blask';
+export type IdUmiejetnosci = 'mocny' | 'zamach' | 'tarcza' | 'mocny_strzal' | 'przebicie' | 'salwa' | 'mocny_czar' | 'wachlarz' | 'krag' | 'blask'
+  | 'parowy' | 'belt' | 'lodowa_fala' | 'ziemia';
 
 export interface Umiej {
   id: IdUmiejetnosci;
@@ -27,7 +28,11 @@ export const UMIEJETNOSCI: Umiej[] = [
   { id: 'blask', get nazwa() { return tx('Blask Excalibura', 'Excalibur’s Radiance'); }, ikona: '☀', bron: 'miecz', poziom: 0, get opis() { return tx('Fala światła dookoła: rani wszystkich wrogów w pobliżu i oślepia ocalałych. Nieumarli dostają podwójnie.', 'A wave of light all round: hurts every enemy nearby and blinds the survivors. The undead take double.'); } },
   { id: 'krag', get nazwa() { return tx('Krąg mocy', 'Circle of power'); }, ikona: '🔮', bron: 'magia', poziom: 0, get opis() { return tx('Fala magii wokół ciebie: rani wszystkich wrogów w pobliżu.', 'A wave of magic around you: hurts every enemy nearby.'); } },
   { id: 'mocny_strzal', get nazwa() { return tx('Mocny strzał', 'Strong shot'); }, ikona: '🎯', bron: 'luk', poziom: 0, get opis() { return tx('Napięta do końca cięciwa: mocniej i celniej.', 'A fully drawn bowstring: harder and more accurate.'); } },
-  { id: 'salwa', get nazwa() { return tx('Salwa', 'Volley'); }, ikona: '🏹', bron: 'luk', poziom: 3, get opis() { return tx('Trzy strzały naraz w wachlarzu.', 'Three arrows at once in a fan.'); } },
+  { id: 'salwa', get nazwa() { return tx('Salwa', 'Volley'); }, ikona: '🏹', bron: 'luk', poziom: 0, get opis() { return tx('Strzały naraz w wachlarzu, prosto z kołczanu.', 'Several arrows at once in a fan, straight from the quiver.'); } },
+  { id: 'parowy', get nazwa() { return tx('Strzał parowy', 'Steam blast'); }, ikona: '💨', bron: 'luk', poziom: 0, get opis() { return tx('Pistolet wypuszcza cały zapas pary: gorący podmuch przed tobą odrzuca i oszałamia wrogów.', 'The pistol vents all its steam: a hot blast ahead knocks enemies back and dazes them.'); } },
+  { id: 'belt', get nazwa() { return tx('Bełt ogłuszający', 'Stunning bolt'); }, ikona: '🔩', bron: 'luk', poziom: 0, get opis() { return tx('Ciężki bełt z pełnym naciągiem: mocno rani, odrzuca i ogłusza trafionego.', 'A heavy, fully drawn bolt: hurts hard, knocks back and stuns.'); } },
+  { id: 'lodowa_fala', get nazwa() { return tx('Lodowa fala', 'Frost wave'); }, ikona: '❄', bron: 'magia', poziom: 0, get opis() { return tx('Kryształ kostura wypuszcza falę mrozu: lodowe kolce przed tobą ranią i zamrażają.', 'The staff’s crystal releases a frost wave: ice spikes ahead hurt and freeze.'); } },
+  { id: 'ziemia', get nazwa() { return tx('Uderzenie w ziemię', 'Ground slam'); }, ikona: '🪨', bron: 'miecz', poziom: 0, get opis() { return tx('Narzędzie wbite z całej siły w ziemię: pęknięcia rozchodzą się dookoła i ogłuszają wrogów.', 'Your tool slammed into the ground: cracks run all round and stun enemies.'); } },
   { id: 'mocny_czar', get nazwa() { return tx('Mocny czar', 'Strong spell'); }, ikona: '✨', bron: 'magia', poziom: 0, get opis() { return tx('Skupiony czar: znacznie silniejszy pocisk.', 'A focused spell: a much stronger missile.'); } },
   { id: 'wachlarz', get nazwa() { return tx('Kula ognia', 'Fireball'); }, ikona: '🔥', bron: 'magia', poziom: 3, get opis() { return tx('Wielka kula ognia, która wybucha i pali wszystkich dookoła.', 'A great ball of fire that bursts and burns everyone around.'); } },
 ];
@@ -41,10 +46,21 @@ export const domyslnaUmiejetnosc = (b: Umiejetnosc) => UMIEJETNOSCI.find((u) => 
  * otherwise the weapon itself. Shields work with every one-handed weapon from skill 1 (their passive powers need
  * the item's `mocWymaga`). Quivers and two-handed weapons come later.
  */
-export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null | undefined): IdUmiejetnosci {
-  const druga = drugaReka ?? '';
-  if (bron === 'miecz') return druga.startsWith('tarcza_') ? 'tarcza' : 'zamach';
-  if (bron === 'luk') return 'przebicie';
+export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null | undefined, bronId?: string | null): IdUmiejetnosci {
+  const druga = drugaReka ?? '', id = bronId ?? '';
+  if (bron === 'miecz') {
+    if (druga.startsWith('tarcza_')) return 'tarcza';
+    // Tools in hand (owner, 30 Nov 2026: „dodaj brakujące ataki”): a slam; sabres: the wide strong blow.
+    if (id === 'siekiera' || id === 'kilof') return 'ziemia';
+    if (id.startsWith('szabla') || id.startsWith('karabela')) return 'mocny';
+    return 'zamach';
+  }
+  if (bron === 'luk') {
+    if (id === 'pistolet_parowy') return 'parowy';
+    if (id === 'kusza') return 'belt';
+    return druga.startsWith('kolczan') ? 'salwa' : 'przebicie';
+  }
+  if (id.startsWith('kostur')) return 'lodowa_fala';
   if (druga.startsWith('kula')) return 'wachlarz';
   if (druga.startsWith('ksiega')) return 'mocny_czar';
   return 'krag';
