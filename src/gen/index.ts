@@ -12,3 +12,4 @@ export * from './cienieChmur';
 export * from './snieg';
 export * from './pory';
 export * from './bruk';
+export * from './mosty';

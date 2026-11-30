@@ -140,15 +140,15 @@ index 65dd668..a90a183 100644
  
  /** Shows `el` (class `pokaz`) for `ms`, then hides it again; a new call restarts the timer. */
 diff --git a/src/version.ts b/src/version.ts
-index c7293ea..348e9a3 100644
+index 3c23118..800904d 100644
 --- a/src/version.ts
 +++ b/src/version.ts
 @@ -4,7 +4,7 @@
  // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
  // code with VITE_TEST=1 and says so on screen.
  
--export const WERSJA = '1.087';
-+export const WERSJA = '1.088';
+-export const WERSJA = '1.089';
++export const WERSJA = '1.090';
  
  /** Built for the test server? */
  export const TEST = import.meta.env.VITE_TEST === '1';

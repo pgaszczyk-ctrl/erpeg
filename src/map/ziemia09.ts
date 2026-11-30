@@ -3,6 +3,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
 import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
+import { malujMost, type Most } from '../gen';
 import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
 import type { Rura09 } from './rury09';
@@ -16,7 +17,7 @@ import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
 import { stylPoId } from '../content/styleRegionow';
-import { GATUNKI, osniezPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
+import { GATUNKI, osniezPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
 
 // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
 
@@ -69,6 +70,8 @@ export interface Zlecenie {
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
   hideArchitecture?: boolean;
   ids: Uint8Array; S: number; X0: number; Y0: number; N: number; budynki: Budynek09[]; noc: boolean;
+  /** Cienie od słońca (content/slonce.ts): długość względem zwykłej i siła 0..1; brak = zwykły cień. */
+  slonce?: { dl: number; sila: number };
   /** Drzewa ścięte w tej sesji (idDrzewa): zamiast pnia pieniek, bez korony i cienia. */
   sciete: string[];
   /** Tory kolejowe w okolicy kawałka, px generatora. */
@@ -106,6 +109,8 @@ export interface Zlecenie {
    * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
    */
   zabudowa?: { x0: number; y0: number; b: number; w: number; h: number; v: Uint8Array };
+  /** Bridges/viaducts (gen px), drawn over the ground, tracks and platforms. */
+  mosty?: Most[];
 }
 
 /** Pole (farmland) albo działki (allotments) do obsiania pasami (src/gen/pola.ts, zadanie G11). */
@@ -157,12 +162,16 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
 }
 
 /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, zima = false) {
-  const cien = new Uint8Array(o.w * o.h);
-  if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h, cien, o.w, o.h, X0, Y0);
-  // Zimą gołe liściaste rzucają rzadki, ażurowy cień gałęzi (co trzeci piksel), nie pełną plamę korony.
-  for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, zima && !!GATUNKI[t.g]?.lisciaste);
-  for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]);
+function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }) {
+  // Cienie od słońca: dłuższe przy niskim słońcu, krótsze w południe, słabsze o zmierzchu i pod chmurami, w nocy żadne.
+  if (slonce.sila > 0) {
+    const cien = new Uint8Array(o.w * o.h);
+    if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h * slonce.dl, cien, o.w, o.h, X0, Y0);
+    // Zimą gołe liściaste rzucają rzadki, ażurowy cień gałęzi (co trzeci piksel), nie pełną plamę korony.
+    for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, zima && !!GATUNKI[t.g]?.lisciaste, slonce.dl);
+    if (slonce.sila >= 1) { for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]); }
+    else for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) { const c = o.px[k]; o.px[k] = ((c & 0xff000000) | (mieszaj(c, ciemniej(c), slonce.sila) & 0xffffff)) >>> 0; }
+  }
   const lista: [number, Budynek09 | Drzewo09][] = [
     ...budynki.map((b) => [dolBudynku(b), b] as [number, Budynek09]),
     ...drzewa.map((t) => [t.y, t] as [number, Drzewo09]),
@@ -187,9 +196,10 @@ function dolBudynku(b: Budynek09) {
 }
 
 /** Cień korony: owal przesunięty w prawo-w dół od pnia (słońce z lewej-góry). */
-function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, azur = false) {
+function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, azur = false, dl = 1) {
   const d = drzewoZ(t.g, t.w);
-  const rx = d.korona.w * 0.36, ry = rx * 0.45, cx = t.x + rx * 0.45 - X0, cy = t.y - ry * 0.3 - Y0;
+  // Dłuższy cień (niskie słońce) = owal rozciągnięty w kierunku cienia, krótszy = mniejszy i bliżej pnia.
+  const r0 = d.korona.w * 0.36, rx = r0 * (0.55 + 0.45 * dl), ry = r0 * 0.45 * Math.min(1, 0.7 + 0.3 * dl), cx = t.x + r0 * 0.45 * dl - X0, cy = t.y - ry * 0.3 + r0 * 0.12 * (dl - 1) - Y0;
   for (let j = Math.floor(cy - ry); j <= cy + ry; j++) {
     if (j < 0 || j >= h) continue;
     for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
@@ -375,6 +385,19 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   for (const t of z.tramwaje ?? []) koleiny(obraz, t, X0, Y0);
   for (const t of z.tory) tor(obraz, t, X0, Y0, wodaPod);
   malujPerony(obraz, ids, S, X0, Y0);
+  for (const m of z.mosty ?? []) {
+    // Village: no viaducts over roads (no giant interchanges there) – only a bridge where water is under it.
+    if (m.wies) {
+      let nadWoda = false;
+      for (let i = 0; i + 3 < m.pts.length && !nadWoda; i += 2) for (let t = 0; t <= 1 && !nadWoda; t += 0.125) {
+        const x = Math.round(m.pts[i] + (m.pts[i + 2] - m.pts[i]) * t), y = Math.round(m.pts[i + 1] + (m.pts[i + 3] - m.pts[i + 1]) * t);
+        const o = Math.ceil(m.w / 2) + 4;
+        nadWoda = wodaPod(x + o, y) || wodaPod(x - o, y) || wodaPod(x, y + o) || wodaPod(x, y - o);
+      }
+      if (!nadWoda) continue;
+    }
+    malujMost(obraz, m, X0, Y0, wodaPod);
+  }
   stragany(obraz, X0, Y0, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
   // Śnieg (właściciel 27.11.2026): na ziemi, torach i peronach, pod budynkami, drzewami, rurami i dekoracjami peronów.
   if (z.snieg) {
@@ -435,7 +458,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [];
-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.pora === 'zima');
+  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.pora === 'zima', z.slonce);
   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
   const fale: [number, number][] = [];

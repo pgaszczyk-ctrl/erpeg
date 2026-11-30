@@ -27,8 +27,10 @@ const m09Zabronione = (b: Building) => !!b.open;
 import type { Terrain } from './terrain';
 import { STAN } from './drzewa09';
 import { POLA, miesiacUpraw } from '../content/pola';
-import { idRosliny, ksztaltBudynku, pokrycieZCm, type WielkoscMiasta } from '../gen';
+import { idRosliny, ksztaltBudynku, pokrycieZCm, stylMostu, type WielkoscMiasta, type Most } from '../gen';
 import { weather } from '../weather';
+import { TEST } from '../version';
+import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca } from '../content/slonce';
 import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
@@ -294,6 +296,25 @@ function pointIn(r: number[], x: number, y: number) {
 
 /** In the mountains the snow depth doubles every this many metres above where it was measured (and thins below). */
 const SNIEG_WYSOKOSC_M = 650;
+
+/** Sun shadows on (content/slonce.ts): TEST by default, `?slonce=0|1` remembered on the device. */
+let slonceFlaga: boolean | null = null;
+export function slonceWlaczone() {
+  if (slonceFlaga !== null) return slonceFlaga;
+  let v = CIEN_SLONCA.wlaczone && TEST;
+  try {
+    const q = new URLSearchParams(location.search).get('slonce');
+    if (q === '0' || q === '1') localStorage.setItem('exp-slonce', q);
+    const z = localStorage.getItem('exp-slonce');
+    if (z === '0' || z === '1') v = z === '1';
+  } catch { /* no storage */ }
+  return (slonceFlaga = v);
+}
+
+/** `?wysokoscSlonca=<deg>` forces the sun's height (tests, screenshots). */
+function wymuszoneSlonce(): number | null {
+  try { const q = new URLSearchParams(location.search).get('wysokoscSlonca'); return q !== null && Number.isFinite(+q) ? +q : null; } catch { return null; }
+}
 
 export function night() {
   if (makieta) return false;
@@ -652,6 +673,25 @@ export class MapRenderer {
     this.wysokie.destroy();
   }
 
+  /** Shadow length/strength the chunks are painted with (content/slonce.ts), recomputed every CIEN_SLONCA.coMs. */
+  slonce: CienSlonca = CIEN_STALY;
+  private slonceAt = -Infinity;
+  private slonceChmury = -1;
+
+  /** Sun shadows for the view's centre (real sun height + cloud cover), rounded to steps; constant when off. */
+  private przeliczSlonce(x: number, y: number) {
+    const now = performance.now();
+    if (now - this.slonceAt < CIEN_SLONCA.coMs && weather.cloud === this.slonceChmury) return;
+    this.slonceChmury = weather.cloud;
+    if (!slonceWlaczone() || this.map.loch || makieta) { this.slonceAt = now; this.slonce = CIEN_STALY; return; }
+    // The camera has no centre on the very first frames: ask again next frame instead of keeping the plain shadow 30 s.
+    const ll = this.map.toLatLon(x, y);
+    if (!Number.isFinite(ll?.lat) || !Number.isFinite(ll?.lon)) return;
+    this.slonceAt = now;
+    const wym = wymuszoneSlonce();
+    this.slonce = cienZeSlonca(wym ?? wysokoscSlonca(ll.lat, ll.lon), weather.cloud);
+  }
+
   /** Draws the chunks around the camera; call every frame. */
   /** Snow the chunks were painted with (cm in tenths of coverage + reference height); a change repaints them. */
   private sniegKlucz = '';
@@ -699,7 +739,8 @@ export class MapRenderer {
   update(cam: Phaser.Cameras.Scene2D.Camera, budget = 2, prefetch = true) {
     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
     // Snow changed (the weather came in, it fell or melted): every chunk is repainted, the old picture stays until then.
-    const sk = `${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}`;
+    this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
+    const sk = `${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
     if (sk !== this.sniegKlucz) {
       const bylo = this.sniegKlucz;
       this.sniegKlucz = sk;
@@ -1021,7 +1062,9 @@ export class MapRenderer {
     for (const l of wide.lines) if (l.kind === 'tram') tramwaje.push(...clipLine(l.pts, x0 - 16, y0 - 16, x0 + CHUNK + 16, y0 + CHUNK + 16).map((p) => p.map((v) => v * GEN_DOTS)));
     for (const l of wide.lines) if (l.kind === 'rail') tory.push(...clipLine(l.pts, x0 - 16, y0 - 16, x0 + CHUNK + 16, y0 + CHUNK + 16).map((p) => p.map((v) => v * GEN_DOTS)));
     // Buildings whose roof, walls or shadow reach the chunk (roofs jut out north of the outline), north to south.
-    const { buildings } = m.query({ x0: x0 - 24, y0: y0 - 24, x1: x0 + CHUNK + 24, y1: y0 + CHUNK + 48 });
+    // Long low-sun shadows reach farther, so buildings farther up-left count too.
+    const dalej = Math.ceil(36 * Math.max(0, this.slonce.dl - 1));
+    const { buildings } = m.query({ x0: x0 - 24 - dalej, y0: y0 - 24 - Math.ceil(dalej / 2), x1: x0 + CHUNK + 24, y1: y0 + CHUNK + 48 });
     buildings.sort((a, b) => a.y1 - b.y1);
     const G = GEN_DOTS;
     const budynki: Budynek09[] = buildings.map((b) => {
@@ -1094,7 +1137,24 @@ export class MapRenderer {
     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0) };
+    const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
+    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+  }
+
+  /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
+   *  In villages only bridges over water are drawn (owner: no giant interchanges there) – the worker checks water. */
+  private mostyKawalka(lines: Line[], x0: number, y0: number, klimat: string, lat: number): Most[] {
+    const out: Most[] = [];
+    for (const l of lines) {
+      if (!l.bridge || l.kind === 'rail' || l.kind === 'tram' || l.kind === 'platform' || l.kind === 'river' || l.kind === 'stream' || l.kind === 'ditch') continue;
+      if (l.x1 < x0 - 12 || l.y1 < y0 - 12 || l.x0 > x0 + CHUNK + 24 || l.y0 > y0 + CHUNK + 24) continue;
+      const n = l.pts.length / 2, mi = Math.floor(n / 2) * 2;
+      const zb = this.map.loch ? 1 : this.map.zabudowa(l.pts[mi], l.pts[mi + 1]);
+      let dl = 0;
+      for (let i = 0; i + 3 < l.pts.length; i += 2) dl += Math.hypot(l.pts[i + 2] - l.pts[i], l.pts[i + 3] - l.pts[i + 1]);
+      out.push({ pts: l.pts.map((v) => v * GEN_DOTS), w: trackWidth(l) * GEN_DOTS, styl: stylMostu(klimat, lat, l.kind, zb, dl / PX_PER_M), seed: l.id & 0xffff, wies: zb < 0.3 });
+    }
+    return out;
   }
 
   /** Built-up land around the chunk (CityMap.zabudowa corners) for the painter: cobbles in towns, cart roads between. */
