@@ -11,6 +11,32 @@ function szumKafel(x: number, y: number, okres: number, s: number) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+/** Pole szumu chmur (0–1 na piksel, z ditheringiem Bayera), liczone raz i po kawałku – próg daje plamy dla każdego zachmurzenia. */
+export interface PoleChmur { r: number; seed: number; v: Float32Array; gotowe: number }
+
+export function nowePoleChmur(seed = 1, rozmiar = 512): PoleChmur {
+  return { r: rozmiar, seed, v: new Float32Array(rozmiar * rozmiar), gotowe: 0 };
+}
+
+/** Liczy kolejne `wierszy` wierszy pola; zwraca true, gdy całe gotowe. */
+export function liczPoleChmur(p: PoleChmur, wierszy = p.r): boolean {
+  const R = p.r, y1 = Math.min(R, p.gotowe + wierszy);
+  for (let y = p.gotowe; y < y1; y++) for (let x = 0; x < R; x++) {
+    let n = 0, a = 0.6, f = 4 / R, w = 0;
+    for (let k = 0; k < 4; k++) { const okres = Math.round(R * f); n += a * szumKafel(x * f, y * f, okres, p.seed + k); w += a; a *= 0.5; f *= 2; }
+    p.v[y * R + x] = n / w - (BAY[((y & 3) << 2) | (x & 3)] - 0.5) * 0.04;
+  }
+  p.gotowe = y1;
+  return y1 >= R;
+}
+
+/** Stopień cienia na piksel z gotowego pola: 0 brak, 1 lekki brzeg, 2 pełny (tak samo jak `teksturaChmur`). */
+export function stopnieChmur(p: PoleChmur, zachmurzenie: number): Uint8Array {
+  const prog = 0.68 - zachmurzenie * 0.3, out = new Uint8Array(p.v.length);
+  for (let k = 0; k < p.v.length; k++) { const n = p.v[k]; out[k] = n > prog + 0.07 ? 2 : n > prog ? 1 : 0; }
+  return out;
+}
+
 /**
  * Tekstura cieni chmur `rozmiar`×`rozmiar` (domyślnie 512), bez szwów. `zachmurzenie` 0–1 (z pogody `k` %/100):
  * 0 = pojedyncze małe plamy, 1 = prawie cały ekran w cieniu. Dwa stopnie cienia (krawędź z ditheringiem Bayera), kolor chłodny.
