@@ -16,6 +16,12 @@ const ATAKI = {
   wachlarz: { bron: 'rozdzka', druga: 'kula', zoom: 4, wrogowie: [[40, 0], [47, 7], [47, -7], [54, 0]], ms: 2400, przesun: 24 },
   mocny_czar: { bron: 'rozdzka', druga: 'ksiega', zoom: 4, wrogowie: [[40, 0], [48, 9]], ms: 1700, przesun: 22 },
   blask: { kadr: 0.6, bron: 'excalibur', druga: null, zoom: 5, wrogowie: [[20, 0], [-20, 4], [4, 20], [0, -18]], ms: 1300 },
+  mocny: { kadr: 0.6, bron: 'szabla_hartowana', druga: null, zoom: 5, wrogowie: [[15, 0], [11, 9], [11, -9], [-18, 0]], ms: 1300 },
+  salwa: { bron: 'luk', druga: 'kolczan_zloty', zoom: 4, wrogowie: [[38, 0], [36, 10], [36, -10], [42, 18], [42, -18]], ms: 1800, przesun: 22 },
+  parowy: { kadr: 0.75, bron: 'pistolet_parowy', druga: null, zoom: 5, wrogowie: [[16, 0], [14, 8], [14, -8], [-28, 0]], ms: 1500, przesun: 8 },
+  belt: { bron: 'kusza', druga: null, zoom: 4, wrogowie: [[40, 0], [48, 10]], ms: 1900, przesun: 22 },
+  lodowa_fala: { kadr: 0.75, bron: 'kostur_krysztalowy', druga: null, zoom: 5, wrogowie: [[20, 0], [17, 10], [17, -10], [-28, 0]], ms: 1500, przesun: 10 },
+  ziemia: { kadr: 0.6, bron: 'siekiera', druga: null, zoom: 5, wrogowie: [[17, 0], [-17, 4], [4, 17], [0, -15]], ms: 1500 },
 };
 const wybrane = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ATAKI);
 const W = 480, H = 360;
@@ -54,7 +60,7 @@ try {
     const ui = window.__game.scene.getScene('ui'); ui.cameras.main.setVisible(false);
     document.querySelectorAll('.m-screen, #samouczek-krok').forEach((e) => e.remove());
     const lv = (n) => { let p = 0; for (let l = 2; l <= n; l++) p += Math.round(100 * 1.5 ** (Math.min(l, 10) - 2) * 1.25 ** Math.max(0, l - 10)); return p; };
-    gear.skills.miecz = lv(8); gear.skills.luk = lv(8); gear.skills.magia = lv(8); gear.magic = true; gear.ammo.strzaly = 1000;
+    gear.skills.miecz = lv(13); gear.skills.luk = lv(13); gear.skills.magia = lv(13); gear.magic = true; gear.ammo.strzaly = 1000; gear.ammo.belty = 1000; gear.ammo.naboje = 1000;
     s.protectUntil = 0; s.noHurtUntil = Infinity; s.player.minHp = 1; s.city.buildingAt = () => undefined; window.__session.level.celnosc = 100;
     s.zaplacMocny = () => true;
     s.player.x += 450;
@@ -80,7 +86,7 @@ try {
     cdp.on('Page.screencastFrame', async (f) => { klatki.push({ data: f.data, t: f.metadata.timestamp }); await cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
     await cdp.send('Page.startScreencast', { format: 'png', maxWidth: W, maxHeight: H, everyNthFrame: 1 });
     await page.waitForTimeout(300);
-    const nazwa = await page.evaluate(() => { const s = window.__game.scene.getScene('game'); const u = s.umiejetnosc(); s.specjalny(s.time.now); return u.nazwa; });
+    const nazwa = await page.evaluate(() => { const s = window.__game.scene.getScene('game'); const u = s.umiejetnosc(); s.specjalny(s.time.now); return u.nazwa + ' [' + u.id + '] hp: ' + s.enemies.map((e) => Math.round(1e6 - e.hp)).join(','); });
     await page.waitForTimeout(A.ms);
     await cdp.send('Page.stopScreencast'); await cdp.detach();
     const dir = `${tmp}/${id}`; await mkdir(dir, { recursive: true });

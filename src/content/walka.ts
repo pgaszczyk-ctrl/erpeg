@@ -108,6 +108,16 @@ export const WALKA_SPECJALNE = {
   /** Kula ognia (wand + orb): one big fireball that bursts where it lands – the struck enemy takes ×bezposrednio,
    *  everyone within zasieg × the sword's reach of the burst takes ×obszar (owner, 28 Nov 2026: was five small balls). */
   kulaOgnia: { bezposrednio: 2, obszar: 1.2, zasieg: 1.6, predkosc: 150 },
+  /** Salwa (bow + quiver): this many arrows in a fan, `rozrzut` rad between them; a golden quiver adds 2. */
+  salwa: { strzal: 3, zlotyDodaje: 2, rozrzut: 0.18 },
+  /** Strzał parowy (steam pistol): a hot cone ahead – reach (× the sword's), arc, share of a shot, daze; one bullet. */
+  parowy: { zasieg: 2.4, katStopnie: 70, mnoznik: 1.4, oszolomienieMs: 900 },
+  /** Bełt ogłuszający (crossbow): a heavy bolt – share of a shot, stun of the struck enemy. */
+  belt: { mnoznik: 2.2, ogluszenieMs: 1500 },
+  /** Lodowa fala (crystal staff): frost spikes in a cone – reach (× the sword's), arc, share of a spell, freeze. */
+  lodowaFala: { zasieg: 2.6, katStopnie: 80, mnoznik: 1.0, zamrozenieMs: 1600 },
+  /** Uderzenie w ziemię (axe, pickaxe): cracks all round – reach (× the sword's), share of a blow, stun. */
+  ziemia: { zasieg: 1.7, mnoznik: 1.1, ogluszenieMs: 1100 },
   /** Blask Excalibura: reach all round, damage share of a blow (light element), how long the survivors are blinded. */
   blask: { zasieg: 1.8, mnoznik: 1.1, oslepienieMs: 900 },
 };

@@ -2,7 +2,7 @@
 // gifa z atakiem + nazwa, zasięg, szerokość, siła – żeby wiedzieć co już mamy, a co dodać”). Every number is read
 // from the same constants the game uses (WALKA, WALKA_SPECJALNE, the items), so the panel can't drift from the game.
 // GIFs: public/ataki/<id>.webp, recorded in the real game by scripts/nagraj-ataki.mjs.
-import { WALKA, WALKA_SPECJALNE, zasiegDystansu, zTabeli } from './walka';
+import { WALKA, WALKA_SPECJALNE, zasiegDystansu } from './walka';
 import { PRZEDMIOTY } from './przedmioty';
 
 /** PLAYER.attackReach + attackRadius (objects/Player.ts) – the sword's reach in map px at reach 1. */
@@ -40,47 +40,50 @@ const razy = (x: number) => `×${(Math.round(x * 100) / 100).toString().replace(
 
 const S = WALKA_SPECJALNE;
 const grom = PRZEDMIOTY.find((p) => p.id === 'gromowladny')?.lancuch;
-const mocnyMiecz = `${razy(zTabeli(WALKA.miecz.mocnyMnoznik, 1))}–${razy(zTabeli(WALKA.miecz.mocnyMnoznik, 20))}`;
 
 export const ATAKI_SPECJALNE: AtakSpecjalny[] = [
   {
-    id: 'zamach', nazwa: 'Zamach', ikona: '🌀', skad: 'Miecz (bez niczego w drugiej ręce)', status: 'prod',
+    id: 'zamach', nazwa: 'Zamach', ikona: '🌀', skad: 'Miecz (bez tarczy; nie szabla)', status: 'prod',
     zasieg: blisko(S.zamach.zasieg), szerokosc: '360° – dookoła', sila: `${razy(S.zamach.mnoznik)} zwykłego ciosu, każdy wróg w kole`,
     efekty: ['żywioł broni, jeśli ją ma'],
     animacja: 'Biały okrąg (wspólny „zamiatacz”) + obrót ludzika z bronią.', gif: true,
   },
   {
-    id: 'tarcza', nazwa: 'Uderzenie tarczą', ikona: '🛡', skad: 'Miecz + tarcza', status: 'prod',
+    id: 'tarcza', nazwa: 'Uderzenie tarczą', ikona: '🛡', skad: 'Miecz + tarcza', status: 'test',
+    uwagaStatusu: 'Na produkcji ten sam atak, ale jeszcze z białym łukiem.',
     zasieg: blisko(S.tarcza.zasieg), szerokosc: `${S.tarcza.katStopnie}° przed bohaterem`, sila: `${razy(S.tarcza.mnoznik)} zwykłego ciosu (obuchowy)`,
     efekty: [`ogłuszenie ${S.tarcza.ogluszenieMs / 1000} s`.replace('.', ','), 'odrzut'],
-    animacja: 'Ten sam biały łuk co przy mocnym ciosie, węższy. Brak własnego efektu tarczy.', gif: true,
+    animacja: 'Mosiężne fale uderzeniowe pchające się w stożku, pył spod tarczy.', gif: true,
   },
   {
-    id: 'przebicie', nazwa: 'Strzał przebijający', ikona: '🎯', skad: 'Łuk / kusza / pistolet', status: 'prod',
+    id: 'przebicie', nazwa: 'Strzał przebijający', ikona: '🎯', skad: 'Łuk (bez kołczanu)', status: 'test',
+    uwagaStatusu: 'Na produkcji: bez smugi; kusza i pistolet też dawały ten atak.',
     zasieg: dystans(true), szerokosc: `linia – przelatuje przez ${S.przebicie} kolejnych wrogów (razem ${S.przebicie + 1})`,
     sila: `${razy(WALKA.luk.mocnyMnoznik)} zwykłego strzału każdemu`,
     efekty: ['mocny strzał: celniejszy', 'zasięg ×1,3 od poziomu łuku 4'],
-    animacja: 'Złota, powiększona strzała ze smugą. Brak efektu przebicia.', gif: true,
+    animacja: 'Złota smuga wzdłuż całego lotu, złota gwiazdka na każdym przebitym wrogu.', gif: true,
   },
   {
-    id: 'krag', nazwa: 'Krąg mocy', ikona: '🔮', skad: 'Różdżka (bez niczego w drugiej ręce)', status: 'prod',
+    id: 'krag', nazwa: 'Krąg mocy', ikona: '🔮', skad: 'Różdżka (bez niczego w drugiej ręce)', status: 'test',
+    uwagaStatusu: 'Na produkcji ten sam atak, ale z białym okręgiem jak Zamach.',
     zasieg: blisko(S.krag.zasieg), szerokosc: '360° – dookoła', sila: `${razy(S.krag.mnoznik)} zwykłego czaru, każdy wróg w kole`,
     efekty: ['żywioł różdżki albo magia'],
-    animacja: 'Ten sam biały okrąg co Zamach; przy trafieniu tylko zwykłe niebieskie iskry czaru.', gif: true,
+    animacja: 'Fioletowo-błękitny pierścień magii rośnie od bohatera, runy wylatują po okręgu.', gif: true,
   },
   {
-    id: 'wachlarz', nazwa: 'Kula ognia', ikona: '🔥', skad: 'Różdżka + szklana kula', status: 'test',
-    uwagaStatusu: 'Na produkcji wciąż stara wersja „Fala ognia”: 5 zwykłych niebieskich pocisków w wachlarzu.',
+    id: 'wachlarz', nazwa: 'Kula ognia', ikona: '🔥', skad: 'Różdżka + szklana kula', status: 'prod',
+    uwagaStatusu: 'Na produkcji od 1.092 (wcześniej „Fala ognia”: 5 zwykłych niebieskich pocisków).',
     zasieg: dystans(false), szerokosc: `wybuch: promień ${blisko(S.kulaOgnia.zasieg)}`,
     sila: `trafiony ${razy(S.kulaOgnia.bezposrednio)}, wokół wybuchu ${razy(S.kulaOgnia.obszar)} zwykłego czaru`,
     efekty: ['ogień (słabość driad, odporność chochlików)', 'wolny lot – da się uniknąć'],
     animacja: 'Pikselowa kula ognia z iskrami, wybuch: błysk, pierścień, krater, płomienie, wstrząs.', gif: true,
   },
   {
-    id: 'mocny_czar', nazwa: 'Mocny czar', ikona: '✨', skad: 'Różdżka + księga', status: 'prod',
+    id: 'mocny_czar', nazwa: 'Mocny czar', ikona: '✨', skad: 'Różdżka + księga', status: 'test',
+    uwagaStatusu: 'Na produkcji: zwykły pocisk, tylko większy.',
     zasieg: dystans(true), szerokosc: '1 cel', sila: `${razy(WALKA.mnoznikCzaru)} zwykłego czaru`,
     efekty: ['zasięg ×1,3 od poziomu magii 4'],
-    animacja: 'Zwykły pocisk czaru, tylko powiększony i rozjaśniony. Brak własnego efektu.', gif: true,
+    animacja: 'Własny pocisk: fioletowa kula arkanu; przy trafieniu fioletowy pierścień z czterema promieniami.', gif: true,
   },
   {
     id: 'blask', nazwa: 'Blask Excalibura', ikona: '☀', skad: 'Excalibur (moc od krzepy 7)', status: 'prod',
@@ -96,17 +99,40 @@ export const ATAKI_SPECJALNE: AtakSpecjalny[] = [
     animacja: 'Zygzak białej linii między wrogami.', gif: false,
   },
   {
-    id: 'mocny', nazwa: 'Mocny cios', ikona: '💥', skad: '— (żaden zestaw ekwipunku go nie daje)', status: 'martwy',
-    uwagaStatusu: 'Kod jest, ale od 24.11 atak wynika z ekwipunku i sam miecz daje Zamach.',
-    zasieg: blisko(WALKA.zasiegMiecz), szerokosc: `${WALKA.mocnyLukStopnie}° przed bohaterem`, sila: `${razy(WALKA.mocnyMnoznikLive)} zwykłego ciosu (dawniej ${mocnyMiecz})`,
-    efekty: [`ogłuszenie ${WALKA.miecz.ogluszenieMs / 1000} s`.replace('.', ',')],
-    animacja: 'Biały łuk.', gif: false,
+    id: 'mocny', nazwa: 'Mocny cios', ikona: '💥', skad: 'Szabla / karabela', status: 'test',
+    zasieg: blisko(WALKA.zasiegMiecz), szerokosc: `${WALKA.mocnyLukStopnie}° przed bohaterem`, sila: `${razy(WALKA.mocnyMnoznikLive)} zwykłego ciosu`,
+    efekty: [`ogłuszenie ${WALKA.miecz.ogluszenieMs / 1000} s`.replace('.', ','), 'odrzut'],
+    animacja: 'Szeroki biały łuk + zamach bronią.', gif: true,
   },
   {
-    id: 'salwa', nazwa: 'Salwa', ikona: '🏹', skad: '— (planowana pod kołczan)', status: 'martwy',
-    uwagaStatusu: 'Kod strzela 3 strzały w wachlarzu, ale nic jej nie włącza.',
-    zasieg: dystans(false), szerokosc: '3 strzały, ±11°', sila: '×1 każda', efekty: [],
-    animacja: 'Trzy zwykłe strzały.', gif: false,
+    id: 'salwa', nazwa: 'Salwa', ikona: '🏹', skad: 'Łuk + kołczan', status: 'test',
+    zasieg: dystans(true), szerokosc: `${S.salwa.strzal} strzały w wachlarzu (złoty kołczan: ${S.salwa.strzal + S.salwa.zlotyDodaje})`,
+    sila: `${razy(WALKA.luk.mocnyMnoznik)} zwykłego strzału każda`, efekty: ['jedna strzała z kołczanu na każdą'],
+    animacja: 'Wachlarz złotych strzał.', gif: true,
+  },
+  {
+    id: 'parowy', nazwa: 'Strzał parowy', ikona: '💨', skad: 'Pistolet parowy', status: 'test',
+    zasieg: blisko(S.parowy.zasieg), szerokosc: `${S.parowy.katStopnie}° przed bohaterem`, sila: `${razy(S.parowy.mnoznik)} zwykłego strzału, każdy w stożku`,
+    efekty: [`oszołomienie ${(S.parowy.oszolomienieMs / 1000).toString().replace('.', ',')} s`, 'odrzut', 'zużywa 1 nabój'],
+    animacja: 'Mosiężny błysk z lufy i stożek kłębów białej pary.', gif: true,
+  },
+  {
+    id: 'belt', nazwa: 'Bełt ogłuszający', ikona: '🔩', skad: 'Kusza', status: 'test',
+    zasieg: dystans(true), szerokosc: '1 cel', sila: `${razy(S.belt.mnoznik)} zwykłego strzału`,
+    efekty: [`ogłuszenie ${(S.belt.ogluszenieMs / 1000).toString().replace('.', ',')} s`, 'odrzut'],
+    animacja: 'Stalowy bełt, biały pierścień uderzenia na trafionym.', gif: true,
+  },
+  {
+    id: 'lodowa_fala', nazwa: 'Lodowa fala', ikona: '❄', skad: 'Kryształowy kostur', status: 'test',
+    zasieg: blisko(S.lodowaFala.zasieg), szerokosc: `${S.lodowaFala.katStopnie}° przed bohaterem`, sila: `${razy(S.lodowaFala.mnoznik)} zwykłego czaru, mróz`,
+    efekty: [`zamrożenie ${(S.lodowaFala.zamrozenieMs / 1000).toString().replace('.', ',')} s`, 'mróz (słabość chochlików, odporność wilków i nieumarłych)'],
+    animacja: 'Lodowe kolce wyrastają falą od bohatera, mgiełka mrozu, kolce pękają na odłamki.', gif: true,
+  },
+  {
+    id: 'ziemia', nazwa: 'Uderzenie w ziemię', ikona: '🪨', skad: 'Siekiera / kilof', status: 'test',
+    zasieg: blisko(S.ziemia.zasieg), szerokosc: '360° – dookoła', sila: `${razy(S.ziemia.mnoznik)} zwykłego ciosu (obuchowy)`,
+    efekty: [`ogłuszenie ${(S.ziemia.ogluszenieMs / 1000).toString().replace('.', ',')} s`, 'wstrząs ekranu'],
+    animacja: 'Poszarpane pęknięcia rozbiegają się w ziemi, pierścień kurzu, podskakujące kamyki.', gif: true,
   },
 ];
 
