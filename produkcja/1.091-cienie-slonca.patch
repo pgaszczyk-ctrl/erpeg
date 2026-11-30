@@ -273,15 +273,15 @@ index a2301a4..0300954 100644
    // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
    const fale: [number, number][] = [];
 diff --git a/src/version.ts b/src/version.ts
-index 3c23118..800904d 100644
+index 800904d..880111d 100644
 --- a/src/version.ts
 +++ b/src/version.ts
 @@ -4,7 +4,7 @@
  // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
  // code with VITE_TEST=1 and says so on screen.
  
--export const WERSJA = '1.089';
-+export const WERSJA = '1.090';
+-export const WERSJA = '1.090';
++export const WERSJA = '1.091';
  
  /** Built for the test server? */
  export const TEST = import.meta.env.VITE_TEST === '1';
