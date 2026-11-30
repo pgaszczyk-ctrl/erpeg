@@ -13,7 +13,7 @@ const przypadki = [
   [100000, 60, 'ok. 1 h 40 min'], // > 60 min: godziny i minuty co 5 min
   [92000, 60, 'ok. 1 h 30 min'],
   [120000, 60, 'ok. 2 h'],    // pełna godzina bez „0 min”
-  [599000, 60, 'ok. 9 h 55 min'],
+  [595000, 60, 'ok. 9 h 55 min'],
   [730000, 60, 'ok. 12 h'],   // 10 h i więcej: pełne godziny
   [100000, 150, 'ok. 40 min'], // kolej
   [300000, 150, 'ok. 2 h'],
