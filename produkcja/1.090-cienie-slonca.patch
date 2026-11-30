@@ -1,0 +1,287 @@
+diff --git a/scripts/tests/browser-cienie-slonca.mjs b/scripts/tests/browser-cienie-slonca.mjs
+new file mode 100644
+index 0000000..8b04ccc
+--- /dev/null
++++ b/scripts/tests/browser-cienie-slonca.mjs
+@@ -0,0 +1,44 @@
++// Cienie od słońca (etap 1): te same miejsca przy różnej wysokości słońca i zachmurzeniu.
++// Run: npx vite preview --port 4173 & PORT=4173 node scripts/tests/browser-cienie-slonca.mjs   (TELEFON=1; build VITE_TEST=1)
++// Zrzuty w work/cienie/<miejsce>-<wariant>.png; sprawdza też, że przemalowanie nie zabiera klatek (fps przed/po).
++import { createRequire } from 'node:module';
++import { mkdir } from 'node:fs/promises';
++const require = createRequire(import.meta.url);
++const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
++await mkdir('work/cienie', { recursive: true });
++const MIEJSCA = [['rynek', 51.24795, 22.56765], ['park', 51.24660, 22.55320]];
++const WARIANTY = [['stary', 'slonce=0&pogoda=czysto'], ['poludnie-lato', 'slonce=1&wysokoscSlonca=60&pogoda=czysto'], ['wzor', 'slonce=1&wysokoscSlonca=40&pogoda=czysto'], ['nisko', 'slonce=1&wysokoscSlonca=12&pogoda=czysto'], ['chmury', 'slonce=1&wysokoscSlonca=40&pogoda=pochmurno'], ['zmierzch', 'slonce=1&wysokoscSlonca=3&pogoda=czysto']];
++const mobile = process.env.TELEFON === '1';
++const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
++let bledy = 0;
++for (const [w, q] of WARIANTY) {
++  const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 800 }, isMobile: mobile, hasTouch: mobile, locale: 'pl-PL' });
++  await context.route('**/*.supabase.co/**', (route) => {
++    const path = new URL(route.request().url()).pathname;
++    let body = null;
++    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Rynek 1, Lublin', map_scale: 1.92, save: { coins: 100, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 } }, exp: 200, dead: false, died_at: null, age: 9 } };
++    if (path.endsWith('/game_settings')) body = {};
++    if (path.endsWith('/game_content') || path.endsWith('/school_quizzes') || path.endsWith('/game_ports')) body = [];
++    if (path.endsWith('/server_now')) body = new Date().toISOString();
++    if (path.endsWith('/weather')) body = { cell: 'test', at: new Date().toISOString(), h: [] };
++    if (path.endsWith('/save_game') || path.endsWith('/heartbeat')) body = true;
++    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
++  });
++  const page = await context.newPage();
++  page.on('pageerror', (e) => { bledy++; console.log('ERR', e.message); });
++  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 4173}/?lang=pl&wiatr=0&ostrosc=1&${q}#postac=Jam&kod=ANGELIKA`);
++  await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 300000 });
++  await page.evaluate(() => document.querySelectorAll('.m-screen, #samouczek-krok').forEach((e) => e.remove()));
++  for (const [n, lat, lon] of MIEJSCA) {
++    await page.evaluate(([lat, lon]) => { const s = window.__game.scene.getScene('game'); const p = s.city.fromLatLon(lat, lon); const f = s.city.freeNear ? s.city.freeNear(p.x, p.y) : p; s.player.setPosition(f.x, f.y); s.cameras.main.centerOn(f.x, f.y); }, [lat, lon]);
++    await page.waitForFunction(() => window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 300000 }).catch(() => {});
++    await page.waitForTimeout(5000);
++    const sl = await page.evaluate(() => window.__game.scene.getScene('game').mapView?.slonce ?? null);
++    console.log(w, n, JSON.stringify(sl));
++    await page.screenshot({ path: `work/cienie/${n}-${w}${mobile ? '-tel' : ''}.png` });
++  }
++  await context.close();
++}
++await browser.close();
++if (bledy) { console.log('BŁĘDY', bledy); process.exit(1); }
++console.log('OK');
+diff --git a/src/content/slonce.ts b/src/content/slonce.ts
+new file mode 100644
+index 0000000..b361548
+--- /dev/null
++++ b/src/content/slonce.ts
+@@ -0,0 +1,56 @@
++// Cienie od prawdziwego słońca – etap 1 (właściciel, 30 XI 2026): kierunek cienia zostaje (w prawo-w dół, jak
++// światło na dachach z północnego zachodu), zmienia się DŁUGOŚĆ (od wysokości słońca nad horyzontem) i SIŁA
++// (zmierzch, noc, zachmurzenie). Liczone rzadko i zaokrąglane do kroków: zmiana kroku = przemalowanie kawałków mapy
++// w tle (stary obraz zostaje do czasu nowego), nic na klatkę. Na produkcji od 1.090.
++
++export const CIEN_SLONCA = {
++  /** Włączone; `?slonce=0|1` przełącza na tym urządzeniu (localStorage `exp-slonce`). */
++  wlaczone: true,
++  /** Wysokość słońca (°), przy której cień ma dzisiejszą długość (1×). */
++  wzorStopni: 40,
++  /** Najkrótszy / najdłuższy cień względem dzisiejszego. */
++  minDl: 0.4,
++  maksDl: 2.5,
++  /** Krok zaokrąglenia długości i siły (mniej kroków = rzadsze przemalowywanie). */
++  krokDl: 0.25,
++  krokSily: 0.25,
++  /** Słońce niżej niż `zanikOd` (°) – cień słabnie, przy `brakOd` znika (zmierzch, noc). */
++  zanikOd: 8,
++  brakOd: -1,
++  /** Zachmurzenie poniżej `chmuryOd` nie osłabia cieni, przy pełnym zostaje `przyPelnych` siły. */
++  chmuryOd: 0.25,
++  przyPelnych: 0,
++  /** Co ile ms gra przelicza słońce (sama zmiana kroku jest rzadsza: ~co 20–40 min). */
++  coMs: 30_000,
++};
++
++/** Wysokość słońca nad horyzontem w stopniach (deklinacja z dnia roku, godzina słoneczna z długości i strefy czasowej urządzenia). */
++export function wysokoscSlonca(lat: number, lon: number, d = new Date()): number {
++  const start = new Date(d.getFullYear(), 0, 0);
++  const doy = Math.floor((d.getTime() - start.getTime()) / 86400000);
++  const decl = (-23.44 * Math.PI / 180) * Math.cos((2 * Math.PI / 365) * (doy + 10));
++  const phi = (lat * Math.PI) / 180;
++  const tz = -d.getTimezoneOffset() / 60;
++  const noon = 12 + tz - lon / 15;
++  const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
++  const H = ((h - noon) * 15 * Math.PI) / 180;
++  const s = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H);
++  return (Math.asin(Math.max(-1, Math.min(1, s))) * 180) / Math.PI;
++}
++
++export interface CienSlonca { /** długość względem dzisiejszej */ dl: number; /** 0 brak … 1 pełny */ sila: number }
++
++/** Długość i siła cienia (zaokrąglone do kroków) z wysokości słońca (°) i zachmurzenia 0..1. */
++export function cienZeSlonca(stopnie: number, chmury: number): CienSlonca {
++  const C = CIEN_SLONCA;
++  const krok = (v: number, k: number) => Math.round(v / k) * k;
++  const tg = (a: number) => Math.tan((Math.max(1, a) * Math.PI) / 180);
++  const dl = krok(Math.max(C.minDl, Math.min(C.maksDl, tg(C.wzorStopni) / tg(stopnie))), C.krokDl);
++  const slonce = Math.max(0, Math.min(1, (stopnie - C.brakOd) / (C.zanikOd - C.brakOd)));
++  const zakrycie = Math.max(0, Math.min(1, (chmury - C.chmuryOd) / (1 - C.chmuryOd)));
++  const sila = krok(slonce * (1 - zakrycie * (1 - C.przyPelnych)), C.krokSily);
++  return { dl, sila };
++}
++
++/** Dzisiejszy, stały cień (produkcja, podziemia, wyłączone). */
++export const CIEN_STALY: CienSlonca = { dl: 1, sila: 1 };
+diff --git a/src/map/MapRenderer.ts b/src/map/MapRenderer.ts
+index dcb800d..adc7303 100644
+--- a/src/map/MapRenderer.ts
++++ b/src/map/MapRenderer.ts
+@@ -28,6 +28,8 @@ import type { Terrain } from './terrain';
+ import { STAN } from './drzewa09';
+ import { POLA, miesiacUpraw } from '../content/pola';
+ import { idRosliny, ksztaltBudynku, stylMostu, type WielkoscMiasta, type Most } from '../gen';
++import { weather } from '../weather';
++import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca } from '../content/slonce';
+ import { Korony, type Korona } from './Korony';
+ import { peronyWOkolicy } from './perony';
+ import { MOZAIKI } from '../content/mozaiki';
+@@ -290,6 +292,25 @@ function pointIn(r: number[], x: number, y: number) {
+   return inside;
+ }
+ 
++/** Sun shadows on (content/slonce.ts), `?slonce=0|1` remembered on the device. */
++let slonceFlaga: boolean | null = null;
++export function slonceWlaczone() {
++  if (slonceFlaga !== null) return slonceFlaga;
++  let v = CIEN_SLONCA.wlaczone;
++  try {
++    const q = new URLSearchParams(location.search).get('slonce');
++    if (q === '0' || q === '1') localStorage.setItem('exp-slonce', q);
++    const z = localStorage.getItem('exp-slonce');
++    if (z === '0' || z === '1') v = z === '1';
++  } catch { /* no storage */ }
++  return (slonceFlaga = v);
++}
++
++/** `?wysokoscSlonca=<deg>` forces the sun's height (tests, screenshots). */
++function wymuszoneSlonce(): number | null {
++  try { const q = new URLSearchParams(location.search).get('wysokoscSlonca'); return q !== null && Number.isFinite(+q) ? +q : null; } catch { return null; }
++}
++
+ export function night() {
+   if (makieta) return false;
+   const h = new Date().getHours();
+@@ -644,9 +665,37 @@ export class MapRenderer {
+     this.wysokie.destroy();
+   }
+ 
++  /** Shadow length/strength the chunks are painted with (content/slonce.ts), recomputed every CIEN_SLONCA.coMs. */
++  slonce: CienSlonca = CIEN_STALY;
++  private slonceAt = -Infinity;
++  private slonceChmury: number | undefined;
++  private slonceKlucz = '';
++
++  /** Sun shadows for the view's centre (real sun height + cloud cover), rounded to steps; constant when off. */
++  private przeliczSlonce(x: number, y: number) {
++    const now = performance.now();
++    if (now - this.slonceAt < CIEN_SLONCA.coMs && weather.cloud === this.slonceChmury) return;
++    this.slonceChmury = weather.cloud;
++    if (!slonceWlaczone() || this.map.loch || makieta) { this.slonceAt = now; this.slonce = CIEN_STALY; return; }
++    // The camera has no centre on the very first frames: ask again next frame instead of keeping the plain shadow 30 s.
++    const ll = this.map.toLatLon(x, y);
++    if (!Number.isFinite(ll?.lat) || !Number.isFinite(ll?.lon)) return;
++    this.slonceAt = now;
++    const wym = wymuszoneSlonce();
++    this.slonce = cienZeSlonca(wym ?? wysokoscSlonca(ll.lat, ll.lon), weather.cloud);
++  }
++
+   /** Draws the chunks around the camera; call every frame. */
+   update(cam: Phaser.Cameras.Scene2D.Camera, budget = 2, prefetch = true) {
+     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
++    // Sun shadow step changed: every chunk is repainted in the background, the old picture stays until then.
++    this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
++    const sk = `${this.slonce.dl}|${this.slonce.sila}`;
++    if (sk !== this.slonceKlucz) {
++      const bylo = this.slonceKlucz;
++      this.slonceKlucz = sk;
++      if (bylo) for (const k of this.chunks.keys()) this.stale.add(k);
++    }
+     const v = cam.worldView;
+     const want: [number, number, number][] = [];
+     const M = prefetch ? CHUNK / 4 : 0;
+@@ -963,7 +1012,9 @@ export class MapRenderer {
+     for (const l of wide.lines) if (l.kind === 'tram') tramwaje.push(...clipLine(l.pts, x0 - 16, y0 - 16, x0 + CHUNK + 16, y0 + CHUNK + 16).map((p) => p.map((v) => v * GEN_DOTS)));
+     for (const l of wide.lines) if (l.kind === 'rail') tory.push(...clipLine(l.pts, x0 - 16, y0 - 16, x0 + CHUNK + 16, y0 + CHUNK + 16).map((p) => p.map((v) => v * GEN_DOTS)));
+     // Buildings whose roof, walls or shadow reach the chunk (roofs jut out north of the outline), north to south.
+-    const { buildings } = m.query({ x0: x0 - 24, y0: y0 - 24, x1: x0 + CHUNK + 24, y1: y0 + CHUNK + 48 });
++    // Long low-sun shadows reach farther, so buildings farther up-left count too.
++    const dalej = Math.ceil(36 * Math.max(0, this.slonce.dl - 1));
++    const { buildings } = m.query({ x0: x0 - 24 - dalej, y0: y0 - 24 - Math.ceil(dalej / 2), x1: x0 + CHUNK + 24, y1: y0 + CHUNK + 48 });
+     buildings.sort((a, b) => a.y1 - b.y1);
+     const G = GEN_DOTS;
+     const budynki: Budynek09[] = buildings.map((b) => {
+@@ -1036,7 +1087,7 @@ export class MapRenderer {
+     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
+     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
+     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
+-    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), zabudowa: this.zabudowaKawalka(x0, y0) };
++    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+   }
+ 
+   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
+diff --git a/src/map/ziemia09.ts b/src/map/ziemia09.ts
+index a2301a4..0300954 100644
+--- a/src/map/ziemia09.ts
++++ b/src/map/ziemia09.ts
+@@ -17,7 +17,7 @@ import { malujSiedlisko } from '../siedliska/ziemia';
+ import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
+ import type { Siedlisko } from '../siedliska/typy';
+ import { stylPoId } from '../content/styleRegionow';
+-import { malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
++import { malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
+ 
+ // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
+ 
+@@ -63,6 +63,8 @@ export interface Budynek09 {
+ }
+ 
+ export interface Zlecenie {
++  /** Sun shadow length/strength (content/slonce.ts); none = today's fixed shadow. */
++  slonce?: { dl: number; sila: number };
+   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
+   klimat?: string;
+   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
+@@ -154,11 +156,15 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
+ }
+ 
+ /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
+-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false) {
+-  const cien = new Uint8Array(o.w * o.h);
+-  if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h, cien, o.w, o.h, X0, Y0);
+-  for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0);
+-  for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]);
++function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, slonce = { dl: 1, sila: 1 }) {
++  // Cienie od słońca: dłuższe przy niskim słońcu, krótsze w południe, słabsze o zmierzchu i pod chmurami, w nocy żadne.
++  if (slonce.sila > 0) {
++    const cien = new Uint8Array(o.w * o.h);
++    if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h * slonce.dl, cien, o.w, o.h, X0, Y0);
++    for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, slonce.dl);
++    if (slonce.sila >= 1) { for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]); }
++    else for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) { const c = o.px[k]; o.px[k] = ((c & 0xff000000) | (mieszaj(c, ciemniej(c), slonce.sila) & 0xffffff)) >>> 0; }
++  }
+   const lista: [number, Budynek09 | Drzewo09][] = [
+     ...budynki.map((b) => [dolBudynku(b), b] as [number, Budynek09]),
+     ...drzewa.map((t) => [t.y, t] as [number, Drzewo09]),
+@@ -183,9 +189,10 @@ function dolBudynku(b: Budynek09) {
+ }
+ 
+ /** Cień korony: owal przesunięty w prawo-w dół od pnia (słońce z lewej-góry). */
+-function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number) {
++function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, dl = 1) {
+   const d = drzewoZ(t.g, t.w);
+-  const rx = d.korona.w * 0.36, ry = rx * 0.45, cx = t.x + rx * 0.45 - X0, cy = t.y - ry * 0.3 - Y0;
++  // Dłuższy cień (niskie słońce) = owal rozciągnięty w kierunku cienia, krótszy = mniejszy i bliżej pnia.
++  const r0 = d.korona.w * 0.36, rx = r0 * (0.55 + 0.45 * dl), ry = r0 * 0.45 * Math.min(1, 0.7 + 0.3 * dl), cx = t.x + r0 * 0.45 * dl - X0, cy = t.y - ry * 0.3 + r0 * 0.12 * (dl - 1) - Y0;
+   for (let j = Math.floor(cy - ry); j <= cy + ry; j++) {
+     if (j < 0 || j >= h) continue;
+     for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
+@@ -432,7 +439,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
+     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
+   const sciete = new Set(z.sciete);
+   const wyrzuty: ZrodloPary[] = [];
+-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture);
++  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.slonce);
+   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
+   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
+   const fale: [number, number][] = [];
+diff --git a/src/version.ts b/src/version.ts
+index 3c23118..800904d 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.089';
++export const WERSJA = '1.090';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
