@@ -134,6 +134,18 @@ function showMinimap(game: GameScene, questId?: string) {
   btn('+', () => setZoom(zoom - 1));
   btn('✕', closeMinimap);
   root.append(canvas, bar, legend);
+  // First map opening on this device: why times, not km (owner, 30 Nov 2026).
+  try {
+    if (!localStorage.getItem('exp-czas-wyjasniony')) {
+      localStorage.setItem('exp-czas-wyjasniony', '1');
+      const rada = document.createElement('div');
+      rada.className = 'mm-rada';
+      rada.textContent = tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
+        'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.');
+      rada.style.cssText = 'max-width:min(520px,92vw);color:#fff3ce;background:#272224;border:2px solid #171519;padding:6px 10px;font:600 14px/1.3 \'Alegreya Sans\',sans-serif;text-align:center';
+      root.append(rada);
+    }
+  } catch { /* private mode */ }
   root.onclick = (e) => {
     if (e.target === root) closeMinimap();
   };
