@@ -1,3 +1,4 @@
+import { PREDKOSC_PIESZO_KMH } from '../czasPodrozy';
 // ----------------------------------------------------------------------------
 // POKRĘTŁA – liczby gry, które właściciel zmienia w panelu admina
 // (⚙ Ustawienia → „Pokrętła gry”), bez nowej wersji gry. Serwer trzyma tylko
@@ -21,7 +22,7 @@ export interface Pokretlo {
 }
 
 export const POKRETLA: Pokretlo[] = [
-  { k: 'predkosc_kmh', grupa: 'Ruch', nazwa: 'Prędkość pieszo (km/h)', domyslnie: 70, min: 20, max: 150 },
+  { k: 'predkosc_kmh', grupa: 'Ruch', nazwa: 'Prędkość pieszo (km/h)', domyslnie: PREDKOSC_PIESZO_KMH, min: 20, max: 150 },
   { k: 'woznica_oplata', grupa: 'Podróże', nazwa: 'Woźnica: opłata za kurs (monet)', domyslnie: 100, min: 0, max: 100000 },
   { k: 'woznica_za_km', grupa: 'Podróże', nazwa: 'Woźnica: za każdy km (monet)', domyslnie: 30, min: 0, max: 10000 },
   { k: 'woznica_kmh', grupa: 'Podróże', nazwa: 'Woźnica: prędkość (km/h)', domyslnie: 80, min: 5, max: 2000 },

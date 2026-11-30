@@ -196,6 +196,11 @@ export class Orchards {
     return best;
   }
 
+  /** Fruit trees standing within `r` of (x, y) (for the ACT button). */
+  near(x: number, y: number, r: number): FruitTree[] {
+    return [...this.active].filter((t) => Math.hypot(t.x - x, t.y - y) <= r);
+  }
+
   /** Shakes the tree and takes one fruit off it; false when it's bare. */
   shake(t: FruitTree): boolean {
     if (t.sprite) {
@@ -379,6 +384,16 @@ export class Forest {
       }
     }
     return best;
+  }
+
+  /** Standing pines within `r` of (x, y) (for the ACT button). */
+  pinesNear(x: number, y: number, r: number): ForestSpot[] {
+    return [...this.active].filter((s) => s.kind === 'drzewo' && !this.gone.has(s.id) && Math.hypot(s.x - x, s.y - y) <= r);
+  }
+
+  /** Vegetables (not picked) within `r` of (x, y) (for the ACT button). */
+  vegNear(x: number, y: number, r: number): ForestSpot[] {
+    return [...this.active].filter((s) => s.kind === 'warzywo' && !this.gone.has(s.id) && Math.hypot(s.x - x, s.y - y) <= r);
   }
 
   /** One axe blow; true when the tree falls (and gives wood). */

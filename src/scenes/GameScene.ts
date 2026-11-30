@@ -54,7 +54,7 @@ import { torStacji } from '../map/perony';
 import { WYGLAD_09 } from '../map/Podloze09';
 import { straganObraz } from '../map/targ09';
 import { GEN_DOTS } from '../map/ziemia09';
-import { DRZEWA_09 } from '../content/korony';
+import { DRZEWA_09, ZBIERANIE_AKCJA } from '../content/korony';
 import { Explored, FogView, visionPolygon, BASE_VIEW_RANGE, pointInPolygon, markBuilding, FOG_CELL } from '../map/Fog';
 import { LUP_HERSZTA, BERSERKER } from '../content/gangi';
 import { MISJE, WROGOWIE, ZADAN_NARAZ, KOLOR_GLOWNEGO, KOLORY_ZADAN, jakDaleko, type RodzajWroga, type Misja } from '../content/fabula';
@@ -117,7 +117,7 @@ import {
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
 import { hold, mouse, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
-import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot } from './Ambient';
+import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot, type FruitTree } from './Ambient';
 import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
@@ -1520,6 +1520,7 @@ export class GameScene extends Phaser.Scene {
     this.zloza.update(this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y));
     this.landmarks.update(this.player.x, this.player.y);
     this.updateHarvests(now);
+    this.updateCzynnosc(now);
     // The QR demo's dragon: nobody strolls near it (owner, 19 Oct 2026: a granny walked right into it).
     const smokDemo = this.demoRun?.smokDoOminiecia() ?? null;
     this.folk.fear = smokDemo ?? this.story.dragonAt();
@@ -2008,6 +2009,7 @@ export class GameScene extends Phaser.Scene {
     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
+    if(live()&&!this.loch)out.push(...this.celeDrzew());
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
   }
 
@@ -2026,7 +2028,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.interactionMark?.active)this.interactionMark=this.add.graphics().setDepth(1_149_999);
     if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
     const g=this.interactionMark;g.clear();this.interactionLabel.setVisible(false);
-    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36);
+    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36,this.player.facing);
     this.prolog?.updateNameplates(t);
     if (rysowanaMakieta) {
       for (const { place, board } of this.placeSigns.values()) {
@@ -2057,7 +2059,7 @@ export class GameScene extends Phaser.Scene {
     // Short and small: a long church name used to cover the hero (report #14).
     this.interactionLabel.setText(label.length > 26 ? `${label.slice(0, 25).trimEnd()}…` : label)
       .setPosition(bounds?.centerX ?? t.x, t.id.startsWith('znak:') ? t.y + 9 : (bounds?.top ?? head ?? t.y-h)-3).setVisible(true); // a signpost's painting stays readable
-    ustawInterakcjeHud(true, label);
+    ustawInterakcjeHud(true, label, t.krotko);
   }
   private worldTargetAt(sx:number,sy:number, outOfReach = false):WorldInteraction|null {
     if(this.interactionBlocked())return null;
@@ -2239,7 +2241,9 @@ export class GameScene extends Phaser.Scene {
     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);
     const drill = !!this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
     // A bow or wand in hand: a tap shoots (unless it lands on a character, a door, a tree or a vegetable).
-    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()));
+    // New controls: trees, fruit and vegetables answer only ACT (owner, 30 Nov 2026: „atak służy tylko do walki”).
+    const zbieraAtakiem = !live();
+    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || (zbieraAtakiem && (this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()))));
     // An interaction is not a blow (and must not play its sound).
     const foeNear = this.enemies.some((e) => !e.isDead && !e.peaceful && Math.hypot(e.x - hit.x, e.y - hit.y) < 14 + e.size);
     if (!live() && this.interactChain(hit, strong, foeNear)) return;
@@ -2332,8 +2336,19 @@ export class GameScene extends Phaser.Scene {
     // Jaskinie i kopalnie: żyła rudy w ścianie (kilof).
     const zyla = this.loch?.zylaPrzy(hit.x, hit.y, 16) ?? this.loch?.zylaPrzy(this.player.x, this.player.y, 22);
     if (zyla) { this.kopZyle(zyla); return; }
-    // Fruit trees: each swing knocks one fruit down.
+    // Fruit trees: each swing knocks one fruit down (old controls and the QR demo only; live mode: ACT, celeDrzew).
     // Fruit trees don't count as sword practice.
+    if (zbieraAtakiem) this.zbierzAtakiem(hit, now);
+    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
+    if (dummy) {
+      hits++;
+      this.dummyHit(dummy);
+    }
+    if (hits) this.practiced('miecz');
+  }
+
+  /** The old way (no ACT button: QR demo, `?live=0`): a swing shakes fruit, chops and picks vegetables. */
+  private zbierzAtakiem(hit: Phaser.Math.Vector2, now: number) {
     const tree = this.orchards.hitAt(hit.x, hit.y, 12 * this.player.reach);
     if (tree && this.orchards.shake(tree)) this.dropFruit(tree.x, tree.y, tree.fruit);
     // Pines in the forest: a few blows fell one and give wood.
@@ -2350,12 +2365,6 @@ export class GameScene extends Phaser.Scene {
     const veg = this.forest.vegAt(hit.x, hit.y, 12 * this.player.reach, busy);
     if (veg) this.startHarvest(veg, now);
     // (Ripe vegetables on the 09 fields are picked by walking over them: ripeCrop.)
-    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
-    if (dummy) {
-      hits++;
-      this.dummyHit(dummy);
-    }
-    if (hits) this.practiced('miecz');
   }
 
   private zloza!: Zloza;
@@ -2474,6 +2483,122 @@ export class GameScene extends Phaser.Scene {
     const got = this.chopYield();
     this.dropFruit(x, y - 2, got);
     this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
+  }
+
+  /**
+   * ACT targets for trees (live mode; owner, 30 Nov 2026): a fruit tree says „Zbierz jabłka” (other fruit: „Zbierz owoce”),
+   * a tree that may be felled says „Ścinaj”; vegetables in the old beds „Zbierz”. Protected trees (parks, cemeteries,
+   * thick ones) are no target at all. One press starts a few-second activity (startCzynnosc).
+   */
+  private celeDrzew(): InteractionTarget[] {
+    const out: InteractionTarget[] = [];
+    const px = this.player.x, py = this.player.y, R = 26;
+    const cel = (id: string, x: number, y: number, krotko: string, run: () => void) =>
+      out.push({ id, x, y, kind: 'use', label: krotko, krotko, run, range: 22 });
+    const owocowe = (f: Owoc) => (f === 'jablko' ? tx('Zbierz jabłka', 'Pick apples') : tx('Zbierz owoce', 'Pick fruit'));
+    for (const k of this.mapView.korony.blisko(px, py, R)) {
+      const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, id = `drzewo:${t.x},${t.y}`;
+      if (t.o === 'sad') cel(id, x, y, owocowe(DRZEWA_09.owoc[t.g] ?? 'jablko'), () => this.zbierzZKorony(k));
+      else if (t.c) cel(id, x, y, tx('Ścinaj', 'Chop'), () => this.scinajKorone(k));
+    }
+    for (const t of this.orchards.near(px, py, R)) cel(`sad:${t.id}`, t.x, t.y, owocowe(t.fruit), () => this.zbierzZDrzewa(t));
+    for (const p of this.forest.pinesNear(px, py, R)) cel(`sosna:${p.id}`, p.x, p.y, tx('Ścinaj', 'Chop'), () => this.scinajSosne(p));
+    const busy = new Set(this.harvests.map((h) => h.spot.id));
+    for (const v of this.forest.vegNear(px, py, R)) if (!busy.has(v.id)) cel(`warzywo:${v.id}`, v.x, v.y, tx('Zbierz', 'Pick'), () => this.startHarvest(v, this.time.now));
+    return out;
+  }
+
+  /**
+   * One activity at a time started by ACT: a bar over the object fills for `ms`, `tik` runs every `tikMs` (a blow, a
+   * shake), `koniec` when it's full. A hit on the hero (life or bonus hearts going down) or walking away stops it
+   * (owner, 30 Nov 2026: „czynność trwająca kilka sekund i przerywana trafieniem” – meant to serve later „Pomóż zebrać”).
+   */
+  private czynnosc: { id: string; x: number; y: number; barY: number; od: number; ms: number; tikMs: number; tiki: number;
+    sx: number; sy: number; hp: number; bar: Phaser.GameObjects.Graphics; kolor: number;
+    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void } | null = null;
+
+  private startCzynnosc(o: { id: string; x: number; y: number; barY: number; ms: number; tikMs?: number; kolor?: number;
+    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void }) {
+    if (this.czynnosc?.id === o.id) return; // already doing it
+    this.przerwijCzynnosc();
+    this.czynnosc = { ...o, tikMs: o.tikMs ?? 0, tiki: 0, od: this.time.now, sx: this.player.x, sy: this.player.y,
+      hp: this.player.hp + this.player.extra, kolor: o.kolor ?? 0xe8c56a, bar: this.add.graphics().setDepth(1_050_000) };
+    this.player.face(o.x - this.player.x, o.y - this.player.y);
+    if (this.czynnosc.tikMs) { this.czynnosc.tiki = 1; o.tik?.(1); }
+  }
+
+  private przerwijCzynnosc(powod?: string) {
+    const c = this.czynnosc;
+    if (!c) return;
+    this.czynnosc = null;
+    c.bar.destroy();
+    c.przerwij?.();
+    if (powod) this.toast(powod, 1400);
+  }
+
+  private updateCzynnosc(now: number) {
+    const c = this.czynnosc;
+    if (!c) return;
+    if (this.player.isDead) return this.przerwijCzynnosc();
+    if (this.player.hp + this.player.extra < c.hp) return this.przerwijCzynnosc(tx('💥 Trafienie przerwało pracę!', '💥 The hit stopped your work!'));
+    if (Math.hypot(this.player.x - c.sx, this.player.y - c.sy) > 14) return this.przerwijCzynnosc();
+    const u = Math.min(1, (now - c.od) / c.ms);
+    if (c.tikMs) {
+      const n = 1 + Math.floor((now - c.od) / c.tikMs);
+      while (c.tiki < n && c.tiki * c.tikMs < c.ms) c.tik?.(++c.tiki);
+    }
+    c.bar.clear().fillStyle(0x1e1a24, 0.85).fillRect(c.x - 8, c.barY, 16, 3).fillStyle(c.kolor, 1).fillRect(c.x - 7.5, c.barY + 0.5, 15 * u, 2);
+    if (u < 1) return;
+    this.czynnosc = null;
+    c.bar.destroy();
+    c.koniec();
+  }
+
+  /** ACT at a generator fruit tree: a short shake, then every fruit left falls down. */
+  private zbierzZKorony(k: Korona) {
+    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
+    const korony = this.mapView.korony;
+    if (korony.owoce(t) <= 0) {
+      korony.trzes(k);
+      if (korony.pozaSezonem(t)) this.treeBubble(x, top, this.treeSaid.has('sezon') ? DRZEWA_09.krotko : tr(TEKSTY_POR.pozaSezonem), 'sezon');
+      else this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
+      return;
+    }
+    const owoc = DRZEWA_09.owoc[t.g] ?? 'jablko';
+    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
+      kolor: 0x9fd35a, tik: () => korony.trzes(k),
+      koniec: () => { let i = 0; while (korony.strac(k)) this.dropFruit(x + (i % 3 - 1) * 3, y - 4, owoc, undefined, 90 * i++); } });
+  }
+
+  /** ACT at an old fruit tree (Orchards: demo-planted and pre-09 look). */
+  private zbierzZDrzewa(t: FruitTree) {
+    if (t.left <= 0) { this.orchards.shake(t); this.toast(DRZEWA_09.pusto, 1400); return; }
+    this.startCzynnosc({ id: `sad:${t.id}`, x: t.x, y: t.y, barY: t.y - 26, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
+      kolor: 0x9fd35a, tik: () => { if (t.sprite) this.tweens.add({ targets: t.sprite, angle: { from: -4, to: 4 }, duration: 60, yoyo: true, onComplete: () => t.sprite?.setAngle(0) }); },
+      koniec: () => { let i = 0; while (this.orchards.shake(t)) this.dropFruit(t.x + (i % 3 - 1) * 3, t.y, t.fruit, undefined, 90 * i++); } });
+  }
+
+  /** ACT at a notched generator tree: blows every `cios` ms by themselves until it falls (the old bar of blows). */
+  private scinajKorone(k: Korona) {
+    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
+    const ciosy = LAS.uderzenNaDrzewo;
+    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
+      tik: () => { this.mapView.korony.trzes(k, true); this.woodChips(x, y - 3); navigator.vibrate?.(15); this.animateMelee(Math.atan2(y - this.player.y, x - this.player.x), false); },
+      koniec: () => {
+        this.mapView.korony.zetnij(k, this.player.x < x);
+        this.mapView.redrawAround(x, y);
+        const got = this.chopYield();
+        this.dropFruit(x, y - 2, got);
+        this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
+      } });
+  }
+
+  /** ACT at an old forest pine (pre-09 look). */
+  private scinajSosne(p: ForestSpot) {
+    const ciosy = Math.max(1, p.left);
+    this.startCzynnosc({ id: `sosna:${p.id}`, x: p.x, y: p.y, barY: p.y - 30, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
+      tik: (n) => { if (n < ciosy) this.forest.chop(p); this.woodChips(p.x, p.y - 4); this.animateMelee(Math.atan2(p.y - this.player.y, p.x - this.player.x), false); },
+      koniec: () => { while (!this.forest.chop(p)) { /* the last blow fells it */ } this.dropFruit(p.x, p.y, this.chopYield()); this.toast('🪓 Drzewo ścięte!', 1000); } });
   }
 
   private axeHintShown = false;

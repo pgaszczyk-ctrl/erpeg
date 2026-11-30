@@ -266,6 +266,15 @@ export class Korony {
     return best;
   }
 
+  /** Stojące drzewa (pień) w promieniu `r` od (x, y), w px mapy – dla przycisku Akcja. */
+  blisko(x: number, y: number, r: number): Korona[] {
+    const out: Korona[] = [];
+    for (let gy = Math.floor((y - r) / 32); gy <= Math.floor((y + r) / 32); gy++)
+      for (let gx = Math.floor((x - r) / 32); gx <= Math.floor((x + r) / 32); gx++)
+        for (const k of this.siatka.get(`${gx},${gy}`) ?? []) if (!k.pada && Math.hypot(k.t.x / GEN_DOTS - x, k.t.y / GEN_DOTS - y) <= r) out.push(k);
+    return out;
+  }
+
   /** Czy w punkcie (px mapy) stoi pień (kolizje postaci); krzaki i pieńki nie zatrzymują. */
   blocked(x: number, y: number) {
     for (const k of this.siatka.get(this.kratka(x, y)) ?? []) {
