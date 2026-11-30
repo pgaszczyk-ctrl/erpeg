@@ -17,4 +17,6 @@ export const PODLOZE = {
   /** Siedliska – bagno (content/siedliska.ts BAGNO): błoto i brodzenie w płyciźnie. */
   bloto: 0.55,
   brod: 0.4,
+  /** Pola i działki: miękka, spulchniona ziemia między grządkami (właściciel 29.11.2026). */
+  pole: 0.8,
 };

@@ -17,7 +17,7 @@ const NA_PODLOZU: Partial<Record<Rodzaj, number>> = {
   bloto: 0.45, woda: 0, plycizna: 0, skala: 0.8, las_lisciasty: 0.85, las_iglasty: 0.75,
 };
 
-const UBITY = new Set<Rodzaj>(['droga', 'bruk', 'parking', 'plac']);
+const UBITY = new Set<Rodzaj>(['droga', 'bruk', 'trakt', 'parking', 'plac']);
 
 const jasnosc = (c: number) => { const [r, g, b] = skladowe(c); return (r * 0.3 + g * 0.59 + b * 0.11) / 255; };
 

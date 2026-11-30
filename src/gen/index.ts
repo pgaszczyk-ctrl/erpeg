@@ -11,3 +11,4 @@ export * from './pola';
 export * from './cienieChmur';
 export * from './snieg';
 export * from './pory';
+export * from './bruk';

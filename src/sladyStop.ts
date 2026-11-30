@@ -21,10 +21,10 @@ export const SLADY = {
   /** Prints kept at once (oldest go first). */
   maks: 60,
   /** Print colour and strength per ground. */
-  kolor: { bloto: 0x2a1e12, piasek: 0x8a6c3e, sciezka: 0x4a3826, snieg: 0x7d93ab } as Record<string, number>,
-  alfa: { bloto: 0.75, piasek: 0.6, sciezka: 0.6, snieg: 0.65 } as Record<string, number>,
+  kolor: { pole: 0x3e2c1c, bloto: 0x2a1e12, piasek: 0x8a6c3e, sciezka: 0x4a3826, snieg: 0x7d93ab } as Record<string, number>,
+  alfa: { pole: 0.55, bloto: 0.75, piasek: 0.6, sciezka: 0.6, snieg: 0.65 } as Record<string, number>,
   /** The pushed-up rim at the toe (lighter). */
-  rant: { bloto: 0x7a6348, piasek: 0xf2dfae, sciezka: 0x8a7458, snieg: 0xf4f8ff } as Record<string, number>,
+  rant: { pole: 0x8a6e50, bloto: 0x7a6348, piasek: 0xf2dfae, sciezka: 0x8a7458, snieg: 0xf4f8ff } as Record<string, number>,
   /** Grass: blades per step, their life (ms), length (map px). */
   zdzbla: 7,
   zdzbloMs: 800,
@@ -45,6 +45,7 @@ export function sladNa(pod: Surface): string | null {
   if (pod === 'brod' || pod === 'asfalt') return null; // water closes over a print; streets are swept
   if (weather.snowLevel > 0) return 'snieg';
   if (pod === 'piasek') return 'piasek';
+  if (pod === 'pole') return isWet() ? 'bloto' : 'pole';
   if (pod === 'sciezka' && isWet()) return 'sciezka';
   return null;
 }

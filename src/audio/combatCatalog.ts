@@ -32,6 +32,7 @@ export const COMBAT_SOUNDS = {
   'krok-trawa': { variants: 3, cue: 0, gain: .1, synth: true },
   'krok-piasek': { variants: 3, cue: 0, gain: .16, synth: true },
   'krok-bloto': { variants: 3, cue: 0, gain: .18, synth: true },
+  'krok-ziemia': { variants: 3, cue: 0, gain: .15, synth: true },
 } as const;
 export type CombatSound = keyof typeof COMBAT_SOUNDS;
 export const meleeSound = (weapon: string | null | undefined, strong: boolean): CombatSound =>

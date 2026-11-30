@@ -48,6 +48,11 @@ export { AREA_FILL, ROAD_FILL };
 
 const CHUNK = 512; // px
 /**
+ * Gas lamps, hydrants and poster columns only in towns (owner, 29 Nov 2026: „latarnie poza miastami zupełnie nie pasują”).
+ * The worker turns cobbles into cart roads below 0.5 ± 0.15 (noisy edge), so above 0.65 no cart road can be beside them.
+ */
+const TYLKO_W_MIESCIE = 0.65;
+/**
  * Canvas pixels per map pixel in the map chunks: 2 on sharp screens (OSTROSC),
  * so the artist's 3× graphics keep twice the detail and roof edges and lamps
  * aren't blown-up blocks next to the detailed characters; 1 on slow phones.
@@ -1132,7 +1137,19 @@ export class MapRenderer {
     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), slonce: this.slonce };
+    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+  }
+
+  /** Built-up land around the chunk (CityMap.zabudowa corners) for the painter: cobbles in towns, cart roads between. */
+  private zabudowaKawalka(x0: number, y0: number) {
+    const m = this.map;
+    if (m.loch) return undefined;
+    const K = CityMap.ZABUDOWA_KOM, marg = MARGINES / GEN_DOTS + K;
+    const i0 = Math.floor((x0 - marg) / K), j0 = Math.floor((y0 - marg) / K);
+    const i1 = Math.ceil((x0 + CHUNK + marg) / K), j1 = Math.ceil((y0 + CHUNK + marg) / K);
+    const w = i1 - i0 + 1, h = j1 - j0 + 1, v = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) v[j * w + i] = Math.round(m.zabudowaWezla(i0 + i, j0 + j) * 255);
+    return { x0: i0 * K * GEN_DOTS, y0: j0 * K * GEN_DOTS, b: K * GEN_DOTS, w, h, v };
   }
 
   /** Snow on a building's roof (coverage at its middle, in steps of 0.1 so the pictures can be cached). */
@@ -1833,14 +1850,14 @@ export class MapRenderer {
         if (this.deco.hydrant) {
           this.along(l, D.hydrant.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const hx = x - uy * (off + PX_PER_M) * side, hy = y + ux * (off + PX_PER_M) * side;
-            if (free(hx, hy) && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
+            if (free(hx, hy) && m.zabudowa(hx, hy) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
           });
         }
         if (this.deco.slup && l.kind !== 'minor') {
           this.along(l, D.slup.coM * PX_PER_M, (x, y, ux, uy, side) => {
             const offset = off + (rysowanaMakieta ? 4 : 2) * PX_PER_M;
             const px = x + uy * offset * side, py = y - ux * offset * side;
-            if (free(px, py) && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
+            if (free(px, py) && m.zabudowa(px, py) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
           });
         }
       }
@@ -1911,7 +1928,8 @@ export class MapRenderer {
           // At the road's edge: a little further out there is no more road (a dual carriageway's middle or a wide junction).
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
-          if (edge && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
+          // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
+          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
           side = -side;
           t += step;
         }

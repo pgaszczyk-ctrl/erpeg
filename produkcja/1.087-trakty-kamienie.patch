@@ -1,0 +1,1689 @@
+diff --git a/src/audio/combatCatalog.ts b/src/audio/combatCatalog.ts
+index 42727e1e..6affc61d 100644
+--- a/src/audio/combatCatalog.ts
++++ b/src/audio/combatCatalog.ts
+@@ -32,6 +32,7 @@ export const COMBAT_SOUNDS = {
+   'krok-trawa': { variants: 3, cue: 0, gain: .1, synth: true },
+   'krok-piasek': { variants: 3, cue: 0, gain: .16, synth: true },
+   'krok-bloto': { variants: 3, cue: 0, gain: .18, synth: true },
++  'krok-ziemia': { variants: 3, cue: 0, gain: .15, synth: true },
+ } as const;
+ export type CombatSound = keyof typeof COMBAT_SOUNDS;
+ export const meleeSound = (weapon: string | null | undefined, strong: boolean): CombatSound =>
+diff --git a/src/audio/syntezaWalki.ts b/src/audio/syntezaWalki.ts
+index d6806989..f6b96137 100644
+--- a/src/audio/syntezaWalki.ts
++++ b/src/audio/syntezaWalki.ts
+@@ -151,6 +151,18 @@ const PRZEPISY: Record<string, { dl: number; gen: (sr: number, v: number) => Gen
+     const n = szum(161 + v), lp = filtr('lp', 420, 0.9, sr), sq = slizg(320 + v * 30, 140, 0.08, sr);
+     return (t) => lp(n()) * obw(t, 0.005, 0.05) * 1.5 + sq(t) * obw(t - 0.02, 0.01, 0.04) * 0.35;
+   } },
++  // Tilled field soil (owner, 29 Nov 2026: „po polu trawa szeleści, a idziesz po grządkach – prędzej błotko”): a soft
++  // damp press into loose earth – a low muffled thud, a faint wet give and a few crumbs of soil falling off the boot.
++  'krok-ziemia': { dl: 0.17, gen: (sr, v) => {
++    const n = szum(181 + v), los = szum(41 + v), lp = filtr('lp', 360 + v * 50, 0.8, sr), bp = filtr('bp', 1700 + v * 200, 1.4, sr);
++    const sq = slizg(240 + v * 25, 120, 0.07, sr);
++    let okruch = 0;
++    return (t, i) => {
++      if (i % 90 === 0) okruch = Math.abs(los()) > 0.8 && t > 0.03 ? 1 : okruch * 0.5;
++      return lp(n()) * obw(t, 0.006, 0.055) * 1.6 + sq(t) * obw(t - 0.015, 0.012, 0.035) * 0.22
++        + bp(n()) * okruch * obw(t - 0.03, 0.003, 0.05) * 0.35;
++    };
++  } },
+ };
+ 
+ export const SYNTEZA = Object.keys(PRZEPISY);
+diff --git a/src/content/podloze.ts b/src/content/podloze.ts
+index 738c5328..8feaa99e 100644
+--- a/src/content/podloze.ts
++++ b/src/content/podloze.ts
+@@ -17,4 +17,6 @@ export const PODLOZE = {
+   /** Siedliska – bagno (content/siedliska.ts BAGNO): błoto i brodzenie w płyciźnie. */
+   bloto: 0.55,
+   brod: 0.4,
++  /** Pola i działki: miękka, spulchniona ziemia między grządkami (właściciel 29.11.2026). */
++  pole: 0.8,
+ };
+diff --git a/src/gen/bruk.ts b/src/gen/bruk.ts
+new file mode 100644
+index 00000000..d16b603d
+--- /dev/null
++++ b/src/gen/bruk.ts
+@@ -0,0 +1,378 @@
++// Generator świata Exp-lore – bruk według klimatu i trakty między miastami (właściciel 29.11.2026:
++// „kostka zależna od strefy klimatycznej, drobne kilkupikselowe dekoracje – mech, piach z pobocza, dziury;
++// rysuj fragmenty i sklejaj”; „drogi między miastami to fantasy – nie jeden długi ciąg kostki”).
++//
++// Kamień to gotowy FRAGMENT (stempel: kształt, fazka, pęknięcia), liczony raz na styl i rozmiar i trzymany
++// w pamięci; każdy kamień świata bierze swój stempel i odcień z hasha swoich współrzędnych w siatce,
++// więc kawałki mapy sklejają się bez szwów, a piksel kosztuje tylko odczyt z tablicy.
++// Trakt (droga poza zabudową): ubita ziemia/żwir z koleinami wzdłuż brzegów, trawiastym garbem pośrodku
++// szerokich dróg, postrzępionym brzegiem w trawę i resztkami kostki tam, gdzie miasto się kończy.
++import { Obraz, hex, hash, szum, bayer, mieszaj } from './wspolne';
++
++type Kamien = 'kostka' | 'otoczak' | 'plyta';
++
++interface StylBruku {
++  kamien: Kamien;
++  /** Rozmiar oczka kamienia w px generatora (z fugą). Płyty: szerokość to minimum, dochodzi do +szerRozrzut. */
++  szer: number; wys: number; szerRozrzut?: number;
++  /** Odcienie kamienia od ciemnego do jasnego. */
++  kolory: string[];
++  fuga: string;
++  /** Mnożniki dekoracji: mech w fugach, piach z pobocza, dziury i ubytki. */
++  mech: number; piach: number; dziury: number;
++  /** Kolory trawy/mchu w fugach tego klimatu i piachu z pobocza. */
++  mechKolor: string[]; piachKolor: string[];
++  /** Trakt: 4 odcienie nawierzchni (ciemny→jasny), koleina, kamyk. */
++  trakt: string[]; koleina: string; kamyk: string;
++}
++
++const UMIARKOWANY: StylBruku = {
++  kamien: 'kostka', szer: 8, wys: 6,
++  kolory: ['#625c66', '#69636d', '#706a74', '#77717b', '#807a83'], fuga: '#57515b',
++  mech: 0.6, piach: 0.6, dziury: 0.5,
++  mechKolor: ['#3f5a2c', '#4f6b33', '#5f7a3a'], piachKolor: ['#8a7550', '#9c8660', '#ad976d'],
++  trakt: ['#7a6448', '#866f50', '#92795a', '#a08766'], koleina: '#5e4a34', kamyk: '#b3a58c',
++};
++
++/** Style po id regionu (src/content/styleRegionow.ts; drzewa używają tego samego klucza). */
++export const STYLE_BRUKU: Record<string, StylBruku> = {
++  umiarkowany: UMIARKOWANY,
++  // Skandynawia: duża, szorstka kostka granitowa w zimnej szarości, dużo mchu.
++  polnoc: { ...UMIARKOWANY, szer: 10, wys: 8, kolory: ['#575d64', '#5e646c', '#687079', '#747b83', '#7f868d'], fuga: '#4a4f55',
++    mech: 1.3, piach: 0.25, mechKolor: ['#3a5230', '#486238', '#587342'], trakt: ['#6c6a64', '#77756e', '#828079', '#8e8c84'], koleina: '#55534d', kamyk: '#a6a49c' },
++  // Śródziemnomorze: jasne płyty wapienne różnej szerokości, piach w fugach.
++  srodziemnomorski: { ...UMIARKOWANY, kamien: 'plyta', szer: 12, wys: 10, szerRozrzut: 7, kolory: ['#a99777', '#b9a88a', '#c6b597', '#d2c3a6', '#ddd0b5'], fuga: '#8e7d62',
++    mech: 0.15, piach: 1.1, dziury: 0.35, mechKolor: ['#6a7340', '#7b844a'], piachKolor: ['#c7ae7b', '#d6bf8d', '#e0cc9c'],
++    trakt: ['#b49c72', '#c0a87d', '#ccb489', '#d8c196'], koleina: '#9a8360', kamyk: '#ece0c4' },
++  // Bałkany: kaldrma – okrągłe otoczaki z rzeki w ziemi.
++  balkany: { ...UMIARKOWANY, kamien: 'otoczak', szer: 7, wys: 6, kolory: ['#736b62', '#827a70', '#91897e', '#a0988c', '#aea698'], fuga: '#5a5148',
++    mech: 0.5, piach: 0.7, trakt: ['#8a7456', '#967f60', '#a28a6a', '#ae9675'], koleina: '#6a5640', kamyk: '#c2b8a6' },
++  // Kraje suche: płyty z piaskowca, wszędzie nawiany piach, bez mchu.
++  suchy: { ...UMIARKOWANY, kamien: 'plyta', szer: 11, wys: 9, szerRozrzut: 6, kolory: ['#a8875a', '#b38f5c', '#c2a06a', '#cfae78', '#d8bc88'], fuga: '#937650',
++    mech: 0, piach: 1.6, dziury: 0.3, piachKolor: ['#c9ad78', '#d6bc88', '#e2c998'], trakt: ['#c2a575', '#ccb080', '#d6bb8b', '#e0c696'], koleina: '#a88c60', kamyk: '#efe2c2' },
++  // Azja: duże szare płyty, mech w szczelinach.
++  azja: { ...UMIARKOWANY, kamien: 'plyta', szer: 15, wys: 12, szerRozrzut: 5, kolory: ['#696b66', '#757772', '#81837d', '#8d8f89', '#999b94'], fuga: '#565853',
++    mech: 1.1, piach: 0.3, mechKolor: ['#3e5a30', '#4c6a38', '#5c7a42'], trakt: ['#7e6e58', '#8a7a63', '#96856e', '#a2917a'], koleina: '#625444', kamyk: '#b8b0a2' },
++  // Afryka: czerwonawe kamienie w laterycie, czerwona ubita droga.
++  afryka: { ...UMIARKOWANY, kamien: 'otoczak', szer: 8, wys: 7, kolory: ['#7a4c34', '#8c5a3e', '#9a6646', '#a87452', '#b4805e'], fuga: '#6a3e28',
++    mech: 0.15, piach: 1.2, piachKolor: ['#b0703f', '#be7e4b', '#c98c58'], trakt: ['#9c5c36', '#a8663e', '#b47148', '#c07c52'], koleina: '#7a4428', kamyk: '#d0a07c' },
++  // Ameryka Łacińska: kolonialny bruk z otoczaków, trawa w fugach.
++  ameryka_lacinska: { ...UMIARKOWANY, kamien: 'otoczak', szer: 8, wys: 7, kolory: ['#645e55', '#6c665c', '#7c766c', '#8a8378', '#968f83'], fuga: '#4f5a36',
++    mech: 0.9, piach: 0.5, mechKolor: ['#4a6a30', '#5a7a38', '#6a8a42'], trakt: ['#8a6a48', '#967552', '#a2805c', '#ae8b66'], koleina: '#684e34', kamyk: '#c4b298' },
++};
++
++interface StylGotowy { s: StylBruku; kolory: number[]; fuga: number; mech: number[]; piach: number[]; trakt: number[]; koleina: number; kamyk: number }
++const GOTOWE = new Map<string, StylGotowy>();
++function styl(klimat: string | undefined): StylGotowy {
++  const k = klimat && STYLE_BRUKU[klimat] ? klimat : 'umiarkowany';
++  let g = GOTOWE.get(k);
++  if (!g) {
++    const s = STYLE_BRUKU[k];
++    g = { s, kolory: s.kolory.map(hex), fuga: hex(s.fuga), mech: s.mechKolor.map(hex), piach: s.piachKolor.map(hex), trakt: s.trakt.map(hex), koleina: hex(s.koleina), kamyk: hex(s.kamyk) };
++    GOTOWE.set(k, g);
++  }
++  return g;
++}
++
++// ---------------------------------------------------------------- stemple kamieni (fragmenty)
++/** Wartości w stemplu: 0 = fuga, 1 = cień (dół/prawo), 2 = lico, 3 = blask (góra/lewo), 4 = pęknięcie, 5 = ubytek. */
++const FUGA = 0, CIEN = 1, LICO = 2, BLASK = 3, PEK = 4;
++const STEMPLE = new Map<string, Uint8Array>();
++const WARIANTY = 6;
++
++/** Stempel kamienia w × h (ostatnia kolumna i wiersz = fuga), wariant 0..5 (kształt narożników, pęknięcie). */
++function stempel(kamien: Kamien, w: number, h: number, wariant: number): Uint8Array {
++  const klucz = `${kamien}|${w}|${h}|${wariant}`;
++  let t = STEMPLE.get(klucz);
++  if (t) return t;
++  t = new Uint8Array(w * h);
++  const iw = w - 1, ih = h - 1;              // wnętrze kamienia bez fugi
++  const pekniety = wariant === 5, ukos = wariant === 4;
++  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
++    let v = LICO;
++    if (x >= iw || y >= ih) v = FUGA;
++    else if (kamien === 'otoczak') {
++      // Owal wpisany w oczko, przesunięty i spłaszczony według wariantu – kamienie z rzeki nie są równe.
++      const cx = (iw - 1) / 2 + ((wariant % 3) - 1) * 0.35, cy = (ih - 1) / 2 + ((wariant >> 1) % 2 ? 0.3 : -0.2);
++      const rx = iw / 2 - (wariant % 2) * 0.3, ry = ih / 2 - ((wariant >> 2) % 2) * 0.4;
++      const dx = (x - cx) / rx, dy = (y - cy) / ry, d = dx * dx + dy * dy;
++      if (d > 0.95) v = FUGA;
++      else if (d > 0.45 && dx + dy > 0.35) v = CIEN;
++      else if (dx + dy < -0.55) v = BLASK;
++    } else {
++      // Kostka/płyta: ścięte narożniki (wariant), jasna górna-lewa fazka, ciemna dolna-prawa.
++      const narozniki = wariant % 3;
++      if (narozniki > 0 && ((x === 0 && y === 0) || (narozniki > 1 && x === iw - 1 && y === ih - 1))) v = FUGA;
++      else if (y === 0 || x === 0) v = BLASK;
++      else if (y === ih - 1 || x === iw - 1) v = CIEN;
++    }
++    t[y * w + x] = v;
++  }
++  if ((pekniety || ukos) && iw > 4) {
++    // Pęknięcie po skosie przez lico (płyty i kostka), w otoczaku krótka rysa.
++    for (let y = 1; y < ih - 1; y++) {
++      const x = Math.round(ukos ? (y / ih) * iw : iw - 1 - (y / ih) * (iw * 0.7));
++      if (x > 0 && x < iw - 1 && t[y * w + x] !== FUGA) t[y * w + x] = PEK;
++    }
++  }
++  STEMPLE.set(klucz, t);
++  return t;
++}
++
++/** Kamień pod pikselem świata: współrzędne oczka (do hasha), lokalny piksel i jego rozmiar. */
++function kamienW(s: StylBruku, x: number, y: number): { kx: number; ky: number; lx: number; ly: number; w: number; h: number } {
++  const ky = Math.floor(y / s.wys), ly = y - ky * s.wys;
++  if (s.kamien === 'plyta') {
++    // Rzędy płyt, w każdym rzędzie płyty o szerokości z hasha rzędu; przesunięcie rzędu też z hasha.
++    const w = s.szer + Math.floor(hash(ky, 0, 611) * ((s.szerRozrzut ?? 0) + 1));
++    const off = Math.floor(hash(ky, 1, 611) * w), kx = Math.floor((x + off) / w);
++    return { kx, ky, lx: x + off - kx * w, ly, w, h: s.wys };
++  }
++  const sx = x + (ky & 1) * (s.szer >> 1);    // co drugi rząd przesunięty o pół kamienia
++  const kx = Math.floor(sx / s.szer);
++  return { kx, ky, lx: sx - kx * s.szer, ly, w: s.szer, h: s.wys };
++}
++
++/** Wartość stempla pod pikselem (FUGA…PEK) i odcień kamienia 0..1 – wspólne dla koloru i dekoracji. */
++function probka(g: StylGotowy, x: number, y: number) {
++  const k = kamienW(g.s, x, y);
++  const hk = hash(k.kx, k.ky, 613);
++  const wariant = Math.floor(hash(k.kx, k.ky, 614) * WARIANTY);
++  const v = stempel(g.s.kamien, k.w, k.h, wariant)[k.ly * k.w + k.lx];
++  return { v, hk, k };
++}
++
++/** Kolor bruku w punkcie świata, w stylu klimatu. */
++export function kolorBruku(klimat: string | undefined, x: number, y: number): number {
++  const g = styl(klimat);
++  const { v, hk, k } = probka(g, x, y);
++  if (v === FUGA) return g.fuga;
++  // Ubytek: brakujący kamień (rzadko) – ciemny dołek, cień przy górnej krawędzi, jaśniejszy brzeg dolny.
++  if (hash(k.kx, k.ky, 615) < 0.012 * g.s.dziury) {
++    if (k.ly <= 1) return mieszaj(g.fuga, 0xff000000, 0.35);
++    if (k.ly >= k.h - 2) return mieszaj(g.fuga, g.kolory[3], 0.4);
++    return hash(x, y, 616) < 0.2 ? g.kamyk : mieszaj(g.fuga, g.piach[0], 0.35);
++  }
++  const C = g.kolory, n = C.length;
++  const baza = Math.min(n - 2, Math.floor(hk * (n - 1)));         // odcień kamienia
++  if (v === PEK) return g.fuga;
++  if (v === CIEN) return C[Math.max(0, baza - 1)];
++  if (v === BLASK) return C[Math.min(n - 1, baza + 2)];
++  return hash(x, y, 617) > 0.985 ? C[Math.max(0, baza - 1)] : C[baza + (hash(x, y, 618) < 0.25 ? 1 : 0)];
++}
++
++// ---------------------------------------------------------------- trakt
++/**
++ * Kolor traktu. `d` = odległość od brzegu drogi w px generatora (1 = skraj), `m` = zabudowa 0..1 (resztki bruku
++ * pod miastem), `grass` = kolor trawy obok (postrzępiony brzeg).
++ */
++export function kolorTraktu(klimat: string | undefined, x: number, y: number, d: number, m: number, grass: number): number {
++  const g = styl(klimat);
++  // Tam, gdzie miasto się kończy, kostka jeszcze leży – coraz rzadziej, kamień po kamieniu.
++  if (m > 0.2) {
++    const k = kamienW(g.s, x, y);
++    if (hash(k.kx, k.ky, 620) < (m - 0.2) * 2.4) return kolorBruku(klimat, x, y);
++  }
++  const n1 = szum(x / 7 + 11, y / 7 + 3), n2 = szum(x / 2.7, y / 2.7 + 9), h = hash(x, y, 621);
++  // Postrzępiony brzeg: trawa wchodzi na skraj drogi językami (szum), nie równą linią.
++  const jezyk = szum(x / 5 + 7, y / 5 + 13);
++  if (d <= 1 + Math.floor(jezyk * 3) && bayer(x, y) < 0.35 + jezyk * 0.6) return grass;
++  const T = g.trakt;
++  const baza = T[Math.max(0, Math.min(T.length - 1, Math.floor((n1 * 0.6 + n2 * 0.45 - 0.05) * T.length)))];
++  // Koleiny od kół wozów: pas równoległy do brzegu, ale w głębi drogi (wąskie ścieżki ich nie mają), z przerwami;
++  // obok jaśniejszy wałek wypchniętej ziemi.
++  const plamaK = szum(x / 11 + 1, y / 11 + 5);
++  if (d >= 5 && d <= 6 && plamaK > 0.38) return h < 0.06 ? g.kamyk : mieszaj(baza, g.koleina, 0.55 + (plamaK - 0.38) * 0.6);
++  if (d === 4 && plamaK > 0.45 && h < 0.5) return T[T.length - 1];
++  // Garb pośrodku szerokich traktów: rzadka trawa.
++  if (d >= 9 && h < 0.08 + n1 * 0.14) return grass;
++  if (h > 0.985) return g.kamyk;
++  if (h < 0.012) return g.koleina;
++  return baza;
++}
++
++// ---------------------------------------------------------------- dekoracje na bruku
++/**
++ * Drobne, kilkupikselowe ozdoby na bruku (po malujPodloze): mech w fugach, piach z pobocza przy brzegach,
++ * pojedyncze ukruszenia/dołki. `odl(x, y)` = odległość od brzegu drogi (0 = poza drogą), `jestBruk` = piksel bruku.
++ */
++export function ozdobyBruku(o: Obraz, x0: number, y0: number, klimat: string | undefined, jestBruk: (x: number, y: number) => boolean, odl: (x: number, y: number) => number) {
++  const g = styl(klimat), s = g.s;
++  for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
++    const x = x0 + i, y = y0 + j;
++    if (!jestBruk(x, y)) continue;
++    const d = odl(x, y);
++    // Piach i ziemia nawiane z pobocza: przy skraju gęsto, dalej plamami (szum), w suchym klimacie szerzej.
++    const zasieg = 2 + 3 * s.piach;
++    if (d > 0 && d <= zasieg) {
++      const plama = szum(x / 9 + 5, y / 9 + 1);
++      const p = (1 - (d - 1) / zasieg) * (0.35 + plama * 0.9) * Math.min(1.4, s.piach);
++      if (bayer(x, y) < p * 0.85) { o.px[j * o.w + i] = g.piach[Math.floor(hash(x, y, 630) * g.piach.length)]; continue; }
++    }
++    const { v } = probka(g, x, y);
++    // Mech w fugach: kępki tylko na fugach, w plamach (cień budynków, rzadziej uczęszczane skraje – szum).
++    if (v === FUGA && s.mech > 0) {
++      const plama = szum(x / 13 + 2, y / 13 + 8);
++      if (hash(x, y, 631) < (plama - 0.35) * 0.9 * s.mech) { o.px[j * o.w + i] = g.mech[Math.floor(hash(x, y, 632) * g.mech.length)]; continue; }
++    }
++    // Ukruszenia: drobny dołek 2×2 z ciemnym górnym i jasnym dolnym pikselem (światło z NW).
++    const cx = Math.floor(x / 5), cy = Math.floor(y / 5);
++    if (hash(cx, cy, 633) < 0.035 * s.dziury) {
++      const px = cx * 5 + 1 + Math.floor(hash(cx, cy, 634) * 3), py = cy * 5 + 1 + Math.floor(hash(cx, cy, 635) * 3);
++      if (x === px && y === py) o.px[j * o.w + i] = mieszaj(g.fuga, 0xff000000, 0.3);
++      else if ((x === px + 1 && y === py) || (x === px && y === py + 1)) o.px[j * o.w + i] = g.fuga;
++      else if (x === px + 1 && y === py + 1) o.px[j * o.w + i] = g.kolory[g.kolory.length - 1];
++    }
++  }
++}
++
++/**
++ * Odległość (px generatora, do `maks`) każdego piksela drogi od najbliższego piksela poza drogą – mapa chamferowa
++ * 3-4 na siatce S×S. Wynik 0 poza drogą.
++ */
++export function odlegloscOdBrzegu(droga: Uint8Array, S: number, maks = 30): Uint8Array {
++  const D = new Uint16Array(S * S), M = maks * 3;
++  for (let k = 0; k < S * S; k++) D[k] = droga[k] ? M : 0;
++  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
++    const k = j * S + i; if (!D[k]) continue;
++    let v = D[k];
++    if (i > 0) v = Math.min(v, D[k - 1] + 3);
++    if (j > 0) { v = Math.min(v, D[k - S] + 3); if (i > 0) v = Math.min(v, D[k - S - 1] + 4); if (i < S - 1) v = Math.min(v, D[k - S + 1] + 4); }
++    D[k] = v;
++  }
++  for (let j = S - 1; j >= 0; j--) for (let i = S - 1; i >= 0; i--) {
++    const k = j * S + i; if (!D[k]) continue;
++    let v = D[k];
++    if (i < S - 1) v = Math.min(v, D[k + 1] + 3);
++    if (j < S - 1) { v = Math.min(v, D[k + S] + 3); if (i < S - 1) v = Math.min(v, D[k + S + 1] + 4); if (i > 0) v = Math.min(v, D[k + S - 1] + 4); }
++    D[k] = v;
++  }
++  const out = new Uint8Array(S * S);
++  for (let k = 0; k < S * S; k++) out[k] = D[k] ? Math.max(1, Math.round(D[k] / 3)) : 0;
++  return out;
++}
++
++// ---------------------------------------------------------------- przydrożne drobiazgi przy traktach
++// (właściciel, 29.11.2026: „czasem jakieś inne głazy mogą leżeć, jakiś kawałek płotka, poidło lub paśnik”)
++type Drobiazg = 'glazy' | 'plotek' | 'poidlo' | 'pasnik';
++const ZIELONE = new Set(['trawa', 'laka', 'park', 'zarosla', 'pole_orka', 'pole_zboze']);
++/** Szansa na komórkę 32×32 px przy skraju traktu i udziały rodzajów (bez paśnika i poidła w krajach suchych – tam więcej głazów). */
++const DROBIAZGI = { komorka: 32, szansa: 0.05, udzialy: { glazy: 0.45, plotek: 0.3, poidlo: 0.13, pasnik: 0.12 } as Record<Drobiazg, number> };
++
++function wybierzDrobiazg(u: number, klimat?: string): Drobiazg {
++  const w = { ...DROBIAZGI.udzialy };
++  if (klimat === 'suchy') { w.glazy += w.pasnik; w.pasnik = 0; }
++  let s = 0;
++  const suma = Object.values(w).reduce((a, b) => a + b, 0);
++  for (const [k, v] of Object.entries(w) as [Drobiazg, number][]) { s += v / suma; if (u < s) return k; }
++  return 'glazy';
++}
++
++/**
++ * Rzadkie drobiazgi na trawie tuż przy traktach. Komórki świata 32×32 px: w wylosowanej szuka piksela traktu
++ * z trawą 2 px obok (sprawdzane lokalnie, więc sąsiednie kawałki mapy wybierają to samo), stawia przedmiot 6 px
++ * od skraju w stronę trawy. Rysowane w ziemi (bez kolizji), kodem, w pikselach świata.
++ */
++export function ozdobyTraktu(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => string | null, klimat?: string) {
++  const C = DROBIAZGI.komorka;
++  for (let cy = Math.floor((y0 - C) / C) * C; cy < y0 + o.h + C; cy += C)
++    for (let cx = Math.floor((x0 - C) / C) * C; cx < x0 + o.w + C; cx += C) {
++      const kx = cx / C, ky = cy / C;
++      if (hash(kx, ky, 701) >= DROBIAZGI.szansa) continue;
++      const start = Math.floor(hash(kx, ky, 702) * C * C);
++      let miejsce: { x: number; y: number; nx: number; ny: number } | null = null;
++      for (let k = 0; k < C * C && !miejsce; k += 3) {
++        const q = (start + k) % (C * C), x = cx + (q % C), y = cy + Math.floor(q / C);
++        if (rodzajW(x, y) !== 'trakt') continue;
++        for (const [nx, ny] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
++          const g = rodzajW(x + nx * 2, y + ny * 2);
++          if (g && ZIELONE.has(g) && ZIELONE.has(rodzajW(x + nx * 8, y + ny * 8) ?? '') && ZIELONE.has(rodzajW(x + nx * 12, y + ny * 12) ?? '')) { miejsce = { x, y, nx, ny }; break; }
++        }
++      }
++      if (!miejsce) continue;
++      const od = miejsce.nx ? 10 : 7; // a side road (west/east of us): the bit is wider than tall
++      const px = miejsce.x + miejsce.nx * od, py = miejsce.y + miejsce.ny * (miejsce.ny > 0 ? 12 : 4);
++      const rodzaj = wybierzDrobiazg(hash(kx, ky, 703), klimat);
++      rysujDrobiazg(o, px - x0, py - y0, rodzaj, miejsce.nx !== 0, (kx * 7919 + ky * 104729) | 0, klimat);
++    }
++}
++
++const INK = hex('#1e1a24');
++function pix(o: Obraz, x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < o.w && y < o.h) o.px[y * o.w + x] = c; }
++function cien(o: Obraz, x: number, y: number) { if (x >= 0 && y >= 0 && x < o.w && y < o.h) o.px[y * o.w + x] = mieszaj(o.px[y * o.w + x], INK, 0.35); }
++
++/** Jeden drobiazg, (x, y) = punkt na ziemi pod jego środkiem; `pionowo` = droga biegnie z północy na południe. */
++function rysujDrobiazg(o: Obraz, x: number, y: number, r: Drobiazg, pionowo: boolean, seed: number, klimat?: string) {
++  const DREWNO = [hex('#c08a55'), hex('#9a6a3e'), hex('#7a4f2d'), hex('#5a3820')];
++  if (r === 'glazy') {
++    // 1–3 obłe głazy w odcieniach skał klimatu, z cieniem na SE.
++    const ile = 1 + Math.floor(hash(seed, 1, 711) * 3);
++    const SK = klimat === 'afryka' || klimat === 'suchy' ? ['#c9a77a', '#a88457', '#86663f', '#634a2c'] : ['#a8a2a2', '#8a8488', '#6c676c', '#4e4a50'];
++    for (let n = 0; n < ile; n++) {
++      const w = n === 0 ? 8 + Math.floor(hash(seed, 2, 712) * 5) : 4 + Math.floor(hash(seed, n + 3, 713) * 3);
++      const h = Math.max(3, Math.round(w * 0.7));
++      const bx = x + (n === 0 ? 0 : (hash(seed, n, 714) < 0.5 ? -1 : 1) * (4 + n * 2)), by = y + (n === 0 ? 0 : 1 + n);
++      for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) {
++        const dx = (i + 0.5 - w / 2) / (w / 2), dy = (j + 0.5 - h / 2) / (h / 2);
++        const d = dx * dx + dy * dy;
++        if (d > 1.05) { if (d < 1.6 && dx + dy > 0.6) cien(o, bx - (w >> 1) + i + 1, by - h + 1 + j + 1); continue; }
++        const v = -(dx * 0.6 + dy * 0.8) + (hash(i, j, seed + n) - 0.5) * 0.35;
++        const brzeg = d > 0.72;
++        pix(o, bx - (w >> 1) + i, by - h + 1 + j, brzeg && (dy > 0.2 || dx > 0.4) ? INK : hex(SK[v > 0.45 ? 0 : v > 0 ? 1 : v > -0.45 ? 2 : 3]));
++      }
++    }
++  } else if (r === 'plotek') {
++    // Kawałek krzywego płotu z żerdzi: 3–5 słupków, dwie żerdzie, czasem jedna złamana.
++    const slupki = 3 + Math.floor(hash(seed, 1, 721) * 3), krok = 5, zlamana = hash(seed, 2, 722) < 0.35;
++    if (!pionowo) {
++      const x0 = x - ((slupki - 1) * krok) / 2;
++      for (let n = 0; n < slupki; n++) {
++        const sx = Math.round(x0 + n * krok), dy = hash(seed, n, 723) < 0.3 ? 1 : 0;
++        for (let j = 0; j < 7; j++) { pix(o, sx, y - j + dy, j === 6 ? DREWNO[0] : DREWNO[2]); pix(o, sx + 1, y - j + dy, DREWNO[3]); }
++        cien(o, sx + 2, y + 1);
++      }
++      for (const [hy, kol] of [[4, DREWNO[1]], [2, DREWNO[0]]] as [number, number][])
++        for (let i = 0; i <= (slupki - 1) * krok; i++) {
++          if (zlamana && hy === 2 && i > (slupki - 1) * krok * 0.6) break;
++          pix(o, Math.round(x0 + i), y - hy, kol); pix(o, Math.round(x0 + i), y - hy + 1, DREWNO[3]);
++        }
++    } else {
++      const y0 = y - ((slupki - 1) * krok) / 2;
++      for (let i = 0; i <= (slupki - 1) * krok; i++) {
++        if (zlamana && i > (slupki - 1) * krok * 0.6) break;
++        pix(o, x, Math.round(y0 + i) - 4, DREWNO[1]); pix(o, x + 1, Math.round(y0 + i) - 4, DREWNO[3]); cien(o, x + 2, Math.round(y0 + i) - 2);
++      }
++      for (let n = 0; n < slupki; n++) {
++        const sy = Math.round(y0 + n * krok);
++        for (let j = 0; j < 7; j++) { pix(o, x, sy - j, j === 6 ? DREWNO[0] : DREWNO[2]); pix(o, x + 1, sy - j, DREWNO[3]); }
++        cien(o, x + 2, sy); cien(o, x + 2, sy + 1);
++      }
++    }
++  } else if (r === 'poidlo') {
++    // Drewniane koryto z wodą na krótkich nóżkach (widziane z góry i lekko z przodu).
++    const w = 11, x0 = x - 5;
++    for (let i = -1; i <= w; i++) { cien(o, x0 + i + 1, y + 1); cien(o, x0 + i + 1, y + 2); }
++    for (let j = 0; j < 6; j++) for (let i = 0; i < w; i++) {
++      const brzeg = j === 0 || j === 5 || i === 0 || i === w - 1;
++      const woda = j >= 1 && j <= 2 && i > 0 && i < w - 1;
++      const front = j >= 3;
++      pix(o, x0 + i, y - 5 + j, brzeg ? INK : woda ? hex(i % 4 === 1 && j === 1 ? '#8fc4d8' : '#3b7892') : front ? (j === 3 ? DREWNO[1] : DREWNO[2]) : DREWNO[0]);
++    }
++    pix(o, x0 + 1, y + 1, INK); pix(o, x0 + w - 2, y + 1, INK);
++  } else {
++    // Paśnik: drewniana drabinka na kozłach z sianem i daszkiem z desek.
++    const w = 11, x0 = x - 5;
++    for (let i = 0; i < w + 1; i++) { cien(o, x0 + i + 1, y + 1); }
++    // Kozły (nogi).
++    for (let j = 0; j < 4; j++) { pix(o, x0 + j, y - j, DREWNO[2]); pix(o, x0 + w - 1 - j, y - j, DREWNO[2]); }
++    // Drabinka z sianem.
++    for (let j = 4; j < 10; j++) for (let i = 1; i < w - 1; i++) {
++      const szczebel = i % 3 === 1;
++      pix(o, x0 + i, y - j, szczebel ? DREWNO[1] : hex(hash(i, j, seed) < 0.3 ? '#e8cf78' : hash(i, j, seed + 1) < 0.5 ? '#c9a94a' : '#a88a38'));
++    }
++    for (let i = 0; i < w; i++) { pix(o, x0 + i, y - 4, INK); pix(o, x0 + i, y - 10, DREWNO[0]); pix(o, x0 + i, y - 11, INK); }
++    // Daszek.
++    for (let i = -1; i <= w; i++) { pix(o, x0 + i, y - 12, i % 2 ? DREWNO[2] : DREWNO[1]); pix(o, x0 + i, y - 13, INK); }
++    pix(o, x0, y - 11, INK); pix(o, x0 + w - 1, y - 11, INK);
++  }
++}
+diff --git a/src/gen/index.ts b/src/gen/index.ts
+index a7bd53e0..561c9efb 100644
+--- a/src/gen/index.ts
++++ b/src/gen/index.ts
+@@ -9,3 +9,4 @@ export * from './steampunk';
+ export * from './pojazdy';
+ export * from './pola';
+ export * from './cienieChmur';
++export * from './bruk';
+diff --git a/src/gen/podloze.ts b/src/gen/podloze.ts
+index fc3195cd..7c6f8aa5 100644
+--- a/src/gen/podloze.ts
++++ b/src/gen/podloze.ts
+@@ -1,6 +1,7 @@
+ // Podłoże liczone piksel po pikselu we współrzędnych ŚWIATA (px obrazu = 0,5 px mapy),
+ // więc sąsiednie kawałki mapy łączą się bez szwów i nic nie trzeba wczytywać.
+ import { Obraz, hex, hash, szum, bayer, ciemniej } from './wspolne';
++import { kolorBruku, kolorTraktu } from './bruk';
+ 
+ export type Rodzaj =
+   | 'trawa' | 'laka' | 'park' | 'las_lisciasty' | 'las_iglasty' | 'bruk' | 'chodnik' | 'plac' | 'droga'
+@@ -8,7 +9,18 @@ export type Rodzaj =
+   /** Wydeptana ziemia siedlisk (obóz z palisadą, src/siedliska). */
+   | 'klepisko'
+   /** Bagno siedlisk: błoto (spowalnia) i płycizna (brodzenie). */
+-  | 'bloto' | 'plycizna';
++  | 'bloto' | 'plycizna'
++  /** Droga poza zabudową (trakt między miastami, src/gen/bruk.ts): ubita ziemia z koleinami zamiast kostki. */
++  | 'trakt';
++
++/** Co jeszcze wie malarz podłoża: klimat (kostka), odległość od brzegu drogi i zabudowa (trakt). */
++export interface OpcjePodloza {
++  klimat?: string;
++  /** Odległość piksela drogi od jej brzegu (px generatora; 0 = poza drogą). */
++  odl?: (x: number, y: number) => number;
++  /** Zabudowa 0..1 (1 = miasto). */
++  miasto?: (x: number, y: number) => number;
++}
+ 
+ const P = (a: string[]) => a.map(hex);
+ const T = {
+@@ -18,7 +30,6 @@ const T = {
+   park: P(['#3a6229', '#456f33', '#507b38', '#5c873e', '#678f44', '#75994c']),
+   liscie: P(['#3b4f2a', '#46592d', '#566233', '#6b5a34', '#7d6538']),
+   igly: P(['#3d3d26', '#4a4529', '#5a4c2c', '#6b5530', '#45552e']),
+-  bruk: P(['#5b5560', '#6e6872', '#807a83', '#938d94', '#3a3540']),
+   chodnik: P(['#857e71', '#948d80', '#a19a8b', '#aea797', '#6a6358', '#5f6a3e', '#bab3a2']),
+   plac: P(['#a08e74', '#b09d81', '#bfac8f', '#7a6a55']),
+   droga: P(['#866744', '#98784e', '#ab8a5a', '#bf9c68', '#d3bb88', '#6a4f35']),
+@@ -72,7 +83,10 @@ export function rodzajPostrzepiony(rodzajW: (x: number, y: number) => Rodzaj | n
+ }
+ 
+ /** Kolor podłoża danego rodzaju w punkcie świata (x, y). */
+-export function kolorPodloza(r: Rodzaj, x: number, y: number): number {
++export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza): number {
++  // Kostka w stylu klimatu (Polska: szary granit 8×6 jak dotąd).
++  if (r === 'bruk') return kolorBruku(op?.klimat, x, y);
++  if (r === 'trakt') return kolorTraktu(op?.klimat, x, y, op?.odl?.(x, y) ?? 5, op?.miasto?.(x, y) ?? 0, kolorPodloza('trawa', x, y));
+   const n1 = szum(x / 9, y / 9), n2 = szum(x / 3.3 + 20, y / 3.3 + 7), h = hash(x, y, 1);
+   const mix = n1 * 0.55 + n2 * 0.35 + h * 0.25 - 0.08;
+   switch (r) {
+@@ -86,12 +100,6 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number): number {
+     case 'las_lisciasty': return h < 0.05 ? T.liscie[3 + (h < 0.025 ? 1 : 0)] : pick(T.liscie.slice(0, 3), mix);
+     case 'las_iglasty': return h < 0.04 ? T.igly[4] : pick(T.igly.slice(0, 4), mix);
+     case 'zarosla': return pick(T.zarosla, mix);
+-    case 'bruk': { // kamienie ok. 5×4 px, co drugi rząd przesunięty
+-      const ry = Math.floor(y / 4), ox = (ry & 1) * 2, rx = Math.floor((x + ox) / 5);
+-      if ((y & 3) === 3 || ((x + ox) % 5) === 4) return T.bruk[4];
+-      const t = hash(rx, ry, 3) * 0.7 + n1 * 0.3;
+-      return ((x + ox) % 5 === 0 || (y & 3) === 0) && t > 0.4 ? T.bruk[3] : pick(T.bruk.slice(0, 3), t);
+-    }
+     case 'chodnik': return chodnik(x, y, n1, n2, h);
+     case 'plac': { const ry = Math.floor(y / 16), ox = (ry & 1) * 12;
+       if (y % 16 === 15 || (x + ox) % 24 === 23) return T.plac[3];
+@@ -130,12 +138,12 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number): number {
+  * Granice rodzajów są postrzępione (próbkowanie z przesunięciem ±1–2 px z hasha) – bez pasków krawędzi od grafika.
+  * `rodzajW` w grze: odczyt z płótna „mapy rodzajów” (obszary OSM wypełnione kolorami-identyfikatorami, bez wygładzania).
+  */
+-export function malujPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, cien?: Uint8Array) {
++export function malujPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, cien?: Uint8Array, op?: OpcjePodloza) {
+   for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+     const x = x0 + i, y = y0 + j;
+     const r = rodzajPostrzepiony(rodzajW, x, y);
+     if (!r) continue;
+-    let c = kolorPodloza(r, x, y);
++    let c = kolorPodloza(r, x, y, op);
+     if (cien && cien[j * o.w + i]) c = ciemniej(c);
+     o.px[j * o.w + i] = c;
+   }
+diff --git a/src/gen/runo.ts b/src/gen/runo.ts
+index f3195be8..8c9c9ccb 100644
+--- a/src/gen/runo.ts
++++ b/src/gen/runo.ts
+@@ -93,7 +93,7 @@ export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
+  * łąka gęsta i wysoka; las: paprocie i grzyby. Trzciny przy wodzie dodaje malujWode().
+  * Zwraca listę od góry do dołu (gra rysuje je jako małe sprite'y z wiatrem albo maluje w kawałek).
+  */
+-export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null): Kepka[] {
++export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number): Kepka[] {
+   const out: Kepka[] = [];
+   const krok = 3, sx = Math.ceil(x0 / krok) * krok, sy = Math.ceil(y0 / krok) * krok;
+   for (let y = sy; y < y0 + h; y += krok) for (let x = sx; x < x0 + w; x += krok) {
+@@ -102,7 +102,11 @@ export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW
+     const wys = szum(x / 60 + 2, y / 60 + 7); // plamy wysokiej trawy
+     let r: Runo | null = null;
+     if (k === 'trawa' || k === 'park') {
+-      if (wys > 0.66 && k === 'trawa') r = hh < 0.16 ? 'trawa_wysoka' : hh < 0.2 ? 'trawa_niska' : null;
++      // Outside towns (meadows, verges) about 40 % of the grass is deep (owner, 29 Nov 2026); town lawns keep a quarter
++      // in small patches. szum > 0.561 covers 40 % of the land, > 0.6 a quarter (the old 0.66 ≈ 25 % too).
++      const m = k === 'trawa' && miasto ? miasto(x, y) : 1;
++      const prog = 0.561 + (0.66 - 0.561) * m;
++      if (wys > prog && k === 'trawa') r = hh < 0.16 + 0.14 * (1 - m) ? 'trawa_wysoka' : hh < 0.2 + 0.14 * (1 - m) ? 'trawa_niska' : null;
+       else r = hh < 0.075 ? 'trawa_niska' : hh < 0.079 ? 'kwiaty' : hh < 0.081 ? 'kamyk' : null;
+     } else if (k === 'laka') r = hh < 0.2 ? 'trawa_wysoka' : hh < 0.27 ? 'trawa_niska' : hh < 0.295 ? 'kwiaty' : null;
+     else if (k === 'zarosla' || k === 'mokradlo') r = hh < 0.14 ? (k === 'mokradlo' && hh < 0.06 ? 'trzcina' : 'trawa_wysoka') : null;
+diff --git a/src/gen/woda.ts b/src/gen/woda.ts
+index 1358ec28..626443ad 100644
+--- a/src/gen/woda.ts
++++ b/src/gen/woda.ts
+@@ -27,7 +27,7 @@ const LAD = {
+   bujna: P(['#3a6229', '#45702f', '#527d36']),
+   kamien: P(['#5e5a60', '#7f7a80', '#a8a2a2', '#3a3540']),
+ };
+-const TWARDE: Rodzaj[] = ['bruk', 'chodnik', 'plac', 'droga', 'parking', 'tory', 'skala'];
++const TWARDE: Rodzaj[] = ['bruk', 'trakt', 'chodnik', 'plac', 'droga', 'parking', 'tory', 'skala'];
+ const DZIKIE: Rodzaj[] = ['mokradlo', 'zarosla', 'las_lisciasty', 'las_iglasty', 'laka'];
+ 
+ /** Jaki brzeg w danym miejscu: z rodzaju lądu, a dla trawy/parku – z dużego szumu (odcinki plaży i szuwarów na zmianę). */
+diff --git a/src/kamienie/KamienieMilowe.ts b/src/kamienie/KamienieMilowe.ts
+new file mode 100644
+index 00000000..4230987c
+--- /dev/null
++++ b/src/kamienie/KamienieMilowe.ts
+@@ -0,0 +1,223 @@
++// Kamienie milowe przy traktach (właściciel, 29.11.2026: „kamień milowy z akcją, pokazuje miasta, jakie łączy”).
++// Nic nie jest zapisane w danych mapy: na każdy kilometr kwadratowy poza zabudową gra wybiera punkt najważniejszej
++// drogi najbliższy środkowi komórki (zawsze ten sam), stawia obok niski kamień z mosiężną tabliczką, a po podejściu
++// czyta miejscowości z kafli świata i wybiera w obie strony drogi najbliższą miejscowość leżącą w tym kierunku.
++// Kamienie powstają tylko w okolicy bohatera i znikają, gdy się oddali – „bilion kamieni” nic nie kosztuje.
++import Phaser from 'phaser';
++import { PX_PER_M, distToPolyline, type CityMap, type Line } from '../map/CityMap';
++import { miejscowosciWokol, type Miejscowosc } from '../map/world';
++import { osemka } from '../drogowskazy/Drogowskazy';
++import { hash } from '../gen/wspolne';
++import { lang, tx } from '../i18n';
++import { stylRegionu } from '../content/styleRegionow';
++import { rysujKamien, typKamienia, obrazKamieniaNaMapie, type TypKamienia, type RysunekKamienia } from './rysunek';
++
++export const KAMIENIE = {
++  /** Jeden kamień na tyle metrów (komórka kwadratowa). */
++  komorkaM: 1000,
++  /** Drogi, przy których stoją, od najważniejszej. */
++  drogi: ['major', 'medium', 'minor'] as const,
++  /** Tylko poza zabudową (CityMap.zabudowa poniżej tego). */
++  zabudowaMaks: 0.3,
++  /** Plan wokół bohatera (m), zdejmowanie dalej niż 1,3 × tyle. */
++  widacM: 900,
++  /** Napis nad najbliższym widocznym (m). */
++  napisM: 60,
++  /** Miejscowości: w kierunku drogi ± tyle stopni, od–do km w linii prostej. */
++  katStopnie: 45,
++  odKm: 1.2,
++  doKm: 32,
++  /** Droga jest dłuższa niż prosta – na tabliczce km × tyle. */
++  drogaRazy: 1.25,
++  /** Część kamieni z mosiądzem i zębatką; reszta to goła skała z wykutym napisem. */
++  zdobione: 0.6,
++  /** Część kamieni z jedną miejscowością (tą, która jest bliżej). */
++  jednaNazwa: 0.3,
++};
++
++const WAGA: Record<Miejscowosc['size'], number> = { city: 3, town: 2, village: 1 };
++const KIERUNKI = [
++  ['na wschód', 'east'], ['na południowy wschód', 'south-east'], ['na południe', 'south'], ['na południowy zachód', 'south-west'],
++  ['na zachód', 'west'], ['na północny zachód', 'north-west'], ['na północ', 'north'], ['na północny wschód', 'north-east'],
++] as const;
++
++export interface CelKamienia { nazwa: string; km: number; kier: number; lat: number; lon: number }
++export interface KamienMilowy {
++  id: string;
++  x: number; y: number;
++  /** Kierunek drogi przy kamieniu (jednostkowy). */
++  dx: number; dy: number;
++  cele?: CelKamienia[];
++  typ: TypKamienia;
++  zdobiony: boolean;
++  klimat?: string;
++  czyta?: boolean;
++  img?: Phaser.GameObjects.Image;
++  cien?: Phaser.GameObjects.Image;
++  napis?: Phaser.GameObjects.Text;
++}
++
++/** Najbliższa miejscowość w kierunku (dx, dy) od punktu, wg odległości (miasta liczą się jako bliższe). */
++export function celWKierunku(lista: { nazwa: string; lat: number; lon: number; size: Miejscowosc['size'] }[], lat: number, lon: number, dx: number, dy: number) {
++  const cosL = Math.cos((lat * Math.PI) / 180);
++  const cosMax = Math.cos((KAMIENIE.katStopnie * Math.PI) / 180);
++  let best: (typeof lista)[number] & { km: number; wynik: number; ex: number; ey: number } | null = null;
++  for (const m of lista) {
++    const ex = (m.lon - lon) * 111.32 * cosL, ey = -(m.lat - lat) * 111.32; // km, oś y w dół jak na mapie
++    const km = Math.hypot(ex, ey);
++    if (km < KAMIENIE.odKm || km > KAMIENIE.doKm) continue;
++    const cos = (ex * dx + ey * dy) / km;
++    if (cos < cosMax) continue;
++    const wynik = (km / WAGA[m.size]) * (1 + (1 - cos) * 2);
++    if (!best || wynik < best.wynik || (wynik === best.wynik && m.nazwa < best.nazwa)) best = { ...m, km, wynik, ex, ey };
++  }
++  return best;
++}
++
++export class KamienieMilowe {
++  kamienie = new Map<string, KamienMilowy>();
++  private puste = new Set<string>();
++  private ostatnio = 0;
++  private K = KAMIENIE.komorkaM * PX_PER_M;
++
++  constructor(private scene: Phaser.Scene, private city: CityMap, private host: { widac: (x: number, y: number) => boolean }) {
++    (window as unknown as { __kamienie?: KamienieMilowe }).__kamienie = this;
++  }
++
++  update(hx: number, hy: number, now: number) {
++    if (now - this.ostatnio < 600) return this.napisy(hx, hy);
++    this.ostatnio = now;
++    const K = this.K, R = KAMIENIE.widacM * PX_PER_M;
++    for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++)
++      for (let cy = Math.floor((hy - R) / K); cy <= Math.floor((hy + R) / K); cy++) this.planuj(cx, cy);
++    for (const k of this.kamienie.values()) {
++      const d = Math.hypot(k.x - hx, k.y - hy);
++      if (d < R * 1.3 && !k.img) this.postaw(k);
++      else if (d >= R * 1.3 && k.img) this.zdejmij(k);
++      if (k.img && !k.cele && !k.czyta && d < KAMIENIE.napisM * 3 * PX_PER_M) void this.czytaj(k);
++    }
++    this.napisy(hx, hy);
++  }
++
++  private planuj(cx: number, cy: number) {
++    const key = `${cx},${cy}`;
++    if (this.kamienie.has(key) || this.puste.has(key)) return;
++    const K = this.K, box = { x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K };
++    if (!this.city.ready(box)) return;
++    const q = this.city.query(box);
++    const mx = (cx + 0.5) * K, my = (cy + 0.5) * K;
++    let best: { x: number; y: number; dx: number; dy: number; w: number; d: number; ranga: number } | null = null;
++    for (const l of q.lines) {
++      const ranga = (KAMIENIE.drogi as readonly string[]).indexOf(l.kind);
++      if (ranga < 0 || l.bridge) continue;
++      for (let i = 0; i + 3 < l.pts.length; i += 2) {
++        const ax = l.pts[i], ay = l.pts[i + 1], bx = l.pts[i + 2], by = l.pts[i + 3];
++        const L = Math.hypot(bx - ax, by - ay);
++        if (L < 1) continue;
++        for (let t = 0; t <= L; t += 12) {
++          const x = ax + ((bx - ax) * t) / L, y = ay + ((by - ay) * t) / L;
++          if (x < box.x0 || x >= box.x1 || y < box.y0 || y >= box.y1) continue;
++          const d = Math.hypot(x - mx, y - my);
++          if (best && (ranga > best.ranga || (ranga === best.ranga && d >= best.d))) continue;
++          if (this.city.zabudowa(x, y) >= KAMIENIE.zabudowaMaks) continue;
++          best = { x, y, dx: (bx - ax) / L, dy: (by - ay) / L, w: l.width, d, ranga };
++        }
++      }
++    }
++    if (!best) { this.puste.add(key); return; }
++    // Obok drogi, po stronie z hasha komórki; druga strona, gdy pierwsza zajęta.
++    const strona = hash(cx, cy, 991) < 0.5 ? 1 : -1;
++    for (const s of [strona, -strona]) for (const odM of [1.6, 2.6, 3.8]) {
++      const off = best.w / 2 + odM * PX_PER_M;
++      const x = Math.round(best.x - best.dy * off * s), y = Math.round(best.y + best.dx * off * s);
++      if (!this.city.isFree(x, y, 3, 2) || this.city.roadAt(x, y)) continue;
++      const ll = this.city.toLatLon(x, y);
++      const klimat = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : undefined;
++      this.kamienie.set(key, { id: `${this.city.id}:kamien:${key}`, x, y, dx: best.dx, dy: best.dy, typ: typKamienia(x, y), zdobiony: hash(cx, cy, 993) < KAMIENIE.zdobione, klimat });
++      return;
++    }
++    this.puste.add(key);
++  }
++
++  /** Miejscowości w obie strony drogi (kafle świata; na mapie Lublina też jej własne miejscowości). */
++  private async czytaj(k: KamienMilowy) {
++    k.czyta = true;
++    const ll = this.city.toLatLon(k.x, k.y);
++    if (!Number.isFinite(ll.lat)) { k.cele = []; return; }
++    let lista: { nazwa: string; lat: number; lon: number; size: Miejscowosc['size'] }[] = [];
++    try { lista = (await miejscowosciWokol(ll.lat, ll.lon, lang)).map((m) => ({ nazwa: m.name, lat: m.lat, lon: m.lon, size: m.size })); } catch { /* bez kafli świata */ }
++    for (const t of this.city.townList()) {
++      const p = this.city.toLatLon(t.x, t.y);
++      if (Number.isFinite(p.lat) && !lista.some((m) => m.nazwa === t.name)) lista.push({ nazwa: t.name, lat: p.lat, lon: p.lon, size: t.name === 'Lublin' ? 'city' : 'village' });
++    }
++    const cele: CelKamienia[] = [];
++    for (const s of [1, -1]) {
++      const m = celWKierunku(lista, ll.lat, ll.lon, k.dx * s, k.dy * s);
++      if (m && !cele.some((c) => c.nazwa === m.nazwa)) cele.push({ nazwa: m.nazwa, km: Math.max(1, Math.round(m.km * KAMIENIE.drogaRazy)), kier: osemka(m.ex, m.ey), lat: m.lat, lon: m.lon });
++    }
++    // Czasem tylko jedna nazwa (bliższa).
++    if (cele.length > 1 && hash(Math.round(k.x), Math.round(k.y), 995) < KAMIENIE.jednaNazwa) cele.splice(cele[0].km <= cele[1].km ? 1 : 0, 1);
++    k.cele = cele;
++    k.napis?.destroy(); k.napis = undefined;
++  }
++
++  private postaw(k: KamienMilowy) {
++    const w = Math.floor(hash(Math.round(k.x), Math.round(k.y), 77) * 4);
++    const klucz = `kamien-milowy-${k.typ}-${k.klimat ?? ''}-${w}`;
++    if (!this.scene.textures.exists(klucz)) this.scene.textures.addCanvas(klucz, obrazKamieniaNaMapie(k.typ, k.klimat, w))?.setFilter(Phaser.Textures.FilterMode.NEAREST);
++    if (!this.scene.textures.exists('kamien-cien')) {
++      const cc = document.createElement('canvas'); cc.width = 12; cc.height = 4;
++      const g = cc.getContext('2d')!; g.fillStyle = 'rgba(30,26,36,0.35)';
++      g.fillRect(2, 0, 8, 1); g.fillRect(1, 1, 10, 2); g.fillRect(2, 3, 8, 1);
++      this.scene.textures.addCanvas('kamien-cien', cc)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
++    }
++    k.cien = this.scene.add.image(k.x + 1.5, k.y - 0.5, 'kamien-cien').setScale(0.5).setDepth(-1e7 + 2);
++    k.img = this.scene.add.image(k.x, k.y + 0.5, klucz).setOrigin(0.5, 1).setScale(0.5).setDepth(k.y);
++  }
++
++  private zdejmij(k: KamienMilowy) {
++    k.img?.destroy(); k.cien?.destroy(); k.napis?.destroy();
++    k.img = k.cien = k.napis = undefined;
++  }
++
++  /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z km i strzałkami. */
++  zblizenie(k: KamienMilowy): RysunekKamienia {
++    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${c.km} km`, kier: c.kier }));
++    return rysujKamien(k.typ, k.klimat, (Math.round(k.x) * 7919 + Math.round(k.y) * 104729) | 0, wiersze, k.zdobiony);
++  }
++
++  /** Wiersze tabliczki: „Garbów – 4 km (na północny zachód)”. */
++  wiersze(k: KamienMilowy) {
++    return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][1]})`));
++  }
++
++  private napisy(hx: number, hy: number) {
++    const R = KAMIENIE.napisM * PX_PER_M;
++    let naj: KamienMilowy | null = null, nd = R;
++    for (const k of this.kamienie.values()) {
++      if (!k.img) continue;
++      k.img.setVisible(this.host.widac(k.x, k.y - 3));
++      k.cien!.setVisible(k.img.visible);
++      const d = Math.hypot(k.x - hx, k.y - hy);
++      if (d < nd && k.img.visible && k.cele?.length) { nd = d; naj = k; }
++    }
++    for (const k of this.kamienie.values()) if (k !== naj && k.napis) { k.napis.destroy(); k.napis = undefined; }
++    if (naj && !naj.napis) {
++      const k = naj;
++      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${c.km} km`).join('  ·  ');
++      k.napis = this.scene.add.text(k.x, k.y - 24, tekst, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center' })
++        .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);
++    }
++  }
++
++  /** Kamienie do interakcji (GameScene.interactionCandidates). */
++  widoczne() { return [...this.kamienie.values()].filter((k) => k.img?.visible); }
++
++  destroy() {
++    for (const k of this.kamienie.values()) this.zdejmij(k);
++    this.kamienie.clear();
++  }
++}
++
++/** Czy linia jest przy kamieniu (dla testów). */
++export const przyDrodze = (l: Line, x: number, y: number) => distToPolyline(l.pts, x, y) < l.width / 2 + 5 * PX_PER_M;
+diff --git a/src/kamienie/rysunek.ts b/src/kamienie/rysunek.ts
+new file mode 100644
+index 00000000..033a5856
+--- /dev/null
++++ b/src/kamienie/rysunek.ts
+@@ -0,0 +1,435 @@
++// Rysunek kamienia milowego w zbliżeniu – całość kodem (właściciel, 29.11.2026, wzór: trzy kamienie – słupek
++// z mosiężnymi obręczami, nieregularny głaz, płyta z mosiężną tabliczką; zębatka na górze, strzałki i wyryte napisy).
++// Kształt, faktura, pęknięcia, mech, mosiądz, zębatka, litery i strzałki liczone piksel po pikselu z ziarna kamienia,
++// więc ten sam kamień wygląda zawsze tak samo, a każdy inny inaczej. Litery: własna czcionka 5×7 (wielkie litery,
++// cyfry, polskie znaki; inne akcenty dorysowywane nad literą), wyryte – ciemny rowek, jasna krawędź od dołu/prawej.
++import { hash, hex, mieszaj, szum } from '../gen/wspolne';
++import { naLacinke } from '../transliteracja';
++
++export type TypKamienia = 'slupek' | 'glaz' | 'plyta';
++export interface WierszKamienia { tekst: string; kier: number }
++
++const INK = hex('#1e1a24');
++
++/** Odcienie skały wg klimatu (od jasnego do ciemnego) i mech. */
++const SKALY: Record<string, { k: string[]; mech: string[] }> = {
++  umiarkowany: { k: ['#d9d6cf', '#bdb8b0', '#9f9a93', '#7f7a74', '#615d58'], mech: ['#8fae4a', '#6f9038', '#52702b'] },
++  polnoc: { k: ['#d3d7d9', '#b4b9bd', '#959ba0', '#767c81', '#585e63'], mech: ['#7fa24a', '#5f8238', '#43612b'] },
++  srodziemnomorski: { k: ['#ece2cc', '#d8cab0', '#bfae90', '#a08f71', '#7e6f55'], mech: ['#9aa54e', '#7b863c', '#5d672d'] },
++  balkany: { k: ['#d7d1c7', '#bbb3a7', '#9d9589', '#7f776c', '#625b52'], mech: ['#8fae4a', '#6f9038', '#52702b'] },
++  suchy: { k: ['#ecd3a3', '#d6b885', '#bb9a68', '#9a7b4f', '#7a5f3b'], mech: ['#a8a058', '#8a8244', '#6c6534'] },
++  azja: { k: ['#cfd0cb', '#b1b3ad', '#93958f', '#767872', '#5a5c57'], mech: ['#7faa4a', '#5f8a38', '#43692b'] },
++  afryka: { k: ['#d9a988', '#c18c6a', '#a5704f', '#86563a', '#673f28'], mech: ['#9aa54e', '#7b863c', '#5d672d'] },
++  ameryka_lacinska: { k: ['#cfc8bb', '#b3aa9b', '#958c7d', '#787061', '#5c5548'], mech: ['#7fae4a', '#5f9038', '#43702b'] },
++};
++const MOSIADZ = ['#f6dc90', '#e0b65a', '#c4923a', '#94682a', '#5e3f18'].map(hex);
++
++// ---------------------------------------------------------------- czcionka 5×7
++const G: Record<string, string> = {
++  A: '.###.|#...#|#...#|#####|#...#|#...#|#...#', B: '####.|#...#|#...#|####.|#...#|#...#|####.',
++  C: '.###.|#...#|#....|#....|#....|#...#|.###.', D: '####.|#...#|#...#|#...#|#...#|#...#|####.',
++  E: '#####|#....|#....|####.|#....|#....|#####', F: '#####|#....|#....|####.|#....|#....|#....',
++  G: '.###.|#...#|#....|#.###|#...#|#...#|.####', H: '#...#|#...#|#...#|#####|#...#|#...#|#...#',
++  I: '###|.#.|.#.|.#.|.#.|.#.|###', J: '..###|...#.|...#.|...#.|#..#.|#..#.|.##..',
++  K: '#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#', L: '#....|#....|#....|#....|#....|#....|#####',
++  M: '#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#', N: '#...#|##..#|#.#.#|#..##|#...#|#...#|#...#',
++  O: '.###.|#...#|#...#|#...#|#...#|#...#|.###.', P: '####.|#...#|#...#|####.|#....|#....|#....',
++  Q: '.###.|#...#|#...#|#...#|#.#.#|#..#.|.##.#', R: '####.|#...#|#...#|####.|#.#..|#..#.|#...#',
++  S: '.####|#....|#....|.###.|....#|....#|####.', T: '#####|..#..|..#..|..#..|..#..|..#..|..#..',
++  U: '#...#|#...#|#...#|#...#|#...#|#...#|.###.', V: '#...#|#...#|#...#|#...#|#...#|.#.#.|..#..',
++  W: '#...#|#...#|#...#|#.#.#|#.#.#|#.#.#|.#.#.', X: '#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#',
++  Y: '#...#|#...#|.#.#.|..#..|..#..|..#..|..#..', Z: '#####|....#|...#.|..#..|.#...|#....|#####',
++  Ł: '.#...|.#...|.#.#.|.##..|##...|.#...|.####',
++  0: '.###.|#...#|#..##|#.#.#|##..#|#...#|.###.', 1: '.#.|##.|.#.|.#.|.#.|.#.|###',
++  2: '.###.|#...#|....#|...#.|..#..|.#...|#####', 3: '####.|....#|....#|.###.|....#|....#|####.',
++  4: '...#.|..##.|.#.#.|#..#.|#####|...#.|...#.', 5: '#####|#....|####.|....#|....#|#...#|.###.',
++  6: '.###.|#....|#....|####.|#...#|#...#|.###.', 7: '#####|....#|...#.|..#..|.#...|.#...|.#...',
++  8: '.###.|#...#|#...#|.###.|#...#|#...#|.###.', 9: '.###.|#...#|#...#|.####|....#|....#|.###.',
++  '-': '...|...|...|###|...|...|...', '.': '.|.|.|.|.|.|#', "'": '#|#|.|.|.|.|.', ' ': '...|...|...|...|...|...|...',
++  '(': '.#|#.|#.|#.|#.|#.|.#', ')': '#.|.#|.#|.#|.#|.#|#.', '/': '....#|...#.|...#.|..#..|.#...|.#...|#....',
++};
++/** Znaki nad literą (2 wiersze nad wersalikiem) i pod nią (ogonek, cedylla). */
++const NAD: Record<string, string> = { '́': '..#|.#.', '̇': '.#.|...', '̈': '#.#|...', '̃': '.##|##.', '̊': '.#.|#.#', '̌': '#.#|.#.', '̂': '.#.|#.#', '̀': '#..|.#.' };
++const POD: Record<string, string> = { '̨': '..#|.#.', '̧': '.#.|##.' };
++const WYS = 7, NADW = 2;
++
++function glif(ch: string): { w: number; rows: string[]; nad?: string[]; pod?: string[] } {
++  if (G[ch]) { const r = G[ch].split('|'); return { w: r[0].length, rows: r }; }
++  const rozb = ch.normalize('NFD');
++  const baza = rozb[0], znaki = rozb.slice(1);
++  if (G[baza]) {
++    const r = G[baza].split('|');
++    const nad = [...znaki].map((z) => NAD[z]).find(Boolean)?.split('|');
++    const pod = [...znaki].map((z) => POD[z]).find(Boolean)?.split('|');
++    return { w: r[0].length, rows: r, nad, pod };
++  }
++  return { w: 3, rows: G[' '].split('|') };
++}
++
++/** Maska napisu: 1 = rowek. Zwraca szerokość i maskę (wysokość NADW + 7 + 2). */
++export function maskaNapisu(tekst: string) {
++  let t = tekst.toLocaleUpperCase('pl');
++  if (/[^\u0000-ɏ]/.test(t)) t = (naLacinke(t) ?? t).toLocaleUpperCase('pl');
++  const gl = [...t].map(glif);
++  const w = gl.reduce((s, g) => s + g.w + 1, 0) - 1;
++  const H = NADW + WYS + 2;
++  const m = new Uint8Array(Math.max(1, w) * H);
++  let x = 0;
++  for (const g of gl) {
++    g.rows.forEach((r, y) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') m[(y + NADW) * w + x + i] = 1; });
++    const ox = x + Math.floor((g.w - 3) / 2);
++    g.nad?.forEach((r, y) => { for (let i = 0; i < 3; i++) if (r[i] === '#') m[y * w + ox + i] = 1; });
++    g.pod?.forEach((r, y) => { for (let i = 0; i < 3; i++) if (r[i] === '#') m[(NADW + WYS + y) * w + Math.min(w - 3, ox + 1) + i] = 1; });
++    x += g.w + 1;
++  }
++  return { w: Math.max(1, w), h: H, m };
++}
++
++/** Strzałka 7×7 w jednym z 8 kierunków (0 = wschód, zgodnie z zegarem, oś y w dół). */
++function maskaStrzalki(kier: number) {
++  const W = ['...#...', '..###..', '.#.#.#.', '...#...', '...#...', '...#...', '...#...'];
++  const NW = ['####...', '##.....', '#.#....', '#..#...', '....#..', '.....#.', '......#'];
++  // N=6 → W 0 obrotów, E=0 → 1, S=2 → 2, W=4 → 3; NW=5 → NW 0, NE=7 → 1, SE=1 → 2, SW=3 → 3.
++  const obr = { 6: 0, 0: 1, 2: 2, 4: 3, 5: 0, 7: 1, 1: 2, 3: 3 }[kier] ?? 0;
++  let a = (kier % 2 === 0 ? W : NW).map((r) => [...r].map((c) => (c === '#' ? 1 : 0)));
++  for (let n = 0; n < obr; n++) a = a[0].map((_, i) => a.map((row) => row[i]).reverse());
++  return a;
++}
++
++// ---------------------------------------------------------------- malowanie
++class Plotno {
++  px: Uint32Array;
++  constructor(public w: number, public h: number) { this.px = new Uint32Array(w * h); }
++  set(x: number, y: number, c: number) { if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; }
++  get(x: number, y: number) { return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.px[y * this.w + x] : 0; }
++}
++
++/** Wyrycie maski w kamieniu (rowek ciemny, jasna krawędź od dołu/prawej, cień od góry/lewej) albo w mosiądzu. */
++function wyryj(p: Plotno, ox: number, oy: number, mw: number, mh: number, m: (i: number, j: number) => boolean, ton: (x: number, y: number) => number, mosiadz = false) {
++  for (let j = -1; j <= mh; j++) for (let i = -1; i <= mw; i++) {
++    const w = i >= 0 && j >= 0 && i < mw && j < mh && m(i, j);
++    const x = ox + i, y = oy + j;
++    if (w) { p.set(x, y, mosiadz ? MOSIADZ[4] : mieszaj(ton(x, y), INK, 0.88)); continue; }
++    const zLewejGory = i > 0 && j > 0 && i - 1 < mw && j - 1 < mh && m(i - 1, j - 1);
++    const zGory = j > 0 && i >= 0 && i < mw && j - 1 < mh && m(i, j - 1);
++    const zLewej = i > 0 && j >= 0 && j < mh && i - 1 < mw && m(i - 1, j);
++    if (zGory || zLewej || zLewejGory) p.set(x, y, mosiadz ? MOSIADZ[0] : mieszaj(ton(x, y), hex('#ffffff'), 0.5));
++  }
++}
++
++export interface RysunekKamienia { canvas: HTMLCanvasElement; wiersze: { x: number; y: number; w: number; h: number }[] }
++
++/** Zbliżenie kamienia (px sztuki): kształt `typ`, odcienie klimatu, dwa (albo jeden) wiersze z kierunkami. */
++export function rysujKamien(typ: TypKamienia, klimat: string | undefined, seed: number, wiersze: WierszKamienia[], zdobiony = true): RysunekKamienia {
++  const S = SKALY[klimat ?? ''] ?? SKALY.umiarkowany;
++  const K = S.k.map(hex), M = S.mech.map(hex);
++  const maski = wiersze.map((w) => maskaNapisu(w.tekst));
++  const wierszW = Math.max(40, ...maski.map((m) => m.w + 11));
++  const wierszH = NADW + WYS + 2 + 3;
++  const plytaMosiezna = typ === 'plyta' && zdobiony;
++  const W = Math.min(220, Math.max(64, wierszW + (typ === 'slupek' ? 20 : typ === 'glaz' ? 34 : plytaMosiezna ? 32 : 38)));
++  const tresc = Math.max(1, wiersze.length) * wierszH + (wiersze.length > 1 ? 3 : 0);
++  const gora = typ === 'slupek' ? Math.round(W * 0.12) + (zdobiony ? 13 : 6) : typ === 'glaz' ? (zdobiony ? 24 : 16) : zdobiony ? 18 : 14;
++  // Niskie i krępe (właściciel, 30.11.2026: „mogą być niższe – ten wygląda jak nagrobek, a nie jak kamień”).
++  const proporcja = (typ === 'slupek' ? 0.72 : typ === 'glaz' ? 0.8 : 0.55) + (hash(seed, 99, 4471) - 0.5) * 0.16;
++  const H = Math.max(gora + tresc + (typ === 'plyta' ? 20 : 20), Math.round(W * proporcja));
++  const p = new Plotno(W, H);
++  const r = (k: number) => hash(seed, k, 4471);
++
++  // Sylwetka kamienia (maska) i miejsca na treść.
++  const wnetrze = new Uint8Array(W * H);
++  const podst = H - 7; // linia ziemi
++  let tx0 = 0, tx1 = W, ty0 = gora;
++  if (typ === 'slupek') {
++    const x0 = 6, x1 = W - 7, luk = Math.round(W * 0.12), y0 = 4;
++    for (let y = y0; y < podst - 3; y++) for (let x = x0; x <= x1; x++) {
++      const t = (x - (x0 + x1) / 2) / ((x1 - x0) / 2);
++      const szczyt = y0 + luk * (1 - Math.sqrt(Math.max(0, 1 - t * t))) * 0.9;
++      if (y >= szczyt) wnetrze[y * W + x] = 1;
++    }
++    // Cokół szerszy o 3 px.
++    for (let y = podst - 3; y < podst; y++) for (let x = x0 - 3; x <= x1 + 3; x++) wnetrze[y * W + x] = 2;
++    tx0 = x0 + 5; tx1 = x1 - 5;
++  } else if (typ === 'glaz') {
++    // Wysoki, nieregularny: promień w zależności od kąta (szum) wokół środka, przechylony czubek.
++    const cx = W / 2, rx = W / 2 - 5, ry = (podst - 4) / 2, cy = podst - ry;
++    const pochyl = (r(1) - 0.5) * 0.5;
++    for (let y = 2; y < podst; y++) for (let x = 0; x < W; x++) {
++      const dy = (y - cy) / ry;
++      const dx = (x - cx - pochyl * (cy - y)) / rx;
++      const kat = Math.atan2(dy, dx);
++      const fala = 1 + (szum(kat * 2 + r(2) * 40, r(3) * 40) - 0.5) * 0.18 + (szum(kat * 7 + r(4) * 40, 3) - 0.5) * 0.06;
++      // Górna część węższa, dół płaski na ziemi.
++      const zwez = dy < 0 ? 1 - 0.18 * -dy : 1;
++      if (dx * dx / (zwez * zwez) + dy * dy <= fala * fala || (y > cy && Math.abs(dx) <= fala * zwez * 0.98)) wnetrze[y * W + x] = 1;
++    }
++    tx0 = 8; tx1 = W - 8;
++  } else {
++    // Płyta: trapez (góra węższa) na dwustopniowym cokole.
++    const x0 = 8, x1 = W - 9, y0 = 5, sk = 4;
++    for (let y = y0; y < podst - 6; y++) {
++      const t = (y - y0) / (podst - 6 - y0);
++      const a = Math.round(x0 + sk * (1 - t)), b = Math.round(x1 - sk * (1 - t));
++      for (let x = a; x <= b; x++) wnetrze[y * W + x] = 1;
++    }
++    for (let y = podst - 6; y < podst - 3; y++) for (let x = x0 - 2; x <= x1 + 2; x++) wnetrze[y * W + x] = 2;
++    for (let y = podst - 3; y < podst; y++) for (let x = x0 - 5; x <= x1 + 5; x++) wnetrze[y * W + x] = 2;
++    tx0 = x0 + 6; tx1 = x1 - 6;
++  }
++  const w = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && wnetrze[y * W + x] > 0;
++  // Treść na środku lica (między górnymi ozdobami a cokołem/mchem).
++  ty0 = gora + Math.max(0, Math.floor((podst - (typ === 'plyta' ? 9 : 12) - gora - tresc) / 2));
++
++  // Cień na ziemi (SE) i ziemia pod kamieniem.
++  for (let y = podst - 2; y < podst + 4; y++) for (let x = 2; x < W - 1; x++) {
++    const d = ((x - W / 2 - 3) / (W / 2)) ** 2 + ((y - podst - 0.5) / 3.2) ** 2;
++    if (d < 1 && !w(x, y)) p.set(x, y, mieszaj(hex('#6f8a4a'), INK, 0.35 + (1 - d) * 0.25));
++  }
++
++  // Faktura skały: plamy (szum), światło z NW (fazki), drobne kropki.
++  const ton = (x: number, y: number) => {
++    const n = szum(x / 9 + r(5) * 50, y / 9) * 0.55 + szum(x / 3 + 7, y / 3 + r(6) * 50) * 0.3 + hash(x, y, seed) * 0.15;
++    return K[Math.max(1, Math.min(3, Math.floor(n * 3.4 + 0.3)))];
++  };
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    if (!w(x, y)) continue;
++    let c = ton(x, y);
++    if (!w(x - 1, y) || !w(x, y - 1)) c = K[0];
++    else if (!w(x - 2, y) || !w(x, y - 2)) c = mieszaj(c, K[0], 0.5);
++    if (!w(x + 1, y) || !w(x, y + 1)) c = K[4];
++    else if (!w(x + 2, y) || !w(x, y + 2)) c = mieszaj(c, K[4], 0.5);
++    if (wnetrze[y * W + x] === 2 && w(x, y - 1) && wnetrze[(y - 1) * W + x] === 1) c = K[4]; // cień pod bryłą na cokole
++    if (hash(x, y, seed + 9) > 0.965) c = K[4];
++    p.set(x, y, c);
++  }
++  // Pęknięcia: krótkie zygzaki od krawędzi.
++  const ilePek = 2 + Math.floor(r(7) * 3);
++  for (let n = 0; n < ilePek; n++) {
++    let x = Math.floor(r(10 + n) * W), y = Math.floor(gora * 0.4 + r(20 + n) * (podst - gora * 0.4));
++    // Start na krawędzi: idź w lewo/prawo do brzegu.
++    const kier = r(30 + n) < 0.5 ? -1 : 1;
++    while (w(x + kier, y) && x > 0 && x < W) x += kier;
++    for (let k = 0; k < 6 + Math.floor(r(40 + n) * 8); k++) {
++      if (!w(x, y)) { x -= kier; continue; }
++      p.set(x, y, K[4]); if (w(x, y + 1)) p.set(x, y + 1, mieszaj(p.get(x, y + 1), K[0], 0.4));
++      x -= kier; if (hash(n, k, seed) < 0.5) y += hash(k, n, seed) < 0.5 ? 1 : -1;
++    }
++  }
++
++  // Treść: mosiężna płyta (plyta) albo rycie w skale; obręcze słupka.
++  const tonPlyty = (x: number, y: number) => MOSIADZ[(x + y) % 9 === 0 ? 1 : 2];
++  const rzedy: { x: number; y: number; w: number; h: number }[] = [];
++  let yy = ty0 + 2;
++  if (typ === 'slupek' && zdobiony) {
++    const obrecz = (y: number) => {
++      for (let x = 0; x < W; x++) {
++        if (!w(x, y) && !w(x - 1, y) && !w(x + 1, y)) continue;
++        if (!w(x, y + 1) && !w(x, y)) continue;
++        for (let j = 0; j < 4; j++) p.set(x, y + j, MOSIADZ[[0, 1, 2, 3][j]]);
++      }
++      let a = 0; while (a < W && !w(a, y + 1)) a++;
++      let b = W - 1; while (b > 0 && !w(b, y + 1)) b--;
++      for (let x = a + 3; x < b - 1; x += 7) { p.set(x, y + 1, MOSIADZ[0]); p.set(x, y + 2, MOSIADZ[4]); }
++      for (let j = 0; j < 4; j++) { p.set(a - 1, y + j, INK); p.set(b + 1, y + j, INK); }
++      for (let x = a - 1; x <= b + 1; x++) { p.set(x, y - 1, INK); p.set(x, y + 4, INK); }
++    };
++    obrecz(ty0 - 8);
++    yy = ty0 + 1;
++    obrecz(ty0 + tresc + 3);
++  }
++  if (plytaMosiezna) {
++    const a = tx0 - 4, b = tx1 + 4, y0 = ty0 - 3, y1 = ty0 + tresc + 2;
++    for (let y = y0; y <= y1; y++) for (let x = a; x <= b; x++) {
++      const brzeg = x === a || x === b || y === y0 || y === y1;
++      const faz = x === a + 1 || y === y0 + 1 ? MOSIADZ[0] : x === b - 1 || y === y1 - 1 ? MOSIADZ[3] : tonPlyty(x, y);
++      p.set(x, y, brzeg ? INK : faz);
++    }
++    for (const [x, y] of [[a + 3, y0 + 3], [b - 3, y0 + 3], [a + 3, y1 - 3], [b - 3, y1 - 3]]) { p.set(x, y, MOSIADZ[0]); p.set(x + 1, y + 1, MOSIADZ[4]); }
++    yy = ty0 + 1;
++  }
++  wiersze.forEach((wr, n) => {
++    const m = maski[n];
++    const strzW = 7, odstep = 4;
++    const calosc = m.w + odstep + strzW;
++    // Środek wiersza = środek kamienia na tej wysokości (głaz jest krzywy, płyta zwęża się ku górze).
++    let a = 0, b = W - 1;
++    const yw = yy + NADW + 3;
++    while (a < W && !w(a, yw)) a++;
++    while (b > 0 && !w(b, yw)) b--;
++    const srodekW = typ === 'slupek' || plytaMosiezna ? (tx0 + tx1) / 2 : (a + b) / 2;
++    const x0 = Math.round(srodekW - calosc / 2);
++    // Strzałka po stronie, w którą wskazuje (zachód z lewej), pionowe: pierwsza z lewej, druga z prawej.
++    const zachod = wr.kier === 3 || wr.kier === 4 || wr.kier === 5;
++    const wschod = wr.kier === 7 || wr.kier === 0 || wr.kier === 1;
++    const lewa = zachod || (!wschod && n === 0);
++    const sx = lewa ? x0 : x0 + m.w + odstep, tx = lewa ? x0 + strzW + odstep : x0;
++    const plyta = plytaMosiezna;
++    const tonT = plyta ? tonPlyty : ton;
++    wyryj(p, tx, yy, m.w, m.h, (i, j) => m.m[j * m.w + i] === 1, tonT, plyta);
++    const s = maskaStrzalki(wr.kier);
++    wyryj(p, sx, yy + NADW, 7, 7, (i, j) => s[j][i] === 1, tonT, plyta);
++    rzedy.push({ x: x0 - 3, y: yy - 2, w: calosc + 6, h: wierszH });
++    yy += wierszH;
++    if (n === 0 && wiersze.length > 1) {
++      // Rowek między wierszami (jak w słupku), w płycie – ciemna linia.
++      for (let x = tx0; x <= tx1; x++) if (w(x, yy - 1) || plyta) { p.set(x, yy - 1, plyta ? MOSIADZ[3] : mieszaj(ton(x, yy - 1), INK, 0.45)); p.set(x, yy, plyta ? MOSIADZ[1] : mieszaj(ton(x, yy), hex('#ffffff'), 0.3)); }
++      yy += 3;
++    }
++  });
++
++  // Obwódka atramentem wokół sylwetki.
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
++    if (!w(x, y) && (w(x - 1, y) || w(x + 1, y) || w(x, y - 1) || w(x, y + 1))) p.set(x, y, INK);
++
++  // Zębatka na górze (głaz: z rurkami na boki) – tylko na kamieniach z ozdobami.
++  if (zdobiony) {
++    let cy = 0; const cx = Math.round(W / 2 + (typ === 'glaz' ? (r(8) - 0.5) * 6 : 0));
++    while (cy < H && !w(cx, cy)) cy++;
++    cy += typ === 'slupek' ? 4 : typ === 'glaz' ? 9 : 5;
++    if (typ === 'glaz') for (let x = cx - 14; x <= cx + 14; x++) if (w(x, cy) && Math.abs(x - cx) > 4) { p.set(x, cy - 1, MOSIADZ[1]); p.set(x, cy, MOSIADZ[2]); p.set(x, cy + 1, MOSIADZ[3]); if (Math.abs(x - cx) === 13 || Math.abs(x - cx) === 14) { p.set(x, cy - 2, MOSIADZ[2]); p.set(x, cy + 2, MOSIADZ[3]); } }
++    if (typ === 'plyta') for (let y = cy + 4; y < ty0 - 4; y++) { p.set(cx - 1, y, MOSIADZ[1]); p.set(cx, y, MOSIADZ[2]); p.set(cx + 1, y, MOSIADZ[3]); }
++    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
++      const d = Math.hypot(i, j), a = Math.atan2(j, i);
++      const zab = Math.cos(a * 8) > 0.35 ? 5.6 : 4.3;
++      if (d > zab + 0.5) continue;
++      let c: number;
++      if (d > zab - 0.6) c = INK;
++      else if (d < 1.6) c = MOSIADZ[4];
++      else if (d < 2.4) c = INK;
++      else c = MOSIADZ[i + j < -2 ? 0 : i + j < 2 ? 1 : i + j < 5 ? 2 : 3];
++      p.set(cx + i, cy + j, c);
++    }
++  }
++
++  // Mech: plamy przy ziemi i na górnej krawędzi głazu, kępki trawy u stóp, kamyki.
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    if (!w(x, y)) continue;
++    const przyZiemi = y > podst - 6 - szum(x / 4, 1) * 3;
++    const naGorze = typ === 'glaz' && !w(x, y - 3) && szum(x / 5 + 9, y / 5) > 0.55;
++    if ((przyZiemi && szum(x / 6 + r(9) * 30, y / 4) > 0.6) || naGorze) {
++      if (p.get(x, y) === INK) continue;
++      p.set(x, y, M[hash(x, y, seed + 3) < 0.3 ? 0 : hash(x, y, seed + 4) < 0.6 ? 1 : 2]);
++    }
++  }
++  for (let n = 0; n < 7; n++) {
++    const x = Math.floor(r(50 + n) * (W - 6)) + 3, y = podst + Math.floor(r(60 + n) * 3) - 1;
++    if (w(x, y - 1) && n % 2 === 0) continue;
++    if (n < 4) for (let k = 0; k < 4; k++) { p.set(x - 1 + k, y - (k % 2 ? 2 : 1), M[k % 3]); p.set(x - 1 + k, y, M[1]); }
++    else { p.set(x, y, K[2]); p.set(x + 1, y, K[3]); p.set(x, y - 1, K[1]); p.set(x + 2, y, INK); }
++  }
++
++  // Głębia: widać wierzch i prawy bok bryły, lekko z góry (właściciel: „jakąś głębię, a nie płaski placek”).
++  const D = Math.max(4, Math.min(8, Math.round(Math.min(W, H) * 0.08)));
++  const g = glebia(p, wnetrze, K, M, D, seed, typ === 'glaz', podst - 8);
++  const canvas = document.createElement('canvas');
++  canvas.width = g.p.w; canvas.height = g.p.h;
++  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(g.p.px.buffer as ArrayBuffer), g.p.w, g.p.h), 0, 0);
++  return { canvas, wiersze: rzedy.map((q) => ({ ...q, y: q.y + g.dy })) };
++}
++
++/** Wyciąga lico kamienia w głąb (w prawo-do góry): wierzch jasny, prawy bok ciemny, nowa obwódka wokół całości.
++ *  Lico wkleja się o `D` niżej; zwraca nowe płótno i to przesunięcie. */
++function glebia(src: Plotno, maska: Uint8Array, K: number[], M: number[], D: number, seed: number, mech: boolean, ozdobyDo = 0) {
++  const dx = (t: number) => Math.round(t * 0.6);
++  const W = src.w + dx(D), H = src.h + D;
++  const p = new Plotno(W, H);
++  const lico = (x: number, y: number) => x >= 0 && y >= 0 && x < src.w && y < src.h && maska[y * src.w + x] > 0;
++  const bryla = new Uint8Array(W * H); // 1 lico, 2 wierzch, 3 bok
++  const zrodlo = new Int32Array(W * H);
++  // Normalna sylwetki lica (gradient maski w oknie 7×7) – kierunek, w który patrzy dany kawałek brzegu.
++  const normalna = (i: number): [number, number] => {
++    const x0 = i % src.w, y0 = (i / src.w) | 0;
++    let gx = 0, gy = 0;
++    for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (!lico(x0 + k, y0 + j)) { gx += k; gy += j; }
++    const d = Math.hypot(gx, gy) || 1;
++    return [gx / d, gy / d];
++  };
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    const sx = x, sy = y - D;
++    if (lico(sx, sy)) { bryla[y * W + x] = 1; continue; }
++    for (let t = 1; t <= D; t++) {
++      const fx = sx - dx(t), fy = sy + t;
++      if (!lico(fx, fy)) continue;
++      bryla[y * W + x] = lico(fx, fy - 1) ? 3 : 2;
++      zrodlo[y * W + x] = fy * src.w + fx;
++      break;
++    }
++  }
++  const b = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H ? bryla[y * W + x] : 0;
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    const k = bryla[y * W + x];
++    if (k < 2) continue;
++    // Światło z normalnej krawędzi lica, z której ta ściana wyrasta (gładko, bez prążków na łukach).
++    const [nx, ny] = normalna(zrodlo[y * W + x]);
++    const jasnosc = -ny * 0.85 - nx * 0.35 + (szum(x / 5 + seed % 97, y / 4) - 0.5) * 0.35 + (hash(x, y, seed + 21) - 0.5) * 0.15;
++    let c = jasnosc > 0.55 ? K[0] : jasnosc > 0.2 ? K[1] : jasnosc > -0.15 ? K[2] : jasnosc > -0.5 ? K[3] : K[4];
++    if (k === 2 && mech && szum(x / 4 + 13, y / 3) > 0.6) c = M[hash(x, y, seed + 5) < 0.5 ? 1 : 2];
++    p.set(x, y, c);
++  }
++  // Lico na wierzch; na ścianach bryły zostają tylko ozdoby wystające nad lico (zębatka), nie trawa/cień ani stara obwódka.
++  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
++    const c = src.get(x, y);
++    if (!c) continue;
++    const k = bryla[(y + D) * W + x];
++    if (k >= 2 && (y >= ozdobyDo || c === INK)) { if (!(k === 3 && c === INK)) continue; }
++    p.set(x, y + D, c);
++  }
++  // Krawędź między licem a wierzchem/bokiem: lico ma tam już obwódkę (stary INK) – zostaje jako linia załamania,
++  // tylko rozjaśniona przy wierzchu, żeby nie dzieliła bryły na dwa kamienie.
++  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
++    if (!lico(x, y)) continue;
++    if (!lico(x, y - 1) && b(x, y - 1 + D) === 2) p.set(x, y - 1 + D, mieszaj(K[4], INK, 0.35));
++  }
++  // Nowa obwódka wokół całej bryły.
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
++    if (!bryla[y * W + x] && (b(x - 1, y) || b(x + 1, y) || b(x, y - 1) || b(x, y + 1)) && y < H - 1 - Math.floor(D / 2)) p.set(x, y, INK);
++  return { p, dy: D };
++}
++
++/** Typ kamienia z jego miejsca (słupek 40 %, głaz 30 %, płyta 30 %). */
++export function typKamienia(x: number, y: number): TypKamienia {
++  const u = hash(Math.round(x), Math.round(y), 4473);
++  return u < 0.4 ? 'slupek' : u < 0.7 ? 'glaz' : 'plyta';
++}
++
++/** Mały kamień na mapie (px świata, ½ px mapy): ten sam typ i skała co w zbliżeniu, bez napisów. */
++export function obrazKamieniaNaMapie(typ: TypKamienia, klimat: string | undefined, seed: number) {
++  const S = SKALY[klimat ?? ''] ?? SKALY.umiarkowany;
++  const K = S.k.map(hex), M = S.mech.map(hex);
++  const W = 14, H = 14, podst = H - 2;
++  const p = new Plotno(W, H);
++  const w = new Uint8Array(W * H);
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    let jest = false;
++    if (typ === 'slupek') { const t = (x - 6.5) / 4.5; jest = x >= 2 && x <= 11 && y < podst && y >= 2 + (Math.abs(t) > 0.55 ? 2 * (Math.abs(t) - 0.55) / 0.45 : 0); if (y >= podst - 2 && x >= 1 && x <= 12 && y < podst) jest = true; }
++    else if (typ === 'glaz') { const dx = (x - 7 - (podst - y) * 0.06) / 5, dy = (y - 7) / 5.5; jest = y < podst && dx * dx + dy * dy * (dy < 0 ? 1.15 : 0.7) <= 1 + (hash(x, y, seed) - 0.5) * 0.15; }
++    else { const t = (y - 4) / (podst - 4); jest = y >= 4 && y < podst && x >= Math.round(3 + 2 * (1 - t)) && x <= Math.round(10 - 2 * (1 - t)); if (y >= podst - 2 && y < podst && x >= 1 && x <= 12) jest = true; }
++    if (jest) w[y * W + x] = 1;
++  }
++  const in_ = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && w[y * W + x] === 1;
++  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
++    if (in_(x, y)) {
++      let c = K[hash(x, y, seed) > 0.85 ? 3 : 2];
++      if (!in_(x - 1, y) || !in_(x, y - 1)) c = K[0];
++      else if (!in_(x + 1, y) || !in_(x, y + 1)) c = K[4];
++      else if (x < 7) c = K[1];
++      p.set(x, y, c);
++    } else if (in_(x - 1, y) || in_(x + 1, y) || in_(x, y - 1) || in_(x, y + 1)) p.set(x, y, INK);
++  }
++  // Mosiądz: obręcz (słupek), płytka (płyta), zębatka-kropka (głaz).
++  if (typ === 'slupek') for (let x = 2; x <= 11; x++) { p.set(x, 4, MOSIADZ[1]); p.set(x, 5, MOSIADZ[3]); }
++  if (typ === 'plyta') for (let y = 6; y <= 9; y++) for (let x = 4; x <= 9; x++) p.set(x, y, y === 6 ? MOSIADZ[0] : y === 9 || x === 9 ? MOSIADZ[3] : MOSIADZ[2]);
++  if (typ === 'glaz') { p.set(7, 3, MOSIADZ[1]); p.set(6, 3, MOSIADZ[2]); p.set(7, 4, MOSIADZ[3]); p.set(8, 3, MOSIADZ[2]); }
++  // Wyryte kreski w miejscu napisu.
++  for (const yy of typ === 'plyta' ? [7, 8] : [7, 9]) for (let x = 5; x <= 8; x++) if (x !== 7 || yy % 2) p.set(x, yy, typ === 'plyta' ? MOSIADZ[4] : K[4]);
++  for (const x of [1, 3, 10, 12]) p.set(x, podst, M[1]);
++  p.set(2, podst - 1, M[0]); p.set(11, podst - 1, M[0]);
++  const g = glebia(p, w, K, M, 2, seed, typ === 'glaz', podst - 4).p;
++  const c = document.createElement('canvas');
++  c.width = g.w; c.height = g.h;
++  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(g.px.buffer as ArrayBuffer), g.w, g.h), 0, 0);
++  return c;
++}
++
++// Previews/tests (scripts/tests/kamienie-plansza.mjs).
++if (typeof window !== 'undefined') (window as unknown as { __rysujKamien?: typeof rysujKamien }).__rysujKamien = rysujKamien;
+diff --git a/src/map/CityMap.ts b/src/map/CityMap.ts
+index 3ecaf635..879316a6 100644
+--- a/src/map/CityMap.ts
++++ b/src/map/CityMap.ts
+@@ -34,7 +34,7 @@ const LINE_WIDTH_M: Record<string, number> = {
+   major: 14, medium: 11, minor: 7, service: 4, track: 3, pedestrian: 6, path: 2.5, steps: 2.5,
+   rail: 3, tram: 2.5, river: 14, stream: 3, ditch: 1.5, platform: 4,
+ };
+-export type Surface = 'asfalt' | 'sciezka' | 'trawa' | 'las' | 'piasek' | 'bloto' | 'brod';
++export type Surface = 'asfalt' | 'sciezka' | 'trawa' | 'las' | 'piasek' | 'bloto' | 'brod' | 'pole';
+ export const ROAD_KINDS = new Set(['major', 'medium', 'minor', 'service', 'track', 'pedestrian', 'path', 'steps']);
+ /** Roads walked at full speed (the rest are paths and dirt tracks). */
+ const PAVED_ROADS = new Set(['major', 'medium', 'minor', 'service', 'pedestrian']);
+@@ -944,6 +944,7 @@ export class CityMap {
+       if (added.length) for (const f of this.placeListeners) f(added);
+     }
+     this.surfaces.clear();
++    this.zabudowaWezly.clear();
+     const box = { x0: cx * this.tilePx, y0: cy * this.tilePx, x1: (cx + 1) * this.tilePx, y1: (cy + 1) * this.tilePx };
+     for (const f of this.tileListeners) f(box);
+   }
+@@ -1281,25 +1282,68 @@ export class CityMap {
+     this.surfaces.clear();
+   }
+ 
++  /**
++   * How built-up the land around (x, y) is, 0..1 (owner, 29 Nov 2026: cobbles in towns, cart roads between them;
++   * MapRenderer passes the same values to the ground painter). Share of land under buildings in a 200 m square,
++   * 4 % or less = open country (0), 10 % or more = town (1); computed on a 32 px grid of corners, blended between.
++   */
++  zabudowa(x: number, y: number): number {
++    if (this.loch) return 1;
++    const K = CityMap.ZABUDOWA_KOM, fx = x / K, fy = y / K, i = Math.floor(fx), j = Math.floor(fy), ax = fx - i, ay = fy - j;
++    return (this.zabudowaWezla(i, j) * (1 - ax) + this.zabudowaWezla(i + 1, j) * ax) * (1 - ay)
++      + (this.zabudowaWezla(i, j + 1) * (1 - ax) + this.zabudowaWezla(i + 1, j + 1) * ax) * ay;
++  }
++  static readonly ZABUDOWA_KOM = 32;
++  private zabudowaWezly = new Map<number, number>();
++  private polaBudynkow = new WeakMap<Building, number>();
++  zabudowaWezla(i: number, j: number): number {
++    const k = i * 1_000_003 + j;
++    let v = this.zabudowaWezly.get(k);
++    if (v !== undefined) return v;
++    const K = CityMap.ZABUDOWA_KOM, x = i * K, y = j * K, R = 100 * PX_PER_M;
++    let suma = 0;
++    for (const b of this.buildingGrid.query({ x0: x - R, y0: y - R, x1: x + R, y1: y + R })) {
++      const sx = (b.x0 + b.x1) / 2, sy = (b.y0 + b.y1) / 2;
++      if (Math.abs(sx - x) > R || Math.abs(sy - y) > R) continue;
++      let pole = this.polaBudynkow.get(b);
++      if (pole === undefined) {
++        const r = b.rings[0];
++        if (r && r.length >= 6) { pole = 0; for (let q = 0, n = r.length; q < n; q += 2) { const q2 = (q + 2) % n; pole += r[q] * r[q2 + 1] - r[q2] * r[q + 1]; } pole = Math.abs(pole) / 2; }
++        else pole = (b.x1 - b.x0) * (b.y1 - b.y0) * 0.6; // a stub whose tile isn't in yet
++        this.polaBudynkow.set(b, pole);
++      }
++      suma += pole;
++    }
++    const t = Math.max(0, Math.min(1, (suma / (4 * R * R) - 0.04) / 0.06));
++    v = t * t * (3 - 2 * t);
++    if (this.zabudowaWezly.size > 100_000) this.zabudowaWezly.clear();
++    this.zabudowaWezly.set(k, v);
++    return v;
++  }
++
+   private surfaceNow(x: number, y: number): Surface {
+     const sd = this.podlozeSiedliska?.(x, y);
+     if (sd) return sd;
+     let path = false;
+     for (const l of this.lineGrid.at(x, y)) {
+       if (!ROAD_KINDS.has(l.kind) || distToPolyline(l.pts, x, y) > l.width / 2) continue;
+-      if (PAVED_ROADS.has(l.kind)) return 'asfalt';
++      // A street outside built-up land is a rutted cart road: walked like a dirt track.
++      if (PAVED_ROADS.has(l.kind)) return (l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor') && this.zabudowa(x, y) < 0.5 ? 'sciezka' : 'asfalt';
+       path = true;
+     }
+     let top: Area | null = null;
+     for (const a of this.areaGrid.at(x, y)) {
+       if (x < a.x0 || x > a.x1 || y < a.y0 || y > a.y1 || !pointInRings(a.rings, x, y)) continue;
+       // Paved streets and squares win wherever they are in the draw order.
+-      if (a.kind === 'paved' || a.kind === 'plaza' || a.kind === 'parking') return 'asfalt';
++      if (a.kind === 'paved') return this.zabudowa(x, y) < 0.5 ? 'sciezka' : 'asfalt';
++      if (a.kind === 'plaza' || a.kind === 'parking') return 'asfalt';
+       if (!top || a.id > top.id) top = a;
+     }
+     if (path) return 'sciezka';
+     if (top && (top.kind === 'forest' || top.kind === 'scrub')) return 'las';
+     if (top && top.kind === 'sand') return 'piasek';
++    // Fields and allotments: soft tilled soil between the rows, not grass (owner, 29 Nov 2026).
++    if (top && (top.kind === 'farmland' || top.kind === 'allotments')) return 'pole';
+     return 'trawa';
+   }
+ 
+diff --git a/src/map/MapRenderer.ts b/src/map/MapRenderer.ts
+index 2f2498cb..571d6113 100644
+--- a/src/map/MapRenderer.ts
++++ b/src/map/MapRenderer.ts
+@@ -43,6 +43,11 @@ export { AREA_FILL, ROAD_FILL };
+ // cartoon top-down style. Chunks are drawn on demand and recycled.
+ 
+ const CHUNK = 512; // px
++/**
++ * Gas lamps, hydrants and poster columns only in towns (owner, 29 Nov 2026: „latarnie poza miastami zupełnie nie pasują”).
++ * The worker turns cobbles into cart roads below 0.5 ± 0.15 (noisy edge), so above 0.65 no cart road can be beside them.
++ */
++const TYLKO_W_MIESCIE = 0.65;
+ /**
+  * Canvas pixels per map pixel in the map chunks: 2 on sharp screens (OSTROSC),
+  * so the artist's 3× graphics keep twice the detail and roof edges and lamps
+@@ -1030,7 +1035,19 @@ export class MapRenderer {
+     // Trees follow the climate of the chunk's place (report: Burgas had Lublin's trees).
+     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
+     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
+-    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)) };
++    return { ...kinds, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), zabudowa: this.zabudowaKawalka(x0, y0) };
++  }
++
++  /** Built-up land around the chunk (CityMap.zabudowa corners) for the painter: cobbles in towns, cart roads between. */
++  private zabudowaKawalka(x0: number, y0: number) {
++    const m = this.map;
++    if (m.loch) return undefined;
++    const K = CityMap.ZABUDOWA_KOM, marg = MARGINES / GEN_DOTS + K;
++    const i0 = Math.floor((x0 - marg) / K), j0 = Math.floor((y0 - marg) / K);
++    const i1 = Math.ceil((x0 + CHUNK + marg) / K), j1 = Math.ceil((y0 + CHUNK + marg) / K);
++    const w = i1 - i0 + 1, h = j1 - j0 + 1, v = new Uint8Array(w * h);
++    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) v[j * w + i] = Math.round(m.zabudowaWezla(i0 + i, j0 + j) * 255);
++    return { x0: i0 * K * GEN_DOTS, y0: j0 * K * GEN_DOTS, b: K * GEN_DOTS, w, h, v };
+   }
+ 
+   /** Relief (spread of heights, m) within GORY.poziomiceRzezbaM of a point: mountains from GORY.poziomiceOdM. */
+@@ -1725,14 +1742,14 @@ export class MapRenderer {
+         if (this.deco.hydrant) {
+           this.along(l, D.hydrant.coM * PX_PER_M, (x, y, ux, uy, side) => {
+             const hx = x - uy * (off + PX_PER_M) * side, hy = y + ux * (off + PX_PER_M) * side;
+-            if (free(hx, hy) && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
++            if (free(hx, hy) && m.zabudowa(hx, hy) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, hx, hy)) this.stand(ctx, 'hydrant', hx, hy);
+           });
+         }
+         if (this.deco.slup && l.kind !== 'minor') {
+           this.along(l, D.slup.coM * PX_PER_M, (x, y, ux, uy, side) => {
+             const offset = off + (rysowanaMakieta ? 4 : 2) * PX_PER_M;
+             const px = x + uy * offset * side, py = y - ux * offset * side;
+-            if (free(px, py) && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
++            if (free(px, py) && m.zabudowa(px, py) >= TYLKO_W_MIESCIE && !onOtherRoad(m, l, px, py) && (!rysowanaMakieta || !m.roadAt(px, py))) this.stand(ctx, 'slup', px, py);
+           });
+         }
+       }
+@@ -1803,7 +1820,8 @@ export class MapRenderer {
+           // At the road's edge: a little further out there is no more road (a dual carriageway's middle or a wide junction).
+           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
+           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
+-          if (edge && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
++          // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
++          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
+           side = -side;
+           t += step;
+         }
+diff --git a/src/map/world.ts b/src/map/world.ts
+index 51df9428..3ce7fed4 100644
+--- a/src/map/world.ts
++++ b/src/map/world.ts
+@@ -117,6 +117,15 @@ export async function nearestLocality(lat: number, lon: number, lang: 'pl' | 'en
+   return all.sort((a, b) => m(a) / WAGA_MIEJSCOWOSCI[a.size] - m(b) / WAGA_MIEJSCOWOSCI[b.size])[0] ?? null;
+ }
+ 
++/** All towns and villages of the 3×3 zoom-11 tiles round (lat, lon) (~35 km): what milestones point to. */
++export async function miejscowosciWokol(lat: number, lon: number, lang: 'pl' | 'en'): Promise<Miejscowosc[]> {
++  const nn = 2 ** ZL;
++  const tx = Math.floor(((lon + 180) / 360) * nn);
++  const ty = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * nn);
++  const lists = await Promise.all([-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => placesOfTile(tx + dx, ty + dy, lang).catch(() => []))));
++  return lists.flat();
++}
++
+ // ---------------------------------------------------------------- low-zoom tiles (city boards)
+ 
+ const kafleCache = new Map<string, Promise<VectorTile | null>>();
+diff --git a/src/map/ziemia09.ts b/src/map/ziemia09.ts
+index 9242f94f..94616d30 100644
+--- a/src/map/ziemia09.ts
++++ b/src/map/ziemia09.ts
+@@ -3,7 +3,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
+ import { prostokatnosc } from '../gen/dachyKsztalt';
+ import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
+ import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
+-import { tor, kolorPodloza , koleiny } from '../gen';
++import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
+ import { rurociagWzdluz } from '../gen';
+ import type { Rura09 } from './rury09';
+ import { malujKociol } from './kociol09';
+@@ -30,7 +30,10 @@ export type Rodzaj09 = Rodzaj | 'peron' | 'targ';
+ export const RODZAJE: Rodzaj09[] = [
+   'trawa', 'laka', 'park', 'las_lisciasty', 'las_iglasty', 'bruk', 'chodnik', 'plac', 'droga', 'piasek', 'woda',
+   'pole_orka', 'pole_zboze', 'zarosla', 'parking', 'cmentarz', 'mokradlo', 'skala', 'tory', 'peron', 'targ', 'klepisko', 'bloto', 'plycizna',
++  // Not drawn on the kind canvas: cobbles outside built-up land become 'trakt' in the worker (zabudowa).
++  'trakt',
+ ];
++const BRUK_ID = RODZAJE.indexOf('bruk'), TRAKT_ID = RODZAJE.indexOf('trakt');
+ const PERON_ID = RODZAJE.indexOf('peron'), TORY_ID = RODZAJE.indexOf('tory'), TARG_ID = RODZAJE.indexOf('targ');
+ 
+ /** Budynek do namalowania (współrzędne w px generatora = px mapy × GEN_DOTS). */
+@@ -92,6 +95,11 @@ export interface Zlecenie {
+   szlaki?: { linie: { p: number[]; pol: number }[]; wolne: number; rzadziej: number; zostaje: number };
+   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
+   siedliska?: Siedlisko[];
++  /**
++   * Built-up land (CityMap.zabudowa) on a grid of `b` gen px, w × h corners from (x0, y0) gen px, 0..255: low = between
++   * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
++   */
++  zabudowa?: { x0: number; y0: number; b: number; w: number; h: number; v: Uint8Array };
+ }
+ 
+ /** Pole (farmland) albo działki (allotments) do obsiania pasami (src/gen/pola.ts, zadanie G11). */
+@@ -298,16 +306,42 @@ function malujPerony(o: Obraz, ids: Uint8Array, S: number, X0: number, Y0: numbe
+  */
+ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[] } {
+   const { ids, S, X0, Y0, N } = z;
++  // Built-up land: streets outside towns become cart roads ('trakt'), grass there grows tall (owner, 29 Nov 2026).
++  const zb = z.zabudowa;
++  const miasto = zb ? (x: number, y: number) => {
++    const fx = Math.max(0, Math.min(zb.w - 1.001, (x - zb.x0) / zb.b)), fy = Math.max(0, Math.min(zb.h - 1.001, (y - zb.y0) / zb.b));
++    const i = Math.floor(fx), j = Math.floor(fy), ax = fx - i, ay = fy - j, q = j * zb.w + i, v = zb.v;
++    return ((v[q] * (1 - ax) + v[q + 1] * ax) * (1 - ay) + (v[q + zb.w] * (1 - ax) + v[q + zb.w + 1] * ax) * ay) / 255;
++  } : () => 1;
++  let ids2 = ids, droga: Uint8Array | null = null;
++  if (zb) for (let k = 0; k < S * S; k++) {
++    if (ids[k] !== BRUK_ID) continue;
++    const x = X0 - MARGINES + (k % S), y = Y0 - MARGINES + ((k / S) | 0);
++    // A ragged town edge: the threshold wanders with low-frequency noise.
++    if (miasto(x, y) >= 0.5 + (szum(x / 40 + 3, y / 40 + 1) - 0.5) * 0.3) continue;
++    if (ids2 === ids) ids2 = ids.slice();
++    ids2[k] = TRAKT_ID;
++  }
++  // Distance from the road's edge (cobbles and cart roads together): sand on cobbles, ruts and grassy edges on cart roads.
++  for (let k = 0; k < S * S; k++) if (ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID) { droga = new Uint8Array(S * S); break; }
++  if (droga) for (let k = 0; k < S * S; k++) droga[k] = ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID ? 1 : 0;
++  const odlD = droga ? odlegloscOdBrzegu(droga, S) : null;
++  const odl = (x: number, y: number) => {
++    const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
++    return odlD && i >= 0 && j >= 0 && i < S && j < S ? odlD[j * S + i] : 0;
++  };
+   const rodzajW = (x: number, y: number): Rodzaj | null => {
+     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
+     if (i < 0 || j < 0 || i >= S || j >= S) return null;
+-    const r = RODZAJE[ids[j * S + i]];
++    const r = RODZAJE[ids2[j * S + i]];
+     return r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
+   };
+   const obraz = nowy(N, N);
+-  malujPodloze(obraz, X0, Y0, rodzajW);
++  const opPodloza = { klimat: z.klimat, odl, miasto };
++  malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
++  if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
+   const trzciny = malujWode(obraz, X0, Y0, rodzajW);
+-  for (const k of posiejRuno(X0, Y0, N, N, rodzajW)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
++  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
+   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
+   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
+   malujGroby(obraz, X0, Y0, N, rodzajW);
+@@ -320,6 +354,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
+     for (const q of malujPas(obraz, pas, u, z.miesiac, X0, Y0, 0, { wycinek, rysunki: RYSUNKI, zebrane, dojrzale: z.dojrzale }))
+       if (q.x >= X0 && q.y >= Y0 && q.x < X0 + N && q.y < Y0 + N) zbior.push(q);
+   }
++  // Roadside bits by cart roads (boulders, a bit of fence, a trough, a hay feeder), over grass and fields.
++  if (zb) ozdobyTraktu(obraz, X0, Y0, rodzajW, z.klimat);
+   // Tory: podsypka, podkłady, szyny (generator), potem perony na wierzchu (płyty z jasną krawędzią i żółtą linią).
+   const wodaPod = (x: number, y: number) => {
+     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index abd07b53..94fdc8db 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -121,6 +121,8 @@ import { Lowiska } from './Lowiska';
+ import { siedliska } from '../siedliska/wlacznik';
+ import { WidokSiedlisk } from '../siedliska/Widok';
+ import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
++import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
++import type { RysunekKamienia } from '../kamienie/rysunek';
+ import { przejscieSiedlisk } from '../siedliska/rejestr';
+ import type { Siedlisko } from '../siedliska/typy';
+ import { PrologRekruta } from './PrologRekruta';
+@@ -187,8 +189,8 @@ import { OprawaWalki, kolorySmugi } from '../walka/oprawa';
+ import { DynamikaRuchu } from '../ruch';
+ 
+ /** Footstep sound and dust colour by the ground under the boots (src/ruch.ts, audio/syntezaWalki.ts). */
+-const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'krok-trawa', las: 'krok-trawa', piasek: 'krok-piasek', bloto: 'krok-bloto', brod: 'krok-bloto' } as const;
+-const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0 } as const;
++const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'krok-trawa', las: 'krok-trawa', piasek: 'krok-piasek', bloto: 'krok-bloto', brod: 'krok-bloto', pole: 'krok-ziemia' } as const;
++const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0, pole: 0x7a6044 } as const;
+ import type { CombatSound } from '../audio/combatCatalog';
+ import { SladyStop } from '../sladyStop';
+ import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
+@@ -568,6 +570,8 @@ export class GameScene extends Phaser.Scene {
+   private widokSiedlisk: WidokSiedlisk | null = null;
+   /** Danger signposts at big crossings pointing to the nearest medium+ settlement (src/drogowskazy). */
+   private drogowskazy: Drogowskazy | null = null;
++  /** Milestones by cart roads between towns, naming the towns either way (src/kamienie). */
++  private kamienie: KamienieMilowe | null = null;
+   /** Dungeon entrances around the hero on the surface (live fight only) and, underground, the dungeon itself. */
+   private prolog?: PrologRekruta;
+   /** Elzet 10, the owner's robot quest (Lublin, live fight only). */
+@@ -1043,6 +1047,10 @@ export class GameScene extends Phaser.Scene {
+     this.drogowskazy = this.lowiska?.obozy && new URLSearchParams(location.search).get('drogowskazy') !== '0'
+       ? new Drogowskazy(this, this.city, this.lowiska, { widac: (x, y) => pointInPolygon(this.vision, x, y) })
+       : null;
++    this.kamienie?.destroy();
++    this.kamienie = !this.city.loch && !demo.on && new URLSearchParams(location.search).get('kamienie') !== '0'
++      ? new KamienieMilowe(this, this.city, { widac: (x, y) => pointInPolygon(this.vision, x, y) })
++      : null;
+     if (this.widokSiedlisk) {
+       const naSiedlisko = (sd: Siedlisko) => {
+         this.streets.usunPrzySiedlisku(sd.x, sd.y, (sd.ramka.x1 - sd.ramka.x0) / 2 + 60 * PX_PER_M);
+@@ -1497,6 +1505,7 @@ export class GameScene extends Phaser.Scene {
+     this.streets.update(this.player.x, this.player.y, now);
+     this.widokSiedlisk?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
+     this.drogowskazy?.update(this.player.x, this.player.y, now);
++    this.kamienie?.update(this.player.x, this.player.y, now);
+     }
+     if (!this.loch) this.clearHomeArea(); // underground the arrival spot is no safe home
+     const chasers = this.enemies.filter((e) => e.chasing && !e.isDead);
+@@ -1950,6 +1959,7 @@ export class GameScene extends Phaser.Scene {
+     for(const a of this.artillery?.interactionStops()??[])add(`artillery:${a.stop.id}`,a,a.metro?'enter':'use',a.stop.name,()=>this.otworzStacje(a.stop));
+     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
+     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
++    for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
+     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
+   }
+ 
+@@ -8171,6 +8181,16 @@ export class GameScene extends Phaser.Scene {
+   }
+ 
+   /** A danger signpost read with E/ACT/click: what lives where, and the arrow can lead there. */
++  /** A milestone: the towns either way along the road, with a „guide me” for each (src/kamienie). */
++  private czytajKamien(k: KamienMilowy) {
++    const cele = k.cele ?? [];
++    const ui = this.scene.get('ui') as unknown as { openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void): void };
++    ui.openKamien(this.kamienie!.zblizenie(k), cele.length > 0, (i) => {
++      const c = cele[i];
++      if (c) this.prowadzDo({ nazwa: c.nazwa, lat: c.lat, lon: c.lon, rodzaj: 'cel', km: c.km });
++    });
++  }
++
+   private czytajDrogowskaz(z: Drogowskaz) {
+     const c = z.cel;
+     if (!c || !this.drogowskazy) return;
+diff --git a/src/scenes/UIScene.ts b/src/scenes/UIScene.ts
+index 4cd8171b..7c14a367 100644
+--- a/src/scenes/UIScene.ts
++++ b/src/scenes/UIScene.ts
+@@ -1,3 +1,5 @@
++import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
++import type { RysunekKamienia } from '../kamienie/rysunek';
+ import { rangedWeapon } from '../inventory';
+ import { openMusic } from '../ui/music';
+ import { tx } from '../i18n';
+@@ -1188,6 +1190,14 @@ export class UIScene extends Phaser.Scene {
+   }
+ 
+   /** A city board's map (GameScene.otworzTablice): the world sleeps meanwhile, like the map screen. */
++  /** A milestone's close-up (src/ui/kamienMilowy.ts); the world sleeps meanwhile. */
++  openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void) {
++    if (this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta() || kamienOtwarty()) return;
++    touchInput.attack = false;
++    this.sleepWorld();
++    pokazKamien(r, podpowiedz, onProwadz, () => this.wakeWorld());
++  }
++
+   openTablica(t: { x: number; y: number }) {
+     const game = this.scene.get('game') as GameScene;
+     if (!game.player || this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta()) return;
+diff --git a/src/sladyStop.ts b/src/sladyStop.ts
+index 57a84329..67417384 100644
+--- a/src/sladyStop.ts
++++ b/src/sladyStop.ts
+@@ -21,10 +21,10 @@ export const SLADY = {
+   /** Prints kept at once (oldest go first). */
+   maks: 60,
+   /** Print colour and strength per ground. */
+-  kolor: { bloto: 0x2a1e12, piasek: 0x8a6c3e, sciezka: 0x4a3826, snieg: 0x7d93ab } as Record<string, number>,
+-  alfa: { bloto: 0.75, piasek: 0.6, sciezka: 0.6, snieg: 0.65 } as Record<string, number>,
++  kolor: { pole: 0x3e2c1c, bloto: 0x2a1e12, piasek: 0x8a6c3e, sciezka: 0x4a3826, snieg: 0x7d93ab } as Record<string, number>,
++  alfa: { pole: 0.55, bloto: 0.75, piasek: 0.6, sciezka: 0.6, snieg: 0.65 } as Record<string, number>,
+   /** The pushed-up rim at the toe (lighter). */
+-  rant: { bloto: 0x7a6348, piasek: 0xf2dfae, sciezka: 0x8a7458, snieg: 0xf4f8ff } as Record<string, number>,
++  rant: { pole: 0x8a6e50, bloto: 0x7a6348, piasek: 0xf2dfae, sciezka: 0x8a7458, snieg: 0xf4f8ff } as Record<string, number>,
+   /** Grass: blades per step, their life (ms), length (map px). */
+   zdzbla: 7,
+   zdzbloMs: 800,
+@@ -45,6 +45,7 @@ export function sladNa(pod: Surface): string | null {
+   if (pod === 'brod' || pod === 'asfalt') return null; // water closes over a print; streets are swept
+   if (weather.snowLevel > 0) return 'snieg';
+   if (pod === 'piasek') return 'piasek';
++  if (pod === 'pole') return isWet() ? 'bloto' : 'pole';
+   if (pod === 'sciezka' && isWet()) return 'sciezka';
+   return null;
+ }
+diff --git a/src/ui/kamienMilowy.ts b/src/ui/kamienMilowy.ts
+new file mode 100644
+index 00000000..6be24f39
+--- /dev/null
++++ b/src/ui/kamienMilowy.ts
+@@ -0,0 +1,47 @@
++// Zbliżenie kamienia milowego (właściciel, 29.11.2026: „zamiast menu kamieni chciałbym takie coś widzieć”): rysunek
++// z src/kamienie/rysunek.ts powiększony w pikselach na środku ekranu. Dotknięcie wyrytej nazwy = „Prowadź”,
++// dotknięcie obok, ✕ albo Escape zamyka.
++import type { RysunekKamienia } from '../kamienie/rysunek';
++import { tx } from '../i18n';
++
++let otwarte: HTMLElement | null = null;
++export const kamienOtwarty = () => !!otwarte;
++
++export function pokazKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void, onClose: () => void) {
++  zamknij();
++  const el = document.createElement('div');
++  el.className = 'm-screen';
++  el.id = 'kamien-milowy';
++  el.style.cssText = 'position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(20,16,24,0.55);touch-action:none';
++  const skala = Math.max(2, Math.floor(Math.min((innerWidth - 24) / r.canvas.width, (innerHeight * 0.72) / r.canvas.height)));
++  const c = r.canvas;
++  c.style.cssText = `width:${c.width * skala}px;height:${c.height * skala}px;image-rendering:pixelated;cursor:pointer;filter:drop-shadow(0 4px 0 rgba(0,0,0,.35))`;
++  c.setAttribute('role', 'img');
++  c.setAttribute('aria-label', tx('Kamień milowy', 'Milestone'));
++  const hint = document.createElement('div');
++  hint.style.cssText = 'font:600 15px "Alegreya Sans",sans-serif;color:#ffe9c7;text-shadow:0 1px 0 #1e1a24,0 0 3px #1e1a24;text-align:center;max-width:90vw';
++  hint.textContent = podpowiedz ? tx('Dotknij nazwy, a strzałka poprowadzi tam drogą.', 'Tap a name and the arrow will guide you there.') : tx('Litery starł czas.', 'Time has worn the letters away.');
++  const x = document.createElement('button');
++  x.textContent = '✕';
++  x.setAttribute('aria-label', tx('Zamknij', 'Close'));
++  x.className = 'm-btn';
++  x.style.cssText = 'position:absolute;top:12px;right:12px;width:44px;height:44px;font-size:20px';
++  const zamknijIOddaj = () => { zamknij(); onClose(); };
++  x.onclick = (e) => { e.stopPropagation(); zamknijIOddaj(); };
++  c.onclick = (e) => {
++    e.stopPropagation();
++    // offsetX/Y are in the element's own (untransformed) box – also when the page is turned on an upright phone.
++    const px = (e.offsetX / c.clientWidth) * c.width, py = (e.offsetY / c.clientHeight) * c.height;
++    const i = r.wiersze.findIndex((w) => px >= w.x && px <= w.x + w.w && py >= w.y && py <= w.y + w.h);
++    if (i >= 0) { zamknijIOddaj(); onProwadz(i); }
++  };
++  el.onclick = zamknijIOddaj;
++  el.append(c, hint, x);
++  document.body.append(el);
++  otwarte = el;
++}
++
++function zamknij() {
++  otwarte?.remove();
++  otwarte = null;
++}
+diff --git a/src/version.ts b/src/version.ts
+index 91775537..c7293ea0 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.086';
++export const WERSJA = '1.087';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';

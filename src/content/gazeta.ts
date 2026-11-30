@@ -246,6 +246,10 @@ export interface Wiesc {
 /** „Co nowego” – newest first. Written for players, short and without jargon. Update with each release. */
 export const NOWOSCI: Wiesc[] = [
   {
+    data: '29.11.2026', tytul: { pl: 'Więcej miejsca na telefonie', en: 'More room on phones' },
+    tresc: { pl: 'Na małych telefonach trzymanych poziomo przyciski zajmują dużo mniej miejsca. Atak stoi w prawym dolnym rogu, a reszta ciasno wokół niego. „Akcja” pojawia się tylko obok kogoś lub czegoś, „Lecz” tylko gdy jesteś ranny. Nazwa miasta i pogoda wysuwają się na chwilę, gdy się zmienią, a zadanie to kółko z liczbą – dotknij, żeby otworzyć dziennik. Widok startuje trochę bliżej.', en: 'On small phones held sideways the buttons take far less room. Attack sits in the bottom-right corner with the rest close around it. “Act” appears only next to someone or something, “Heal” only when you are hurt. The town and weather slide out for a moment when they change, and the quest is a numbered dot – tap it to open the journal. The view starts a little closer.' },
+  },
+  {
     data: '29.11.2026', tytul: { pl: 'Mikstury zamiast serduszek', en: 'Potions instead of hearts' },
     tresc: { pl: 'Pokonane stwory nie gubią już serduszek – czasem zostawiają miksturę leczenia. Mikstura kosztuje teraz u alchemika 200 złota, a na jednym miejscu w plecaku mieści się ich 99 (miejsc możesz zająć ile chcesz). Planuj wyprawy z zapasem!', en: 'Defeated creatures no longer drop hearts – now and then they leave a healing potion. An alchemist now asks 200 gold for one, and 99 of them fit in one backpack slot (use as many slots as you like). Plan your hunts with a supply!' },
   },
