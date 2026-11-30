@@ -341,6 +341,8 @@ export class Korony {
     const m = 40;
     for (const k of this.wszystkie) {
       const im = k.im;
+      // A felled crown only plays its falling tween and is destroyed after it (setTexture on it threw).
+      if (k.pada || !im.active) continue;
       // Off-screen crowns are not drawn at all (report 56: 5000 crowns alive, ~500 on screen, phone at 21 fps).
       if (im.x < cam.x - m || im.x > cam.right + m || im.y < cam.y - m || im.y > cam.bottom + 2 * m) {
         if (im.visible && !k.pada) im.setVisible(false);

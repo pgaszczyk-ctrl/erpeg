@@ -104,6 +104,8 @@ html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
 #hud-ster .hs-anapis{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:800 12px/1 'Alegreya Sans',sans-serif;
   color:#fff3ce;background:#272224;border:2px solid #171519;padding:3px 6px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 #000}
 #hud-ster .hs-anapis[hidden]{display:none}
+/* Desktop HUD stacks HEAL right above ACT: the plate goes to the left of the button there. */
+html body:not(.hud-kompakt) #hud-ster .hs-anapis{left:auto;right:calc(100% + 6px);bottom:50%;transform:translateY(50%)}
 html body.hud-kompakt #hud-ster .hs-anapis{font-size:calc(11px * var(--k))}
 html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
 #hud-ster .hs-koszt{display:none}

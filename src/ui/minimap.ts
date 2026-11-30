@@ -142,8 +142,10 @@ function showMinimap(game: GameScene, questId?: string) {
       rada.className = 'mm-rada';
       rada.textContent = tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
         'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.');
-      rada.style.cssText = 'max-width:min(520px,92vw);color:#fff3ce;background:#272224;border:2px solid #171519;padding:6px 10px;font:600 14px/1.3 \'Alegreya Sans\',sans-serif;text-align:center';
+      rada.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:2;cursor:pointer;max-width:min(520px,92vw);color:#fff3ce;background:#272224;border:2px solid #171519;padding:6px 10px;font:600 14px/1.3 \'Alegreya Sans\',sans-serif;text-align:center';
       root.append(rada);
+      rada.addEventListener('click', () => rada.remove());
+      setTimeout(() => rada.remove(), 8000);
     }
   } catch { /* private mode */ }
   root.onclick = (e) => {
