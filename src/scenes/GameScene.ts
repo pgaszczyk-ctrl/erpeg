@@ -122,6 +122,8 @@ import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
+import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
+import type { RysunekKamienia } from '../kamienie/rysunek';
 import { przejscieSiedlisk } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
 import { PrologRekruta } from './PrologRekruta';
@@ -192,8 +194,8 @@ import { OprawaWalki, kolorySmugi } from '../walka/oprawa';
 import { DynamikaRuchu } from '../ruch';
 
 /** Footstep sound and dust colour by the ground under the boots (src/ruch.ts, audio/syntezaWalki.ts). */
-const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'krok-trawa', las: 'krok-trawa', piasek: 'krok-piasek', bloto: 'krok-bloto', brod: 'krok-bloto' } as const;
-const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0 } as const;
+const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'krok-trawa', las: 'krok-trawa', piasek: 'krok-piasek', bloto: 'krok-bloto', brod: 'krok-bloto', pole: 'krok-ziemia' } as const;
+const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0, pole: 0x7a6044 } as const;
 import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop } from '../sladyStop';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
@@ -584,6 +586,8 @@ export class GameScene extends Phaser.Scene {
   private widokSiedlisk: WidokSiedlisk | null = null;
   /** Danger signposts at big crossings pointing to the nearest medium+ settlement (src/drogowskazy). */
   private drogowskazy: Drogowskazy | null = null;
+  /** Milestones by cart roads between towns, naming the towns either way (src/kamienie). */
+  private kamienie: KamienieMilowe | null = null;
   /** Dungeon entrances around the hero on the surface (live fight only) and, underground, the dungeon itself. */
   private prolog?: PrologRekruta;
   /** Elzet 10, the owner's robot quest (Lublin, live fight only). */
@@ -1087,6 +1091,10 @@ export class GameScene extends Phaser.Scene {
     this.drogowskazy = this.lowiska?.obozy && new URLSearchParams(location.search).get('drogowskazy') !== '0'
       ? new Drogowskazy(this, this.city, this.lowiska, { widac: (x, y) => pointInPolygon(this.vision, x, y) })
       : null;
+    this.kamienie?.destroy();
+    this.kamienie = !this.city.loch && !demo.on && new URLSearchParams(location.search).get('kamienie') !== '0'
+      ? new KamienieMilowe(this, this.city, { widac: (x, y) => pointInPolygon(this.vision, x, y) })
+      : null;
     if (this.widokSiedlisk) {
       const naSiedlisko = (sd: Siedlisko) => {
         this.streets.usunPrzySiedlisku(sd.x, sd.y, (sd.ramka.x1 - sd.ramka.x0) / 2 + 60 * PX_PER_M);
@@ -1542,6 +1550,7 @@ export class GameScene extends Phaser.Scene {
     this.streets.update(this.player.x, this.player.y, now);
     this.widokSiedlisk?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.drogowskazy?.update(this.player.x, this.player.y, now);
+    this.kamienie?.update(this.player.x, this.player.y, now);
     }
     if (!this.loch) this.clearHomeArea(); // underground the arrival spot is no safe home
     const chasers = this.enemies.filter((e) => e.chasing && !e.isDead);
@@ -1998,6 +2007,7 @@ export class GameScene extends Phaser.Scene {
     for(const a of this.artillery?.interactionStops()??[])add(`artillery:${a.stop.id}`,a,a.metro?'enter':'use',a.stop.name,()=>this.otworzStacje(a.stop));
     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
+    for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
   }
 
@@ -8309,6 +8319,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A danger signpost read with E/ACT/click: what lives where, and the arrow can lead there. */
+  /** A milestone: the towns either way along the road, with a „guide me” for each (src/kamienie). */
+  private czytajKamien(k: KamienMilowy) {
+    const cele = k.cele ?? [];
+    const ui = this.scene.get('ui') as unknown as { openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void): void };
+    ui.openKamien(this.kamienie!.zblizenie(k), cele.length > 0, (i) => {
+      const c = cele[i];
+      if (c) this.prowadzDo({ nazwa: c.nazwa, lat: c.lat, lon: c.lon, rodzaj: 'cel', km: c.km });
+    });
+  }
+
   private czytajDrogowskaz(z: Drogowskaz) {
     const c = z.cel;
     if (!c || !this.drogowskazy) return;

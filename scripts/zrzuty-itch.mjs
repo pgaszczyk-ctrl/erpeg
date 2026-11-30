@@ -65,6 +65,7 @@ try {
     page.on('console', (m) => { if (/Ludzik|WebGL|three/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 300)); });
     page.on('dialog', (d) => d.accept());
     const q = new URLSearchParams({ lang: JEZYK, pogoda: process.env.POGODA ?? 'czysto', miesiac: process.env.MIESIAC ?? '7' });
+    if (process.env.BEZ_ZAMKU) q.set('bezZamku', '1');
     if (process.env.SNIEG) q.set('snieg', process.env.SNIEG);
     if (process.env.PORA) q.set('pora', process.env.PORA);
     if (process.env.GORY === '0') q.set('gory', '0');
@@ -77,7 +78,7 @@ try {
       await page.evaluate(([la, lo]) => {
         const s = window.__game.scene.getScene('game');
         let p = s.city.fromLatLon(la, lo);
-        const b = s.city.findBuilding('Zamek w Lublinie');
+        const b = new URLSearchParams(location.search).has('bezZamku') ? null : s.city.findBuilding('Zamek w Lublinie');
         if (b) { p = { x: (b.x0 + b.x1) / 2 + Number(new URLSearchParams(location.search).get('dx') ?? 0), y: b.y1 + Number(new URLSearchParams(location.search).get('dy') ?? 70) }; }
         p = s.city.freeNear(p.x, p.y) ?? p;
         s.player.setPosition(p.x, p.y);
@@ -98,6 +99,23 @@ try {
     await page.evaluate(() => document.querySelectorAll('.m-screen, #samouczek-krok, .toast, #toast').forEach((e) => e.remove()));
     const info = await page.evaluate(() => { const s = window.__game.scene.getScene('game'); const l = s.ludzik3d; return { l3d: l ? { g: !!l.g, blad: !!l.blad, vis: l.image?.visible, a: l.image?.alpha } : null, map: s.city.id, x: Math.round(s.player.x), y: Math.round(s.player.y), fps: Math.round(window.__game.loop.actualFps) }; });
     console.log(nazwa, JSON.stringify(info));
+    if (process.env.KAMIEN) {
+      // Milestones (src/kamienie): walk the hero to the nearest one, wait for its towns, read it.
+      const k = await page.evaluate(() => { const s = window.__game.scene.getScene('game'), K = window.__kamienie; if (!K) return null;
+        const all = [...K.kamienie.values()].sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y));
+        const k = all[0]; if (!k) return { ile: 0 }; s.player.setPosition(k.x + 6, k.y + 4); return { ile: all.length, x: k.x, y: k.y }; });
+      console.log('kamienie', JSON.stringify(k));
+      await page.waitForTimeout(8000);
+      const cele = await page.evaluate(() => { const K = window.__kamienie, s = window.__game.scene.getScene('game');
+        const k = [...K.kamienie.values()].sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y))[0];
+        return k && { cele: k.cele, wiersze: K.wiersze(k), widac: k.img?.visible }; });
+      console.log('cele', JSON.stringify(cele));
+      await page.screenshot({ path: `${OUT}/${nazwa}-kamien.png` });
+      await page.evaluate(() => { const s = window.__game.scene.getScene('game'), K = window.__kamienie;
+        const k = [...K.kamienie.values()].sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y))[0]; s.czytajKamien(k); });
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${OUT}/${nazwa}-kamien-okno.png` });
+    }
     // Mid-step and turned, so the 3D hero reads as a model (standing still facing the camera it looks like a sprite).
     const klawisze = process.env.IDZ ? process.env.IDZ.split('') : (m.idz ?? []);
     if (klawisze.length) {

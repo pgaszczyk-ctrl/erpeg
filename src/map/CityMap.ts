@@ -34,7 +34,7 @@ const LINE_WIDTH_M: Record<string, number> = {
   major: 14, medium: 11, minor: 7, service: 4, track: 3, pedestrian: 6, path: 2.5, steps: 2.5,
   rail: 3, tram: 2.5, river: 14, stream: 3, ditch: 1.5, platform: 4,
 };
-export type Surface = 'asfalt' | 'sciezka' | 'trawa' | 'las' | 'piasek' | 'bloto' | 'brod';
+export type Surface = 'asfalt' | 'sciezka' | 'trawa' | 'las' | 'piasek' | 'bloto' | 'brod' | 'pole';
 export const ROAD_KINDS = new Set(['major', 'medium', 'minor', 'service', 'track', 'pedestrian', 'path', 'steps']);
 /** Roads walked at full speed (the rest are paths and dirt tracks). */
 const PAVED_ROADS = new Set(['major', 'medium', 'minor', 'service', 'pedestrian']);
@@ -972,6 +972,7 @@ export class CityMap {
       if (added.length) for (const f of this.placeListeners) f(added);
     }
     this.surfaces.clear();
+    this.zabudowaWezly.clear();
     const box = { x0: cx * this.tilePx, y0: cy * this.tilePx, x1: (cx + 1) * this.tilePx, y1: (cy + 1) * this.tilePx };
     for (const f of this.tileListeners) f(box);
   }
@@ -1309,25 +1310,68 @@ export class CityMap {
     this.surfaces.clear();
   }
 
+  /**
+   * How built-up the land around (x, y) is, 0..1 (owner, 29 Nov 2026: cobbles in towns, cart roads between them;
+   * MapRenderer passes the same values to the ground painter). Share of land under buildings in a 200 m square,
+   * 4 % or less = open country (0), 10 % or more = town (1); computed on a 32 px grid of corners, blended between.
+   */
+  zabudowa(x: number, y: number): number {
+    if (this.loch) return 1;
+    const K = CityMap.ZABUDOWA_KOM, fx = x / K, fy = y / K, i = Math.floor(fx), j = Math.floor(fy), ax = fx - i, ay = fy - j;
+    return (this.zabudowaWezla(i, j) * (1 - ax) + this.zabudowaWezla(i + 1, j) * ax) * (1 - ay)
+      + (this.zabudowaWezla(i, j + 1) * (1 - ax) + this.zabudowaWezla(i + 1, j + 1) * ax) * ay;
+  }
+  static readonly ZABUDOWA_KOM = 32;
+  private zabudowaWezly = new Map<number, number>();
+  private polaBudynkow = new WeakMap<Building, number>();
+  zabudowaWezla(i: number, j: number): number {
+    const k = i * 1_000_003 + j;
+    let v = this.zabudowaWezly.get(k);
+    if (v !== undefined) return v;
+    const K = CityMap.ZABUDOWA_KOM, x = i * K, y = j * K, R = 100 * PX_PER_M;
+    let suma = 0;
+    for (const b of this.buildingGrid.query({ x0: x - R, y0: y - R, x1: x + R, y1: y + R })) {
+      const sx = (b.x0 + b.x1) / 2, sy = (b.y0 + b.y1) / 2;
+      if (Math.abs(sx - x) > R || Math.abs(sy - y) > R) continue;
+      let pole = this.polaBudynkow.get(b);
+      if (pole === undefined) {
+        const r = b.rings[0];
+        if (r && r.length >= 6) { pole = 0; for (let q = 0, n = r.length; q < n; q += 2) { const q2 = (q + 2) % n; pole += r[q] * r[q2 + 1] - r[q2] * r[q + 1]; } pole = Math.abs(pole) / 2; }
+        else pole = (b.x1 - b.x0) * (b.y1 - b.y0) * 0.6; // a stub whose tile isn't in yet
+        this.polaBudynkow.set(b, pole);
+      }
+      suma += pole;
+    }
+    const t = Math.max(0, Math.min(1, (suma / (4 * R * R) - 0.04) / 0.06));
+    v = t * t * (3 - 2 * t);
+    if (this.zabudowaWezly.size > 100_000) this.zabudowaWezly.clear();
+    this.zabudowaWezly.set(k, v);
+    return v;
+  }
+
   private surfaceNow(x: number, y: number): Surface {
     const sd = this.podlozeSiedliska?.(x, y);
     if (sd) return sd;
     let path = false;
     for (const l of this.lineGrid.at(x, y)) {
       if (!ROAD_KINDS.has(l.kind) || distToPolyline(l.pts, x, y) > l.width / 2) continue;
-      if (PAVED_ROADS.has(l.kind)) return 'asfalt';
+      // A street outside built-up land is a rutted cart road: walked like a dirt track.
+      if (PAVED_ROADS.has(l.kind)) return (l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor') && this.zabudowa(x, y) < 0.5 ? 'sciezka' : 'asfalt';
       path = true;
     }
     let top: Area | null = null;
     for (const a of this.areaGrid.at(x, y)) {
       if (x < a.x0 || x > a.x1 || y < a.y0 || y > a.y1 || !pointInRings(a.rings, x, y)) continue;
       // Paved streets and squares win wherever they are in the draw order.
-      if (a.kind === 'paved' || a.kind === 'plaza' || a.kind === 'parking') return 'asfalt';
+      if (a.kind === 'paved') return this.zabudowa(x, y) < 0.5 ? 'sciezka' : 'asfalt';
+      if (a.kind === 'plaza' || a.kind === 'parking') return 'asfalt';
       if (!top || a.id > top.id) top = a;
     }
     if (path) return 'sciezka';
     if (top && (top.kind === 'forest' || top.kind === 'scrub')) return 'las';
     if (top && top.kind === 'sand') return 'piasek';
+    // Fields and allotments: soft tilled soil between the rows, not grass (owner, 29 Nov 2026).
+    if (top && (top.kind === 'farmland' || top.kind === 'allotments')) return 'pole';
     return 'trawa';
   }
 

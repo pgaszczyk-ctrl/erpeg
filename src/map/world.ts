@@ -117,6 +117,15 @@ export async function nearestLocality(lat: number, lon: number, lang: 'pl' | 'en
   return all.sort((a, b) => m(a) / WAGA_MIEJSCOWOSCI[a.size] - m(b) / WAGA_MIEJSCOWOSCI[b.size])[0] ?? null;
 }
 
+/** All towns and villages of the 3×3 zoom-11 tiles round (lat, lon) (~35 km): what milestones point to. */
+export async function miejscowosciWokol(lat: number, lon: number, lang: 'pl' | 'en'): Promise<Miejscowosc[]> {
+  const nn = 2 ** ZL;
+  const tx = Math.floor(((lon + 180) / 360) * nn);
+  const ty = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * nn);
+  const lists = await Promise.all([-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => placesOfTile(tx + dx, ty + dy, lang).catch(() => []))));
+  return lists.flat();
+}
+
 // ---------------------------------------------------------------- low-zoom tiles (city boards)
 
 const kafleCache = new Map<string, Promise<VectorTile | null>>();

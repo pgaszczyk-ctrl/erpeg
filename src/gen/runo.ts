@@ -93,7 +93,7 @@ export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
  * łąka gęsta i wysoka; las: paprocie i grzyby. Trzciny przy wodzie dodaje malujWode().
  * Zwraca listę od góry do dołu (gra rysuje je jako małe sprite'y z wiatrem albo maluje w kawałek).
  */
-export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null): Kepka[] {
+export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number): Kepka[] {
   const out: Kepka[] = [];
   const krok = 3, sx = Math.ceil(x0 / krok) * krok, sy = Math.ceil(y0 / krok) * krok;
   for (let y = sy; y < y0 + h; y += krok) for (let x = sx; x < x0 + w; x += krok) {
@@ -102,7 +102,11 @@ export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW
     const wys = szum(x / 60 + 2, y / 60 + 7); // plamy wysokiej trawy
     let r: Runo | null = null;
     if (k === 'trawa' || k === 'park') {
-      if (wys > 0.66 && k === 'trawa') r = hh < 0.16 ? 'trawa_wysoka' : hh < 0.2 ? 'trawa_niska' : null;
+      // Outside towns (meadows, verges) about 40 % of the grass is deep (owner, 29 Nov 2026); town lawns keep a quarter
+      // in small patches. szum > 0.561 covers 40 % of the land, > 0.6 a quarter (the old 0.66 ≈ 25 % too).
+      const m = k === 'trawa' && miasto ? miasto(x, y) : 1;
+      const prog = 0.561 + (0.66 - 0.561) * m;
+      if (wys > prog && k === 'trawa') r = hh < 0.16 + 0.14 * (1 - m) ? 'trawa_wysoka' : hh < 0.2 + 0.14 * (1 - m) ? 'trawa_niska' : null;
       else r = hh < 0.075 ? 'trawa_niska' : hh < 0.079 ? 'kwiaty' : hh < 0.081 ? 'kamyk' : null;
     } else if (k === 'laka') r = hh < 0.2 ? 'trawa_wysoka' : hh < 0.27 ? 'trawa_niska' : hh < 0.295 ? 'kwiaty' : null;
     else if (k === 'zarosla' || k === 'mokradlo') r = hh < 0.14 ? (k === 'mokradlo' && hh < 0.06 ? 'trzcina' : 'trawa_wysoka') : null;

@@ -27,7 +27,7 @@ const LAD = {
   bujna: P(['#3a6229', '#45702f', '#527d36']),
   kamien: P(['#5e5a60', '#7f7a80', '#a8a2a2', '#3a3540']),
 };
-const TWARDE: Rodzaj[] = ['bruk', 'chodnik', 'plac', 'droga', 'parking', 'tory', 'skala'];
+const TWARDE: Rodzaj[] = ['bruk', 'trakt', 'chodnik', 'plac', 'droga', 'parking', 'tory', 'skala'];
 const DZIKIE: Rodzaj[] = ['mokradlo', 'zarosla', 'las_lisciasty', 'las_iglasty', 'laka'];
 
 /** Jaki brzeg w danym miejscu: z rodzaju lądu, a dla trawy/parku – z dużego szumu (odcinki plaży i szuwarów na zmianę). */

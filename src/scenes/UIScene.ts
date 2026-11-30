@@ -1,3 +1,5 @@
+import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
+import type { RysunekKamienia } from '../kamienie/rysunek';
 import { rangedWeapon } from '../inventory';
 import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
@@ -1188,6 +1190,14 @@ export class UIScene extends Phaser.Scene {
   }
 
   /** A city board's map (GameScene.otworzTablice): the world sleeps meanwhile, like the map screen. */
+  /** A milestone's close-up (src/ui/kamienMilowy.ts); the world sleeps meanwhile. */
+  openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void) {
+    if (this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta() || kamienOtwarty()) return;
+    touchInput.attack = false;
+    this.sleepWorld();
+    pokazKamien(r, podpowiedz, onProwadz, () => this.wakeWorld());
+  }
+
   openTablica(t: { x: number; y: number }) {
     const game = this.scene.get('game') as GameScene;
     if (!game.player || this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta()) return;

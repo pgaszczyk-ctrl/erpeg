@@ -16,7 +16,7 @@ const ODCIEN: Record<PoraZiemi, [number, number] | null> = {
 
 /** Na jakim podłożu i jak mocno (las iglasty i bagno słabiej, bo ściółka i trzcina). */
 const NA_PODLOZU: Partial<Record<Rodzaj, number>> = {
-  trawa: 1, laka: 1, park: 1, cmentarz: 1, zarosla: 1, las_lisciasty: 1, mokradlo: 0.6, las_iglasty: 0.5,
+  trawa: 1, laka: 1, park: 1, cmentarz: 1, trakt: 0.7, zarosla: 1, las_lisciasty: 1, mokradlo: 0.6, las_iglasty: 0.5,
 };
 
 /** Przebarwia zielone piksele (trawę, kępy, runo) kawałka ziemi według pory roku. */

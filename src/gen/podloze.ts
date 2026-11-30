@@ -1,6 +1,7 @@
 // Podłoże liczone piksel po pikselu we współrzędnych ŚWIATA (px obrazu = 0,5 px mapy),
 // więc sąsiednie kawałki mapy łączą się bez szwów i nic nie trzeba wczytywać.
 import { Obraz, hex, hash, szum, bayer, ciemniej } from './wspolne';
+import { kolorBruku, kolorTraktu } from './bruk';
 
 export type Rodzaj =
   | 'trawa' | 'laka' | 'park' | 'las_lisciasty' | 'las_iglasty' | 'bruk' | 'chodnik' | 'plac' | 'droga'
@@ -8,7 +9,18 @@ export type Rodzaj =
   /** Wydeptana ziemia siedlisk (obóz z palisadą, src/siedliska). */
   | 'klepisko'
   /** Bagno siedlisk: błoto (spowalnia) i płycizna (brodzenie). */
-  | 'bloto' | 'plycizna';
+  | 'bloto' | 'plycizna'
+  /** Droga poza zabudową (trakt między miastami, src/gen/bruk.ts): ubita ziemia z koleinami zamiast kostki. */
+  | 'trakt';
+
+/** Co jeszcze wie malarz podłoża: klimat (kostka), odległość od brzegu drogi i zabudowa (trakt). */
+export interface OpcjePodloza {
+  klimat?: string;
+  /** Odległość piksela drogi od jej brzegu (px generatora; 0 = poza drogą). */
+  odl?: (x: number, y: number) => number;
+  /** Zabudowa 0..1 (1 = miasto). */
+  miasto?: (x: number, y: number) => number;
+}
 
 const P = (a: string[]) => a.map(hex);
 const T = {
@@ -18,8 +30,6 @@ const T = {
   park: P(['#3a6229', '#456f33', '#507b38', '#5c873e', '#678f44', '#75994c']),
   liscie: P(['#3b4f2a', '#46592d', '#566233', '#6b5a34', '#7d6538']),
   igly: P(['#3d3d26', '#4a4529', '#5a4c2c', '#6b5530', '#45552e']),
-  bruk: P(['#69636d', '#706a74', '#77717b']),
-  fuga_bruku: hex('#605a64'),
   chodnik: P(['#857e71', '#948d80', '#a19a8b', '#aea797', '#6a6358', '#5f6a3e', '#bab3a2']),
   plac: P(['#a08e74', '#b09d81', '#bfac8f', '#7a6a55']),
   droga: P(['#866744', '#98784e', '#ab8a5a', '#bf9c68', '#d3bb88', '#6a4f35']),
@@ -73,15 +83,10 @@ export function rodzajPostrzepiony(rodzajW: (x: number, y: number) => Rodzaj | n
 }
 
 /** Kolor podłoża danego rodzaju w punkcie świata (x, y). */
-export function kolorPodloza(r: Rodzaj, x: number, y: number): number {
-  if (r === 'bruk') {
-    // Większe kamienie z delikatnymi fugami i jednym odcieniem na kamień.
-    const row = Math.floor(y / 6);
-    const shiftedX = x + (row & 1) * 4;
-    const column = Math.floor(shiftedX / 8);
-    if (y - row * 6 === 5 || shiftedX - column * 8 === 7) return T.fuga_bruku;
-    return pick(T.bruk, hash(column, row, 3));
-  }
+export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza): number {
+  // Kostka w stylu klimatu (Polska: szary granit 8×6 jak dotąd).
+  if (r === 'bruk') return kolorBruku(op?.klimat, x, y);
+  if (r === 'trakt') return kolorTraktu(op?.klimat, x, y, op?.odl?.(x, y) ?? 5, op?.miasto?.(x, y) ?? 0, kolorPodloza('trawa', x, y));
   const n1 = szum(x / 9, y / 9), n2 = szum(x / 3.3 + 20, y / 3.3 + 7), h = hash(x, y, 1);
   const mix = n1 * 0.55 + n2 * 0.35 + h * 0.25 - 0.08;
   switch (r) {
@@ -133,12 +138,12 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number): number {
  * Granice rodzajów są postrzępione (próbkowanie z przesunięciem ±1–2 px z hasha) – bez pasków krawędzi od grafika.
  * `rodzajW` w grze: odczyt z płótna „mapy rodzajów” (obszary OSM wypełnione kolorami-identyfikatorami, bez wygładzania).
  */
-export function malujPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, cien?: Uint8Array) {
+export function malujPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, cien?: Uint8Array, op?: OpcjePodloza) {
   for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
     const x = x0 + i, y = y0 + j;
     const r = rodzajPostrzepiony(rodzajW, x, y);
     if (!r) continue;
-    let c = kolorPodloza(r, x, y);
+    let c = kolorPodloza(r, x, y, op);
     if (cien && cien[j * o.w + i]) c = ciemniej(c);
     o.px[j * o.w + i] = c;
   }
