@@ -86,13 +86,31 @@ export const WODNIK = {
 export const LUDZIE_W_DESZCZU = { ilu: 0.5, parasol: 0.45, kolory: [0x2b4f7a, 0x7a2b3b, 0x2f6b46, 0x3a3a44, 0xb08a2e] };
 
 /** Cloud shadows drifting over the map (WeatherFx): cover = generator amount odPokrycia + zaPokrycie × forecast cloud
- * (0.2 → ~10 % of the view in shadow, 0.65 → ~35 %), so even a full overcast leaves most of the ground in the sun. */
+ * (0.2 → ~10 % of the view in shadow, 0.65 → ~35 %), so even a full overcast leaves most of the ground in the sun.
+ * Owner (30 Nov 2026: „przy małym lub umiarkowanym zachmurzeniu i wietrze randomowe cienie chmur”): shown from
+ * `pokazOd` cover, fading out between `znikaOd` and `znikaDo` (a grey overcast casts no separate shadows); two layers
+ * of different patch sizes drifting at different speeds so the pattern never repeats visibly; speed from the wind. */
 export const CIENIE_CHMUR = {
   odPokrycia: 0.2,
   zaPokrycie: 0.45,
   /** Alpha of the shadow's soft rim and of its core (0..255). */
-  alfaLekka: 38,
-  alfaPelna: 68,
+  alfaLekka: 46,
+  alfaPelna: 80,
+  /** Forecast cloud cover (0..1) from which the shadows show, and where they fade out (heavy overcast = none). */
+  pokazOd: 0.06,
+  znikaOd: 0.75,
+  znikaDo: 0.95,
+  /** Drift speed in map px/s = wind m/s × zaWiatr, between minPx (calm: barely moves) and maksPx. */
+  zaWiatr: 1.4,
+  minPx: 0.4,
+  maksPx: 16,
+  /** The two layers: patch size (tile scale), share of the cover, speed factor, southward drift share, seed. */
+  warstwy: [
+    { skala: 1.7, pokrycie: 1, tempo: 1, naPoludnie: 0.33, seed: 3 },
+    { skala: 2.6, pokrycie: 0.65, tempo: 0.72, naPoludnie: 0.18, seed: 11 },
+  ],
+  /** Rows of the 512 px noise field computed per frame (the field is made once, spread over frames: no hitch). */
+  wierszyNaKlatke: 12,
 };
 
 /**
