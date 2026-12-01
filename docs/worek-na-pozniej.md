@@ -50,6 +50,18 @@ na obraz.
 
 ---
 
+## 2. Mniejszy pasek treningu z boku ekranu (01.12.2026)
+
+- Pasek treningu nadal zajmuje dużo miejsca na środku widoku gry, jak na zgłoszonym zrzucie z walki ze szkieletem.
+- Zmniejszyć pasek wyraźnie i przenieść go w boczną część HUD-u, tak żeby środek widoku gry był wolny.
+
+## 3. Obrys przedmiotu z dostępną akcją (01.12.2026)
+
+- Obecnie przy przedmiocie z dostępną akcją pojawia się kwadratowy znacznik.
+- Zastąpić go obwódką biegnącą po konturze samego przedmiotu, żeby od razu było widać, którego obiektu dotyczy akcja.
+
+---
+
 ## Zamknięte
 
 (nic)
