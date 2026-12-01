@@ -65,6 +65,16 @@ na obraz.
 - Na ekranie tworzenia postaci w wersji 1.096 nadal widać stary suwak z pięcioma poziomami trudności, jak na zgłoszonym zrzucie.
 - Zastąpić suwak wyborem trzech ustalonych trybów: Family, Przygoda i Hardcore.
 
+## 5. Grafika świata często nie wczytuje się po wyjściu z lochu (01.12.2026)
+
+- Po wyjściu z lochu bardzo często nie wczytuje się grafika świata na powierzchni.
+- Odtworzyć błąd przy kilkukrotnym wejściu do lochu i wyjściu z niego. Po każdym powrocie grafika powierzchni powinna się wczytać.
+
+## 6. Stary quest ze strażnikiem, łukiem i misiem nadal pojawia się w grze (01.12.2026)
+
+- Nadal można trafić na quest ze strażnikiem, łukiem i misiem.
+- Sprawdzić wcześniejsze ustalenia o wycofaniu tego questa. Jeśli miał zostać usunięty, ustalić, dlaczego nadal się pojawia, i wycofać go zgodnie z ustaleniami.
+
 ---
 
 ## Zamknięte
