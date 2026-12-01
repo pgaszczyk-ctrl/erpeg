@@ -1,0 +1,830 @@
+diff --git a/scripts/podglad-por-roku.ts b/scripts/podglad-por-roku.ts
+new file mode 100644
+index 00000000..c797411b
+--- /dev/null
++++ b/scripts/podglad-por-roku.ts
+@@ -0,0 +1,31 @@
++// Podgląd drzew w porach roku (bez gry): node node_modules/rolldown/bin/cli.mjs scripts/podglad-por-roku.ts --file .cache/pory.mjs --format esm --platform node && node .cache/pory.mjs wynik.png
++import { writeFileSync } from 'node:fs';
++import { deflateSync } from 'node:zlib';
++import { drzewo, type PoraDrzewa } from '../src/gen/drzewa';
++import { osniezKorone } from '../src/gen/snieg';
++const out = process.argv[2];
++const GAT = ['dab', 'buk', 'lipa', 'brzoza', 'olcha', 'wierzba', 'jablon', 'grusza', 'sliwa', 'krzak', 'swierk', 'sosna'];
++const PORY: [PoraDrzewa, number][] = [['wiosna', 0], ['lato', 0], ['jesien', 0], ['zima', 0], ['zima', 0.75], ['wiosna', 0.5]];
++const CW = 64, CH = 76, W = CW * GAT.length, H = CH * PORY.length;
++const px = new Uint32Array(W * H);
++PORY.forEach(([p, sn], row) => {
++  const tlo = sn ? 0xffe8eef6 : p === 'zima' ? 0xff5a6f72 : p === 'jesien' ? 0xff3e7f86 : 0xff3a8a5f;
++  for (let y = 0; y < CH; y++) for (let x = 0; x < W; x++) px[(row * CH + y) * W + x] = tlo;
++  GAT.forEach((g, i) => {
++    const d = drzewo(g, 1000 + 3 * 77 + g.length * 13, undefined, p);
++    const kor = { ...d.korona, px: d.korona.px.slice() };
++    if (d.owoce && (p === 'lato' || p === 'jesien')) for (let k = 0; k < kor.px.length; k++) if (d.owoce.px[k] >>> 24) kor.px[k] = d.owoce.px[k];
++    if (sn) osniezKorone(kor, sn, 0, p === 'zima' && !['swierk', 'sosna'].includes(g));
++    const ox = i * CW + Math.floor((CW - kor.w) / 2), oy = row * CH + CH - kor.h;
++    for (const L of [d.pien, kor]) for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
++      const c = L.px[y * L.w + x]; if (!(c >>> 24)) continue;
++      const X = ox + x, Y = oy + y; if (X >= i * CW && X < (i + 1) * CW && Y >= row * CH) px[Y * W + X] = c;
++    }
++  });
++});
++const S = 3, w = W * S, h = H * S, raw = Buffer.alloc((w * 4 + 1) * h);
++for (let y = 0; y < h; y++) { raw[y * (w * 4 + 1)] = 0; for (let x = 0; x < w; x++) { const c = px[Math.floor(y / S) * W + Math.floor(x / S)], o = y * (w * 4 + 1) + 1 + x * 4; raw[o] = c & 255; raw[o + 1] = (c >>> 8) & 255; raw[o + 2] = (c >>> 16) & 255; raw[o + 3] = 255; } }
++const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
++const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
++const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
++writeFileSync(out, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ih), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+diff --git a/scripts/tests/pory-roku.mjs b/scripts/tests/pory-roku.mjs
+new file mode 100644
+index 00000000..35578754
+--- /dev/null
++++ b/scripts/tests/pory-roku.mjs
+@@ -0,0 +1,20 @@
++// Pory roku i sezon owoców (content/poryRoku.ts): node --experimental-strip-types scripts/tests/pory-roku.mjs
++import { poraRoku, sezonOwocow, grzybyWLesie } from '../../src/content/poryRoku.ts';
++const ok = (w, m) => { if (!w) { console.error('BŁĄD:', m); process.exitCode = 1; } else console.log('ok:', m); };
++const f = (mies, dzien = 1) => mies - 1 + (dzien - 1) / 31;
++ok(poraRoku(51, f(4)) === 'wiosna', 'Lublin kwiecień = wiosna');
++ok(poraRoku(51, f(7)) === 'lato', 'Lublin lipiec = lato');
++ok(poraRoku(51, f(10)) === 'jesien', 'Lublin październik = jesień');
++ok(poraRoku(51, f(11, 10)) === 'jesien', 'Lublin 10 listopada = jesień');
++ok(poraRoku(51, f(11, 20)) === 'zima', 'Lublin 20 listopada = zima');
++ok(poraRoku(51, f(2)) === 'zima', 'Lublin luty = zima');
++ok(poraRoku(1.3, f(1)) === 'lato', 'Singapur styczeń = lato');
++ok(poraRoku(-34, f(1)) === 'lato', 'Sydney styczeń = lato (półkula południowa)');
++ok(poraRoku(-34, f(7)) === 'zima', 'Sydney lipiec = zima');
++ok(!sezonOwocow(51, f(4)), 'Lublin kwiecień: bez owoców');
++ok(sezonOwocow(51, f(5)), 'Lublin maj: owoce');
++ok(sezonOwocow(51, f(11, 10)), 'Lublin 10 listopada: owoce');
++ok(!sezonOwocow(51, f(11, 20)), 'Lublin 20 listopada: bez owoców');
++ok(!sezonOwocow(51, f(1)), 'Lublin styczeń: bez owoców');
++ok(sezonOwocow(1.3, f(1)), 'Singapur: owoce cały rok');
++ok(grzybyWLesie(1.3), 'Singapur: grzyby w lesie');
+diff --git a/scripts/zrzuty-itch.mjs b/scripts/zrzuty-itch.mjs
+index 46f17649..5dd5c9bc 100644
+--- a/scripts/zrzuty-itch.mjs
++++ b/scripts/zrzuty-itch.mjs
+@@ -64,7 +64,8 @@ try {
+     page.on('pageerror', (e) => console.log('pageerror', e.message));
+     page.on('console', (m) => { if (/Ludzik|WebGL|three/i.test(m.text())) console.log('console', m.type(), m.text().slice(0, 300)); });
+     page.on('dialog', (d) => d.accept());
+-    const q = new URLSearchParams({ lang: JEZYK, pogoda: 'czysto', miesiac: '7' });
++    const q = new URLSearchParams({ lang: JEZYK, pogoda: process.env.POGODA ?? 'czysto', miesiac: process.env.MIESIAC ?? '7' });
++    if (process.env.PORA) q.set('pora', process.env.PORA);
+     if (process.env.GORY === '0') q.set('gory', '0');
+     if (process.env.DX) q.set('dx', process.env.DX);
+     if (process.env.DY) q.set('dy', process.env.DY);
+@@ -103,7 +104,7 @@ try {
+       for (const k of klawisze) await page.keyboard.down(k);
+       await page.waitForTimeout(Number(process.env.KROK_MS ?? 650));
+     }
+-    await page.screenshot({ path: `${OUT}/${nazwa}${JEZYK === 'en' ? '-en' : ''}${mobile ? '-tel' : ''}.png` });
++    await page.screenshot({ path: `${OUT}/${nazwa}${process.env.PORA ? '-' + process.env.PORA : ''}${JEZYK === 'en' ? '-en' : ''}${mobile ? '-tel' : ''}.png` });
+     for (const k of klawisze) await page.keyboard.up(k);
+     await context.close();
+   }
+diff --git a/src/content/poryRoku.ts b/src/content/poryRoku.ts
+new file mode 100644
+index 00000000..3db86d40
+--- /dev/null
++++ b/src/content/poryRoku.ts
+@@ -0,0 +1,76 @@
++// Pory roku (właściciel 28.11.2026): drzewa liściaste wiosną kwitną, latem są zielone, jesienią brązowe,
++// zimą gołe; owoce na drzewach tylko od maja do połowy listopada; zimą grzyby rosną w jaskiniach, nie w lesie;
++// trawa i łąki zmieniają kolor z porą. W tropikach zawsze lato, na półkuli południowej pory odwrotnie.
++// `?pora=wiosna|lato|jesien|zima` wymusza porę (testy), `?miesiac=1..12` (jak dla pól) wymusza miesiąc (1. dzień).
++
++export type Pora = 'wiosna' | 'lato' | 'jesien' | 'zima';
++
++export const PORY = {
++  /** Bliżej równika niż tyle stopni szerokości – zawsze lato (zielone drzewa, owoce cały rok). */
++  tropikiDo: 23.5,
++  /** Granice w „miesiącach od 1 stycznia” (0 = 1 I, 2 = 1 III, 10.45 ≈ 15 XI); półkula południowa przesunięta o pół roku. */
++  wiosnaOd: 2,
++  latoOd: 5,
++  jesienOd: 8,
++  zimaOd: 10.45,
++  /** Owoce na drzewach: od 1 maja do połowy listopada (i nigdy na gołych gałęziach). */
++  owoceOd: 4,
++  owoceDo: 10.45,
++};
++
++const PORY_LISTA: Pora[] = ['wiosna', 'lato', 'jesien', 'zima'];
++
++function zAdresu(klucz: string): string | null {
++  try {
++    return new URLSearchParams(location.search).get(klucz);
++  } catch {
++    return null; // Node / Web Worker bez location
++  }
++}
++
++/** „Miesiące od 1 stycznia” (0 … 11.97) dzisiaj, albo 1. dzień miesiąca z `?miesiac=`. */
++export function chwilaRoku(teraz = new Date()): number {
++  const q = Number(zAdresu('miesiac'));
++  if (q >= 1 && q <= 12) return q - 1;
++  return teraz.getMonth() + (teraz.getDate() - 1) / 31;
++}
++
++function wymuszona(): Pora | null {
++  const q = zAdresu('pora');
++  return q && (PORY_LISTA as string[]).includes(q) ? (q as Pora) : null;
++}
++
++/** Chwila roku na danej szerokości (półkula południowa: pół roku dalej). */
++function chwilaNa(lat: number, f: number) {
++  return lat < 0 ? (f + 6) % 12 : f;
++}
++
++/** Pora roku w miejscu o szerokości `lat`. */
++export function poraRoku(lat: number, f = chwilaRoku()): Pora {
++  const w = wymuszona();
++  if (w) return w;
++  if (Number.isFinite(lat) && Math.abs(lat) < PORY.tropikiDo) return 'lato';
++  const t = chwilaNa(Number.isFinite(lat) ? lat : 52, f);
++  if (t >= PORY.wiosnaOd && t < PORY.latoOd) return 'wiosna';
++  if (t >= PORY.latoOd && t < PORY.jesienOd) return 'lato';
++  if (t >= PORY.jesienOd && t < PORY.zimaOd) return 'jesien';
++  return 'zima';
++}
++
++/** Czy na drzewach owocowych są teraz owoce. */
++export function sezonOwocow(lat: number, f = chwilaRoku()): boolean {
++  const pora = poraRoku(lat, f);
++  if (pora === 'zima') return false;
++  if (wymuszona()) return pora === 'lato' || pora === 'jesien';
++  if (Number.isFinite(lat) && Math.abs(lat) < PORY.tropikiDo) return true;
++  const t = chwilaNa(Number.isFinite(lat) ? lat : 52, f);
++  return t >= PORY.owoceOd && t < PORY.owoceDo;
++}
++
++/** Zimą grzyby nie rosną w lesie, tylko w jaskiniach. */
++export const grzybyWLesie = (lat: number) => poraRoku(lat) !== 'zima';
++
++export const TEKSTY_POR = {
++  pozaSezonem: { pl: '🍂 Bez owoców – urosną od maja', en: '🍂 No fruit – it grows back from May' },
++  grzybyJaskinia: { pl: '🍄 Zimowe grzyby! Zimą rosną tylko w jaskiniach', en: '🍄 Winter mushrooms! In winter they grow only in caves' },
++};
+diff --git a/src/gen/drzewa.ts b/src/gen/drzewa.ts
+index 5b4fd435..4f02ceff 100644
+--- a/src/gen/drzewa.ts
++++ b/src/gen/drzewa.ts
+@@ -19,8 +19,12 @@ export interface Gatunek {
+   owoc?: string;      // kolor owoców (drzewa owocowe)
+   kwiaty?: string;    // kolor kwiatków (krzak kwitnący)
+   sciecie: boolean;   // czy gatunek bywa do ścięcia (dostaje pień z zaciosem)
++  lisciaste?: boolean; // gubi liście zimą, kwitnie wiosną, brązowieje jesienią (pory roku)
+ }
+ 
++/** Pora roku dla wyglądu korony (content/poryRoku.ts; tu bez zależności, generator działa też w Web Workerze). */
++export type PoraDrzewa = 'wiosna' | 'lato' | 'jesien' | 'zima';
++
+ const L = {
+   dab: ['#1f3826', '#2d4f2f', '#3f6b38', '#5a8a44', '#7da556'],
+   buk: ['#213a25', '#30562f', '#44743a', '#61924a', '#86b05c'],
+@@ -38,15 +42,15 @@ const L = {
+ };
+ 
+ export const GATUNKI: Record<string, Gatunek> = {
+-  dab:     { plotno: [96, 112], r: 38, fy: 0.82, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 9, kora: 'braz', paleta: L.dab, sztywnosc: 1.3, sciecie: true },
+-  buk:     { plotno: [96, 112], r: 36, fy: 0.95, kepy: 13, ksztalt: 'kepy', pienH: 22, pienW: 8, kora: 'szary', paleta: L.buk, sztywnosc: 1.2, sciecie: true },
+-  lipa:    { plotno: [88, 112], r: 33, fy: 1.15, kepy: 12, ksztalt: 'kepy', pienH: 20, pienW: 8, kora: 'braz', paleta: L.lipa, sztywnosc: 1.3, sciecie: false },
+-  brzoza:  { plotno: [64, 104], r: 23, fy: 1.35, kepy: 10, ksztalt: 'kepy', pienH: 26, pienW: 5, kora: 'brzoza', paleta: L.brzoza, sztywnosc: 2.1, sciecie: true },
+-  olcha:   { plotno: [72, 96],  r: 25, fy: 1.25, kepy: 10, ksztalt: 'kepy', pienH: 20, pienW: 6, kora: 'ciemny', paleta: L.olcha, sztywnosc: 1.4, sciecie: true },
+-  wierzba: { plotno: [96, 104], r: 34, fy: 0.75, kepy: 11, ksztalt: 'zwisajaca', pienH: 20, pienW: 9, kora: 'szary', paleta: L.wierzba, sztywnosc: 2.3, sciecie: false },
+-  jablon:  { plotno: [64, 72],  r: 25, fy: 0.8,  kepy: 10, ksztalt: 'kepy', pienH: 14, pienW: 6, kora: 'braz', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c8463a', sciecie: false },
+-  grusza:  { plotno: [64, 88],  r: 23, fy: 1.2,  kepy: 10, ksztalt: 'kepy', pienH: 16, pienW: 6, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c9b240', sciecie: false },
+-  sliwa:   { plotno: [56, 68],  r: 22, fy: 0.85, kepy: 9,  ksztalt: 'kepy', pienH: 13, pienW: 5, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.5, owoc: '#5b3a7a', sciecie: false },
++  dab:     { plotno: [96, 112], r: 38, fy: 0.82, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 9, kora: 'braz', paleta: L.dab, sztywnosc: 1.3, sciecie: true, lisciaste: true },
++  buk:     { plotno: [96, 112], r: 36, fy: 0.95, kepy: 13, ksztalt: 'kepy', pienH: 22, pienW: 8, kora: 'szary', paleta: L.buk, sztywnosc: 1.2, sciecie: true, lisciaste: true },
++  lipa:    { plotno: [88, 112], r: 33, fy: 1.15, kepy: 12, ksztalt: 'kepy', pienH: 20, pienW: 8, kora: 'braz', paleta: L.lipa, sztywnosc: 1.3, sciecie: false, lisciaste: true },
++  brzoza:  { plotno: [64, 104], r: 23, fy: 1.35, kepy: 10, ksztalt: 'kepy', pienH: 26, pienW: 5, kora: 'brzoza', paleta: L.brzoza, sztywnosc: 2.1, sciecie: true, lisciaste: true },
++  olcha:   { plotno: [72, 96],  r: 25, fy: 1.25, kepy: 10, ksztalt: 'kepy', pienH: 20, pienW: 6, kora: 'ciemny', paleta: L.olcha, sztywnosc: 1.4, sciecie: true, lisciaste: true },
++  wierzba: { plotno: [96, 104], r: 34, fy: 0.75, kepy: 11, ksztalt: 'zwisajaca', pienH: 20, pienW: 9, kora: 'szary', paleta: L.wierzba, sztywnosc: 2.3, sciecie: false, lisciaste: true },
++  jablon:  { plotno: [64, 72],  r: 25, fy: 0.8,  kepy: 10, ksztalt: 'kepy', pienH: 14, pienW: 6, kora: 'braz', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c8463a', sciecie: false, lisciaste: true },
++  grusza:  { plotno: [64, 88],  r: 23, fy: 1.2,  kepy: 10, ksztalt: 'kepy', pienH: 16, pienW: 6, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.4, owoc: '#c9b240', sciecie: false, lisciaste: true },
++  sliwa:   { plotno: [56, 68],  r: 22, fy: 0.85, kepy: 9,  ksztalt: 'kepy', pienH: 13, pienW: 5, kora: 'ciemny', paleta: L.owocowe, sztywnosc: 1.5, owoc: '#5b3a7a', sciecie: false, lisciaste: true },
+   sosna:   { plotno: [72, 120], r: 30, fy: 0.55, kepy: 10, ksztalt: 'plaska', pienH: 50, pienW: 6, kora: 'rudy', paleta: L.sosna, sztywnosc: 1.0, sciecie: true },
+   swierk:  { plotno: [56, 112], r: 26, fy: 1, kepy: 7, ksztalt: 'pietra', pienH: 8, pienW: 4, kora: 'ciemny', paleta: L.swierk, sztywnosc: 0.8, sciecie: true },
+   jodla:   { plotno: [60, 116], r: 28, fy: 1, kepy: 8, ksztalt: 'pietra', pienH: 9, pienW: 5, kora: 'szary', paleta: L.jodla, sztywnosc: 0.8, sciecie: true },
+@@ -55,9 +59,23 @@ export const GATUNKI: Record<string, Gatunek> = {
+   // Klimat ciepły (raport 19.11.2026): palma = wysoki pień ze zwisającymi liśćmi, cyprys = wąska ciemna kolumna.
+   palma:   { plotno: [80, 124], r: 30, fy: 0.5, kepy: 8, ksztalt: 'palma', pienH: 54, pienW: 5, kora: 'rudy', paleta: L.palma, sztywnosc: 1.8, sciecie: false },
+   cyprys:  { plotno: [36, 104], r: 12, fy: 3, kepy: 0, ksztalt: 'kolumna', pienH: 4, pienW: 4, kora: 'braz', paleta: L.cyprys, sztywnosc: 0.6, sciecie: false },
+-  krzak:   { plotno: [40, 32],  r: 16, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, sciecie: false },
+-  krzak_kwitnacy: { plotno: [40, 32], r: 15, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, kwiaty: '#e8a0c0', sciecie: false },
++  krzak:   { plotno: [40, 32],  r: 16, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, sciecie: false, lisciaste: true },
++  krzak_kwitnacy: { plotno: [40, 32], r: 15, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, kwiaty: '#e8a0c0', sciecie: false, lisciaste: true },
++};
++
++/** Jesień: liście w brązach, rdzy i żółci (gatunek → 5 odcieni od najciemniejszego). */
++const JESIEN: Record<string, string[]> = {
++  dab: ['#3a2414', '#5e3a1c', '#7f5226', '#a06c34', '#c08c48'],
++  buk: ['#43200f', '#6e3318', '#984a20', '#bf6a2c', '#dc8f42'],
++  lipa: ['#4a3410', '#7a5718', '#a67c22', '#cfa232', '#ecc858'],
++  brzoza: ['#4c3a10', '#7d6418', '#ad8e20', '#d6b832', '#f0dc66'],
++  olcha: ['#2e2614', '#4b3e1e', '#685628', '#866f34', '#a38a44'],
++  wierzba: ['#4a4214', '#71661e', '#978a2a', '#bcae3c', '#d8cc5c'],
++  owocowe: ['#4a1e14', '#73301c', '#9c4a24', '#c06a30', '#d98e48'],
++  krzak: ['#3e1a16', '#64281e', '#8a3c26', '#ad5630', '#c87842'],
+ };
++/** Wiosna: świeże, jaśniejsze liście i kwiaty (drzewa owocowe gęsto białe/różowe, reszta drobne bazie). */
++const KWIATY_WIOSNY = { owocowe: ['#f6f0f2', '#f2bcd0'], inne: ['#e8eec0', '#f4f0d8'] };
+ 
+ const KORA: Record<Kora, string[]> = {
+   braz: ['#2e211b', '#46321f', '#5e4430', '#7a5a3e', '#97754f'],
+@@ -77,12 +95,15 @@ export interface Drzewo {
+ interface Ksztaltka { x: number; y: number; rx: number; ry: number; tier?: number }
+ 
+ /** Korona: kępy (koła) albo piętra (świerk), cieniowane z lewej-góry, z ciemną linią pod kępami i obrysem. */
+-function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number) {
++function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number, pora: PoraDrzewa = 'lato', nazwa = '') {
+   const R = rng(seed);
+   const o = nowy(w, h);
+   const own = new Int16Array(w * h).fill(-1);
+   const val = new Float32Array(w * h);
+-  const P = g.paleta.map(hex);
++  const owocowe = !!g.owoc;
++  const jesienna = g.lisciaste && pora === 'jesien' ? JESIEN[owocowe ? 'owocowe' : nazwa.startsWith('krzak') ? 'krzak' : nazwa] : undefined;
++  let P = (jesienna ?? g.paleta).map(hex);
++  if (g.lisciaste && pora === 'wiosna') P = P.map((c, i) => mieszaj(c, hex('#b8e070'), 0.12 + i * 0.03));
+   let ks: Ksztaltka[] = [];
+   if (g.ksztalt === 'pietra') {
+     const n = g.kepy, ry = Math.max(4, r * 0.32), krok = (r * 2.6) / n;
+@@ -157,10 +178,22 @@ function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: num
+     if (below > s && below < ks.length && v < 0.25 && hash(x >> 2, y, seed + 4) < 0.7) t = Math.max(0, t - 2); // cień nad kępą z przodu (przerywany, nie ciągła kreska)
+     o.px[k] = P[t];
+   }
+-  if (g.kwiaty) {
++  if (g.kwiaty && !(g.lisciaste && pora === 'jesien')) {
+     const K = hex(g.kwiaty);
+     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (own[y * w + x] >= 0 && hash(x, y, seed + 21) < 0.05 && val[y * w + x] > -0.3) o.px[y * w + x] = K;
+   }
++  // Wiosna: kwiaty na drzewach owocowych (gęste kępki 2×2, biel i róż), na reszcie drobne jasne bazie.
++  if (g.lisciaste && pora === 'wiosna' && !g.kwiaty) {
++    const [k1, k2] = (owocowe ? KWIATY_WIOSNY.owocowe : KWIATY_WIOSNY.inne).map(hex);
++    const gest = owocowe ? 0.16 : 0.035;
++    for (let y = 0; y < h - 1; y += 2) for (let x = 0; x < w - 1; x += 2) {
++      if (own[y * w + x] < 0 || val[y * w + x] < -0.4 || hash(x >> 1, y >> 1, seed + 23) >= gest) continue;
++      const c = hash(x, y, seed + 24) < 0.5 ? k1 : k2;
++      o.px[y * w + x] = c;
++      if (owocowe && own[y * w + x + 1] >= 0) o.px[y * w + x + 1] = c;
++      if (owocowe && own[(y + 1) * w + x] >= 0) o.px[(y + 1) * w + x] = mieszaj(c, P[2], 0.35);
++    }
++  }
+   obrysuj(o, OBRYS, () => P[0]);
+   return { o, own, val, gora, dol };
+ }
+@@ -214,7 +247,7 @@ function pieniek(g: Gatunek, w: number, h: number, cx: number, seed: number) {
+ /** Decyzja właściciela 4.10: drzewa 0,6 rozmiarów bazowych z GATUNKI (proporcje względem budynków) i gęściej. */
+ export const SKALA_DRZEW = 0.6;
+ 
+-export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo {
++export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW, pora: PoraDrzewa = 'lato'): Drzewo {
+   const g0 = GATUNKI[nazwa];
+   const g: Gatunek = skala === 1 ? g0 : { ...g0, plotno: [Math.round(g0.plotno[0] * skala), Math.round(g0.plotno[1] * skala)], r: g0.r * skala, pienH: Math.round(g0.pienH * skala), pienW: Math.max(g0.pienW ? 2 : 0, Math.round(g0.pienW * skala)), kepy: Math.max(g0.ksztalt === 'pietra' ? 4 : 6, Math.round(g0.kepy * (0.5 + skala / 2))) };
+   const [w, h] = g.plotno, R = rng(seed);
+@@ -222,9 +255,11 @@ export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo
+   const cx = w / 2;
+   const kepy = g.ksztalt === 'pietra';
+   const cy = kepy ? h - g.pienH - r * 1.25 : g.ksztalt === 'kolumna' ? h - r * 2.3 : h - g.pienH - r * g.fy * 0.85;
+-  const k = korona(g, w, h, cx, cy, r, seed);
+   const gornyPnia = Math.round(kepy ? h - g.pienH - 6 : cy);
+-  const owoce = g.owoc ? warstwaOwocow(g, k.o, w, h, seed) : null;
++  // Zima: liściaste bez liści – same gałęzie (pień w kawałku mapy jest ten sam co latem).
++  const gole = !!g.lisciaste && pora === 'zima';
++  const k = gole ? galezie(g, w, h, cx, cy, r, seed) : korona(g, w, h, cx, cy, r, seed, pora, nazwa);
++  const owoce = g.owoc && !gole ? warstwaOwocow(g, k.o, w, h, seed) : null;
+   const sg: Gatunek = { ...g, r: g.r * 0.32, pienH: 6, pienW: Math.max(2, Math.round(g.pienW / 3)) };
+   const sad = nowy(w, h);
+   if (g.kora) {
+@@ -244,6 +279,58 @@ export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW): Drzewo
+   };
+ }
+ 
++/**
++ * Gołe drzewo (zima): rozgałęzienia od szczytu pnia w obrysie, jaki miałaby korona – grubsze przy pniu,
++ * na końcach pojedyncze piksele; jasny bok od lewej-góry. Krzak: pęk gałązek od ziemi.
++ */
++function galezie(g: Gatunek, w: number, h: number, cx: number, cy: number, r: number, seed: number) {
++  const o = nowy(w, h);
++  const R = rng(seed + 31);
++  const K = KORA[g.kora ?? 'ciemny'].map(hex);
++  const ciemna = K[1], srodek = K[2], jasna = K[3];
++  const fy = g.ksztalt === 'zwisajaca' ? 0.8 : Math.max(0.7, Math.min(1.3, g.fy));
++  const kropka = (x: number, y: number, c: number) => { const xx = Math.round(x), yy = Math.round(y); if (xx >= 0 && yy >= 0 && xx < w && yy < h) o.px[yy * w + xx] = c; };
++  const galaz = (x: number, y: number, kat: number, dl: number, grub: number, gl: number) => {
++    const kroki = Math.max(2, Math.ceil(dl));
++    let ex = x, ey = y;
++    for (let i = 0; i <= kroki; i++) {
++      const t = i / kroki;
++      const k = kat + Math.sin(t * 3 + seed) * 0.08;
++      ex = x + Math.cos(k) * dl * t;
++      ey = y + Math.sin(k) * dl * t * fy;
++      const gr = grub * (1 - t * 0.5);
++      if (gr >= 1.6) { kropka(ex - 1, ey, jasna); kropka(ex, ey, srodek); kropka(ex + 1, ey, ciemna); }
++      else if (gr >= 1.1) { kropka(ex, ey, jasna); kropka(ex + 1, ey, ciemna); }
++      else kropka(ex, ey, t > 0.6 ? ciemna : srodek);
++    }
++    if (gl <= 0) return;
++    const dzieci = 2 + (R() < 0.6 ? 1 : 0);
++    for (let i = 0; i < dzieci; i++) {
++      const t = i === dzieci - 1 ? 1 : 0.45 + R() * 0.4;
++      const sx = x + Math.cos(kat) * dl * t, sy = y + Math.sin(kat) * dl * t * fy;
++      const odch = (i % 2 ? 1 : -1) * (0.35 + R() * 0.45);
++      galaz(sx, sy, kat + odch, dl * (0.55 + R() * 0.2), Math.max(0.8, grub * 0.62), gl - 1);
++    }
++    // wierzba: cienkie zwisające witki z końców
++    if (g.ksztalt === 'zwisajaca' && gl === 1) for (let j = 1; j < 6 + R() * 6; j++) kropka(ex + Math.sin(j) * 0.4, ey + j, srodek);
++  };
++  if (!g.kora || g.pienH === 0) {
++    // krzak: pęk gałązek od ziemi
++    const n = 5 + Math.floor(R() * 3);
++    for (let i = 0; i < n; i++) galaz(cx + (R() - 0.5) * 3, h - 2, -Math.PI / 2 + ((i / (n - 1)) - 0.5) * 2.2, r * (0.7 + R() * 0.3), 1, 2);
++  } else {
++    const grub = Math.max(1.2, g.pienW * 0.55);
++    const glowne = 3 + (R() < 0.5 ? 1 : 0);
++    for (let i = 0; i < glowne; i++) {
++      const kat = -Math.PI / 2 + (i - (glowne - 1) / 2) * 0.5 + (R() - 0.5) * 0.2;
++      galaz(cx, cy + r * 0.3, kat, r * (0.62 + R() * 0.2), grub, 4);
++    }
++  }
++  let gora = h, dol = 0;
++  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (o.px[y * w + x] >>> 24) { gora = Math.min(gora, y); dol = Math.max(dol, y); }
++  return { o, own: new Int16Array(0), val: new Float32Array(0), gora: gora > dol ? 0 : gora, dol };
++}
++
+ function warstwaOwocow(g: Gatunek, kor: Obraz, w: number, h: number, seed: number) {
+   const o = nowy(w, h), F = hex(g.owoc!), Fj = mieszaj(F, hex('#ffffff'), 0.45), Fc = mieszaj(F, hex('#1e1a24'), 0.45);
+   let n = 0;
+diff --git a/src/gen/index.ts b/src/gen/index.ts
+index 4bbbfd11..1a69f08f 100644
+--- a/src/gen/index.ts
++++ b/src/gen/index.ts
+@@ -11,3 +11,4 @@ export * from './pola';
+ export * from './cienieChmur';
+ export * from './bruk';
+ export * from './mosty';
++export * from './pory';
+diff --git a/src/gen/pory.ts b/src/gen/pory.ts
+new file mode 100644
+index 00000000..9d14dc65
+--- /dev/null
++++ b/src/gen/pory.ts
+@@ -0,0 +1,43 @@
++// Generator świata Exp-lore – pory roku na ziemi (właściciel 28.11.2026): trawa, łąki, parki i runo
++// wiosną świeżo zielone, jesienią żółknące, zimą (bez śniegu) przyschnięte, szarobure. Pola mają własny miesiąc (pola.ts).
++
++import { hex, mieszaj, skladowe, type Obraz } from './wspolne';
++import type { Rodzaj } from './podloze';
++
++export type PoraZiemi = 'wiosna' | 'lato' | 'jesien' | 'zima';
++
++/** Ku jakiemu kolorowi i jak mocno przesuwa się zieleń w danej porze. */
++const ODCIEN: Record<PoraZiemi, [number, number] | null> = {
++  wiosna: [hex('#8fd052'), 0.14],
++  lato: null,
++  jesien: [hex('#b09a3c'), 0.4],
++  zima: [hex('#8a8466'), 0.62],
++};
++
++/** Na jakim podłożu i jak mocno (las iglasty i bagno słabiej, bo ściółka i trzcina). */
++const NA_PODLOZU: Partial<Record<Rodzaj, number>> = {
++  trawa: 1, laka: 1, park: 1, cmentarz: 1, zarosla: 1, las_lisciasty: 1, mokradlo: 0.6, las_iglasty: 0.5,
++};
++
++/** Przebarwia zielone piksele (trawę, kępy, runo) kawałka ziemi według pory roku. */
++export function poraNaZiemi(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, pora: PoraZiemi) {
++  const od = ODCIEN[pora];
++  if (!od) return;
++  const [cel, moc] = od;
++  for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
++    const k = j * o.w + i, c = o.px[k];
++    if (!(c >>> 24)) continue;
++    const r = rodzajW(x0 + i, y0 + j);
++    const m = r ? NA_PODLOZU[r] : undefined;
++    if (!m) continue;
++    const [R, G, B] = skladowe(c);
++    // Tylko zieleń (ścieżki, kamienie, groby i woda zostają); zimą też kolorowe kwiatki w trawie (przekwitły).
++    const zielen = G >= R + 6 && G >= B;
++    if (!zielen && !(pora === 'zima' && Math.max(R, G, B) - Math.min(R, G, B) > 60)) continue;
++    // jasne zachowują jasność (przesuwamy barwę, nie gasimy faktury)
++    const t = moc * m;
++    const nowy = mieszaj(c, cel, t);
++    const [r2, g2, b2] = skladowe(nowy), L0 = R + G + B, L1 = r2 + g2 + b2 || 1, f = Math.min(1.25, L0 / L1);
++    o.px[k] = ((c >>> 24) << 24 | Math.min(255, b2 * f) << 16 | Math.min(255, g2 * f) << 8 | Math.min(255, r2 * f)) >>> 0;
++  }
++}
+diff --git a/src/map/Korony.ts b/src/map/Korony.ts
+index 34050bab..7be48610 100644
+--- a/src/map/Korony.ts
++++ b/src/map/Korony.ts
+@@ -1,5 +1,5 @@
+ import Phaser from 'phaser';
+-import { klatkiWiatru, GATUNKI, para, klatkaPary, type Obraz, type ZrodloPary } from '../gen';
++import { klatkiWiatru, GATUNKI, para, klatkaPary, type Obraz, type ZrodloPary, type PoraDrzewa } from '../gen';
+ import { drzewoZ, idDrzewa, OWOCOWE, STAN, type Drzewo09 } from './drzewa09';
+ import { hash } from '../gen';
+ import { GEN_DOTS } from './ziemia09';
+@@ -47,12 +47,30 @@ export class Korony {
+ 
+   constructor(private scene: Phaser.Scene) {}
+ 
++  /** Pora roku w punkcie mapy (MapRenderer.poraW): liściaste kwitną, brązowieją, gubią liście. */
++  pora: (x: number, y: number) => PoraDrzewa = () => 'lato';
++  /** Czy w punkcie mapy są teraz owoce na drzewach (od maja do połowy listopada, w tropikach zawsze). */
++  sezon: (x: number, y: number) => boolean = () => true;
++
++  /** Wygląd korony w punkcie mapy: pora roku (produkcja nie ma śniegu). */
++  private wyglad(t: Drzewo09) {
++    const x = t.x / GEN_DOTS, y = t.y / GEN_DOTS;
++    return { pora: this.pora(x, y), sn: 0 };
++  }
++
++  /** Drzewo owocowe bez owoców tylko dlatego, że to nie ich pora. */
++  pozaSezonem(t: Drzewo09) {
++    return OWOCOWE.has(t.g) && !this.sezon(t.x / GEN_DOTS, t.y / GEN_DOTS);
++  }
++
+   /** Tekstura z 5 klatkami wiatru dla gatunku i wariantu (owoce kołyszą się razem z koroną). */
+-  private arkusz(g: string, w: number, bezOwocow = false): Arkusz {
+-    const key = `drz09-${g}-${w}${bezOwocow ? '-p' : ''}`;
++  private arkusz(g: string, w: number, bezOwocow = false, sn = 0, pora: PoraDrzewa = 'lato'): Arkusz {
++    // Pora tylko dla liściastych (iglaste wyglądają tak samo przez cały rok – jedna tekstura).
++    if (!GATUNKI[g].lisciaste) pora = 'lato';
++    const key = `drz09-${g}-${w}${bezOwocow ? '-p' : ''}${sn ? `-s${sn}` : ''}${pora !== 'lato' ? `-${pora}` : ''}`;
+     let a = this.arkusze.get(key);
+     if (a) return a;
+-    const d = drzewoZ(g, w);
++    const d = drzewoZ(g, w, pora);
+     const kor: Obraz = { w: d.korona.w, h: d.korona.h, px: d.korona.px.slice() };
+     if (d.owoce && !bezOwocow) for (let i = 0; i < kor.px.length; i++) if (d.owoce.px[i] >>> 24) kor.px[i] = d.owoce.px[i];
+     const klatki = klatkiWiatru(kor, d.koronaGora, d.koronaDol, GATUNKI[g].sztywnosc, MARGINES);
+@@ -74,8 +92,9 @@ export class Korony {
+ 
+   make(t: Drzewo09): Korona {
+     const pusta = OWOCOWE.has(t.g) && this.owoce(t) === 0;
+-    const a = this.arkusz(t.g, t.w, pusta);
+     const x = t.x / GEN_DOTS, y = t.y / GEN_DOTS;
++    const wy = this.wyglad(t);
++    const a = this.arkusz(t.g, t.w, pusta, wy.sn, wy.pora);
+     const im = this.scene.add.image(x, y, a.key, 'w0').setOrigin(a.kx / a.w, a.ky / a.h).setScale(1 / GEN_DOTS).setDepth(y);
+     const k: Korona = { t, im, a, k: 2, r: 0, szelest: 0, ziarno: (t.x * 7919 + t.y * 104729) % 1000, pusta };
+     this.wszystkie.add(k);
+@@ -224,6 +243,7 @@ export class Korony {
+ 
+   /** Ile owoców zostało na drzewie (na początku 2–5, jak dawne drzewa owocowe). */
+   owoce(t: Drzewo09) {
++    if (this.pozaSezonem(t)) return 0;
+     const id = idDrzewa(t);
+     if (!STAN.owoce.has(id)) STAN.owoce.set(id, 2 + Math.floor(hash(t.x, t.y, 611) * 4));
+     return STAN.owoce.get(id)!;
+@@ -276,7 +296,8 @@ export class Korony {
+     STAN.owoce.set(idDrzewa(k.t), n - 1);
+     if (n - 1 === 0) {
+       // Bez owoców: ten sam kształt, inna tekstura (też w klatkach wiatru).
+-      k.a = this.arkusz(k.t.g, k.t.w, true);
++      const wy = this.wyglad(k.t);
++      k.a = this.arkusz(k.t.g, k.t.w, true, wy.sn, wy.pora);
+       k.pusta = true;
+       this.zdejmijDziure(k);
+       k.im.setTexture(k.a.key, `w${KLATKI[k.k]}`);
+diff --git a/src/map/MapRenderer.ts b/src/map/MapRenderer.ts
+index adc7303a..47f6a0fd 100644
+--- a/src/map/MapRenderer.ts
++++ b/src/map/MapRenderer.ts
+@@ -30,6 +30,7 @@ import { POLA, miesiacUpraw } from '../content/pola';
+ import { idRosliny, ksztaltBudynku, stylMostu, type WielkoscMiasta, type Most } from '../gen';
+ import { weather } from '../weather';
+ import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca } from '../content/slonce';
++import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
+ import { Korony, type Korona } from './Korony';
+ import { peronyWOkolicy } from './perony';
+ import { MOZAIKI } from '../content/mozaiki';
+@@ -631,6 +632,8 @@ export class MapRenderer {
+ 
+   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
+     this.korony = new Korony(scene);
++    this.korony.pora = (x, y) => this.poraW(x, y);
++    this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
+     this.wysokie = new Wysokie(scene, this.korony);
+     const off = map.onTile((b) => {
+       // Walls hang up to ~60 px below a footprint: one chunk of margin.
+@@ -665,6 +668,18 @@ export class MapRenderer {
+     this.wysokie.destroy();
+   }
+ 
++  /** Latitude of a map point (the north as default where it is unknown, e.g. underground). */
++  private latW(x: number, y: number) {
++    if (this.map.loch) return 52;
++    const ll = this.map.toLatLon(x, y);
++    return Number.isFinite(ll?.lat) ? ll.lat : 52;
++  }
++
++  /** Season at a map point (content/poryRoku.ts): tropics always summer, the south half a year off. */
++  poraW(x: number, y: number): Pora {
++    return poraRoku(this.latW(x, y));
++  }
++
+   /** Shadow length/strength the chunks are painted with (content/slonce.ts), recomputed every CIEN_SLONCA.coMs. */
+   slonce: CienSlonca = CIEN_STALY;
+   private slonceAt = -Infinity;
+@@ -690,7 +705,7 @@ export class MapRenderer {
+     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
+     // Sun shadow step changed: every chunk is repainted in the background, the old picture stays until then.
+     this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
+-    const sk = `${this.slonce.dl}|${this.slonce.sila}`;
++    const sk = `${this.slonce.dl}|${this.slonce.sila}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}`;
+     if (sk !== this.slonceKlucz) {
+       const bylo = this.slonceKlucz;
+       this.slonceKlucz = sk;
+@@ -1087,7 +1102,7 @@ export class MapRenderer {
+     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
+     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
+     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
+-    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
++    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2) };
+   }
+ 
+   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
+diff --git a/src/map/drzewa09.ts b/src/map/drzewa09.ts
+index dab08aa9..42cc2dbb 100644
+--- a/src/map/drzewa09.ts
++++ b/src/map/drzewa09.ts
+@@ -1,4 +1,4 @@
+-import { drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo } from '../gen';
++import { drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo, type PoraDrzewa } from '../gen';
+ 
+ // Drzewa overhaulu 09 (docs/paczka-dla-programisty/dane/gatunki_osm.json, SPEC_09 punkt 3): rozmieszczenie gęste
+ // i deterministyczne we współrzędnych świata (px generatora = px mapy × 2), więc każdy kawałek mapy i każdy telefon
+@@ -115,11 +115,11 @@ function losuj(wagi: [string, number][], u: number) {
+ 
+ /** Gotowe drzewa (gatunek × wariant), liczone raz. */
+ const gotowe = new Map<string, Drzewo>();
+-export function drzewoZ(g: string, w: number): Drzewo {
+-  const k = `${g}-${w}`;
++export function drzewoZ(g: string, w: number, pora: PoraDrzewa = 'lato'): Drzewo {
++  const k = `${g}-${w}-${pora}`;
+   let d = gotowe.get(k);
+   if (!d) {
+-    d = drzewo(g, 1000 + w * 77 + g.length * 13);
++    d = drzewo(g, 1000 + w * 77 + g.length * 13, undefined, pora);
+     gotowe.set(k, d);
+   }
+   return d;
+diff --git a/src/map/ziemia09.ts b/src/map/ziemia09.ts
+index 0300954c..e4df8725 100644
+--- a/src/map/ziemia09.ts
++++ b/src/map/ziemia09.ts
+@@ -17,7 +17,7 @@ import { malujSiedlisko } from '../siedliska/ziemia';
+ import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
+ import type { Siedlisko } from '../siedliska/typy';
+ import { stylPoId } from '../content/styleRegionow';
+-import { malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
++import { GATUNKI, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
+ 
+ // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
+ 
+@@ -96,6 +96,8 @@ export interface Zlecenie {
+   strefy?: { b: number; w: number; h: Float32Array; las: number };
+   /** Mountain trails near the chunk (gen px polylines + half width) and their tree-free / thinner bands (gen px from the edge). */
+   szlaki?: { linie: { p: number[]; pol: number }[]; wolne: number; rzadziej: number; zostaje: number };
++  /** Pora roku w kawałku (content/poryRoku.ts): kolor trawy i łąk, zimą gołe liściaste rzucają rzadki cień. */
++  pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
+   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
+   siedliska?: Siedlisko[];
+   /**
+@@ -156,12 +158,13 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
+ }
+ 
+ /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
+-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, slonce = { dl: 1, sila: 1 }) {
++function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }) {
+   // Cienie od słońca: dłuższe przy niskim słońcu, krótsze w południe, słabsze o zmierzchu i pod chmurami, w nocy żadne.
+   if (slonce.sila > 0) {
+     const cien = new Uint8Array(o.w * o.h);
+     if (!hideArchitecture) for (const b of budynki) cienBudynku(b.r, b.h * slonce.dl, cien, o.w, o.h, X0, Y0);
+-    for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, slonce.dl);
++    // Zimą gołe liściaste rzucają rzadki, ażurowy cień gałęzi (co trzeci piksel), nie pełną plamę korony.
++    for (const t of drzewa) if (!sciete.has(idDrzewa(t))) cienDrzewa(t, cien, o.w, o.h, X0, Y0, zima && !!GATUNKI[t.g]?.lisciaste, slonce.dl);
+     if (slonce.sila >= 1) { for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) o.px[k] = ciemniej(o.px[k]); }
+     else for (let k = 0; k < cien.length; k++) if (cien[k] && o.px[k]) { const c = o.px[k]; o.px[k] = ((c & 0xff000000) | (mieszaj(c, ciemniej(c), slonce.sila) & 0xffffff)) >>> 0; }
+   }
+@@ -189,7 +192,7 @@ function dolBudynku(b: Budynek09) {
+ }
+ 
+ /** Cień korony: owal przesunięty w prawo-w dół od pnia (słońce z lewej-góry). */
+-function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, dl = 1) {
++function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, azur = false, dl = 1) {
+   const d = drzewoZ(t.g, t.w);
+   // Dłuższy cień (niskie słońce) = owal rozciągnięty w kierunku cienia, krótszy = mniejszy i bliżej pnia.
+   const r0 = d.korona.w * 0.36, rx = r0 * (0.55 + 0.45 * dl), ry = r0 * 0.45 * Math.min(1, 0.7 + 0.3 * dl), cx = t.x + r0 * 0.45 * dl - X0, cy = t.y - ry * 0.3 + r0 * 0.12 * (dl - 1) - Y0;
+@@ -198,7 +201,7 @@ function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: num
+     for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
+       if (i < 0 || i >= w) continue;
+       const u = (i - cx) / rx, v = (j - cy) / ry;
+-      if (u * u + v * v <= 1) cien[j * w + i] = 1;
++      if (u * u + v * v <= 1 && (!azur || (i + j + X0 + Y0) % 3 === 0)) cien[j * w + i] = 1;
+     }
+   }
+ }
+@@ -355,6 +358,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
+   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
+   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
+   malujGroby(obraz, X0, Y0, N, rodzajW);
++  // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
++  if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
+   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
+   const zbior: DoZebrania[] = [];
+   const wycinek = { x0: X0 - 2, y0: Y0 - 2, x1: X0 + N + 2, y1: Y0 + N + 2 };
+@@ -439,7 +444,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
+     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
+   const sciete = new Set(z.sciete);
+   const wyrzuty: ZrodloPary[] = [];
+-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.slonce);
++  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.pora === 'zima', z.slonce);
+   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
+   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
+   const fale: [number, number][] = [];
+diff --git a/src/quests.ts b/src/quests.ts
+index aca5fd62..b504d0ae 100644
+--- a/src/quests.ts
++++ b/src/quests.ts
+@@ -1,4 +1,5 @@
+ import { formatCzasKrotki } from './czasPodrozy';
++import { grzybyWLesie } from './content/poryRoku';
+ import { profesja } from './content/profesje';
+ import { ustawPoziomBroni, ustawPoziomPostaci, addPotion } from './inventory';
+ import { zapamietajPostac } from './pamiecPostaci';
+@@ -540,7 +541,9 @@ export function missionForPlace(city: CityMap, place: CityPlace): Misja | null {
+   if (roll < 0.34) {
+     const forest = forestNear(city, place.door.x, place.door.y, ZBIERANIE.lasDo * PX_PER_M, r);
+     if (forest) {
+-      const towar = place.kind === 'church' ? 'grzyb' : 'drewno';
++      // Zimą grzybów w lesie nie ma (content/poryRoku.ts) – świątynia też prosi wtedy o drewno.
++      const llL = city.toLatLon(forest.x, forest.y);
++      const towar = place.kind === 'church' && grzybyWLesie(Number.isFinite(llL?.lat) ? llL.lat : 52) ? 'grzyb' : 'drewno';
+       const z = ZBIERANIE[towar];
+       const ile = z.ile[0] + Math.floor(r() * (z.ile[1] - z.ile[0] + 1));
+       const iluPL = `${ile} ${ile % 10 >= 2 && ile % 10 <= 4 && (ile % 100 < 12 || ile % 100 > 14) ? z.formy[0] : z.formy[1]}`;
+diff --git a/src/scenes/Ambient.ts b/src/scenes/Ambient.ts
+index 032b7be2..1ffe88b3 100644
+--- a/src/scenes/Ambient.ts
++++ b/src/scenes/Ambient.ts
+@@ -1,3 +1,4 @@
++import { grzybyWLesie } from '../content/poryRoku';
+ import { SKALA_POSTACI } from '../skala';
+ import Phaser from 'phaser';
+ import { SKLAD_GANGOW } from '../content/pogoda';
+@@ -321,6 +322,8 @@ export class Forest {
+           if (s.sprite || Math.hypot(s.x - px, s.y - py) > NEAR) continue;
+           if (s.kind !== 'drzewo') {
+             if (this.gone.has(s.id)) continue;
++            // Zimą grzybów w lesie nie ma (rosną w jaskiniach, content/poryRoku.ts); warzywa w grządkach zostają.
++            if (s.kind === 'grzyb' && !this.grzybyTeraz()) continue;
+             s.sprite = this.spawn(s);
+           } else {
+             s.sprite = this.scene.add.image(s.x, s.y, TEX.pine, this.gone.has(s.id) ? 'stump' : 'full').setOrigin(0.5, 0.92).setScale(artScale(TEX.pine)).setDepth(s.y);
+@@ -331,6 +334,12 @@ export class Forest {
+     }
+   }
+ 
++  /** Czy w lesie rosną teraz grzyby (zimą nie – szerokość z miejsca mapy). */
++  private grzybyTeraz() {
++    const ll = this.city.toLatLon(this.cell * 0.5, this.cell * 0.5);
++    return grzybyWLesie(Number.isFinite(ll?.lat) ? ll.lat : 52);
++  }
++
+   /** A mushroom was picked up: it stays gone until the next login. */
+   picked(id: string) {
+     this.gone.add(id);
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index 4e8e39ac..8e8cad12 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -1,4 +1,5 @@
+ import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
++import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
+ import { oknoTrudnosci } from '../ui/trudnoscPozy';
+ import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
+ import { czytelnaNazwa } from '../transliteracja';
+@@ -264,6 +265,9 @@ const PLACE_LOOK = {
+   port: { roof: '', wall: '', sign: 'sign-port' },
+ } as const;
+ /** „na północny zachód” – the way from `a` to `b` in words. */
++/** Zimowe grzyby zebrane w jaskiniach (na czas otwartej gry; scena jaskini tworzy się na nowo przy każdym zejściu). */
++const ZEBRANE_W_JASKINI = new Set<string>();
++
+ function kierunekSlownie(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
+   const dy = b.lat - a.lat;
+   const dx = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
+@@ -1116,6 +1120,7 @@ export class GameScene extends Phaser.Scene {
+           },
+         }, this.city)
+       : undefined;
++    this.grzybyJaskini();
+     this.prolog?.destroy();
+     this.prolog = live() && !demo.on ? new PrologRekruta({
+       scene: this, city: this.city, player: this.player, mapName: mapName(this.city.id),
+@@ -2377,6 +2382,37 @@ export class GameScene extends Phaser.Scene {
+   /** Reasons already explained once in this session (then only a short sign). */
+   private treeSaid = new Set<string>();
+ 
++  /**
++   * Zima (właściciel 28.11.2026): grzyby nie rosną w lesie, tylko w jaskiniach – w każdej komnacie jaskini
++   * (poza wejściową) 1–3 grzyby do podniesienia, zawsze w tych samych miejscach; zebrane nie wracają do nowego logowania.
++   */
++  private grzybyJaskini() {
++    const p = this.city.loch;
++    if (!p || p.rodzaj !== 'jaskinia' || p.tutorial) return;
++    const m = /:(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)(?::|$)/.exec(this.city.id);
++    const lat = m ? Number(m[1]) : 52;
++    if (grzybyWLesie(lat)) return;
++    let ziarno = (p.seed ^ (p.poziom * 7919)) >>> 0;
++    const los = () => ((ziarno = (Math.imul(ziarno, 1664525) + 1013904223) >>> 0) / 4294967296);
++    let n = 0;
++    p.komnaty.forEach((k, ki) => {
++      if (k.wejscie) return;
++      const ile = 1 + Math.floor(los() * 3);
++      for (let i = 0; i < ile; i++) {
++        const tx = k.x0 + 1 + Math.floor(los() * Math.max(1, k.x1 - k.x0 - 2)), ty = k.y0 + 1 + Math.floor(los() * Math.max(1, k.y1 - k.y0 - 2));
++        if (p.siatka[ty * p.w + tx] !== 1) continue;
++        const x = (tx + 0.5) * p.T, y = (ty + 0.5) * p.T, id = `jaskinia:${this.city.id}:${ki}:${i}`;
++        if (ZEBRANE_W_JASKINI.has(id) || !this.city.isFree(x, y, 3, 3)) continue;
++        const img = this.add.image(x, y, GOODS_TEX.grzyb).setScale(artScale(GOODS_TEX.grzyb)).setDepth(y - 8);
++        img.setData('kind', 'fruit:grzyb');
++        img.setData('spot', id);
++        this.pickups.push(img);
++        n++;
++      }
++    });
++    if (n) this.time.delayedCall(2500, () => this.toast(tr(TEKSTY_POR.grzybyJaskinia), 3000));
++  }
++
+   /** A swing lands on one of the generator's trees (SPEC_09 point 4: from the first blow you see what happens). */
+   private treeHit(k: Korona, now: number) {
+     const t = k.t;
+@@ -2385,6 +2421,7 @@ export class GameScene extends Phaser.Scene {
+     if (t.o === 'sad') {
+       // Fruit trees: shaking, one fruit falls; bare ones say when fruit comes back.
+       if (this.mapView.korony.strac(k)) this.dropFruit(x, y - 4, DRZEWA_09.owoc[t.g] ?? 'jablko');
++      else if (this.mapView.korony.pozaSezonem(t)) this.treeBubble(x, top, this.treeSaid.has('sezon') ? DRZEWA_09.krotko : tr(TEKSTY_POR.pozaSezonem), 'sezon');
+       else this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
+       return;
+     }
+@@ -2491,7 +2528,8 @@ export class GameScene extends Phaser.Scene {
+     const korony = this.mapView.korony;
+     if (korony.owoce(t) <= 0) {
+       korony.trzes(k);
+-      this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
++      if (korony.pozaSezonem(t)) this.treeBubble(x, top, this.treeSaid.has('sezon') ? DRZEWA_09.krotko : tr(TEKSTY_POR.pozaSezonem), 'sezon');
++      else this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
+       return;
+     }
+     const owoc = DRZEWA_09.owoc[t.g] ?? 'jablko';
+@@ -4101,6 +4139,7 @@ export class GameScene extends Phaser.Scene {
+       session.stats.fruit++;
+       const spot = item.getData('spot') as string | undefined;
+       if (spot) this.forest.picked(spot);
++      if (spot?.startsWith('jaskinia:')) ZEBRANE_W_JASKINI.add(spot);
+       this.toast(`+1 ${OWOCE[f].nazwa}`, 800);
+     } else {
+       const n = luckyCoins((item.getData('n') as number | undefined) ?? 1);
+diff --git a/src/tablice/kartki.ts b/src/tablice/kartki.ts
+index 4731a985..6751211e 100644
+--- a/src/tablice/kartki.ts
++++ b/src/tablice/kartki.ts
+@@ -3,6 +3,7 @@
+ // quest pack: three kinds built from mechanisms the game already has – drive monsters out of a park/forest/cemetery,
+ // carry a parcel to an address, bring mushrooms/wood from the forest – and the pay is collected from a public place
+ // 100–400 m from the board (the giver), like the random jobs of temples and offices. Texts: content/kartki.ts.
++import { grzybyWLesie } from '../content/poryRoku';
+ import type { CityMap, Place as CityPlace } from '../map/CityMap';
+ import { PX_PER_M } from '../map/CityMap';
+ import type { Misja } from '../content/fabula';
+@@ -255,7 +256,10 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
+     const deszcz = ['deszcz', 'ulewa', 'burza'].includes(weather.kind);
+     const mroz = weather.kind === 'snieg' || (weather.temp !== null && weather.temp <= 2);
+     const lato = mies >= 7 && mies <= 10 && weather.kind === 'czysto' && (weather.temp === null || weather.temp >= 15);
+-    const pogoda = deszcz ? ZBIERANIE_POGODA.po_deszczu : mroz ? ZBIERANIE_POGODA.mroz : lato && r() < 0.6 ? ZBIERANIE_POGODA.owoce : null;
++    // Zimą grzybów w lesie nie ma (content/poryRoku.ts): zamiast nich drewno na opał.
++    const llT = city.toLatLon(t.x, t.y);
++    const zimaTu = !grzybyWLesie(Number.isFinite(llT?.lat) ? llT.lat : 52);
++    const pogoda = zimaTu ? ZBIERANIE_POGODA.mroz : deszcz ? ZBIERANIE_POGODA.po_deszczu : mroz ? ZBIERANIE_POGODA.mroz : lato && r() < 0.6 ? ZBIERANIE_POGODA.owoce : null;
+     if (pogoda?.towar === 'jablko') {
+       // Fruit grows in parks and gardens: point at the nearest park.
+       const R = KARTKI.zbieranieDoM * M;
+diff --git a/src/version.ts b/src/version.ts
+index c76cd79f..7c107b2c 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.094';
++export const WERSJA = '1.095';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
