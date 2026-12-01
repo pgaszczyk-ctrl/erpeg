@@ -60,6 +60,11 @@ na obraz.
 - Obecnie przy przedmiocie z dostępną akcją pojawia się kwadratowy znacznik.
 - Zastąpić go obwódką biegnącą po konturze samego przedmiotu, żeby od razu było widać, którego obiektu dotyczy akcja.
 
+## 4. Trzy tryby trudności w kreatorze postaci (01.12.2026)
+
+- Na ekranie tworzenia postaci w wersji 1.096 nadal widać stary suwak z pięcioma poziomami trudności, jak na zgłoszonym zrzucie.
+- Zastąpić suwak wyborem trzech ustalonych trybów: Family, Przygoda i Hardcore.
+
 ---
 
 ## Zamknięte
