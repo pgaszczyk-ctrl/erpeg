@@ -1,0 +1,1310 @@
+diff --git a/scripts/tests/browser-zycie-miasta.mjs b/scripts/tests/browser-zycie-miasta.mjs
+new file mode 100644
+index 00000000..8bb5378b
+--- /dev/null
++++ b/scripts/tests/browser-zycie-miasta.mjs
+@@ -0,0 +1,247 @@
++// „Życie miasta – wdrożenie” (właściciel, 30.11.2026): (1) bohater 60 km/h, odległości jako czas (bez km/m),
++// (2) jabłka i drzewa pod przyciskiem Akcja, atak tylko do walki, trafienie przerywa ścinanie.
++// Prawdziwy Lublin, serwer podstawiony. Zrzuty w work/zycie-miasta/<pc|tel>-*.png.
++// Run: npx vite preview --port 4173 & node scripts/tests/browser-zycie-miasta.mjs   (TELEFON=1 = Pixel 7)
++import { createRequire } from 'node:module';
++import { mkdir } from 'node:fs/promises';
++import assert from 'node:assert/strict';
++const require = createRequire(import.meta.url);
++const { chromium, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
++await mkdir('work/zycie-miasta', { recursive: true });
++const tel = process.env.TELEFON === '1';
++const tag = tel ? 'tel' : 'pc';
++const PORT = process.env.PORT || 4173;
++const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'], chromiumSandbox: false });
++const context = await browser.newContext(tel ? { ...devices['Pixel 7'], locale: 'pl-PL' } : { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: 'pl-PL' });
++await context.route('**/*.supabase.co/**', async (route) => {
++  const path = new URL(route.request().url()).pathname;
++  let body = null;
++  if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92,
++    save: { coins: 500, story: { st: 'koniec', walked: 0 }, daily: {}, flagi: { samouczek: 1 }, missions: { 'prolog.recruit.v1': 'skipped' } }, exp: 0, dead: false, died_at: null, age: 12, trudnosc_wybrana: true } };
++  if (path.endsWith('/game_settings') || path.endsWith('/game_stwory')) body = {};
++  if (path.endsWith('/game_content') || path.endsWith('/school_quizzes') || path.endsWith('/game_ports') || path.endsWith('/kurier_wiesci')) body = [];
++  if (path.endsWith('/server_now')) body = new Date().toISOString();
++  if (path.endsWith('/weather')) body = { cell: 'test', at: new Date().toISOString(), h: [] };
++  if (path.endsWith('/settings')) body = { external: { google: false } };
++  if (path.endsWith('/save_game') || path.endsWith('/heartbeat')) body = true;
++  return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
++});
++const page = await context.newPage();
++const errors = [];
++page.on('pageerror', (e) => errors.push(e.message + ' @ ' + (e.stack ?? '').split('\n').slice(0, 4).join(' | ')));
++const g = (fn, arg) => page.evaluate(fn, arg);
++const shot = (n) => page.screenshot({ path: `work/zycie-miasta/${tag}-${n}.png` });
++const czekaj = (ms) => page.waitForTimeout(ms);
++const rozmowy = () => g(() => { const ui = window.__game.scene.getScene('ui'); ui.closeDialog?.(); const s = window.__game.scene.getScene('game'); if (s.scene.isPaused()) s.scene.resume(); });
++try {
++  await page.goto(`http://127.0.0.1:${PORT}/?lang=pl&pogoda=czysto&live=1&ostrosc=1&pora=lato&miesiac=8&stwory3d=0&mieszkancy3d=0&dzwieki=0#postac=Jam&kod=ANGELIKA`);
++  await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 240000 });
++  await page.waitForFunction(() => document.getElementById('loading-map')?.hidden !== false, null, { timeout: 60000 }).catch(() => {});
++  await czekaj(2500);
++  await rozmowy();
++  await g(() => { const s = window.__game.scene.getScene('game'); s.witam = false; s.lingerUntil = 0; s.talkReadyAt = 0; s.streets.update = () => {}; s.lowiska && (s.lowiska.update = () => {}); });
++
++  // ---------- 1a. prędkość: 60 km/h = ok. 32 px/s, 1 km w ok. 60 s
++  const v = await g(() => { const s = window.__game.scene.getScene('game'); return { player: s.player.speed, base: 60 / 3.6 * 1.92 }; });
++  console.log('prędkość px/s', v);
++  assert.ok(Math.abs(v.player - 32) < 0.05, `prędkość bohatera ${v.player} px/s (oczekiwane 32)`);
++  // Pomiar ruchu: bohater idzie po prostej ulicy (Krakowskie Przedmieście) przez 3 s klawiszem w prawo.
++  if (!tel) {
++    await g(() => { const s = window.__game.scene.getScene('game'); const p = s.city.fromLatLon(51.24846, 22.55900); const f = s.city.freeNear?.(p.x, p.y) ?? p; s.player.setPosition(f.x, f.y); });
++    await czekaj(1500);
++    // Velocity while walking ÷ the ground's factor (PODLOZE: road 1, path .95, grass .85, forest .7) = base speed.
++    const PODL = { asfalt: 1, sciezka: 0.95, trawa: 0.85, las: 0.7, piasek: 0.8, pole: 0.8 };
++    await page.keyboard.down('ArrowRight');
++    const probki = [];
++    for (let i = 0; i < 6; i++) {
++      await czekaj(350);
++      probki.push(await g(() => { const s = window.__game.scene.getScene('game'); return { v: Math.hypot(s.player.vel.x, s.player.vel.y), pod: s.city.surfaceAt(s.player.x, s.player.y) }; }));
++    }
++    await page.keyboard.up('ArrowRight');
++    const baza = probki.slice(2).filter((p) => p.v > 1 && PODL[p.pod]).map((p) => p.v / PODL[p.pod]);
++    const sr = baza.reduce((a, b) => a + b, 0) / Math.max(1, baza.length);
++    console.log(`pomiar ruchu: ${JSON.stringify(probki)} → ${sr.toFixed(1)} px/s → 1 km w ${(1920 / sr).toFixed(0)} s`);
++    assert.ok(baza.length >= 2 && Math.abs(1920 / sr - 60) < 4, `1 km w ok. 60 s (zmierzone ${(1920 / sr).toFixed(0)} s)`);
++  }
++
++  // ---------- 2. Akcja przy drzewach
++  // Szuka drzewa: owocowe (działki) i do ścięcia (las Stary Gaj).
++  const znajdz = async (rodzaj, miejsca) => {
++    for (const [lat, lon] of miejsca) {
++      await g(([lat, lon]) => { const s = window.__game.scene.getScene('game'); const p = lat > 1000 ? { x: lat, y: lon } : s.city.fromLatLon(lat, lon); s.player.setPosition(p.x, p.y); s.cameras.main.centerOn(p.x, p.y); }, [lat, lon]);
++      for (let i = 0; i < 25; i++) {
++        await czekaj(1000);
++        const t = await g((rodzaj) => {
++          const s = window.__game.scene.getScene('game'), k = s.mapView.korony;
++          let best = null, bd = 1e9;
++          for (const zb of k.siatka.values()) for (const q of zb) {
++            if (q.pada) continue;
++            const ok = rodzaj === 'sad' ? q.t.o === 'sad' && k.owoce(q.t) > 0 : !!q.t.c;
++            if (!ok) continue;
++            const x = q.t.x / 2, y = q.t.y / 2, d = Math.hypot(x - s.player.x, y - s.player.y);
++            if (d < bd) { bd = d; best = { x, y, id: `drzewo:${q.t.x},${q.t.y}` }; }
++          }
++          return best;
++        }, rodzaj);
++        if (t) return t;
++        if (i === 24) console.log('szukam', rodzaj, lat, lon, await g(() => { const s = window.__game.scene.getScene('game'), k = s.mapView.korony; let n = 0, sad = 0, f = 0; for (const zb of k.siatka.values()) for (const q of zb) { n++; if (q.t.o === 'sad') { sad++; if (k.owoce(q.t) > 0) f++; } } return { n, sad, f, x: s.player.x, y: s.player.y }; }));
++      }
++    }
++    return null;
++  };
++  const podejdz = (t) => g((t) => { const s = window.__game.scene.getScene('game'); let f = null; for (const r of [9, 12, 15, 18]) for (let a = 0; a < 16 && !f; a++) { const x = t.x + Math.cos(a * Math.PI / 8) * r, y = t.y + Math.sin(a * Math.PI / 8) * r; if (s.freeFeet(x, y)) f = { x, y }; } f ??= { x: t.x, y: t.y + 9 }; s.player.setPosition(f.x, f.y); s.player.face(t.x - f.x, t.y - f.y); s.cameras.main.centerOn(f.x, f.y); s.interactionSelection.clear(); }, t);
++  const wybrany = () => g(() => { const s = window.__game.scene.getScene('game'); return { id: s.interactionSelection.id, label: s.interactionLabel?.visible ? s.interactionLabel.text : null, przycisk: document.querySelector('#hud-ster .hs-anapis:not([hidden])')?.textContent ?? null, czynnosc: s.czynnosc?.id ?? null }; });
++
++  // Biggest allotment gardens of the Lublin map (centroids in map px, from .cache/lublin-full.json).
++  const sad = await znajdz('sad', [[6057, 10468], [8523, 13306], [11296, 21302], [13478, 23603]]);
++  console.log('drzewo owocowe', sad);
++  if (sad) {
++    await podejdz(sad);
++    await czekaj(700);
++    let w = await wybrany();
++    console.log('przy owocowym', w);
++    assert.ok(w.id?.startsWith('drzewo:'), 'wskazane drzewo');
++    const [sadX, sadY] = w.id.slice(7).split(',').map(Number); Object.assign(sad, { id: w.id, x: sadX / 2, y: sadY / 2 }); // the highlighted one is what ACT will do
++    assert.match(w.label ?? '', /Zbierz (jabłka|owoce)/);
++    assert.match(w.przycisk ?? '', /Zbierz (jabłka|owoce)/, 'napis na przycisku Akcja');
++    await shot('owocowe');
++    const przed = await g((id) => { const s = window.__game.scene.getScene('game'); const [x, y] = id.slice(7).split(',').map(Number); const k = s.mapView.korony.hitAt(x / 2, y / 2 - 7, 4); return s.mapView.korony.owoce(k.t); }, sad.id);
++    // Atak nie zbiera.
++    await g((t) => { const s = window.__game.scene.getScene('game'); for (let i = 0; i < 3; i++) s.resolveAttack(new s.player.facing.constructor(t.x, t.y - 6), s.time.now + i * 1000); }, sad);
++    await czekaj(400);
++    const poAtaku = await g((id) => { const s = window.__game.scene.getScene('game'); const [x, y] = id.slice(7).split(',').map(Number); const k = s.mapView.korony.hitAt(x / 2, y / 2 - 7, 4); return s.mapView.korony.owoce(k.t); }, sad.id);
++    assert.equal(poAtaku, przed, 'atak nie strąca owoców');
++    // Akcja zbiera wszystkie.
++    if (tel) await page.locator('#hud-ster .hs-akcja').tap(); else await page.keyboard.press('e');
++    await czekaj(300);
++    assert.ok((await wybrany()).czynnosc, 'czynność zbierania trwa');
++    await shot('owocowe-zbieranie');
++    await czekaj(2200);
++    const poAkcji = await g((id) => { const s = window.__game.scene.getScene('game'); const [x, y] = id.slice(7).split(',').map(Number); const k = s.mapView.korony.hitAt(x / 2, y / 2 - 7, 4); return s.mapView.korony.owoce(k.t); }, sad.id);
++    console.log('owoce przed/po akcji', przed, poAkcji);
++    assert.equal(poAkcji, 0, 'Akcja strąciła owoce');
++  } else console.log('brak drzewa owocowego w okolicy (pominięte)');
++
++  const las = await znajdz('las', [[51.2058, 22.4890], [51.2100, 22.4960], [51.2650, 22.6100]]);
++  console.log('drzewo do ścięcia', las);
++  assert.ok(las, 'znalezione drzewo do ścięcia');
++  await podejdz(las);
++  await czekaj(700);
++  let w = await wybrany();
++  console.log('przy drzewie', w, await g((t) => { const s = window.__game.scene.getScene('game'); const k = s.mapView.korony.blisko(s.player.x, s.player.y, 26).map((q) => [q.t.x, q.t.y, q.t.c, q.t.o]); return { gracz: [s.player.x, s.player.y], d: Math.hypot(t.x - s.player.x, t.y - s.player.y), blisko: k, cele: s.interactionCandidates().map((c) => c.id), blok: s.interactionBlocked(), pauza: s.scene.isPaused() }; }, las));
++  assert.ok(w.id?.startsWith('drzewo:'), 'wskazane drzewo');
++  const [lasX, lasY] = w.id.slice(7).split(',').map(Number); Object.assign(las, { id: w.id, x: lasX / 2, y: lasY / 2 }); // the highlighted one is what ACT will do
++  assert.equal(w.label, 'Ścinaj');
++  assert.equal(w.przycisk, 'Ścinaj', 'napis na przycisku Akcja');
++  await shot('drzewo');
++  const stoi = (id) => g((id) => { const s = window.__game.scene.getScene('game'); const [x, y] = id.slice(7).split(',').map(Number); return !!s.mapView.korony.hitAt(x / 2, y / 2 - 7, 3); }, id);
++  // Atak nie ścina.
++  await g((t) => { const s = window.__game.scene.getScene('game'); for (let i = 0; i < 6; i++) s.resolveAttack(new s.player.facing.constructor(t.x, t.y - 7), s.time.now + i * 1000); }, las);
++  await czekaj(400);
++  assert.ok(await stoi(las.id), 'atak nie ściął drzewa');
++  assert.equal((await wybrany()).czynnosc, null, 'atak nie zaczął ścinania');
++  // Trafienie przerywa ścinanie.
++  if (tel) await page.locator('#hud-ster .hs-akcja').tap(); else await page.keyboard.press('e');
++  await czekaj(500);
++  assert.equal((await wybrany()).czynnosc, las.id, 'ścinanie trwa');
++  await shot('scinanie');
++  await g(() => { const s = window.__game.scene.getScene('game'); s.player.hp = Math.max(1, s.player.hp - 1); s.player.extra = 0; });
++  await czekaj(300);
++  assert.equal((await wybrany()).czynnosc, null, 'trafienie przerwało ścinanie');
++  assert.ok(await stoi(las.id), 'drzewo stoi po przerwaniu');
++  await shot('przerwane');
++  // Pełne ścięcie.
++  await czekaj(1600);
++  if (tel) await page.locator('#hud-ster .hs-akcja').tap(); else await page.keyboard.press('e');
++  await czekaj(3000);
++  assert.ok(!(await stoi(las.id)), 'Akcja ścięła drzewo');
++
++  // ---------- 1b. mapa: skala i podpowiedź jako czas
++  await g(() => { const s = window.__game.scene.getScene('game'); const p = s.city.fromLatLon(51.24800, 22.55400); s.player.setPosition(p.x, p.y); });
++  await czekaj(800);
++  await g(() => localStorage.removeItem('exp-czas-wyjasniony'));
++  await page.keyboard.press('m');
++  await page.waitForSelector('#minimap', { timeout: 10000 });
++  await czekaj(1500);
++  const mapaTekst = await g(() => document.getElementById('minimap').innerText);
++  await shot('mapa');
++  assert.ok(!/\d\s?(km|m)\b/.test(mapaTekst), `mapa bez km/m: ${mapaTekst}`);
++  assert.ok(/kilkanaście razy dłużej/.test(mapaTekst), 'zdanie samouczka przy mapie');
++  await page.keyboard.press('Escape');
++  await czekaj(500);
++  await g(() => document.getElementById('minimap')?.remove());
++
++  // ---------- 1b. lista kolei (dworzec Lublin Główny)
++  const kolej = await g(() => {
++    const s = window.__game.scene.getScene('game');
++    const st = s.city.places.filter((p) => p.kind === 'station').sort((a, b) => /Główn/.test(b.name) - /Główn/.test(a.name))[0];
++    if (!st) return null;
++    s.player.setPosition(st.door.x, st.door.y + 6);
++    const d = s.dialog.bind(s); s.dialog = (r) => { window.__ostatni = r; return d(r); };
++    s.openCoach(st);
++    return st.name;
++  });
++  await czekaj(900);
++  const kolejTekst = await g(() => window.__ostatni?.text ?? '');
++  console.log('dworzec', kolej, '\n' + kolejTekst);
++  await shot('kolej');
++  assert.ok(/min|h\b/.test(kolejTekst), 'lista połączeń z czasem');
++  assert.ok(!/\d\s?km\b|km\/h/.test(kolejTekst), 'lista bez km');
++  await rozmowy();
++
++  // ---------- 1b. dziennik: zadanie z czasem drogi (przewodnik po mapie podróżnika)
++  await g(() => { const s = window.__game.scene.getScene('game'); const c = s.city.toLatLon(s.player.x, s.player.y); s.prowadzDo({ nazwa: 'Test: dworzec', lat: c.lat + 0.03, lon: c.lon + 0.02, rodzaj: 'kolej', km: 3 }); });
++  await czekaj(600);
++  const linia = await g(() => window.__game.scene.getScene('game').activeQuests().find((q) => q.id === 'droga')?.text);
++  console.log('linia zadania:', linia);
++  assert.ok(/min|h\b/.test(linia ?? '') && !/\d\s?(km|m)\b/.test(linia ?? ''), `linia zadania jako czas: ${linia}`);
++  await page.keyboard.press('c');
++  await czekaj(800);
++  await g(() => { const b = [...document.querySelectorAll('#character button, #character [role=tab]')].find((e) => /Dziennik/.test(e.textContent)); b?.click(); });
++  await czekaj(800);
++  await shot('dziennik');
++  const dziennik = await g(() => document.getElementById('character')?.innerText ?? '');
++  assert.ok(!/\d\s?km\b/.test(dziennik), 'dziennik bez km');
++  await page.keyboard.press('Escape');
++  await czekaj(500);
++  await g(() => { document.getElementById('character')?.remove(); window.__game.loop.wake?.(); const s = window.__game.scene.getScene('game'); if (s.scene.isPaused()) s.scene.resume(); });
++
++  // ---------- 1b. drogowskaz (opis odległości) – etykieta nad znakiem
++  const znak = await g(async () => {
++    const d = window.__drogowskazy; if (!d) return null;
++    const s = window.__game.scene.getScene('game');
++    for (let i = 0; i < 40; i++) {
++      const z = [...d.znaki.values()].find((q) => q.cel && q.img);
++      if (z) { s.player.setPosition(z.x + 10, z.y + 14); return true; }
++      const n = [...d.znaki.values()].find((q) => !q.gotowy);
++      if (n) s.player.setPosition(n.x + 10, n.y + 10);
++      await new Promise((r) => setTimeout(r, 1000));
++    }
++    return false;
++  });
++  if (znak) {
++    await czekaj(1500);
++    const napis = await g(() => window.__game.scene.getScene('game').children.list.filter((o) => o.type === 'Text' && o.visible && /⚠/.test(o.text)).map((o) => o.text)[0]);
++    console.log('drogowskaz:', napis);
++    await shot('drogowskaz');
++    if (napis) assert.ok(!/\d\s?(km|m)\b/.test(napis) && /min/.test(napis), `drogowskaz jako czas: ${napis}`);
++  } else console.log('drogowskaz: brak znaku z celem w czasie testu (pominięte)');
++
++  // ---------- 2. wybór celu: drzwi, rozmówca i drzewo obok siebie – podświetlenie zgadza się z wykonaniem
++  const wybor = await g(() => {
++    const s = window.__game.scene.getScene('game');
++    const c = s.interactionCandidates();
++    s.updateInteractionTarget();
++    return { kandydaci: c.map((t) => t.id).slice(0, 8), wybrany: s.interactionSelection.id };
++  });
++  console.log('kandydaci obok', wybor);
++  assert.ok(errors.length === 0, 'błędy strony: ' + errors.join(' | '));
++  console.log(`OK (${tag})`);
++} catch (e) {
++  await shot('blad').catch(() => {});
++  console.error(e);
++  console.error('błędy strony:', errors);
++  process.exitCode = 1;
++} finally {
++  await browser.close();
++}
+diff --git a/scripts/tests/czas-podrozy.mjs b/scripts/tests/czas-podrozy.mjs
+new file mode 100644
+index 00000000..de55649a
+--- /dev/null
++++ b/scripts/tests/czas-podrozy.mjs
+@@ -0,0 +1,33 @@
++// Unit test of the distance-as-time formatter (owner, 30 Nov 2026: „gracz nie widzi kilometrów, tylko czas”).
++// node --experimental-strip-types scripts/tests/czas-podrozy.mjs
++import assert from 'node:assert/strict';
++import { formatCzasPodrozy as f, formatCzasKrotki as k, ustawJezykCzasu, pxNaSekunde, PREDKOSC_PIESZO_KMH } from '../../src/czasPodrozy.ts';
++
++ustawJezykCzasu('pl');
++const przypadki = [
++  [400, 60, '<1 min'],        // poniżej 1 min
++  [999, 60, '<1 min'],
++  [1000, 60, 'ok. 1 min'],
++  [7400, 60, 'ok. 7 min'],    // 1–60 min, pełne minuty
++  [60000, 60, 'ok. 60 min'],
++  [100000, 60, 'ok. 1 h 40 min'], // > 60 min: godziny i minuty co 5 min
++  [92000, 60, 'ok. 1 h 30 min'],
++  [120000, 60, 'ok. 2 h'],    // pełna godzina bez „0 min”
++  [595000, 60, 'ok. 9 h 55 min'],
++  [730000, 60, 'ok. 12 h'],   // 10 h i więcej: pełne godziny
++  [100000, 150, 'ok. 40 min'], // kolej
++  [300000, 150, 'ok. 2 h'],
++];
++for (const [m, v, ocz] of przypadki) assert.equal(f(m, v), ocz, `${m} m przy ${v} km/h`);
++assert.equal(f(7400), 'ok. 7 min', 'domyślnie pieszo 60 km/h');
++assert.equal(k(100000), '1 h 40 min');
++assert.equal(k(300), '<1 min');
++ustawJezykCzasu('en');
++assert.equal(f(7400), 'about 7 min');
++assert.equal(f(300), '<1 min');
++ustawJezykCzasu('pl');
++// 60 km/h = 16,67 m/s ≈ 32 px/s at 1.92 px/m; 1 km in 60 s.
++assert.equal(PREDKOSC_PIESZO_KMH, 60);
++assert.ok(Math.abs(pxNaSekunde(60) - 32) < 0.01, `${pxNaSekunde(60)} px/s`);
++assert.ok(Math.abs((1000 * 1.92) / pxNaSekunde(60) - 60) < 1e-9);
++console.log(`czas-podrozy: ${przypadki.length + 8} sprawdzeń OK`);
+diff --git a/src/content/gazeta.ts b/src/content/gazeta.ts
+index aee77339..89a4cccd 100644
+--- a/src/content/gazeta.ts
++++ b/src/content/gazeta.ts
+@@ -82,8 +82,8 @@ export const ROZNOSZENIE = {
+   } as Txt,
+   tytulDaleko: { pl: 'Wielka runda – {ulica}', en: 'The big round – {ulica}' } as Txt,
+   opisDaleko: {
+-    pl: 'Mamy kłopot w innej dzielnicy – {ulica}, jakieś {km} km stąd! Chłopak, który tam roznosi gazety, rozchorował się, a czeka {ile} prenumeratorów. Weźmiesz całą torbę? Zapłacę jak za dwóch.',
+-    en: 'The boy who delivers on {ulica} is sick in bed, and it’s a fair walk from here – about {km} km! {ile} subscribers are waiting. Will you take the whole bag? I’ll pay you double.',
++    pl: 'Mamy kłopot w innej dzielnicy – {ulica}, jakieś {km} drogi stąd! Chłopak, który tam roznosi gazety, rozchorował się, a czeka {ile} prenumeratorów. Weźmiesz całą torbę? Zapłacę jak za dwóch.',
++    en: 'The boy who delivers on {ulica} is sick in bed, and it’s a fair walk from here – about {km} away! {ile} subscribers are waiting. Will you take the whole bag? I’ll pay you double.',
+   } as Txt,
+   cel: { pl: 'Roznieś gazety: {ulica}', en: 'Deliver papers: {ulica}' } as Txt,
+   dom: { pl: 'Tu mieszkają prenumeratorzy Kuriera. Wsunąć gazetę w szparę drzwi?', en: 'Courier subscribers live here. Slip a paper under the door?' } as Txt,
+@@ -100,8 +100,8 @@ export const ROZNOSZENIE = {
+   ] as Txt[],
+   tytulKlient: { pl: 'Pilna gazeta: {adres}', en: 'Urgent paper: {adres}' } as Txt,
+   opisKlient: {
+-    pl: 'O nie, zapomniałem! {kto} zawsze dostaje pierwszy egzemplarz, jeszcze ciepły z drukarni. Mieszka pod adresem {adres} – to jakieś {km} km stąd. Jeśli gazeta nie dotrze, redakcja mnie zwolni! Pobiegniesz? Płaci sowicie.',
+-    en: 'Oh no, I forgot! {kto} always gets the very first copy, still warm from the press. The address is {adres} – about {km} km from here. If it doesn’t arrive, the editors will sack me! Will you run? They pay handsomely.',
++    pl: 'O nie, zapomniałem! {kto} zawsze dostaje pierwszy egzemplarz, jeszcze ciepły z drukarni. Mieszka pod adresem {adres} – to jakieś {km} drogi stąd. Jeśli gazeta nie dotrze, redakcja mnie zwolni! Pobiegniesz? Płaci sowicie.',
++    en: 'Oh no, I forgot! {kto} always gets the very first copy, still warm from the press. The address is {adres} – about {km} from here. If it doesn’t arrive, the editors will sack me! Will you run? They pay handsomely.',
+   } as Txt,
+   celKlient: { pl: 'Zanieś gazetę: {adres}', en: 'Deliver the paper: {adres}' } as Txt,
+   koniecKlient: {
+@@ -211,8 +211,8 @@ export const LAMIGLOWKA = {
+   niePelne: { pl: 'Jeszcze nie wszystkie pola są wypełnione.', en: 'Not every cell is filled in yet.' } as Txt,
+   malo: { pl: 'Postaw wszystkie {n} królowe.', en: 'Place all {n} queens.' } as Txt,
+   zle: { pl: 'Coś się nie zgadza… Popatrz jeszcze raz!', en: 'Something doesn’t add up… Take another look!' } as Txt,
+-  dlugosc: { pl: 'Twoja trasa: {m} m', en: 'Your route: {m} m' } as Txt,
+-  krotsza: { pl: 'Dotarłeś na metę ({m} m), ale da się krócej!', en: 'You reached the finish ({m} m), but there’s a shorter way!' } as Txt,
++  dlugosc: { pl: 'Twoja trasa: {m}', en: 'Your route: {m}' } as Txt,
++  krotsza: { pl: 'Dotarłeś na metę ({m}), ale da się krócej!', en: 'You reached the finish ({m}), but there’s a shorter way!' } as Txt,
+   brawo: { pl: 'Brawo! Łamigłówka rozwiązana. +{exp} EXP', en: 'Well done! Puzzle solved. +{exp} EXP' } as Txt,
+   juz: { pl: 'Dzisiejsza łamigłówka rozwiązana – jutro w Kurierze nowa!', en: 'Today’s puzzle is solved – a new one in tomorrow’s Courier!' } as Txt,
+   start: { pl: 'Start', en: 'Start' } as Txt,
+@@ -233,8 +233,8 @@ export const RANKINGI = {
+   gratulacje: { pl: 'Gratulacje od redakcji!', en: 'Congratulations from the editors!' } as Txt,
+   moje: { pl: 'Wczoraj do twojej Księgi osiągnięć trafiła nowa pieczęć: {odznaki}. Kurier Parowy pisze o tobie!', en: 'Yesterday a new seal joined your Book of Deeds: {odznaki}. The Steam Courier writes about you!' } as Txt,
+   mojeDzis: { pl: 'Dziś do twojej Księgi osiągnięć trafiła nowa pieczęć: {odznaki}. Kurier Parowy pisze o tobie!', en: 'Today a new seal joined your Book of Deeds: {odznaki}. The Steam Courier writes about you!' } as Txt,
+-  mojeKm: { pl: 'Przebyta droga tego dnia: {km} km.', en: 'Distance walked that day: {km} km.' } as Txt,
+-  stopka: { pl: 'Rankingi drukujemy codziennie o północy. Liczą się kilometry przebyte pieszo i pieczęcie z Księgi osiągnięć.', en: 'Rankings are printed every midnight. Kilometres on foot and seals from the Book of Deeds count.' } as Txt,
++  mojeKm: { pl: 'Czas w drodze tego dnia: {km}.', en: 'Time on the road that day: {km}.' } as Txt,
++  stopka: { pl: 'Rankingi drukujemy codziennie o północy. Liczy się czas w drodze pieszo i pieczęcie z Księgi osiągnięć.', en: 'Rankings are printed every midnight. Time on the road on foot and seals from the Book of Deeds count.' } as Txt,
+ };
+ 
+ export interface Wiesc {
+@@ -347,7 +347,7 @@ export const NOWOSCI: Wiesc[] = [
+   },
+   {
+     data: '11.10.2026', tytul: { pl: 'Codzienne rankingi w Kurierze', en: 'Daily rankings in the Courier' },
+-    tresc: { pl: 'Na stronie „Ludzie” gazeta pisze, kto wczoraj przewędrował najwięcej kilometrów na świecie, w twoim kraju i mieście, i kto zdobył wybitne pieczęcie. Jeśli i ty zdobędziesz pieczęć – redakcja ci pogratuluje!', en: 'The “People” page tells who walked the most kilometres yesterday in the world, your country and your town, and who earned outstanding seals. Earn one yourself and the editors will congratulate you!' },
++    tresc: { pl: 'Na stronie „Ludzie” gazeta pisze, kto wczoraj najdłużej wędrował na świecie, w twoim kraju i mieście, i kto zdobył wybitne pieczęcie. Jeśli i ty zdobędziesz pieczęć – redakcja ci pogratuluje!', en: 'The “People” page tells who walked the longest yesterday in the world, your country and your town, and who earned outstanding seals. Earn one yourself and the editors will congratulate you!' },
+   },
+   {
+     data: '11.10.2026', tytul: { pl: 'Gazeciarze na ulicach!', en: 'Newsboys on the streets!' },
+diff --git a/src/content/korony.ts b/src/content/korony.ts
+index 2e8efbe9..d89358d9 100644
+--- a/src/content/korony.ts
++++ b/src/content/korony.ts
+@@ -19,6 +19,19 @@ export const KORONY = {
+ };
+ 
+ /** Drzewa overhaulu 09: ścinanie i owoce (SPEC_09 punkt 4); dymki nad drzewem, którego nie wolno ściąć. */
++/**
++ * Trees under the ACT button (live mode; owner, 30 Nov 2026: „atak służy tylko do walki”): one press starts the work,
++ * a hit on the hero or walking away stops it. Times in ms.
++ */
++export const ZBIERANIE_AKCJA = {
++  /** Shaking a fruit tree until every fruit left falls. */
++  owoceMs: 1600,
++  /** A shake of the crown every … while picking. */
++  potrzasnijMs: 400,
++  /** One axe blow while chopping (LAS.uderzenNaDrzewo blows fell a tree). */
++  ciosMs: 550,
++};
++
+ export const DRZEWA_09 = {
+   /** Pasek postępu gaśnie po tylu ms bez ciosu, a postęp przepada. */
+   pasekGasnieMs: 3000,
+diff --git a/src/content/mieszkancy.ts b/src/content/mieszkancy.ts
+index f01c2014..9c018c5f 100644
+--- a/src/content/mieszkancy.ts
++++ b/src/content/mieszkancy.ts
+@@ -110,9 +110,9 @@ export const PROSBY = {
+   ],
+   /** {co} – co ukradły, {gdzie} – dokąd uciekły, {kierunek}, {m} – ile metrów. */
+   prosba: [
+-    'Ojej, pomóż! Chochliki ukradły mi {co} i uciekły {gdzie}, jakieś {m} m na {kierunek}! Odzyskasz?',
+-    'Dzień dobry… Mam kłopot: banda chochlików porwała {co}. Widziałem, jak biegły {gdzie}, tak {m} m na {kierunek}.',
+-    'Te przeklęte chochliki! Zabrały {co} i uciekły {gdzie} – ze {m} m stąd, na {kierunek}. Pomożesz?',
++    'Ojej, pomóż! Chochliki ukradły mi {co} i uciekły {gdzie}, jakieś {m} drogi na {kierunek}! Odzyskasz?',
++    'Dzień dobry… Mam kłopot: banda chochlików porwała {co}. Widziałem, jak biegły {gdzie}, tak {m} drogi na {kierunek}.',
++    'Te przeklęte chochliki! Zabrały {co} i uciekły {gdzie} – {m} drogi stąd, na {kierunek}. Pomożesz?',
+   ],
+   czekam: 'Czekam tutaj! Chochliki są {gdzie}, na {kierunek}.',
+   dziekuje: 'Jest! {nazwa}! Dziękuję z całego serca! Weź to w podzięce.',
+diff --git a/src/content/osiagniecia.ts b/src/content/osiagniecia.ts
+index 4400ea86..28c1fc3f 100644
+--- a/src/content/osiagniecia.ts
++++ b/src/content/osiagniecia.ts
+@@ -30,10 +30,10 @@ export interface Osiagniecie {
+ }
+ 
+ const achievements: Osiagniecie[] = [
+-  { id: 'ziemia', ikona: '💎', nazwa: tx('Okrążenie Ziemi','Around the Earth'), opis: tx('Przejdź łącznie 40 075 km.','Travel a total of 40,075 km.'), cel:40075, ile:(s)=>s.km },
+-  { id: 'km1', ikona: '🥾', nazwa: 'Pierwsze kroki', opis: 'Przejdź 1 km.', cel: 1, ile: (s) => s.km },
+-  { id: 'km25', ikona: '🗺', nazwa: 'Wędrowiec', opis: 'Przejdź 25 km.', cel: 25, ile: (s) => s.km },
+-  { id: 'km100', ikona: '🧭', nazwa: 'Podróżnik', opis: 'Przejdź 100 km.', cel: 100, ile: (s) => s.km },
++  { id: 'ziemia', ikona: '💎', nazwa: tx('Okrążenie Ziemi','Around the Earth'), opis: tx('Obejdź Ziemię dookoła – łącznie ok. 668 h drogi.','Walk once around the Earth – about 668 h on the road in total.'), cel:40075, ile:(s)=>s.km },
++  { id: 'km1', ikona: '🥾', nazwa: 'Pierwsze kroki', opis: 'Przejdź pierwszą minutę drogi.', cel: 1, ile: (s) => s.km },
++  { id: 'km25', ikona: '🗺', nazwa: 'Wędrowiec', opis: 'Bądź w drodze łącznie 25 min.', cel: 25, ile: (s) => s.km },
++  { id: 'km100', ikona: '🧭', nazwa: 'Podróżnik', opis: 'Bądź w drodze łącznie 1 h 40 min.', cel: 100, ile: (s) => s.km },
+   { id: 'krew', ikona: '⚔', nazwa: 'Pierwsza krew', opis: 'Pokonaj pierwszego potwora.', cel: 1, ile: (s) => s.zabite },
+   { id: 'zabite100', ikona: '👹', nazwa: 'Pogromca chochlików', opis: 'Pokonaj 100 potworów.', cel: 100, ile: (s) => s.zabite },
+   { id: 'gangi5', ikona: '🏴', nazwa: 'Postrach gangów', opis: 'Rozbij 5 gangów.', cel: 5, ile: (s) => s.gangi },
+diff --git a/src/content/ustawienia.ts b/src/content/ustawienia.ts
+index 7b0c70eb..602dc0f6 100644
+--- a/src/content/ustawienia.ts
++++ b/src/content/ustawienia.ts
+@@ -1,3 +1,4 @@
++import { PREDKOSC_PIESZO_KMH } from '../czasPodrozy';
+ // ----------------------------------------------------------------------------
+ // POKRĘTŁA – liczby gry, które właściciel zmienia w panelu admina
+ // (⚙ Ustawienia → „Pokrętła gry”), bez nowej wersji gry. Serwer trzyma tylko
+@@ -21,7 +22,7 @@ export interface Pokretlo {
+ }
+ 
+ export const POKRETLA: Pokretlo[] = [
+-  { k: 'predkosc_kmh', grupa: 'Ruch', nazwa: 'Prędkość pieszo (km/h)', domyslnie: 70, min: 20, max: 150 },
++  { k: 'predkosc_kmh', grupa: 'Ruch', nazwa: 'Prędkość pieszo (km/h)', domyslnie: PREDKOSC_PIESZO_KMH, min: 20, max: 150 },
+   { k: 'woznica_oplata', grupa: 'Podróże', nazwa: 'Woźnica: opłata za kurs (monet)', domyslnie: 100, min: 0, max: 100000 },
+   { k: 'woznica_za_km', grupa: 'Podróże', nazwa: 'Woźnica: za każdy km (monet)', domyslnie: 30, min: 0, max: 10000 },
+   { k: 'woznica_kmh', grupa: 'Podróże', nazwa: 'Woźnica: prędkość (km/h)', domyslnie: 80, min: 5, max: 2000 },
+diff --git a/src/content/zlecenia.ts b/src/content/zlecenia.ts
+index d397eb8d..5244e191 100644
+--- a/src/content/zlecenia.ts
++++ b/src/content/zlecenia.ts
+@@ -105,8 +105,8 @@ export const BIBLIOTEKA_MAPA = {
+   expZaKm: 60,
+   tytuly: ['Mapa drogi: {cel}', 'Wyprawa badawcza: {cel}', 'Atlas okolic: {cel}'],
+   opisy: [
+-    'Bibliotekarka rozkłada starą mapę: „Nasze towarzystwo naukowe tworzy atlas okolicy. Brakuje nam drogi do miejscowości {cel} – to ok. {km} km stąd. Dojdź tam, zapamiętaj drogę i wróć z relacją!”',
+-    '„Profesor z towarzystwa naukowego prosi o pomoc: potrzebujemy zbadać drogę do miejscowości {cel} (ok. {km} km w linii prostej). Dotrzyj tam i wróć – zapłacimy za każdy kilometr!”',
++    'Bibliotekarka rozkłada starą mapę: „Nasze towarzystwo naukowe tworzy atlas okolicy. Brakuje nam drogi do miejscowości {cel} – to ok. {km} drogi stąd. Dojdź tam, zapamiętaj drogę i wróć z relacją!”',
++    '„Profesor z towarzystwa naukowego prosi o pomoc: potrzebujemy zbadać drogę do miejscowości {cel} (ok. {km} drogi w linii prostej). Dotrzyj tam i wróć – im dalej, tym lepiej zapłacimy!”',
+   ],
+   zakonczenie: 'Wspaniale! Twoja relacja trafi do atlasu towarzystwa naukowego. Oto obiecana nagroda.',
+ };
+diff --git a/src/czasPodrozy.ts b/src/czasPodrozy.ts
+new file mode 100644
+index 00000000..0df15f4d
+--- /dev/null
++++ b/src/czasPodrozy.ts
+@@ -0,0 +1,52 @@
++/**
++ * Hero speed and how distances are shown (owner, 30 Nov 2026, „życie miasta – wdrożenie”, task 1).
++ *
++ * The hero walks PREDKOSC_PIESZO_KMH (60 km/h ≈ 32 px/s at 1.92 px/m), so 1 km = 1 minute. The player never sees
++ * kilometres or metres: every distance on screen is a walking time from `formatCzasPodrozy`. Coordinates, thresholds
++ * and maths stay in metres/km in the code – only the text changes. No DOM, no Phaser (unit-tested in Node).
++ */
++/** „ok.” / „about”: i18n.ts tells us the language (no import here, so Node tests can load this file). */
++let angielski = false;
++export function ustawJezykCzasu(jezyk: 'pl' | 'en') { angielski = jezyk === 'en'; }
++
++/** Base walking speed in km/h; vehicles, level and hotel bonuses multiply it (Player.ts, settings.ts). */
++export const PREDKOSC_PIESZO_KMH = 60;
++
++/** Map pixels per metre at the plain world scale (CityMap.PX_PER_M without SKALA_SWIATA). */
++const PX_NA_M = 1.92;
++
++/** Walking speed in px/s for a km/h value and a world-scale factor. */
++export function pxNaSekunde(kmh: number, skala = 1) {
++  return (kmh / 3.6) * PX_NA_M * skala;
++}
++
++/**
++ * The time to cover `metry` at `predkoscKmh` (default: on foot, whatever the hero rides now – owner: „napis jest stały
++ * i przewidywalny”), e.g. 400 m → „<1 min”, 7.4 km → „ok. 7 min”, 100 km → „ok. 1 h 40 min”, 120 km → „ok. 2 h”,
++ * 730 km → „ok. 12 h”. Trains pass their own speed (150 km/h: 100 km → „ok. 40 min”).
++ */
++export function formatCzasPodrozy(metry: number, predkoscKmh = PREDKOSC_PIESZO_KMH): string {
++  const t = formatCzasKrotki(metry, predkoscKmh);
++  return t.startsWith('<') ? t : `${angielski ? 'about' : 'ok.'} ${t}`;
++}
++
++/**
++ * The bare time without „ok.” (for a sentence that already says „jakieś”, a map scale, a milestone's carving):
++ * same rounding as formatCzasPodrozy – „<1 min”, „7 min”, „1 h 40 min”, „2 h”, „12 h”.
++ */
++export function formatCzasKrotki(metry: number, predkoscKmh = PREDKOSC_PIESZO_KMH): string {
++  const min = (Math.max(0, metry) / 1000 / predkoscKmh) * 60;
++  if (min < 1) return '<1 min';
++  if (min <= 60) return `${Math.max(1, Math.round(min))} min`;
++  if (min < 600) {
++    const r = Math.round(min / 5) * 5;
++    const h = Math.floor(r / 60), m = r % 60;
++    return m ? `${h} h ${m} min` : `${h} h`;
++  }
++  return `${Math.round(min / 60)} h`;
++}
++
++/** The same for kilometres (most of the game keeps distances in km). */
++export function formatCzasKm(km: number, predkoscKmh = PREDKOSC_PIESZO_KMH) {
++  return formatCzasPodrozy(km * 1000, predkoscKmh);
++}
+diff --git a/src/drogowskazy/Drogowskazy.ts b/src/drogowskazy/Drogowskazy.ts
+index b8c72aec..86ee6038 100644
+--- a/src/drogowskazy/Drogowskazy.ts
++++ b/src/drogowskazy/Drogowskazy.ts
+@@ -3,6 +3,7 @@
+ // i strzałką do najbliższego średniego lub większego siedliska potworów. Bez nowych danych mapy: skrzyżowania z linii
+ // dróg, cel z tych samych stałych planów siedlisk co w Lowiska (dalsze komórki planowane na żądanie, gdy ich kafle
+ // się wczytają). Znaki bez celu w zasięgu nie stają wcale.
++import { formatCzasPodrozy } from '../czasPodrozy';
+ import Phaser from 'phaser';
+ import { PX_PER_M, type CityMap } from '../map/CityMap';
+ import type { Lowiska } from '../scenes/Lowiska';
+@@ -37,11 +38,9 @@ export function osemka(dx: number, dy: number) {
+   return ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+ }
+ 
++/** A distance as walking time (owner, 30 Nov 2026: the player sees time, never km). */
+ export function opisOdleglosci(m: number) {
+-  if (m < 950) return tx(`ok. ${Math.max(100, Math.round(m / 100) * 100)} m`, `about ${Math.max(100, Math.round(m / 100) * 100)} m`);
+-  const km = Math.round(m / 500) / 2;
+-  const t = String(km).replace('.', ',');
+-  return tx(`ok. ${t} km`, `about ${km} km`);
++  return formatCzasPodrozy(m);
+ }
+ 
+ /** Najważniejsze skrzyżowanie w pudełku: wierzchołek wspólny dróg o stopniu ≥ 3, w którym spotykają się duże drogi. */
+diff --git a/src/i18n.ts b/src/i18n.ts
+index 02a7ed2d..8d69055e 100644
+--- a/src/i18n.ts
++++ b/src/i18n.ts
+@@ -1,3 +1,4 @@
++import { ustawJezykCzasu } from './czasPodrozy';
+ // Language of the device: Polish for Polish devices, English for all others.
+ // Texts that exist in both languages are written as { pl, en }.
+ 
+@@ -17,6 +18,7 @@ function detect(): Lang {
+ }
+ 
+ export let lang: Lang = detect();
++ustawJezykCzasu(lang);
+ /** Explicit device choice takes precedence over a profile loaded later. */
+ export function setLanguage(saved?: Lang) {
+   try {
+@@ -24,7 +26,7 @@ export function setLanguage(saved?: Lang) {
+     const selected = localStorage.getItem('exp-language');
+     if (forced === 'pl' || forced === 'en' || selected === 'pl' || selected === 'en') return;
+   } catch { /* tests/private mode */ }
+-  if (saved === 'pl' || saved === 'en') lang = saved;
++  if (saved === 'pl' || saved === 'en') { lang = saved; ustawJezykCzasu(lang); }
+ }
+ 
+ /** The text in the device's language. */
+diff --git a/src/interaction.ts b/src/interaction.ts
+index 2bb2fceb..be6a4c55 100644
+--- a/src/interaction.ts
++++ b/src/interaction.ts
+@@ -4,19 +4,33 @@ export interface InteractionTarget {
+   run(): void;
+   range?: number;
+   priority?: boolean;
++  /** Short verb for the ACT button itself (e.g. „Zbierz jabłka”, „Ścinaj”); none = the button just says ACT. */
++  krotko?: string;
+ }
+ export class InteractionSelection {
+   id: string | null = null;
+   private pinned = false;
+   clear() { this.id = null; this.pinned = false; }
+   pick(t: InteractionTarget) { this.id = t.id; this.pinned = true; }
+-  update(targets: InteractionTarget[], x: number, y: number, range: number) {
++  /**
++   * `facing` = where the hero looks (unit-ish vector). Among doors, people and trees in reach the nearest one in the
++   * looking direction wins (owner, 30 Nov 2026: „wygrywa najbliższy obiekt w kierunku patrzenia bohatera”): an object
++   * behind the hero counts up to 1.8× as far as it is.
++   */
++  update(targets: InteractionTarget[], x: number, y: number, range: number, facing?: { x: number; y: number }) {
+     const distance = (t: InteractionTarget) => Math.hypot(t.x - x, t.y - y);
++    const fl = facing ? Math.hypot(facing.x, facing.y) : 0;
++    const look = (t: InteractionTarget) => {
++      const d = distance(t);
++      if (!fl || d < 1) return d;
++      const cos = ((t.x - x) * facing!.x + (t.y - y) * facing!.y) / (d * fl);
++      return d * (1 + 0.4 * (1 - cos));
++    };
+     const available = targets.filter(t => distance(t) <= (t.range ?? range));
+     const current = available.find(t => t.id === this.id);
+     const preferred = available.filter(t => t.priority);
+     // A person standing by a door wins over the door (report #14: E opened the church instead of the guard in it).
+-    const score = (t: InteractionTarget) => distance(t) - (t.kind === 'talk' ? 16 : 0);
++    const score = (t: InteractionTarget) => look(t) - (t.kind === 'talk' ? 16 : 0);
+     const nearest = (preferred.length ? preferred : available).reduce<InteractionTarget | null>((a, b) => !a || score(b) < score(a) ? b : a, null);
+     // A deliberate selection persists until it leaves reach; automatic selection has hysteresis.
+     if (current && (this.pinned || !nearest || (!!current.priority === !!nearest.priority && score(nearest) + 8 >= score(current) * .72))) return current;
+diff --git a/src/journey.ts b/src/journey.ts
+index 5d1c348b..55178942 100644
+--- a/src/journey.ts
++++ b/src/journey.ts
+@@ -91,7 +91,7 @@ export function showJourney(j: Journey): Promise<void> {
+       : 'Możesz zamknąć grę – podróż trwa dalej. Gdy wrócisz po przyjeździe, będziesz już na peronie.'}</div>`;
+   box.querySelector('.j-a')!.textContent = j.from;
+   box.querySelector('.j-b')!.textContent = j.to;
+-  box.querySelector('.j-eta')!.textContent = `${j.km.toFixed(0)} km · ${j.statek ? 'w porcie' : 'przyjazd'} ${fmtArrival(j.end)}`;
++  box.querySelector('.j-eta')!.textContent = `${j.statek ? 'W porcie' : 'Przyjazd'} ${fmtArrival(j.end)}`;
+   document.body.append(box);
+   return new Promise((done) => {
+     const tick = () => {
+diff --git a/src/kamienie/KamienieMilowe.ts b/src/kamienie/KamienieMilowe.ts
+index 4230987c..46c918c2 100644
+--- a/src/kamienie/KamienieMilowe.ts
++++ b/src/kamienie/KamienieMilowe.ts
+@@ -3,6 +3,7 @@
+ // drogi najbliższy środkowi komórki (zawsze ten sam), stawia obok niski kamień z mosiężną tabliczką, a po podejściu
+ // czyta miejscowości z kafli świata i wybiera w obie strony drogi najbliższą miejscowość leżącą w tym kierunku.
+ // Kamienie powstają tylko w okolicy bohatera i znikają, gdy się oddali – „bilion kamieni” nic nie kosztuje.
++import { formatCzasKrotki, formatCzasPodrozy } from '../czasPodrozy';
+ import Phaser from 'phaser';
+ import { PX_PER_M, distToPolyline, type CityMap, type Line } from '../map/CityMap';
+ import { miejscowosciWokol, type Miejscowosc } from '../map/world';
+@@ -182,13 +183,13 @@ export class KamienieMilowe {
+ 
+   /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z km i strzałkami. */
+   zblizenie(k: KamienMilowy): RysunekKamienia {
+-    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${c.km} km`, kier: c.kier }));
++    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`, kier: c.kier }));
+     return rysujKamien(k.typ, k.klimat, (Math.round(k.x) * 7919 + Math.round(k.y) * 104729) | 0, wiersze, k.zdobiony);
+   }
+ 
+-  /** Wiersze tabliczki: „Garbów – 4 km (na północny zachód)”. */
++  /** Wiersze tabliczki: „Garbów – ok. 4 min (na północny zachód)” – czas pieszo, nie km. */
+   wiersze(k: KamienMilowy) {
+-    return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${c.km} km (${KIERUNKI[c.kier][1]})`));
++    return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][1]})`));
+   }
+ 
+   private napisy(hx: number, hy: number) {
+@@ -204,7 +205,7 @@ export class KamienieMilowe {
+     for (const k of this.kamienie.values()) if (k !== naj && k.napis) { k.napis.destroy(); k.napis = undefined; }
+     if (naj && !naj.napis) {
+       const k = naj;
+-      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${c.km} km`).join('  ·  ');
++      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`).join('  ·  ');
+       k.napis = this.scene.add.text(k.x, k.y - 24, tekst, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center' })
+         .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);
+     }
+diff --git a/src/map/Korony.ts b/src/map/Korony.ts
+index 035abb63..34050bab 100644
+--- a/src/map/Korony.ts
++++ b/src/map/Korony.ts
+@@ -243,6 +243,15 @@ export class Korony {
+     return best;
+   }
+ 
++  /** Stojące drzewa (pień) w promieniu `r` od (x, y), w px mapy – dla przycisku Akcja. */
++  blisko(x: number, y: number, r: number): Korona[] {
++    const out: Korona[] = [];
++    for (let gy = Math.floor((y - r) / 32); gy <= Math.floor((y + r) / 32); gy++)
++      for (let gx = Math.floor((x - r) / 32); gx <= Math.floor((x + r) / 32); gx++)
++        for (const k of this.siatka.get(`${gx},${gy}`) ?? []) if (!k.pada && Math.hypot(k.t.x / GEN_DOTS - x, k.t.y / GEN_DOTS - y) <= r) out.push(k);
++    return out;
++  }
++
+   /** Czy w punkcie (px mapy) stoi pień (kolizje postaci); krzaki i pieńki nie zatrzymują. */
+   blocked(x: number, y: number) {
+     for (const k of this.siatka.get(this.kratka(x, y)) ?? []) {
+@@ -308,6 +317,8 @@ export class Korony {
+     const m = 40;
+     for (const k of this.wszystkie) {
+       const im = k.im;
++      // A felled crown only plays its falling tween and is destroyed after it (setTexture on it threw).
++      if (k.pada || !im.active) continue;
+       // Off-screen crowns are not drawn at all (report 56: 5000 crowns alive, ~500 on screen, phone at 21 fps).
+       if (im.x < cam.x - m || im.x > cam.right + m || im.y < cam.y - m || im.y > cam.bottom + 2 * m) {
+         if (im.visible && !k.pada) im.setVisible(false);
+diff --git a/src/objects/Player.ts b/src/objects/Player.ts
+index 70585e57..66ef8515 100644
+--- a/src/objects/Player.ts
++++ b/src/objects/Player.ts
+@@ -1,15 +1,16 @@
+ import Phaser from 'phaser';
+ import { TEX, HERO_DIRS, type Dir } from '../art';
+ import { SKALA_SWIATA } from '../skala';
++import { PREDKOSC_PIESZO_KMH, pxNaSekunde } from '../czasPodrozy';
+ import { comicBurst } from '../ui/comicBurst';
+ import { comicHud } from '../ui/comicHud';
+ import { live } from '../walka/live';
+ import { trzesienieWlaczone } from '../ustawieniaGracza';
+ 
+ export const PLAYER = {
+-  // 70 km/h at 1.92 px per metre (70 / 3.6 × 1.92 ≈ 37.3; owner, 5 Oct 2026, after a try at 80); was 60 px/s ≈ 110 km/h, then 32 ≈ 60, 37.3 ≈ 70, 32 again.
+-  // ×SKALA_SWIATA: the bigger-world look has more px per metre, so the same km/h. Every speed-up (level, hotel, admin) multiplies this.
+-  speed: (70 / 3.6) * 1.92 * SKALA_SWIATA,
++  // PREDKOSC_PIESZO_KMH (60 km/h ≈ 32 px/s at 1.92 px/m; owner, 30 Nov 2026: 1 km = 1 minute; was 70 since 5 Oct 2026).
++  // ×SKALA_SWIATA: the bigger-world look has more px per metre, so the same km/h. Every speed-up (level, hotel, vehicle, admin) multiplies this.
++  speed: pxNaSekunde(PREDKOSC_PIESZO_KMH, SKALA_SWIATA),
+   maxHp: 6,
+   attackCooldown: 320, // ms
+   attackReach: 9, // px from the centre to the middle of the swing (close, easier to aim)
+diff --git a/src/quests.ts b/src/quests.ts
+index 14ee1391..aca5fd62 100644
+--- a/src/quests.ts
++++ b/src/quests.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKrotki } from './czasPodrozy';
+ import { profesja } from './content/profesje';
+ import { ustawPoziomBroni, ustawPoziomPostaci, addPotion } from './inventory';
+ import { zapamietajPostac } from './pamiecPostaci';
+@@ -585,7 +586,7 @@ export function mapMissionForLibrary(city: CityMap, place: CityPlace): Misja | n
+   const cel = far[Math.floor(r() * far.length)];
+   const d = Math.max(B.odKm, Math.round(km(cel)));
+   const at = city.toLatLon(cel.x, cel.y);
+-  const fill = (t: string) => legacyText(t).replace('{cel}', cel.name).replace('{km}', String(d));
++  const fill = (t: string) => legacyText(t).replace('{cel}', cel.name).replace('{km}', formatCzasKrotki(d * 1000));
+   return {
+     id, placeId: place.id, adres: place.name,
+     tytul: fill(B.tytuly[Math.floor(r() * B.tytuly.length)]),
+@@ -677,7 +678,7 @@ export function newsboyDelivery(city: CityMap, folk: { id: string; x: number; y:
+   const r = rng(hash(`${folk.id}:${session.nonce}:roznos`));
+   const dist = (p: { x: number; y: number }) => Math.hypot(p.x - folk.x, p.y - folk.y) / PX_PER_M;
+   const ll = (p: { x: number; y: number }) => { const q = city.toLatLon(p.x, p.y); return { lat: q.lat, lon: q.lon }; };
+-  const kmTxt = (m: number) => (Math.round(m / 100) / 10).toLocaleString(lang === 'pl' ? 'pl-PL' : 'en-GB');
++  const kmTxt = (m: number) => formatCzasKrotki(m); // walking time, never km (owner, 30 Nov 2026)
+   const base = { id, placeId: `gazeta:${city.id}:${Math.round(folk.x)}:${Math.round(folk.y)}`, adres: folk.name, naMiejscu: true };
+   // Houses by street (the street = the address without its number).
+   const houses = (odM: number, doM: number) => {
+diff --git a/src/scenes/Ambient.ts b/src/scenes/Ambient.ts
+index a3082082..032b7be2 100644
+--- a/src/scenes/Ambient.ts
++++ b/src/scenes/Ambient.ts
+@@ -194,6 +194,11 @@ export class Orchards {
+     return best;
+   }
+ 
++  /** Fruit trees standing within `r` of (x, y) (for the ACT button). */
++  near(x: number, y: number, r: number): FruitTree[] {
++    return [...this.active].filter((t) => Math.hypot(t.x - x, t.y - y) <= r);
++  }
++
+   /** Shakes the tree and takes one fruit off it; false when it's bare. */
+   shake(t: FruitTree): boolean {
+     if (t.sprite) {
+@@ -371,6 +376,16 @@ export class Forest {
+     return best;
+   }
+ 
++  /** Standing pines within `r` of (x, y) (for the ACT button). */
++  pinesNear(x: number, y: number, r: number): ForestSpot[] {
++    return [...this.active].filter((s) => s.kind === 'drzewo' && !this.gone.has(s.id) && Math.hypot(s.x - x, s.y - y) <= r);
++  }
++
++  /** Vegetables (not picked) within `r` of (x, y) (for the ACT button). */
++  vegNear(x: number, y: number, r: number): ForestSpot[] {
++    return [...this.active].filter((s) => s.kind === 'warzywo' && !this.gone.has(s.id) && Math.hypot(s.x - x, s.y - y) <= r);
++  }
++
+   /** One axe blow; true when the tree falls (and gives wood). */
+   chop(s: ForestSpot): boolean {
+     if (s.sprite) this.scene.tweens.add({ targets: s.sprite, angle: { from: -5, to: 5 }, duration: 50, yoyo: true, repeat: 1, onComplete: () => s.sprite?.setAngle(0) });
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index df6f8feb..4e8e39ac 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
+ import { oknoTrudnosci } from '../ui/trudnoscPozy';
+ import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
+ import { czytelnaNazwa } from '../transliteracja';
+@@ -53,7 +54,7 @@ import { torStacji } from '../map/perony';
+ import { WYGLAD_09 } from '../map/Podloze09';
+ import { straganObraz } from '../map/targ09';
+ import { GEN_DOTS } from '../map/ziemia09';
+-import { DRZEWA_09 } from '../content/korony';
++import { DRZEWA_09, ZBIERANIE_AKCJA } from '../content/korony';
+ import { Explored, FogView, visionPolygon, BASE_VIEW_RANGE, pointInPolygon, markBuilding, FOG_CELL } from '../map/Fog';
+ import { LUP_HERSZTA, BERSERKER } from '../content/gangi';
+ import { MISJE, WROGOWIE, ZADAN_NARAZ, KOLOR_GLOWNEGO, KOLORY_ZADAN, jakDaleko, type RodzajWroga, type Misja } from '../content/fabula';
+@@ -77,7 +78,7 @@ import { HOTEL_CENA, HOTEL_PREMIA, NAMIOT } from '../content/hotele';
+ import { WIDOK, TRUDNOSCI, trudnoscZWieku, WYBOR_TRUDNOSCI } from '../content/trudnosc';
+ import { DIAMENT, DIAMENT_WSPIERAJACY, GRUPY, POJAZDY, type Grupa } from '../content/sklepy';
+ import { STRZALY, AMUNICJA, type Amunicja } from '../content/zuzycie';
+-import { WOZNICA, POCIAG } from '../content/pociagi';
++import { WOZNICA } from '../content/pociagi';
+ import { Zabytki } from '../map/Zabytki';
+ import { WOZY, SLUPY_SZYLDOW, SNOP_SZYLDU, POSWIATA_SZYLDU } from '../content/swiat';
+ import { BANK, LOKATY } from '../content/banki';
+@@ -116,7 +117,7 @@ import {
+ } from '../inventory';
+ import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
+ import { hold, mouse, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
+-import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot } from './Ambient';
++import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot, type FruitTree } from './Ambient';
+ import { Lowiska } from './Lowiska';
+ import { siedliska } from '../siedliska/wlacznik';
+ import { WidokSiedlisk } from '../siedliska/Widok';
+@@ -1487,6 +1488,7 @@ export class GameScene extends Phaser.Scene {
+     this.zloza.update(this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y));
+     this.landmarks.update(this.player.x, this.player.y);
+     this.updateHarvests(now);
++    this.updateCzynnosc(now);
+     // The QR demo's dragon: nobody strolls near it (owner, 19 Oct 2026: a granny walked right into it).
+     const smokDemo = this.demoRun?.smokDoOminiecia() ?? null;
+     this.folk.fear = smokDemo ?? this.story.dragonAt();
+@@ -1972,6 +1974,7 @@ export class GameScene extends Phaser.Scene {
+     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
+     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
+     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
++    if(live()&&!this.loch)out.push(...this.celeDrzew());
+     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
+   }
+ 
+@@ -1990,7 +1993,7 @@ export class GameScene extends Phaser.Scene {
+     if(!this.interactionMark?.active)this.interactionMark=this.add.graphics().setDepth(1_149_999);
+     if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
+     const g=this.interactionMark;g.clear();this.interactionLabel.setVisible(false);
+-    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36);
++    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36,this.player.facing);
+     this.prolog?.updateNameplates(t);
+     if (rysowanaMakieta) {
+       for (const { place, board } of this.placeSigns.values()) {
+@@ -2019,7 +2022,7 @@ export class GameScene extends Phaser.Scene {
+     // Short and small: a long church name used to cover the hero (report #14).
+     this.interactionLabel.setText(label.length > 26 ? `${label.slice(0, 25).trimEnd()}…` : label)
+       .setPosition(bounds?.centerX ?? t.x, t.id.startsWith('znak:') ? t.y + 9 : (bounds?.top ?? head ?? t.y-h)-3).setVisible(true); // a signpost's painting stays readable
+-    ustawInterakcjeHud(true, label);
++    ustawInterakcjeHud(true, label, t.krotko);
+   }
+   private worldTargetAt(sx:number,sy:number, outOfReach = false):WorldInteraction|null {
+     if(this.interactionBlocked())return null;
+@@ -2201,7 +2204,9 @@ export class GameScene extends Phaser.Scene {
+     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);
+     const drill = !!this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
+     // A bow or wand in hand: a tap shoots (unless it lands on a character, a door, a tree or a vegetable).
+-    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()));
++    // New controls: trees, fruit and vegetables answer only ACT (owner, 30 Nov 2026: „atak służy tylko do walki”).
++    const zbieraAtakiem = !live();
++    const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || (zbieraAtakiem && (this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()))));
+     // An interaction is not a blow (and must not play its sound).
+     const foeNear = this.enemies.some((e) => !e.isDead && !e.peaceful && Math.hypot(e.x - hit.x, e.y - hit.y) < 14 + e.size);
+     if (!live() && this.interactChain(hit, strong, foeNear)) return;
+@@ -2294,8 +2299,19 @@ export class GameScene extends Phaser.Scene {
+     // Jaskinie i kopalnie: żyła rudy w ścianie (kilof).
+     const zyla = this.loch?.zylaPrzy(hit.x, hit.y, 16) ?? this.loch?.zylaPrzy(this.player.x, this.player.y, 22);
+     if (zyla) { this.kopZyle(zyla); return; }
+-    // Fruit trees: each swing knocks one fruit down.
++    // Fruit trees: each swing knocks one fruit down (old controls and the QR demo only; live mode: ACT, celeDrzew).
+     // Fruit trees don't count as sword practice.
++    if (zbieraAtakiem) this.zbierzAtakiem(hit, now);
++    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
++    if (dummy) {
++      hits++;
++      this.dummyHit(dummy);
++    }
++    if (hits) this.practiced('miecz');
++  }
++
++  /** The old way (no ACT button: QR demo, `?live=0`): a swing shakes fruit, chops and picks vegetables. */
++  private zbierzAtakiem(hit: Phaser.Math.Vector2, now: number) {
+     const tree = this.orchards.hitAt(hit.x, hit.y, 12 * this.player.reach);
+     if (tree && this.orchards.shake(tree)) this.dropFruit(tree.x, tree.y, tree.fruit);
+     // Pines in the forest: a few blows fell one and give wood.
+@@ -2312,12 +2328,6 @@ export class GameScene extends Phaser.Scene {
+     const veg = this.forest.vegAt(hit.x, hit.y, 12 * this.player.reach, busy);
+     if (veg) this.startHarvest(veg, now);
+     // (Ripe vegetables on the 09 fields are picked by walking over them: ripeCrop.)
+-    const dummy = this.training.hitAt(hit.x, hit.y, 12 * this.player.reach, 'miecz');
+-    if (dummy) {
+-      hits++;
+-      this.dummyHit(dummy);
+-    }
+-    if (hits) this.practiced('miecz');
+   }
+ 
+   private zloza!: Zloza;
+@@ -2406,6 +2416,121 @@ export class GameScene extends Phaser.Scene {
+     this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
+   }
+ 
++  /**
++   * ACT targets for trees (live mode; owner, 30 Nov 2026): a fruit tree says „Zbierz jabłka” (other fruit: „Zbierz owoce”),
++   * a tree that may be felled says „Ścinaj”; vegetables in the old beds „Zbierz”. Protected trees (parks, cemeteries,
++   * thick ones) are no target at all. One press starts a few-second activity (startCzynnosc).
++   */
++  private celeDrzew(): InteractionTarget[] {
++    const out: InteractionTarget[] = [];
++    const px = this.player.x, py = this.player.y, R = 26;
++    const cel = (id: string, x: number, y: number, krotko: string, run: () => void) =>
++      out.push({ id, x, y, kind: 'use', label: krotko, krotko, run, range: 22 });
++    const owocowe = (f: Owoc) => (f === 'jablko' ? tx('Zbierz jabłka', 'Pick apples') : tx('Zbierz owoce', 'Pick fruit'));
++    for (const k of this.mapView.korony.blisko(px, py, R)) {
++      const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, id = `drzewo:${t.x},${t.y}`;
++      if (t.o === 'sad') cel(id, x, y, owocowe(DRZEWA_09.owoc[t.g] ?? 'jablko'), () => this.zbierzZKorony(k));
++      else if (t.c) cel(id, x, y, tx('Ścinaj', 'Chop'), () => this.scinajKorone(k));
++    }
++    for (const t of this.orchards.near(px, py, R)) cel(`sad:${t.id}`, t.x, t.y, owocowe(t.fruit), () => this.zbierzZDrzewa(t));
++    for (const p of this.forest.pinesNear(px, py, R)) cel(`sosna:${p.id}`, p.x, p.y, tx('Ścinaj', 'Chop'), () => this.scinajSosne(p));
++    const busy = new Set(this.harvests.map((h) => h.spot.id));
++    for (const v of this.forest.vegNear(px, py, R)) if (!busy.has(v.id)) cel(`warzywo:${v.id}`, v.x, v.y, tx('Zbierz', 'Pick'), () => this.startHarvest(v, this.time.now));
++    return out;
++  }
++
++  /**
++   * One activity at a time started by ACT: a bar over the object fills for `ms`, `tik` runs every `tikMs` (a blow, a
++   * shake), `koniec` when it's full. A hit on the hero (life or bonus hearts going down) or walking away stops it
++   * (owner, 30 Nov 2026: „czynność trwająca kilka sekund i przerywana trafieniem” – meant to serve later „Pomóż zebrać”).
++   */
++  private czynnosc: { id: string; x: number; y: number; barY: number; od: number; ms: number; tikMs: number; tiki: number;
++    sx: number; sy: number; hp: number; bar: Phaser.GameObjects.Graphics; kolor: number;
++    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void } | null = null;
++
++  private startCzynnosc(o: { id: string; x: number; y: number; barY: number; ms: number; tikMs?: number; kolor?: number;
++    tik?: (n: number) => void; koniec: () => void; przerwij?: () => void }) {
++    if (this.czynnosc?.id === o.id) return; // already doing it
++    this.przerwijCzynnosc();
++    this.czynnosc = { ...o, tikMs: o.tikMs ?? 0, tiki: 0, od: this.time.now, sx: this.player.x, sy: this.player.y,
++      hp: this.player.hp + this.player.extra, kolor: o.kolor ?? 0xe8c56a, bar: this.add.graphics().setDepth(1_050_000) };
++    this.player.face(o.x - this.player.x, o.y - this.player.y);
++    if (this.czynnosc.tikMs) { this.czynnosc.tiki = 1; o.tik?.(1); }
++  }
++
++  private przerwijCzynnosc(powod?: string) {
++    const c = this.czynnosc;
++    if (!c) return;
++    this.czynnosc = null;
++    c.bar.destroy();
++    c.przerwij?.();
++    if (powod) this.toast(powod, 1400);
++  }
++
++  private updateCzynnosc(now: number) {
++    const c = this.czynnosc;
++    if (!c) return;
++    if (this.player.isDead) return this.przerwijCzynnosc();
++    if (this.player.hp + this.player.extra < c.hp) return this.przerwijCzynnosc(tx('💥 Trafienie przerwało pracę!', '💥 The hit stopped your work!'));
++    if (Math.hypot(this.player.x - c.sx, this.player.y - c.sy) > 14) return this.przerwijCzynnosc();
++    const u = Math.min(1, (now - c.od) / c.ms);
++    if (c.tikMs) {
++      const n = 1 + Math.floor((now - c.od) / c.tikMs);
++      while (c.tiki < n && c.tiki * c.tikMs < c.ms) c.tik?.(++c.tiki);
++    }
++    c.bar.clear().fillStyle(0x1e1a24, 0.85).fillRect(c.x - 8, c.barY, 16, 3).fillStyle(c.kolor, 1).fillRect(c.x - 7.5, c.barY + 0.5, 15 * u, 2);
++    if (u < 1) return;
++    this.czynnosc = null;
++    c.bar.destroy();
++    c.koniec();
++  }
++
++  /** ACT at a generator fruit tree: a short shake, then every fruit left falls down. */
++  private zbierzZKorony(k: Korona) {
++    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
++    const korony = this.mapView.korony;
++    if (korony.owoce(t) <= 0) {
++      korony.trzes(k);
++      this.treeBubble(x, top, this.treeSaid.has('pusto') ? DRZEWA_09.krotko : DRZEWA_09.pusto, 'pusto');
++      return;
++    }
++    const owoc = DRZEWA_09.owoc[t.g] ?? 'jablko';
++    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
++      kolor: 0x9fd35a, tik: () => korony.trzes(k),
++      koniec: () => { let i = 0; while (korony.strac(k)) this.dropFruit(x + (i % 3 - 1) * 3, y - 4, owoc, undefined, 90 * i++); } });
++  }
++
++  /** ACT at an old fruit tree (Orchards: demo-planted and pre-09 look). */
++  private zbierzZDrzewa(t: FruitTree) {
++    if (t.left <= 0) { this.orchards.shake(t); this.toast(DRZEWA_09.pusto, 1400); return; }
++    this.startCzynnosc({ id: `sad:${t.id}`, x: t.x, y: t.y, barY: t.y - 26, ms: ZBIERANIE_AKCJA.owoceMs, tikMs: ZBIERANIE_AKCJA.potrzasnijMs,
++      kolor: 0x9fd35a, tik: () => { if (t.sprite) this.tweens.add({ targets: t.sprite, angle: { from: -4, to: 4 }, duration: 60, yoyo: true, onComplete: () => t.sprite?.setAngle(0) }); },
++      koniec: () => { let i = 0; while (this.orchards.shake(t)) this.dropFruit(t.x + (i % 3 - 1) * 3, t.y, t.fruit, undefined, 90 * i++); } });
++  }
++
++  /** ACT at a notched generator tree: blows every `cios` ms by themselves until it falls (the old bar of blows). */
++  private scinajKorone(k: Korona) {
++    const t = k.t, x = t.x / GEN_DOTS, y = t.y / GEN_DOTS, top = y - k.a.ky / GEN_DOTS + 3;
++    const ciosy = LAS.uderzenNaDrzewo;
++    this.startCzynnosc({ id: `drzewo:${t.x},${t.y}`, x, y, barY: top - 4, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
++      tik: () => { this.mapView.korony.trzes(k, true); this.woodChips(x, y - 3); navigator.vibrate?.(15); this.animateMelee(Math.atan2(y - this.player.y, x - this.player.x), false); },
++      koniec: () => {
++        this.mapView.korony.zetnij(k, this.player.x < x);
++        this.mapView.redrawAround(x, y);
++        const got = this.chopYield();
++        this.dropFruit(x, y - 2, got);
++        this.floatText(x, top, `+1 ${OWOCE[got].nazwa}`, '#e8c56a');
++      } });
++  }
++
++  /** ACT at an old forest pine (pre-09 look). */
++  private scinajSosne(p: ForestSpot) {
++    const ciosy = Math.max(1, p.left);
++    this.startCzynnosc({ id: `sosna:${p.id}`, x: p.x, y: p.y, barY: p.y - 30, ms: ciosy * ZBIERANIE_AKCJA.ciosMs, tikMs: ZBIERANIE_AKCJA.ciosMs,
++      tik: (n) => { if (n < ciosy) this.forest.chop(p); this.woodChips(p.x, p.y - 4); this.animateMelee(Math.atan2(p.y - this.player.y, p.x - this.player.x), false); },
++      koniec: () => { while (!this.forest.chop(p)) { /* the last blow fells it */ } this.dropFruit(p.x, p.y, this.chopYield()); this.toast('🪓 Drzewo ścięte!', 1000); } });
++  }
++
+   private axeHintShown = false;
+   /** A felled tree gives wood with an axe (which wears one point per tree), else only brushwood (docs/ekonomia.md). */
+   private chopYield(): Owoc {
+@@ -5170,12 +5295,12 @@ export class GameScene extends Phaser.Scene {
+       return;
+     }
+     const where = (t: Trip) => (t.to.mapName === t.to.name || t.to.name.startsWith(t.to.mapName) ? t.to.name : `${t.to.name} (${t.to.mapName})`);
+-    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${t.km.toFixed(0)} km, ${session.immortal ? 'od razu' : rideText(t.km, 1, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
++    const lines = trips.map((t) => `• ${t.level ? '🚂 ' : ''}${where(t)}: ${session.immortal ? 'od razu' : formatCzasKm(t.km, rideKmh(t.train))} – ${t.gratis ? 'gratis 🎟' : `${t.price} monet`}${t.level ? ` (od ${t.level}. poziomu)` : ''}`);
+     const next = new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000);
+     const hh = `${next.getHours()}:${String(next.getMinutes()).padStart(2, '0')}`;
+     this.dialog({
+       title,
+-      text: `„Wio, koniku! ${side ? `Jeżdżę ${STRONY[side]}. ` : ''}${free ? 'Za odzyskanego konia jeden kurs masz u mnie gratis! ' : ''}Dziś jadę tam:” Masz ${session.coins} monet.${cut < 1 ? ` Twoja zniżka: −${Math.round(WOZNICA.znizka * 100)}%.` : ''}\n\n${lines.join('\n')}\n\nKoniem jedziemy ok. ${WOZNICA.kmh} km/h${trips.some((t) => t.train) ? `, pociągiem 🚂 ok. ${POCIAG.kmh} km/h` : ''}. Po przyjeździe grę wczytasz już na tamtym peronie. Nowe kursy od ${hh}.`,
++      text: `„Wio, koniku! ${side ? `Jeżdżę ${STRONY[side]}. ` : ''}${free ? 'Za odzyskanego konia jeden kurs masz u mnie gratis! ' : ''}Dziś jadę tam:” Masz ${session.coins} monet.${cut < 1 ? ` Twoja zniżka: −${Math.round(WOZNICA.znizka * 100)}%.` : ''}\n\n${lines.join('\n')}\n\n${trips.some((t) => t.train) ? 'Pociągiem 🚂 szybciej niż koniem. ' : ''}Po przyjeździe grę wczytasz już na tamtym peronie. Nowe kursy od ${hh}.`,
+       buttons: [...trips.map((t) => `${t.level ? '🚂 ' : ''}${where(t)} – ${t.gratis ? 'gratis 🎟' : `${t.price} 💰`}`), `💎 Dowolne miasto, w którym byłeś`, ...(this.mamMapePodroznika() ? [] : [`🗺 Przepisz dworce z mapy – ${MAPA_PODROZNIKA.cena} 💰`]), 'Zostaję'],
+       onChoose: (i) => {
+         if (i === trips.length) return this.diamondRide(title);
+@@ -5230,7 +5355,7 @@ export class GameScene extends Phaser.Scene {
+     this.portyRzekl = true;
+     const p = far[0];
+     if (!p || odleglosc(p, ll) <= PROM.widacKm) return;
+-    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ok. ${Math.round(odleglosc(p, ll))} km ${kierunekSlownie(ll, p)}.`, 6000);
++    this.toast(`⚓ Najbliższy port promowy: ${p.nazwa}, ${formatCzasKm(odleglosc(p, ll))} drogi ${kierunekSlownie(ll, p)}.`, 6000);
+   }
+ 
+   /** The port the hero stands in (its captain), if any. */
+@@ -5300,7 +5425,7 @@ export class GameScene extends Phaser.Scene {
+     const more = all.length > (page + 1) * n;
+     const time = (km: number) => (session.immortal ? 'od razu' : rideText(km, 1, PROM.kmh));
+     const dokad = (r: Rejs) => `${r.siec === 'liniowiec' ? '🚢 ' : ''}${r.do.nazwa}${r.siec ? ` (${r.siec === 'flagowy' ? 'port główny, ' : r.siec === 'liniowiec' ? 'liniowiec, ' : ''}${nazwaKraju(krajPortu(r.do)[0])})` : ''}`;
+-    const lines = list.map((r) => `• ${dokad(r)}: ${r.km} km, ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
++    const lines = list.map((r) => `• ${dokad(r)}: ${time(r.km)} – ${cenaRejsu(r.km)} monet`);
+     const intro = list.length
+       ? `„Ahoj! ${page ? 'A dalej pływamy tam:' : 'Stąd pływamy:'}” Masz ${session.coins} monet.\n\n${lines.join('\n')}\n\nProm płynie ok. ${PROM.kmh} km/h, naprawdę – także gdy zamkniesz grę. Po przypłynięciu grę wczytasz już w tamtym porcie.`
+       : '„Ahoj! Stąd na razie pływają tylko kutry rybackie. Ale powiedz, dokąd chciałbyś popłynąć – popytam innych kapitanów.”';
+@@ -5321,8 +5446,8 @@ export class GameScene extends Phaser.Scene {
+         this.dialog({
+           title,
+           text: session.immortal
+-            ? `Rejs do: ${r.do.nazwa} (${r.km} km). Postać testowa płynie od razu. Płyniesz?`
+-            : `Rejs do: ${r.do.nazwa} (${r.km} km) potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
++            ? `Rejs do: ${r.do.nazwa}. Postać testowa płynie od razu. Płyniesz?`
++            : `Rejs do: ${r.do.nazwa} potrwa ${time(r.km)}. Przez ten czas twoja postać będzie na promie – w tym czasie możesz zagrać inną postacią. Płyniesz?`,
+           buttons: [`⛴ Płynę – ${price} 💰`, 'Zostaję'],
+           onChoose: (k) => {
+             if (k === 0) this.travel({ to, km: r.km, via: null, price, statek: true });
+@@ -5355,7 +5480,7 @@ export class GameScene extends Phaser.Scene {
+       const r = (port ? rejsyZ(port, session.byl.filter((b) => b.key.startsWith('port|')), true) : []).find((q) => q.do === pierwszy);
+       return this.dialog({
+         title,
+-        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ok. ${t.km} km po morzu, ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
++        text: `„${t.kraj}? ${t.przez ? `Tam promy nie pływają – najbliżej dopłyniesz do ${t.hops[t.hops.length - 1].nazwa} (${t.przez}), a dalej lądem. ` : ''}Stąd prosto się nie da, ale z przesiadkami w głównych portach owszem:\n${droga}\nRazem ${czas} rejsu. Każdy odcinek kupujesz u kapitana w porcie przesiadki.”`,
+         buttons: [...(r ? [`⛴ ${pierwszy.nazwa} – ${cenaRejsu(r.km)} 💰`] : []), 'Dobrze'],
+         onChoose: (i) => {
+           if (i !== 0 || !r) return;
+@@ -5825,7 +5950,7 @@ export class GameScene extends Phaser.Scene {
+     const ang = Math.atan2(spot.y - f.y, spot.x - f.x);
+     const kierunek = ['wschód', 'południowy wschód', 'południe', 'południowy zachód', 'zachód', 'północny zachód', 'północ', 'północny wschód'][((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8];
+     const m = Math.round(Math.hypot(spot.x - f.x, spot.y - f.y) / PX_PER_M / 50) * 50;
+-    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', String(m)).replace('{kierunek}', kierunek);
++    const text = P.prosba[(h >>> 7) % P.prosba.length].replace('{co}', zguba.co).replace('{gdzie}', gdzie).replace('{m}', formatCzasPodrozy(m)).replace('{kierunek}', kierunek);
+     this.dialog({
+       title: `😟 ${f.name}`,
+       text, // no reward told up front (owner 7 Oct 2026)
+@@ -7583,7 +7708,7 @@ export class GameScene extends Phaser.Scene {
+       { id: 'library:riddle', index: learn.length + offers.length + Number(!!surveyBtn), name: riddleBtn.replace(/^[^\p{L}\p{N}]+/u, ''),
+         category: 'services', description: 'Bibliotekarka przygotowała zagadki.', action: 'ROZMAWIAJ' },
+       ...(mapBtn ? [{ id: 'library:mapa', index: learn.length + offers.length + Number(!!surveyBtn) + 1, name: 'Przepisz dworce z mapy', category: 'services' as const,
+-        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${MAPA_PODROZNIKA.promienKm} km.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
++        description: `Bibliotekarka pozwoli przepisać ze swojej mapy dworce i porty w promieniu ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi.`, price: MAPA_PODROZNIKA.cena, action: 'PRZEPISZ' }] : []),
+     ];
+     this.shopDialog(p, {
+       title: `📚 ${p.name}`,
+@@ -8197,13 +8322,13 @@ export class GameScene extends Phaser.Scene {
+     if (this.samouczekCel) {
+       const c = this.samouczekCel;
+       const m = Phaser.Math.Distance.Between(c.x, c.y, this.player.x, this.player.y) / PX_PER_M;
+-      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${Math.round(m)} m)`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
++      out.push({ id: 'samouczek', main: false, title: `🗞 ${c.name}`, text: `🗞 ${c.name} – pierwsze zlecenie (${formatCzasPodrozy(m)})`, pos: { x: c.x, y: c.y }, color: '#ffd76a' });
+     }
+     // The traveller's map's guide: its own arrow, not counted among the quests.
+     if (droga) {
+       const pos = this.city.fromLatLon(droga.lat, droga.lon);
+       const km = Phaser.Math.Distance.Between(pos.x, pos.y, this.player.x, this.player.y) / PX_PER_M / 1000;
+-      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0)} km`})`, pos, color: MAPA_PODROZNIKA.kolor });
++      out.push({ id: 'droga', main: false, title: `🧭 Droga do: ${droga.nazwa}`, text: `🧭 ${IKONA_HUBA[droga.rodzaj]} ${droga.nazwa} (${formatCzasKm(km)})`, pos, color: MAPA_PODROZNIKA.kolor });
+     }
+     // Underground the surface's goals lie on another map: no arrows; one line about the dungeon instead (no arrow
+     // either – finding the way is the point).
+@@ -8357,7 +8482,7 @@ export class GameScene extends Phaser.Scene {
+     const cena = MAPA_PODROZNIKA.cena;
+     this.dialog({
+       title: `🗺 ${kto}`,
+-      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${MAPA_PODROZNIKA.promienKm} km stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
++      text: `„No tak, nowe miejsce. Przepisz sobie z mojej mapy, co gdzie jest – dworce, przystanki dyliżansów i porty w okolicy, do ${formatCzasKm(MAPA_PODROZNIKA.promienKm)} drogi stąd.”\n\nZaznaczysz je na swojej mapie (🗺) na zawsze. Kosztuje ${cena} monet. Masz ${session.coins}.`,
+       buttons: [`Przepisuję – ${cena} 💰`, 'Nie teraz'],
+       onChoose: (i) => {
+         if (i !== 0) return back();
+diff --git a/src/scenes/Npcs.ts b/src/scenes/Npcs.ts
+index da76ede6..00ce7957 100644
+--- a/src/scenes/Npcs.ts
++++ b/src/scenes/Npcs.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKrotki } from '../czasPodrozy';
+ import { SKALA_POSTACI } from '../skala';
+ import Phaser from 'phaser';
+ import { TEX } from '../art';
+@@ -194,9 +195,9 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
+       const line = km(where, c);
+       const road = line * (line > 100 ? DROGA_RAZY.daleko : DROGA_RAZY.blisko);
+       const r20 = (v: number) => Math.max(20, Math.round(v / 20) * 20);
+-      const near = 'Tak, blisko – jakieś 5 km';
+-      const mid = 'No tak średnio, jakieś 20 km';
+-      const far = (v: number) => `Oj, kawał drogi – jakieś ${v} km`;
++      const near = 'Tak, blisko – jakieś 5 minut drogi';
++      const mid = 'No tak średnio, jakieś 20 minut drogi';
++      const far = (v: number) => `Oj, kawał drogi – jakieś ${formatCzasKrotki(v * 1000)}`;
+       const x = r20(road);
+       let y = r20(road * (r() < 0.5 ? 1.8 : 0.5));
+       if (y === x || y <= 20) y = x + 100;
+diff --git a/src/ui/character.ts b/src/ui/character.ts
+index faccd877..ae9a9993 100644
+--- a/src/ui/character.ts
++++ b/src/ui/character.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKrotki } from '../czasPodrozy';
+ import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
+ import { specjalnyZEkwipunku, umiejetnoscOId } from '../content/umiejetnosci';
+ import { ZYWIOLY } from '../content/zywioly';
+@@ -714,7 +715,7 @@ function show(host: CharacterHost) {
+     const t = section('Kronika');
+     const kills = (Object.entries(st.kills) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+     t.append(rows([
+-      ['🚶 Przebyte', `${(st.m / 1000).toFixed(1).replace('.', ',')} km`],
++      ['🚶 W drodze', formatCzasKrotki(st.m)],
+       ['👹 Pokonane potwory', String(zabite)],
+       ...kills.map(([k, n]) => [`   ${ENEMY_KINDS[k as keyof typeof ENEMY_KINDS]?.name ?? k}`, String(n)] as [string, string]),
+       ['🏆 Rozbite gangi', String(st.gangs ?? 0)],
+diff --git a/src/ui/gazeta.ts b/src/ui/gazeta.ts
+index 92b5acd4..4853dc0c 100644
+--- a/src/ui/gazeta.ts
++++ b/src/ui/gazeta.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKrotki } from '../czasPodrozy';
+ import './gazeta.css';
+ import { GAZETA, LAMIGLOWKA, NOWOSCI, PLANY, RANKINGI, STRONY, type Wiesc } from '../content/gazeta';
+ import { odznaka } from '../content/osiagniecia';
+@@ -252,7 +253,7 @@ export function showGazeta(h: GazetaHost): Promise<boolean> {
+         for (const r of z.km) {
+           const li = el('li');
+           const row = el('div', 'gz-li');
+-          row.append(el('span', 'gz-who', r.n), el('span', 'gz-dots'), el('span', 'gz-val', `${r.km.toLocaleString(locale())} km`));
++          row.append(el('span', 'gz-who', r.n), el('span', 'gz-dots'), el('span', 'gz-val', formatCzasKrotki(r.km * 1000)));
+           li.append(row);
+           ol.append(li);
+         }
+@@ -284,7 +285,7 @@ export function showGazeta(h: GazetaHost): Promise<boolean> {
+       if (moje.length) {
+         const box = el('article', 'gz-story gz-box gz-me');
+         box.append(kicker(tr(RANKINGI.gratulacje)), el('p', 'gz-text', fmt(w.dzis ? RANKINGI.mojeDzis : RANKINGI.moje, { odznaki: moje.join(', ') })));
+-        if (w.ja && w.ja.km >= 0.1) box.append(el('p', 'gz-dateline', fmt(RANKINGI.mojeKm, { km: w.ja.km.toLocaleString(locale()) })));
++        if (w.ja && w.ja.km >= 0.1) box.append(el('p', 'gz-dateline', fmt(RANKINGI.mojeKm, { km: formatCzasKrotki(w.ja.km * 1000) })));
+         out.push(box);
+       }
+       const c = [kolumna(tr(RANKINGI.swiat), w.swiat)];
+diff --git a/src/ui/hudLive.ts b/src/ui/hudLive.ts
+index 3d53ae95..05dc0f65 100644
+--- a/src/ui/hudLive.ts
++++ b/src/ui/hudLive.ts
+@@ -99,6 +99,14 @@ html body.hud-kompakt #hud-ster .hs-lecz{right:calc(var(--kr) + 82px * var(--k))
+ html body.hud-kompakt #hud-ster .hs-akcja{right:calc(var(--kr) + 21px * var(--k))!important;bottom:calc(var(--kb) + 108px * var(--k))!important;width:calc(50px * var(--k))!important;height:calc(53px * var(--k))!important}
+ html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hud-ster .hs-lecz.ukryj{opacity:0!important;transform:scale(.5);pointer-events:none!important}
+ html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
++/* The verb of the selected object (owner, 30 Nov 2026: „przycisk pokazuje napis Zbierz jabłka albo Ścinaj”) – above the
++   button, also on the compact HUD where the other labels are hidden. */
++#hud-ster .hs-anapis{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:800 12px/1 'Alegreya Sans',sans-serif;
++  color:#fff3ce;background:#272224;border:2px solid #171519;padding:3px 6px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 #000}
++#hud-ster .hs-anapis[hidden]{display:none}
++/* Desktop HUD stacks HEAL right above ACT: the plate goes to the left of the button there. */
++html body:not(.hud-kompakt) #hud-ster .hs-anapis{left:auto;right:calc(100% + 6px);bottom:50%;transform:translateY(50%)}
++html body.hud-kompakt #hud-ster .hs-anapis{font-size:calc(11px * var(--k))}
+ html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
+ #hud-ster .hs-koszt{display:none}
+ html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
+@@ -111,7 +119,7 @@ let el: {
+   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement;
+   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
+   picker: HTMLDivElement; slider: HTMLInputElement;
+-  akcja: HTMLButtonElement;
++  akcja: HTMLButtonElement; akcjaNapis: HTMLElement;
+   lecz: HTMLButtonElement; leczIk: HTMLElement; leczN: HTMLElement;
+ } | null = null;
+ 
+@@ -209,7 +217,8 @@ export function zamontujHudLive() {
+   const akcjaIk = document.createElement('span'); akcjaIk.className = 'hs-icon';
+   akcjaIk.innerHTML = comicIcon('interact');
+   const akcjaSmall = document.createElement('small'); akcjaSmall.textContent = tx('AKCJA', 'ACT');
+-  akcja.append(akcjaIk, akcjaSmall);
++  const akcjaNapis = document.createElement('span'); akcjaNapis.className = 'hs-anapis'; akcjaNapis.hidden = true;
++  akcja.append(akcjaIk, akcjaSmall, akcjaNapis);
+   // Native button click supports touch, mouse and Enter without sending a weapon press.
+   akcja.addEventListener('click', e => { e.preventDefault(); requestInteraction(); });
+ 
+@@ -232,7 +241,7 @@ export function zamontujHudLive() {
+   });
+   ster.append(picker, spec, lecz, akcja, atak);
+   document.body.append(ster);
+-  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja };
++  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
+ }
+ 
+ export function odmontujHudLive() {
+@@ -304,7 +313,8 @@ export function ustawZasobyHud(z: LiveZasoby) {
+ 
+ 
+ /** The label and availability describe the one selected world object used by E and ACT. */
+-export function ustawInterakcjeHud(ready: boolean, label?: string) {
++export function ustawInterakcjeHud(ready: boolean, label?: string, krotko?: string) {
+   el?.akcja.classList.toggle('gotowa', ready);
++  if (el) { const n = ready && krotko ? krotko : ''; if (el.akcjaNapis.textContent !== n) el.akcjaNapis.textContent = n; el.akcjaNapis.hidden = !n; }
+   if(el) el.akcja.title=el.akcja.ariaLabel=label??tx('Podejdź do celu interakcji','Approach an interaction target');
+ }
+diff --git a/src/ui/minimap.ts b/src/ui/minimap.ts
+index 9fb21a0a..0792c9a2 100644
+--- a/src/ui/minimap.ts
++++ b/src/ui/minimap.ts
+@@ -1,3 +1,4 @@
++import { formatCzasKrotki, formatCzasPodrozy } from '../czasPodrozy';
+ import { tx } from '../i18n';
+ import type { GameScene } from '../scenes/GameScene';
+ import { PX_PER_M } from '../map/CityMap';
+@@ -133,6 +134,20 @@ function showMinimap(game: GameScene, questId?: string) {
+   btn('+', () => setZoom(zoom - 1));
+   btn('✕', closeMinimap);
+   root.append(canvas, bar, legend);
++  // First map opening on this device: why times, not km (owner, 30 Nov 2026).
++  try {
++    if (!localStorage.getItem('exp-czas-wyjasniony')) {
++      localStorage.setItem('exp-czas-wyjasniony', '1');
++      const rada = document.createElement('div');
++      rada.className = 'mm-rada';
++      rada.textContent = tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
++        'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.');
++      rada.style.cssText = 'position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:2;cursor:pointer;max-width:min(520px,92vw);color:#fff3ce;background:#272224;border:2px solid #171519;padding:6px 10px;font:600 14px/1.3 \'Alegreya Sans\',sans-serif;text-align:center';
++      root.append(rada);
++      rada.addEventListener('click', () => rada.remove());
++      setTimeout(() => rada.remove(), 8000);
++    }
++  } catch { /* private mode */ }
+   root.onclick = (e) => {
+     if (e.target === root) closeMinimap();
+   };
+@@ -152,7 +167,7 @@ function showMinimap(game: GameScene, questId?: string) {
+       return;
+     }
+     const radiusM = sk.r;
+-    const km = `${radiusM * 2 >= 1000 ? `${(radiusM * 2) / 1000} km` : `${radiusM * 2} m`}`;
++    const km = formatCzasKrotki(radiusM * 2); // the view's width as walking time (never km)
+     const name = sk.nazwa ? mapName(game.city.id) : '';
+     label.textContent = name && name !== 'Daleko' ? name : km;
+     const R = radiusM * PX_PER_M;
+@@ -227,7 +242,7 @@ function hubPopup(game: GameScene, root: HTMLDivElement, h: Hub, redraw: () => v
+   box.className = 'mm-hub';
+   const prowadzi = game.drogaDo()?.nazwa === h.nazwa && game.drogaDo()?.lat === h.lat;
+   const nazwa = { kolej: 'Dworzec kolejowy', autobus: 'Dworzec autobusowy', port: 'Port promowy', armata: 'Armata miejska', metro: 'Właz metra (pinball)', wylot: 'Wylot z miasta', cel: 'Cel' }[h.rodzaj];
+-  box.innerHTML = `<b>${IKONA_HUBA[h.rodzaj]} ${h.nazwa.replace(/</g, '&lt;')}</b><span>${nazwa} · ${h.km < 1 ? `${Math.round(h.km * 1000)} m` : `${h.km.toFixed(h.km < 10 ? 1 : 0)} km`} stąd</span>`;
++  box.innerHTML = `<b>${IKONA_HUBA[h.rodzaj]} ${h.nazwa.replace(/</g, '&lt;')}</b><span>${nazwa} · ${formatCzasPodrozy(h.km * 1000)} drogi</span>`;
+   const row = document.createElement('div');
+   const b = (text: string, fn: () => void) => {
+     const x = document.createElement('button');
+@@ -288,7 +303,7 @@ function drawHubs(ctx: CanvasRenderingContext2D, S: number, u: number, game: Gam
+     if (on || i < names || edge) {
+       ctx.font = `bold ${Math.round(10 * u)}px monospace`;
+       const n = h.nazwa.length > 22 ? `${h.nazwa.slice(0, 21)}…` : h.nazwa;
+-      const t = edge ? `${n} · ${h.km < 10 ? h.km.toFixed(1) : Math.round(h.km)} km` : n;
++      const t = edge ? `${n} · ${formatCzasKrotki(h.km * 1000)}` : n;
+       const w = ctx.measureText(t).width;
+       // Above the icon, or below it when another name is already there.
+       const free = (ly: number) => !napisy.some((n) => Math.abs(n.x - x) < (n.w + w) / 2 + 4 * u && Math.abs(n.y - ly) < 12 * u);
+@@ -541,7 +556,7 @@ function renderGeo(game: GameScene, canvas: HTMLCanvasElement, kind: 'wojewodztw
+   ctx.fillRect(16 * u, S - 14 * u, km * s, 3 * u);
+   ctx.font = `${Math.round(11 * u)}px monospace`;
+   ctx.textAlign = 'left';
+-  ctx.fillText(`${km} km`, 16 * u, S - 20 * u);
++  ctx.fillText(formatCzasKrotki(km * 1000), 16 * u, S - 20 * u);
+ }
+ 
+ /**
+@@ -733,8 +748,8 @@ function render(game: GameScene, canvas: HTMLCanvasElement, R: number, c: { x: n
+   ctx.stroke();
+   ctx.restore();
+ 
+-  // Scale bar: 100 m, or 1 km on the whole-city view.
+-  const barM = R > 3000 * PX_PER_M ? 1000 : 100;
++  // Scale bar: 500 m (half a minute on foot), or 1 km (a minute) on the whole-city view – labelled as time.
++  const barM = R > 3000 * PX_PER_M ? 1000 : 500;
+   const bar = barM * PX_PER_M * s;
+   ctx.fillStyle = 'rgba(0,0,0,0.6)';
+   ctx.fillRect(8 * u, S - 26 * u, bar + 16 * u, 18 * u);
+@@ -742,5 +757,5 @@ function render(game: GameScene, canvas: HTMLCanvasElement, R: number, c: { x: n
+   ctx.fillRect(16 * u, S - 14 * u, bar, 3 * u);
+   ctx.font = `${Math.round(11 * u)}px monospace`;
+   ctx.textAlign = 'left';
+-  ctx.fillText(barM >= 1000 ? '1 km' : '100 m', 16 * u, S - 20 * u);
++  ctx.fillText(barM >= 1000 ? '1 min' : '½ min', 16 * u, S - 20 * u);
+ }
+diff --git a/src/version.ts b/src/version.ts
+index 12ec2cde..c76cd79f 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.093';
++export const WERSJA = '1.094';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
