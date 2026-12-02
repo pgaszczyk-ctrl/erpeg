@@ -1,0 +1,279 @@
+diff --git a/admin.html b/admin.html
+index d6e1cdb..be5d576 100644
+--- a/admin.html
++++ b/admin.html
+@@ -65,10 +65,10 @@
+       .warn { color: #e0a030; }
+       .card { background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin: 12px 0; }
+       .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+-      .weapon-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
++      .weapon-card { display: grid; grid-template-columns: minmax(110px, 220px) minmax(0, 1fr); gap: 16px; }
+       .weapon-card[hidden] { display: none; }
+       .weapon-picture { align-self: start; aspect-ratio: 1; display: grid; place-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #0f0d13; text-align: center; }
+-      .weapon-picture img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
++      .weapon-picture img { max-width: 100%; height: auto; object-fit: contain; }
+       .weapon-info { overflow-wrap: anywhere; }
+       .weapon-info h3, .weapon-description { margin: 0 0 4px; }
+       .weapon-description { margin-bottom: 10px; }
+@@ -76,6 +76,8 @@
+       .weapon-stats dt { color: var(--muted); font-size: 13px; }
+       .weapon-stats dd { margin: 2px 0 0; }
+       .weapon-edit { align-items: flex-end; margin-bottom: 8px; }
++      .weapon-edit[hidden] { display: none; }
++      .weapon-options summary { cursor: pointer; margin-bottom: 8px; color: var(--gold); }
+       .weapon-edit label.f { margin-bottom: 0; }
+       @media (max-width: 550px) {
+         .weapon-card { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 10px; }
+diff --git a/src/admin/admin.ts b/src/admin/admin.ts
+index 2bc4242..d064059 100644
+--- a/src/admin/admin.ts
++++ b/src/admin/admin.ts
+@@ -1,4 +1,7 @@
+-import { itemIcon } from '../ui/itemIcon';
++import { kluczEdycjiBroni, kodujLancuch, opcjeBroni, statystykiBroni, ustawEdycjeBroni } from '../content/edycjaBroni';
++import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
++import { UMIEJETNOSCI as ATAKI_BRONI } from '../content/umiejetnosci';
++import { itemIcon, itemLargeUrl } from '../ui/itemIcon';
+ import { pancerze, kluczPancerza, ustawPancerze } from '../content/pancerz';
+ import { bronie, kluczBroni, kluczTrwalosci, kodujZakres, ustawBronie } from '../content/bron';
+ import { rpc } from '../api';
+@@ -1132,15 +1135,15 @@ function atakiTab(main: HTMLElement) {
+   );
+ }
+ 
+-async function bronTab(main: HTMLElement) {
++async function bronTab(main: HTMLElement, query = '', editedId?: string) {
+   const field = (label: string, input: HTMLElement) => el('label', { className: 'f' }, [el('span', {}, [label]), input]);
+   main.append(el('h2', {}, ['⚔ Repozytorium broni']), el('p', { className: 'muted' }, [
+-    'Zmiany obrażeń i wytrzymałości działają od następnego wejścia do gry. Do ustawionego zakresu gra dolicza +2% za każdy poziom postaci ponad pierwszy i +6% za każdy poziom wyszkolenia ponad początkowy.',
++    'Zapisane ustawienia działają od kolejnego uruchomienia gry. Ustawienia walki zapisują się osobno dla TEST i produkcji. Do ustawionego zakresu gra dolicza +2% za każdy poziom postaci ponad pierwszy i +6% za każdy poziom wyszkolenia ponad początkowy.',
+   ]));
+   let values: Record<string, number>;
+-  try { values = (await call<{ values: Record<string, number> }>('admin_settings', {})).values; ustawBronie(values); }
++  try { values = (await call<{ values: Record<string, number> }>('admin_settings', {})).values; ustawEdycjeBroni(values); ustawBronie(values); }
+   catch (e) { main.append(el('p', { className: 'msg bad' }, [`Nie udało się wczytać: ${(e as Error).message}`])); return; }
+-  const search = el('input', { type: 'search', placeholder: 'Szukaj po nazwie, jakości lub ID', 'aria-label': 'Szukaj broni', style: 'width: 100%; max-width: 500px' });
++  const search = el('input', { type: 'search', value: query, placeholder: 'Szukaj po nazwie, jakości lub ID', 'aria-label': 'Szukaj broni', style: 'width: 100%; max-width: 500px' });
+   const list = el('div'); main.append(search, list);
+   const normalize = (value: string) => value.toLocaleLowerCase('pl').replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '');
+   const attackName = (id: IdUmiejetnosci) => ATAKI_SPECJALNE.find(a => a.id === id)?.nazwa ?? id;
+@@ -1226,18 +1229,81 @@ async function bronTab(main: HTMLElement) {
+       const { magia, szansa, skoki, mnoznik, zasiegW } = p.lancuch;
+       stats.push(stat('Łańcuch piorunów', `Magia ${magia} · ${szansa * 100}% szansy · do ${skoki} skoków · ×${mnoznik} obrażeń na skok · zasięg ${zasiegW} wzrostu postaci`));
+     }
+-    const icon = itemIcon(p.id);
+-    if (icon) icon.loading = 'lazy';
++    const edit = el('details', { open: p.id === editedId, className: 'weapon-options' }, [el('summary', {}, ['Edytuj parametry broni'])]);
++    const setting = (label: string, input: HTMLInputElement | HTMLSelectElement, name: string, read: () => number | null) => {
++      const rowMsg = el('small', { role: 'status' });
++      const write = async (value: number | null) => {
++        await call('admin_set_setting', { p_k: kluczEdycjiBroni(p.id, name), p_v: value });
++        if (!main.isConnected) return;
++        main.replaceChildren();
++        await bronTab(main, search.value, p.id);
++      };
++      const saveStat = btn('Zapisz', () => void run(read), 'b p');
++      const resetStat = btn('Domyślne', () => void run(() => null));
++      const run = async (get: () => number | null) => {
++        saveStat.disabled = resetStat.disabled = true;
++        try { await write(get()); }
++        catch (e) { rowMsg.className = 'msg bad'; rowMsg.textContent = (e as Error).message; }
++        finally { saveStat.disabled = resetStat.disabled = false; }
++      };
++      return el('div', { className: 'row weapon-edit' }, [field(label, input), saveStat, resetStat, rowMsg]);
++    };
++    const number = (value: number | undefined, max: number, step = '1') =>
++      el('input', { type: 'number', min: '0', max: String(max), step, value: value == null ? '' : String(value), style: 'width: 120px' });
++    for (const [k, def] of Object.entries(statystykiBroni)) {
++      const key = k as keyof typeof statystykiBroni;
++      const minimum = key === 'wymaganySkill' || key === 'moc' ? 1 : 0;
++      const input = number(p[key], def.max);
++      input.min = String(minimum);
++      edit.append(setting(def.label, input, key, () => {
++        const n = Number(input.value);
++        if (!input.value || !Number.isInteger(n) || n < minimum || n > def.max) throw new Error(`Wpisz liczbę całkowitą od ${minimum} do ${def.max}.`);
++        return n;
++      }));
++    }
++    const optionRow = (label: string, key: keyof typeof opcjeBroni, labelOf: (id: string) => string, allowed?: Set<string>) => {
++      const options: readonly string[] = opcjeBroni[key];
++      const input = el('select', {}, [el('option', { value: '0' }, ['Automatycznie']),
++        ...options.flatMap((id, i) => allowed && !allowed.has(id) ? [] : [el('option', { value: String(i + 1) }, [labelOf(id)])])]);
++      input.value = String(options.indexOf(p[key] ?? '') + 1);
++      return setting(label, input, key, () => Number(input.value));
++    };
++    edit.append(optionRow('Żywioł', 'zywiol', id => ZYWIOLY[id as keyof typeof ZYWIOLY].nazwa));
++    if (kind === 'luk') edit.append(optionRow('Amunicja', 'amunicja', id => AMUNICJA[id as keyof typeof AMUNICJA].nazwa));
++    edit.append(optionRow('Atak specjalny', 'specjalny', id => ATAKI_BRONI.find(a => a.id === id)!.nazwa,
++      new Set(ATAKI_BRONI.filter(a => a.bron === kind).map(a => a.id))));
++    const chain = p.lancuch;
++    const enabled = el('select', {}, [el('option', { value: '0' }, ['Nie']), el('option', { value: '1' }, ['Tak'])]);
++    enabled.value = chain ? '1' : '0';
++    const chainFields = [
++      { label: 'Magia', input: number(chain?.magia ?? 3, 999) },
++      { label: 'Szansa (%)', input: number(chain ? chain.szansa * 100 : 25, 100, '0.01') },
++      { label: 'Skoki', input: number(chain?.skoki ?? 3, 20) },
++      { label: 'Mnożnik', input: number(chain?.mnoznik ?? 0.6, 10, '0.01') },
++      { label: 'Zasięg', input: number(chain?.zasiegW ?? 3, 10, '0.01') },
++    ];
++    const parameters = el('div', { className: 'row weapon-edit', hidden: !chain }, chainFields.map(({label,input}) => field(label, input)));
++    enabled.onchange = () => { parameters.hidden = enabled.value === '0'; };
++    edit.append(setting('Łańcuch piorunów', enabled, 'lancuch', () => {
++      if (enabled.value === '0') return 0;
++      const [magic, chance, jumps, factor, reach] = chainFields.map(({input}) => Number(input.value));
++      return kodujLancuch(magic, chance, jumps, factor, reach);
++    }), parameters);
++    const picture = itemLargeUrl(p.id);
++    const rarity = rzadkoscPrzedmiotu(p.id);
++    const palette = { kiepski: '#ffffff', zwykly: '#ffffff', niepospolity: '#72b8ff', rzadki: '#ffe36c', epicki: '#d49bff', unikat: '#e8b65b' };
+     const card = el('article', { className: 'card weapon-card', 'data-weapon': p.id }, [
+-      el('div', { className: 'weapon-picture' }, [icon ?? el('span', { className: 'muted' }, ['Brak grafiki'])]),
++      picture ? el('a', { className: 'weapon-picture', href: picture, target: '_blank', rel: 'noopener', 'aria-label': 'Otwórz pełną grafikę' }, [
++        el('img', { src: picture, alt: '', loading: 'lazy' }),
++      ]) : el('div', { className: 'weapon-picture muted' }, ['Brak grafiki']),
+       el('div', { className: 'weapon-info' }, [
+-        el('h3', {}, [p.nazwa]),
+-        el('small', { className: 'muted' }, [p.id]),
++        el('h3', { style: `color: ${palette[rarity]}` }, [p.nazwa]),
++        el('small', { className: 'muted' }, [`${p.id} · ${rarity === 'epicki' ? 'Mythic' : RZADKOSCI[rarity].nazwa}`]),
+         el('dl', { className: 'weapon-stats' }, stats),
+         p.opis ? el('p', { className: 'weapon-description muted' }, [p.opis]) : null,
+         el('div', { className: 'row weapon-edit' }, [field('Min. obrażeń', min), field('Maks. obrażeń', max), save, reset]),
+         el('div', { className: 'row weapon-edit' }, [field('Wytrzymałość', life), saveLife, el('small', { className: 'muted' }, ['Puste pole przywraca domyślną wartość.'])]),
+-        msg,
++        msg, edit,
+       ]),
+     ]);
+     cards.push({ card, searchable: normalize(`${p.nazwa} ${p.id} ${skill.nazwa}`) });
+@@ -1250,6 +1316,12 @@ async function bronTab(main: HTMLElement) {
+     for (const { card, searchable } of cards) card.hidden = !terms.every(term => searchable.includes(term));
+     empty.hidden = cards.some(({ card }) => !card.hidden);
+   };
++  search.dispatchEvent(new Event('input'));
++  if (editedId) {
++    const card = cards.find(({ card }) => card.dataset.weapon === editedId)?.card;
++    card?.scrollIntoView({ block: 'nearest' });
++    card?.querySelector('summary')?.focus({ preventScroll: true });
++  }
+ }
+ 
+ async function pancerzTab(main: HTMLElement) {
+diff --git a/src/content/edycjaBroni.ts b/src/content/edycjaBroni.ts
+new file mode 100644
+index 0000000..ceb7ec7
+--- /dev/null
++++ b/src/content/edycjaBroni.ts
+@@ -0,0 +1,81 @@
++import { bronie } from './bron';
++import type { Przedmiot } from './przedmioty';
++import { UMIEJETNOSCI } from './umiejetnosci';
++import { TEST } from '../version';
++
++const bron = bronie();
++const defaults = new Map(bron.map(p => [p.id, { ...p }]));
++const elements = ['fizyczny', 'ogien', 'mroz', 'piorun', 'swiatlo', 'magia'] as const;
++const ammo = ['strzaly', 'belty', 'naboje'] as const;
++// Persisted option numbers must stay stable even if the UI reorders attacks.
++const attacks = ['mocny', 'zamach', 'tarcza', 'przebicie', 'blask', 'krag', 'mocny_strzal', 'salwa', 'parowy', 'belt', 'lodowa_fala', 'ziemia', 'mocny_czar', 'wachlarz'] as const;
++
++export const statystykiBroni = {
++  moc: { label: 'Moc bazowa', max: 10000 },
++  wymaganyPoziom: { label: 'Wymagany poziom postaci', max: 1000 },
++  wymaganySkill: { label: 'Wymagana umiejętność', max: 1000 },
++  mocWymaga: { label: 'Próg odblokowania mocy', max: 1000 },
++  cena: { label: 'Cena bazowa w monetach', max: 100000000 },
++  cenaDiamenty: { label: 'Cena w diamentach', max: 1000000 },
++} as const;
++
++export const opcjeBroni = {
++  zywiol: elements,
++  amunicja: ammo,
++  specjalny: attacks,
++};
++
++export function kluczEdycjiBroni(id: string, field: string) {
++  const keys: Record<string, string> = { moc: 'm', wymaganyPoziom: 'p', wymaganySkill: 's', mocWymaga: 'w', cena: 'c', cenaDiamenty: 'd', zywiol: 'z', amunicja: 'a', specjalny: 'u', lancuch: 'l' };
++  return `${TEST ? 'tb' : 'eb'}_${keys[field]}_${id}`;
++}
++
++const integer = (n: number, min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max;
++const radices = [1000, 10001, 21, 1001, 1001];
++
++export function kodujLancuch(magia: number, procent: number, skoki: number, mnoznik: number, zasieg: number) {
++  const parts = [magia, Math.round(procent * 100), skoki, Math.round(mnoznik * 100), Math.round(zasieg * 100)];
++  if (parts.some((n, k) => !integer(n, 1, radices[k] - 1)))
++    throw new Error('Sprawdź parametry łańcucha: magia 1–999, szansa 0,01–100%, skoki 1–20, mnożnik i zasięg 0,01–10.');
++  return parts.reduce((value, part, index) => value * radices[index] + part, 0);
++}
++
++function odkodujLancuch(code: number): Przedmiot['lancuch'] {
++  if (!integer(code, 1, radices.reduce((a, b) => a * b, 1) - 1)) return undefined;
++  const decoded = radices.reduceRight<number[]>((parts, radix) => {
++    const n = code % radix;
++    code = Math.floor(code / radix);
++    parts.unshift(n);
++    return parts;
++  }, []);
++  const [magia, chance, skoki, factor, reach] = decoded;
++  if (decoded.some(n => n === 0)) return undefined;
++  return { magia, szansa: chance / 10000, skoki, mnoznik: factor / 100, zasiegW: reach / 100 };
++}
++
++function option<T>(code: number, options: readonly T[], fallback: T | undefined) {
++  return integer(code, 0, options.length) ? options[code - 1] : fallback;
++}
++
++export function ustawEdycjeBroni(values: Record<string, number>, mnoznikCeny = 1) {
++  for (const p of bron) {
++    const base = defaults.get(p.id)!;
++    const value = (field: string) => values[kluczEdycjiBroni(p.id, field)];
++    const stat = <K extends keyof typeof statystykiBroni>(field: K) => {
++      const n = value(field);
++      return integer(n, 0, statystykiBroni[field].max) ? n : base[field];
++    };
++    p.moc = stat('moc')!;
++    p.wymaganyPoziom = stat('wymaganyPoziom');
++    p.wymaganySkill = Math.max(1, stat('wymaganySkill') ?? 1);
++    p.mocWymaga = stat('mocWymaga');
++    p.cena = Math.round(stat('cena')! * mnoznikCeny);
++    p.cenaDiamenty = stat('cenaDiamenty');
++    p.zywiol = option(value('zywiol'), elements, base.zywiol);
++    p.amunicja = option(value('amunicja'), ammo, base.amunicja);
++    const attack = option(value('specjalny'), attacks, base.specjalny);
++    p.specjalny = attack && UMIEJETNOSCI.some(a => a.id === attack && a.bron === (p.rodzaj ?? 'miecz')) ? attack : undefined;
++    const chain = value('lancuch');
++    p.lancuch = chain === 0 ? undefined : odkodujLancuch(chain) ?? base.lancuch;
++  }
++}
+diff --git a/src/settings.ts b/src/settings.ts
+index 8d3f02a..6631b2c 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -1,3 +1,4 @@
++import { ustawEdycjeBroni } from './content/edycjaBroni';
+ import { ustawPancerze } from './content/pancerz';
+ import { ustawBronie } from './content/bron';
+ import { PLAYER } from './objects/Player';
+@@ -74,6 +75,9 @@ export function applySettings(values: Record<string, number>) {
+     const v = Number(values[p.k]);
+     USTAW[p.k]?.(Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.domyslnie);
+   }
++  const cena = POKRETLA.find(p => p.k === 'ceny_przedmiotow')!;
++  const mnoznik = Number(values[cena.k]);
++  ustawEdycjeBroni(values, Number.isFinite(mnoznik) ? Math.min(cena.max, Math.max(cena.min, mnoznik)) : cena.domyslnie);
+   ustawBronie(values);
+   ustawPancerze(values);
+ }
+diff --git a/src/version.ts b/src/version.ts
+index 2aab924..cd8af38 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.097';
++export const WERSJA = '1.098';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';

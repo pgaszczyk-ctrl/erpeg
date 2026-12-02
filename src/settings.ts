@@ -1,3 +1,4 @@
+import { ustawEdycjeBroni } from './content/edycjaBroni';
 import { ustawPancerze } from './content/pancerz';
 import { ustawBronie } from './content/bron';
 import { PLAYER } from './objects/Player';
@@ -74,6 +75,9 @@ export function applySettings(values: Record<string, number>) {
     const v = Number(values[p.k]);
     USTAW[p.k]?.(Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : p.domyslnie);
   }
+  const cena = POKRETLA.find(p => p.k === 'ceny_przedmiotow')!;
+  const mnoznik = Number(values[cena.k]);
+  ustawEdycjeBroni(values, Number.isFinite(mnoznik) ? Math.min(cena.max, Math.max(cena.min, mnoznik)) : cena.domyslnie);
   ustawBronie(values);
   ustawPancerze(values);
 }
