@@ -1,3 +1,4 @@
+import { SRODOWISKO_KATALOGU, ustawKatalog, type WersjaKatalogu } from './content/katalog';
 import { formatCzasKrotki } from './czasPodrozy';
 import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
@@ -222,6 +223,10 @@ function ustawTresc(list: Awaited<ReturnType<typeof api.content>>) {
 export async function loadContent() {
   // The admin panel's knobs (prices, speed…), in parallel with the missions.
   const settings = loadSettings();
+  const catalog = Promise.race([
+    rpc<WersjaKatalogu>('game_katalog', { p_srodowisko: SRODOWISKO_KATALOGU }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
+  ]).catch(() => null);
   // Creatures' loot/EXP from the admin panel (tab „🐺 Stworki”): only the new-fight test uses them; no waiting.
   Promise.race([rpc<Record<string, { exp?: number | null; lup?: WierszLupu[] }>>('game_stwory', {}), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 8000))])
     .then(ustawStwory)
@@ -244,6 +249,11 @@ export async function loadContent() {
     }).catch(() => {});
   }
   await settings;
+  const snapshot = await catalog;
+  if (snapshot) {
+    try { ustawKatalog(snapshot.katalog); }
+    catch (error) { console.warn('Katalog przedmiotów:', error); }
+  }
 }
 
 /** Where this play session started: the hunt analyser in the Kufer counts from here (report: „analizator huntu”). */

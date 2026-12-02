@@ -1,0 +1,686 @@
+diff --git a/src/admin/admin.ts b/src/admin/admin.ts
+index d064059..1e77247 100644
+--- a/src/admin/admin.ts
++++ b/src/admin/admin.ts
+@@ -1,3 +1,4 @@
++import { katalogEditor } from './katalogEditor';
+ import { kluczEdycjiBroni, kodujLancuch, opcjeBroni, statystykiBroni, ustawEdycjeBroni } from '../content/edycjaBroni';
+ import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
+ import { UMIEJETNOSCI as ATAKI_BRONI } from '../content/umiejetnosci';
+@@ -143,7 +144,7 @@ function loginScreen(error = '') {
+ }
+ 
+ function render() {
+-  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['settings', '⚙ Ustawienia']];
++  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['katalog', 'Katalog i skarbce'], ['settings', '⚙ Ustawienia']];
+   const header = el('header', {}, [
+     el('h1', {}, ['EXP-LORE admin']),
+     ...tabs.map(([id, label]) => btn(label, () => {
+@@ -174,6 +175,7 @@ function render() {
+   else if (tab === 'pancerze') void pancerzTab(main);
+   else if (tab === 'stwory') void stworyTab(main);
+   else if (tab === 'ataki') atakiTab(main);
++  else if (tab === 'katalog') void katalogEditor(main, call);
+   else settings(main);
+ }
+ 
+@@ -1291,7 +1293,7 @@ async function bronTab(main: HTMLElement, query = '', editedId?: string) {
+     }), parameters);
+     const picture = itemLargeUrl(p.id);
+     const rarity = rzadkoscPrzedmiotu(p.id);
+-    const palette = { kiepski: '#ffffff', zwykly: '#ffffff', niepospolity: '#72b8ff', rzadki: '#ffe36c', epicki: '#d49bff', unikat: '#e8b65b' };
++    const palette = { kiepski: '#ffffff', zwykly: '#ffffff', niepospolity: '#72b8ff', rzadki: '#ffe36c', epicki: '#d49bff', unikat: '#e8b65b', zestaw: '#5fe37a' };
+     const card = el('article', { className: 'card weapon-card', 'data-weapon': p.id }, [
+       picture ? el('a', { className: 'weapon-picture', href: picture, target: '_blank', rel: 'noopener', 'aria-label': 'Otwórz pełną grafikę' }, [
+         el('img', { src: picture, alt: '', loading: 'lazy' }),
+diff --git a/src/admin/katalogEditor.ts b/src/admin/katalogEditor.ts
+new file mode 100644
+index 0000000..6ce28b8
+--- /dev/null
++++ b/src/admin/katalogEditor.ts
+@@ -0,0 +1,233 @@
++import {
++  EFEKTY_ZESTAWU, SRODOWISKO_KATALOGU, sprawdzKatalog, wzoryKatalogu,
++  type EfektZestawu, type Katalog, type WersjaKatalogu,
++} from '../content/katalog';
++import { rpc } from '../api';
++import { itemLargeUrl } from '../ui/itemIcon';
++
++type AdminCall = <T>(name: string, args: Record<string, unknown>) => Promise<T>;
++
++function node<K extends keyof HTMLElementTagNameMap>(tag: K, ...children: (Node | string)[]) {
++  const result = document.createElement(tag);
++  result.append(...children);
++  return result;
++}
++
++function button(label: string, action: () => void, primary = false) {
++  const result = node('button', label);
++  result.type = 'button';
++  result.className = primary ? 'b p' : 'b';
++  result.onclick = action;
++  return result;
++}
++
++function field(label: string, control: HTMLElement) {
++  const result = node('label', node('span', label), control);
++  result.className = 'f';
++  return result;
++}
++
++function text(label: string, value: string, change: (value: string) => void, readonly = false) {
++  const input = node('input');
++  input.value = value;
++  input.readOnly = readonly;
++  input.oninput = () => change(input.value);
++  return field(label, input);
++}
++
++function number(label: string, value: number, change: (value: number) => void) {
++  const input = node('input');
++  input.type = 'number';
++  input.step = 'any';
++  input.value = String(value);
++  input.oninput = () => change(input.valueAsNumber);
++  return field(label, input);
++}
++
++function select<T extends string>(label: string, options: readonly (readonly [T, string])[], value: T, change: (v: T) => void) {
++  const input = node('select', ...options.map(([id, name]) => {
++    const option = node('option', name);
++    option.value = id;
++    return option;
++  }));
++  input.value = value;
++  input.onchange = () => change(input.value as T);
++  return field(label, input);
++}
++
++function row(...children: Node[]) {
++  const result = node('div', ...children);
++  result.className = 'row';
++  return result;
++}
++
++async function obrazkiPliku(file: File) {
++  if (!['image/png', 'image/webp'].includes(file.type) || file.size > 1500000)
++    throw new Error('Wybierz PNG lub WebP do 1,5 MB.');
++  const bitmap = await createImageBitmap(file);
++  try {
++    if (bitmap.width < 22 || bitmap.height < 22 || Math.max(bitmap.width, bitmap.height) > 2048)
++      throw new Error('Obraz musi mieć od 22 do 2048 px na bok.');
++    const image = node('canvas');
++    const scale = 256 / Math.max(bitmap.width, bitmap.height);
++    image.width = Math.max(1, Math.round(bitmap.width * scale));
++    image.height = Math.max(1, Math.round(bitmap.height * scale));
++    const full = image.getContext('2d')!;
++    full.drawImage(bitmap, 0, 0, image.width, image.height);
++    const rgba = full.getImageData(0, 0, image.width, image.height).data;
++    let left = image.width, top = image.height, right = -1, bottom = -1, transparent = false;
++    for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
++      const alpha = rgba[(y * image.width + x) * 4 + 3];
++      if (!alpha) transparent = true;
++      if (alpha <= 60) continue;
++      left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
++    }
++    if (!transparent || right < left) throw new Error('Wymagany widoczny przedmiot na przezroczystym tle.');
++    const mini = node('canvas');
++    mini.width = mini.height = 22;
++    const ctx = mini.getContext('2d')!;
++    const w = right - left + 1, h = bottom - top + 1, ratio = 20 / Math.max(w, h);
++    ctx.drawImage(image, left, top, w, h, (22 - w * ratio) / 2, (22 - h * ratio) / 2, w * ratio, h * ratio);
++    const pixels = ctx.getImageData(0, 0, 22, 22);
++    const mask = Uint8Array.from({ length: 484 }, (_, i) => pixels.data[4 * i + 3] >= 90 ? 1 : 0);
++    for (let i = 0; i < mask.length; i++) {
++      const x = i % 22;
++      if (mask[i]) pixels.data[4 * i + 3] = 255;
++      else if ((x > 0 && mask[i - 1]) || (x < 21 && mask[i + 1]) || mask[i + 22] || mask[i - 22])
++        pixels.data.set([30, 26, 36, 255], i * 4);
++      else pixels.data[4 * i + 3] = 0;
++    }
++    if (!mask.some(Boolean)) throw new Error('Sylwetka znika po pomniejszeniu. Użyj grubszych linii.');
++    ctx.putImageData(pixels, 0, 0);
++    return { obraz: image.toDataURL(), miniatura: mini.toDataURL() };
++  } finally { bitmap.close(); }
++}
++
++export async function katalogEditor(main: HTMLElement, call: AdminCall) {
++  main.append(node('h2', 'Katalog przedmiotów, skarbce i zestawy'));
++  const info = node('p', `Środowisko: ${SRODOWISKO_KATALOGU.toUpperCase()}. Opublikowany katalog gra pobiera przy następnym wejściu.`);
++  const message = node('p');
++  message.setAttribute('role', 'status');
++  main.append(info, message);
++  let snapshot: WersjaKatalogu;
++  const args = { p_srodowisko: SRODOWISKO_KATALOGU };
++  try { snapshot = await rpc<WersjaKatalogu>('game_katalog', args); }
++  catch (error) { message.textContent = (error as Error).message; return; }
++  const publishedIds = new Set(snapshot.katalog.przedmioty.map(p => p.id));
++  const draft: Katalog = structuredClone(snapshot.katalog);
++  const container = node('div');
++  const builtin = wzoryKatalogu();
++  const patterns = builtin.map(p => [p.id, p.nazwa] as const);
++  const items = () => [...patterns, ...draft.przedmioty.map(p => [p.id, p.nazwa] as const)];
++  const profiles = () => draft.profile.map(p => [p.id, p.nazwa] as const);
++  const id = (prefix: string) => prefix + crypto.randomUUID().slice(0, 12).replaceAll('-', '');
++  let tab = 'Przedmioty';
++  let uploading = 0;
++  const publication = button('Opublikuj katalog', () => void publish(), true);
++  async function publish() {
++    try {
++      if (uploading) throw new Error('Poczekaj na podgląd grafiki.');
++      sprawdzKatalog(draft);
++      publication.disabled = true;
++      snapshot = await call<WersjaKatalogu>('admin_zapisz_katalog', { ...args, p_rewizja: snapshot.rewizja, p_katalog: draft });
++      for (const p of snapshot.katalog.przedmioty) publishedIds.add(p.id);
++      draw();
++      message.textContent = `Zapisano rewizję ${snapshot.rewizja}.`;
++    } catch (error) { message.textContent = (error as Error).message; }
++    finally { publication.disabled = false; }
++  }
++  main.append(row(...['Przedmioty','Skarbce','Zestawy'].map(name => button(name, () => { tab = name; draw(); })), publication), container);
++  function card(...children: Node[]) {
++    const result = node('article', ...children);
++    result.className = 'card';
++    return result;
++  }
++  function drawItems() {
++    const add = button('+ Dodaj przedmiot', () => {
++      const base = builtin.find(p => p.id === 'stalowy') ?? builtin[0];
++      draft.przedmioty.push({ id: id('nowy_'), wzor: base.id, nazwa: 'Nowy przedmiot', opis: '', moc: base.moc, cena: 0 });
++      draw();
++    });
++    return [add, ...draft.przedmioty.map(p => {
++      const file = node('input');
++      file.type = 'file';
++      file.accept = 'image/png,image/webp';
++      file.onchange = async () => {
++        if (!file.files?.[0]) return;
++        uploading++;
++        try { Object.assign(p, await obrazkiPliku(file.files[0])); draw(); message.textContent = 'Grafika i miniatura są gotowe.'; }
++        catch (error) { message.textContent = (error as Error).message; }
++        finally { uploading--; }
++      };
++      const full = p.obraz ?? itemLargeUrl(p.wzor);
++      const images = [full, p.miniatura].flatMap((src, index) => {
++        if (!src) return [];
++        const image = node('img'); image.src = src; image.alt = index ? 'Miniatura łupu' : 'Grafika przedmiotu'; image.width = index ? 44 : 128;
++        if (index) image.style.imageRendering = 'pixelated';
++        return [image];
++      });
++      return card(node('h3', p.nazwa), row(...images), row(
++        text('ID', p.id, () => {}, true),
++        ...(publishedIds.has(p.id) ? [node('span', `Wzór: ${patterns.find(([key]) => key === p.wzor)?.[1] ?? p.wzor}`)]
++          : [select('Wzór i slot', patterns, p.wzor, v => { p.wzor = v; draw(); })]),
++        text('Nazwa', p.nazwa, v => { p.nazwa = v; }),
++        number('Moc bazowa', p.moc, v => { p.moc = v; }),
++        number('Cena w monetach', p.cena, v => { p.cena = v; }),
++        text('Opis', p.opis, v => { p.opis = v; }), field('Grafika PNG/WebP', file),
++        ...(!publishedIds.has(p.id) ? [button('Usuń szkic przedmiotu', () => { draft.przedmioty = draft.przedmioty.filter(x => x !== p); draw(); })] : []),
++      ));
++    })];
++  }
++  function drawProfiles() {
++    const add = button('+ Dodaj profil skarbca', () => {
++      draft.profile.push({ id: id('skarb_'), nazwa: 'Nowy profil', jakosci: [4,16,36,30,14], lup: [] });
++      draw();
++    });
++    const newRule = button('+ Przypisz do skrzyń', () => {
++      draft.reguly.push({ profil: draft.profile[0].id, rodzaj: 'zwykly', od: 1, do: 1 });
++      draw();
++    });
++    return [add, ...draft.profile.map(p => card(node('h3', p.nazwa),
++      row(text('Nazwa profilu', p.nazwa, v => { p.nazwa = v; }),
++        ...['Słaba','Zwykła','Solidna','Świetna','Mistrzowska'].map((name, i) => number(name + ' (%)', p.jakosci[i], v => { p.jakosci[i] = v; }))),
++      ...p.lup.map(w => row(select('Dodatkowy przedmiot', items(), w.id, v => { w.id = v; }),
++        number('Szansa (%)', w.szansa, v => { w.szansa = v; }),
++        button('Usuń wpis', () => { p.lup = p.lup.filter(x => x !== w); draw(); }))),
++      row(button('+ Dodatkowy łup', () => { p.lup.push({ id: items()[0][0], szansa: 5 }); draw(); }),
++        button('Usuń profil', () => { draft.profile = draft.profile.filter(x => x !== p); draw(); })))),
++      node('h3', 'Przypisania według typu i piętra'),
++      ...(draft.profile.length ? [newRule] : []),
++      ...draft.reguly.map(r => card(row(select('Profil', profiles(), r.profil, v => { r.profil = v; }),
++        select('Typ skrzyni', [['zwykly','Zwykła'],['ukryty','Ukryta']], r.rodzaj, v => { r.rodzaj = v; }),
++        number('Od piętra', r.od, v => { r.od = v; }), number('Do piętra', r.do, v => { r.do = v; }),
++        button('Usuń przypisanie', () => { draft.reguly = draft.reguly.filter(x => x !== r); draw(); }))))]
++  }
++  function drawSets() {
++    const add = button('+ Dodaj zestaw', () => {
++      draft.zestawy.push({ id: id('zestaw_'), nazwa: 'Nowy zestaw', czesci: [], bonusy: [] });
++      draw();
++    });
++    const effects = Object.entries(EFEKTY_ZESTAWU) as [EfektZestawu, string][];
++    return [add, ...draft.zestawy.map(s => {
++      let next = items().find(([key]) => !s.czesci.includes(key))?.[0] ?? '';
++      return card(node('h3', s.nazwa), text('Nazwa zestawu', s.nazwa, v => { s.nazwa = v; }),
++        ...s.czesci.map(key => row(node('span', items().find(([id]) => id === key)?.[1] ?? key),
++          button('Odłącz', () => { s.czesci = s.czesci.filter(x => x !== key); draw(); }))),
++        row(select('Zaproponowana część', items().filter(([key]) => !s.czesci.includes(key)), next, v => { next = v; }),
++          button('+ Dodaj część', () => { if (next) { s.czesci.push(next); draw(); } })),
++        ...s.bonusy.map(b => row(
++          select('Próg bonusu', [['liczba','Liczba części'],['komplet','Komplet']], b.od === 'komplet' ? 'komplet' : 'liczba',
++            v => { b.od = v === 'komplet' ? 'komplet' : 2; draw(); }),
++          ...(b.od === 'komplet' ? [] : [number('Od liczby części', b.od, v => { b.od = v; })]),
++          select('Efekt', effects, b.efekt, v => { b.efekt = v; }),
++          number('Wartość', b.wartosc, v => { b.wartosc = v; }),
++          button('Usuń bonus', () => { s.bonusy = s.bonusy.filter(x => x !== b); draw(); }))),
++        row(button('+ Dodaj bonus', () => { s.bonusy.push({ od: 2, efekt: 'pancerz', wartosc: 1 }); draw(); }),
++          button('Usuń zestaw', () => { draft.zestawy = draft.zestawy.filter(x => x !== s); draw(); })));
++    })];
++  }
++  function draw() {
++    container.replaceChildren(node('h3', tab), ...(tab === 'Przedmioty' ? drawItems() : tab === 'Skarbce' ? drawProfiles() : drawSets()));
++  }
++  draw();
++}
+diff --git a/src/content/katalog.ts b/src/content/katalog.ts
+new file mode 100644
+index 0000000..097bba4
+--- /dev/null
++++ b/src/content/katalog.ts
+@@ -0,0 +1,144 @@
++import { PRZEDMIOTY, type Miejsce } from './przedmioty';
++import { TEST } from '../version';
++
++export const SRODOWISKO_KATALOGU = TEST ? 'test' : 'prod';
++export interface PrzedmiotKatalogu {
++  id: string;
++  wzor: string;
++  nazwa: string;
++  opis: string;
++  moc: number;
++  cena: number;
++  obraz?: string;
++  miniatura?: string;
++}
++export interface ProfilSkarbca {
++  id: string;
++  nazwa: string;
++  jakosci: number[];
++  lup: { id: string; szansa: number }[];
++}
++export interface RegulaSkarbca {
++  profil: string;
++  rodzaj: 'zwykly' | 'ukryty';
++  od: number;
++  do: number;
++}
++export const EFEKTY_ZESTAWU = {
++  pancerz: 'Pancerz (pkt)',
++  zycie: 'Maksymalne życie (połówki serca)',
++  celnosc: 'Celność (p.p.)',
++  bieg: 'Szybkość chodzenia (%)',
++} as const;
++export type EfektZestawu = keyof typeof EFEKTY_ZESTAWU;
++export interface ZestawKatalogu {
++  id: string;
++  nazwa: string;
++  czesci: string[];
++  bonusy: { od: number | 'komplet'; efekt: EfektZestawu; wartosc: number }[];
++}
++export interface Katalog {
++  przedmioty: PrzedmiotKatalogu[];
++  profile: ProfilSkarbca[];
++  reguly: RegulaSkarbca[];
++  zestawy: ZestawKatalogu[];
++}
++export interface WersjaKatalogu { rewizja: number; katalog: Katalog }
++
++export const pustyKatalog = (): Katalog => ({ przedmioty: [], profile: [], reguly: [], zestawy: [] });
++const wbudowane = new Map(PRZEDMIOTY.map(p => [p.id, p]));
++let katalog = pustyKatalog();
++let obrazy = new Map<string, PrzedmiotKatalogu>();
++let czesciZestawow = new Set<string>();
++
++export const wzoryKatalogu = () => [...wbudowane.values()].filter(p => !p.fabularny && !p.pojazd);
++export const obrazKatalogu = (id: string) => obrazy.get(id);
++export const czescZestawu = (id: string) => czesciZestawow.has(id);
++
++const idOk = (id: unknown) => typeof id === 'string' && /^[a-z0-9_]{1,32}$/.test(id);
++const labelOk = (n: unknown) => typeof n === 'string' && n.trim().length > 0 && n.length <= 80;
++const zakres = (n: unknown, min: number, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
++const png = (u: unknown, max: number) => typeof u === 'string' && u.length <= max && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(u);
++const kinds = ['zwykly', 'ukryty'];
++
++export function sprawdzKatalog(k: Katalog) {
++  if (!k || !Array.isArray(k.przedmioty) || !Array.isArray(k.profile) || !Array.isArray(k.reguly) || !Array.isArray(k.zestawy))
++    throw new Error('Nieprawidłowa struktura katalogu.');
++  const ids = new Map([...wbudowane].map(([id, p]) => [id, p.miejsce]));
++  for (const p of k.przedmioty) {
++    const base = wbudowane.get(p?.wzor);
++    if (!p || !idOk(p.id) || !p.id.startsWith('nowy_') || ids.has(p.id) || !base || base.fabularny || base.pojazd || !labelOk(p.nazwa)
++      || typeof p.opis !== 'string' || p.opis.length > 700 || !Number.isInteger(p.moc) || !zakres(p.moc, 0, 10000)
++      || !Number.isInteger(p.cena) || !zakres(p.cena, 0, 100000000) || Boolean(p.obraz) !== Boolean(p.miniatura)
++      || (p.obraz && (!png(p.obraz, 180000) || !png(p.miniatura, 10000))))
++      throw new Error(`Sprawdź ID, wzór, statystyki i grafikę przedmiotu: ${p?.id ?? 'brak ID'}.`);
++    ids.set(p.id, base.miejsce);
++  }
++  const profiles = new Set<string>();
++  for (const p of k.profile) {
++    if (!p || !idOk(p.id) || profiles.has(p.id) || !labelOk(p.nazwa) || !Array.isArray(p.jakosci) || p.jakosci.length !== 5
++      || p.jakosci.some(n => !zakres(n, 0, 100)) || Math.abs(p.jakosci.reduce((a,b) => a+b, 0) - 100) > 1e-8
++      || !Array.isArray(p.lup) || p.lup.length > 30 || p.lup.some(w => !w || !ids.has(w.id) || !zakres(w.szansa, 0.0001, 100)))
++      throw new Error(`Sprawdź profil skarbca ${p?.id ?? ''}: suma jakości 100%, poprawne przedmioty i szanse.`);
++    profiles.add(p.id);
++  }
++  for (const [i, r] of k.reguly.entries()) {
++    if (!r || !profiles.has(r.profil) || !kinds.includes(r.rodzaj) || !Number.isInteger(r.od) || !Number.isInteger(r.do)
++      || !zakres(r.od, 1, 1000) || !zakres(r.do, r.od, 1000)
++      || k.reguly.slice(0, i).some(other => r.rodzaj === other.rodzaj && r.od <= other.do && r.do >= other.od))
++      throw new Error('Sprawdź przypisania skarbca. Przedziały pięter tego samego rodzaju nie mogą się nakładać.');
++  }
++  const sets = new Set<string>(), assigned = new Set<string>();
++  for (const s of k.zestawy) {
++    if (!s || !idOk(s.id) || sets.has(s.id) || !labelOk(s.nazwa) || !Array.isArray(s.czesci) || s.czesci.length < 2 || !Array.isArray(s.bonusy) || !s.bonusy.length)
++      throw new Error(`Zestaw ${s?.id ?? ''} wymaga nazwy, co najmniej dwóch części i bonusu.`);
++    sets.add(s.id);
++    const slots = new Set<Miejsce>();
++    for (const id of s.czesci) {
++      const slot = ids.get(id);
++      if (!slot || slots.has(slot) || assigned.has(id)) throw new Error(`Zestaw ${s.nazwa}: część ${id} jest nieznana, zajmuje ten sam slot lub należy już do zestawu.`);
++      slots.add(slot);
++      assigned.add(id);
++    }
++    const used = new Set<string>();
++    for (const b of s.bonusy) {
++      const n = b?.od === 'komplet' ? slots.size : b?.od;
++      const key = `${n}:${b?.efekt}`;
++      if (!b || !Number.isInteger(n) || !zakres(n, 2, slots.size) || !Object.hasOwn(EFEKTY_ZESTAWU, b.efekt)
++        || !zakres(b.wartosc, 0.01, 100) || used.has(key)) throw new Error(`Zestaw ${s.nazwa}: sprawdź próg, efekt i wartość bonusu.`);
++      used.add(key);
++    }
++  }
++}
++
++export function ustawKatalog(next: Katalog) {
++  sprawdzKatalog(next);
++  for (const p of katalog.przedmioty) {
++    const index = PRZEDMIOTY.findIndex(i => i.id === p.id);
++    if (index >= 0) PRZEDMIOTY.splice(index, 1);
++  }
++  obrazy = new Map(next.przedmioty.map(p => [p.id, p]));
++  PRZEDMIOTY.push(...next.przedmioty.map(p => {
++    const base = wbudowane.get(p.wzor)!;
++    return { ...base, id: p.id, nazwa: p.nazwa, opis: p.opis, moc: p.moc, cena: p.cena,
++      baza: undefined, jakosc: undefined, obrazenia: undefined, cenaDiamenty: undefined };
++  }));
++  czesciZestawow = new Set(next.zestawy.flatMap(s => s.czesci));
++  katalog = next;
++}
++
++export const profilSkrzyni = (poziom: number, ukryty: boolean) => {
++  const rule = katalog.reguly.find(r => r.rodzaj === (ukryty ? 'ukryty' : 'zwykly') && poziom >= r.od && poziom <= r.do);
++  return katalog.profile.find(p => p.id === rule?.profil);
++};
++
++export function bonusZestawu(efekt: EfektZestawu, slots: Readonly<Partial<Record<Miejsce, string | null>>>) {
++  if (!czesciZestawow.size) return 0;
++  let sum = 0;
++  const equipped = new Set(Object.values(slots));
++  for (const s of katalog.zestawy) {
++    const count = s.czesci.filter(id => equipped.has(id)).length;
++    for (const b of s.bonusy) if (b.efekt === efekt && count >= (b.od === 'komplet' ? s.czesci.length : b.od)) sum += b.wartosc;
++  }
++  return sum;
++}
+diff --git a/src/content/rzadkosc.ts b/src/content/rzadkosc.ts
+index 707ea9d..a10f29e 100644
+--- a/src/content/rzadkosc.ts
++++ b/src/content/rzadkosc.ts
+@@ -1,3 +1,4 @@
++import { czescZestawu } from './katalog';
+ // Rzadkość przedmiotów (właściciel, 22.11.2026: „przedmioty lepsze niż zwykłe muszą mieć też inną poświatę – rarki,
+ // uncommony, unique, epik”). Liczona z istniejącej jakości (content/przedmioty.ts JAKOSCI_*): 2 = niepospolity,
+ // 3 = rzadki, 4 = epicki; przedmioty z mocą specjalną (mityczne miecze, talizmany z misji) = unikat.
+@@ -5,7 +6,7 @@
+ import { PRZEDMIOTY } from './przedmioty';
+ import { tx } from '../i18n';
+ 
+-export type Rzadkosc = 'kiepski' | 'zwykly' | 'niepospolity' | 'rzadki' | 'epicki' | 'unikat';
++export type Rzadkosc = 'kiepski' | 'zwykly' | 'niepospolity' | 'rzadki' | 'epicki' | 'unikat' | 'zestaw';
+ 
+ export interface OpisRzadkosci {
+   readonly nazwa: string;
+@@ -19,11 +20,12 @@ export interface OpisRzadkosci {
+ }
+ 
+ export const RZADKOSCI: Record<Rzadkosc, OpisRzadkosci> = {
++  zestaw: { get nazwa() { return tx('Zestaw', 'Set'); }, kolor: 0x4fe36a, css: '#5fe37a', poziom: 4, slup: true },
+   kiepski: { get nazwa() { return tx('Kiepski', 'Poor'); }, kolor: 0x9a9a9a, css: '#9a9a9a', poziom: 0, slup: false },
+   zwykly: { get nazwa() { return tx('Zwykły', 'Common'); }, kolor: 0xffffff, css: '#f2ead8', poziom: 0, slup: false },
+-  niepospolity: { get nazwa() { return tx('Niepospolity', 'Uncommon'); }, kolor: 0x4fe36a, css: '#5fe37a', poziom: 1, slup: false },
+-  rzadki: { get nazwa() { return tx('Rzadki', 'Rare'); }, kolor: 0x4aa8ff, css: '#5ab0ff', poziom: 2, slup: false },
+-  epicki: { get nazwa() { return tx('Epicki', 'Epic'); }, kolor: 0xb45cff, css: '#c27bff', poziom: 3, slup: true },
++  niepospolity: { get nazwa() { return tx('Niepospolity', 'Uncommon'); }, kolor: 0x72b8ff, css: '#72b8ff', poziom: 1, slup: false },
++  rzadki: { get nazwa() { return tx('Rzadki', 'Rare'); }, kolor: 0xffe36c, css: '#ffe36c', poziom: 2, slup: false },
++  epicki: { get nazwa() { return tx('Mityczny', 'Mythic'); }, kolor: 0xb45cff, css: '#c27bff', poziom: 3, slup: true },
+   unikat: { get nazwa() { return tx('Unikat', 'Unique'); }, kolor: 0xffa52e, css: '#ffb347', poziom: 4, slup: true },
+ };
+ 
+@@ -33,6 +35,7 @@ const UNIKATY = new Set(['korona']);
+ export function rzadkoscPrzedmiotu(id: string): Rzadkosc {
+   const p = PRZEDMIOTY.find((x) => x.id === id);
+   if (!p) return 'zwykly';
++  if (czescZestawu(id)) return 'zestaw';
+   if (UNIKATY.has(p.id) || (p.efekt && !p.fabularny)) return 'unikat';
+   switch (p.jakosc) {
+     case 0: return 'kiepski';
+diff --git a/src/inventory.ts b/src/inventory.ts
+index 8f2e69f..ca0d3a4 100644
+--- a/src/inventory.ts
++++ b/src/inventory.ts
+@@ -1,3 +1,4 @@
++import { bonusZestawu } from './content/katalog';
+ import { mnoznikProfesji } from './content/profesje';
+ import { obrazeniaBroni } from './content/bron';
+ import { WALKA, zTabeli } from './content/walka';
+@@ -36,7 +37,7 @@ export function normalizeSlot(s: unknown): Slot | null {
+   const o = s as { item?: string; fruit?: Owoc; n?: number; goods?: Grupa; counts?: Goods['counts']; esencja?: string } | null;
+   if (!o) return null;
+   if (o.esencja) return esencja(o.esencja) ? { esencja: o.esencja } : null;
+-  if (o.item) return item(o.item) ? { item: o.item } : null;
++  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item)) ? { item: o.item } : null;
+   if (o.goods && GRUPY[o.goods]) return { goods: o.goods, counts: { ...o.counts } };
+   if (o.fruit && OWOCE[o.fruit] && o.n) return { goods: OWOCE[o.fruit].grupa, counts: { [o.fruit]: o.n } };
+   return null;
+@@ -113,7 +114,11 @@ export function loadGear(save: {
+   else if (save.swordSkill) g.skills.miecz = pointsForLevel(1 + save.swordSkill * 2); // old school levels
+   g.magic = !!save.magic;
+   for (const [id, v] of Object.entries(save.nasycenia ?? {})) if (v && esencja(v.e) && v.until > Date.now()) g.imbue[id] = { e: v.e, until: v.until };
+-  for (const [id, n] of Object.entries(save.zuzycie ?? {})) if (item(id)?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, item(id)!.wytrzymalosc!);
++  for (const [id, n] of Object.entries(save.zuzycie ?? {})) {
++    const p = item(id);
++    if (p?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, p.wytrzymalosc);
++    else if (!p && /^nowy_[a-z0-9_]{1,27}$/.test(id) && Number.isFinite(n) && n > 0) g.wear[id] = n;
++  }
+   // Characters from before arrows get a full quiver, so their bow keeps working.
+   const fill = (n: number | undefined, start: number) => Math.max(0, Math.min(STRZALY.kolczan, Math.round(n ?? start)));
+   g.ammo = { strzaly: fill(save.strzaly, STRZALY.naStart), belty: fill(save.belty, 0), naboje: fill(save.naboje, 0) };
+@@ -244,17 +249,17 @@ export function luckyCoins(n: number) {
+ /** Walking bonus from worn speed talismans (+SZYBKOSC_TALIZMANU each). */
+ export function gearSpeedBonus() {
+   return TALIZMANY.filter((m) => item(gear.equip[m])?.efekt === 'szybkosc').length * SZYBKOSC_TALIZMANU
+-    + Object.values(gear.equip).reduce((n, id) => n + (item(id)?.bieg ?? 0), 0);
++    + Object.values(gear.equip).reduce((n, id) => n + (item(id)?.bieg ?? 0), 0) + bonusZestawu('bieg', gear.equip) / 100;
+ }
+ 
+ /** Extra hit chance (percentage points) from worn items with the 'celnosc' effect. */
+ export function gearAimBonus() {
+-  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'celnosc').length * CELNOSC_PRZEDMIOTU;
++  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'celnosc').length * CELNOSC_PRZEDMIOTU + bonusZestawu('celnosc', gear.equip);
+ }
+ 
+ /** Extra life (half-hearts) from worn items with the 'zycie' effect. */
+ export function gearLifeBonus() {
+-  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'zycie').length * ZYCIE_PRZEDMIOTU;
++  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'zycie').length * ZYCIE_PRZEDMIOTU + bonusZestawu('zycie', gear.equip);
+ }
+ 
+ /**
+@@ -522,7 +527,7 @@ export function defense() {
+   const shield = off && off.miejsce === 'dystans' && !off.rodzaj ? off.moc : 0;
+   // Talismans with the 'obrona' effect count too (Filtr aetherowy).
+   const charms = TALIZMANY.reduce((sum, m) => sum + (item(gear.equip[m])?.efekt === 'obrona' ? item(gear.equip[m])!.moc : 0), 0);
+-  return (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms);
++  return (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms + bonusZestawu('pancerz', gear.equip));
+ }
+ 
+ /** Legacy arena snapshots keep their field; armour now mitigates damage instead. */
+diff --git a/src/quests.ts b/src/quests.ts
+index b504d0a..eb0e968 100644
+--- a/src/quests.ts
++++ b/src/quests.ts
+@@ -1,3 +1,4 @@
++import { SRODOWISKO_KATALOGU, ustawKatalog, type WersjaKatalogu } from './content/katalog';
+ import { formatCzasKrotki } from './czasPodrozy';
+ import { grzybyWLesie } from './content/poryRoku';
+ import { profesja } from './content/profesje';
+@@ -222,6 +223,10 @@ function ustawTresc(list: Awaited<ReturnType<typeof api.content>>) {
+ export async function loadContent() {
+   // The admin panel's knobs (prices, speed…), in parallel with the missions.
+   const settings = loadSettings();
++  const catalog = Promise.race([
++    rpc<WersjaKatalogu>('game_katalog', { p_srodowisko: SRODOWISKO_KATALOGU }),
++    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
++  ]).catch(() => null);
+   // Creatures' loot/EXP from the admin panel (tab „🐺 Stworki”): only the new-fight test uses them; no waiting.
+   Promise.race([rpc<Record<string, { exp?: number | null; lup?: WierszLupu[] }>>('game_stwory', {}), new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), 8000))])
+     .then(ustawStwory)
+@@ -244,6 +249,11 @@ export async function loadContent() {
+     }).catch(() => {});
+   }
+   await settings;
++  const snapshot = await catalog;
++  if (snapshot) {
++    try { ustawKatalog(snapshot.katalog); }
++    catch (error) { console.warn('Katalog przedmiotów:', error); }
++  }
+ }
+ 
+ /** Where this play session started: the hunt analyser in the Kufer counts from here (report: „analizator huntu”). */
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index 8e8cad1..aef95b5 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -1,3 +1,4 @@
++import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
+ import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
+ import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
+ import { oknoTrudnosci } from '../ui/trudnoscPozy';
+@@ -615,6 +616,11 @@ export class GameScene extends Phaser.Scene {
+   }
+ 
+   create() {
++    for (const { id } of PRZEDMIOTY) {
++      const image = obrazKatalogu(id);
++      if (image?.obraz && !this.textures.exists(`item-${id}`)) this.textures.addBase64(`item-${id}`, image.obraz);
++      if (image?.miniatura && !this.textures.exists(`ziemia-${id}`)) this.textures.addBase64(`ziemia-${id}`, image.miniatura);
++    }
+     this.combatAudio?.destroy();
+     this.combatAudio = new CombatAudio(this);
+     // Elements (content/zywioly.ts): the first weakness/resistance of a kind is said in words.
+@@ -3971,7 +3977,8 @@ export class GameScene extends Phaser.Scene {
+     if (!it) return;
+     // The code-made pixel miniature (1 texture px = ½ map px, like the world); the shrunk icon only as a fallback.
+     const mini = this.textures.exists(`ziemia-${id}`) ? `ziemia-${id}` : it.baza && this.textures.exists(`ziemia-${it.baza}`) ? `ziemia-${it.baza}` : null;
+-    const key = mini ?? itemTexture(id) ?? TEX.questItem;
++    const ikona = itemTexture(id);
++    const key = mini ?? (ikona && this.textures.exists(ikona) ? ikona : TEX.questItem);
+     const item = this.add.image(x, y, key).setDepth(y).setOrigin(0.5, 0.75);
+     if (mini) { this.textures.get(mini).setFilter(Phaser.Textures.FilterMode.NEAREST); item.setScale(0.5); }
+     else item.setDisplaySize(10, 10);
+@@ -4558,6 +4565,7 @@ export class GameScene extends Phaser.Scene {
+     const N = { ...N0, exp: Math.round(N0.exp * fp * (U?.exp ?? 1)), diament: N0.diament * (U?.diament ?? 1) };
+     const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(Math.random() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
+     const LUP = U ?? SKRZYNIA_LUP;
++    const profil = misja ? undefined : profilSkrzyni(pl.poziom, Boolean(pl.ukrytyPoziom));
+     session.exp += N.exp;
+     session.stats.lochy = (session.stats.lochy ?? 0) + 1;
+     loch.otworzSkrzynie(true);
+@@ -4575,7 +4583,7 @@ export class GameScene extends Phaser.Scene {
+     if (Math.random() < N.diament) { const at = obok(); this.upuscRzecz(at.x, at.y, 'diament', od, opozn()); }
+     const rodziny = PRZEDMIOTY.filter((p) => p.baza === p.id && ['bron', 'zbroja', 'helm', 'buty'].includes(p.miejsce));
+     const jakosc = () => {
+-      const tab: readonly number[] = LUP.jakosci, n = Math.random() * tab.reduce((a, b) => a + b, 0);
++      const tab: readonly number[] = profil?.jakosci ?? LUP.jakosci, n = Math.random() * tab.reduce((a, b) => a + b, 0);
+       let sum = 0;
+       for (let q = 0; q < tab.length; q++) { sum += tab[q]; if (n < sum) return q; }
+       return 4;
+@@ -4590,6 +4598,10 @@ export class GameScene extends Phaser.Scene {
+     };
+     if (Math.random() < LUP.przedmiot) przedmiot();
+     if (Math.random() < LUP.drugi) przedmiot();
++    for (const w of profil?.lup ?? []) if (Math.random() * 100 < w.szansa) {
++      const at = obok();
++      this.upuscPrzedmiot(at.x, at.y, w.id, od, opozn() + 150);
++    }
+     this.lupZwloka = 0;
+     this.time.delayedCall(700, () => this.floatText(od.x, od.y - 6, `+${N.exp} EXP`, '#ffe08a', 1800));
+     this.emitHud();
+diff --git a/src/ui/itemIcon.ts b/src/ui/itemIcon.ts
+index 05ee6a2..9f846fa 100644
+--- a/src/ui/itemIcon.ts
++++ b/src/ui/itemIcon.ts
+@@ -1,3 +1,4 @@
++import { obrazKatalogu } from '../content/katalog';
+ import { PRZEDMIOTY } from '../content/przedmioty';
+ import { condition } from '../inventory';
+ import type { Owoc, Grupa } from '../content/sklepy';
+@@ -24,7 +25,10 @@ export const ITEM_PICTURES = [
+ // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
+ // Excalibur borrows the glowing sword's picture until the artist draws its own icon.
+ const QUEST_PICTURES: Record<string, string> = { excalibur: 'swietlisty' };
+-const pictureBase = (id: string) => QUEST_PICTURES[id] ?? PRZEDMIOTY.find(p => p.id === id)?.baza ?? id;
++const pictureBase = (id: string) => {
++  const base = obrazKatalogu(id)?.wzor ?? id;
++  return QUEST_PICTURES[base] ?? PRZEDMIOTY.find(p => p.id === base)?.baza ?? base;
++};
+ const HAVE = new Set([...ITEM_PICTURES, 'rower', 'hulajnoga_parowa', 'kilof']);
+ 
+ /**
+@@ -68,6 +72,7 @@ export function itemAssetUrl(id: string) {
+ const DUZE = new Set(['rycerski', 'korona', 'kijek', 'zelazny_helm']);
+ /** The picture's URL for a big view (over 64 px), else the ordinary one. */
+ export function itemLargeUrl(id: string): string | null {
++  if (obrazKatalogu(id)?.obraz) return itemPictureUrl(id);
+   const pic = pictureOf(id);
+   return DUZE.has(pic) ? `items/duze/${pic}.png` : itemPictureUrl(id);
+ }
+@@ -129,19 +134,23 @@ function pictureOf(id: string) {
+ 
+ /** Phaser texture key of an item's picture, or null. */
+ export function itemTexture(id: string) {
++  if (obrazKatalogu(id)?.obraz) return `item-${id}`;
+   return HAVE.has(pictureBase(id)) ? `item-${pictureOf(id)}` : null;
+ }
+ 
+ /** The picture's URL (relative, like the game's base ./), or null when the item has none yet. */
+ export function itemPictureUrl(id: string): string | null {
++  const image = obrazKatalogu(id)?.obraz;
++  if (image) return image;
+   return HAVE.has(pictureBase(id)) ? itemAssetUrl(pictureOf(id)) : null;
+ }
+ 
+ /** An <img> of the item, or null when it has no picture yet. */
+ export function itemIcon(id: string, className = 'item-ico'): HTMLImageElement | null {
+-  if (!HAVE.has(pictureBase(id))) return null;
++  const url = itemPictureUrl(id);
++  if (!url) return null;
+   const img = document.createElement('img');
+-  img.src = itemAssetUrl(pictureOf(id)); // relative: the game is built with base ./
++  img.src = url; // relative: the game is built with base ./
+   img.className = className;
+   img.alt = '';
+   img.draggable = false;
+diff --git a/src/version.ts b/src/version.ts
+index cd8af38..e21e5d3 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -4,7 +4,7 @@
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.098';
++export const WERSJA = '1.099';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';

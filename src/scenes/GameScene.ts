@@ -1,3 +1,4 @@
+import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
 import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
 import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
@@ -622,6 +623,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    for (const { id } of PRZEDMIOTY) {
+      const image = obrazKatalogu(id);
+      if (image?.obraz && !this.textures.exists(`item-${id}`)) this.textures.addBase64(`item-${id}`, image.obraz);
+      if (image?.miniatura && !this.textures.exists(`ziemia-${id}`)) this.textures.addBase64(`ziemia-${id}`, image.miniatura);
+    }
     this.combatAudio?.destroy();
     this.combatAudio = new CombatAudio(this);
     // Elements (content/zywioly.ts): the first weakness/resistance of a kind is said in words.
@@ -4017,7 +4023,8 @@ export class GameScene extends Phaser.Scene {
     if (!it) return;
     // The code-made pixel miniature (1 texture px = ½ map px, like the world); the shrunk icon only as a fallback.
     const mini = this.textures.exists(`ziemia-${id}`) ? `ziemia-${id}` : it.baza && this.textures.exists(`ziemia-${it.baza}`) ? `ziemia-${it.baza}` : null;
-    const key = mini ?? itemTexture(id) ?? TEX.questItem;
+    const ikona = itemTexture(id);
+    const key = mini ?? (ikona && this.textures.exists(ikona) ? ikona : TEX.questItem);
     const item = this.add.image(x, y, key).setDepth(y).setOrigin(0.5, 0.75);
     if (mini) { this.textures.get(mini).setFilter(Phaser.Textures.FilterMode.NEAREST); item.setScale(0.5); }
     else item.setDisplaySize(10, 10);
@@ -4610,6 +4617,7 @@ export class GameScene extends Phaser.Scene {
     const N = { ...N0, exp: Math.round(N0.exp * fp * (U?.exp ?? 1)), diament: N0.diament * (U?.diament ?? 1) };
     const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(Math.random() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
     const LUP = U ?? SKRZYNIA_LUP;
+    const profil = misja ? undefined : profilSkrzyni(pl.poziom, Boolean(pl.ukrytyPoziom));
     session.exp += N.exp;
     session.stats.lochy = (session.stats.lochy ?? 0) + 1;
     loch.otworzSkrzynie(true);
@@ -4627,7 +4635,7 @@ export class GameScene extends Phaser.Scene {
     if (Math.random() < N.diament) { const at = obok(); this.upuscRzecz(at.x, at.y, 'diament', od, opozn()); }
     const rodziny = PRZEDMIOTY.filter((p) => p.baza === p.id && ['bron', 'zbroja', 'helm', 'buty'].includes(p.miejsce));
     const jakosc = () => {
-      const tab: readonly number[] = LUP.jakosci, n = Math.random() * tab.reduce((a, b) => a + b, 0);
+      const tab: readonly number[] = profil?.jakosci ?? LUP.jakosci, n = Math.random() * tab.reduce((a, b) => a + b, 0);
       let sum = 0;
       for (let q = 0; q < tab.length; q++) { sum += tab[q]; if (n < sum) return q; }
       return 4;
@@ -4642,6 +4650,10 @@ export class GameScene extends Phaser.Scene {
     };
     if (Math.random() < LUP.przedmiot) przedmiot();
     if (Math.random() < LUP.drugi) przedmiot();
+    for (const w of profil?.lup ?? []) if (Math.random() * 100 < w.szansa) {
+      const at = obok();
+      this.upuscPrzedmiot(at.x, at.y, w.id, od, opozn() + 150);
+    }
     this.lupZwloka = 0;
     this.time.delayedCall(700, () => this.floatText(od.x, od.y - 6, `+${N.exp} EXP`, '#ffe08a', 1800));
     this.emitHud();

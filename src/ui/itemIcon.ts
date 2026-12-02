@@ -1,3 +1,4 @@
+import { obrazKatalogu } from '../content/katalog';
 import { PRZEDMIOTY } from '../content/przedmioty';
 import { condition } from '../inventory';
 import type { Owoc, Grupa } from '../content/sklepy';
@@ -24,7 +25,10 @@ export const ITEM_PICTURES = [
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
 // Excalibur borrows the glowing sword's picture until the artist draws its own icon.
 const QUEST_PICTURES: Record<string, string> = { excalibur: 'swietlisty' };
-const pictureBase = (id: string) => QUEST_PICTURES[id] ?? PRZEDMIOTY.find(p => p.id === id)?.baza ?? id;
+const pictureBase = (id: string) => {
+  const base = obrazKatalogu(id)?.wzor ?? id;
+  return QUEST_PICTURES[base] ?? PRZEDMIOTY.find(p => p.id === base)?.baza ?? base;
+};
 const HAVE = new Set([...ITEM_PICTURES, 'rower', 'hulajnoga_parowa', 'kilof']);
 
 /**
@@ -68,6 +72,7 @@ export function itemAssetUrl(id: string) {
 const DUZE = new Set(['rycerski', 'korona', 'kijek', 'zelazny_helm']);
 /** The picture's URL for a big view (over 64 px), else the ordinary one. */
 export function itemLargeUrl(id: string): string | null {
+  if (obrazKatalogu(id)?.obraz) return itemPictureUrl(id);
   const pic = pictureOf(id);
   return DUZE.has(pic) ? `items/duze/${pic}.png` : itemPictureUrl(id);
 }
@@ -129,19 +134,23 @@ function pictureOf(id: string) {
 
 /** Phaser texture key of an item's picture, or null. */
 export function itemTexture(id: string) {
+  if (obrazKatalogu(id)?.obraz) return `item-${id}`;
   return HAVE.has(pictureBase(id)) ? `item-${pictureOf(id)}` : null;
 }
 
 /** The picture's URL (relative, like the game's base ./), or null when the item has none yet. */
 export function itemPictureUrl(id: string): string | null {
+  const image = obrazKatalogu(id)?.obraz;
+  if (image) return image;
   return HAVE.has(pictureBase(id)) ? itemAssetUrl(pictureOf(id)) : null;
 }
 
 /** An <img> of the item, or null when it has no picture yet. */
 export function itemIcon(id: string, className = 'item-ico'): HTMLImageElement | null {
-  if (!HAVE.has(pictureBase(id))) return null;
+  const url = itemPictureUrl(id);
+  if (!url) return null;
   const img = document.createElement('img');
-  img.src = itemAssetUrl(pictureOf(id)); // relative: the game is built with base ./
+  img.src = url; // relative: the game is built with base ./
   img.className = className;
   img.alt = '';
   img.draggable = false;

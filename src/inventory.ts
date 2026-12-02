@@ -1,3 +1,4 @@
+import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
 import { obrazeniaBroni } from './content/bron';
 import { WALKA, zTabeli } from './content/walka';
@@ -36,7 +37,7 @@ export function normalizeSlot(s: unknown): Slot | null {
   const o = s as { item?: string; fruit?: Owoc; n?: number; goods?: Grupa; counts?: Goods['counts']; esencja?: string } | null;
   if (!o) return null;
   if (o.esencja) return esencja(o.esencja) ? { esencja: o.esencja } : null;
-  if (o.item) return item(o.item) ? { item: o.item } : null;
+  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item)) ? { item: o.item } : null;
   if (o.goods && GRUPY[o.goods]) return { goods: o.goods, counts: { ...o.counts } };
   if (o.fruit && OWOCE[o.fruit] && o.n) return { goods: OWOCE[o.fruit].grupa, counts: { [o.fruit]: o.n } };
   return null;
@@ -113,7 +114,11 @@ export function loadGear(save: {
   else if (save.swordSkill) g.skills.miecz = pointsForLevel(1 + save.swordSkill * 2); // old school levels
   g.magic = !!save.magic;
   for (const [id, v] of Object.entries(save.nasycenia ?? {})) if (v && esencja(v.e) && v.until > Date.now()) g.imbue[id] = { e: v.e, until: v.until };
-  for (const [id, n] of Object.entries(save.zuzycie ?? {})) if (item(id)?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, item(id)!.wytrzymalosc!);
+  for (const [id, n] of Object.entries(save.zuzycie ?? {})) {
+    const p = item(id);
+    if (p?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, p.wytrzymalosc);
+    else if (!p && /^nowy_[a-z0-9_]{1,27}$/.test(id) && Number.isFinite(n) && n > 0) g.wear[id] = n;
+  }
   // Characters from before arrows get a full quiver, so their bow keeps working.
   const fill = (n: number | undefined, start: number) => Math.max(0, Math.min(STRZALY.kolczan, Math.round(n ?? start)));
   g.ammo = { strzaly: fill(save.strzaly, STRZALY.naStart), belty: fill(save.belty, 0), naboje: fill(save.naboje, 0) };
@@ -244,17 +249,17 @@ export function luckyCoins(n: number) {
 /** Walking bonus from worn speed talismans (+SZYBKOSC_TALIZMANU each). */
 export function gearSpeedBonus() {
   return TALIZMANY.filter((m) => item(gear.equip[m])?.efekt === 'szybkosc').length * SZYBKOSC_TALIZMANU
-    + Object.values(gear.equip).reduce((n, id) => n + (item(id)?.bieg ?? 0), 0);
+    + Object.values(gear.equip).reduce((n, id) => n + (item(id)?.bieg ?? 0), 0) + bonusZestawu('bieg', gear.equip) / 100;
 }
 
 /** Extra hit chance (percentage points) from worn items with the 'celnosc' effect. */
 export function gearAimBonus() {
-  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'celnosc').length * CELNOSC_PRZEDMIOTU;
+  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'celnosc').length * CELNOSC_PRZEDMIOTU + bonusZestawu('celnosc', gear.equip);
 }
 
 /** Extra life (half-hearts) from worn items with the 'zycie' effect. */
 export function gearLifeBonus() {
-  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'zycie').length * ZYCIE_PRZEDMIOTU;
+  return Object.values(gear.equip).filter((id) => item(id)?.efekt === 'zycie').length * ZYCIE_PRZEDMIOTU + bonusZestawu('zycie', gear.equip);
 }
 
 /**
@@ -522,7 +527,7 @@ export function defense() {
   const shield = off && off.miejsce === 'dystans' && !off.rodzaj ? off.moc : 0;
   // Talismans with the 'obrona' effect count too (Filtr aetherowy).
   const charms = TALIZMANY.reduce((sum, m) => sum + (item(gear.equip[m])?.efekt === 'obrona' ? item(gear.equip[m])!.moc : 0), 0);
-  return (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms);
+  return (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms + bonusZestawu('pancerz', gear.equip));
 }
 
 /** Legacy arena snapshots keep their field; armour now mitigates damage instead. */

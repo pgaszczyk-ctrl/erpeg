@@ -1,3 +1,4 @@
+import { katalogEditor } from './katalogEditor';
 import { kluczEdycjiBroni, kodujLancuch, opcjeBroni, statystykiBroni, ustawEdycjeBroni } from '../content/edycjaBroni';
 import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
 import { UMIEJETNOSCI as ATAKI_BRONI } from '../content/umiejetnosci';
@@ -143,7 +144,7 @@ function loginScreen(error = '') {
 }
 
 function render() {
-  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['settings', '⚙ Ustawienia']];
+  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['katalog', 'Katalog i skarbce'], ['settings', '⚙ Ustawienia']];
   const header = el('header', {}, [
     el('h1', {}, ['EXP-LORE admin']),
     ...tabs.map(([id, label]) => btn(label, () => {
@@ -174,6 +175,7 @@ function render() {
   else if (tab === 'pancerze') void pancerzTab(main);
   else if (tab === 'stwory') void stworyTab(main);
   else if (tab === 'ataki') atakiTab(main);
+  else if (tab === 'katalog') void katalogEditor(main, call);
   else settings(main);
 }
 
@@ -1291,7 +1293,7 @@ async function bronTab(main: HTMLElement, query = '', editedId?: string) {
     }), parameters);
     const picture = itemLargeUrl(p.id);
     const rarity = rzadkoscPrzedmiotu(p.id);
-    const palette = { kiepski: '#ffffff', zwykly: '#ffffff', niepospolity: '#72b8ff', rzadki: '#ffe36c', epicki: '#d49bff', unikat: '#e8b65b' };
+    const palette = { kiepski: '#ffffff', zwykly: '#ffffff', niepospolity: '#72b8ff', rzadki: '#ffe36c', epicki: '#d49bff', unikat: '#e8b65b', zestaw: '#5fe37a' };
     const card = el('article', { className: 'card weapon-card', 'data-weapon': p.id }, [
       picture ? el('a', { className: 'weapon-picture', href: picture, target: '_blank', rel: 'noopener', 'aria-label': 'Otwórz pełną grafikę' }, [
         el('img', { src: picture, alt: '', loading: 'lazy' }),
