@@ -65,6 +65,21 @@
       .warn { color: #e0a030; }
       .card { background: var(--box); border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin: 12px 0; }
       .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .weapon-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
+      .weapon-card[hidden] { display: none; }
+      .weapon-picture { align-self: start; aspect-ratio: 1; display: grid; place-items: center; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: #0f0d13; text-align: center; }
+      .weapon-picture img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+      .weapon-info { overflow-wrap: anywhere; }
+      .weapon-info h3, .weapon-description { margin: 0 0 4px; }
+      .weapon-description { margin-bottom: 10px; }
+      .weapon-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px 16px; margin: 10px 0; }
+      .weapon-stats dt { color: var(--muted); font-size: 13px; }
+      .weapon-stats dd { margin: 2px 0 0; }
+      .weapon-edit { align-items: flex-end; margin-bottom: 8px; }
+      .weapon-edit label.f { margin-bottom: 0; }
+      @media (max-width: 550px) {
+        .weapon-card { grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 10px; }
+      }
       .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
       @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
       label.f { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
