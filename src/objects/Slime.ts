@@ -108,6 +108,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
   huntStars = 0;
   ignoresTraveller = false;
   poziomLochu = 0;
+  skokBandytow = false;
   rolaKrypty?: 'tarczownik' | 'lucznik';
   private kierunekTarczy = Math.PI / 2;
 

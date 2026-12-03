@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
-import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, jaskiniowy, type RodzajLochu } from '../content/lochy';
+import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, type RodzajLochu } from '../content/lochy';
 import { JASKINIE, KOPALNIE_STALE, SKALE, ZYLY, ZYLY_TEKSTY, regionZloz, type SkalaLochu, type Surowiec } from '../content/kopalnie';
 import { tr } from '../i18n';
 import { BERSERKER } from '../content/gangi';
@@ -686,7 +686,7 @@ export interface LochHost {
   wyjdz: () => void;
   /** The escape button (shown PRZYCISK s after arriving): asks, then runs up to the surface. */
   uciekaj: () => void;
-  spawn: (x: number, y: number, kind: RodzajWroga, home: { x: number; y: number; r: number }) => Phaser.GameObjects.Sprite & { isDead: boolean; hp: number; power?: number; poziomLochu: number; rolaKrypty?: 'tarczownik' | 'lucznik' };
+  spawn: (x: number, y: number, kind: RodzajWroga, home: { x: number; y: number; r: number }) => Phaser.GameObjects.Sprite & { isDead: boolean; hp: number; power?: number; poziomLochu: number; skokBandytow: boolean; rolaKrypty?: 'tarczownik' | 'lucznik' };
   toast: (t: string, ms?: number) => void;
   /** Numer logowania – stan lochu (pokonani, skrzynia) trwa tylko do następnego. */
   nonce: string | number;
@@ -1499,6 +1499,13 @@ export class LochWnetrze {
   private planujPotwory() {
     const p = this.plan, O = this.opis, T = p.T;
     const r = rng(p.seed ^ 0x2545f491);
+    let pierwszaGrupa = -1;
+    if (!p.tutorial && p.poziom > 1 && !p.ukrytyPoziom) {
+      p.komnaty.forEach((k, i) => {
+        if (!k.duza || k.wejscie || (k.skarb && p.maSkrzynie)) return;
+        if (pierwszaGrupa < 0 || k.glebokosc < p.komnaty[pierwszaGrupa].glebokosc) pierwszaGrupa = i;
+      });
+    }
     p.komnaty.forEach((k, i) => {
       if (!k.duza || k.wejscie) return;
       const kinds: { kind: RodzajWroga; straznik: boolean }[] = [];
@@ -1518,9 +1525,11 @@ export class LochWnetrze {
           kinds.push({ kind: r() < U.szansaElity ? elita[Math.floor(r() * elita.length)] : O.potwory[Math.floor(r() * O.potwory.length)], straznik: false });
         }
       } else {
-        if (r() > (jaskiniowy(p.rodzaj) ? SKALE[p.skala].szansaGrupy : LOCH.szansaGrupy)) return;
+        const los = r();
+        if (i !== pierwszaGrupa && los > (jaskiniowy(p.rodzaj) ? SKALE[p.skala].szansaGrupy : LOCH.szansaGrupy)) return;
         const [a, b] = LOCH.wKomnacie;
-        const ile = Math.round(a + (b - a) * (0.25 + 0.75 * k.glebokosc) * (0.6 + 0.4 * r()));
+        const ile = Math.max(i === pierwszaGrupa ? 2 : 1,
+          Math.round(a + (b - a) * (0.25 + 0.75 * k.glebokosc) * (0.6 + 0.4 * r())));
         for (let j = 0; j < ile; j++) kinds.push({ kind: O.potwory[Math.floor(r() * O.potwory.length)], straznik: false });
       }
       for (const q of kinds) {
@@ -1536,26 +1545,33 @@ export class LochWnetrze {
       }
     });
     const komnatyZLucznikiem = new Set<number>();
+    const komnatyZBandytami = new Set<number>();
+    const balans = balansPietra(p.tutorial ? 1 : p.poziom);
+    const premiaMiejsca = (jaskiniowy(p.rodzaj) && !p.tutorial ? (p.rodzaj === 'jaskinia' ? 1.4 : 1.25) : 1) *
+      (p.ukrytyPoziom ? POZIOMY_LOCHU.mocUkrytego : 1);
+    const mnoznikHp = balans.hp * premiaMiejsca;
+    const mnoznikCiosu = balans.obrazenia * premiaMiejsca;
     this.lokatorzy.forEach((l, i) => {
       // Assign roles before skipping defeated enemies so revisits keep the same roster.
       const obstawa = p.rodzaj === 'krypta' && p.poziom >= 3 && !l.straznik && (l.kind === 'zombie' || l.kind === 'szkielet');
       const lucznik = obstawa && p.poziom >= 5 && !komnatyZLucznikiem.has(l.komnata);
       if (lucznik) komnatyZLucznikiem.add(l.komnata);
+      const skokBandytow = !p.tutorial && p.poziom >= 3 && l.kind === 'bandyta' && !komnatyZBandytami.has(l.komnata);
+      if (skokBandytow) komnatyZBandytami.add(l.komnata);
       if (this.stan.zabici.has(i)) return;
       const k = p.komnaty[l.komnata];
       const R = Math.max(k.x1 - k.x0, k.y1 - k.y0) * T * 0.9 + 4 * T;
       const e = this.h.spawn(l.x, l.y, lucznik ? 'szkielet' : l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
       if (!p.tutorial) e.poziomLochu = p.poziom;
+      e.skokBandytow = skokBandytow;
       if (lucznik) e.rolaKrypty = 'lucznik';
       else if (obstawa && l.kind === 'szkielet') e.rolaKrypty = 'tarczownik';
-      // Jaskinia pod wielkim obozem: groźniejsza niż krypta (właściciel: „trudniejsze potworki”) – życie i ciosy ×1,4.
-      // Niżej położone poziomy – coraz groźniej; ukryty najgroźniej.
-      const moc = (jaskiniowy(p.rodzaj) && !p.tutorial ? (p.rodzaj === 'jaskinia' ? 1.4 : 1.25) : 1) * (1 + POZIOMY_LOCHU.mocNaPoziom * (p.poziom - 1)) * (p.ukrytyPoziom ? POZIOMY_LOCHU.mocUkrytego : 1);
-      if (moc !== 1) { e.power = (e.power ?? 1) * moc; e.hp = Math.max(1, Math.round(e.hp * moc)); }
+      if (mnoznikCiosu !== 1) e.power = (e.power ?? 1) * mnoznikCiosu;
+      if (mnoznikHp !== 1) e.hp = Math.max(1, Math.round(e.hp * mnoznikHp));
       // Ukryty poziom: część zwykłych potworów w szale (osobne ziarno – rozstawienie się nie zmienia).
       if (p.ukrytyPoziom && !l.straznik && rng(p.seed ^ (i * 2654435761))() < UKRYTY_POZIOM.berserk) {
         const b = e as unknown as { makeBerserk?: (z: number, k: number, m: number, v?: number) => void };
-        b.makeBerserk?.(BERSERKER.zycie * moc, BERSERKER.auraKolor, BERSERKER.mrugMs, BERSERKER.predkosc);
+        b.makeBerserk?.(BERSERKER.zycie * mnoznikHp, BERSERKER.auraKolor, BERSERKER.mrugMs, BERSERKER.predkosc);
       }
       this.zywi.set(e, i);
     });

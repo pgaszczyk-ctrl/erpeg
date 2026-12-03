@@ -1,5 +1,11 @@
 # Przekazanie projektu Exp-lore — ChatGPT
 
+## 2026-12-03 — trudniejsze piętra lochów
+
+- Na piętrach 2–6 rosną HP, siła ciosu, szybkość pościgu i częstotliwość ataków. Jeden bandyta na komnatę od −3 może wykonać zapowiedziany doskok. Pierwsza zwykła komnata na niższym piętrze dostaje grupę, a komnata wejściowa pozostaje wolna od spawnów. Przed zejściem gra ostrzega o silniejszych przeciwnikach i wskazuje możliwość powrotu.
+- Wypłata XP za pokonanie wroga od −2 mnoży bazową nagrodę przez współczynnik piętra i zaokrągla do najbliższych 5. Bandyta w trybie Średnim/Przygodzie na −1, −2 i −3 ma 40, 56, 76 HP oraz daje 15, 20, 30 XP. Zmiana produkcyjna ma wersję 1.100 i jest osobną poprawką na bazie wydania 1.099.
+- Sprawdzono TypeScript i kompilację Vite obu wariantów. Test planów lochów sprawdza również mnożniki HP, obrażeń i nagród XP oraz przypadki nagrody zerowej i wartości z panelu admina.
+
 ## 2026-11-27 — propozycje imion i tytułów
 
 - `src/content/imiona.ts`: 40 polskich i 150 angielskich imion z arkusza RPG Steampunk, z podziałem na płeć. `src/content/tytulyPostaci.ts`: dopisano tytuły do odpowiednich pul i pominięto duplikaty. Łącznie 79 polskich par i 187 angielskich tytułów.
