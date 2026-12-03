@@ -1,5 +1,13 @@
 # Przekazanie projektu Exp-lore — ChatGPT
 
+## 2026-12-03 — kreator i język logowania
+
+- Produkcja 1.100 jest zbudowana na bazie wskazanej w `PRODUKCJA` z kolejnymi poprawkami z katalogu `produkcja/`. Baza ma stary selektor, a poprawki nie przenoszą nowego kreatora z commita `22e6848`.
+- Na bieżącej gałęzi kreator pokazuje Rodzinny, Normalny (profil Przygoda) i Hardkor, z domyślnym Normalnym. Zmiana języka pozostawia otwarty kreator. Teksty kreatora i okna konta są w PL/EN, a logowanie Google przekazuje bieżący język w parametrze `hl`.
+- TypeScript i Vite przeszły. Playwright sprawdził kreator i logowanie EN przy 390 px oraz PL przy 1280 px, z symulowanymi odpowiedziami Supabase i kontrolą parametru `hl` w żądaniu logowania.
+- TEST udostępnia podgląd kreatora z wyłączonym tworzeniem postaci. Produkcyjna poprawka 1.101 przenosi kreator i logowanie na bazę wydania 1.100. Tryby zapisują 6/12/19 w istniejącym polu wieku, a Hardkor używa parametrów z gałęzi testowej (+20% HP i obrażeń względem Normalnego oraz kara 10% całego EXP po śmierci, z zaokrągleniem w górę). Zachowano mapowanie starszych poziomów w produkcji.
+- Marka EXP-LORE na ekranie zgody wymaga ustawień Branding w Google Auth Platform. Domena widoczna przy logowaniu wymaga konfiguracji domeny Supabase i rejestracji jej callbacku w Google przed aktywacją.
+
 ## 2026-12-03 — trudniejsze piętra lochów
 
 - Na piętrach 2–6 rosną HP, siła ciosu, szybkość pościgu i częstotliwość ataków. Jeden bandyta na komnatę od −3 może wykonać zapowiedziany doskok. Pierwsza zwykła komnata na niższym piętrze dostaje grupę, a komnata wejściowa pozostaje wolna od spawnów. Przed zejściem gra ostrzega o silniejszych przeciwnikach i wskazuje możliwość powrotu.

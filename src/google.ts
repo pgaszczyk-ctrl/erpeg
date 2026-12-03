@@ -1,4 +1,4 @@
-import { tx } from './i18n';
+import { lang, tx } from './i18n';
 import { RPC } from './api';
 import { sciezkaGry } from './sciezka';
 
@@ -75,14 +75,14 @@ export function catchGoogleReturn(): boolean {
     }
   } else {
     try {
-      localStorage.setItem(`${KEY}-error`, error ?? 'Logowanie przerwane');
+      localStorage.setItem(`${KEY}-error`, error ?? tx('Logowanie przerwane', "Sign-in cancelled"));
     } catch {
       // nothing to report back
     }
   }
   const message = document.createElement('div');
   message.style.cssText = 'font:18px monospace;color:#fff;background:#1b2a1b;padding:40px;text-align:center';
-  message.textContent = token ? '✅ Zalogowano. Wróć do gry.' : `❌ ${error ?? 'Nie udało się zalogować.'}`;
+  message.textContent = token ? tx('✅ Zalogowano. Wróć do gry.', "✅ Signed in. Return to the game.") : `❌ ${error ?? tx('Nie udało się zalogować.', "Could not sign in.")}`;
   document.body.replaceChildren(message);
   setTimeout(() => window.close(), 600);
   return true;
@@ -144,7 +144,8 @@ export async function googleEnabled(): Promise<boolean> {
 /** Opens Google sign-in and resolves once it's done (or fails). */
 export function googleSignIn(): Promise<GoogleSession> {
   const back = `${location.origin}${sciezkaGry()}?google=1`;
-  const url = `${AUTH}/authorize?provider=google&redirect_to=${encodeURIComponent(back)}`;
+  const query = new URLSearchParams({ provider: 'google', redirect_to: back, hl: lang });
+  const url = `${AUTH}/authorize?${query}`;
   try {
     localStorage.removeItem(`${KEY}-error`);
   } catch {
@@ -181,12 +182,12 @@ export function googleSignIn(): Promise<GoogleSession> {
       check();
       if (Date.now() - started > 180_000 || (win && win.closed && !read())) {
         done();
-        reject(new Error('Logowanie przez Google przerwane.'));
+        reject(new Error(tx('Logowanie przez Google przerwane.', "Google sign-in was cancelled.")));
       }
     }, 800);
     if (!win) {
       done();
-      reject(new Error('Przeglądarka zablokowała okienko logowania – zezwól na okienka i spróbuj ponownie.'));
+      reject(new Error(tx('Przeglądarka zablokowała okienko logowania – zezwól na okienka i spróbuj ponownie.', "Your browser blocked the sign-in window. Allow pop-ups and try again.")));
     }
   });
 }
@@ -218,14 +219,14 @@ export async function googleToken(): Promise<string | null> {
 /** Where links in account e-mails lead back to (this page, caught by catchGoogleReturn). */
 const backUrl = () => `${location.origin}${sciezkaGry()}?google=1`;
 
-const POLISH: [RegExp, string][] = [
-  [/invalid login credentials/i, 'Zły e-mail albo hasło.'],
-  [/email not confirmed/i, 'Najpierw potwierdź e-mail – kliknij link, który wysłaliśmy.'],
-  [/already registered|already been registered|user already exists/i, 'To konto już istnieje – zaloguj się.'],
-  [/password should be at least|weak password/i, 'Hasło jest za krótkie (co najmniej 8 znaków).'],
-  [/unable to validate email|invalid.*email|email address .* is invalid/i, 'To nie wygląda na poprawny adres e-mail.'],
-  [/rate limit|too many/i, 'Za dużo prób – spróbuj za kilka minut.'],
-  [/signups not allowed|signup is disabled/i, 'Zakładanie kont jest wyłączone na serwerze gry.'],
+const AUTH_ERRORS: [RegExp, string, string][] = [
+  [/invalid login credentials/i, 'Zły e-mail albo hasło.', 'Invalid email or password.'],
+  [/email not confirmed/i, 'Najpierw potwierdź e-mail – kliknij link, który wysłaliśmy.', 'Confirm your email using the link we sent you.'],
+  [/already registered|already been registered|user already exists/i, 'To konto już istnieje – zaloguj się.', 'This account already exists. Sign in.'],
+  [/password should be at least|weak password/i, 'Hasło jest za krótkie (co najmniej 8 znaków).', 'Your password must be at least 8 characters long.'],
+  [/unable to validate email|invalid.*email|email address .* is invalid/i, 'To nie wygląda na poprawny adres e-mail.', 'Enter a valid email address.'],
+  [/rate limit|too many/i, 'Za dużo prób – spróbuj za kilka minut.', 'Too many attempts. Try again in a few minutes.'],
+  [/signups not allowed|signup is disabled/i, 'Zakładanie kont jest wyłączone na serwerze gry.', 'Account registration is currently disabled.'],
 ];
 
 async function auth(path: string, body: unknown, method = 'POST', bearer?: string) {
@@ -237,12 +238,13 @@ async function auth(path: string, body: unknown, method = 'POST', bearer?: strin
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error('Brak połączenia z serwerem gry. Sprawdź internet.');
+    throw new Error(tx('Brak połączenia z serwerem gry. Sprawdź internet.', "Could not connect to the game server. Check your connection."));
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const msg = String(j.error_description ?? j.msg ?? j.message ?? j.error ?? `Błąd serwera (${r.status})`);
-    throw new Error(POLISH.find(([re]) => re.test(msg))?.[1] ?? msg);
+    const msg = String(j.error_description ?? j.msg ?? j.message ?? j.error ?? `${tx('Błąd serwera', 'Server error')} (${r.status})`);
+    const known = AUTH_ERRORS.find(([re]) => re.test(msg));
+    throw new Error(known ? tx(known[1], known[2]) : msg);
   }
   return j;
 }
@@ -275,16 +277,16 @@ export async function emailReset(email: string) {
 /** The page the reset link opens: a form for the new password. */
 function newPasswordPage(token: string) {
   const css = 'font:18px monospace;color:#fff;background:#1b2a1b;padding:40px;text-align:center;min-height:100vh;box-sizing:border-box';
-  document.body.innerHTML = `<form style="${css}"><p>🔑 Nowe hasło do konta gry</p>
+  document.body.innerHTML = `<form style="${css}"><p>🔑 ${tx('Nowe hasło do konta gry', 'New password for your game account')}</p>
     <input type="password" autocomplete="new-password" minlength="8" required style="font:18px monospace;padding:8px;width:260px"><br><br>
-    <button style="font:18px monospace;padding:8px 20px">Zapisz</button><p class="msg"></p></form>`;
+    <button style="font:18px monospace;padding:8px 20px">${tx('Zapisz', 'Save')}</button><p class="msg"></p></form>`;
   const form = document.querySelector('form')!;
   const msg = form.querySelector('.msg')!;
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
       await auth('/user', { password: form.querySelector('input')!.value }, 'PUT', token);
-      msg.textContent = '✅ Hasło zmienione. Wróć do gry.';
+      msg.textContent = tx('✅ Hasło zmienione. Wróć do gry.', "✅ Password changed. Return to the game.");
       setTimeout(() => window.close(), 1500);
     } catch (err) {
       msg.textContent = `❌ ${(err as Error).message}`;

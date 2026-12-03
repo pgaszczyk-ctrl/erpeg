@@ -21,7 +21,7 @@ export function trybyPrzygody() {
   let poziom = DOMYSLNA_TRUDNOSC;
   const przyciski = PLANSZE.map(({ poziom: id, obraz }) => {
     const trudnosc = TRUDNOSCI[id];
-    const opis = tx(trudnosc.nazwa, trudnosc.en);
+    const opis = id === DOMYSLNA_TRUDNOSC ? tx('Normalny', 'Normal') : tx(trudnosc.nazwa, trudnosc.en);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'm-wariant';

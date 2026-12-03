@@ -56,7 +56,7 @@ function button(text: string, onClick: () => void, cls = '') {
 
 function formatDate(iso: string | null) {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(tx('pl-PL', 'en-GB'), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 /** `reopen`: go straight to this character (e.g. after dying in the game). */
@@ -72,12 +72,15 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     root.append(box);
 
     const screen = (...children: (Node | string)[]) => {
-      box.replaceChildren(el('h1', {}, [logoTekst()]), el('p', { className: 'm-sub' }, [tx('Przygoda palcem po mapie', 'Finger-on-the-map adventure')]), ...children, el('p', { className: 'm-ver' }, [wersjaNapis()]), el('p', { className: 'm-ver' }, ['Mapy: © OpenStreetMap · Pogoda: MET Norway · Śnieg: Open-Meteo.com']));
+      box.replaceChildren(el('h1', {}, [logoTekst()]), el('p', { className: 'm-sub' }, [tx('Przygoda palcem po mapie', 'Finger-on-the-map adventure')]), ...children, el('p', { className: 'm-ver' }, [wersjaNapis()]), el('p', { className: 'm-ver' }, [tx('Mapy: © OpenStreetMap · Pogoda: MET Norway · Śnieg: Open-Meteo.com', "Maps: © OpenStreetMap · Weather: MET Norway · Snow: Open-Meteo.com")]));
       const languages = el('select', { 'ariaLabel': 'Language / Język' }, [el('option', {value:'pl'}, ['Polski']), el('option', {value:'en'}, ['English'])]);
       languages.value = lang;
       languages.onchange = () => {
         try { localStorage.setItem('exp-language', languages.value); } catch { /* URL still works */ }
-        const url = new URL(location.href); url.searchParams.set('lang', languages.value); location.href = url.href;
+        const url = new URL(location.href);
+        url.searchParams.set('lang', languages.value);
+        if (box.querySelector('.m-warianty')) url.hash = 'nowa';
+        location.href = url.href;
       };
       box.append(languages);
       if (!matchMedia('(pointer: coarse)').matches || !box.querySelector('.m-warianty')) box.querySelector('input')?.focus();
@@ -129,7 +132,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       const z = zapamietanaPostac();
       if (!z) return [];
       const err = error();
-      const b: HTMLButtonElement = button(`▶ Kontynuuj: ${z.name}`, () =>
+      const b: HTMLButtonElement = button(`▶ ${tx('Kontynuuj', 'Continue')}: ${z.name}`, () =>
         busy(b, err, async () => {
           try {
             await login(z.name, z.code, undefined, undefined, true);
@@ -138,7 +141,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
             throw e;
           }
         }, tx('Wchodzisz do gry…', 'Entering the game…')), 'm-primary');
-      const forget = el('button', { type: 'button', className: 'm-link', onclick: () => { zapomnijPostac(); main(); } }, ['Zapomnij tę postać na tym urządzeniu']);
+      const forget = el('button', { type: 'button', className: 'm-link', onclick: () => { zapomnijPostac(); main(); } }, [tx('Zapomnij tę postać na tym urządzeniu', 'Forget this character on this device')]);
       return [b, err, forget];
     };
 
@@ -146,7 +149,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     const instaluj = () => {
       if (jakoAplikacja()) return [];
       const info = el('small', { className: 'm-geo' });
-      const b = el('button', { type: 'button', className: 'm-link', onclick: () => void zainstaluj().then((r) => { info.textContent = r.ok ? '✅ Zainstalowana – szukaj ikony Exp-lore.' : r.jak ?? ''; }) }, ['📲 Zainstaluj grę jako aplikację']);
+      const b = el('button', { type: 'button', className: 'm-link', onclick: () => void zainstaluj().then((r) => { info.textContent = r.ok ? '✅ Zainstalowana – szukaj ikony Exp-lore.' : r.jak ?? ''; }) }, [tx('📲 Zainstaluj grę jako aplikację', '📲 Install the game as an app')]);
       return [b, info];
     };
 
@@ -154,8 +157,8 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     const main = () =>
       TEST ? load() : screen(
         ...kontynuuj(),
-        button('Nowa postać', newCharacter, zapamietanaPostac() ? '' : 'm-primary'),
-        button('Wczytaj postać', load),
+        button(tx('Nowa postać', "New character"), newCharacter, zapamietanaPostac() ? '' : 'm-primary'),
+        button(tx('Wczytaj postać', "Load character"), load),
         ...instaluj(),
       );
 
@@ -179,14 +182,14 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         geoSwiat = null;
         geoInfo.textContent = '';
       });
-      const geoBtn = el('button', { type: 'button', className: 'm-eye', title: 'Użyj mojej lokalizacji' }, ['📍']) as HTMLButtonElement;
+      const geoBtn = el('button', { type: 'button', className: 'm-eye', title: tx('Użyj mojej lokalizacji', 'Use my location') }, ['📍']) as HTMLButtonElement;
       geoBtn.onclick = () => {
         if (!navigator.geolocation) {
-          geoInfo.textContent = 'Ten telefon nie podaje lokalizacji.';
+          geoInfo.textContent = tx('Ten telefon nie podaje lokalizacji.', 'Location is unavailable on this device.');
           return;
         }
         geoBtn.disabled = true;
-        geoInfo.textContent = 'Szukam, gdzie jesteś…';
+        geoInfo.textContent = tx('Szukam, gdzie jesteś…', 'Finding your location…');
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             geoBtn.disabled = false;
@@ -203,11 +206,11 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
             geoStart = city.freeNear(p.x, p.y);
             const here = city.describe(geoStart.x, geoStart.y);
             start.value = city.nearestAddress(geoStart.x, geoStart.y) ?? (here === 'bezdroża Lublina' ? city.streetNear(geoStart.x, geoStart.y, 1500) ?? 'okolice Lublina' : here);
-            geoInfo.textContent = `✅ Twój domek stanie tutaj: ${start.value}`;
+            geoInfo.textContent = `${tx('✅ Twój domek stanie tutaj', '✅ Your home will be here')}: ${start.value}`;
           },
           (e) => {
             geoBtn.disabled = false;
-            geoInfo.textContent = e.code === e.PERMISSION_DENIED ? 'Nie pozwoliłeś sprawdzić lokalizacji – wpisz adres.' : 'Nie udało się ustalić lokalizacji – spróbuj jeszcze raz albo wpisz adres.';
+            geoInfo.textContent = e.code === e.PERMISSION_DENIED ? tx('Nie pozwoliłeś sprawdzić lokalizacji – wpisz adres.', "Location access was denied. Enter an address.") : tx('Nie udało się ustalić lokalizacji – spróbuj jeszcze raz albo wpisz adres.', "Your location could not be found. Try again or enter an address.");
           },
           { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
         );
@@ -221,8 +224,8 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       const showLink = () => {
         const u = googleUser();
         linkBox.replaceChildren(u
-          ? el('label', { className: 'm-check' }, [linkCheck, ` Przypisz do konta (${u.email || 'zalogowano'})`])
-          : button('👤 Zaloguj się, żeby przypisać postać do konta', () => signInThen(err, showLink)));
+          ? el('label', { className: 'm-check' }, [linkCheck, `${tx(' Przypisz do konta', ' Link to account')} (${u.email || tx('zalogowano', 'signed in')})`])
+          : button(tx('👤 Zaloguj się, żeby przypisać postać do konta', "👤 Sign in to link this character to your account"), () => signInThen(err, showLink)));
       };
       showLink();
       const go: HTMLButtonElement = button(tx('Stwórz postać', 'Create character'), () =>
@@ -260,6 +263,10 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
           // the HUD portrait reminds about it, the device remembers the character).
           await play(r, gdzie);
         }), 'm-primary');
+      if (TEST) {
+        go.disabled = true;
+        go.textContent = tx('Podgląd kreatora', 'Character creator preview');
+      }
       screen(
         el('h2', {}, [tx('Nowa postać', 'New character')]),
         rekrut.el,
@@ -267,7 +274,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         plec.el,
         // After the demo the adventure starts in front of Targi Lublin: no address to choose (owner 7.10.2026).
         poDemo
-          ? el('div', { className: 'm-field' }, [el('span', {}, ['Start przygody']), el('small', {}, [`🏛 ${PO_DEMO_START.nazwa}`])])
+          ? el('div', { className: 'm-field' }, [el('span', {}, [tx('Start przygody', "Adventure start")]), el('small', {}, [`🏛 ${PO_DEMO_START.nazwa}`])])
           : el('label', { className: 'm-field' }, [
               el('span', {}, [tx('Miejsce startu', 'Start place')]),
               el('div', { className: 'm-pass' }, [start, geoBtn]),
@@ -278,7 +285,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         err,
         go,
         liniaRegulaminu(),
-        button('Wstecz', main),
+        button(tx('Wstecz', "Back"), main),
       );
     };
 
@@ -294,36 +301,37 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
      */
     const account = async () => {
       const err = error();
-      const list = el('div', { className: 'm-list m-chars' }, ['Wczytuję…']);
+      const list = el('div', { className: 'm-list m-chars' }, [tx('Wczytuję…', "Loading…")]);
       const u = googleUser();
       screen(
-        el('h2', {}, ['Twoje postacie']),
+        el('h2', {}, [tx('Twoje postacie', "Your characters")]),
         el('p', { className: 'm-sub' }, [u?.email ?? '']),
         list, err,
-        button('Wyloguj z konta', () => {
+        button(tx('Wyloguj z konta', "Sign out"), () => {
           googleSignOut();
           load();
         }),
-        button('Wstecz', load),
+        button(tx('Wstecz', "Back"), load),
       );
       try {
         const token = await googleToken();
-        if (!token) return load(undefined, 'Sesja wygasła – zaloguj się ponownie.');
+        if (!token) return load(undefined, tx('Sesja wygasła – zaloguj się ponownie.', "Your session expired. Sign in again."));
         const chars = await api.myCharacters(token);
         const row = (c: (typeof chars)[number], first = false) => {
-          const lvl = TRUDNOSCI[trudnoscZWieku(c.age ?? 12)].nazwa;
+          const mode = TRUDNOSCI[trudnoscZWieku(c.age ?? 12)];
+          const lvl = tx(mode.nazwa, mode.en);
           const b = el('button', { type: 'button', className: `m-btn m-char${first ? ' m-primary' : ''}` }, [
             el('b', {}, [c.name]),
-            el('small', {}, [`${c.exp} EXP${lvl ? ` · ${lvl}` : ''}${c.last_seen ? ` · grano ${formatDate(c.last_seen)}` : ''}`]),
+            el('small', {}, [`${c.exp} EXP${lvl ? ` · ${lvl}` : ''}${c.last_seen ? ` · ${tx('grano', 'played')} ${formatDate(c.last_seen)}` : ''}`]),
           ]);
           b.onclick = () => busy(b, err, () => login(c.name, c.idik), tx('Wchodzisz do gry…', 'Entering the game…'));
           return b;
         };
-        const newBtn = el('button', { type: 'button', className: 'm-btn' }, ['➕ Nowa postać']);
+        const newBtn = el('button', { type: 'button', className: 'm-btn' }, [tx('➕ Nowa postać', "➕ New character")]);
         newBtn.onclick = newCharacter;
         const [lastOne, ...rest] = chars;
         list.replaceChildren(...(lastOne ? [row(lastOne, true)] : []), newBtn, ...rest.map((c) => row(c)));
-        if (!chars.length) list.append(el('p', {}, ['Na tym koncie nie ma jeszcze postaci. Stwórz nową albo przypisz istniejącą przyciskiem przy kodzie postaci.']));
+        if (!chars.length) list.append(el('p', {}, [tx('Na tym koncie nie ma jeszcze postaci. Stwórz nową albo przypisz istniejącą przyciskiem przy kodzie postaci.', "This account has no characters yet. Create one or link an existing character using the button next to its code.")]));
       } catch (e) {
         list.replaceChildren();
         err.textContent = (e as Error).message;
@@ -361,26 +369,26 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       // A real form with username/password fields, so the browser offers to remember them.
       const name = input({ maxLength: MAKS_NAZWY_POSTACI, value: prefill?.name ?? '', name: 'username', autocomplete: 'username' });
       const code = input({
-        maxLength: 9, placeholder: '8 znaków', className: 'm-upper', value: prefill?.code ?? '',
+        maxLength: 9, placeholder: tx('8 znaków', "8 characters"), className: 'm-upper', value: prefill?.code ?? '',
         type: 'password', name: 'password', autocomplete: 'current-password',
       });
       const eye = el('button', {
-        type: 'button', className: 'm-eye', title: 'Pokaż kod',
+        type: 'button', className: 'm-eye', title: tx('Pokaż kod', "Show code"),
         onclick: () => (code.type = code.type === 'password' ? 'text' : 'password'),
       }, ['👁']);
       const pass = input({ type: 'password', autocomplete: 'off' });
       // Old characters (a 6-character IDIK) still need their password once.
-      const passField = field('Hasło', pass, 'Tylko stare postacie z 6-znakowym IDIK-iem, ostatni raz – potem dostaniesz nowy kod.');
+      const passField = field(tx('Hasło', "Password"), pass, tx('Tylko stare postacie z 6-znakowym IDIK-iem, ostatni raz – potem dostaniesz nowy kod.', "For older characters with a 6-character code. You will get a new code after signing in."));
       const oldCode = () => code.value.replace(/[^0-9a-z]/gi, '').length === 6;
       const update = () => (passField.style.display = oldCode() ? '' : 'none');
       code.oninput = update;
       update();
       const err = error();
       if (prefillError) err.textContent = prefillError;
-      const go = el('button', { type: 'submit', className: 'm-btn m-primary' }, ['Wczytaj']);
+      const go = el('button', { type: 'submit', className: 'm-btn m-primary' }, [tx('Wczytaj', "Load")]);
       const form = el('form', { className: 'm-card', action: '#', method: 'post' }, [
-        field('Imię', name),
-        el('label', { className: 'm-field' }, [el('span', {}, ['Kod postaci']), el('div', { className: 'm-pass' }, [code, eye])]),
+        field(tx('Imię', "Name"), name),
+        el('label', { className: 'm-field' }, [el('span', {}, [tx('Kod postaci', "Character code")]), el('div', { className: 'm-pass' }, [code, eye])]),
         passField, err, go,
       ]);
       form.onsubmit = (e) => {
@@ -388,14 +396,14 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         busy(go, err, () => login(name.value.trim(), code.value, oldCode() ? pass.value : undefined, form), tx('Wchodzisz do gry…', 'Entering the game…'));
       };
       const gErr = error();
-      const gBtn: HTMLButtonElement = button('👤 Wczytaj z konta (e-mail lub Google)', () =>
+      const gBtn: HTMLButtonElement = button(tx('👤 Wczytaj z konta (e-mail lub Google)', "👤 Load from account (email or Google)"), () =>
         busy(gBtn, gErr, async () => {
           if (googleUser() && (await googleToken())) return account();
           await signInThen(gErr, account);
         }), 'm-google');
       // (the test characters' names are not shown: they are only for the owner)
-      if (TEST) return screen(...kontynuuj(), el('h2', {}, ['Wczytaj postać testową']), form);
-      screen(el('h2', {}, ['Wczytaj postać']), gBtn, gErr, el('p', { className: 'm-or' }, ['albo imieniem i kodem:']), form, button('Wstecz', main));
+      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
+      screen(el('h2', {}, [tx('Wczytaj postać', "Load character")]), gBtn, gErr, el('p', { className: 'm-or' }, [tx('albo imieniem i kodem:', "or use a name and character code:")]), form, button(tx('Wstecz', "Back"), main));
     };
 
     // Opened from the QR code / shared link: load that character right away.
@@ -408,7 +416,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     // Links from the landing page (/news): #nowa, #wczytaj, #konto open that screen.
     const goTo = location.hash.slice(1);
     if (['nowa', 'wczytaj', 'konto'].includes(goTo)) history.replaceState(null, '', sciezkaGry() + location.search);
-    if (goTo === 'nowa' && !TEST) newCharacter();
+    if (goTo === 'nowa') newCharacter();
     else if (goTo === 'wczytaj') load();
     else if (goTo === 'konto' && !TEST) {
       main();

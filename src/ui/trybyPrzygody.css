@@ -10,8 +10,7 @@
   margin-top: 0;
 }
 #menu .m-box:has(.m-warianty) > .m-sub,
-#menu .m-box:has(.m-warianty) > .m-ver,
-#menu .m-box:has(.m-warianty) > select {
+#menu .m-box:has(.m-warianty) > .m-ver {
   display: none;
 }
 #menu .m-box:has(.m-warianty) .m-field > small:empty {
