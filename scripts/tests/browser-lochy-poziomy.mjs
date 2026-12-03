@@ -109,6 +109,22 @@ try {
   console.log('poziom 2', JSON.stringify({ id: p2.id, nazwa: p2.nazwa, hp: p2.potwory.slice(0, 3) }));
   assert(/:p2$/.test(p2.id), 'level 2 has its own id');
   assert(/poziom -2/.test(p2.nazwa));
+  const walkaP2 = await g(() => {
+    const s = window.__game.scene.getScene('game');
+    const wrogowie = s.enemies.filter((e) => e.poziomLochu === 2);
+    return {
+      liczba: wrogowie.length,
+      moc: wrogowie.map((e) => e.power),
+      hp: wrogowie.map((e) => e.hp / e.kind.hp),
+      przySchodach: wrogowie.some((e) => s.loch.plan.komnaty.some((k) =>
+        k.wejscie && e.x >= k.x0 * s.loch.plan.T && e.x < k.x1 * s.loch.plan.T &&
+        e.y >= k.y0 * s.loch.plan.T && e.y < k.y1 * s.loch.plan.T)),
+    };
+  });
+  assert(walkaP2.liczba >= 2, 'at least one regular group on floor 2');
+  assert(walkaP2.moc.every(m => m === 1.25), 'floor 2 attacks are stronger');
+  assert(walkaP2.hp.every(hp => hp >= 2.75 && hp <= 2.85), 'medium difficulty × floor 2 life');
+  assert(!walkaP2.przySchodach, 'no monsters spawn in the entry chamber');
 
   // 3. Level -5: the loose wall.
   await g(() => window.__game.scene.getScene('game').przejdzPoziom(5));

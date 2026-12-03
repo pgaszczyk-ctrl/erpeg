@@ -136,7 +136,7 @@ import { punktPamieci } from '../content/miejscaPamieci';
 import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
-import { LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA } from '../content/lochy';
+import { LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
@@ -1600,7 +1600,20 @@ export class GameScene extends Phaser.Scene {
       // (objects/StworAI.ts), never by touching the hero.
       if ((live() || s.lowisko) && !this.wilki.has(s) && s.kindId !== 'smok' && !s.duel && !s.brain && !this.demoRun?.isDragon(s)) {
         const home = s.lowiskoHome ?? (s.leash ? { x: s.leash.x, y: s.leash.y, r: Math.max(s.leash.r, 40 * PX_PER_M) } : { x: s.home.x, y: s.home.y, r: 90 * PX_PER_M });
-        this.wilki.set(s, new StworAI(this.wilkHost(() => s.power ?? 1), s, home, profilStwora(s.rolaKrypty === 'lucznik' ? 'glut' : s.kindId, s.kind.damage)));
+        const profil = profilStwora(s.rolaKrypty === 'lucznik' ? 'glut' : s.kindId, s.kind.damage);
+        const balans = balansPietra(s.poziomLochu);
+        const walka = {
+          ...profil,
+          predkosc: profil.predkosc * balans.poscig,
+          odpoczynekMs: profil.odpoczynekMs * balans.odpoczynek,
+        };
+        if (s.skokBandytow && walka.rodzaj === 'doskok') {
+          walka.skok = {
+            odM: 7, zasiegM: 12, predkosc: 32, zapowiedzMs: 950,
+            ms: 375, obrazenie: walka.doskok.obrazenie * 1.4, coMs: 6500,
+          };
+        }
+        this.wilki.set(s, new StworAI(this.wilkHost(() => s.power ?? 1), s, home, walka));
       }
       const wilk = this.wilki.get(s);
       if (dragon) dragon.update(now, dt);
@@ -3027,7 +3040,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.enemies = this.enemies.filter((e) => e !== s);
-    session.exp += ustawione?.exp ?? s.kind.exp;
+    session.exp += expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
     session.stats.kills[s.kindId] = (session.stats.kills[s.kindId] ?? 0) + 1;
     this.emitHud();
     if (s.ambient) this.streets.killed(s);
@@ -4415,7 +4428,7 @@ export class GameScene extends Phaser.Scene {
         const ukryty = pz + 1 > loch.plan.normalne;
         this.dialog({
           title: LOCH_TEKSTY.zejdzNizej,
-          text: LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
+          text: LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + LOCH_TEKSTY.mocniejszePietro + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
           buttons: [LOCH_TEKSTY.schodzeNizej, LOCH_TEKSTY.zostaje],
           zamknij: 1,
           onChoose: (i) => { if (i === 0) this.przejdzPoziom(pz + 1); },

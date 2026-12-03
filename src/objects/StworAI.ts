@@ -318,7 +318,7 @@ export class StworAI {
     s.vel.set(0, 0);
     this.until = now + this.zapowiedzMs();
     const clip = atak === 'rzut' ? 'throw' : atak === 'taran' ? 'charge' : atak === 'tupniecie' ? 'stomp'
-      : atak === 'rogi' ? 'horns' : atak === 'skok' ? 'pounce' : atak === 'klin' ? 'bite'
+      : atak === 'rogi' ? 'horns' : atak === 'skok' ? (s.skokBandytow ? 'attack' : 'pounce') : atak === 'klin' ? 'bite'
       : atak === 'doskok' && (s.kindId === 'wilk' || s.kindId === 'warg') ? 'lunge'
       : s.kindId === 'wodnik' || s.kindId === 'driada' ? 'cast' : 'attack';
     const motionMs = atak === 'taran' && P.rodzaj === 'boss' ? P.taran.dlugoscM / P.taran.predkosc * 1000
@@ -351,7 +351,7 @@ export class StworAI {
   private rysujZapowiedz(now: number) {
     const s = this.s, g = this.gfx, P = this.P;
     g.clear();
-    if (this.h.zasiegAtaku && !this.h.zasiegAtaku()) return;
+    if (!(s.skokBandytow && this.atak === 'skok') && this.h.zasiegAtaku && !this.h.zasiegAtaku()) return;
     const caly = this.zapowiedzMs();
     const u = Phaser.Math.Clamp(1 - (this.until - now) / caly, 0, 1); // 0 → 1 w trakcie zapowiedzi
     const puls = 0.55 + 0.35 * Math.sin(now / 90);

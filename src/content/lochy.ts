@@ -161,6 +161,24 @@ export const PUKANIE = {
  */
 export const SKRZYNIA_LUP = { przedmiot: 0.75, drugi: 0.2, jakosci: [4, 16, 36, 30, 14] as const };
 
+const BALANS_PIETER = [
+  { hp: 1, obrazenia: 1, poscig: 1, odpoczynek: 1, exp: 1 },
+  { hp: 1.4, obrazenia: 1.25, poscig: 1.15, odpoczynek: 0.9, exp: 4 / 3 },
+  { hp: 1.9, obrazenia: 1.5, poscig: 1.25, odpoczynek: 0.8, exp: 2 },
+  { hp: 2.25, obrazenia: 1.65, poscig: 1.3, odpoczynek: 0.76, exp: 2.25 },
+  { hp: 2.6, obrazenia: 1.8, poscig: 1.35, odpoczynek: 0.72, exp: 2.5 },
+  { hp: 2.95, obrazenia: 1.95, poscig: 1.4, odpoczynek: 0.7, exp: 2.75 },
+] as const;
+
+export function balansPietra(poziom: number) {
+  return BALANS_PIETER[Math.min(BALANS_PIETER.length - 1, Math.max(0, poziom - 1))];
+}
+
+export function expZaWrogaWLochu(exp: number, poziom: number) {
+  if (poziom <= 1 || exp <= 0) return exp;
+  return Math.max(5, Math.round(exp * balansPietra(poziom).exp / 5) * 5);
+}
+
 /**
  * Poziomy lochu (właściciel, 24.11.2026: „losowo 1–6 poziomów; ostatni ukryty, tylko w 25% lochów – zejście w losowym
  * miejscu, zasypane za luźną ścianą, 3 ciosy i pojawia się zejście”). 75 % lochów ma 1–5 poziomów (losowo),
@@ -172,8 +190,6 @@ export const POZIOMY_LOCHU = {
   szansaUkrytego: 0.25,
   /** Najwięcej zwykłych poziomów. */
   maks: 5,
-  /** Potwory: życie i ciosy × (1 + mocNaPoziom × (poziom − 1)); ukryty jeszcze × mocUkrytego. */
-  mocNaPoziom: 0.2,
   mocUkrytego: 1.4,
   /** Skrzynia: złoto i EXP × (1 + nagrodaNaPoziom × (poziom − 1)). */
   nagrodaNaPoziom: 0.25,
@@ -259,6 +275,7 @@ export const LOCH_TEKSTY = {
   zejdzPytanie: (n: number, ukryty: boolean) => ukryty
     ? tx(`Za gruzem ciemne schody prowadzą jeszcze niżej – na poziom -${n}. Tu chyba nikt nie schodził od wieków…\n\nZejść?`, `Behind the rubble, dark stairs lead even deeper – to level -${n}. Nobody seems to have gone down here for ages…\n\nGo down?`)
     : tx(`Schody prowadzą głębiej, na poziom -${n}. Im niżej, tym groźniej – i tym bogatsza skrzynia na dnie.\n\nZejść?`, `The stairs lead deeper, to level -${n}. The lower you go, the more dangerous it gets – and the richer the chest at the bottom.\n\nGo down?`),
+  get mocniejszePietro() { return tx('\n\nNiżej przeciwnicy szybciej podchodzą i mocniej biją. Tymi schodami możesz wrócić.', '\n\nEnemies below close in faster and hit harder. You can return by these stairs.'); },
   get ryzykoZejscia() { return tx('\n\nPotwory mogą Cię zaatakować od razu po zejściu.', '\n\nMonsters can attack as soon as you go down.'); },
   get schodzeNizej() { return tx('⬇ Schodzę', '⬇ Go down'); },
   get wyzej() { return tx('⬆ Schody w górę', '⬆ Stairs up'); },

@@ -1,6 +1,16 @@
 // Lochy (src/loch/plan.ts): każdy loch spójny (z wejścia dojdziesz do skrzyni i każdej komnaty), ściany zamykają
 // podłogę, ten sam numer = ten sam układ. Uruchom: node scripts/tests/lochy-plan.mjs
 import { planLochu, podloga, poziomyLochu } from '../../src/loch/plan';
+import { deepEqual, equal } from 'node:assert/strict';
+import { balansPietra, expZaWrogaWLochu } from '../../src/content/lochy';
+
+deepEqual([1, 2, 3].map(p => Math.round(40 * balansPietra(p).hp)), [40, 56, 76]);
+deepEqual([1, 2, 3].map(p => expZaWrogaWLochu(15, p)), [15, 20, 30]);
+deepEqual([1, 2, 3].map(p => balansPietra(p).obrazenia), [1, 1.25, 1.5]);
+equal(expZaWrogaWLochu(19, 0), 19);
+equal(expZaWrogaWLochu(0, 3), 0);
+equal(expZaWrogaWLochu(14, 2), 20);
+
 
 let zle = 0;
 const t0 = performance.now();
