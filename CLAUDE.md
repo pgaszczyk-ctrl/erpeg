@@ -1,5 +1,7 @@
 # Exp-lore (formerly Erpeg): notes for Claude
 
+- (4 Dec 2026) Admin tab **Quizy UML beta** embeds the owner's graph editor in an isolated iframe. The dedicated admin-only Supabase draft table stores version snapshots for programmer review; runtime quests never read it. See `docs/QUIZY_UML_BETA.md` and the isolated production patch 1.102.
+
 - (3 Dec 2026) The character creator calls the Adventure profile Normal (Normalny in Polish), alongside Family and Hardcore. The account dialog is bilingual and the Google request passes the current UI language as `hl`. Released to production as `produkcja/1.101-kreator-logowanie.patch` on top of 1.100. TEST exposes a creator preview with character creation disabled.
 
 - 1.093 = patch `produkcja/1.093-ataki-specjalne.patch` on top of 1.092 (30 Nov 2026, owner: „nowe ataki i admin page też wrzuć na prod”): every weapon family's own special + own effects (efektySpecjalne.ts), the admin tab „💥 Ataki specjalne” with the recorded animations (public/ataki/*.webp, binary in the patch). Catalogue statuses all 'prod' now. Next full release: bump WERSJA past 1.093 and empty produkcja/.

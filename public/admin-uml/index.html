@@ -1,0 +1,2643 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EXP-LORE Quest Designer | Edytor Grafu UML</title>
+    <meta name="robots" content="noindex">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
+    <link rel="stylesheet" href="./editor.css">
+    <link rel="stylesheet" href="./icons.css">
+    <style>
+        body {
+            background-color: #0d0f14;
+            color: #e6e8ec;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .uml-toolbar { min-height: 56px; flex-wrap: wrap; padding-block: 6px; }
+
+        /* Kropkowana siatka UML */
+        .uml-dot-grid {
+            background-color: #0d0f14;
+            background-image:
+                radial-gradient(rgba(212, 175, 55, 0.22) 1px, transparent 1px),
+                radial-gradient(rgba(140, 109, 46, 0.1) 1px, transparent 1px);
+            background-size: 80px 80px, 20px 20px;
+            background-position: 0 0, 0 0;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0d0f14; }
+        ::-webkit-scrollbar-thumb { background: #252c3d; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #8c6d2e; }
+
+        /* Karta Węzła UML */
+        .uml-node {
+            position: absolute;
+            width: 300px;
+            border-radius: 10px;
+            background: linear-gradient(180deg, #171c26 0%, #11151d 100%);
+            border: 1px solid #283042;
+            box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(212, 175, 55, 0.06);
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            z-index: 10;
+        }
+
+        .uml-node:hover {
+            border-color: #8c6d2e;
+        }
+
+        .uml-node.selected {
+            border-color: #d4af37;
+            box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.35), 0 20px 40px -6px rgba(0, 0, 0, 0.95);
+            z-index: 25;
+        }
+
+        .uml-node.issue-highlight {
+            border-color: #ef4444;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45);
+        }
+
+        /* Porty wejściowe i wyjściowe */
+        .port-in {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #12151d;
+            border: 2px solid #94a3b8;
+            position: absolute;
+            left: -7px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: crosshair;
+            transition: all 0.15s ease;
+            z-index: 15;
+        }
+        .port-in:hover {
+            border-color: #d4af37;
+            background: #d4af37;
+            transform: translateY(-50%) scale(1.25);
+        }
+
+        .port-out {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #12151d;
+            border: 2px solid #d4af37;
+            cursor: crosshair;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+        .port-out:hover {
+            background: #d4af37;
+            box-shadow: 0 0 8px #d4af37;
+            transform: scale(1.25);
+        }
+
+        .edge-path {
+            fill: none;
+            stroke-width: 2.2;
+            transition: stroke 0.15s ease, stroke-width 0.15s ease;
+            cursor: pointer;
+        }
+        .edge-group:hover .edge-path {
+            stroke: #f3d478 !important;
+            stroke-width: 3.4;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col font-sans antialiased">
+
+    <!-- 1. GÓRNY PASEK NARZĘDZI -->
+    <header class="uml-toolbar bg-obsidian-800 border-b border-obsidian-700 px-3 sm:px-4 flex items-center justify-between z-30 shadow-xl shrink-0 gap-2">
+        <!-- Logo & Tytuł Questa -->
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-obsidian-950 shadow border border-gold-300/40 shrink-0">
+                <i class="fa-solid fa-diagram-project text-base"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <span class="font-display font-bold text-gold-400 tracking-wider text-xs sm:text-sm truncate">EXP-LORE Quest Designer</span>
+                    <span id="locationHeaderBadge" class="hidden xl:inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-obsidian-900 border border-gold-600/40 text-gold-300 font-medium">
+                        <i class="fa-solid fa-location-dot text-[10px]"></i>
+                        <span>Lublin · Stare Miasto</span>
+                    </span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-slate-400">
+                    <input id="topQuestTitleInput" type="text" value="Nabór do straży"
+                           class="bg-transparent border-b border-transparent hover:border-gold-600 focus:border-gold-400 focus:outline-none text-slatext font-medium px-0.5 truncate w-40 sm:w-56 transition-colors"
+                           title="Edytuj tytuł questa">
+                </div>
+            </div>
+        </div>
+
+        <!-- Główne Akcje -->
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+            <!-- Dodaj Węzeł -->
+            <div class="relative" id="addNodeWrapper">
+                <button id="addNodeBtn" class="px-2.5 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-semibold text-xs flex items-center gap-1.5 shadow transition-all active:scale-95">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Węzeł</span>
+                    <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                </button>
+                <div id="addNodeDropdown" class="hidden absolute left-0 mt-1.5 w-52 rounded-lg bg-obsidian-800 border border-gold-600/50 shadow-2xl py-1 z-50">
+                    <button onclick="spawnNode('dialog')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Dialog (dialog)</span>
+                    </button>
+                    <button onclick="spawnNode('event')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Zdarzenie / Cel (event)</span>
+                    </button>
+                    <button onclick="spawnNode('effect')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Efekt / Przedmioty (effect)</span>
+                    </button>
+                    <button onclick="spawnNode('condition')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-purple-400"></span><span>Warunek (condition)</span>
+                    </button>
+                    <button onclick="spawnNode('end')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Zakończenie (end)</span>
+                    </button>
+                </div>
+            </div>
+
+            <button onclick="createNewQuest()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Wyczyść płótno i rozpocznij nowy quest">
+                <i class="fa-regular fa-file"></i>
+                <span class="hidden md:inline">Nowy Quest</span>
+            </button>
+
+            <button onclick="openImportModal()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Wczytaj plik JSON z dysku lub wklej kod">
+                <i class="fa-solid fa-file-import text-gold-400"></i>
+                <span class="hidden sm:inline">Importuj JSON</span>
+            </button>
+
+            <div id="serverButtons" class="hidden flex items-center gap-1">
+                <button type="button" onclick="saveToServer(this)" class="px-2.5 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-semibold text-xs">Zapisz na serwerze</button>
+                <button type="button" onclick="openServerDrafts()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 border border-obsidian-700 text-xs">Zapisane questy</button>
+            </div>
+            <button onclick="openExportModal()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Podgląd i pobranie JSON">
+                <i class="fa-solid fa-file-export text-gold-400"></i>
+                <span class="hidden sm:inline">Eksportuj JSON</span>
+            </button>
+
+            <button onclick="runAutoLayout(true)" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Automatycznie rozmieść węzły warstwami">
+                <i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i>
+                <span class="hidden lg:inline">Auto-Layout</span>
+            </button>
+
+            <button onclick="openPlaytestModal()" class="px-3 py-1.5 rounded-lg bg-emerald-900/70 hover:bg-emerald-800/80 border border-emerald-500/50 text-emerald-200 font-semibold text-xs flex items-center gap-1.5 shadow transition-colors" title="Przetestuj przejścia, warunki i ekwipunek">
+                <i class="fa-solid fa-play text-[10px]"></i>
+                <span>Symuluj Quest</span>
+            </button>
+
+            <!-- Kontrolki Zoom -->
+            <div class="hidden sm:flex items-center bg-obsidian-900 border border-obsidian-700 rounded-lg p-0.5 ml-1">
+                <button onclick="adjustZoom(-0.1)" class="w-6 h-6 rounded hover:bg-obsidian-750 text-slate-300 flex items-center justify-center text-xs" title="Oddal"><i class="fa-solid fa-minus"></i></button>
+                <span id="zoomLevelText" class="font-mono text-[11px] px-1.5 text-gold-300 min-w-[42px] text-center">80%</span>
+                <button onclick="adjustZoom(0.1)" class="w-6 h-6 rounded hover:bg-obsidian-750 text-slate-300 flex items-center justify-center text-xs" title="Przybliż"><i class="fa-solid fa-plus"></i></button>
+                <button onclick="fitViewToNodes()" class="px-1.5 h-6 rounded hover:bg-obsidian-750 text-slate-300 text-[11px] font-mono border-l border-obsidian-700 ml-0.5" title="Dopasuj widok">Fit</button>
+            </div>
+
+            <!-- Toggle Inspektora na Mobile -->
+            <button onclick="toggleInspectorMobile()" class="lg:hidden w-8 h-8 rounded-lg bg-obsidian-750 border border-obsidian-700 text-gold-400 flex items-center justify-center">
+                <i class="fa-solid fa-sliders text-xs"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- GŁÓWNY OBSZAR ROBOCZY -->
+    <div class="flex-1 flex relative overflow-hidden">
+
+        <!-- 2. CENTRALNE PŁÓTNO UML -->
+        <main id="canvasViewport" class="flex-1 relative overflow-hidden uml-dot-grid cursor-grab active:cursor-grabbing">
+
+            <!-- Pasek metadanych lokalizacji i statystyk na płótnie -->
+            <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
+                <div id="canvasMetaPill" class="pointer-events-auto bg-obsidian-800/90 backdrop-blur border border-obsidian-700 rounded-lg px-3 py-1.5 text-[11px] text-slate-300 shadow-lg flex items-center gap-3">
+                    <span class="flex items-center gap-1.5 text-gold-300 font-medium">
+                        <i class="fa-solid fa-map-pin"></i>
+                        <span id="pillLocation">Lublin · Stare Miasto</span>
+                    </span>
+                    <span class="text-obsidian-700">|</span>
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-user-shield text-sky-400"></i>
+                        <span id="pillGiver">Dowódca straży</span>
+                    </span>
+                    <span class="text-obsidian-700">|</span>
+                    <span class="font-mono text-slate-400" id="pillStats">32 węzły</span>
+                </div>
+            </div>
+
+            <!-- Świat płótna (Pan & Zoom) -->
+            <div id="canvasWorld" class="absolute top-0 left-0 origin-top-left" style="width: 6000px; height: 4000px; transform: translate(30px, 40px) scale(0.8);">
+                <svg id="edgesSvg" class="absolute top-0 left-0 w-full h-full pointer-events-none z-0" style="overflow: visible;">
+                    <defs>
+                        <marker id="arrow-default" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#d4af37" />
+                        </marker>
+                        <marker id="arrow-cond" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#38bdf8" />
+                        </marker>
+                        <marker id="arrow-loop" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#f59e0b" />
+                        </marker>
+                    </defs>
+                    <g id="edgesGroup" class="pointer-events-auto"></g>
+                    <path id="tempWire" d="" fill="none" stroke="#f3d478" stroke-width="2.5" stroke-dasharray="6 4" class="hidden" />
+                </svg>
+
+                <div id="nodesLayer" class="relative w-full h-full"></div>
+            </div>
+
+            <!-- Powiadomienia Toast -->
+            <div id="toastArea" class="absolute bottom-4 left-4 z-40 flex flex-col gap-2 pointer-events-none"></div>
+        </main>
+
+        <!-- 3. PRAWY PANEL INSPEKTORA (3 ZAKŁADKI) -->
+        <aside id="rightInspector" class="w-80 sm:w-[400px] bg-obsidian-800 border-l border-obsidian-700 flex flex-col z-30 shadow-2xl transition-transform duration-300 translate-x-full lg:translate-x-0 fixed lg:static right-0 top-14 bottom-0">
+            <!-- Zakładki Inspektora -->
+            <div class="grid grid-cols-3 bg-obsidian-900 border-b border-obsidian-700 text-xs font-medium shrink-0">
+                <button id="tabBtnNode" onclick="switchInspectorTab('node')" class="py-2.5 px-2 border-b-2 border-gold-400 text-gold-300 bg-obsidian-800 flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-cube"></i><span>Węzeł</span>
+                </button>
+                <button id="tabBtnMeta" onclick="switchInspectorTab('meta')" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slatext flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-compass"></i><span>Quest & Lok.</span>
+                </button>
+                <button id="tabBtnValid" onclick="switchInspectorTab('valid')" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slatext flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-shield-halved"></i><span>Walidacja</span>
+                    <span id="validBadgeCount" class="text-[10px] font-mono px-1.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50">0</span>
+                </button>
+            </div>
+
+            <!-- Zawartość Zakładki -->
+            <div id="inspectorBody" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs"></div>
+
+            <!-- Stopka Akcji Węzła (widoczna w zakładce Węzeł) -->
+            <div id="nodeActionFooter" class="p-3 bg-obsidian-900 border-t border-obsidian-700 flex items-center gap-2 shrink-0">
+                <button onclick="duplicateCurrentNode()" class="flex-1 py-1.5 px-2.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-slatext flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-regular fa-copy"></i> Duplikuj węzeł
+                </button>
+                <button onclick="deleteCurrentNode()" class="py-1.5 px-3 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-800/60 text-rose-300 flex items-center justify-center gap-1.5 transition-colors">
+                    <i class="fa-solid fa-trash-can"></i> Usuń
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- MODAL: IMPORT JSON -->
+    <div id="importModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-obsidian-800 border border-gold-600/60 rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="px-4 py-3 bg-obsidian-900 border-b border-obsidian-700 flex items-center justify-between">
+                <h3 class="font-display font-semibold text-sm text-gold-300 flex items-center gap-2">
+                    <i class="fa-solid fa-file-import"></i> Importuj Quest JSON
+                </h3>
+                <button onclick="closeModal('importModal')" class="text-slate-400 hover:text-slatext"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 space-y-3 overflow-y-auto text-xs">
+                <div class="flex items-center justify-between gap-3 p-3 rounded-lg bg-obsidian-900 border border-dashed border-gold-600/50">
+                    <div>
+                        <div class="font-semibold text-slatext">Wczytaj plik .json z dysku</div>
+                        <div class="text-slate-400 text-[11px]">Obsługuje schemat z polami nodes, links, effects, entry, start i entries.</div>
+                    </div>
+                    <label class="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-semibold cursor-pointer transition-colors shrink-0">
+                        <i class="fa-solid fa-folder-open mr-1"></i> Wybierz plik
+                        <input id="jsonFileInput" type="file" accept=".json,application/json" class="hidden" onchange="handleFileUpload(event)">
+                    </label>
+                </div>
+                <div>
+                    <label class="block text-slate-400 font-mono text-[10px] uppercase mb-1">Lub wklej surowy kod JSON poniżej:</label>
+                    <textarea id="importJsonTextarea" rows="12" placeholder='{"version": 1, "title": "...", "nodes": [...]}'
+                              class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded-lg p-3 font-mono text-[11px] text-emerald-300 focus:outline-none"></textarea>
+                </div>
+            </div>
+            <div class="px-4 py-3 bg-obsidian-900 border-t border-obsidian-700 flex justify-end gap-2">
+                <button onclick="closeModal('importModal')" class="px-3 py-1.5 rounded-lg bg-obsidian-750 text-slate-300 hover:bg-obsidian-700 text-xs">Anuluj</button>
+                <button onclick="importFromTextarea()" class="px-4 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-semibold text-xs">Załaduj na tablicę UML</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: EKSPORT JSON -->
+    <div id="exportModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-obsidian-800 border border-gold-600/60 rounded-xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="px-4 py-3 bg-obsidian-900 border-b border-obsidian-700 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <h3 class="font-display font-semibold text-sm text-gold-300 flex items-center gap-2">
+                        <i class="fa-solid fa-code"></i> Eksport JSON Questa
+                    </h3>
+                    <span id="exportFilenameTag" class="font-mono text-[11px] px-2 py-0.5 rounded bg-obsidian-800 text-slate-400 border border-obsidian-700">quest.json</span>
+                </div>
+                <button onclick="closeModal('exportModal')" class="text-slate-400 hover:text-slatext"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="flex-1 overflow-auto p-4 bg-obsidian-950">
+                <pre id="exportJsonPre" class="font-mono text-[11px] text-emerald-300 leading-relaxed select-text"></pre>
+            </div>
+            <div class="px-4 py-3 bg-obsidian-900 border-t border-obsidian-700 flex items-center justify-between">
+                <span class="text-[11px] text-slate-400">Format w pełni zgodny ze strukturą <code class="text-gold-300">quest.json</code></span>
+                <div class="flex gap-2">
+                    <button onclick="copyExportedJson()" class="px-3 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-slatext text-xs flex items-center gap-1.5">
+                        <i class="fa-regular fa-clipboard text-gold-400"></i> Kopiuj JSON
+                    </button>
+                    <button onclick="downloadExportedJson()" class="px-4 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-semibold text-xs flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i> Pobierz .json
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="serverModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+        <div class="bg-obsidian-800 border border-gold-600/60 rounded-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-4 space-y-3">
+            <div class="flex justify-between gap-2">
+                <h3 class="font-display font-semibold text-gold-300">Zapisane questy</h3>
+                <button type="button" onclick="closeModal('serverModal')" class="text-slate-400">Zamknij</button>
+            </div>
+            <p class="text-xs text-slate-400">Ostatnie 100 wersji roboczych. Otwarcie zastąpi dokument na tablicy.</p>
+            <div id="serverDrafts" class="space-y-2 text-sm"></div>
+        </div>
+    </div>
+
+    <!-- MODAL: SYMULATOR ROZGRYWKI (PLAYTEST) -->
+    <div id="playtestModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-obsidian-800 border border-emerald-600/60 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-4 py-3 bg-obsidian-900 border-b border-obsidian-700 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <h3 class="font-display font-semibold text-sm text-emerald-300">Symulator Przepływu Questa (Playtest)</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Punkt startowy:</span>
+                    <select id="playtestStartSelect" class="bg-obsidian-800 border border-obsidian-700 rounded px-2 py-1 text-xs text-gold-300 font-mono focus:outline-none"></select>
+                    <button onclick="closeModal('playtestModal')" class="ml-2 text-slate-400 hover:text-slatext"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-obsidian-700">
+                <!-- Lewa część (2 kolumny): Aktualny węzeł i wybory -->
+                <div id="playtestStageArea" class="md:col-span-2 p-4 space-y-4"></div>
+
+                <!-- Prawa część (1 kolumna): Ekwipunek, Flagi i Zmienne warunków -->
+                <div class="p-4 bg-obsidian-850 space-y-4 text-xs">
+                    <div>
+                        <h4 class="font-mono text-[10px] uppercase tracking-wider text-gold-400 mb-2 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bag-shopping"></i> Ekwipunek i Flagi (Efekty)
+                        </h4>
+                        <div id="playtestInventoryList" class="space-y-1 max-h-40 overflow-y-auto"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-obsidian-700">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-mono text-[10px] uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                                <i class="fa-solid fa-sliders"></i> Zmienne Warunków
+                            </h4>
+                            <span class="text-[10px] text-slate-400">Edytuj wartości</span>
+                        </div>
+                        <div id="playtestVarsList" class="space-y-1.5 max-h-52 overflow-y-auto"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-obsidian-700">
+                        <h4 class="font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-1.5">Historia kroków</h4>
+                        <div id="playtestLogList" class="text-[11px] font-mono text-slate-400 space-y-1 max-h-28 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Parent admin owns credentials. This sandbox receives only a private RPC channel.
+        let adminPort;
+        let requestCounter = 0;
+        let pendingSave;
+        const requests = new Map();
+        window.addEventListener('message', event => {
+            if (event.source !== window.parent || event.source === window || event.data?.type !== 'erpeg-admin-uml' || !event.ports[0] || adminPort) return;
+            adminPort = event.ports[0];
+            adminPort.onmessage = ({ data }) => {
+                const request = requests.get(data.id);
+                if (!request) return;
+                requests.delete(data.id);
+                clearTimeout(request.timer);
+                if (data.error) request.reject(new Error(data.error));
+                else request.resolve(data.result);
+            };
+            document.getElementById('serverButtons').classList.remove('hidden');
+        });
+        function callAdmin(action, fields = {}) {
+            return new Promise((resolve, reject) => {
+                if (!adminPort) { reject(new Error('Otwórz edytor z panelu admina.')); return; }
+                const id = ++requestCounter;
+                const timer = setTimeout(() => {
+                    requests.delete(id);
+                    reject(new Error('Upłynął czas oczekiwania na odpowiedź serwera.'));
+                }, 20000);
+                requests.set(id, { resolve, reject, timer });
+                adminPort.postMessage({ action, id, ...fields });
+            });
+        }
+        async function saveToServer(button) {
+            button.disabled = true;
+            try {
+                const quest = buildCleanQuestExport();
+                const serialized = JSON.stringify(quest);
+                if (pendingSave?.serialized !== serialized) pendingSave = { draftId: crypto.randomUUID(), serialized };
+                await callAdmin('save', { draftId: pendingSave.draftId, quest });
+                pendingSave = undefined;
+                showToast('Zapisano wersję roboczą na serwerze.', 'success');
+            } catch (error) {
+                showToast(error.message, 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+        async function openServerDrafts() {
+            const modal = document.getElementById('serverModal');
+            const list = document.getElementById('serverDrafts');
+            modal.classList.remove('hidden');
+            list.textContent = 'Wczytuję zapisane wersje…';
+            try {
+                const drafts = await callAdmin('list');
+                list.replaceChildren();
+                if (!drafts.length) list.textContent = 'Brak zapisów.';
+                for (const draft of drafts) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'w-full text-left px-3 py-2 rounded bg-obsidian-750 hover:bg-obsidian-700';
+                    button.textContent = draft.title + ' · ' + draft.quest_id + ' · ' + new Date(draft.created_at).toLocaleString('pl-PL');
+                    button.onclick = async () => {
+                        button.disabled = true;
+                        try {
+                            const quest = await callAdmin('open', { draftId: draft.id });
+                            loadQuestData(quest, true);
+                            focusNodeOnCanvas(appState.selectedNodeId);
+                            closeModal('serverModal');
+                        } catch (error) {
+                            showToast(error.message, 'error');
+                        } finally {
+                            button.disabled = false;
+                        }
+                    };
+                    list.append(button);
+                }
+            } catch (error) {
+                list.textContent = error.message;
+            }
+        }
+
+        /**
+         * EXP-LORE Quest Designer
+         * Kompletny edytor grafów UML zgodny ze schematem quest.json
+         */
+
+        // Kolory i etykiety dla 5 typów węzłów ze schematu
+        const TYPE_META = {
+            dialog: {
+                label: 'dialog',
+                icon: 'fa-comments',
+                headerGrad: 'from-sky-950/90 to-obsidian-800',
+                badgeClass: 'bg-sky-950 text-sky-300 border-sky-700/60',
+                dotClass: 'bg-sky-400'
+            },
+            event: {
+                label: 'event',
+                icon: 'fa-bolt',
+                headerGrad: 'from-emerald-950/90 to-obsidian-800',
+                badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-700/60',
+                dotClass: 'bg-emerald-400'
+            },
+            effect: {
+                label: 'effect',
+                icon: 'fa-wand-sparkles',
+                headerGrad: 'from-amber-950/90 to-obsidian-800',
+                badgeClass: 'bg-amber-950 text-amber-300 border-amber-700/60',
+                dotClass: 'bg-amber-400'
+            },
+            condition: {
+                label: 'condition',
+                icon: 'fa-code-branch',
+                headerGrad: 'from-purple-950/90 to-obsidian-800',
+                badgeClass: 'bg-purple-950 text-purple-300 border-purple-700/60',
+                dotClass: 'bg-purple-400'
+            },
+            end: {
+                label: 'end',
+                icon: 'fa-flag-checkered',
+                headerGrad: 'from-rose-950/90 to-obsidian-800',
+                badgeClass: 'bg-rose-950 text-rose-300 border-rose-700/60',
+                dotClass: 'bg-rose-400'
+            }
+        };
+
+        // Predefiniowany quest "Nabór do straży" (dokładna struktura z quest.json)
+        const DEFAULT_QUEST_JSON = {
+            "version": 1,
+            "title": "Nabór do straży",
+            "start": "offer",
+            "entries": ["library", "wand"],
+            "nodes": [
+                {
+                    "id": "offer",
+                    "title": "Dowódca proponuje nabór",
+                    "type": "dialog",
+                    "event": "interact:commander",
+                    "notes": "Chcesz się sprawdzić w straży?",
+                    "effects": [],
+                    "links": [
+                        { "label": "Tak", "target": "enlist", "conditions": [] },
+                        { "label": "Nie", "target": "confirm_no", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "confirm_no",
+                    "title": "Potwierdzenie odmowy",
+                    "type": "dialog",
+                    "event": "dialog_choice",
+                    "notes": "Na pewno? Nauczyłbym cię podstaw. Oooj, szybko.",
+                    "effects": [],
+                    "links": [
+                        { "label": "Jednak dołączam", "target": "enlist", "conditions": [] },
+                        { "label": "Odmawiam", "target": "declined", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "declined",
+                    "title": "Oferta pozostaje otwarta",
+                    "type": "event",
+                    "event": "interact:recruiter",
+                    "notes": "Zgłoś się u dowódcy lub na posterunku.",
+                    "effects": [],
+                    "links": [
+                        { "label": "Ponowna rozmowa", "target": "offer", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "enlist",
+                    "title": "Przyjęcie do szkolenia",
+                    "type": "effect",
+                    "event": "quest_accepted",
+                    "notes": "",
+                    "effects": [
+                        { "action": "grant", "item": "recruit_sword", "amount": 1 },
+                        { "action": "grant", "item": "recruit_armor", "amount": 1 },
+                        { "action": "grant", "item": "recruit_shield", "amount": 1 },
+                        { "action": "grant", "item": "enlistment_paper", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "Doręcz zgłoszenie", "target": "station", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "station",
+                    "title": "Urzędnik przyjmuje zgłoszenie",
+                    "type": "event",
+                    "event": "interact:clerk",
+                    "notes": "",
+                    "effects": [
+                        { "action": "take", "item": "enlistment_paper", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "Idź na plac", "target": "dummy", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "dummy",
+                    "title": "10 trafień w kukłę",
+                    "type": "event",
+                    "event": "hit:sword:dummy",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Trafiono 10 razy",
+                            "target": "duel",
+                            "conditions": [{ "field": "swordDummyHits", "op": ">=", "value": 10 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "duel",
+                    "title": "Sparing z trenerem",
+                    "type": "event",
+                    "event": "sparring_hp_changed",
+                    "notes": "Ciosy trenera mają 10% siły. Wystarczy, że jedna strona straci ⅓ HP.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Próg HP osiągnięty",
+                            "target": "pair",
+                            "conditions": [{ "field": "anyDuelHpLostFraction", "op": ">=", "value": 0.3333333333333333 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "pair",
+                    "title": "Sparing z Tadeuszem i Julką",
+                    "type": "event",
+                    "event": "sparring_hp_changed",
+                    "notes": "Po pierwszym trafieniu pokaż mocny atak. Rekrut odpada przy 50% HP.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Oboje wycofani",
+                            "target": "paper_wait",
+                            "conditions": [{ "field": "retiredRecruits", "op": ">=", "value": 2 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "paper_wait",
+                    "title": "Trener wypisuje dokument",
+                    "type": "condition",
+                    "event": "interact:trainer",
+                    "notes": "Czas licz od pierwszej rozmowy po sparingu.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Po minucie i z krzepą 2",
+                            "target": "paper",
+                            "conditions": [
+                                { "field": "elapsedSeconds", "op": ">=", "value": 60 },
+                                { "field": "strength", "op": ">=", "value": 2 }
+                            ]
+                        },
+                        {
+                            "label": "Po pięciu minutach",
+                            "target": "paper",
+                            "conditions": [
+                                { "field": "elapsedSeconds", "op": ">=", "value": 300 }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "id": "paper",
+                    "title": "Dokument ukończenia miecza",
+                    "type": "effect",
+                    "event": "training_paper_ready",
+                    "notes": "",
+                    "effects": [
+                        { "action": "grant", "item": "sword_paper", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "Wróć na posterunek", "target": "report", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "report",
+                    "title": "Jak podobał się trening?",
+                    "type": "dialog",
+                    "event": "interact:clerk",
+                    "notes": "Urzędnik odbiera dokument przy pierwszym raporcie.",
+                    "effects": [
+                        { "action": "take", "item": "sword_paper", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "A · Gotowy na więcej", "target": "bow_grant", "conditions": [] },
+                        {
+                            "label": "B · Liczyłem na trening",
+                            "target": "extra",
+                            "conditions": [{ "field": "extraDone", "op": "!=", "value": true }]
+                        },
+                        { "label": "C · Walkę mam we krwi", "target": "crypt", "conditions": [] },
+                        { "label": "D · Wypisuję się", "target": "quit", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "extra",
+                    "title": "Trening do krzepy 3",
+                    "type": "event",
+                    "event": "interact:trainer",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Krzepa 3 lub wyżej",
+                            "target": "extra_reward",
+                            "conditions": [{ "field": "strength", "op": ">=", "value": 3 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "extra_reward",
+                    "title": "Nagroda za dodatkowy trening",
+                    "type": "effect",
+                    "event": "strength_training_done",
+                    "notes": "",
+                    "effects": [
+                        { "action": "grant", "item": "healing_vial", "amount": 2 },
+                        { "action": "grant", "item": "mid_sword", "amount": 1 },
+                        { "action": "set", "item": "extraDone", "amount": true }
+                    ],
+                    "links": [
+                        { "label": "Wróć na posterunek", "target": "report_after_b", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "report_after_b",
+                    "title": "Raport po dodatkowym treningu",
+                    "type": "dialog",
+                    "event": "interact:clerk",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        { "label": "A · Gotowy na więcej", "target": "bow_grant", "conditions": [] },
+                        { "label": "C · Walkę mam we krwi", "target": "crypt", "conditions": [] },
+                        { "label": "D · Wypisuję się", "target": "quit_after_b", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "quit",
+                    "title": "Potwierdzenie rezygnacji",
+                    "type": "dialog",
+                    "event": "dialog_choice",
+                    "notes": "Na pewno? Siłą cię nie zatrzymamy.",
+                    "effects": [],
+                    "links": [
+                        { "label": "Zostaję", "target": "report", "conditions": [] },
+                        { "label": "Odchodzę", "target": "withdraw", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "quit_after_b",
+                    "title": "Potwierdzenie rezygnacji po B",
+                    "type": "dialog",
+                    "event": "dialog_choice",
+                    "notes": "Na pewno? Siłą cię nie zatrzymamy.",
+                    "effects": [],
+                    "links": [
+                        { "label": "Zostaję", "target": "report_after_b", "conditions": [] },
+                        { "label": "Odchodzę", "target": "withdraw", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "withdraw",
+                    "title": "Rezygnacja",
+                    "type": "end",
+                    "event": "confirmed_withdrawal",
+                    "notes": "",
+                    "effects": [
+                        { "action": "take", "item": "recruit_sword", "amount": 1 },
+                        { "action": "take", "item": "recruit_armor", "amount": 1 },
+                        { "action": "take", "item": "recruit_shield", "amount": 1 }
+                    ],
+                    "links": []
+                },
+                {
+                    "id": "crypt",
+                    "title": "Oczyść pierwszy poziom krypty",
+                    "type": "event",
+                    "event": "kill:quest_crypt_floor_1",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Wszyscy pokonani",
+                            "target": "marcin",
+                            "conditions": [{ "field": "floorCleared", "op": "==", "value": true }]
+                        }
+                    ]
+                },
+                {
+                    "id": "marcin",
+                    "title": "Łuk Strażnika Marcina",
+                    "type": "effect",
+                    "event": "last_crypt_enemy_defeated",
+                    "notes": "Gwarantowany łup. Najsłabszy poziom, Salwa 5 strzał.",
+                    "effects": [
+                        { "action": "grant", "item": "marcin_bow", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "Pokaż łuk urzędnikowi", "target": "marcin_report", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "marcin_report",
+                    "title": "Łuk Marcina. Wyślę patrol.",
+                    "type": "dialog",
+                    "event": "interact:clerk",
+                    "notes": "Zachowaj łuk i zanieś go trenerowi.",
+                    "effects": [
+                        { "action": "grant", "item": "quiver", "amount": 1 },
+                        { "action": "grant", "item": "arrow", "amount": 99 }
+                    ],
+                    "links": [
+                        { "label": "Idź do trenera", "target": "equip", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "bow_grant",
+                    "title": "Łuk, kołczan i strzały",
+                    "type": "effect",
+                    "event": "bow_route_accepted",
+                    "notes": "",
+                    "effects": [
+                        { "action": "grant", "item": "recruit_bow", "amount": 1 },
+                        { "action": "grant", "item": "quiver", "amount": 1 },
+                        { "action": "grant", "item": "arrow", "amount": 99 }
+                    ],
+                    "links": [
+                        { "label": "Idź do trenera", "target": "equip", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "equip",
+                    "title": "Załóż łuk i kołczan",
+                    "type": "condition",
+                    "event": "equipment_changed",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Gotowe",
+                            "target": "bow_dummy",
+                            "conditions": [
+                                { "field": "bowEquipped", "op": "==", "value": true },
+                                { "field": "quiverEquipped", "op": "==", "value": true },
+                                { "field": "swordEquipped", "op": "==", "value": false },
+                                { "field": "shieldEquipped", "op": "==", "value": false }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "id": "bow_dummy",
+                    "title": "Pięć trafień w kukłę",
+                    "type": "event",
+                    "event": "hit:bow:dummy",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "5 trafień",
+                            "target": "moving",
+                            "conditions": [{ "field": "bowDummyHits", "op": ">=", "value": 5 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "moving",
+                    "title": "Pięć trafień w tarczę trenera",
+                    "type": "event",
+                    "event": "hit:bow:trainer_shield",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "5 trafień",
+                            "target": "bow_level",
+                            "conditions": [{ "field": "movingTargetHits", "op": ">=", "value": 5 }]
+                        }
+                    ]
+                },
+                {
+                    "id": "bow_level",
+                    "title": "Podnieś poziom łuku o 1",
+                    "type": "condition",
+                    "event": "interact:trainer",
+                    "notes": "Zapisz poziom wejściowy. Na maksymalnym poziomie ćwiczenie zastępuje pięć trafień.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Poziom wzrósł",
+                            "target": "final_round",
+                            "conditions": [{ "field": "bowLevelDelta", "op": ">=", "value": 1 }]
+                        },
+                        {
+                            "label": "Limit poziomu, 5 trafień",
+                            "target": "final_round",
+                            "conditions": [
+                                { "field": "bowAtCap", "op": "==", "value": true },
+                                { "field": "extraBowHits", "op": ">=", "value": 5 }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "id": "final_round",
+                    "title": "Czworo rekrutów",
+                    "type": "event",
+                    "event": "final_round_result",
+                    "notes": "Każdy odpada po 2 trafieniach. Kontakt kończy podejście. Prędkość 50% chochlika.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Wszyscy wycofani przed kontaktem",
+                            "target": "last_paper",
+                            "conditions": [
+                                { "field": "retiredRecruits", "op": ">=", "value": 4 },
+                                { "field": "contact", "op": "==", "value": false }
+                            ]
+                        },
+                        {
+                            "label": "Kontakt, są kolejne próby",
+                            "target": "final_round",
+                            "conditions": [
+                                { "field": "contact", "op": "==", "value": true },
+                                { "field": "attempt", "op": "<", "value": 5 }
+                            ]
+                        },
+                        {
+                            "label": "Kontakt po raz piąty",
+                            "target": "cooldown",
+                            "conditions": [
+                                { "field": "contact", "op": "==", "value": true },
+                                { "field": "attempt", "op": ">=", "value": 5 }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "id": "cooldown",
+                    "title": "Blokada kolejnej serii",
+                    "type": "condition",
+                    "event": "interact:trainer",
+                    "notes": "Drugi ściśle przyszły slot :00 lub :30.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Rozpocznij nową serię",
+                            "target": "final_round",
+                            "conditions": [{ "field": "retrySlotReached", "op": "==", "value": true }]
+                        }
+                    ]
+                },
+                {
+                    "id": "last_paper",
+                    "title": "Dokument po próbie łuku",
+                    "type": "effect",
+                    "event": "archery_passed",
+                    "notes": "",
+                    "effects": [
+                        { "action": "grant", "item": "archery_paper", "amount": 1 }
+                    ],
+                    "links": [
+                        { "label": "Oddaj dokument na posterunku", "target": "done", "conditions": [] }
+                    ]
+                },
+                {
+                    "id": "done",
+                    "title": "Samouczek ukończony",
+                    "type": "end",
+                    "event": "interact:clerk",
+                    "notes": "",
+                    "effects": [
+                        { "action": "take", "item": "archery_paper", "amount": 1 },
+                        { "action": "set", "item": "tutorialCompleted", "amount": true }
+                    ],
+                    "links": []
+                },
+                {
+                    "id": "library",
+                    "title": "Pierwsza wizyta w bibliotece",
+                    "type": "event",
+                    "event": "first_library_visit",
+                    "notes": "",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Oferta uczonego",
+                            "target": "magic",
+                            "conditions": [{ "field": "magicStarted", "op": "==", "value": false }]
+                        }
+                    ]
+                },
+                {
+                    "id": "wand",
+                    "title": "Pierwsza zdobyta różdżka",
+                    "type": "event",
+                    "event": "first_wand_acquired",
+                    "notes": "Wskaż osiągalną bibliotekę.",
+                    "effects": [],
+                    "links": [
+                        {
+                            "label": "Rozmowa w bibliotece",
+                            "target": "magic",
+                            "conditions": [{ "field": "magicStarted", "op": "==", "value": false }]
+                        }
+                    ]
+                },
+                {
+                    "id": "magic",
+                    "title": "Otwarcie osobnego questa magii",
+                    "type": "end",
+                    "event": "accept:scholar",
+                    "notes": "",
+                    "effects": [
+                        { "action": "set", "item": "magicStarted", "amount": true }
+                    ],
+                    "links": []
+                }
+            ],
+            "id": "example.guard",
+            "entry": {
+                "level": 1,
+                "requires": [],
+                "location": "Lublin · Stare Miasto",
+                "giver": "Dowódca straży"
+            }
+        };
+
+        // Główny stan aplikacji
+        let appState = {
+            quest: null,
+            positions: Object.create(null), // { nodeId: { x, y } }
+            selectedNodeId: 'offer',
+            activeTab: 'node', // 'node' | 'meta' | 'valid'
+            issues: []
+        };
+
+        // Stan widoku i interakcji myszy
+        let canvasState = {
+            scale: 0.78,
+            panX: 30,
+            panY: 40,
+            isPanning: false,
+            panStartX: 0,
+            panStartY: 0,
+            draggingNodeId: null,
+            dragOffsetX: 0,
+            dragOffsetY: 0,
+            wiring: null // { fromNodeId, linkIndex, startX, startY }
+        };
+
+        // Stan symulatora Playtest
+        let playtestState = {
+            currentNodeId: null,
+            inventory: Object.create(null),
+                equipped: new Set(),
+            variables: {},
+            logs: []
+        };
+
+        // Referencje DOM
+        const canvasViewport = document.getElementById('canvasViewport');
+        const canvasWorld = document.getElementById('canvasWorld');
+        const nodesLayer = document.getElementById('nodesLayer');
+        const edgesGroup = document.getElementById('edgesGroup');
+        const tempWire = document.getElementById('tempWire');
+        const inspectorBody = document.getElementById('inspectorBody');
+
+        // =========================================================================
+        // 1. ŁADOWANIE I NORMALIZACJA DANYCH QUESTA
+        // =========================================================================
+        function loadQuestData(rawData, autoArrange = true) {
+            const q = JSON.parse(JSON.stringify(rawData?.quest || rawData));
+            q.version = Number.isSafeInteger(q.version) && q.version > 0 ? q.version : 1;
+            q.id = q.id || 'custom.quest';
+            q.title = q.title || 'Nowy Quest';
+            q.start = q.start || (q.nodes?.[0]?.id || '');
+            q.entries = Array.isArray(q.entries) ? q.entries.filter(id => typeof id === 'string') : [];
+            q.entry = {
+                level: Math.max(1, Math.trunc(Number(q.entry?.level)) || 1),
+                requires: Array.isArray(q.entry?.requires) ? q.entry.requires.filter(id => typeof id === 'string') : [],
+                location: q.entry?.location || 'Nieznana lokalizacja',
+                giver: q.entry?.giver || 'Brak zleceniodawcy'
+            };
+            q.nodes = Array.isArray(q.nodes) ? q.nodes.map(n => ({
+                id: n.id || `node_${Math.random().toString(36).slice(2, 6)}`,
+                title: n.title || n.id || 'Bez nazwy',
+                type: ['dialog', 'event', 'effect', 'condition', 'end'].includes(n.type) ? n.type : 'event',
+                event: n.event || '',
+                notes: n.notes || '',
+                effects: Array.isArray(n.effects) ? n.effects.filter(e => e && typeof e.action === 'string' && typeof e.item === 'string') : [],
+                links: Array.isArray(n.links) ? n.links.map(l => ({
+                    label: l.label || 'Dalej',
+                    mode: l.mode === 'any' ? 'any' : 'all',
+                    target: l.target || '',
+                    conditions: Array.isArray(l.conditions) ? l.conditions.filter(c => c && typeof c.field === 'string' && typeof c.op === 'string') : []
+                })) : []
+            })) : [];
+
+            appState.positions = Object.create(null);
+            appState.quest = q;
+            appState.selectedNodeId = q.start && q.nodes.some(n => n.id === q.start)
+                ? q.start
+                : (q.nodes[0]?.id || null);
+
+            document.getElementById('topQuestTitleInput').value = q.title;
+            updateTopMetaBadges();
+
+            if (autoArrange) {
+                runAutoLayout(false);
+                for (const node of q.nodes) {
+                    const point = q.editor?.positions?.[node.id];
+                    if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) appState.positions[node.id] = { x: point.x, y: point.y };
+                }
+                renderAll();
+            } else {
+                renderAll();
+            }
+        }
+
+        function updateTopMetaBadges() {
+            const q = appState.quest;
+            const loc = q.entry?.location || 'Brak lokalizacji';
+            const giver = q.entry?.giver || 'Brak NPC';
+            document.getElementById('locationHeaderBadge').innerHTML = `<i class="fa-solid fa-location-dot text-[10px]"></i><span>${escapeHtml(loc)}</span>`;
+            document.getElementById('pillLocation').textContent = loc;
+            document.getElementById('pillGiver').textContent = giver;
+            document.getElementById('pillStats').textContent = `${q.nodes.length} węzłów`;
+        }
+
+        // =========================================================================
+        // 2. INTELIGENTNY AUTO-LAYOUT (TOPOLOGICZNY Z OBSŁUGĄ CYKLI)
+        // =========================================================================
+        function runAutoLayout(notify = true) {
+            const q = appState.quest;
+            if (!q || !q.nodes.length) {
+                renderAll();
+                return;
+            }
+
+            const nodeMap = new Map(q.nodes.map(n => [n.id, n]));
+            const levels = new Map();
+            const visited = new Set();
+
+            // BFS od głównego punktu startowego, potem od entries, a na końcu od pozostałych
+            const roots = [];
+            if (q.start && nodeMap.has(q.start)) roots.push(q.start);
+            q.entries.forEach(eid => { if (nodeMap.has(eid) && !roots.includes(eid)) roots.push(eid); });
+            q.nodes.forEach(n => { if (!roots.includes(n.id)) roots.push(n.id); });
+
+            roots.forEach(rootId => {
+                if (visited.has(rootId)) return;
+                const queue = [[rootId, 0]];
+                visited.add(rootId);
+                levels.set(rootId, 0);
+
+                while (queue.length > 0) {
+                    const [currId, lvl] = queue.shift();
+                    const node = nodeMap.get(currId);
+                    if (!node) continue;
+
+                    node.links.forEach(link => {
+                        const tgt = link.target;
+                        if (!tgt || !nodeMap.has(tgt) || tgt === currId) return;
+                        if (!visited.has(tgt)) {
+                            visited.add(tgt);
+                            levels.set(tgt, lvl + 1);
+                            queue.push([tgt, lvl + 1]);
+                        }
+                    });
+                }
+            });
+
+            // Grupowanie węzłów w kolumny (warstwy)
+            const columns = new Map();
+            q.nodes.forEach(n => {
+                const col = levels.get(n.id) ?? 0;
+                if (!columns.has(col)) columns.set(col, []);
+                columns.get(col).push(n.id);
+            });
+
+            const colWidth = 380;
+            const rowGap = 235;
+            const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
+
+            sortedCols.forEach(colIdx => {
+                const ids = columns.get(colIdx);
+                ids.forEach((id, rowIdx) => {
+                    appState.positions[id] = {
+                        x: 60 + colIdx * colWidth,
+                        y: 70 + rowIdx * rowGap
+                    };
+                });
+            });
+
+            renderAll();
+            if (notify) showToast('Uporządkowano układ węzłów na tablicy UML', 'info');
+        }
+
+        // =========================================================================
+        // 3. RENDEROWANIE KART WĘZŁÓW UML
+        // =========================================================================
+        function renderNodes() {
+            nodesLayer.innerHTML = '';
+            const q = appState.quest;
+
+            q.nodes.forEach(node => {
+                const pos = appState.positions[node.id] || { x: 100, y: 100 };
+                const meta = TYPE_META[node.type] || TYPE_META.event;
+                const isSelected = appState.selectedNodeId === node.id;
+                const isMainStart = q.start === node.id;
+                const isAltEntry = q.entries.includes(node.id);
+                const hasIssue = appState.issues.some(iss => iss.nodeId === node.id);
+
+                const card = document.createElement('div');
+                card.id = `card_${node.id}`;
+                card.className = `uml-node ${isSelected ? 'selected' : ''} ${hasIssue ? 'issue-highlight' : ''}`;
+                card.style.left = `${pos.x}px`;
+                card.style.top = `${pos.y}px`;
+
+                // Pigułki efektów (grant / take / set)
+                const effectsHtml = node.effects.length > 0 ? `
+                    <div class="px-3 py-1.5 border-b border-obsidian-700/70 flex flex-wrap gap-1 bg-obsidian-950/40">
+                        ${node.effects.map(eff => {
+                            let badgeStyle = 'bg-amber-950/80 text-amber-300 border-amber-700/50';
+                            let prefix = '+';
+                            if (eff.action === 'take') {
+                                badgeStyle = 'bg-rose-950/80 text-rose-300 border-rose-700/50';
+                                prefix = '-';
+                            } else if (eff.action === 'equip' || eff.action === 'unequip') {
+                                prefix = eff.action === 'equip' ? 'załóż ' : 'zdejmij ';
+                            } else if (eff.action === 'set') {
+                                badgeStyle = 'bg-purple-950/80 text-purple-300 border-purple-700/50';
+                                prefix = 'set ';
+                            }
+                            return `<span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${badgeStyle}">${prefix}${escapeHtml(String(eff.amount))} ${escapeHtml(eff.item)}</span>`;
+                        }).join('')}
+                    </div>
+                ` : '';
+
+                // Notatka projektowa / dialogowa
+                const notesHtml = node.notes ? `
+                    <div class="px-3 py-1.5 border-b border-obsidian-700/60 text-[11px] text-slate-300 italic bg-obsidian-900/50 line-clamp-2">
+                        „${escapeHtml(node.notes)}”
+                    </div>
+                ` : '';
+
+                // Lista wyjść (links) z portami i przyciskiem '+'
+                const linksHtml = node.links.map((lnk, idx) => {
+                    const condBadge = lnk.conditions.length > 0
+                        ? `<span class="font-mono text-[9px] px-1 rounded bg-sky-950 text-sky-300 border border-sky-700/50 shrink-0" title="${escapeHtml(formatConditions(lnk.conditions, lnk.mode))}">${lnk.conditions.length} war.</span>`
+                        : '';
+                    const missingTarget = lnk.target && !q.nodes.some(n => n.id === lnk.target);
+                    return `
+                        <div class="flex items-center justify-between gap-1.5 py-1 group">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                ${condBadge}
+                                <span class="text-[11px] ${missingTarget ? 'text-rose-400 underline' : 'text-slate-200'} group-hover:text-gold-300 truncate">${escapeHtml(lnk.label)}</span>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button onclick="event.stopPropagation(); quickSpawnConnectedNode(${inlineArg(node.id)}, ${idx})"
+                                        class="opacity-0 group-hover:opacity-100 w-4 h-4 rounded bg-obsidian-700 hover:bg-gold-500 hover:text-obsidian-950 text-gold-300 text-[9px] flex items-center justify-center transition-all"
+                                        title="Utwórz nowy węzeł na końcu tego przejścia">
+                                    <i class="fa-solid fa-plus"></i>
+                                </button>
+                                <div class="port-out" data-node-id="${escapeHtml(node.id)}" data-link-idx="${idx}" title="Przeciągnij, aby połączyć z innym węzłem"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                card.innerHTML = `
+                    <!-- Port wejściowy karty -->
+                    <div class="port-in" data-node-id="${escapeHtml(node.id)}" title="Upuść tutaj połączenie"></div>
+
+                    <!-- Nagłówek karty UML -->
+                    <div class="px-3 py-1.5 rounded-t-[9px] bg-gradient-to-r ${meta.headerGrad} border-b border-obsidian-700 flex items-center justify-between gap-2 cursor-move">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${meta.label}</span>
+                            ${isMainStart ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-500 text-obsidian-950">START</span>' : ''}
+                            ${isAltEntry ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-gold-400 text-obsidian-950">ENTRY</span>' : ''}
+                        </div>
+                        <span class="font-mono text-[10px] text-slate-400 truncate">#${escapeHtml(node.id)}</span>
+                    </div>
+
+                    <!-- Tytuł oraz Wyzwalacz Event -->
+                    <div class="px-3 py-2 border-b border-obsidian-700/70">
+                        <div class="font-semibold text-xs text-slatext leading-snug">${escapeHtml(node.title)}</div>
+                        ${node.event ? `
+                            <div class="mt-1 inline-flex items-center gap-1 font-mono text-[10px] text-gold-300/90 bg-obsidian-950/80 px-1.5 py-0.5 rounded border border-obsidian-700">
+                                <i class="fa-solid fa-bolt text-[9px] text-gold-400"></i>
+                                <span>${escapeHtml(node.event)}</span>
+                            </div>
+                        ` : ''}
+                    </div>
+
+                    ${notesHtml}
+                    ${effectsHtml}
+
+                    <!-- Wyjścia (Links) -->
+                    <div class="px-3 py-1.5 bg-obsidian-950/30 rounded-b-[9px]">
+                        ${linksHtml || `
+                            <div class="flex items-center justify-between py-0.5">
+                                <span class="text-[10px] font-mono text-slate-500">${node.type === 'end' ? '[Koniec ścieżki]' : '[Brak przejść]'}</span>
+                                <button onclick="event.stopPropagation(); addLinkAndSpawn(${inlineArg(node.id)})" class="text-[10px] text-gold-400 hover:text-gold-300 font-mono flex items-center gap-1">
+                                    <i class="fa-solid fa-plus text-[8px]"></i> Dodaj krok
+                                </button>
+                            </div>
+                        `}
+                    </div>
+                `;
+
+                // Kliknięcie karty -> wybór w inspektorze
+                card.addEventListener('mousedown', (e) => {
+                    if (e.target.closest('.port-out') || e.target.closest('.port-in') || e.target.closest('button')) return;
+                    e.stopPropagation();
+                    selectNode(node.id);
+                    canvasState.draggingNodeId = node.id;
+                    const rect = card.getBoundingClientRect();
+                    canvasState.dragOffsetX = (e.clientX - rect.left) / canvasState.scale;
+                    canvasState.dragOffsetY = (e.clientY - rect.top) / canvasState.scale;
+                });
+
+                // Rozpoczęcie przeciągania przewodu z portu wyjściowego
+                card.querySelectorAll('.port-out').forEach(port => {
+                    port.addEventListener('mousedown', (e) => {
+                        e.stopPropagation();
+                        const pt = getElementCenterInWorld(port);
+                        canvasState.wiring = {
+                            fromNodeId: port.dataset.nodeId,
+                            linkIndex: parseInt(port.dataset.linkIdx, 10),
+                            startX: pt.x,
+                            startY: pt.y
+                        };
+                        tempWire.classList.remove('hidden');
+                    });
+                });
+
+                // Upuszczenie przewodu na port wejściowy lub całą kartę
+                card.addEventListener('mouseup', (e) => {
+                    if (canvasState.wiring) {
+                        e.stopPropagation();
+                        const { fromNodeId, linkIndex } = canvasState.wiring;
+                        const srcNode = q.nodes.find(n => n.id === fromNodeId);
+                        if (srcNode && srcNode.links[linkIndex]) {
+                            srcNode.links[linkIndex].target = node.id;
+                            renderAll();
+                            showToast(`Połączono "${srcNode.id}" → "${node.id}"`, 'success');
+                        }
+                        stopWiring();
+                    }
+                });
+
+                nodesLayer.appendChild(card);
+            });
+
+            requestAnimationFrame(renderEdges);
+        }
+
+        function getElementCenterInWorld(el) {
+            const worldRect = canvasWorld.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return {
+                x: (r.left + r.width / 2 - worldRect.left) / canvasState.scale,
+                y: (r.top + r.height / 2 - worldRect.top) / canvasState.scale
+            };
+        }
+
+        // =========================================================================
+        // 4. RENDEROWANIE POŁĄCZEŃ SVG (BEZIER, PĘTLE ZWROTNE, RÓWNOLEGŁE LINKI)
+        // =========================================================================
+        function renderEdges() {
+            edgesGroup.innerHTML = '';
+            const q = appState.quest;
+
+            // Zliczanie równoległych krawędzi między tą samą parą węzłów (np. paper_wait -> paper)
+            const pairCounts = {};
+            q.nodes.forEach(src => {
+                src.links.forEach(lnk => {
+                    if (!lnk.target) return;
+                    const key = `${src.id}->${lnk.target}`;
+                    pairCounts[key] = (pairCounts[key] || 0) + 1;
+                });
+            });
+            const pairSeen = {};
+
+            q.nodes.forEach(src => {
+                const srcEl = document.getElementById(`card_${src.id}`);
+                if (!srcEl) return;
+
+                src.links.forEach((lnk, idx) => {
+                    if (!lnk.target) return;
+                    const tgtEl = document.getElementById(`card_${lnk.target}`);
+                    if (!tgtEl) return;
+
+                    const outPort = srcEl.querySelector(`.port-out[data-link-idx="${idx}"]`);
+                    const inPort = tgtEl.querySelector('.port-in');
+                    if (!outPort || !inPort) return;
+
+                    const start = getElementCenterInWorld(outPort);
+                    const end = getElementCenterInWorld(inPort);
+
+                    const pairKey = `${src.id}->${lnk.target}`;
+                    const totalSame = pairCounts[pairKey] || 1;
+                    const currentIdx = pairSeen[pairKey] || 0;
+                    pairSeen[pairKey] = currentIdx + 1;
+                    const spreadOffset = (currentIdx - (totalSame - 1) / 2) * 34;
+
+                    let pathD = '';
+                    let labelX = 0;
+                    let labelY = 0;
+                    let strokeColor = lnk.conditions.length > 0 ? '#38bdf8' : '#d4af37';
+                    let marker = lnk.conditions.length > 0 ? 'url(#arrow-cond)' : 'url(#arrow-default)';
+
+                    if (src.id === lnk.target) {
+                        // Pętla zwrotna (Self-loop, np. final_round -> final_round)
+                        strokeColor = '#f59e0b';
+                        marker = 'url(#arrow-loop)';
+                        const loopH = 95 + currentIdx * 24;
+                        pathD = `M ${start.x} ${start.y} C ${start.x + 90} ${start.y + loopH}, ${end.x - 90} ${end.y + loopH}, ${end.x} ${end.y}`;
+                        labelX = (start.x + end.x) / 2;
+                        labelY = Math.max(start.y, end.y) + loopH * 0.72;
+                    } else {
+                        // Standardowa krzywa Beziera z odsunięciem dla krawędzi równoległych
+                        const dx = Math.abs(end.x - start.x);
+                        const curve = Math.max(dx * 0.48, 70);
+                        const cp1x = start.x + curve;
+                        const cp1y = start.y + spreadOffset;
+                        const cp2x = end.x - curve;
+                        const cp2y = end.y + spreadOffset;
+
+                        pathD = `M ${start.x} ${start.y} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${end.x} ${end.y}`;
+                        labelX = (start.x + end.x) / 2;
+                        labelY = (start.y + end.y) / 2 + spreadOffset * 0.75;
+                    }
+
+                    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                    g.setAttribute('class', 'edge-group');
+                    g.addEventListener('click', () => {
+                        selectNode(src.id);
+                        switchInspectorTab('node');
+                    });
+
+                    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    hit.setAttribute('d', pathD);
+                    hit.setAttribute('fill', 'none');
+                    hit.setAttribute('stroke', 'transparent');
+                    hit.setAttribute('stroke-width', '14');
+
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    path.setAttribute('d', pathD);
+                    path.setAttribute('stroke', strokeColor);
+                    path.setAttribute('marker-end', marker);
+                    path.setAttribute('class', 'edge-path');
+
+                    g.appendChild(hit);
+                    g.appendChild(path);
+
+                    // Etykieta warunku na połączeniu
+                    const condSummary = formatConditions(lnk.conditions, lnk.mode);
+                    const badgeText = condSummary || lnk.label;
+                    if (badgeText) {
+                        const shortText = badgeText.length > 34 ? badgeText.slice(0, 32) + '…' : badgeText;
+                        const boxW = shortText.length * 6.3 + 14;
+                        const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+                        rect.setAttribute('x', labelX - boxW / 2);
+                        rect.setAttribute('y', labelY - 10);
+                        rect.setAttribute('width', boxW);
+                        rect.setAttribute('height', 20);
+                        rect.setAttribute('rx', 4);
+                        rect.setAttribute('fill', '#0d0f14');
+                        rect.setAttribute('stroke', lnk.conditions.length > 0 ? '#0369a1' : '#5e481c');
+                        rect.setAttribute('stroke-width', '1.1');
+
+                        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                        txt.setAttribute('x', labelX);
+                        txt.setAttribute('y', labelY + 3.5);
+                        txt.setAttribute('text-anchor', 'middle');
+                        txt.setAttribute('fill', lnk.conditions.length > 0 ? '#7dd3fc' : '#f3d478');
+                        txt.setAttribute('font-family', 'JetBrains Mono, monospace');
+                        txt.setAttribute('font-size', '10');
+                        txt.textContent = shortText;
+
+                        g.appendChild(rect);
+                        g.appendChild(txt);
+                    }
+
+                    edgesGroup.appendChild(g);
+                });
+            });
+        }
+
+        function formatConditions(conds, mode) {
+            if (!conds || conds.length === 0) return '';
+            return conds.map(c => {
+                const val = typeof c.value === 'number' && !Number.isInteger(c.value)
+                    ? Number(c.value.toFixed(2))
+                    : c.value;
+                return `${c.field} ${c.op} ${val}`;
+            }).join(mode === 'any' ? ' || ' : ' && ');
+        }
+
+        // =========================================================================
+        // 5. PRAWY PANEL INSPEKTORA (WĘZEŁ / QUEST & LOKALIZACJA / WALIDACJA)
+        // =========================================================================
+        function switchInspectorTab(tab) {
+            appState.activeTab = tab;
+            ['node', 'meta', 'valid'].forEach(t => {
+                const btn = document.getElementById(`tabBtn${t.charAt(0).toUpperCase() + t.slice(1)}`);
+                if (t === tab) {
+                    btn.className = 'py-2.5 px-2 border-b-2 border-gold-400 text-gold-300 bg-obsidian-800 flex items-center justify-center gap-1.5 transition-colors';
+                } else {
+                    btn.className = 'py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slatext flex items-center justify-center gap-1.5 transition-colors';
+                }
+            });
+            document.getElementById('nodeActionFooter').classList.toggle('hidden', tab !== 'node');
+            renderInspector();
+        }
+
+        function renderInspector() {
+            if (appState.activeTab === 'node') {
+                renderNodeTab();
+            } else if (appState.activeTab === 'meta') {
+                renderMetaTab();
+            } else {
+                renderValidationTab();
+            }
+        }
+
+        function renderNodeTab() {
+            const q = appState.quest;
+            const node = q.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) {
+                inspectorBody.innerHTML = `<div class="text-center text-slate-500 py-12">Kliknij dowolny węzeł na tablicy UML, aby edytować jego właściwości.</div>`;
+                return;
+            }
+
+            const isMainStart = q.start === node.id;
+            const isAltEntry = q.entries.includes(node.id);
+
+            // Lista opcji docelowych dla dropdownów links
+            const nodeOptionsHtml = (selectedTarget) => {
+                let opts = `<option value="">-- Wybierz cel --</option>`;
+                q.nodes.forEach(n => {
+                    opts += `<option value="${escapeHtml(n.id)}" ${n.id === selectedTarget ? 'selected' : ''}>${escapeHtml(n.id)} (${escapeHtml(n.title)})</option>`;
+                });
+                return opts;
+            };
+
+            // Edytor efektów (grant, take, set)
+            const effectsListHtml = node.effects.map((eff, idx) => `
+                <div class="p-2 rounded bg-obsidian-900 border border-obsidian-700 space-y-1.5">
+                    <div class="flex items-center gap-1.5">
+                        <select onchange="updateEffect(${idx}, 'action', this.value)" class="bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 font-mono text-[11px] text-gold-300 focus:outline-none">
+                            <option value="grant" ${eff.action === 'grant' ? 'selected' : ''}>grant (+)</option>
+                            <option value="take" ${eff.action === 'take' ? 'selected' : ''}>take (-)</option>
+                            <option value="set" ${eff.action === 'set' ? 'selected' : ''}>set (=)</option>
+                            <option value="equip" ${eff.action === 'equip' ? 'selected' : ''}>equip (załóż)</option>
+                            <option value="unequip" ${eff.action === 'unequip' ? 'selected' : ''}>unequip (zdejmij)</option>
+                        </select>
+                        <input type="text" value="${escapeHtml(eff.item)}" placeholder="np. recruit_sword"
+                               oninput="updateEffect(${idx}, 'item', this.value)"
+                               class="flex-1 min-w-0 bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-[11px] text-slatext focus:outline-none">
+                        <input type="text" value="${escapeHtml(String(eff.amount))}" placeholder="1 / true"
+                               oninput="updateEffectAmount(${idx}, this.value)"
+                               class="w-14 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 font-mono text-[11px] text-emerald-300 text-center focus:outline-none">
+                        <button onclick="removeEffect(${idx})" class="text-slate-500 hover:text-rose-400 px-1"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                </div>
+            `).join('');
+
+            // Edytor przejść (links) i zagnieżdżonych warunków (conditions)
+            const linksListHtml = node.links.map((lnk, lIdx) => `
+                <div class="p-2.5 rounded-lg bg-obsidian-900 border border-obsidian-700 space-y-2">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <span class="font-mono text-[10px] text-gold-400 font-semibold">LINK #${lIdx + 1}</span>
+                        <button onclick="removeLink(${lIdx})" class="text-slate-500 hover:text-rose-400 text-[11px]" title="Usuń przejście"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-0.5">Etykieta wyboru / przejścia</label>
+                        <input type="text" value="${escapeHtml(lnk.label)}" oninput="updateLink(${lIdx}, 'label', this.value)"
+                               class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1 text-xs text-slatext focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-0.5">Węzeł docelowy (target)</label>
+                        <select onchange="updateLink(${lIdx}, 'target', this.value)"
+                                class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1 font-mono text-[11px] text-gold-300 focus:outline-none">
+                            ${nodeOptionsHtml(lnk.target)}
+                        </select>
+                    </div>
+
+                    <!-- Zagnieżdżone warunki przejścia -->
+                    <div class="pt-1.5 border-t border-obsidian-800 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-[10px] text-sky-400">Warunki (${lnk.conditions.length})</span>
+                            <select aria-label="Łączenie warunków" onchange="updateLink(${lIdx}, 'mode', this.value)" class="bg-obsidian-950 rounded px-1 text-[10px]">
+                                <option value="all" ${lnk.mode !== 'any' ? 'selected' : ''}>Wszystkie (AND)</option>
+                                <option value="any" ${lnk.mode === 'any' ? 'selected' : ''}>Dowolny (OR)</option>
+                            </select>
+                            <button onclick="addCondition(${lIdx})" class="text-[10px] text-sky-300 hover:text-sky-200 font-mono">+ Warunek</button>
+                        </div>
+                        ${lnk.conditions.map((cond, cIdx) => `
+                            <div class="flex items-center gap-1">
+                                <input type="text" value="${escapeHtml(cond.field)}" placeholder="pole (np. strength)"
+                                       oninput="updateCondition(${lIdx}, ${cIdx}, 'field', this.value)"
+                                       class="flex-1 min-w-0 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 font-mono text-[10px] text-slatext focus:outline-none">
+                                <select onchange="updateCondition(${lIdx}, ${cIdx}, 'op', this.value)"
+                                        class="bg-obsidian-950 border border-obsidian-700 rounded px-1 py-0.5 font-mono text-[10px] text-sky-300 focus:outline-none">
+                                    ${['==', '!=', '>=', '<=', '>', '<'].map(op => `<option value="${op}" ${cond.op === op ? 'selected' : ''}>${op}</option>`).join('')}
+                                </select>
+                                <input type="text" value="${escapeHtml(String(cond.value))}" placeholder="wartość"
+                                       oninput="updateConditionValue(${lIdx}, ${cIdx}, this.value)"
+                                       class="w-16 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 font-mono text-[10px] text-amber-300 focus:outline-none">
+                                <button onclick="removeCondition(${lIdx}, ${cIdx})" class="text-slate-500 hover:text-rose-400 px-0.5"><i class="fa-solid fa-xmark text-[10px]"></i></button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            inspectorBody.innerHTML = `
+                <!-- ID oraz Typ -->
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">ID Węzła</label>
+                        <input type="text" value="${escapeHtml(node.id)}" onchange="renameNodeId(this.value)"
+                               class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 font-mono text-xs text-gold-300 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Typ (Stereotyp)</label>
+                        <select onchange="updateNodeProp('type', this.value)"
+                                class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1.5 font-mono text-xs text-slatext focus:outline-none">
+                            ${Object.keys(TYPE_META).map(t => `<option value="${t}" ${node.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Tytuł Węzła -->
+                <div>
+                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Tytuł Węzła</label>
+                    <input type="text" value="${escapeHtml(node.title)}" oninput="updateNodeProp('title', this.value)"
+                           class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 text-xs text-slatext font-semibold focus:outline-none">
+                </div>
+
+                <!-- Wyzwalacz Event -->
+                <div>
+                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Wyzwalacz (event)</label>
+                    <input type="text" value="${escapeHtml(node.event)}" placeholder="np. interact:commander, hit:sword:dummy"
+                           oninput="updateNodeProp('event', this.value)"
+                           class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none">
+                </div>
+
+                <!-- Przełączniki punktów wejścia -->
+                <div class="flex items-center gap-3 p-2.5 rounded-lg bg-obsidian-900 border border-obsidian-700">
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" ${isMainStart ? 'checked' : ''} onchange="setAsMainStart(this.checked)" class="accent-emerald-500">
+                        <span class="text-[11px] text-emerald-300 font-medium">Główny Start (start)</span>
+                    </label>
+                    <label class="flex items-center gap-1.5 cursor-pointer">
+                        <input type="checkbox" ${isAltEntry ? 'checked' : ''} onchange="toggleAltEntry(this.checked)" class="accent-amber-400">
+                        <span class="text-[11px] text-gold-300 font-medium">Punkt Wejścia (entries)</span>
+                    </label>
+                </div>
+
+                <!-- Notatki / Dialog -->
+                <div>
+                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Notatki / Treść kwestii (notes)</label>
+                    <textarea rows="2" oninput="updateNodeProp('notes', this.value)"
+                              class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 text-xs text-slatext focus:outline-none">${escapeHtml(node.notes)}</textarea>
+                </div>
+
+                <!-- Efekty (grant / take / set) -->
+                <div class="pt-2 border-t border-obsidian-700 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[10px] uppercase text-amber-400">Efekty Akcji (${node.effects.length})</span>
+                        <button onclick="addEffect()" class="text-[11px] text-amber-300 hover:text-amber-200 font-mono">+ Dodaj efekt</button>
+                    </div>
+                    <div class="space-y-1.5">${effectsListHtml || '<div class="text-[11px] text-slate-500 italic">Brak efektów na tym węźle.</div>'}</div>
+                </div>
+
+                <!-- Przejścia (links) -->
+                <div class="pt-2 border-t border-obsidian-700 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-[10px] uppercase text-gold-400">Przejścia / Gałęzie (${node.links.length})</span>
+                        <button onclick="addLink()" class="text-[11px] text-gold-300 hover:text-gold-200 font-mono">+ Dodaj przejście</button>
+                    </div>
+                    <div class="space-y-2">${linksListHtml || '<div class="text-[11px] text-slate-500 italic">Brak przejść wyjściowych.</div>'}</div>
+                </div>
+            `;
+        }
+
+        const QUEST_TITLES = new Map([["quest.clock_opinion", "Zegar ma własne zdanie"], ["quest.postman_stamp", "Posłaniec zgubił kolejność"], ["quest.sleepy_guardian", "Strażnik chce ciszy"], ["quest.two_seals", "Nie wszystkie latarnie naraz"], ["quest.tea_map", "Herbata na mapie"], ["quest.flask_guardian", "Strażnik zbyt gorliwy"], ["quest.garden_wheels", "Ogródek dla małych gości"], ["quest.noisy_neighbours", "Czyja para hałasuje?"], ["quest.pact_pages", "Kronika na trzy kawałki"], ["quest.core_trip", "Rdzeń na wycieczce"], ["quest.helper_workshop", "Pomocnik uczy się pomagać"], ["quest.old_sign_new_note", "Znajomy znak, nowa notatka"]]);
+
+        function renderMetaTab() {
+            const q = appState.quest;
+            const startOpts = q.nodes.map(n => `<option value="${escapeHtml(n.id)}" ${n.id === q.start ? 'selected' : ''}>${escapeHtml(n.id)} — ${escapeHtml(n.title)}</option>`).join('');
+
+            const entryTags = q.entries.map(eid => `
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-obsidian-900 border border-gold-600/50 font-mono text-[11px] text-gold-300">
+                    ${escapeHtml(eid)}
+                    <button onclick="removeEntryTag(${inlineArg(eid)})" class="text-slate-400 hover:text-rose-400"><i class="fa-solid fa-xmark text-[10px]"></i></button>
+                </span>
+            `).join('');
+
+            const availableForEntry = q.nodes.filter(n => !q.entries.includes(n.id));
+
+            inspectorBody.innerHTML = `
+                <div class="space-y-3">
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-2">
+                            <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">ID Questa</label>
+                            <input type="text" value="${escapeHtml(q.id)}" oninput="appState.quest.id = this.value"
+                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-gold-300 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Wersja</label>
+                            <input type="number" value="${q.version}" oninput="appState.quest.version = parseInt(this.value) || 1"
+                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-slatext focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Tytuł Questa</label>
+                        <input type="text" value="${escapeHtml(q.title)}" oninput="appState.quest.title = this.value; document.getElementById('topQuestTitleInput').value = this.value;"
+                               class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 text-xs text-slatext font-semibold focus:outline-none">
+                    </div>
+
+                    <!-- Lokalizacja i Zleceniodawca (entry object) -->
+                    <div class="p-3 rounded-lg bg-obsidian-900 border border-gold-600/40 space-y-2.5">
+                        <div class="font-mono text-[10px] uppercase text-gold-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-location-dot"></i> Lokalizacja i Wpis Dziennika (entry)
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-0.5">Lokalizacja (location)</label>
+                            <input type="text" value="${escapeHtml(q.entry.location)}" oninput="appState.quest.entry.location = this.value; updateTopMetaBadges();"
+                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs text-slatext focus:outline-none">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="col-span-2">
+                                <label class="block text-[10px] text-slate-400 mb-0.5">Zleceniodawca (giver)</label>
+                                <input type="text" value="${escapeHtml(q.entry.giver)}" oninput="appState.quest.entry.giver = this.value; updateTopMetaBadges();"
+                                       class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs text-slatext focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400 mb-0.5">Poziom (level)</label>
+                                <input type="number" min="1" value="${q.entry.level}" onchange="appState.quest.entry.level = Math.max(1, parseInt(this.value) || 1); this.value = appState.quest.entry.level; validateQuestGraph();"
+                                       class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-xs text-gold-300 focus:outline-none">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-0.5">Wymagane questy (requires, oddzielone przecinkiem)</label>
+                            <input type="text" value="${escapeHtml(q.entry.requires.join(', '))}"
+                                   oninput="appState.quest.entry.requires = this.value.split(',').map(s => s.trim()).filter(Boolean)"
+                                   placeholder="np. example.intro, main.prologue"
+                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 font-mono text-[11px] text-slatext focus:outline-none">
+                        </div>
+                        <label class="block text-[10px] text-slate-400">Dodaj z katalogu gry
+                            <select onchange="if (this.value && !appState.quest.entry.requires.includes(this.value)) { appState.quest.entry.requires.push(this.value); renderAll(); }" class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs">
+                                <option value="">Wybierz quest</option>
+                                ${[...QUEST_TITLES].map(([id, title]) => `<option value="${escapeHtml(id)}">${escapeHtml(title)}</option>`).join('')}
+                            </select>
+                        </label>
+                    </div>
+
+                    <!-- Punkty startowe -->
+                    <div>
+                        <label class="block font-mono text-[10px] uppercase text-emerald-400 mb-1">Główny węzeł startowy (start)</label>
+                        <select onchange="appState.quest.start = this.value; renderAll();"
+                                class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none">
+                            ${startOpts}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block font-mono text-[10px] uppercase text-gold-400 mb-1">Dodatkowe punkty wejścia (entries)</label>
+                        <div class="flex flex-wrap gap-1.5 mb-2">${entryTags || '<span class="text-[11px] text-slate-500">Brak dodatkowych wejść</span>'}</div>
+                        <div class="flex gap-1.5">
+                            <select id="addEntrySelect" class="flex-1 bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-[11px] text-slatext focus:outline-none">
+                                ${availableForEntry.map(n => `<option value="${escapeHtml(n.id)}">${escapeHtml(n.id)} (${escapeHtml(n.title)})</option>`).join('')}
+                            </select>
+                            <button onclick="addSelectedEntryTag()" class="px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-gold-300 font-mono text-[11px]">Dodaj</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderValidationTab() {
+            validateQuestGraph();
+            if (appState.issues.length === 0) {
+                inspectorBody.innerHTML = `
+                    <div class="p-4 rounded-xl bg-emerald-950/30 border border-emerald-700/50 text-center space-y-2">
+                        <i class="fa-solid fa-circle-check text-2xl text-emerald-400"></i>
+                        <div class="font-semibold text-sm text-emerald-300">Graf questa jest w 100% poprawny</div>
+                        <p class="text-[11px] text-slate-400">Wszystkie węzły są osiągalne z punktów startowych, a każde przejście prowadzi do istniejącego celu.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            inspectorBody.innerHTML = `
+                <div class="space-y-2">
+                    <div class="text-[11px] text-slate-400 mb-2">Kliknij problem poniżej, aby wyśrodkować odpowiedni węzeł na tablicy UML:</div>
+                    ${appState.issues.map(iss => `
+                        <button onclick="focusNodeOnCanvas(${inlineArg(iss.nodeId)})"
+                                class="w-full text-left p-2.5 rounded-lg bg-rose-950/40 hover:bg-rose-950/70 border border-rose-800/60 flex items-start gap-2.5 transition-colors">
+                            <i class="fa-solid fa-triangle-exclamation text-rose-400 mt-0.5"></i>
+                            <div>
+                                <div class="font-mono text-[11px] text-rose-300 font-semibold">#${escapeHtml(iss.nodeId)}</div>
+                                <div class="text-xs text-slatext">${escapeHtml(iss.message)}</div>
+                            </div>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function validateQuestGraph() {
+            const q = appState.quest;
+            const issues = [];
+            const idCounts = Object.create(null);
+            const nodeSet = new Set();
+
+            q.nodes.forEach(n => {
+                idCounts[n.id] = (idCounts[n.id] || 0) + 1;
+                nodeSet.add(n.id);
+            });
+
+            // Duplikaty ID
+            Object.entries(idCounts).forEach(([id, count]) => {
+                if (count > 1) issues.push({ nodeId: id, message: `Zduplikowane ID węzła (${count} wystąpienia).` });
+            });
+
+            // Osiągalność z start + entries
+            const reachable = new Set();
+            const queue = [];
+            if (q.start && nodeSet.has(q.start)) { reachable.add(q.start); queue.push(q.start); }
+            q.entries.forEach(eid => { if (nodeSet.has(eid) && !reachable.has(eid)) { reachable.add(eid); queue.push(eid); } });
+
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                const node = q.nodes.find(n => n.id === curr);
+                if (!node) continue;
+                node.links.forEach(l => {
+                    if (l.target && nodeSet.has(l.target) && !reachable.has(l.target)) {
+                        reachable.add(l.target);
+                        queue.push(l.target);
+                    }
+                });
+            }
+
+            if (!nodeSet.has(q.start)) issues.push({ nodeId: q.start, message: 'Brakuje głównego węzła startowego.' });
+            if (q.entry.requires.includes(q.id)) issues.push({ nodeId: q.start, message: 'Quest nie może wymagać ukończenia samego siebie.' });
+            if (!q.nodes.some(n => n.type === 'end' && reachable.has(n.id))) {
+                issues.push({ nodeId: q.start, message: 'Brakuje osiągalnego zakończenia.' });
+            }
+            q.nodes.forEach(n => {
+                if (n.type === 'end' && n.links.length) issues.push({ nodeId: n.id, message: 'Zakończenie nie może mieć wyjść.' });
+                if (!reachable.has(n.id)) {
+                    issues.push({ nodeId: n.id, message: `Węzeł nieosiągalny z punktu "start" ani "entries".` });
+                }
+                if (n.type !== 'end' && n.links.length === 0) {
+                    issues.push({ nodeId: n.id, message: `Ślepy zaułek: węzeł typu "${n.type}" nie ma żadnych wyjść.` });
+                }
+                n.links.forEach(l => {
+                    if (!l.target || !nodeSet.has(l.target)) {
+                        issues.push({ nodeId: n.id, message: `Przejście "${l.label}" wskazuje na nieistniejący cel "${l.target || 'brak'}".` });
+                    }
+                });
+            });
+
+            appState.issues = issues;
+            const badge = document.getElementById('validBadgeCount');
+            badge.textContent = issues.length;
+            badge.className = issues.length === 0
+                ? 'text-[10px] font-mono px-1.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50'
+                : 'text-[10px] font-mono px-1.5 rounded-full bg-rose-950 text-rose-300 border border-rose-700/50';
+        }
+
+        // =========================================================================
+        // 6. MUTACJE STANU WĘZŁÓW I POŁĄCZEŃ
+        // =========================================================================
+        function selectNode(nodeId) {
+            appState.selectedNodeId = nodeId;
+            document.querySelectorAll('.uml-node').forEach(el => el.classList.remove('selected'));
+            document.getElementById(`card_${nodeId}`)?.classList.add('selected');
+            renderInspector();
+        }
+
+        function updateNodeProp(key, val) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) return;
+            node[key] = val;
+            renderAll();
+        }
+
+        function renameNodeId(newIdRaw) {
+            const newId = newIdRaw.trim();
+            const oldId = appState.selectedNodeId;
+            if (!newId || newId === oldId) return;
+            if (appState.quest.nodes.some(n => n.id === newId)) {
+                showToast('Węzeł o takim ID już istnieje!', 'error');
+                renderInspector();
+                return;
+            }
+            const node = appState.quest.nodes.find(n => n.id === oldId);
+            if (!node) return;
+            node.id = newId;
+            appState.positions[newId] = appState.positions[oldId] || { x: 100, y: 100 };
+            delete appState.positions[oldId];
+
+            if (appState.quest.start === oldId) appState.quest.start = newId;
+            appState.quest.entries = appState.quest.entries.map(e => e === oldId ? newId : e);
+            appState.quest.nodes.forEach(n => {
+                n.links.forEach(l => { if (l.target === oldId) l.target = newId; });
+            });
+            appState.selectedNodeId = newId;
+            renderAll();
+        }
+
+        function setAsMainStart(checked) {
+            if (checked && appState.selectedNodeId) {
+                appState.quest.start = appState.selectedNodeId;
+                renderAll();
+            }
+        }
+
+        function toggleAltEntry(checked) {
+            const id = appState.selectedNodeId;
+            if (!id) return;
+            if (checked && !appState.quest.entries.includes(id)) {
+                appState.quest.entries.push(id);
+            } else if (!checked) {
+                appState.quest.entries = appState.quest.entries.filter(e => e !== id);
+            }
+            renderAll();
+        }
+
+        function removeEntryTag(eid) {
+            appState.quest.entries = appState.quest.entries.filter(e => e !== eid);
+            renderAll();
+        }
+
+        function addSelectedEntryTag() {
+            const sel = document.getElementById('addEntrySelect');
+            if (sel && sel.value && !appState.quest.entries.includes(sel.value)) {
+                appState.quest.entries.push(sel.value);
+                renderAll();
+            }
+        }
+
+        function addEffect() {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) return;
+            node.effects.push({ action: 'grant', item: 'new_item', amount: 1 });
+            renderAll();
+        }
+
+        function updateEffect(idx, field, val) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node || !node.effects[idx]) return;
+            node.effects[idx][field] = val;
+            renderNodes();
+        }
+
+        function updateEffectAmount(idx, rawVal) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node || !node.effects[idx]) return;
+            node.effects[idx].amount = parseTypedValue(rawVal);
+            renderNodes();
+        }
+
+        function removeEffect(idx) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) return;
+            node.effects.splice(idx, 1);
+            renderAll();
+        }
+
+        function addLink() {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) return;
+            node.links.push({ label: 'Nowe przejście', target: '', conditions: [] });
+            renderAll();
+        }
+
+        function updateLink(idx, field, val) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node || !node.links[idx]) return;
+            node.links[idx][field] = val;
+            renderAll();
+        }
+
+        function removeLink(idx) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node) return;
+            node.links.splice(idx, 1);
+            renderAll();
+        }
+
+        function addCondition(linkIdx) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node || !node.links[linkIdx]) return;
+            node.links[linkIdx].conditions.push({ field: 'strength', op: '>=', value: 1 });
+            renderAll();
+        }
+
+        function updateCondition(linkIdx, condIdx, field, val) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            const cond = node?.links[linkIdx]?.conditions[condIdx];
+            if (!cond) return;
+            cond[field] = val;
+            renderNodes();
+        }
+
+        function updateConditionValue(linkIdx, condIdx, rawVal) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            const cond = node?.links[linkIdx]?.conditions[condIdx];
+            if (!cond) return;
+            cond.value = parseTypedValue(rawVal);
+            renderNodes();
+        }
+
+        function removeCondition(linkIdx, condIdx) {
+            const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!node || !node.links[linkIdx]) return;
+            node.links[linkIdx].conditions.splice(condIdx, 1);
+            renderAll();
+        }
+
+        function parseTypedValue(raw) {
+            const trimmed = String(raw).trim();
+            if (trimmed === 'true') return true;
+            if (trimmed === 'false') return false;
+            if (trimmed !== '' && !isNaN(Number(trimmed))) return Number(trimmed);
+            return raw;
+        }
+
+        // Dodawanie, szybkie łączenie (+), duplikowanie i usuwanie węzłów
+        function spawnNode(type, customPos = null) {
+            document.getElementById('addNodeDropdown').classList.add('hidden');
+            const id = `step_${appState.quest.nodes.length + 1}_${Math.floor(Math.random() * 90 + 10)}`;
+            const pos = customPos || {
+                x: Math.max(40, Math.round((-canvasState.panX + 260) / canvasState.scale)),
+                y: Math.max(40, Math.round((-canvasState.panY + 180) / canvasState.scale))
+            };
+            const newNode = {
+                id,
+                title: `Nowy etap (${type})`,
+                type,
+                event: type === 'dialog' ? 'interact:npc' : 'step_triggered',
+                notes: '',
+                effects: [],
+                links: []
+            };
+            appState.quest.nodes.push(newNode);
+            appState.positions[id] = pos;
+            appState.selectedNodeId = id;
+            updateTopMetaBadges();
+            renderAll();
+            return newNode;
+        }
+
+        function quickSpawnConnectedNode(srcNodeId, linkIdx) {
+            const srcNode = appState.quest.nodes.find(n => n.id === srcNodeId);
+            if (!srcNode || !srcNode.links[linkIdx]) return;
+            const srcPos = appState.positions[srcNodeId] || { x: 100, y: 100 };
+            const created = spawnNode('event', { x: srcPos.x + 370, y: srcPos.y + linkIdx * 110 });
+            srcNode.links[linkIdx].target = created.id;
+            renderAll();
+            showToast(`Utworzono i połączono węzeł #${created.id}`, 'success');
+        }
+
+        function addLinkAndSpawn(srcNodeId) {
+            const srcNode = appState.quest.nodes.find(n => n.id === srcNodeId);
+            if (!srcNode) return;
+            const srcPos = appState.positions[srcNodeId] || { x: 100, y: 100 };
+            const created = spawnNode('event', { x: srcPos.x + 370, y: srcPos.y });
+            srcNode.links.push({ label: 'Dalej', target: created.id, conditions: [] });
+            renderAll();
+            showToast(`Dodano przejście do #${created.id}`, 'success');
+        }
+
+        function duplicateCurrentNode() {
+            const orig = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
+            if (!orig) return;
+            const copy = JSON.parse(JSON.stringify(orig));
+            copy.id = `${orig.id}_copy_${Math.floor(Math.random() * 90 + 10)}`;
+            copy.title = `${orig.title} (kopia)`;
+            const origPos = appState.positions[orig.id] || { x: 100, y: 100 };
+            appState.positions[copy.id] = { x: origPos.x + 40, y: origPos.y + 50 };
+            appState.quest.nodes.push(copy);
+            appState.selectedNodeId = copy.id;
+            updateTopMetaBadges();
+            renderAll();
+            showToast('Zduplikowano węzeł', 'info');
+        }
+
+        function deleteCurrentNode() {
+            const id = appState.selectedNodeId;
+            if (!id) return;
+            appState.quest.nodes = appState.quest.nodes.filter(n => n.id !== id);
+            appState.quest.entries = appState.quest.entries.filter(e => e !== id);
+            if (appState.quest.start === id) {
+                appState.quest.start = appState.quest.nodes[0]?.id || '';
+            }
+            appState.quest.nodes.forEach(n => {
+                n.links.forEach(l => { if (l.target === id) l.target = ''; });
+            });
+            delete appState.positions[id];
+            appState.selectedNodeId = appState.quest.nodes[0]?.id || null;
+            updateTopMetaBadges();
+            renderAll();
+            showToast(`Usunięto węzeł #${id}`, 'warning');
+        }
+
+        function createNewQuest() {
+            loadQuestData({
+                version: 1,
+                id: 'new.quest',
+                title: 'Nowy Quest',
+                start: 'start_node',
+                entries: [],
+                entry: { level: 1, requires: [], location: 'Lublin · Stare Miasto', giver: 'Zleceniodawca' },
+                nodes: [
+                    {
+                        id: 'start_node',
+                        title: 'Rozpoczęcie zadania',
+                        type: 'dialog',
+                        event: 'interact:giver',
+                        notes: 'Wpisz treść pierwszego dialogu...',
+                        effects: [],
+                        links: []
+                    }
+                ]
+            }, true);
+            showToast('Utworzono czysty szablon questa', 'info');
+        }
+
+        // =========================================================================
+        // 7. IMPORT & EKSPORT JSON
+        // =========================================================================
+        function openImportModal() {
+            document.getElementById('importJsonTextarea').value = '';
+            document.getElementById('importModal').classList.remove('hidden');
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('importJsonTextarea').value = e.target.result;
+            };
+            reader.readAsText(file);
+        }
+
+        function importFromTextarea() {
+            const raw = document.getElementById('importJsonTextarea').value.trim();
+            if (!raw) {
+                showToast('Wklej kod JSON lub wybierz plik z dysku.', 'warning');
+                return;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray((parsed.quest ?? parsed).nodes)) {
+                    throw new Error('Brak tablicy "nodes" w pliku JSON.');
+                }
+                loadQuestData(parsed.quest ?? parsed, true);
+                closeModal('importModal');
+                fitViewToNodes();
+                showToast(`Załadowano quest "${parsed.title || parsed.id}" (${appState.quest.nodes.length} węzłów)`, 'success');
+            } catch (err) {
+                showToast(`Błąd parsowania JSON: ${err.message}`, 'error');
+            }
+        }
+
+        function buildCleanQuestExport() {
+            const q = appState.quest;
+            return {
+                version: q.version,
+                title: q.title,
+                start: q.start,
+                entries: q.entries,
+                nodes: q.nodes.map(n => ({
+                    id: n.id,
+                    title: n.title,
+                    type: n.type,
+                    event: n.event,
+                    notes: n.notes,
+                    effects: n.effects,
+                    links: n.links
+                })),
+                id: q.id,
+                entry: q.entry,
+                editor: { positions: appState.positions }
+            };
+        }
+
+        function openExportModal() {
+            const jsonText = JSON.stringify(buildCleanQuestExport(), null, 2);
+            document.getElementById('exportJsonPre').textContent = jsonText;
+            document.getElementById('exportFilenameTag').textContent = `${appState.quest.id || 'quest'}.json`;
+            document.getElementById('exportModal').classList.remove('hidden');
+        }
+
+        function copyExportedJson() {
+            const text = JSON.stringify(buildCleanQuestExport(), null, 2);
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast('Skopiowano sformatowany JSON do schowka', 'success');
+        }
+
+        function downloadExportedJson() {
+            const text = JSON.stringify(buildCleanQuestExport(), null, 2);
+            const blob = new Blob([text], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${appState.quest.id || 'quest'}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Pobrano plik JSON', 'success');
+        }
+
+        // =========================================================================
+        // 8. SYMULATOR ROZGRYWKI (PLAYTEST ENGINE)
+        // =========================================================================
+        function openPlaytestModal() {
+            const q = appState.quest;
+            const select = document.getElementById('playtestStartSelect');
+            const candidates = [q.start, ...q.entries].filter((v, i, a) => v && a.indexOf(v) === i && q.nodes.some(n => n.id === v));
+            if (candidates.length === 0 && q.nodes.length > 0) candidates.push(q.nodes[0].id);
+
+            select.innerHTML = candidates.map(id => {
+                const n = q.nodes.find(node => node.id === id);
+                const tag = id === q.start ? '[START]' : '[ENTRY]';
+                return `<option value="${escapeHtml(id)}">${tag} ${escapeHtml(id)} — ${escapeHtml(n?.title || '')}</option>`;
+            }).join('');
+
+            document.getElementById('playtestModal').classList.remove('hidden');
+            renderPlaytestSetup();
+        }
+
+        function renderPlaytestSetup() {
+            playtestState = null;
+            for (const id of ['playtestInventoryList', 'playtestVarsList', 'playtestLogList']) document.getElementById(id).replaceChildren();
+            const q = appState.quest;
+            const fields = document.createElement('div');
+            fields.className = 'space-y-2';
+            fields.innerHTML = `<label class="block text-xs">Poziom postaci testowej
+                <input id="umlTestLevel" type="number" min="1" value="${q.entry.level}" class="bg-obsidian-800 rounded px-2 py-1">
+                </label>${q.entry.requires.map(id => `<label class="block text-xs">
+                <input type="checkbox" class="uml-requirement" value="${escapeHtml(id)}"> Ukończono ${escapeHtml(QUEST_TITLES.get(id) || id)}</label>`).join('')}`;
+            const button = document.createElement('button');
+            button.className = 'px-3 py-1.5 rounded bg-emerald-800 text-xs';
+            button.textContent = 'Sprawdź i zacznij';
+            button.onclick = () => {
+                const done = [...fields.querySelectorAll('.uml-requirement:checked')].map(input => input.value);
+                startPlaytest(document.getElementById('playtestStartSelect').value, Number(fields.querySelector('#umlTestLevel').value), done);
+            };
+            fields.append(button);
+            document.getElementById('playtestStageArea').replaceChildren(fields);
+        }
+
+        function meetsEntry(entry, level, done) {
+            return Number.isInteger(level) && level >= entry.level && entry.requires.every(id => done.includes(id));
+        }
+
+        function startPlaytest(startId, level, done) {
+            const q = appState.quest;
+            if (!meetsEntry(q.entry, level, done)) {
+                showToast('Postać nie spełnia warunków rozpoczęcia questa.', 'warning');
+                return;
+            }
+            // Zbierz wszystkie pola z warunków w całym queście jako zmienne symulacji
+            const vars = Object.create(null);
+            q.nodes.forEach(n => {
+                n.links.forEach(l => {
+                    l.conditions.forEach(c => {
+                        if (!(c.field in vars)) {
+                            if (typeof c.value === 'boolean') vars[c.field] = false;
+                            else if (typeof c.value === 'number') vars[c.field] = 0;
+                            else vars[c.field] = '';
+                        }
+                    });
+                });
+            });
+
+            playtestState = {
+                currentNodeId: startId,
+                inventory: Object.create(null),
+                equipped: new Set(),
+                variables: vars,
+                logs: []
+            };
+            enterPlaytestNode(startId);
+        }
+
+        function enterPlaytestNode(nodeId) {
+            const node = appState.quest.nodes.find(n => n.id === nodeId);
+            if (!node) return;
+            playtestState.currentNodeId = nodeId;
+            playtestState.logs.unshift(`→ [${node.id}] ${node.title}`);
+
+            // Zastosuj efekty węzła
+            node.effects.forEach(eff => {
+                if (eff.action === 'grant') {
+                    const qty = Math.max(1, Math.trunc(Number(eff.amount)) || 1);
+                    playtestState.inventory[eff.item] = (playtestState.inventory[eff.item] || 0) + qty;
+                    playtestState.logs.unshift(`   + Otrzymano: ${eff.item} (x${qty})`);
+                } else if (eff.action === 'take') {
+                    const qty = Math.max(1, Math.trunc(Number(eff.amount)) || 1);
+                    const curr = playtestState.inventory[eff.item] || 0;
+                    playtestState.inventory[eff.item] = Math.max(0, curr - qty);
+                    if (playtestState.inventory[eff.item] === 0) {
+                        delete playtestState.inventory[eff.item];
+                        playtestState.equipped.delete(eff.item);
+                    }
+                    playtestState.logs.unshift(`   - Zabrano: ${eff.item} (x${qty})`);
+                } else if (eff.action === 'equip') {
+                    if (playtestState.inventory[eff.item]) playtestState.equipped.add(eff.item);
+                } else if (eff.action === 'unequip') {
+                    playtestState.equipped.delete(eff.item);
+                } else if (eff.action === 'set') {
+                    playtestState.variables[eff.item] = eff.amount;
+                    playtestState.logs.unshift(`   = Ustawiono: ${eff.item} = ${eff.amount}`);
+                }
+            });
+
+            renderPlaytestUI();
+        }
+
+        function transitionAllowed(link) {
+            return !link.conditions.length || (link.mode === 'any'
+                ? link.conditions.some(evaluateCondition) : link.conditions.every(evaluateCondition));
+        }
+
+        function evaluateCondition(cond) {
+            const actual = playtestState.variables[cond.field];
+            const expected = cond.value;
+            switch (cond.op) {
+                case '==': return actual === expected;
+                case '!=': return actual !== expected;
+                case '>=': return typeof actual === 'number' && typeof expected === 'number' && actual >= expected;
+                case '<=': return typeof actual === 'number' && typeof expected === 'number' && actual <= expected;
+                case '>': return typeof actual === 'number' && typeof expected === 'number' && actual > expected;
+                case '<': return typeof actual === 'number' && typeof expected === 'number' && actual < expected;
+                default: return false;
+            }
+        }
+
+        function renderPlaytestUI() {
+            const q = appState.quest;
+            const node = q.nodes.find(n => n.id === playtestState.currentNodeId);
+            const stageArea = document.getElementById('playtestStageArea');
+
+            if (!node) {
+                stageArea.innerHTML = `<div class="text-rose-400">Błąd: Nie znaleziono węzła docelowego.</div>`;
+                return;
+            }
+
+            const meta = TYPE_META[node.type] || TYPE_META.event;
+
+            const linksButtons = node.links.map((lnk, idx) => {
+                const allMet = transitionAllowed(lnk);
+                const condText = formatConditions(lnk.conditions, lnk.mode);
+                return `
+                    <button ${allMet && lnk.target ? `onclick="enterPlaytestNode(${inlineArg(lnk.target)})"` : 'disabled'}
+                            class="w-full text-left p-3 rounded-lg border transition-all flex items-center justify-between gap-3 ${
+                                allMet && lnk.target
+                                    ? 'bg-obsidian-750 hover:bg-obsidian-700 border-gold-500/60 text-slatext cursor-pointer'
+                                    : 'bg-obsidian-900/60 border-obsidian-700 text-slate-500 cursor-not-allowed opacity-70'
+                            }">
+                        <div>
+                            <div class="font-medium text-xs flex items-center gap-2">
+                                <i class="fa-solid ${allMet ? 'fa-chevron-right text-gold-400' : 'fa-lock text-rose-400'} text-[10px]"></i>
+                                <span>${escapeHtml(lnk.label)}</span>
+                            </div>
+                            ${condText ? `<div class="font-mono text-[10px] mt-1 ${allMet ? 'text-emerald-400' : 'text-rose-400'}">Warunek: ${escapeHtml(condText)}</div>` : ''}
+                        </div>
+                        <span class="font-mono text-[10px] text-slate-400 shrink-0">→ #${escapeHtml(lnk.target || 'brak')}</span>
+                    </button>
+                `;
+            }).join('');
+
+            stageArea.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pb-2 border-b border-obsidian-700">
+                    <span><i class="fa-solid fa-location-dot text-gold-400 mr-1"></i>${escapeHtml(q.entry.location)}</span>
+                    <span><i class="fa-solid fa-user-shield text-sky-400 mr-1"></i>${escapeHtml(q.entry.giver)}</span>
+                </div>
+
+                <div class="p-4 rounded-xl bg-obsidian-900 border border-obsidian-700 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${meta.label}</span>
+                        <span class="font-mono text-xs text-gold-300">#${escapeHtml(node.id)}</span>
+                    </div>
+                    <h4 class="font-display font-bold text-base text-slatext">${escapeHtml(node.title)}</h4>
+                    ${node.event ? `<div class="font-mono text-[11px] text-emerald-400"><i class="fa-solid fa-bolt mr-1"></i>Wyzwalacz: ${escapeHtml(node.event)}</div>` : ''}
+                    ${node.notes ? `<p class="text-xs text-slate-300 bg-obsidian-950/70 p-3 rounded-lg border border-obsidian-700/70 italic">„${escapeHtml(node.notes)}”</p>` : ''}
+                </div>
+
+                <div class="space-y-2">
+                    <div class="font-mono text-[10px] uppercase text-slate-400">Dostępne przejścia / akcje gracza:</div>
+                    ${linksButtons || `
+                        <div class="p-3 rounded-lg bg-emerald-950/30 border border-emerald-700/50 text-xs text-emerald-300 flex items-center justify-between">
+                            <span>Osiągnięto węzeł końcowy ścieżki.</span>
+                            <button onclick="renderPlaytestSetup()" class="px-2.5 py-1 rounded bg-emerald-600 text-obsidian-950 font-semibold text-xs">Zrestartuj</button>
+                        </div>
+                    `}
+                </div>
+            `;
+
+            // Render ekwipunku
+            const invEntries = Object.entries(playtestState.inventory);
+            document.getElementById('playtestInventoryList').innerHTML = invEntries.length > 0
+                ? invEntries.map(([item, qty]) => `
+                    <div class="flex items-center justify-between px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px]">
+                        <span class="text-amber-200 truncate">${escapeHtml(item)}${playtestState.equipped.has(item) ? ' · założony' : ''}</span>
+                        <span class="text-gold-400 font-bold">x${qty}</span>
+                    </div>
+                `).join('')
+                : `<div class="text-[11px] text-slate-500 italic">Pusty ekwipunek</div>`;
+
+            // Render zmiennych do ręcznego przełączania
+            const varEntries = Object.entries(playtestState.variables);
+            document.getElementById('playtestVarsList').innerHTML = varEntries.map(([key, val]) => {
+                if (typeof val === 'boolean') {
+                    return `
+                        <label class="flex items-center justify-between px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px] cursor-pointer">
+                            <span class="text-slate-300 truncate">${escapeHtml(key)}</span>
+                            <input type="checkbox" ${val ? 'checked' : ''} onchange="playtestState.variables[${inlineArg(key)}] = this.checked; renderPlaytestUI();" class="accent-sky-400">
+                        </label>
+                    `;
+                }
+                return `
+                    <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px]">
+                        <span class="text-slate-300 truncate">${escapeHtml(key)}</span>
+                        <input type="${typeof val === 'number' ? 'number' : 'text'}" step="any" value="${escapeHtml(val)}" onchange="playtestState.variables[${inlineArg(key)}] = parseTypedValue(this.value); renderPlaytestUI();"
+                               class="w-16 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 text-right text-sky-300 focus:outline-none">
+                    </div>
+                `;
+            }).join('');
+
+            // Historia
+            document.getElementById('playtestLogList').innerHTML = playtestState.logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+        }
+
+        // =========================================================================
+        // 9. NAWIGACJA PO PŁÓTNIE (PAN, ZOOM, FOCUS, DRAG)
+        // =========================================================================
+        function applyTransform() {
+            canvasWorld.style.transform = `translate(${canvasState.panX}px, ${canvasState.panY}px) scale(${canvasState.scale})`;
+            document.getElementById('zoomLevelText').textContent = `${Math.round(canvasState.scale * 100)}%`;
+        }
+
+        function adjustZoom(delta) {
+            canvasState.scale = Math.min(1.5, Math.max(0.3, +(canvasState.scale + delta).toFixed(2)));
+            applyTransform();
+            renderEdges();
+        }
+
+        function fitViewToNodes() {
+            const ids = Object.keys(appState.positions);
+            if (!ids.length) return;
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            ids.forEach(id => {
+                const p = appState.positions[id];
+                if (p.x < minX) minX = p.x;
+                if (p.y < minY) minY = p.y;
+                if (p.x + 320 > maxX) maxX = p.x + 320;
+                if (p.y + 220 > maxY) maxY = p.y + 220;
+            });
+            const vw = canvasViewport.clientWidth;
+            const vh = canvasViewport.clientHeight;
+            const scaleX = vw / (maxX - minX + 120);
+            const scaleY = vh / (maxY - minY + 120);
+            canvasState.scale = Math.min(0.95, Math.max(0.12, +Math.min(scaleX, scaleY).toFixed(2)));
+            canvasState.panX = Math.round(40 - minX * canvasState.scale);
+            canvasState.panY = Math.round(60 - minY * canvasState.scale);
+            applyTransform();
+            renderEdges();
+        }
+
+        function focusNodeOnCanvas(nodeId) {
+            const pos = appState.positions[nodeId];
+            if (!pos) return;
+            selectNode(nodeId);
+            const vw = canvasViewport.clientWidth;
+            const vh = canvasViewport.clientHeight;
+            canvasState.scale = 0.9;
+            canvasState.panX = Math.round(vw / 2 - (pos.x + 150) * canvasState.scale);
+            canvasState.panY = Math.round(vh / 2 - (pos.y + 90) * canvasState.scale);
+            applyTransform();
+            renderEdges();
+        }
+
+        canvasViewport.addEventListener('mousedown', (e) => {
+            if (e.target === canvasViewport || e.target === canvasWorld || e.target.id === 'edgesSvg') {
+                canvasState.isPanning = true;
+                canvasState.panStartX = e.clientX - canvasState.panX;
+                canvasState.panStartY = e.clientY - canvasState.panY;
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (canvasState.draggingNodeId) {
+                const worldRect = canvasWorld.getBoundingClientRect();
+                const rawX = (e.clientX - worldRect.left) / canvasState.scale - canvasState.dragOffsetX;
+                const rawY = (e.clientY - worldRect.top) / canvasState.scale - canvasState.dragOffsetY;
+                const snapX = Math.max(0, Math.round(rawX / 10) * 10);
+                const snapY = Math.max(0, Math.round(rawY / 10) * 10);
+
+                appState.positions[canvasState.draggingNodeId] = { x: snapX, y: snapY };
+                const card = document.getElementById(`card_${canvasState.draggingNodeId}`);
+                if (card) {
+                    card.style.left = `${snapX}px`;
+                    card.style.top = `${snapY}px`;
+                }
+                renderEdges();
+                return;
+            }
+
+            if (canvasState.wiring) {
+                const worldRect = canvasWorld.getBoundingClientRect();
+                const cx = (e.clientX - worldRect.left) / canvasState.scale;
+                const cy = (e.clientY - worldRect.top) / canvasState.scale;
+                const { startX, startY } = canvasState.wiring;
+                const dx = Math.max(Math.abs(cx - startX) * 0.5, 60);
+                tempWire.setAttribute('d', `M ${startX} ${startY} C ${startX + dx} ${startY}, ${cx - dx} ${cy}, ${cx} ${cy}`);
+                return;
+            }
+
+            if (canvasState.isPanning) {
+                canvasState.panX = e.clientX - canvasState.panStartX;
+                canvasState.panY = e.clientY - canvasState.panStartY;
+                applyTransform();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            canvasState.draggingNodeId = null;
+            canvasState.isPanning = false;
+            stopWiring();
+        });
+
+        canvasViewport.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            adjustZoom(e.deltaY < 0 ? 0.07 : -0.07);
+        }, { passive: false });
+
+        function stopWiring() {
+            canvasState.wiring = null;
+            tempWire.classList.add('hidden');
+            tempWire.setAttribute('d', '');
+        }
+
+        // =========================================================================
+        // 10. POMOCNICZE FUNKCJE UI
+        // =========================================================================
+        function renderAll() {
+            validateQuestGraph();
+            renderNodes();
+            renderInspector();
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function toggleInspectorMobile() {
+            document.getElementById('rightInspector').classList.toggle('translate-x-full');
+        }
+
+        function showToast(msg, type = 'info') {
+            const area = document.getElementById('toastArea');
+            const el = document.createElement('div');
+            const palette = {
+                success: 'bg-emerald-950/95 border-emerald-500/70 text-emerald-200',
+                warning: 'bg-amber-950/95 border-amber-500/70 text-amber-200',
+                error: 'bg-rose-950/95 border-rose-500/70 text-rose-200',
+                info: 'bg-obsidian-800/95 border-gold-500/70 text-slatext'
+            };
+            el.className = `pointer-events-auto px-3 py-2 rounded-lg border shadow-xl text-xs backdrop-blur transition-all duration-300 ${palette[type] || palette.info}`;
+            el.textContent = msg;
+            area.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function inlineArg(value) {
+            return escapeHtml(JSON.stringify(String(value)));
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        document.getElementById('addNodeBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.getElementById('addNodeDropdown').classList.toggle('hidden');
+        });
+        window.addEventListener('click', () => document.getElementById('addNodeDropdown').classList.add('hidden'));
+
+        document.getElementById('topQuestTitleInput').addEventListener('input', (e) => {
+            if (appState.quest) {
+                appState.quest.title = e.target.value;
+                if (appState.activeTab === 'meta') renderInspector();
+            }
+        });
+
+        window.addEventListener('resize', renderEdges);
+
+        // Start aplikacji z wczytanym questem "Nabór do straży"
+        window.addEventListener('DOMContentLoaded', () => {
+            loadQuestData(DEFAULT_QUEST_JSON, true);
+            applyTransform();
+        });
+    </script>
+</body>
+</html>

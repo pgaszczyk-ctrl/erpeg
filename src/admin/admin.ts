@@ -1,3 +1,4 @@
+import { umlQuizy } from './umlQuizy';
 import { katalogEditor } from './katalogEditor';
 import { kluczEdycjiBroni, kodujLancuch, opcjeBroni, statystykiBroni, ustawEdycjeBroni } from '../content/edycjaBroni';
 import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
@@ -144,7 +145,7 @@ function loginScreen(error = '') {
 }
 
 function render() {
-  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['katalog', 'Katalog i skarbce'], ['settings', '⚙ Ustawienia']];
+  const tabs: [string, string][] = [['summary', '📊 Podsumowanie'], ['players', '🧍 Postacie'], ['missions', '📜 Misje'], ['codes', '🤫 Tajne hasła'], ['bugs', '🪲 Zgłoszenia'], ['kurier', '📰 Gazeta'], ['letters', '✉ Listy'], ['ideas', '✎ Pomysły'], ['porty', '⚓ Porty'], ['errors', '🐞 Błędy'], ['quizzes', '🧠 Quizy'], ['uml-quizzes', 'Quizy UML beta'], ['puzzles', '🧩 Łamigłówki'], ['bron', '⚔ Repozytorium broni'], ['pancerze', '🛡 Repozytorium pancerzy'], ['stwory', '🐺 Stworki'], ['ataki', '💥 Ataki specjalne'], ['katalog', 'Katalog i skarbce'], ['settings', '⚙ Ustawienia']];
   const header = el('header', {}, [
     el('h1', {}, ['EXP-LORE admin']),
     ...tabs.map(([id, label]) => btn(label, () => {
@@ -170,6 +171,7 @@ function render() {
   else if (tab === 'porty') void portyTab(main);
   else if (tab === 'kurier') void kurierTab(main);
   else if (tab === 'quizzes') quizzesTab(main);
+  else if (tab === 'uml-quizzes') umlQuizy(main, call);
   else if (tab === 'puzzles') void puzzlesTab(main);
   else if (tab === 'bron') void bronTab(main);
   else if (tab === 'pancerze') void pancerzTab(main);

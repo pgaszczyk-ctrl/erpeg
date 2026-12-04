@@ -1,3 +1,8 @@
+## 04.12.2026 — Quizy UML beta
+
+- Dodano załączony edytor do panelu admina, zapis i odczyt wersji roboczych JSON w osobnej tabeli Supabase. Szczegóły w `docs/QUIZY_UML_BETA.md`. Produkcja ma wąską łatkę 1.102 na obecny zestaw, bez przekierowania pinu produkcji i bez podłączenia questów do gry.
+- Porównano 32 kroki „Naboru do straży”, dopracowano warunki AND/OR i blokadę startu w symulatorze. Zapis, odczyt, kontrolę hasła, RLS i ponowienie zapisu sprawdzono w transakcji Supabase zakończonej wycofaniem.
+
 # Przekazanie projektu Exp-lore — ChatGPT
 
 ## 2026-12-03 — kreator i język logowania
