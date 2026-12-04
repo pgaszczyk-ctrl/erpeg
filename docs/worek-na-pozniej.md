@@ -113,6 +113,13 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ---
 
+## 10. Wysoki priorytet — NPC generowani z kodu (04.12.2026)
+
+- Zastąpić obecne modele GLB i sprite’y NPC postaciami generowanymi z kodu przy użyciu tego samego mechanizmu co główny bohater.
+- Zachować rozpoznawalny wygląd ważnych NPC oraz ich dotychczasowe funkcje i interakcje w grze.
+
+---
+
 ## Zamknięte
 
 (nic)
