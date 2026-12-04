@@ -98,6 +98,28 @@
         }
 
         #canvasViewport { touch-action: none; }
+        #questLibrary { overflow-y: auto; height: 100%; padding: 20px; }
+        .uml-catalog-header { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 14px; }
+        .uml-catalog-header h1 { font-size: 22px; color: #f3d478; margin-right: auto; }
+        .uml-catalog-header label, .uml-new-form label { display: grid; gap: 4px; font-size: 13px; }
+        .uml-catalog-header input, .uml-new-form input, .uml-new-form select, .uml-catalog-header button, .uml-new-form button, .uml-back {
+            background: #1c212e; border: 1px solid #444d61; border-radius: 6px; padding: 7px 10px; font-size: 13px;
+        }
+        .uml-primary { color: #151922; background: #d4af37 !important; border-color: #d4af37 !important; font-weight: 700; }
+        #questLibraryStatus { color: #fda4af; }
+        .uml-catalog-group { margin: 20px 0; }
+        .uml-catalog-group h2 { font-size: 16px; color: #f3d478; margin-bottom: 8px; }
+        .uml-catalog-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+        .uml-catalog-entry { text-align: left; background: #1c212e; border: 1px solid #384256; border-radius: 7px; padding: 10px 12px; display: flex; justify-content: space-between; gap: 8px; }
+        .uml-catalog-entry:hover, .uml-catalog-entry:focus-visible { border-color: #d4af37; }
+        .uml-catalog-entry small { color: #f3d478; }
+        .uml-new-form { display: grid; gap: 12px; background: #151922; border: 1px solid #8c6d2e; border-radius: 8px; padding: 20px; width: min(420px, 95vw); }
+        .uml-new-form h2 { color: #f3d478; }
+        @media (max-width: 1023px) {
+            #questWorkspace { flex-direction: column; min-height: 0; }
+            #rightInspector { position: static; transform: none; width: 100%; height: 48%; min-height: 0; border-top: 1px solid #444d61; }
+            #rightInspector.translate-x-full { display: none; }
+        }
         #nodesLayer { pointer-events: none; }
         .uml-node { pointer-events: auto; }
         #canvasViewport.is-panning, #canvasViewport.is-panning * { cursor: grabbing; }
@@ -116,8 +138,20 @@
 </head>
 <body class="h-screen w-screen flex flex-col font-sans antialiased">
 
+    <section id="questLibrary" aria-label="Lista questów">
+        <div class="uml-catalog-header">
+            <h1>Questy EXP-LORE</h1>
+            <label>Szukaj questa <input id="questLibrarySearch" type="search" placeholder="Wpisz nazwę" oninput="renderLibrary()"></label>
+            <button type="button" class="uml-primary" onclick="document.getElementById('newQuestTitle').value = ''; document.getElementById('newQuestModal').classList.remove('hidden'); document.getElementById('newQuestTitle').focus();">+ Dodaj quest</button>
+            <button type="button" onclick="openImportModal()">Importuj plik</button>
+        </div>
+        <p id="questLibraryStatus" role="status"></p>
+        <div id="questLibraryGroups"></div>
+    </section>
+    <div id="questEditor" class="hidden flex flex-col h-full min-h-0">
     <!-- 1. GÓRNY PASEK NARZĘDZI -->
     <header class="uml-toolbar bg-obsidian-800 border-b border-obsidian-700 px-3 sm:px-4 flex items-center justify-between z-30 shadow-xl shrink-0 gap-2">
+        <button type="button" class="uml-back" onclick="returnToLibrary()">← Lista questów</button>
         <!-- Logo & Tytuł Questa -->
         <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-gold-400 to-gold-600 flex items-center justify-center text-obsidian-950 shadow border border-gold-300/40 shrink-0">
@@ -150,29 +184,24 @@
                 </button>
                 <div id="addNodeDropdown" class="hidden absolute left-0 mt-1.5 w-52 rounded-lg bg-obsidian-800 border border-gold-600/50 shadow-2xl py-1 z-50">
                     <button onclick="spawnNode('dialog')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Dialog (dialog)</span>
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span><span>Rozmowa</span>
                     </button>
                     <button onclick="spawnNode('event')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
                         <span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>Zdarzenie / Cel (event)</span>
                     </button>
                     <button onclick="spawnNode('effect')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Efekt / Przedmioty (effect)</span>
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span><span>Nagroda lub wyposażenie</span>
                     </button>
                     <button onclick="spawnNode('condition')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-purple-400"></span><span>Warunek (condition)</span>
+                        <span class="w-2 h-2 rounded-full bg-purple-400"></span><span>Sprawdź warunek</span>
                     </button>
                     <button onclick="spawnNode('end')" class="w-full px-3 py-1.5 text-left text-xs hover:bg-obsidian-700 flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Zakończenie (end)</span>
+                        <span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Zakończenie</span>
                     </button>
                 </div>
             </div>
 
-            <button onclick="createNewQuest()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Wyczyść płótno i rozpocznij nowy quest">
-                <i class="fa-regular fa-file"></i>
-                <span class="hidden md:inline">Nowy Quest</span>
-            </button>
-
-            <button onclick="openImportModal()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Wczytaj plik JSON z dysku lub wklej kod">
+<button onclick="openImportModal()" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Wczytaj plik JSON z dysku lub wklej kod">
                 <i class="fa-solid fa-file-import text-gold-400"></i>
                 <span class="hidden sm:inline">Importuj JSON</span>
             </button>
@@ -188,12 +217,12 @@
 
             <button onclick="runAutoLayout(true)" class="px-2.5 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-xs text-slatext flex items-center gap-1.5 transition-colors" title="Automatycznie rozmieść węzły warstwami">
                 <i class="fa-solid fa-wand-magic-sparkles text-sky-400"></i>
-                <span class="hidden lg:inline">Auto-Layout</span>
+                <span class="hidden lg:inline">Uporządkuj graf</span>
             </button>
 
             <button onclick="openPlaytestModal()" class="px-3 py-1.5 rounded-lg bg-emerald-900/70 hover:bg-emerald-800/80 border border-emerald-500/50 text-emerald-200 font-semibold text-xs flex items-center gap-1.5 shadow transition-colors" title="Przetestuj przejścia, warunki i ekwipunek">
                 <i class="fa-solid fa-play text-[10px]"></i>
-                <span>Symuluj Quest</span>
+                <span>Wypróbuj quest</span>
             </button>
 
             <!-- Kontrolki Zoom -->
@@ -212,7 +241,7 @@
     </header>
 
     <!-- GŁÓWNY OBSZAR ROBOCZY -->
-    <div class="flex-1 flex relative overflow-hidden">
+    <div id="questWorkspace" class="flex-1 flex relative overflow-hidden">
 
         <!-- 2. CENTRALNE PŁÓTNO UML -->
         <main id="canvasViewport" class="flex-1 relative overflow-hidden uml-dot-grid cursor-grab active:cursor-grabbing">
@@ -267,10 +296,10 @@
                     <i class="fa-solid fa-cube"></i><span>Węzeł</span>
                 </button>
                 <button id="tabBtnMeta" onclick="switchInspectorTab('meta')" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slatext flex items-center justify-center gap-1.5 transition-colors">
-                    <i class="fa-solid fa-compass"></i><span>Quest & Lok.</span>
+                    <i class="fa-solid fa-compass"></i><span>Ustawienia questa</span>
                 </button>
                 <button id="tabBtnValid" onclick="switchInspectorTab('valid')" class="py-2.5 px-2 border-b-2 border-transparent text-slate-400 hover:text-slatext flex items-center justify-center gap-1.5 transition-colors">
-                    <i class="fa-solid fa-shield-halved"></i><span>Walidacja</span>
+                    <i class="fa-solid fa-shield-halved"></i><span>Sprawdź quest</span>
                     <span id="validBadgeCount" class="text-[10px] font-mono px-1.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50">0</span>
                 </button>
             </div>
@@ -281,7 +310,7 @@
             <!-- Stopka Akcji Węzła (widoczna w zakładce Węzeł) -->
             <div id="nodeActionFooter" class="p-3 bg-obsidian-900 border-t border-obsidian-700 flex items-center gap-2 shrink-0">
                 <button onclick="duplicateCurrentNode()" class="flex-1 py-1.5 px-2.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-slatext flex items-center justify-center gap-1.5 transition-colors">
-                    <i class="fa-regular fa-copy"></i> Duplikuj węzeł
+                    <i class="fa-regular fa-copy"></i> Powiel krok
                 </button>
                 <button onclick="deleteCurrentNode()" class="py-1.5 px-3 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-800/60 text-rose-300 flex items-center justify-center gap-1.5 transition-colors">
                     <i class="fa-solid fa-trash-can"></i> Usuń
@@ -290,6 +319,21 @@
         </aside>
     </div>
 
+    </div>
+
+    <div id="newQuestModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+        <div class="uml-new-form" role="dialog" aria-label="Dodaj quest">
+            <h2>Dodaj quest</h2>
+            <label>Nazwa <input id="newQuestTitle" maxlength="250" autocomplete="off" onkeydown="if(event.key==='Enter') createFromLibrary()"></label>
+            <label>Grupa <select id="newQuestCategory">
+                <option value="local">Lokalne, miejskie</option>
+                <option value="repeatable">Powtarzalne w każdym mieście</option>
+                <option value="lore">Lore</option>
+            </select></label>
+            <div><button type="button" onclick="closeModal('newQuestModal')">Anuluj</button>
+            <button class="uml-primary" type="button" onclick="createFromLibrary()">Utwórz quest</button></div>
+        </div>
+    </div>
     <!-- MODAL: IMPORT JSON -->
     <div id="importModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-obsidian-800 border border-gold-600/60 rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
@@ -339,7 +383,7 @@
                 <pre id="exportJsonPre" class="font-mono text-[11px] text-emerald-300 leading-relaxed select-text"></pre>
             </div>
             <div class="px-4 py-3 bg-obsidian-900 border-t border-obsidian-700 flex items-center justify-between">
-                <span class="text-[11px] text-slate-400">Format w pełni zgodny ze strukturą <code class="text-gold-300">quest.json</code></span>
+                <span class="text-[11px] text-slate-400">Plik dla programisty</span>
                 <div class="flex gap-2">
                     <button onclick="copyExportedJson()" class="px-3 py-1.5 rounded-lg bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-slatext text-xs flex items-center gap-1.5">
                         <i class="fa-regular fa-clipboard text-gold-400"></i> Kopiuj JSON
@@ -419,6 +463,10 @@
         window.addEventListener('message', event => {
             if (event.source !== window.parent || event.source === window || event.data?.type !== 'erpeg-admin-uml' || !event.ports[0] || adminPort) return;
             adminPort = event.ports[0];
+            gameMissions = Array.isArray(event.data.missions) ? event.data.missions : [];
+            if (Array.isArray(event.data.items)) {
+                for (const [id, label] of event.data.items) ITEM_LABELS.set(id, label);
+            }
             adminPort.onmessage = ({ data }) => {
                 const request = requests.get(data.id);
                 if (!request) return;
@@ -428,6 +476,7 @@
                 else request.resolve(data.result);
             };
             document.getElementById('serverButtons').classList.remove('hidden');
+            void showLibrary();
         });
         function callAdmin(action, fields = {}) {
             return new Promise((resolve, reject) => {
@@ -449,6 +498,7 @@
                 if (pendingSave?.serialized !== serialized) pendingSave = { draftId: crypto.randomUUID(), serialized };
                 await callAdmin('save', { draftId: pendingSave.draftId, quest });
                 pendingSave = undefined;
+                lastSavedDocument = serialized;
                 showToast('Zapisano wersję roboczą na serwerze.', 'success');
             } catch (error) {
                 showToast(error.message, 'error');
@@ -469,13 +519,12 @@
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'w-full text-left px-3 py-2 rounded bg-obsidian-750 hover:bg-obsidian-700';
-                    button.textContent = draft.title + ' · ' + draft.quest_id + ' · ' + new Date(draft.created_at).toLocaleString('pl-PL');
+                    button.textContent = draft.title + ' · ' + new Date(draft.created_at).toLocaleString('pl-PL');
                     button.onclick = async () => {
                         button.disabled = true;
                         try {
                             const quest = await callAdmin('open', { draftId: draft.id });
-                            loadQuestData(quest, true);
-                            focusNodeOnCanvas(appState.selectedNodeId);
+                            showEditor(quest);
                             closeModal('serverModal');
                         } catch (error) {
                             showToast(error.message, 'error');
@@ -1096,11 +1145,11 @@
             q.entry = {
                 level: Math.max(1, Math.trunc(Number(q.entry?.level)) || 1),
                 requires: Array.isArray(q.entry?.requires) ? q.entry.requires.filter(id => typeof id === 'string') : [],
-                location: q.entry?.location || 'Nieznana lokalizacja',
-                giver: q.entry?.giver || 'Brak zleceniodawcy'
+                location: q.entry?.location ?? '',
+                giver: q.entry?.giver ?? ''
             };
             q.nodes = Array.isArray(q.nodes) ? q.nodes.map(n => ({
-                id: n.id || `node_${Math.random().toString(36).slice(2, 6)}`,
+                id: n.id || 'step.' + crypto.randomUUID(),
                 title: n.title || n.id || 'Bez nazwy',
                 type: ['dialog', 'event', 'effect', 'condition', 'end'].includes(n.type) ? n.type : 'event',
                 event: n.event || '',
@@ -1114,6 +1163,9 @@
                 })) : []
             })) : [];
 
+            q.editor = q.editor && typeof q.editor === 'object' ? q.editor : {};
+            q.editor.category = Object.hasOwn(GROUPS, q.editor.category) ? q.editor.category :
+                q.id === DEFAULT_QUEST_JSON.id ? 'lore' : q.id.startsWith('quest.') ? 'repeatable' : 'local';
             appState.positions = Object.create(null);
             appState.quest = q;
             appState.selectedNodeId = q.start && q.nodes.some(n => n.id === q.start)
@@ -1250,7 +1302,7 @@
                                 badgeStyle = 'bg-purple-950/80 text-purple-300 border-purple-700/50';
                                 prefix = 'set ';
                             }
-                            return `<span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${badgeStyle}">${prefix}${escapeHtml(String(eff.amount))} ${escapeHtml(eff.item)}</span>`;
+                            return `<span class="font-mono text-[10px] px-1.5 py-0.5 rounded border ${badgeStyle}">${prefix}${escapeHtml(String(eff.amount))} ${escapeHtml(ITEM_LABELS.get(eff.item) || FIELD_LABELS[eff.item] || 'Przedmiot z projektu')}</span>`;
                         }).join('')}
                     </div>
                 ` : '';
@@ -1293,11 +1345,10 @@
                     <!-- Nagłówek karty UML -->
                     <div class="px-3 py-1.5 rounded-t-[9px] bg-gradient-to-r ${meta.headerGrad} border-b border-obsidian-700 flex items-center justify-between gap-2 cursor-move">
                         <div class="flex items-center gap-1.5 min-w-0">
-                            <span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${meta.label}</span>
+                            <span class="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${STEP_LABELS[node.type]}</span>
                             ${isMainStart ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-500 text-obsidian-950">START</span>' : ''}
                             ${isAltEntry ? '<span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-gold-400 text-obsidian-950">ENTRY</span>' : ''}
                         </div>
-                        <span class="font-mono text-[10px] text-slate-400 truncate">#${escapeHtml(node.id)}</span>
                     </div>
 
                     <!-- Tytuł oraz Wyzwalacz Event -->
@@ -1306,7 +1357,7 @@
                         ${node.event ? `
                             <div class="mt-1 inline-flex items-center gap-1 font-mono text-[10px] text-gold-300/90 bg-obsidian-950/80 px-1.5 py-0.5 rounded border border-obsidian-700">
                                 <i class="fa-solid fa-bolt text-[9px] text-gold-400"></i>
-                                <span>${escapeHtml(node.event)}</span>
+                                <span>${escapeHtml(visibleEvent(node.event))}</span>
                             </div>
                         ` : ''}
                     </div>
@@ -1513,7 +1564,7 @@
                 const val = typeof c.value === 'number' && !Number.isInteger(c.value)
                     ? Number(c.value.toFixed(2))
                     : c.value;
-                return `${c.field} ${c.op} ${val}`;
+                return `${shownField(c.field)} ${COMPARISON_LABELS[c.op] || ''} ${typeof val === 'boolean' ? (val ? 'tak' : 'nie') : val}`;
             }).join(mode === 'any' ? ' || ' : ' && ');
         }
 
@@ -1544,6 +1595,203 @@
             }
         }
 
+        const CITY_MISSIONS = [{"id": "quest.clock_opinion", "tytul": "Zegar ma własne zdanie", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Zegar ruszył po latach. Niestety każda wskazówka świętuje osobno. Pomożesz je pogodzić?", "zakonczenie": "Wreszcie jedna godzina dla wszystkich. Mój zegar nigdy nie był tak towarzyski.", "etapy": [{"typ": "zagadka", "anchor": 0, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Wzorzec ciśnienia: 2. Czujnik A: 2. Czujnik B: 5. Który czujnik wymaga sprawdzenia?", "odpowiedzi": ["A", "B", "Oba"], "dobra": 1, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "zagadka", "anchor": 0, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Czujnik B jest wadliwy; ciśnienie jest prawidłowe. Co naprawisz?", "odpowiedzi": ["Wymienię czujnik B", "Podniosę ciśnienie", "Wymienię dobry czujnik A"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "napraw", "anchor": 0, "cel": "Dokończ naprawę przy urządzeniu.", "sekund": 6, "ile": 1, "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.clock_opinion", "anchorCount": 1, "green": false, "requires": [], "stages": [{"typ": "zagadka", "anchor": 0, "cel": "quest.clock_opinion.runtime.1", "pytanie": "quest.clock_opinion.runtime.2", "odpowiedzi": ["quest.clock_opinion.runtime.3", "quest.clock_opinion.runtime.4", "quest.clock_opinion.runtime.5"], "dobra": 1, "podpowiedz": "quest.clock_opinion.runtime.6"}, {"typ": "zagadka", "anchor": 0, "cel": "quest.clock_opinion.runtime.7", "pytanie": "quest.clock_opinion.runtime.8", "odpowiedzi": ["quest.clock_opinion.runtime.9", "quest.clock_opinion.runtime.10", "quest.clock_opinion.runtime.11"], "dobra": 0, "podpowiedz": "quest.clock_opinion.runtime.12"}, {"typ": "napraw", "anchor": 0, "cel": "quest.clock_opinion.runtime.13", "sekund": 6, "ile": 1}], "giverKinds": ["shop", "alchemist", "gear", "maker", "workshop", "station"]}}, {"id": "quest.postman_stamp", "tytul": "Posłaniec zgubił kolejność", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Posłaniec dostarczył wszystkie listy, ale pomieszał potwierdzenia. Ustalmy, którędy naprawdę jechał.", "zakonczenie": "Listy były tam, gdzie trzeba. Tylko papierkowa robota pojechała inną drogą.", "etapy": [{"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Zapis trasy: koło o 09:00, trójkąt o 09:10, kwadrat o 09:20. Każdy odcinek trwa 10 minut.", "odpowiedzi": []}, {"typ": "zagadka", "anchor": 2, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Świadkowie: A widział koło o 09:00; B trójkąt o 09:10; C kwadrat o 09:05. Który zapis nie pasuje do trasy?", "odpowiedzi": ["A", "B", "C"], "dobra": 2, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "uklad", "anchor": 0, "cel": "Odtwórz trasę z potwierdzeń.", "tekst": "Pieczątki zapisują czas doręczenia: koło 09:00, trójkąt 09:10, kwadrat 09:20. Wybierz kolejne potwierdzenia od najwcześniejszego.", "karty": [{"id": "square", "tekst": "quest.postman_stamp.v2.card.square"}, {"id": "circle", "tekst": "quest.postman_stamp.v2.card.circle"}, {"id": "triangle", "tekst": "quest.postman_stamp.v2.card.triangle"}], "kolejnosc": ["circle", "triangle", "square"], "podpowiedz": "Porównaj godziny pieczątek. Relacja świadka C była pomyłką, nie musimy zmieniać sprawnych zegarów.", "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.postman_stamp", "anchorCount": 3, "green": false, "requires": [], "stages": [{"typ": "rozmowa", "anchor": 1, "cel": "quest.postman_stamp.runtime.1", "tekst": "quest.postman_stamp.runtime.2"}, {"typ": "zagadka", "anchor": 2, "cel": "quest.postman_stamp.runtime.3", "pytanie": "quest.postman_stamp.runtime.4", "odpowiedzi": ["quest.postman_stamp.runtime.5", "quest.postman_stamp.runtime.6", "quest.postman_stamp.runtime.7"], "dobra": 2, "podpowiedz": "quest.postman_stamp.runtime.8"}, {"typ": "uklad", "anchor": 0, "cel": "quest.postman_stamp.v2.goal", "tekst": "quest.postman_stamp.v2.order", "karty": [{"id": "square", "tekst": "quest.postman_stamp.v2.card.square"}, {"id": "circle", "tekst": "quest.postman_stamp.v2.card.circle"}, {"id": "triangle", "tekst": "quest.postman_stamp.v2.card.triangle"}], "kolejnosc": ["circle", "triangle", "square"], "podpowiedz": "quest.postman_stamp.v2.hint"}], "giverKinds": ["office", "shop", "merchant", "station"]}}, {"id": "quest.sleepy_guardian", "tytul": "Strażnik chce ciszy", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Mały strażnik zasłania przejście. Każdy głośny gwizdek tylko go drażni. Może potrzebuje innej melodii?", "zakonczenie": "Strażnik zasnął spokojnie obok przejścia. Zostawmy go w spokoju.", "etapy": [{"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Mały strażnik chowa głowę przy głośnym dźwięku, ale rozluźnia skrzydła przy spokojnych nutach. Stroiciel zostawia kartę: Do, Mi, Re.", "odpowiedzi": []}, {"typ": "decyzja", "anchor": 1, "wyborKlucz": "approach", "cel": "Wybierz rozwiązanie.", "tekst": "Strażnik już nie drży. Jak go przywitasz?", "opcje": [{"id": "quiet", "tekst": "quest.sleepy_guardian.runtime.7", "wynik": "quest.sleepy_guardian.runtime.8"}, {"id": "hum", "tekst": "quest.sleepy_guardian.runtime.9", "wynik": "quest.sleepy_guardian.runtime.10"}], "odpowiedzi": []}, {"typ": "melodia", "anchor": 1, "cel": "Zagraj: Do, Mi, Re.", "tekst": "Strażnik mruczy Mi–Re–Do, coraz ciszej. Powtórz tę opadającą melodię.", "nuty": [2, 1, 0], "warianty": [{"klucz": "approach", "wartosc": "quiet", "etap": {"typ": "napraw", "anchor": 1, "cel": "quest.sleepy_guardian.v2.goal.486", "sekund": 4, "ile": 1}}], "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.sleepy_guardian", "anchorCount": 2, "green": false, "requires": [], "stages": [{"typ": "rozmowa", "anchor": 1, "cel": "quest.sleepy_guardian.runtime.1", "tekst": "quest.sleepy_guardian.runtime.2"}, {"typ": "decyzja", "anchor": 1, "wyborKlucz": "approach", "cel": "quest.sleepy_guardian.runtime.5", "tekst": "quest.sleepy_guardian.runtime.6", "opcje": [{"id": "quiet", "tekst": "quest.sleepy_guardian.runtime.7", "wynik": "quest.sleepy_guardian.runtime.8"}, {"id": "hum", "tekst": "quest.sleepy_guardian.runtime.9", "wynik": "quest.sleepy_guardian.runtime.10"}]}, {"typ": "melodia", "anchor": 1, "cel": "quest.sleepy_guardian.runtime.3", "tekst": "quest.sleepy_guardian.v2.song", "nuty": [2, 1, 0], "warianty": [{"klucz": "approach", "wartosc": "quiet", "etap": {"typ": "napraw", "anchor": 1, "cel": "quest.sleepy_guardian.v2.goal.486", "sekund": 4, "ile": 1}}]}], "giverKinds": ["shop", "merchant", "library", "station"]}}, {"id": "quest.two_seals", "tytul": "Nie wszystkie latarnie naraz", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Nie mamy energii na cały plac. Wybierz dwa odczyty i zdecyduj, od której małej sieci zaczniemy.", "zakonczenie": "Pierwsza sieć działa. Miasto nie musi odzyskać wszystkiego jednego popołudnia.", "etapy": [{"typ": "badanie", "anchor": 1, "cel": "Zdobądź dowolne dwie pieczęcie.", "ile": 2, "tekst": "Trzej pomocnicy mają pieczęcie notesu. Odwiedź dowolnych dwóch, w wybranej kolejności. Złote znaki na mapie wskazują spotkania.", "tropy": [{"id": "transport", "anchor": 1, "tytul": "quest.two_seals.v2.clue.title.transport", "tekst": "quest.two_seals.v2.clue.text.transport"}, {"id": "garden", "anchor": 2, "tytul": "quest.two_seals.v2.clue.title.garden", "tekst": "quest.two_seals.v2.clue.text.garden"}, {"id": "craft", "anchor": 3, "tytul": "quest.two_seals.v2.clue.title.craft", "tekst": "quest.two_seals.v2.clue.text.craft"}], "odpowiedzi": []}, {"typ": "uklad", "anchor": 0, "cel": "Zestroj odbiorniki latarni.", "tekst": "Instrukcja: najpierw porównaj odczyty, potem ustaw wspólny rytm. Podłącz zasilanie dopiero na końcu. Ułóż trzy karty.", "karty": [{"id": "connect", "tekst": "quest.two_seals.v2.card.410"}, {"id": "tune", "tekst": "quest.two_seals.v2.card.411"}, {"id": "compare", "tekst": "quest.two_seals.v2.card.412"}], "kolejnosc": ["compare", "tune", "connect"], "podpowiedz": "Nie zasilaj niezestrojonej sieci. Najpierw porównanie, potem wspólny rytm.", "odpowiedzi": []}, {"typ": "decyzja", "anchor": 2, "wyborKlucz": "battery", "cel": "Wybierz rozwiązanie.", "tekst": "Druga latarnia czeka na podłączenie. Gdzie skierujesz zapas energii?", "opcje": [{"id": "workshop", "tekst": "quest.two_seals.runtime.13", "wynik": "quest.two_seals.runtime.14"}, {"id": "scope", "tekst": "quest.two_seals.runtime.15", "wynik": "quest.two_seals.runtime.16"}], "odpowiedzi": []}, {"typ": "napraw", "anchor": 2, "cel": "Podłącz drugą latarnię.", "sekund": 6, "ile": 1, "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.two_seals", "anchorCount": 4, "green": false, "requires": [], "stages": [{"typ": "badanie", "anchor": 1, "cel": "quest.two_seals.v2.goal.408", "ile": 2, "tekst": "quest.two_seals.v2.investigate", "tropy": [{"id": "transport", "anchor": 1, "tytul": "quest.two_seals.v2.clue.title.transport", "tekst": "quest.two_seals.v2.clue.text.transport"}, {"id": "garden", "anchor": 2, "tytul": "quest.two_seals.v2.clue.title.garden", "tekst": "quest.two_seals.v2.clue.text.garden"}, {"id": "craft", "anchor": 3, "tytul": "quest.two_seals.v2.clue.title.craft", "tekst": "quest.two_seals.v2.clue.text.craft"}]}, {"typ": "uklad", "anchor": 0, "cel": "quest.two_seals.v2.goal.414", "tekst": "quest.two_seals.v2.instructions.409", "karty": [{"id": "connect", "tekst": "quest.two_seals.v2.card.410"}, {"id": "tune", "tekst": "quest.two_seals.v2.card.411"}, {"id": "compare", "tekst": "quest.two_seals.v2.card.412"}], "kolejnosc": ["compare", "tune", "connect"], "podpowiedz": "quest.two_seals.v2.hint.413"}, {"typ": "decyzja", "anchor": 2, "wyborKlucz": "battery", "cel": "quest.two_seals.runtime.11", "tekst": "quest.two_seals.runtime.12", "opcje": [{"id": "workshop", "tekst": "quest.two_seals.runtime.13", "wynik": "quest.two_seals.runtime.14"}, {"id": "scope", "tekst": "quest.two_seals.runtime.15", "wynik": "quest.two_seals.runtime.16"}]}, {"typ": "napraw", "anchor": 2, "cel": "quest.two_seals.runtime.17", "sekund": 6, "ile": 1}], "giverKinds": ["office", "library", "station", "workshop", "maker"]}}, {"id": "quest.tea_map", "tytul": "Herbata na mapie", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Herbata rozlała się na szkicu. Poprawmy znaki, zanim ktoś zacznie szukać stacji w cukierni.", "zakonczenie": "Mapa czytelna, drogowskazy poprawione. Herbatę odtąd stawiam na osobnym stoliku.", "etapy": [{"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Kartograf pokazuje szkic z plamą po herbacie. Wiesz, że ten punkt jest sklepem, ale narysował tu symbol dworca. To jego szkic, nie prawdziwa mapa.", "odpowiedzi": []}, {"typ": "zagadka", "anchor": 1, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Jaki symbol powinien mieć sklep na szkicu?", "odpowiedzi": ["Sklep", "Dworzec", "Jezioro"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "zagadka", "anchor": 0, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Zaufany znak: trzy zęby koła nad kropką. Którą pieczęć zaakceptujesz?", "odpowiedzi": ["Trzy zęby nad kropką", "Dwa zęby pod kropką"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}], "requires": [], "runtime": {"id": "quest.tea_map", "anchorCount": 2, "green": false, "requires": [], "stages": [{"typ": "rozmowa", "anchor": 1, "cel": "quest.tea_map.runtime.1", "tekst": "quest.tea_map.runtime.2"}, {"typ": "zagadka", "anchor": 1, "cel": "quest.tea_map.runtime.3", "pytanie": "quest.tea_map.runtime.4", "odpowiedzi": ["quest.tea_map.runtime.5", "quest.tea_map.runtime.6", "quest.tea_map.runtime.7"], "dobra": 0, "podpowiedz": "quest.tea_map.runtime.8"}, {"typ": "zagadka", "anchor": 0, "cel": "quest.tea_map.runtime.9", "pytanie": "quest.tea_map.runtime.10", "odpowiedzi": ["quest.tea_map.runtime.11", "quest.tea_map.runtime.12"], "dobra": 0, "podpowiedz": "quest.tea_map.runtime.13"}], "giverKinds": ["shop", "merchant", "office", "library"]}}, {"id": "quest.flask_guardian", "tytul": "Strażnik zbyt gorliwy", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Warsztatowy strażnik nie wpuszcza nawet właściciela. Dobierz esencję i narzędzie, które pozwoli go spokojnie wyłączyć.", "zakonczenie": "Strażnik odpoczywa. Przed kolejnym uruchomieniem dopiszemy właściciela do listy gości.", "etapy": [{"typ": "decyzja", "anchor": 0, "wyborKlucz": "essence", "cel": "Wybierz rozwiązanie.", "tekst": "Pomocnik daje dwie próbki i obie instrukcje. Esencja liścia wycisza czujnik, esencja wody chłodzi regulator. Wybierz sposób uspokojenia strażnika.", "opcje": [{"id": "leaf", "tekst": "quest.flask_guardian.runtime.3", "wynik": "quest.flask_guardian.runtime.4"}, {"id": "water", "tekst": "quest.flask_guardian.runtime.5", "wynik": "quest.flask_guardian.runtime.6"}], "odpowiedzi": []}, {"typ": "melodia", "anchor": 1, "cel": "Dostrój filtr wyciszający.", "tekst": "Filtr liścia przepuszcza spokojny rytm Do–Re–Do. Powtórz go, żeby strażnik odróżniał ten sygnał od szelestu.", "nuty": [0, 1, 0], "warianty": [{"klucz": "essence", "wartosc": "water", "etap": {"typ": "uklad", "anchor": 1, "cel": "quest.flask_guardian.v2.goal.456", "tekst": "quest.flask_guardian.v2.instructions.451", "karty": [{"id": "fins", "tekst": "quest.flask_guardian.v2.card.452"}, {"id": "pad", "tekst": "quest.flask_guardian.v2.card.453"}, {"id": "regulator", "tekst": "quest.flask_guardian.v2.card.454"}], "kolejnosc": ["regulator", "pad", "fins"], "podpowiedz": "quest.flask_guardian.v2.hint.455"}}], "odpowiedzi": []}, {"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Strażnik przestaje alarmować na każdy szelest. Przepuszcza nawet własny cień.", "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.flask_guardian", "anchorCount": 2, "green": false, "requires": [], "stages": [{"typ": "decyzja", "anchor": 0, "wyborKlucz": "essence", "cel": "quest.flask_guardian.runtime.1", "tekst": "quest.flask_guardian.runtime.2", "opcje": [{"id": "leaf", "tekst": "quest.flask_guardian.runtime.3", "wynik": "quest.flask_guardian.runtime.4"}, {"id": "water", "tekst": "quest.flask_guardian.runtime.5", "wynik": "quest.flask_guardian.runtime.6"}]}, {"typ": "melodia", "anchor": 1, "cel": "quest.flask_guardian.v2.goal.450", "tekst": "quest.flask_guardian.v2.leaf", "nuty": [0, 1, 0], "warianty": [{"klucz": "essence", "wartosc": "water", "etap": {"typ": "uklad", "anchor": 1, "cel": "quest.flask_guardian.v2.goal.456", "tekst": "quest.flask_guardian.v2.instructions.451", "karty": [{"id": "fins", "tekst": "quest.flask_guardian.v2.card.452"}, {"id": "pad", "tekst": "quest.flask_guardian.v2.card.453"}, {"id": "regulator", "tekst": "quest.flask_guardian.v2.card.454"}], "kolejnosc": ["regulator", "pad", "fins"], "podpowiedz": "quest.flask_guardian.v2.hint.455"}}]}, {"typ": "rozmowa", "anchor": 1, "cel": "quest.flask_guardian.runtime.8", "tekst": "quest.flask_guardian.runtime.9"}], "giverKinds": ["workshop", "maker", "alchemist", "gear", "shop"]}}, {"id": "quest.garden_wheels", "tytul": "Ogródek dla małych gości", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Pomocnik chciałby ogródek z miejscem na odpoczynek. Zaplanuj trasę po próbki i wybierz, jak będzie wyglądał.", "zakonczenie": "Ogródek gotowy. Pomocnik twierdzi, że ławka przeszła już pierwszy test.", "etapy": [{"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Pomocnik przyniósł ładowarkę i składaną ławkę. Trzy próbki nasion dają zapach, blask albo cień. Każda para ma inny efekt.", "odpowiedzi": []}, {"typ": "decyzja", "anchor": 2, "wyborKlucz": "seeds", "cel": "Wybierz rozwiązanie.", "tekst": "Wybierz dwie różne próbki do małej rabaty.", "opcje": [{"id": "scent_glow", "tekst": "quest.garden_wheels.runtime.5", "wynik": "quest.garden_wheels.v2.choice.scent_glow"}, {"id": "scent_shade", "tekst": "quest.garden_wheels.runtime.7", "wynik": "quest.garden_wheels.v2.choice.scent_shade"}, {"id": "glow_shade", "tekst": "quest.garden_wheels.runtime.9", "wynik": "quest.garden_wheels.v2.choice.glow_shade"}], "odpowiedzi": []}, {"typ": "uklad", "anchor": 2, "cel": "Zbuduj wybrany kącik wśród zieleni.", "tekst": "Pachnące, świecące donice: najpierw ustaw donice, potem przewód lampki. Nasiona trafiają do nich na końcu.", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.460"}, {"id": "wire", "tekst": "quest.garden_wheels.v2.card.461"}, {"id": "pots", "tekst": "quest.garden_wheels.v2.card.462"}], "kolejnosc": ["pots", "wire", "seeds"], "podpowiedz": "Donice podtrzymują instalację; nasiona sadzimy po montażu.", "warianty": [{"klucz": "seeds", "wartosc": "scent_shade", "etap": {"typ": "uklad", "anchor": 2, "cel": "quest.garden_wheels.v2.goal.470", "tekst": "quest.garden_wheels.v2.instructions.465", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.466"}, {"id": "shade", "tekst": "quest.garden_wheels.v2.card.467"}, {"id": "pots", "tekst": "quest.garden_wheels.v2.card.468"}], "kolejnosc": ["pots", "shade", "seeds"], "podpowiedz": "quest.garden_wheels.v2.hint.469"}}, {"klucz": "seeds", "wartosc": "glow_shade", "etap": {"typ": "uklad", "anchor": 2, "cel": "quest.garden_wheels.v2.goal.476", "tekst": "quest.garden_wheels.v2.instructions.471", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.472"}, {"id": "wire", "tekst": "quest.garden_wheels.v2.card.473"}, {"id": "shade", "tekst": "quest.garden_wheels.v2.card.474"}], "kolejnosc": ["shade", "wire", "seeds"], "podpowiedz": "quest.garden_wheels.v2.hint.475"}}], "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.garden_wheels", "anchorCount": 3, "green": true, "requires": [], "stages": [{"typ": "rozmowa", "anchor": 1, "cel": "quest.garden_wheels.runtime.1", "tekst": "quest.garden_wheels.runtime.2"}, {"typ": "decyzja", "anchor": 2, "wyborKlucz": "seeds", "cel": "quest.garden_wheels.runtime.3", "tekst": "quest.garden_wheels.runtime.4", "opcje": [{"id": "scent_glow", "tekst": "quest.garden_wheels.runtime.5", "wynik": "quest.garden_wheels.v2.choice.scent_glow"}, {"id": "scent_shade", "tekst": "quest.garden_wheels.runtime.7", "wynik": "quest.garden_wheels.v2.choice.scent_shade"}, {"id": "glow_shade", "tekst": "quest.garden_wheels.runtime.9", "wynik": "quest.garden_wheels.v2.choice.glow_shade"}]}, {"typ": "uklad", "anchor": 2, "cel": "quest.garden_wheels.v2.goal.464", "tekst": "quest.garden_wheels.v2.instructions.459", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.460"}, {"id": "wire", "tekst": "quest.garden_wheels.v2.card.461"}, {"id": "pots", "tekst": "quest.garden_wheels.v2.card.462"}], "kolejnosc": ["pots", "wire", "seeds"], "podpowiedz": "quest.garden_wheels.v2.hint.463", "warianty": [{"klucz": "seeds", "wartosc": "scent_shade", "etap": {"typ": "uklad", "anchor": 2, "cel": "quest.garden_wheels.v2.goal.470", "tekst": "quest.garden_wheels.v2.instructions.465", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.466"}, {"id": "shade", "tekst": "quest.garden_wheels.v2.card.467"}, {"id": "pots", "tekst": "quest.garden_wheels.v2.card.468"}], "kolejnosc": ["pots", "shade", "seeds"], "podpowiedz": "quest.garden_wheels.v2.hint.469"}}, {"klucz": "seeds", "wartosc": "glow_shade", "etap": {"typ": "uklad", "anchor": 2, "cel": "quest.garden_wheels.v2.goal.476", "tekst": "quest.garden_wheels.v2.instructions.471", "karty": [{"id": "seeds", "tekst": "quest.garden_wheels.v2.card.472"}, {"id": "wire", "tekst": "quest.garden_wheels.v2.card.473"}, {"id": "shade", "tekst": "quest.garden_wheels.v2.card.474"}], "kolejnosc": ["shade", "wire", "seeds"], "podpowiedz": "quest.garden_wheels.v2.hint.475"}}]}], "giverKinds": ["merchant", "shop", "library", "office"]}}, {"id": "quest.noisy_neighbours", "tytul": "Czyja para hałasuje?", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Dwaj sąsiedzi słyszą ten sam stuk i obwiniają siebie nawzajem. Sprawdźmy, skąd naprawdę dochodzi.", "zakonczenie": "Luźny wspólny regulator, żadnego sabotażu. Teraz można porozmawiać przy herbacie.", "etapy": [{"typ": "rozmowa", "anchor": 1, "cel": "Porozmawiaj z pomocnikiem.", "tekst": "Sąsiadka słyszała hałas o 08:00, choć jej maszyna była wyłączona. Sąsiad potwierdza to samo. Wspólny regulator działał.", "odpowiedzi": []}, {"typ": "zagadka", "anchor": 2, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Obie prywatne maszyny były wyłączone. Który sprzęt sprawdzisz najpierw?", "odpowiedzi": ["Wspólny regulator", "Maszynę sąsiadki", "Maszynę sąsiada"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "zagadka", "anchor": 2, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Wzorzec: 4. Luźno zamocowany czujnik regulatora: 7. Co naprawisz?", "odpowiedzi": ["Mocowanie czujnika", "Wszystkie maszyny naraz"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "napraw", "anchor": 2, "cel": "Dokończ naprawę przy urządzeniu.", "sekund": 6, "ile": 1, "odpowiedzi": []}, {"typ": "decyzja", "anchor": 0, "wyborKlucz": "schedule", "cel": "Wybierz rozwiązanie.", "tekst": "Rano sąsiadka potrzebuje ciszy, po południu sąsiad potrzebuje pompy. Jak to pogodzisz?", "opcje": [{"id": "schedule", "tekst": "quest.noisy_neighbours.runtime.17", "wynik": "quest.noisy_neighbours.runtime.18"}, {"id": "insulate", "tekst": "quest.noisy_neighbours.runtime.19", "wynik": "quest.noisy_neighbours.runtime.20"}], "odpowiedzi": []}, {"typ": "uklad", "anchor": 0, "cel": "Wprowadź wybrane rozwiązanie sąsiadów.", "tekst": "Spokojne poranki, praca pompy po południu, a na koniec wieczorny odczyt. Ułóż trzy karty planu.", "karty": [{"id": "evening", "tekst": "quest.noisy_neighbours.v2.card.498"}, {"id": "afternoon", "tekst": "quest.noisy_neighbours.v2.card.499"}, {"id": "morning", "tekst": "quest.noisy_neighbours.v2.card.500"}], "kolejnosc": ["morning", "afternoon", "evening"], "podpowiedz": "Ułóż pory dnia od najwcześniejszej.", "warianty": [{"klucz": "schedule", "wartosc": "insulate", "etap": {"typ": "napraw", "anchor": 2, "cel": "quest.noisy_neighbours.v2.goal.503", "sekund": 4, "ile": 1}}], "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.noisy_neighbours", "anchorCount": 3, "green": false, "requires": [], "stages": [{"typ": "rozmowa", "anchor": 1, "cel": "quest.noisy_neighbours.runtime.1", "tekst": "quest.noisy_neighbours.runtime.2"}, {"typ": "zagadka", "anchor": 2, "cel": "quest.noisy_neighbours.runtime.3", "pytanie": "quest.noisy_neighbours.runtime.4", "odpowiedzi": ["quest.noisy_neighbours.runtime.5", "quest.noisy_neighbours.runtime.6", "quest.noisy_neighbours.runtime.7"], "dobra": 0, "podpowiedz": "quest.noisy_neighbours.runtime.8"}, {"typ": "zagadka", "anchor": 2, "cel": "quest.noisy_neighbours.runtime.9", "pytanie": "quest.noisy_neighbours.runtime.10", "odpowiedzi": ["quest.noisy_neighbours.runtime.11", "quest.noisy_neighbours.runtime.12"], "dobra": 0, "podpowiedz": "quest.noisy_neighbours.runtime.13"}, {"typ": "napraw", "anchor": 2, "cel": "quest.noisy_neighbours.runtime.14", "sekund": 6, "ile": 1}, {"typ": "decyzja", "anchor": 0, "wyborKlucz": "schedule", "cel": "quest.noisy_neighbours.runtime.15", "tekst": "quest.noisy_neighbours.runtime.16", "opcje": [{"id": "schedule", "tekst": "quest.noisy_neighbours.runtime.17", "wynik": "quest.noisy_neighbours.runtime.18"}, {"id": "insulate", "tekst": "quest.noisy_neighbours.runtime.19", "wynik": "quest.noisy_neighbours.runtime.20"}]}, {"typ": "uklad", "anchor": 0, "cel": "quest.noisy_neighbours.v2.goal.502", "tekst": "quest.noisy_neighbours.v2.instructions.497", "karty": [{"id": "evening", "tekst": "quest.noisy_neighbours.v2.card.498"}, {"id": "afternoon", "tekst": "quest.noisy_neighbours.v2.card.499"}, {"id": "morning", "tekst": "quest.noisy_neighbours.v2.card.500"}], "kolejnosc": ["morning", "afternoon", "evening"], "podpowiedz": "quest.noisy_neighbours.v2.hint.501", "warianty": [{"klucz": "schedule", "wartosc": "insulate", "etap": {"typ": "napraw", "anchor": 2, "cel": "quest.noisy_neighbours.v2.goal.503", "sekund": 4, "ile": 1}}]}], "giverKinds": ["office", "shop", "maker", "workshop"]}}, {"id": "quest.pact_pages", "tytul": "Kronika na trzy kawałki", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Rejestrator wskazuje trzy miejsca ze starymi płytkami. Odczytaj je, a dowiemy się, do czego służyła ta sieć.", "zakonczenie": "To była mała sieć współpracy ludzi i smoków. Zaczynamy rozumieć jej ślady.", "etapy": [{"typ": "badanie", "anchor": 1, "cel": "Porównaj dowolne dwa odbiorniki.", "ile": 2, "tekst": "Każdy odbiornik wskazuje dwa sektory. Zbadaj dwa z trzech i znajdź sektor wspólny dla ich odczytów.", "tropy": [{"id": "receiver_ab", "anchor": 1, "tytul": "quest.pact_pages.v2.clue.title.receiver_ab", "tekst": "quest.pact_pages.v2.clue.text.receiver_ab"}, {"id": "receiver_bc", "anchor": 2, "tytul": "quest.pact_pages.v2.clue.title.receiver_bc", "tekst": "quest.pact_pages.v2.clue.text.receiver_bc"}, {"id": "receiver_bd", "anchor": 3, "tytul": "quest.pact_pages.v2.clue.title.receiver_bd", "tekst": "quest.pact_pages.v2.clue.text.receiver_bd"}], "odpowiedzi": []}, {"typ": "zagadka", "anchor": 0, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Spójrz na dwa odczyty w notesie. Który sektor występuje w obu?", "odpowiedzi": ["A", "B", "C"], "dobra": 1, "podpowiedz": "Szukasz wspólnej litery, nie sumy wszystkich sektorów. Odczyty pozostają w dzienniku zadania."}, {"typ": "uklad", "anchor": 0, "cel": "Odtwórz zapis Paktu.", "tekst": "Trzy ilustracje opisują historię. Smoki zasilały maszyny podczas Paktu. Wojna o Tryby zerwała współpracę i smoki odeszły w sen. Później Kometa je obudziła. Ułóż ilustracje od najstarszej.", "karty": [{"id": "comet", "tekst": "quest.pact_pages.v2.card.428"}, {"id": "war", "tekst": "quest.pact_pages.v2.card.429"}, {"id": "pact", "tekst": "quest.pact_pages.v2.card.430"}], "kolejnosc": ["pact", "war", "comet"], "podpowiedz": "Kometa budzi smoki, nie usypia. Ich sen nastąpił po wojnie.", "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.pact_pages", "anchorCount": 4, "green": false, "requires": [], "stages": [{"typ": "badanie", "anchor": 1, "cel": "quest.pact_pages.v2.goal.424", "ile": 2, "tekst": "quest.pact_pages.v2.investigate", "tropy": [{"id": "receiver_ab", "anchor": 1, "tytul": "quest.pact_pages.v2.clue.title.receiver_ab", "tekst": "quest.pact_pages.v2.clue.text.receiver_ab"}, {"id": "receiver_bc", "anchor": 2, "tytul": "quest.pact_pages.v2.clue.title.receiver_bc", "tekst": "quest.pact_pages.v2.clue.text.receiver_bc"}, {"id": "receiver_bd", "anchor": 3, "tytul": "quest.pact_pages.v2.clue.title.receiver_bd", "tekst": "quest.pact_pages.v2.clue.text.receiver_bd"}]}, {"typ": "zagadka", "anchor": 0, "cel": "quest.pact_pages.runtime.1", "pytanie": "quest.pact_pages.v2.sector", "odpowiedzi": ["quest.pact_pages.runtime.3", "quest.pact_pages.runtime.4", "quest.pact_pages.runtime.5"], "dobra": 1, "podpowiedz": "quest.pact_pages.v2.sector_hint"}, {"typ": "uklad", "anchor": 0, "cel": "quest.pact_pages.v2.goal.432", "tekst": "quest.pact_pages.v2.instructions.427", "karty": [{"id": "comet", "tekst": "quest.pact_pages.v2.card.428"}, {"id": "war", "tekst": "quest.pact_pages.v2.card.429"}, {"id": "pact", "tekst": "quest.pact_pages.v2.card.430"}], "kolejnosc": ["pact", "war", "comet"], "podpowiedz": "quest.pact_pages.v2.hint.431"}], "giverKinds": ["library", "university", "school", "office", "shop"]}}, {"id": "quest.core_trip", "tytul": "Rdzeń na wycieczce", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Mamy sprawdzić rdzeń w drugim urządzeniu. Zaplanuj ładowanie i ustaw go pod tę konkretną naprawę.", "zakonczenie": "Urządzenie działa, rdzeń wrócił cały. Test bez biegania na oślep.", "etapy": [{"typ": "decyzja", "anchor": 0, "wyborKlucz": "mode", "cel": "Wybierz rozwiązanie.", "tekst": "Regulator drga. Plan przewiduje dwie naprawy: mocny reset albo precyzyjne ustawienie według wzorca. Obie są poprawne. Zasilacz podróżny pokrywa całą sprawdzoną trasę.", "opcje": [{"id": "power", "tekst": "quest.core_trip.runtime.3", "wynik": "quest.core_trip.runtime.4"}, {"id": "precision", "tekst": "quest.core_trip.runtime.5", "wynik": "quest.core_trip.runtime.6"}], "odpowiedzi": []}, {"typ": "uklad", "anchor": 1, "cel": "Uruchom regulator w wybranym trybie.", "tekst": "Reset ma trzy kroki. Odłącz rdzeń, wyzeruj licznik i dopiero potem ponownie podłącz rdzeń.", "karty": [{"id": "connect", "tekst": "quest.core_trip.v2.card.436"}, {"id": "clear", "tekst": "quest.core_trip.v2.card.437"}, {"id": "disconnect", "tekst": "quest.core_trip.v2.card.438"}], "kolejnosc": ["disconnect", "clear", "connect"], "podpowiedz": "Najpierw odłącz zasilanie, a podłącz je na końcu.", "warianty": [{"klucz": "mode", "wartosc": "precision", "etap": {"typ": "uklad", "anchor": 1, "cel": "quest.core_trip.v2.goal.446", "tekst": "quest.core_trip.v2.instructions.441", "karty": [{"id": "long", "tekst": "quest.core_trip.v2.card.442"}, {"id": "medium", "tekst": "quest.core_trip.v2.card.443"}, {"id": "short", "tekst": "quest.core_trip.v2.card.444"}], "kolejnosc": ["short", "medium", "long"], "podpowiedz": "quest.core_trip.v2.hint.445"}}], "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.core_trip", "anchorCount": 2, "green": false, "requires": [], "stages": [{"typ": "decyzja", "anchor": 0, "wyborKlucz": "mode", "cel": "quest.core_trip.runtime.1", "tekst": "quest.core_trip.runtime.2", "opcje": [{"id": "power", "tekst": "quest.core_trip.runtime.3", "wynik": "quest.core_trip.runtime.4"}, {"id": "precision", "tekst": "quest.core_trip.runtime.5", "wynik": "quest.core_trip.runtime.6"}]}, {"typ": "uklad", "anchor": 1, "cel": "quest.core_trip.v2.goal.440", "tekst": "quest.core_trip.v2.instructions.435", "karty": [{"id": "connect", "tekst": "quest.core_trip.v2.card.436"}, {"id": "clear", "tekst": "quest.core_trip.v2.card.437"}, {"id": "disconnect", "tekst": "quest.core_trip.v2.card.438"}], "kolejnosc": ["disconnect", "clear", "connect"], "podpowiedz": "quest.core_trip.v2.hint.439", "warianty": [{"klucz": "mode", "wartosc": "precision", "etap": {"typ": "uklad", "anchor": 1, "cel": "quest.core_trip.v2.goal.446", "tekst": "quest.core_trip.v2.instructions.441", "karty": [{"id": "long", "tekst": "quest.core_trip.v2.card.442"}, {"id": "medium", "tekst": "quest.core_trip.v2.card.443"}, {"id": "short", "tekst": "quest.core_trip.v2.card.444"}], "kolejnosc": ["short", "medium", "long"], "podpowiedz": "quest.core_trip.v2.hint.445"}}]}], "giverKinds": ["workshop", "maker", "alchemist", "gear", "shop"]}}, {"id": "quest.helper_workshop", "tytul": "Pomocnik uczy się pomagać", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Pomocnik potrafi dokręcać śruby. Teraz musi nauczyć się rozpoznawać, kiedy to nie jest potrzebne.", "zakonczenie": "Zapamiętał poprawkę i wybrał nowe zajęcie w warsztacie. Nie rozwiąże wszystkiego, ale zaczyna pytać sensowniej.", "etapy": [{"typ": "zagadka", "anchor": 0, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Jeden klucz, dwie usterki: A ma luźną śrubę, B ma złą melodię. Instrukcja B pokazuje Do, Mi, Re. Jak wykorzystasz klucz?", "odpowiedzi": ["Dokręcę A; B poprawię melodią", "Uderzę kluczem w oba urządzenia"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "napraw", "anchor": 0, "cel": "Dokończ naprawę przy urządzeniu.", "sekund": 6, "ile": 1, "odpowiedzi": []}, {"typ": "melodia", "anchor": 1, "cel": "Zagraj: Do, Mi, Re.", "tekst": "Karta stroiciela: słońce = Do, liść = Mi, księżyc = Re. Zagraj w tej kolejności.", "nuty": [0, 2, 1], "odpowiedzi": []}, {"typ": "zagadka", "anchor": 1, "cel": "Sprawdź, czego nauczył się pomocnik.", "pytanie": "Nowe urządzenie C nie ma luźnej śruby, a jego odbiornik mruczy Do–Mi–Re. Pomocnik proponuje użyć klucza, tak jak przy A. Jak go poprawisz?", "odpowiedzi": ["Najpierw odczytaj objawy C; tu potrzebna jest melodia.", "Klucz pasuje do każdej awarii.", "Pomiń sprawdzenie i wymień całe urządzenie."], "dobra": 0, "podpowiedz": "Przenoś sposób sprawdzania, a nie narzędzie z poprzedniego zadania."}, {"typ": "decyzja", "anchor": 1, "wyborKlucz": "service", "cel": "Wybierz rozwiązanie.", "tekst": "Automat zapamiętał: najpierw oględziny, potem narzędzie. Jakiego rodzaju wskazówki ma ci udzielać?", "opcje": [{"id": "repair", "tekst": "quest.helper_workshop.runtime.11", "wynik": "quest.helper_workshop.runtime.12"}, {"id": "route", "tekst": "quest.helper_workshop.runtime.13", "wynik": "quest.helper_workshop.runtime.14"}, {"id": "creature", "tekst": "quest.helper_workshop.runtime.15", "wynik": "quest.helper_workshop.runtime.16"}], "odpowiedzi": []}], "requires": [], "runtime": {"id": "quest.helper_workshop", "anchorCount": 2, "green": false, "requires": [], "stages": [{"typ": "zagadka", "anchor": 0, "cel": "quest.helper_workshop.runtime.1", "pytanie": "quest.helper_workshop.runtime.2", "odpowiedzi": ["quest.helper_workshop.runtime.3", "quest.helper_workshop.runtime.4"], "dobra": 0, "podpowiedz": "quest.helper_workshop.runtime.5"}, {"typ": "napraw", "anchor": 0, "cel": "quest.helper_workshop.runtime.6", "sekund": 6, "ile": 1}, {"typ": "melodia", "anchor": 1, "cel": "quest.helper_workshop.runtime.7", "tekst": "quest.helper_workshop.runtime.8", "nuty": [0, 2, 1]}, {"typ": "zagadka", "anchor": 1, "cel": "quest.helper_workshop.v2.goal.494", "pytanie": "quest.helper_workshop.v2.test", "odpowiedzi": ["quest.helper_workshop.v2.test.a", "quest.helper_workshop.v2.test.b", "quest.helper_workshop.v2.test.c"], "dobra": 0, "podpowiedz": "quest.helper_workshop.v2.test.hint"}, {"typ": "decyzja", "anchor": 1, "wyborKlucz": "service", "cel": "quest.helper_workshop.runtime.9", "tekst": "quest.helper_workshop.runtime.10", "opcje": [{"id": "repair", "tekst": "quest.helper_workshop.runtime.11", "wynik": "quest.helper_workshop.runtime.12"}, {"id": "route", "tekst": "quest.helper_workshop.runtime.13", "wynik": "quest.helper_workshop.runtime.14"}, {"id": "creature", "tekst": "quest.helper_workshop.runtime.15", "wynik": "quest.helper_workshop.runtime.16"}]}], "giverKinds": ["maker", "workshop", "gear", "alchemist", "shop"]}}, {"id": "quest.old_sign_new_note", "tytul": "Znajomy znak, nowa notatka", "adres": "Dowolne miasto z odpowiednim miejscem", "opis": "Ta pieczęć była na poprawionej mapie. Teraz znajdziemy przy niej odczyt sprzed uruchomienia latarni.", "zakonczenie": "Zmiana wyjaśniona, dekoracja odzyskała wzór. Wcześniejsza przygoda naprawdę nam się przydała.", "etapy": [{"typ": "zagadka", "anchor": 1, "cel": "Sprawdź wskazówki i rozwiąż zagadkę.", "pytanie": "Stary zapis wskazywał 1. Po podłączeniu sieci latarni odczyt wynosi 3. Co się zmieniło?", "odpowiedzi": ["Włączyła się sieć latarni", "Ktoś ukradł dwa punkty"], "dobra": 0, "podpowiedz": "Porównaj wszystkie podane informacje."}, {"typ": "uklad", "anchor": 0, "cel": "Odtwórz mozaikę z notesu.", "tekst": "Na ramce: koło zębate po lewej, liść w środku, skrzydło po prawej. Dopasuj fragmenty pojedynczo.", "karty": [{"id": "wing", "tekst": "quest.old_sign_new_note.v2.card.480"}, {"id": "leaf", "tekst": "quest.old_sign_new_note.v2.card.481"}, {"id": "gear", "tekst": "quest.old_sign_new_note.v2.card.482"}], "kolejnosc": ["gear", "leaf", "wing"], "podpowiedz": "Zacznij od lewej strony ramki.", "odpowiedzi": []}], "requires": ["quest.tea_map", "quest.two_seals"], "runtime": {"id": "quest.old_sign_new_note", "anchorCount": 2, "green": false, "requires": ["quest.tea_map", "quest.two_seals"], "stages": [{"typ": "zagadka", "anchor": 1, "cel": "quest.old_sign_new_note.runtime.1", "pytanie": "quest.old_sign_new_note.runtime.2", "odpowiedzi": ["quest.old_sign_new_note.runtime.3", "quest.old_sign_new_note.runtime.4"], "dobra": 0, "podpowiedz": "quest.old_sign_new_note.runtime.5"}, {"typ": "uklad", "anchor": 0, "cel": "quest.old_sign_new_note.v2.goal.484", "tekst": "quest.old_sign_new_note.v2.instructions.479", "karty": [{"id": "wing", "tekst": "quest.old_sign_new_note.v2.card.480"}, {"id": "leaf", "tekst": "quest.old_sign_new_note.v2.card.481"}, {"id": "gear", "tekst": "quest.old_sign_new_note.v2.card.482"}], "kolejnosc": ["gear", "leaf", "wing"], "podpowiedz": "quest.old_sign_new_note.v2.hint.483"}], "giverKinds": ["library", "office", "shop", "merchant"]}}];
+        const GROUPS = { repeatable: 'Powtarzalne w każdym mieście', lore: 'Lore', local: 'Lokalne, miejskie' };
+        const STEP_LABELS = { dialog: 'Rozmowa', event: 'Zadanie dla gracza', effect: 'Nagroda lub wyposażenie', condition: 'Sprawdź warunek', end: 'Zakończenie' };
+        const GAME_ACTIONS = {
+            '': 'Wybierz czynność',
+            'interact': 'Porozmawiaj z postacią',
+            'reach': 'Dotrzyj na miejsce',
+            'defeat': 'Pokonaj przeciwników',
+            'collect': 'Zbierz lub przynieś przedmioty',
+            'answer': 'Odpowiedz na zagadkę',
+            'repair': 'Napraw przedmiot',
+            'visit_dungeon': 'Odwiedź loch',
+            'train_sword': 'Trenuj miecz',
+            'train_bow': 'Trenuj łuk'
+        };
+        const FIELD_LABELS = {
+            level: 'Poziom gracza', strength: 'Poziom krzepy', coins: 'Monety', swordDummyHits: 'Trafienia mieczem w kukłę',
+            bowDummyHits: 'Trafienia łukiem w kukłę', movingTargetHits: 'Trafienia w ruchomy cel', retiredRecruits: 'Rekruci wycofani z walki',
+            elapsedSeconds: 'Czas od rozpoczęcia w sekundach', bowLevelDelta: 'Wzrost poziomu łuku', extraBowHits: 'Dodatkowe trafienia łukiem',
+            contact: 'Doszło do kontaktu', attempt: 'Numer podejścia', floorCleared: 'Piętro lochu oczyszczone', extraDone: 'Dodatkowy trening ukończony',
+            magicStarted: 'Quest magii rozpoczęty', bowAtCap: 'Maksymalny poziom łuku', tutorialCompleted: 'Samouczek ukończony',
+            bowEquipped: 'Łuk założony', quiverEquipped: 'Kołczan założony', swordEquipped: 'Miecz założony', shieldEquipped: 'Tarcza założona',
+            retrySlotReached: 'Można powtórzyć próbę', anyDuelHpLostFraction: 'Utracona część zdrowia w pojedynku'
+        };
+        const COMPARISON_LABELS = { '==':'jest równe', '!=':'jest różne', '>=':'co najmniej', '<=':'co najwyżej', '>':'więcej niż', '<':'mniej niż' };
+        const YES_NO = [['true','Tak'],['false','Nie']];
+        const BOOLEAN_FIELDS = new Set(['contact','floorCleared','extraDone','magicStarted','bowAtCap','tutorialCompleted','bowEquipped','quiverEquipped','swordEquipped','shieldEquipped','retrySlotReached']);
+        const ITEM_LABELS = new Map(Object.entries({
+            recruit_sword: 'Miecz rekruta', recruit_armor: 'Pancerz rekruta', recruit_shield: 'Tarcza rekruta',
+            enlistment_paper: 'Dokument zgłoszenia', sword_paper: 'Zaświadczenie z treningu miecza', healing_vial: 'Fiolka lecznicza',
+            mid_sword: 'Miecz średniej jakości', marcin_bow: 'Łuk Marcina', quiver: 'Kołczan', arrow: 'Strzała',
+            recruit_bow: 'Łuk rekruta', archery_paper: 'Zaświadczenie z treningu łuku', coins: 'Monety', experience: 'Punkty doświadczenia'
+        }));
+        let gameMissions = [];
+        let draftList = [];
+        const selectorClass = 'w-full bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 text-xs text-slatext';
+        const friendlyRef = (id, fallback = 'Zapisany krok') => appState.quest.nodes.find(n => n.id === id)?.title || fallback;
+
+        function optionsFrom(entries, value, unknown = 'Zachowaj dotychczasowe ustawienie') {
+            const rows = [...entries];
+            if (value && !rows.some(([key]) => key === value)) rows.unshift([value, unknown]);
+            return rows.map(([key, title]) => `<option value="${escapeHtml(key)}" ${key === value ? 'selected' : ''}>${escapeHtml(title)}</option>`).join('');
+        }
+
+        function shownField(id) {
+            return FIELD_LABELS[id] || 'Warunek z projektu';
+        }
+
+        function visibleEvent(code) {
+            if (Object.hasOwn(GAME_ACTIONS, code)) return GAME_ACTIONS[code];
+            if (code.startsWith('interact:')) return 'Porozmawiaj z postacią';
+            if (code.startsWith('hit:sword')) return 'Trening miecza';
+            if (code.startsWith('hit:bow')) return 'Trening łuku';
+            if (code.startsWith('kill:')) return 'Pokonaj przeciwników';
+            if (code.startsWith('legacy:')) return stageLabel(code.slice(7));
+            return 'Zdarzenie z projektu';
+        }
+
+        const stageLabel = type => ({
+            idz:'Dotrzyj na miejsce', pokonaj:'Pokonaj przeciwników', zbierz:'Przynieś przedmioty',
+            brak:'Odwiedź miejsce', zagadka:'Rozwiąż zagadkę', zagadki:'Rozwiąż zagadki',
+            rozmowa:'Porozmawiaj', podnies:'Podnieś przedmioty', napraw:'Napraw',
+            wybor:'Podejmij decyzję', paragraf:'Wybierz drogę', melodia:'Zagraj melodię',
+            decyzja:'Podejmij decyzję', badanie:'Zbadaj miejsce', uklad:'Ułóż kolejność', loch:'Odwiedź loch'
+        })[type] || 'Wykonaj zadanie';
+
+        function asGameQuest(mission, category) {
+            const lines = [...(mission.etapy?.length ? mission.etapy : [mission.zadanie]).filter(Boolean)];
+            const place = value => typeof value === 'string' ? value : value ? `${value.lat}, ${value.lon}` : '';
+            const step = (id, title, type, notes, to, meta = {}) => ({
+                id, title, type, notes: notes || '', effects: [], links: to ? [{ label: 'Dalej', target: to, conditions: [] }] : [], ...meta
+            });
+            const nodes = [step('start', 'Przyjmij zadanie', 'dialog', mission.opis, lines.length ? 'krok-1' : 'koniec')];
+            for (const [i, line] of lines.entries()) {
+                nodes.push(step('krok-' + (i + 1), line.cel || stageLabel(line.typ), line.typ === 'rozmowa' ? 'dialog' : 'event',
+                    [place(line.miejsce), line.tekst || line.komunikat, line.pytanie, ...(line.odpowiedzi || [])].filter(Boolean).join('\n'),
+                    i + 1 < lines.length ? 'krok-' + (i + 2) : 'koniec', { event: 'legacy:' + line.typ }));
+            }
+            const finish = step('koniec', 'Oddaj zadanie', 'end', mission.zakonczenie);
+            if (mission.nagroda > 0) finish.effects.push({ action:'grant', item:'coins', amount:mission.nagroda });
+            if (mission.doswiadczenie > 0) finish.effects.push({ action:'grant', item:'experience', amount:mission.doswiadczenie });
+            if (mission.przedmiot) finish.effects.push({ action:'grant', item:mission.przedmiot, amount:1 });
+            nodes.push(finish);
+            return { version:1, id:mission.id, title:mission.tytul, start:'start', entries:[],
+                entry:{ level:1, requires:mission.requires || [], location:place(mission.adres), giver:mission.postac?.imie || '' },
+                nodes, editor:{ category, source:mission } };
+        }
+
+        function libraryCatalog() {
+            const rows = [
+                ...CITY_MISSIONS.map(m => asGameQuest(m, 'repeatable')),
+                ...gameMissions.filter(m => typeof m?.id === 'string' && typeof m.tytul === 'string').map(m => asGameQuest(m, 'local')),
+                { ...DEFAULT_QUEST_JSON, editor:{ category:'lore' } }
+            ];
+            const indexed = new Map(rows.map(q => [q.id, { quest:q, title:q.title, category:q.editor.category }]));
+            for (const d of draftList.slice().reverse()) {
+                const earlier = indexed.get(d.quest_id);
+                indexed.set(d.quest_id, { ...earlier, title:d.title, category:d.category || earlier?.category || (Object.hasOwn(GROUPS, d.quest_id.split('.')[1]) ? d.quest_id.split('.')[1] : 'local'), draft:d });
+            }
+            return indexed;
+        }
+
+        function renderLibrary() {
+            const catalog = libraryCatalog();
+            const groups = document.getElementById('questLibraryGroups');
+            groups.replaceChildren();
+            const query = document.getElementById('questLibrarySearch').value.trim().toLocaleLowerCase('pl');
+            for (const [key, name] of Object.entries(GROUPS)) {
+                const section = document.createElement('section');
+                section.className = 'uml-catalog-group';
+                const title = document.createElement('h2');
+                title.textContent = name;
+                section.append(title);
+                const list = document.createElement('div');
+                list.className = 'uml-catalog-list';
+                const group = [...catalog.values()].filter(q => q.category === key && q.title.toLocaleLowerCase('pl').includes(query))
+                    .sort((a,b) => a.title.localeCompare(b.title,'pl'));
+                for (const row of group) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'uml-catalog-entry';
+                    const name = document.createElement('span');
+                    name.textContent = row.title;
+                    button.append(name);
+                    if (row.draft) {
+                        const mark = document.createElement('small');
+                        mark.textContent = 'Szkic';
+                        button.append(mark);
+                    }
+                    button.onclick = async () => {
+                        button.disabled = true;
+                        try {
+                            const quest = row.draft ? await callAdmin('open', { draftId:row.draft.id }) : row.quest;
+                            showEditor(quest);
+                        } catch (error) { notifyLibrary(error.message); }
+                        finally { button.disabled = false; }
+                    };
+                    list.append(button);
+                }
+                if (!group.length) {
+                    const empty = document.createElement('p');
+                    empty.textContent = 'Brak questów w tej grupie.';
+                    list.append(empty);
+                }
+                section.append(list);
+                groups.append(section);
+            }
+        }
+
+        function notifyLibrary(message) {
+            document.getElementById('questLibraryStatus').textContent = message;
+        }
+
+        async function showLibrary() {
+            document.getElementById('questEditor').classList.add('hidden');
+            document.getElementById('questLibrary').classList.remove('hidden');
+            renderLibrary();
+            if (!adminPort) return;
+            try {
+                const saved = await callAdmin('list');
+                draftList = saved;
+                notifyLibrary('');
+                renderLibrary();
+            } catch (error) { notifyLibrary('Nie udało się odczytać szkiców. ' + error.message); }
+        }
+
+        let lastSavedDocument = '';
+        function returnToLibrary() {
+            if (JSON.stringify(buildCleanQuestExport()) !== lastSavedDocument &&
+                !window.confirm('Wrócić do listy bez zapisywania ostatnich zmian?')) return;
+            void showLibrary();
+        }
+
+        function showEditor(quest) {
+            document.getElementById('questLibrary').classList.add('hidden');
+            document.getElementById('questEditor').classList.remove('hidden');
+            loadQuestData(quest, true);
+            switchInspectorTab('meta');
+            document.getElementById('rightInspector').classList.remove('translate-x-full');
+            focusNodeOnCanvas(appState.selectedNodeId);
+            lastSavedDocument = JSON.stringify(buildCleanQuestExport());
+        }
+
+        function createFromLibrary() {
+            const title = document.getElementById('newQuestTitle').value.trim();
+            if (!title) return;
+            const category = document.getElementById('newQuestCategory').value;
+            closeModal('newQuestModal');
+            showEditor({ version:1, id:'quest.' + category + '.' + crypto.randomUUID(), title, start:'start', entries:[],
+                entry:{ level:1, requires:[], location:'', giver:'' }, editor:{ category },
+                nodes:[
+                    { id:'start', title:'Rozpoczęcie zadania', type:'dialog', event:'interact', notes:'', effects:[],
+                      links:[{ label:'Przyjmij zadanie', target:'koniec', conditions:[] }] },
+                    { id:'koniec', title:'Zakończenie', type:'end', event:'', notes:'', effects:[], links:[] }
+                ] });
+        }
+
         function renderNodeTab() {
             const q = appState.quest;
             const node = q.nodes.find(n => n.id === appState.selectedNodeId);
@@ -1559,7 +1807,7 @@
             const nodeOptionsHtml = (selectedTarget) => {
                 let opts = `<option value="">-- Wybierz cel --</option>`;
                 q.nodes.forEach(n => {
-                    opts += `<option value="${escapeHtml(n.id)}" ${n.id === selectedTarget ? 'selected' : ''}>${escapeHtml(n.id)} (${escapeHtml(n.title)})</option>`;
+                    opts += `<option value="${escapeHtml(n.id)}" ${n.id === selectedTarget ? 'selected' : ''}>${escapeHtml(n.title)}</option>`;
                 });
                 return opts;
             };
@@ -1569,18 +1817,19 @@
                 <div class="p-2 rounded bg-obsidian-900 border border-obsidian-700 space-y-1.5">
                     <div class="flex items-center gap-1.5">
                         <select onchange="updateEffect(${idx}, 'action', this.value)" class="bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 font-mono text-[11px] text-gold-300 focus:outline-none">
-                            <option value="grant" ${eff.action === 'grant' ? 'selected' : ''}>grant (+)</option>
-                            <option value="take" ${eff.action === 'take' ? 'selected' : ''}>take (-)</option>
-                            <option value="set" ${eff.action === 'set' ? 'selected' : ''}>set (=)</option>
-                            <option value="equip" ${eff.action === 'equip' ? 'selected' : ''}>equip (załóż)</option>
-                            <option value="unequip" ${eff.action === 'unequip' ? 'selected' : ''}>unequip (zdejmij)</option>
+                            <option value="grant" ${eff.action === 'grant' ? 'selected' : ''}>Daj</option>
+                            <option value="take" ${eff.action === 'take' ? 'selected' : ''}>Zabierz</option>
+                            <option value="set" ${eff.action === 'set' ? 'selected' : ''}>Ustaw stan</option>
+                            <option value="equip" ${eff.action === 'equip' ? 'selected' : ''}>Załóż</option>
+                            <option value="unequip" ${eff.action === 'unequip' ? 'selected' : ''}>Zdejmij</option>
                         </select>
-                        <input type="text" value="${escapeHtml(eff.item)}" placeholder="np. recruit_sword"
-                               oninput="updateEffect(${idx}, 'item', this.value)"
-                               class="flex-1 min-w-0 bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-[11px] text-slatext focus:outline-none">
-                        <input type="text" value="${escapeHtml(String(eff.amount))}" placeholder="1 / true"
-                               oninput="updateEffectAmount(${idx}, this.value)"
-                               class="w-14 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 font-mono text-[11px] text-emerald-300 text-center focus:outline-none">
+                        <select aria-label="Przedmiot lub stan" onchange="updateEffect(${idx}, 'item', this.value)" class="${selectorClass}">
+                            ${optionsFrom(eff.action === 'set' ? Object.entries(FIELD_LABELS) : ITEM_LABELS, eff.item, 'Zachowaj zapisany przedmiot lub stan')}
+                        </select>
+                        ${eff.action === 'set' && typeof eff.amount === 'boolean'
+                            ? `<select aria-label="Wartość stanu" onchange="updateEffectAmount(${idx}, this.value)" class="${selectorClass}">${optionsFrom(YES_NO,String(eff.amount))}</select>`
+                            : `<input aria-label="Ilość lub wartość" type="text" value="${escapeHtml(String(eff.amount))}"
+                                oninput="updateEffectAmount(${idx}, this.value)" class="w-14 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 text-xs">`}
                         <button onclick="removeEffect(${idx})" class="text-slate-500 hover:text-rose-400 px-1"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                 </div>
@@ -1590,16 +1839,16 @@
             const linksListHtml = node.links.map((lnk, lIdx) => `
                 <div class="p-2.5 rounded-lg bg-obsidian-900 border border-obsidian-700 space-y-2">
                     <div class="flex items-center justify-between gap-1.5">
-                        <span class="font-mono text-[10px] text-gold-400 font-semibold">LINK #${lIdx + 1}</span>
+                        <span class="font-mono text-[10px] text-gold-400 font-semibold">Opcja ${lIdx + 1}</span>
                         <button onclick="removeLink(${lIdx})" class="text-slate-500 hover:text-rose-400 text-[11px]" title="Usuń przejście"><i class="fa-solid fa-trash-can"></i></button>
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-0.5">Etykieta wyboru / przejścia</label>
+                        <label class="block text-[10px] text-slate-400 mb-0.5">Odpowiedź lub akcja gracza</label>
                         <input type="text" value="${escapeHtml(lnk.label)}" oninput="updateLink(${lIdx}, 'label', this.value)"
                                class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1 text-xs text-slatext focus:outline-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-0.5">Węzeł docelowy (target)</label>
+                        <label class="block text-[10px] text-slate-400 mb-0.5">Przejdź do</label>
                         <select onchange="updateLink(${lIdx}, 'target', this.value)"
                                 class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1 font-mono text-[11px] text-gold-300 focus:outline-none">
                             ${nodeOptionsHtml(lnk.target)}
@@ -1611,23 +1860,24 @@
                         <div class="flex items-center justify-between">
                             <span class="font-mono text-[10px] text-sky-400">Warunki (${lnk.conditions.length})</span>
                             <select aria-label="Łączenie warunków" onchange="updateLink(${lIdx}, 'mode', this.value)" class="bg-obsidian-950 rounded px-1 text-[10px]">
-                                <option value="all" ${lnk.mode !== 'any' ? 'selected' : ''}>Wszystkie (AND)</option>
-                                <option value="any" ${lnk.mode === 'any' ? 'selected' : ''}>Dowolny (OR)</option>
+                                <option value="all" ${lnk.mode !== 'any' ? 'selected' : ''}>Wszystkie</option>
+                                <option value="any" ${lnk.mode === 'any' ? 'selected' : ''}>Dowolny</option>
                             </select>
                             <button onclick="addCondition(${lIdx})" class="text-[10px] text-sky-300 hover:text-sky-200 font-mono">+ Warunek</button>
                         </div>
                         ${lnk.conditions.map((cond, cIdx) => `
                             <div class="flex items-center gap-1">
-                                <input type="text" value="${escapeHtml(cond.field)}" placeholder="pole (np. strength)"
-                                       oninput="updateCondition(${lIdx}, ${cIdx}, 'field', this.value)"
-                                       class="flex-1 min-w-0 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 font-mono text-[10px] text-slatext focus:outline-none">
+                                <select aria-label="Warunek" onchange="updateCondition(${lIdx}, ${cIdx}, 'field', this.value)" class="${selectorClass}">
+                                    ${optionsFrom(Object.entries(FIELD_LABELS), cond.field, shownField(cond.field))}
+                                </select>
                                 <select onchange="updateCondition(${lIdx}, ${cIdx}, 'op', this.value)"
                                         class="bg-obsidian-950 border border-obsidian-700 rounded px-1 py-0.5 font-mono text-[10px] text-sky-300 focus:outline-none">
-                                    ${['==', '!=', '>=', '<=', '>', '<'].map(op => `<option value="${op}" ${cond.op === op ? 'selected' : ''}>${op}</option>`).join('')}
+                                    ${optionsFrom(Object.entries(COMPARISON_LABELS), cond.op)}
                                 </select>
-                                <input type="text" value="${escapeHtml(String(cond.value))}" placeholder="wartość"
-                                       oninput="updateConditionValue(${lIdx}, ${cIdx}, this.value)"
-                                       class="w-16 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 font-mono text-[10px] text-amber-300 focus:outline-none">
+                                ${typeof cond.value === 'boolean'
+                                    ? `<select aria-label="Czy warunek zachodzi?" onchange="updateConditionValue(${lIdx}, ${cIdx}, this.value)" class="${selectorClass}">${optionsFrom(YES_NO,String(cond.value))}</select>`
+                                    : `<input aria-label="Wartość warunku" type="text" value="${escapeHtml(String(cond.value))}"
+                                        oninput="updateConditionValue(${lIdx}, ${cIdx}, this.value)" class="w-16 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-1 text-xs">`}
                                 <button onclick="removeCondition(${lIdx}, ${cIdx})" class="text-slate-500 hover:text-rose-400 px-0.5"><i class="fa-solid fa-xmark text-[10px]"></i></button>
                             </div>
                         `).join('')}
@@ -1639,49 +1889,42 @@
                 <!-- ID oraz Typ -->
                 <div class="grid grid-cols-2 gap-2">
                     <div>
-                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">ID Węzła</label>
-                        <input type="text" value="${escapeHtml(node.id)}" onchange="renameNodeId(this.value)"
-                               class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 font-mono text-xs text-gold-300 focus:outline-none">
-                    </div>
-                    <div>
-                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Typ (Stereotyp)</label>
+                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Rodzaj kroku</label>
                         <select onchange="updateNodeProp('type', this.value)"
                                 class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2 py-1.5 font-mono text-xs text-slatext focus:outline-none">
-                            ${Object.keys(TYPE_META).map(t => `<option value="${t}" ${node.type === t ? 'selected' : ''}>${t}</option>`).join('')}
+                            ${Object.keys(TYPE_META).map(t => `<option value="${t}" ${node.type === t ? 'selected' : ''}>${STEP_LABELS[t]}</option>`).join('')}
                         </select>
                     </div>
                 </div>
 
-                <!-- Tytuł Węzła -->
+                <!-- Nazwa kroku -->
                 <div>
-                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Tytuł Węzła</label>
+                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Nazwa kroku</label>
                     <input type="text" value="${escapeHtml(node.title)}" oninput="updateNodeProp('title', this.value)"
                            class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 text-xs text-slatext font-semibold focus:outline-none">
                 </div>
 
                 <!-- Wyzwalacz Event -->
                 <div>
-                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Wyzwalacz (event)</label>
-                    <input type="text" value="${escapeHtml(node.event)}" placeholder="np. interact:commander, hit:sword:dummy"
-                           oninput="updateNodeProp('event', this.value)"
-                           class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none">
+                    <label class="block text-xs text-slate-400">Co ma zrobić gracz?</label>
+                    <select class="${selectorClass}" onchange="updateNodeProp('event', this.value)">${optionsFrom(Object.entries(GAME_ACTIONS), node.event, visibleEvent(node.event))}</select>
                 </div>
 
                 <!-- Przełączniki punktów wejścia -->
                 <div class="flex items-center gap-3 p-2.5 rounded-lg bg-obsidian-900 border border-obsidian-700">
                     <label class="flex items-center gap-1.5 cursor-pointer">
                         <input type="checkbox" ${isMainStart ? 'checked' : ''} onchange="setAsMainStart(this.checked)" class="accent-emerald-500">
-                        <span class="text-[11px] text-emerald-300 font-medium">Główny Start (start)</span>
+                        <span class="text-[11px] text-emerald-300 font-medium">Pierwszy krok</span>
                     </label>
                     <label class="flex items-center gap-1.5 cursor-pointer">
                         <input type="checkbox" ${isAltEntry ? 'checked' : ''} onchange="toggleAltEntry(this.checked)" class="accent-amber-400">
-                        <span class="text-[11px] text-gold-300 font-medium">Punkt Wejścia (entries)</span>
+                        <span class="text-[11px] text-gold-300 font-medium">Alternatywny początek</span>
                     </label>
                 </div>
 
                 <!-- Notatki / Dialog -->
                 <div>
-                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Notatki / Treść kwestii (notes)</label>
+                    <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Tekst rozmowy lub opis zadania</label>
                     <textarea rows="2" oninput="updateNodeProp('notes', this.value)"
                               class="w-full bg-obsidian-950 border border-obsidian-700 focus:border-gold-400 rounded px-2.5 py-1.5 text-xs text-slatext focus:outline-none">${escapeHtml(node.notes)}</textarea>
                 </div>
@@ -1692,14 +1935,14 @@
                         <span class="font-mono text-[10px] uppercase text-amber-400">Efekty Akcji (${node.effects.length})</span>
                         <button onclick="addEffect()" class="text-[11px] text-amber-300 hover:text-amber-200 font-mono">+ Dodaj efekt</button>
                     </div>
-                    <div class="space-y-1.5">${effectsListHtml || '<div class="text-[11px] text-slate-500 italic">Brak efektów na tym węźle.</div>'}</div>
+                    <div class="space-y-1.5">${effectsListHtml || '<div class="text-[11px] text-slate-500 italic">Brak nagród w tym kroku.</div>'}</div>
                 </div>
 
                 <!-- Przejścia (links) -->
                 <div class="pt-2 border-t border-obsidian-700 space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="font-mono text-[10px] uppercase text-gold-400">Przejścia / Gałęzie (${node.links.length})</span>
-                        <button onclick="addLink()" class="text-[11px] text-gold-300 hover:text-gold-200 font-mono">+ Dodaj przejście</button>
+                        <button onclick="addLink()" class="text-[11px] text-gold-300 hover:text-gold-200 font-mono">+ Dodaj odpowiedź</button>
                     </div>
                     <div class="space-y-2">${linksListHtml || '<div class="text-[11px] text-slate-500 italic">Brak przejść wyjściowych.</div>'}</div>
                 </div>
@@ -1710,96 +1953,30 @@
 
         function renderMetaTab() {
             const q = appState.quest;
-            const startOpts = q.nodes.map(n => `<option value="${escapeHtml(n.id)}" ${n.id === q.start ? 'selected' : ''}>${escapeHtml(n.id)} — ${escapeHtml(n.title)}</option>`).join('');
-
-            const entryTags = q.entries.map(eid => `
-                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-obsidian-900 border border-gold-600/50 font-mono text-[11px] text-gold-300">
-                    ${escapeHtml(eid)}
-                    <button onclick="removeEntryTag(${inlineArg(eid)})" class="text-slate-400 hover:text-rose-400"><i class="fa-solid fa-xmark text-[10px]"></i></button>
-                </span>
-            `).join('');
-
-            const availableForEntry = q.nodes.filter(n => !q.entries.includes(n.id));
-
+            const required = new Map([...libraryCatalog()].map(([id, row]) => [id, row.title]));
+            required.delete(q.id);
             inspectorBody.innerHTML = `
                 <div class="space-y-3">
-                    <div class="grid grid-cols-3 gap-2">
-                        <div class="col-span-2">
-                            <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">ID Questa</label>
-                            <input type="text" value="${escapeHtml(q.id)}" oninput="appState.quest.id = this.value"
-                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-gold-300 focus:outline-none">
-                        </div>
-                        <div>
-                            <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Wersja</label>
-                            <input type="number" value="${q.version}" oninput="appState.quest.version = parseInt(this.value) || 1"
-                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-slatext focus:outline-none">
-                        </div>
+                    <label class="block">Nazwa questa <input class="${selectorClass}" value="${escapeHtml(q.title)}"
+                        oninput="appState.quest.title=this.value; document.getElementById('topQuestTitleInput').value=this.value"></label>
+                    <label class="block">Grupa <select class="${selectorClass}" onchange="appState.quest.editor.category=this.value">
+                        ${optionsFrom(Object.entries(GROUPS), q.editor.category)}</select></label>
+                    <label class="block">Miejsce rozpoczęcia <input class="${selectorClass}" placeholder="np. ratusz lub konkretna ulica"
+                        value="${escapeHtml(q.entry.location)}" oninput="appState.quest.entry.location=this.value; updateTopMetaBadges()"></label>
+                    <label class="block">Kto daje zadanie? <input class="${selectorClass}" placeholder="np. strażniczka"
+                        value="${escapeHtml(q.entry.giver)}" oninput="appState.quest.entry.giver=this.value; updateTopMetaBadges()"></label>
+                    <label class="block">Minimalny poziom gracza <input class="${selectorClass}" type="number" min="1"
+                        value="${q.entry.level}" onchange="appState.quest.entry.level=Math.max(1,parseInt(this.value)||1); this.value=appState.quest.entry.level"></label>
+                    <div class="space-y-1">
+                        <label class="block">Wymagany wcześniejszy quest
+                        <select class="${selectorClass}" onchange="if(this.value && !appState.quest.entry.requires.includes(this.value)){appState.quest.entry.requires.push(this.value);renderMetaTab()}">
+                        ${optionsFrom([['','Wybierz quest'],...required], '')}</select></label>
+                        ${q.entry.requires.map(id => `<div class="flex justify-between gap-2"><span>${escapeHtml(required.get(id)||'Zapisane wymaganie')}</span>
+                            <button onclick="appState.quest.entry.requires=appState.quest.entry.requires.filter(id=>id!==${inlineArg(id)}); renderMetaTab()">Usuń</button></div>`).join('')}
                     </div>
-
-                    <div>
-                        <label class="block font-mono text-[10px] uppercase text-slate-400 mb-1">Tytuł Questa</label>
-                        <input type="text" value="${escapeHtml(q.title)}" oninput="appState.quest.title = this.value; document.getElementById('topQuestTitleInput').value = this.value;"
-                               class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 text-xs text-slatext font-semibold focus:outline-none">
-                    </div>
-
-                    <!-- Lokalizacja i Zleceniodawca (entry object) -->
-                    <div class="p-3 rounded-lg bg-obsidian-900 border border-gold-600/40 space-y-2.5">
-                        <div class="font-mono text-[10px] uppercase text-gold-400 flex items-center gap-1.5">
-                            <i class="fa-solid fa-location-dot"></i> Lokalizacja i Wpis Dziennika (entry)
-                        </div>
-                        <div>
-                            <label class="block text-[10px] text-slate-400 mb-0.5">Lokalizacja (location)</label>
-                            <input type="text" value="${escapeHtml(q.entry.location)}" oninput="appState.quest.entry.location = this.value; updateTopMetaBadges();"
-                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs text-slatext focus:outline-none">
-                        </div>
-                        <div class="grid grid-cols-3 gap-2">
-                            <div class="col-span-2">
-                                <label class="block text-[10px] text-slate-400 mb-0.5">Zleceniodawca (giver)</label>
-                                <input type="text" value="${escapeHtml(q.entry.giver)}" oninput="appState.quest.entry.giver = this.value; updateTopMetaBadges();"
-                                       class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs text-slatext focus:outline-none">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] text-slate-400 mb-0.5">Poziom (level)</label>
-                                <input type="number" min="1" value="${q.entry.level}" onchange="appState.quest.entry.level = Math.max(1, parseInt(this.value) || 1); this.value = appState.quest.entry.level; validateQuestGraph();"
-                                       class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-xs text-gold-300 focus:outline-none">
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-[10px] text-slate-400 mb-0.5">Wymagane questy (requires, oddzielone przecinkiem)</label>
-                            <input type="text" value="${escapeHtml(q.entry.requires.join(', '))}"
-                                   oninput="appState.quest.entry.requires = this.value.split(',').map(s => s.trim()).filter(Boolean)"
-                                   placeholder="np. example.intro, main.prologue"
-                                   class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 font-mono text-[11px] text-slatext focus:outline-none">
-                        </div>
-                        <label class="block text-[10px] text-slate-400">Dodaj z katalogu gry
-                            <select onchange="if (this.value && !appState.quest.entry.requires.includes(this.value)) { appState.quest.entry.requires.push(this.value); renderAll(); }" class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1 text-xs">
-                                <option value="">Wybierz quest</option>
-                                ${[...QUEST_TITLES].map(([id, title]) => `<option value="${escapeHtml(id)}">${escapeHtml(title)}</option>`).join('')}
-                            </select>
-                        </label>
-                    </div>
-
-                    <!-- Punkty startowe -->
-                    <div>
-                        <label class="block font-mono text-[10px] uppercase text-emerald-400 mb-1">Główny węzeł startowy (start)</label>
-                        <select onchange="appState.quest.start = this.value; renderAll();"
-                                class="w-full bg-obsidian-950 border border-obsidian-700 rounded px-2.5 py-1.5 font-mono text-xs text-emerald-300 focus:outline-none">
-                            ${startOpts}
-                        </select>
-                    </div>
-
-                    <div>
-                        <label class="block font-mono text-[10px] uppercase text-gold-400 mb-1">Dodatkowe punkty wejścia (entries)</label>
-                        <div class="flex flex-wrap gap-1.5 mb-2">${entryTags || '<span class="text-[11px] text-slate-500">Brak dodatkowych wejść</span>'}</div>
-                        <div class="flex gap-1.5">
-                            <select id="addEntrySelect" class="flex-1 bg-obsidian-950 border border-obsidian-700 rounded px-2 py-1 font-mono text-[11px] text-slatext focus:outline-none">
-                                ${availableForEntry.map(n => `<option value="${escapeHtml(n.id)}">${escapeHtml(n.id)} (${escapeHtml(n.title)})</option>`).join('')}
-                            </select>
-                            <button onclick="addSelectedEntryTag()" class="px-2.5 py-1 rounded bg-obsidian-750 hover:bg-obsidian-700 border border-obsidian-700 text-gold-300 font-mono text-[11px]">Dodaj</button>
-                        </div>
-                    </div>
-                </div>
-            `;
+                    <label class="block">Pierwszy krok <select class="${selectorClass}" onchange="appState.quest.start=this.value;renderAll()">
+                        ${optionsFrom(q.nodes.map(n => [n.id,n.title]),q.start)}</select></label>
+                </div>`;
         }
 
         function renderValidationTab() {
@@ -1823,7 +2000,7 @@
                                 class="w-full text-left p-2.5 rounded-lg bg-rose-950/40 hover:bg-rose-950/70 border border-rose-800/60 flex items-start gap-2.5 transition-colors">
                             <i class="fa-solid fa-triangle-exclamation text-rose-400 mt-0.5"></i>
                             <div>
-                                <div class="font-mono text-[11px] text-rose-300 font-semibold">#${escapeHtml(iss.nodeId)}</div>
+                                <div class="font-semibold text-rose-300">${escapeHtml(friendlyRef(iss.nodeId, 'Ustawienia questa'))}</div>
                                 <div class="text-xs text-slatext">${escapeHtml(iss.message)}</div>
                             </div>
                         </button>
@@ -1874,7 +2051,7 @@
             q.nodes.forEach(n => {
                 if (n.type === 'end' && n.links.length) issues.push({ nodeId: n.id, message: 'Zakończenie nie może mieć wyjść.' });
                 if (!reachable.has(n.id)) {
-                    issues.push({ nodeId: n.id, message: `Węzeł nieosiągalny z punktu "start" ani "entries".` });
+                    issues.push({ nodeId: n.id, message: `Do tego kroku nie prowadzi żadna ścieżka od początku questa.` });
                 }
                 if (n.type !== 'end' && n.links.length === 0) {
                     issues.push({ nodeId: n.id, message: `Ślepy zaułek: węzeł typu "${n.type}" nie ma żadnych wyjść.` });
@@ -1908,30 +2085,6 @@
             const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
             if (!node) return;
             node[key] = val;
-            renderAll();
-        }
-
-        function renameNodeId(newIdRaw) {
-            const newId = newIdRaw.trim();
-            const oldId = appState.selectedNodeId;
-            if (!newId || newId === oldId) return;
-            if (appState.quest.nodes.some(n => n.id === newId)) {
-                showToast('Węzeł o takim ID już istnieje!', 'error');
-                renderInspector();
-                return;
-            }
-            const node = appState.quest.nodes.find(n => n.id === oldId);
-            if (!node) return;
-            node.id = newId;
-            appState.positions[newId] = appState.positions[oldId] || { x: 100, y: 100 };
-            delete appState.positions[oldId];
-
-            if (appState.quest.start === oldId) appState.quest.start = newId;
-            appState.quest.entries = appState.quest.entries.map(e => e === oldId ? newId : e);
-            appState.quest.nodes.forEach(n => {
-                n.links.forEach(l => { if (l.target === oldId) l.target = newId; });
-            });
-            appState.selectedNodeId = newId;
             renderAll();
         }
 
@@ -1969,7 +2122,7 @@
         function addEffect() {
             const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
             if (!node) return;
-            node.effects.push({ action: 'grant', item: 'new_item', amount: 1 });
+            node.effects.push({ action: 'grant', item: 'coins', amount: 1 });
             renderAll();
         }
 
@@ -1977,7 +2130,11 @@
             const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
             if (!node || !node.effects[idx]) return;
             node.effects[idx][field] = val;
-            renderNodes();
+            if (field === 'action') {
+                node.effects[idx].item = val === 'set' ? 'tutorialCompleted' : (ITEM_LABELS.keys().next().value || 'coins');
+                node.effects[idx].amount = val === 'set' ? true : 1;
+                renderAll();
+            } else renderNodes();
         }
 
         function updateEffectAmount(idx, rawVal) {
@@ -2018,7 +2175,7 @@
         function addCondition(linkIdx) {
             const node = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
             if (!node || !node.links[linkIdx]) return;
-            node.links[linkIdx].conditions.push({ field: 'strength', op: '>=', value: 1 });
+            node.links[linkIdx].conditions.push({ field: 'level', op: '>=', value: 1 });
             renderAll();
         }
 
@@ -2056,14 +2213,14 @@
         // Dodawanie, szybkie łączenie (+), duplikowanie i usuwanie węzłów
         function spawnNode(type, customPos = null) {
             document.getElementById('addNodeDropdown').classList.add('hidden');
-            const id = `step_${appState.quest.nodes.length + 1}_${Math.floor(Math.random() * 90 + 10)}`;
+            const id = 'step.' + crypto.randomUUID();
             const pos = customPos || {
                 x: Math.max(40, Math.round((-canvasState.panX + 260) / canvasState.scale)),
                 y: Math.max(40, Math.round((-canvasState.panY + 180) / canvasState.scale))
             };
             const newNode = {
                 id,
-                title: `Nowy etap (${type})`,
+                title: STEP_LABELS[type] || 'Nowy krok',
                 type,
                 event: type === 'dialog' ? 'interact:npc' : 'step_triggered',
                 notes: '',
@@ -2102,7 +2259,7 @@
             const orig = appState.quest.nodes.find(n => n.id === appState.selectedNodeId);
             if (!orig) return;
             const copy = JSON.parse(JSON.stringify(orig));
-            copy.id = `${orig.id}_copy_${Math.floor(Math.random() * 90 + 10)}`;
+            copy.id = 'step.' + crypto.randomUUID();
             copy.title = `${orig.title} (kopia)`;
             const origPos = appState.positions[orig.id] || { x: 100, y: 100 };
             appState.positions[copy.id] = { x: origPos.x + 40, y: origPos.y + 50 };
@@ -2129,29 +2286,6 @@
             updateTopMetaBadges();
             renderAll();
             showToast(`Usunięto węzeł #${id}`, 'warning');
-        }
-
-        function createNewQuest() {
-            loadQuestData({
-                version: 1,
-                id: 'new.quest',
-                title: 'Nowy Quest',
-                start: 'start_node',
-                entries: [],
-                entry: { level: 1, requires: [], location: 'Lublin · Stare Miasto', giver: 'Zleceniodawca' },
-                nodes: [
-                    {
-                        id: 'start_node',
-                        title: 'Rozpoczęcie zadania',
-                        type: 'dialog',
-                        event: 'interact:giver',
-                        notes: 'Wpisz treść pierwszego dialogu...',
-                        effects: [],
-                        links: []
-                    }
-                ]
-            }, true);
-            showToast('Utworzono czysty szablon questa', 'info');
         }
 
         // =========================================================================
@@ -2183,7 +2317,7 @@
                 if (!Array.isArray((parsed.quest ?? parsed).nodes)) {
                     throw new Error('Brak tablicy "nodes" w pliku JSON.');
                 }
-                loadQuestData(parsed.quest ?? parsed, true);
+                showEditor(parsed.quest ?? parsed);
                 closeModal('importModal');
                 fitViewToNodes();
                 showToast(`Załadowano quest "${parsed.title || parsed.id}" (${appState.quest.nodes.length} węzłów)`, 'success');
@@ -2210,7 +2344,7 @@
                 })),
                 id: q.id,
                 entry: q.entry,
-                editor: { positions: appState.positions }
+                editor: { ...q.editor, positions: appState.positions }
             };
         }
 
@@ -2255,8 +2389,8 @@
 
             select.innerHTML = candidates.map(id => {
                 const n = q.nodes.find(node => node.id === id);
-                const tag = id === q.start ? '[START]' : '[ENTRY]';
-                return `<option value="${escapeHtml(id)}">${tag} ${escapeHtml(id)} — ${escapeHtml(n?.title || '')}</option>`;
+                const tag = id === q.start ? 'Początek' : 'Inne wejście';
+                return `<option value="${escapeHtml(id)}">${tag} — ${escapeHtml(n?.title || '')}</option>`;
             }).join('');
 
             document.getElementById('playtestModal').classList.remove('hidden');
@@ -2272,7 +2406,7 @@
             fields.innerHTML = `<label class="block text-xs">Poziom postaci testowej
                 <input id="umlTestLevel" type="number" min="1" value="${q.entry.level}" class="bg-obsidian-800 rounded px-2 py-1">
                 </label>${q.entry.requires.map(id => `<label class="block text-xs">
-                <input type="checkbox" class="uml-requirement" value="${escapeHtml(id)}"> Ukończono ${escapeHtml(QUEST_TITLES.get(id) || id)}</label>`).join('')}`;
+                <input type="checkbox" class="uml-requirement" value="${escapeHtml(id)}"> Ukończono ${escapeHtml(libraryCatalog().get(id)?.title || 'Zapisany quest')}</label>`).join('')}`;
             const button = document.createElement('button');
             button.className = 'px-3 py-1.5 rounded bg-emerald-800 text-xs';
             button.textContent = 'Sprawdź i zacznij';
@@ -2322,14 +2456,14 @@
             const node = appState.quest.nodes.find(n => n.id === nodeId);
             if (!node) return;
             playtestState.currentNodeId = nodeId;
-            playtestState.logs.unshift(`→ [${node.id}] ${node.title}`);
+            playtestState.logs.unshift(`→ ${node.title}`);
 
             // Zastosuj efekty węzła
             node.effects.forEach(eff => {
                 if (eff.action === 'grant') {
                     const qty = Math.max(1, Math.trunc(Number(eff.amount)) || 1);
                     playtestState.inventory[eff.item] = (playtestState.inventory[eff.item] || 0) + qty;
-                    playtestState.logs.unshift(`   + Otrzymano: ${eff.item} (x${qty})`);
+                    playtestState.logs.unshift(`   + Otrzymano: ${ITEM_LABELS.get(eff.item) || 'Przedmiot z projektu'} (×${qty})`);
                 } else if (eff.action === 'take') {
                     const qty = Math.max(1, Math.trunc(Number(eff.amount)) || 1);
                     const curr = playtestState.inventory[eff.item] || 0;
@@ -2338,14 +2472,14 @@
                         delete playtestState.inventory[eff.item];
                         playtestState.equipped.delete(eff.item);
                     }
-                    playtestState.logs.unshift(`   - Zabrano: ${eff.item} (x${qty})`);
+                    playtestState.logs.unshift(`   - Zabrano: ${ITEM_LABELS.get(eff.item) || 'Przedmiot z projektu'} (×${qty})`);
                 } else if (eff.action === 'equip') {
                     if (playtestState.inventory[eff.item]) playtestState.equipped.add(eff.item);
                 } else if (eff.action === 'unequip') {
                     playtestState.equipped.delete(eff.item);
                 } else if (eff.action === 'set') {
                     playtestState.variables[eff.item] = eff.amount;
-                    playtestState.logs.unshift(`   = Ustawiono: ${eff.item} = ${eff.amount}`);
+                    playtestState.logs.unshift(`   = Ustawiono: ${shownField(eff.item)} = ${eff.amount}`);
                 }
             });
 
@@ -2400,7 +2534,7 @@
                             </div>
                             ${condText ? `<div class="font-mono text-[10px] mt-1 ${allMet ? 'text-emerald-400' : 'text-rose-400'}">Warunek: ${escapeHtml(condText)}</div>` : ''}
                         </div>
-                        <span class="font-mono text-[10px] text-slate-400 shrink-0">→ #${escapeHtml(lnk.target || 'brak')}</span>
+                        <span class="font-mono text-[10px] text-slate-400 shrink-0">→ ${escapeHtml(friendlyRef(lnk.target, 'Wybierz krok'))}</span>
                     </button>
                 `;
             }).join('');
@@ -2413,11 +2547,10 @@
 
                 <div class="p-4 rounded-xl bg-obsidian-900 border border-obsidian-700 space-y-2.5">
                     <div class="flex items-center justify-between">
-                        <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${meta.label}</span>
-                        <span class="font-mono text-xs text-gold-300">#${escapeHtml(node.id)}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase border ${meta.badgeClass}">${STEP_LABELS[node.type]}</span>
                     </div>
                     <h4 class="font-display font-bold text-base text-slatext">${escapeHtml(node.title)}</h4>
-                    ${node.event ? `<div class="font-mono text-[11px] text-emerald-400"><i class="fa-solid fa-bolt mr-1"></i>Wyzwalacz: ${escapeHtml(node.event)}</div>` : ''}
+                    ${node.event ? `<div class="font-mono text-[11px] text-emerald-400"><i class="fa-solid fa-bolt mr-1"></i>Czynność: ${escapeHtml(visibleEvent(node.event))}</div>` : ''}
                     ${node.notes ? `<p class="text-xs text-slate-300 bg-obsidian-950/70 p-3 rounded-lg border border-obsidian-700/70 italic">„${escapeHtml(node.notes)}”</p>` : ''}
                 </div>
 
@@ -2437,7 +2570,7 @@
             document.getElementById('playtestInventoryList').innerHTML = invEntries.length > 0
                 ? invEntries.map(([item, qty]) => `
                     <div class="flex items-center justify-between px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px]">
-                        <span class="text-amber-200 truncate">${escapeHtml(item)}${playtestState.equipped.has(item) ? ' · założony' : ''}</span>
+                        <span class="text-amber-200 truncate">${escapeHtml(ITEM_LABELS.get(item) || 'Przedmiot z projektu')}${playtestState.equipped.has(item) ? ' · założony' : ''}</span>
                         <span class="text-gold-400 font-bold">x${qty}</span>
                     </div>
                 `).join('')
@@ -2449,14 +2582,14 @@
                 if (typeof val === 'boolean') {
                     return `
                         <label class="flex items-center justify-between px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px] cursor-pointer">
-                            <span class="text-slate-300 truncate">${escapeHtml(key)}</span>
+                            <span class="text-slate-300 truncate">${escapeHtml(shownField(key))}</span>
                             <input type="checkbox" ${val ? 'checked' : ''} onchange="playtestState.variables[${inlineArg(key)}] = this.checked; renderPlaytestUI();" class="accent-sky-400">
                         </label>
                     `;
                 }
                 return `
                     <div class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-obsidian-900 border border-obsidian-700 font-mono text-[11px]">
-                        <span class="text-slate-300 truncate">${escapeHtml(key)}</span>
+                        <span class="text-slate-300 truncate">${escapeHtml(shownField(key))}</span>
                         <input type="${typeof val === 'number' ? 'number' : 'text'}" step="any" value="${escapeHtml(val)}" onchange="playtestState.variables[${inlineArg(key)}] = parseTypedValue(this.value); renderPlaytestUI();"
                                class="w-16 bg-obsidian-950 border border-obsidian-700 rounded px-1.5 py-0.5 text-right text-sky-300 focus:outline-none">
                     </div>
@@ -2654,8 +2787,7 @@
 
         // Start aplikacji z wczytanym questem "Nabór do straży"
         window.addEventListener('DOMContentLoaded', () => {
-            loadQuestData(DEFAULT_QUEST_JSON, true);
-            applyTransform();
+            void showLibrary();
         });
     </script>
 </body>

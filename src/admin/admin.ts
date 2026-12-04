@@ -171,7 +171,8 @@ function render() {
   else if (tab === 'porty') void portyTab(main);
   else if (tab === 'kurier') void kurierTab(main);
   else if (tab === 'quizzes') quizzesTab(main);
-  else if (tab === 'uml-quizzes') umlQuizy(main, call);
+  else if (tab === 'uml-quizzes') umlQuizy(main, call, allMissions().map(({ m }) => m),
+    PRZEDMIOTY.map(({ id, nazwa }) => [id, nazwa]));
   else if (tab === 'puzzles') void puzzlesTab(main);
   else if (tab === 'bron') void bronTab(main);
   else if (tab === 'pancerze') void pancerzTab(main);

@@ -7,12 +7,12 @@ interface EditorRequest {
   quest?: unknown;
 }
 
-export function umlQuizy(main: HTMLElement, call: AdminCall) {
+export function umlQuizy(main: HTMLElement, call: AdminCall, missions: unknown[], items: Array<[string, string]>) {
   main.style.maxWidth = 'none';
   const frame = document.createElement('iframe');
   frame.title = 'Quizy UML beta';
   frame.src = new URL('./admin-uml/index.html', window.location.href).href;
-  frame.setAttribute('sandbox', 'allow-scripts allow-downloads');
+  frame.setAttribute('sandbox', 'allow-scripts allow-downloads allow-modals');
   frame.referrerPolicy = 'no-referrer';
   frame.style.cssText = 'display:block;width:100%;height:calc(100dvh - 135px);min-height:480px;border:1px solid var(--line);border-radius:8px';
   let active: MessagePort | undefined;
@@ -41,7 +41,7 @@ export function umlQuizy(main: HTMLElement, call: AdminCall) {
       }
     };
     // Opaque sandbox origin requires "*". Only this child receives the port.
-    frame.contentWindow.postMessage({ type: 'erpeg-admin-uml' }, '*', [channel.port2]);
+    frame.contentWindow.postMessage({ type: 'erpeg-admin-uml', missions, items }, '*', [channel.port2]);
   });
   main.append(frame);
 }
