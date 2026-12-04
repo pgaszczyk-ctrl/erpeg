@@ -65,10 +65,12 @@ na obraz.
 - Na ekranie tworzenia postaci w wersji 1.096 nadal widać stary suwak z pięcioma poziomami trudności, jak na zgłoszonym zrzucie.
 - Zastąpić suwak wyborem trzech ustalonych trybów: Family, Przygoda i Hardcore.
 
-## 5. Grafika świata często nie wczytuje się po wyjściu z lochu (01.12.2026)
+## 5. Wysoki priorytet — grafika znika po wyjściu z katakumb (aktualizacja 04.12.2026)
 
-- Po wyjściu z lochu bardzo często nie wczytuje się grafika świata na powierzchni.
-- Odtworzyć błąd przy kilkukrotnym wejściu do lochu i wyjściu z niego. Po każdym powrocie grafika powierzchni powinna się wczytać.
+- Pilne. Na produkcji 1.101 po wyjściu z katakumb przy Cyruliczej w Lublinie, przy włączonym powiększeniu, postać, klapa i przechodnie zostali na zielonym tle. Bruk i budynki wracały fragmentami, a część widoku nadal była pusta przy ostatnim sprawdzeniu.
+- Przejrzeć, jak gra przechowuje, wczytuje, rysuje i zwalnia zasoby powierzchni przy wejściu do lochu i powrocie. Wcześniejsza obserwacja wskazywała, że renderer próbuje rysować bardzo dużo rzeczy naraz. Zmierzyć obciążenie i ustalić, czy ma to związek z błędem.
+- Pomysł do oceny przez programistę. Utrzymywać aktywny heks gracza i sześć sąsiednich. Po przejściu do sąsiedniego heksu wykorzystać cztery wspólne heksy, doczytać trzy nowe i zwolnić trzy opuszczone. Przy powrocie ponownie doczytać potrzebne fragmenty. Rozmiar rzędu 800 m² na heks to punkt wyjścia do pomiarów. Sprawdzić pokrycie całego kadru przy różnych poziomach powiększenia i koszt doczytywania podczas ruchu.
+- Sprawdzić kilka kolejnych wejść i wyjść przy zwykłym i powiększonym widoku. Po powrocie cały widoczny obszar powinien się poprawnie wyświetlać.
 
 ## 6. Stary quest ze strażnikiem, łukiem i misiem nadal pojawia się w grze (01.12.2026)
 
@@ -91,6 +93,14 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 - Kolejne bezpośrednie trafienie ogniem odświeża podpalenie. Płomień przeniesiony przez wroga nie odświeża trwającego podpalenia i nie wraca na cele już objęte tym samym łańcuchem.
 - Szkielety otrzymują co najwyżej niewielkie obrażenia od bezpośredniego trafienia ogniem. Nie zapalają się ani nie przekazują płomienia. Driady i treefolki otrzymują większe obrażenia od podpalenia, przy tym samym limicie przeskoków.
 - Po mocnym unieruchomieniu lodem albo ogłuszeniu prądem wróg zyskuje krótką ochronę przed kolejnym mocnym efektem obu żywiołów, żeby nie dało się blokować go w nieskończoność.
+
+---
+
+## 8. Wysoki priorytet — przepustowość przejść i zakleszczanie przy budynkach (04.12.2026)
+
+- Na produkcji 1.101 przy Cyruliczej w Lublinie postać weszła w wąski pas między płotem a budynkiem z fioletowym dachem. Powrót na chodnik wymagał wielu prób, a wznowienie gry przywróciło pozycję w tym samym miejscu.
+- Sprawdzić minimalną szerokość przejść po uwzględnieniu kolizji postaci, ogrodzeń i narożników. Jeśli gracz może wejść w przesmyk, powinien też móc z niego wyjść zwykłym ruchem.
+- Rozważyć dzielenie wyjątkowo dużych lub długich brył na mniejsze segmenty i dodawanie między nimi czytelnych, przechodnich przesmyków. Sprawdzić na Cyruliczej, czy poprawka ułatwia dojście do kryjówki, oraz na kilku innych gęsto zabudowanych ulicach.
 
 ---
 
