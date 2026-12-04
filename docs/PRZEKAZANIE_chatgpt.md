@@ -890,3 +890,8 @@ Kontrola: TypeScript i Vite build poprawne; zbudowana gra w Playwright z prawdzi
 - Złoże po ostatniej grudce natychmiast znika wraz z interakcją. Zapisany dzienny stan utrzymuje ukrycie po odejściu/powrocie i wczytaniu; następnego dnia wraca w tym samym miejscu. Zamiast przygaszania skały wspólny warunek dostępności w Zloza i GameScene. Regresja browser-mining obejmuje znikanie, brak interakcji, odtworzenie z dziennym stanem i powrót następnego dnia. PASS: npm run build, ponowny vite build, Playwright/preview PC i 390×844; obejrzano zrzuty po zniknięciu skały i etykiety.
 
 - 2026-11-04 — `src/ui/pomysly.ts`: podmieniono ołówek na pożółkłą kartkę z mosiężną pinezką, stemplem z pytajnikiem i dopiskiem „Napisz pomysł” (PL/EN). Kliknięcie otwiera dotychczasowy formularz. TypeScript i Vite build poprawne. Playwright na zbudowanej grze, komputer i telefon 390×844: kartka w prawym marginesie, stempel, podpowiedź, otwarcie formularza i pełny przebieg zgłoszenia z symulowanym serwerem przeszły. PR #61 scalony do TEST, publikacja w GitHub Actions #41878812137.
+
+## 04.12.2026 — projekt przebudowy samouczka
+
+- Dodano `docs/EXP-LORE_samouczek.md` z projektem naboru do straży. W istniejącym Worku na gałęzi `ccr-0ce68f6f-r135xq` dodano wysoki priorytet przebudowy oraz zależność dotyczącą łuku (`e2eaa7c`).
+- Sprawdzono treść projektu i wpisu w GitHub. Zmiany dokumentacyjne, bez testu Vite i wdrożenia gry. Edytor graficzny przekazano osobno. Integracja z grą pozostaje do wykonania.
