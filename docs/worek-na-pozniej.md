@@ -104,6 +104,15 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ---
 
+## 9. Wysoki priorytet — przebudowa questa startowego (04.12.2026)
+
+- Wprowadzić nowy samouczek „Nabór do straży” dla nowych postaci. Zastąpić powtarzalną trasę z listem przewidywalnym naborem, treningiem miecza i łuku oraz wyborami na posterunku. Stare, rozpoczęte wersje obsłużyć zgodnie z projektem.
+- Generować osiągalne miejsca naboru i szkolenia w dowolnym miejscu startu, z punktami zastępczymi. Prowadzić gracza po przechodniej trasie i rozdzielić interakcje z NPC, drzwiami i celami treningowymi.
+- **Zależność o wysokim priorytecie — przeprojektować celowanie i trafienia łuku.** Sprawdzić wybór celu, przeszkody i kolizje pocisków. Gracz ma widzieć, w kogo celuje, dlaczego strzał jest niedostępny i co faktycznie trafił. Potwierdzić działanie na kukle, ruchomym trenerze i kilku rekrutach przed włączeniem nowego samouczka.
+- Projekt i kryteria odbioru: [EXP-LORE_samouczek.md](https://github.com/pgaszczyk-ctrl/erpeg/blob/585580a6829d54430669c7d56f9530a7ba8c13de/docs/EXP-LORE_samouczek.md).
+
+---
+
 ## Zamknięte
 
 (nic)
