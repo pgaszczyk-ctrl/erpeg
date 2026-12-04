@@ -97,6 +97,11 @@
             transform: scale(1.25);
         }
 
+        #canvasViewport { touch-action: none; }
+        #nodesLayer { pointer-events: none; }
+        .uml-node { pointer-events: auto; }
+        #canvasViewport.is-panning, #canvasViewport.is-panning * { cursor: grabbing; }
+
         .edge-path {
             fill: none;
             stroke-width: 2.2;
@@ -1052,7 +1057,7 @@
             scale: 0.78,
             panX: 30,
             panY: 40,
-            isPanning: false,
+            panPointerId: null,
             panStartX: 0,
             panStartY: 0,
             draggingNodeId: null,
@@ -2511,13 +2516,33 @@
             renderEdges();
         }
 
-        canvasViewport.addEventListener('mousedown', (e) => {
-            if (e.target === canvasViewport || e.target === canvasWorld || e.target.id === 'edgesSvg') {
-                canvasState.isPanning = true;
-                canvasState.panStartX = e.clientX - canvasState.panX;
-                canvasState.panStartY = e.clientY - canvasState.panY;
-            }
+        canvasViewport.addEventListener('pointerdown', (event) => {
+            if (!event.isPrimary || event.button !== 0 || canvasState.panPointerId !== null) return;
+            if (event.target !== canvasViewport && event.target !== canvasWorld && event.target !== nodesLayer) return;
+            canvasState.panPointerId = event.pointerId;
+            canvasState.panStartX = event.clientX - canvasState.panX;
+            canvasState.panStartY = event.clientY - canvasState.panY;
+            canvasViewport.setPointerCapture(event.pointerId);
+            canvasViewport.classList.add('is-panning');
+            event.preventDefault();
         });
+
+        canvasViewport.addEventListener('pointermove', (event) => {
+            if (event.pointerId !== canvasState.panPointerId) return;
+            canvasState.panX = event.clientX - canvasState.panStartX;
+            canvasState.panY = event.clientY - canvasState.panStartY;
+            applyTransform();
+        });
+
+        function endPan(event) {
+            if (event.pointerId !== canvasState.panPointerId) return;
+            canvasState.panPointerId = null;
+            canvasViewport.classList.remove('is-panning');
+        }
+
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            canvasViewport.addEventListener(type, endPan);
+        }
 
         window.addEventListener('mousemove', (e) => {
             if (canvasState.draggingNodeId) {
@@ -2547,16 +2572,10 @@
                 return;
             }
 
-            if (canvasState.isPanning) {
-                canvasState.panX = e.clientX - canvasState.panStartX;
-                canvasState.panY = e.clientY - canvasState.panStartY;
-                applyTransform();
-            }
         });
 
         window.addEventListener('mouseup', () => {
             canvasState.draggingNodeId = null;
-            canvasState.isPanning = false;
             stopWiring();
         });
 
