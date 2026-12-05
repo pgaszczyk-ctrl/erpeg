@@ -30,7 +30,7 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
   [...MIESZKANCY_HD, ...Object.values(STALE_HD)].map((p) => [p.id, p.plik]),
 );
 import { live } from '../walka/live';
-import { ODSTEP_OD_KRAWEDZI } from '../ui/hudLive';
+import { ODSTEP_OD_KRAWEDZI, pokazMiernikTreningu } from '../ui/hudLive';
 import { hudKompakt, bezpieczneMarginesy, skalaKontrolek } from '../ui/kompakt';
 import { zainstaluj, jakoAplikacja } from '../instalacja';
 import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
@@ -169,9 +169,9 @@ export class UIScene extends Phaser.Scene {
     // Skill progress while training (shown for a moment after each practice hit):
     // an icon and a clear bar with a light frame (the soft blurred one was too faint on the map).
     // Compact HUD (small phones sideways): a short thin bar instead of half the screen's width.
-    this.skillW = (hudKompakt() ? 26 : 38) * this.ui;
+    this.skillW = (hudKompakt() ? 34 : 70) * this.ui;
     const bw = this.skillW;
-    const bh = (hudKompakt() ? 2.5 : 3.5) * this.ui;
+    const bh = (hudKompakt() ? 2.5 : 5) * this.ui;
     this.skillLabel = this.add.text(-bw / 2 - 6, bh / 2, '⚔', { fontFamily: 'sans-serif', fontSize: `${9 * this.ui}px`, color: '#ffffff', stroke: '#1e1a24', strokeThickness: 4 }).setOrigin(1, 0.5);
     const back = this.add.rectangle(0, 0, bw, bh, 0x1e1a24, 0.85).setOrigin(0.5, 0).setStrokeStyle(2, 0xffffff, 0.8);
     this.skillFill = this.add.rectangle(-bw / 2, 0, bw, bh, 0xf7c531, 1).setOrigin(0, 0);
@@ -313,6 +313,8 @@ export class UIScene extends Phaser.Scene {
 
   /** "Krzepa – poziom 2" with a bar filling up to the next level. */
   private showPractice(p: { skill: string; into: number; need: number; max: boolean; gain?: number }) {
+    // Live mode: a quarter-circle gauge stuck to the attack button instead of a bar in the middle of the view.
+    if (live() && pokazMiernikTreningu(p.max ? 1 : p.into / p.need, p.skill === 'luk' ? '🏹' : p.skill === 'magia' ? '✨' : '⚔', p.max ? undefined : p.gain)) return;
     this.skillLabel.setText(p.skill === 'luk' ? '🏹' : p.skill === 'magia' ? '✨' : '⚔');
     const full = this.skillW;
     this.skillFill.setSize(Math.max(2 * this.ui, full * (p.max ? 1 : p.into / p.need)), this.skillFill.height);
@@ -343,8 +345,7 @@ export class UIScene extends Phaser.Scene {
     const wrap = Math.min(width - 40, 520);
     this.goalText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.2);
     this.toastText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.3);
-    // Side of the screen under the top-left HUD column, so the middle of the view stays free (owner, 5 Dec 2026).
-    this.skillBar.setPosition(pad + 58 * this.ui + this.skillW / 2, height * (hudKompakt() ? 0.34 : 0.3));
+    this.skillBar.setPosition(width / 2, height * (hudKompakt() ? 0.63 : 0.6));
 
     const r = JOY_RADIUS;
     // Live mode (fixed joystick): further in from the screen's edge, where the thumb rests (owner, 26 Oct 2026).

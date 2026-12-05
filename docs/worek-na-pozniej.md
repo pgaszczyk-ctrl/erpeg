@@ -105,4 +105,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 - 3. Obrys celu akcji (05.12.2026) – sprawdzone: obwódka biegnie po konturze obiektu, a bez obrazka jest mała złota elipsa; kwadrat zostaje tylko w trybie próbnym `?makieta=rysowana`. Bez zmian w kodzie.
 - 4. Trzy tryby w kreatorze (05.12.2026) – sprawdzone: od 1.101 kreator ma Family / Normalny / Hardcore zamiast suwaka. Bez zmian w kodzie.
 - 6. Stary quest strażnik/łuk/miś (05.12.2026) – sprawdzone: `PROLOG_WLACZONY = false`, aktywny zapis jest oznaczany jako „pominięty”, nic nowego się nie uruchamia. Bez zmian w kodzie.
-- 2. Pasek treningu (05.12.2026) – zmniejszony prawie o połowę i przeniesiony na lewy bok pod kolumnę HUD-u; środek ekranu wolny (TEST).
+- 2. Pasek treningu (05.12.2026) – ćwiartka okręgu przyklejona do przycisku ataku (w trybie na żywo), środek ekranu wolny (TEST).
