@@ -17,7 +17,7 @@ import { MIESZKANCY } from '../content/mieszkancy';
 import { plazaFurniture } from './landmarks';
 import { OSTROSC } from '../screen';
 import { pixelate } from '../art';
-import { WYGLAD_09, mapaRodzajow, rysujZiemie, ziemiaWTle, przygotujRysunkiUpraw } from './Podloze09';
+import { WYGLAD_09, mapaRodzajow, rysujZiemie, ziemiaWTle, przygotujRysunkiUpraw, ODRZUCONE } from './Podloze09';
 import { GEN_DOTS, MARGINES, RODZAJE, type Budynek09, type Pole09, type Rodzaj09, type Zlecenie } from './ziemia09';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 
@@ -802,7 +802,12 @@ export class MapRenderer {
 
     for (const [x, y] of want) {
       const k = `${x},${y}`;
-      if (this.chunks.has(k) && !this.stale.has(k)) continue;
+      const juz = this.chunks.get(k);
+      if (juz && !this.stale.has(k)) continue;
+      // Wyjście z lochu (punkt 5 worka, 5 XII 2026): każdy doładowany kafelek mapy oznacza kawałki jako stare, a worker nie
+      // umie porzucić zlecenia – przemalowanie kawałka, który jeszcze czeka na swój wynik, tylko dokładało zleceń
+      // (po powrocie ~700 w kolejce, widok wypełniał się ~minutę). Stary kawałek z zleceniem w toku czeka na jego wynik.
+      if (juz && WYGLAD_09 && !juz.error && juz.paintedVer !== juz.ver) continue;
       if (budget-- <= 0) break;
       // At the cap with nothing spare: reuse the farthest chunk the view doesn't need.
       if (!this.chunks.has(k) && !this.free.length && this.chunks.size >= MAX_CHUNKS) {
@@ -882,7 +887,9 @@ export class MapRenderer {
       if (fresh) c.img.setVisible(false);
       this.chunks.set(k, c);
       const order = this.groundOrder(x0, y0);
-      przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order)).then((ready) => {
+      const zywe = () => c.key === k && c.ver === ver && this.chunks.get(k) === c && this.scene.textures.exists(c.tex.key);
+      const waga = () => (cx - (this.lastMid.x / CHUNK - 0.5)) ** 2 + (cy - (this.lastMid.y / CHUNK - 0.5)) ** 2;
+      przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order, { zywe, waga })).then((ready) => {
         if (c.key !== k || c.ver !== ver || !this.scene.textures.exists(c.tex.key)) return;
         const t1 = performance.now();
         if (ready.computeMs !== undefined) {
@@ -911,6 +918,7 @@ export class MapRenderer {
         c.img.setPosition(x0, y0).setVisible(true);
         c.paintedVer = ver;
       }).catch((error: unknown) => {
+        if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
       });
       return;

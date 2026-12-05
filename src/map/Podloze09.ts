@@ -313,6 +313,15 @@ export async function wczytajOzdoby(): Promise<Record<string, Sprite>> {
   return out;
 }
 
+/** Zlecenie kawałka porzucone w kolejce, zanim poszło do workera (kawałek już niepotrzebny). */
+export const ODRZUCONE = 'zlecenie-odrzucone';
+export interface OpcjeZlecenia {
+  /** Czy wynik jeszcze się przyda; false = zlecenie odpada z kolejki. */
+  zywe?: () => boolean;
+  /** Pilność (mniejsza = wcześniej), liczona na nowo przy każdym wyborze. */
+  waga?: () => number;
+}
+
 class ZiemiaWTle {
   private workery: Worker[] = [];
   private czeka = new Map<number, (g: Gotowe) => void>();
@@ -342,6 +351,10 @@ class ZiemiaWTle {
           const N = this.wymiar.get(e.data.nr)!;
           this.czeka.delete(e.data.nr);
           this.wymiar.delete(e.data.nr);
+          const idx = this.workerZlecenia.get(e.data.nr);
+          this.workerZlecenia.delete(e.data.nr);
+          if (idx !== undefined) this.zajete[idx] = Math.max(0, this.zajete[idx] - 1);
+          queueMicrotask(() => this.pompuj());
           gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, wyrzuty: e.data.wyrzuty, computeMs: e.data.computeMs });
         };
         this.workery.push(w);
@@ -386,18 +399,53 @@ class ZiemiaWTle {
     for (const w of this.workery) w.postMessage({ rysunki: r, ozdoby });
   }
 
-  policz(z: Zlecenie): Promise<Gotowe> {
+  /**
+   * Kolejka kawałków ziemi (punkt 5 worka, 5 XII 2026: po wyjściu z lochu kadr stał za ~30 starymi zleceniami, bo worker
+   * robi je po kolei i nie umie porzucić): zlecenia czekają TU, do workera idzie po jednym naraz, a przed wysłaniem
+   * odpadają te, których kawałek już niepotrzebny (`zywe`), i wybierane jest najbliższe kadru (`waga`, mniejsza = pilniej).
+   */
+  private kolejka: { z: Zlecenie; ok: (g: Gotowe) => void; nie: (e: Error) => void; opcje: OpcjeZlecenia }[] = [];
+  private zajete: number[] = [];
+  private workerZlecenia = new Map<number, number>();
+  /** Ile zleceń czeka w kolejce i ile pracuje (do pomiarów). */
+  stanKolejki() { return { czeka: this.kolejka.length, pracuje: this.zajete.reduce((a, b) => a + b, 0) }; }
+
+  private pompuj() {
+    for (let i = 0; i < this.workery.length; i++) {
+      while ((this.zajete[i] ?? 0) < 1 && this.kolejka.length) {
+        // Niepotrzebne odpadają, z reszty idzie najpilniejsze.
+        const zywe: typeof this.kolejka = [];
+        for (const q of this.kolejka) {
+          if (q.opcje.zywe && !q.opcje.zywe()) q.nie(new Error(ODRZUCONE));
+          else zywe.push(q);
+        }
+        this.kolejka = zywe;
+        let best = -1, bw = Infinity;
+        for (let j = 0; j < this.kolejka.length; j++) {
+          const w = this.kolejka[j].opcje.waga ? this.kolejka[j].opcje.waga!() : 0;
+          if (w < bw) { bw = w; best = j; }
+        }
+        if (best < 0) break;
+        const [q] = this.kolejka.splice(best, 1);
+        const nr = ++this.nr;
+        this.czeka.set(nr, q.ok);
+        this.wymiar.set(nr, q.z.N);
+        this.workerZlecenia.set(nr, i);
+        this.zajete[i] = (this.zajete[i] ?? 0) + 1;
+        this.workery[i].postMessage({ nr, ...q.z }, [q.z.ids.buffer]);
+      }
+    }
+  }
+
+  policz(z: Zlecenie, opcje: OpcjeZlecenia = {}): Promise<Gotowe> {
     if (!this.workery.length) {
       const start = performance.now();
       const { px, drzewa, para, fale, zbior, wyrzuty } = ziemia(z);
       return Promise.resolve({ ziemia: naPlotno(px, z.N), drzewa, para, fale, zbior, wyrzuty, computeMs: performance.now() - start });
     }
-    const nr = ++this.nr;
-    const w = this.workery[this.kolej++ % this.workery.length];
-    return new Promise((ok) => {
-      this.czeka.set(nr, ok);
-      this.wymiar.set(nr, z.N);
-      w.postMessage({ nr, ...z }, [z.ids.buffer]);
+    return new Promise((ok, nie) => {
+      this.kolejka.push({ z, ok, nie, opcje });
+      this.pompuj();
     });
   }
 }
