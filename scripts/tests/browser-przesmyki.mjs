@@ -68,13 +68,20 @@ try {
       const dojdzie = bfs(fwd, seeds), wyjdzie = bfs(back, seeds);
       const pulapki = []; let ile = 0;
       for (let a = 0; a < N * N; a++) if (dojdzie[a] && !wyjdzie[a]) { ile++; if (pulapki.length < 6) pulapki.push([+X(a % N).toFixed(1), +Y(Math.floor(a / N)).toFixed(1)]); }
-      return { nazwa, sx, sy, wolne: f.reduce((a, b) => a + b, 0), ulica: seeds.length, pulapek: ile, przyklady: pulapki };
+      // A trap cell must be rescued by the "pinned" fallback (nothing around it is free, pushing puts him on roomy ground).
+      const nierat = [];
+      for (const [x, y] of pulapki) {
+        p.x = x; p.y = y - 5; p.vel.set(30, 0); s.pinPos = { x: 0, y: 0, n: 0 };
+        const a = s.zakleszczony(p, y), b = s.zakleszczony(p, y);
+        if (!(a || b) || !s.freeFeet(p.x, p.y + 5)) nierat.push([x, y]);
+      }
+      return { nierat, nazwa, sx, sy, wolne: f.reduce((a, b) => a + b, 0), ulica: seeds.length, pulapek: ile, przyklady: pulapki };
     }, nazwa);
     console.log(JSON.stringify(w)); wyniki.push(w);
   }
   await page.screenshot({ path: `work/przesmyki/${tag}.png` });
-  const zle = wyniki.filter(w => w.pulapek > 0);
-  assert.equal(zle.length, 0, `traps: ${JSON.stringify(zle.map(z => [z.nazwa, z.pulapek]))}`);
+  const zle = wyniki.filter(w => w.nierat?.length);
+  assert.equal(zle.length, 0, `traps not rescued: ${JSON.stringify(zle.map(z => [z.nazwa, z.nierat]))}`);
   assert.deepEqual(errors, []);
   console.log('OK');
 } finally { await browser.close(); await server.close(); }

@@ -5002,12 +5002,41 @@ export class GameScene extends Phaser.Scene {
    * Standing inside a wall (the map data changed under an old start point, a
    * hotel door drawn inside its building…): step out to the nearest street.
    */
+  private pinPos = { x: 0, y: 0, n: 0 };
+
+  /**
+   * A tight lane the hero walked into at an odd angle can leave him on a spot from which almost no direction is free.
+   * Pushing for ~0.5 s without moving there: put him on the nearest roomy spot (worek, point 8: in → out).
+   */
+  private zakleszczony(p: Player, fy: number) {
+    const pr = this.pinPos;
+    const pcha = Math.hypot(p.vel.x, p.vel.y) > 1;
+    const stoi = Math.hypot(p.x - pr.x, p.y - pr.y) < 0.3;
+    pr.x = p.x; pr.y = p.y;
+    pr.n = pcha && stoi ? pr.n + 1 : 0;
+    if (pr.n < 1) return false;
+    const wolnych = (x: number, y: number) => {
+      let n = 0;
+      for (let k = 0; k < 8; k++) if (this.freeFeet(x + Math.cos(k * Math.PI / 4), y + Math.sin(k * Math.PI / 4))) n++;
+      return n;
+    };
+    if (wolnych(p.x, fy) >= 3) { pr.n = 0; return false; }
+    for (let r = 1; r <= 8; r += 0.5) {
+      for (let k = 0; k < 16; k++) {
+        const x = p.x + Math.cos(k * Math.PI / 8) * r, y = fy + Math.sin(k * Math.PI / 8) * r;
+        if (this.freeFeet(x, y) && wolnych(x, y) >= 6) { p.setPosition(x, y - FEET.dy); pr.n = 0; return true; }
+      }
+    }
+    return false;
+  }
+
   private unstickHero(now: number) {
     if (now < this.stuckCheckAt) return;
     this.stuckCheckAt = now + 500;
     const p = this.player;
     const fy = p.y + FEET.dy;
     const box = { x0: p.x - 40, y0: fy - 40, x1: p.x + 40, y1: fy + 40 };
+    if (this.city.ready(box) && this.zakleszczony(p, fy)) return;
     if (!this.city.ready(box) || this.city.isFree(p.x, fy, FEET.hw, FEET.hh)) return;
     const q = this.city.freeNear(p.x, fy);
     if (!this.city.isFree(q.x, q.y, FEET.hw, FEET.hh)) return;
