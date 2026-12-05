@@ -11,6 +11,15 @@ export const brassPadSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 <polygon points="${inner}" fill="#343132" stroke="#19171b" stroke-width="2"/>
 <path d="M46 23L50 17L54 23ZM77 46L83 50L77 54ZM54 77L50 83L46 77ZM23 54L17 50L23 46Z" fill="#d5ab60" stroke="#19171b" stroke-width="1.5"/>
 ${[[27,8],[73,8],[92,28],[92,72],[73,92],[27,92],[8,72],[8,28]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2.3" fill="#514235" stroke="#19171b" stroke-width="1.2"/>`).join('')}</svg>`;
+// Round attack button, same brass/ink/rivet style as the octagon (owner, 5 Dec 2026).
+export const brassRoundSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 104">
+<circle cx="50" cy="52" r="47" fill="#19171b"/>
+<circle cx="50" cy="48" r="47" fill="#b78937" stroke="#19171b" stroke-width="3"/>
+<path d="M10 34A42 42 0 0 1 66 8" fill="none" stroke="#ffe397" stroke-width="2"/>
+<path d="M90 62A42 42 0 0 1 34 88" fill="none" stroke="#705029" stroke-width="2"/>
+<circle cx="50" cy="48" r="41" fill="#343132" stroke="#19171b" stroke-width="2"/>
+${[0,45,90,135,180,225,270,315].map((a)=>{const r=a*Math.PI/180;return `<circle cx="${(50+44*Math.cos(r)).toFixed(1)}" cy="${(48+44*Math.sin(r)).toFixed(1)}" r="2.3" fill="#514235" stroke="#19171b" stroke-width="1.2"/>`;}).join('')}</svg>`;
+const roundUrl = `url("data:image/svg+xml,${encodeURIComponent(brassRoundSvg)}")`;
 const frameSvg = brassPadSvg.replace(/<path d="M46 23[^>]+\/>/, '');
 const frameUrl = `url("data:image/svg+xml,${encodeURIComponent(frameSvg)}")`;
 const url = `url("data:image/svg+xml,${encodeURIComponent(brassPadSvg)}")`;
@@ -21,7 +30,7 @@ export function mountComicHud() {
   const s = document.createElement('style');s.id='hud-comic-a-css';
   s.textContent = `
 html body.hud-comic-a #hud-ster .hs{border:0;background:${url} center/94% 94% no-repeat;box-shadow:none;border-radius:0;filter:drop-shadow(0 2px 0 #19171b);color:#fff1c9}
-html body.hud-comic-a #hud-ster .hs-atak{width:112px;height:116px}
+html body.hud-comic-a #hud-ster .hs-atak{width:112px;height:116px;background-image:${roundUrl}}
 html body.hud-comic-a #hud-ster .hs .nub{box-sizing:border-box;width:48px;height:48px;margin:-24px 0 0 -24px;border:3px solid #19171b;background:#514d49;box-shadow:inset 0 3px 0 #99938a,0 2px 0 #171519}
 html body.hud-comic-a #hud-ster .hs-atak.on{filter:brightness(1.14) drop-shadow(0 2px 0 #19171b)}
 html body.hud-comic-a #hud-ster small{font:900 11px/1.05 'Alegreya Sans','Trebuchet MS',sans-serif;letter-spacing:.4px;background:#272224;border:2px solid #171519;padding:2px 5px;bottom:-12px;color:#fff0bf;text-shadow:1px 2px #171519;max-width:112px;text-align:center;white-space:normal}
