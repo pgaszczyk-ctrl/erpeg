@@ -10,7 +10,7 @@ import { preview } from 'vite';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const phone = process.env.TELEFON === '1', tag = phone ? 'tel' : 'pc';
-const server = await preview({ build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 4178, strictPort: true } });
+const server = await preview({ build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: Number(process.env.PORT||4178), strictPort: true } });
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE, args: ['--no-sandbox', '--enable-unsafe-swiftshader'], chromiumSandbox: false });
 await mkdir('work/przesmyki', { recursive: true });
 const context = await browser.newContext({ viewport: phone ? { width: 844, height: 390 } : { width: 1280, height: 800 }, isMobile: phone, hasTouch: phone, locale: 'pl-PL' });
@@ -28,7 +28,7 @@ await context.route('**/*.supabase.co/**', r => {
 const page = await context.newPage(); const errors = [];
 page.on('pageerror', e => { errors.push(e.message); });
 try {
-  await page.goto('http://127.0.0.1:4178/?lang=pl&pogoda=czysto&ostrosc=1&live=1&mieszkancy3d=0&stwory3d=0#postac=Jam&kod=ANGELIKA');
+  await page.goto(`http://127.0.0.1:${process.env.PORT||4178}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&mieszkancy3d=0&stwory3d=0#postac=Jam&kod=ANGELIKA`);
   await page.waitForFunction(() => window.__game?.scene.getScene('game')?.city && document.getElementById('loading-map')?.hidden !== false, null, { timeout: 180000 });
   await page.waitForTimeout(1500);
   await page.evaluate(() => { const s = window.__game.scene.getScene('game'); for (const e of [...s.enemies]) e.destroy(); s.enemies = []; s.noHurtUntil = Infinity; s.protectUntil = Infinity; window.__session.immortal = true; });
@@ -79,6 +79,9 @@ try {
     }, nazwa);
     console.log(JSON.stringify(w)); wyniki.push(w);
   }
+  const miejsce = wyniki.find(w => w.przyklady?.length)?.przyklady[0] ?? [start.x, start.y];
+  await page.evaluate(([x, y]) => { const s = window.__game.scene.getScene('game'); s.player.x = x; s.player.y = y - 5; s.cameras.main.setZoom(8); }, miejsce);
+  await page.waitForTimeout(2500);
   await page.screenshot({ path: `work/przesmyki/${tag}.png` });
   const zle = wyniki.filter(w => w.nierat?.length);
   assert.equal(zle.length, 0, `traps not rescued: ${JSON.stringify(zle.map(z => [z.nazwa, z.nierat]))}`);
