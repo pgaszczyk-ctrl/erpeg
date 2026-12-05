@@ -34,8 +34,8 @@ html body.hud-comic-a #hud-ster .hs-atak{width:112px;height:116px;background-ima
 html body.hud-comic-a #hud-ster .hs .nub{box-sizing:border-box;width:48px;height:48px;margin:-24px 0 0 -24px;border:3px solid #19171b;background:#514d49;box-shadow:inset 0 3px 0 #99938a,0 2px 0 #171519}
 html body.hud-comic-a #hud-ster .hs-atak.on{filter:brightness(1.14) drop-shadow(0 2px 0 #19171b)}
 html body.hud-comic-a #hud-ster small{font:900 11px/1.05 'Alegreya Sans','Trebuchet MS',sans-serif;letter-spacing:.4px;background:#272224;border:2px solid #171519;padding:2px 5px;bottom:-12px;color:#fff0bf;text-shadow:1px 2px #171519;max-width:112px;text-align:center;white-space:normal}
-html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${frameUrl}}
-html body.hud-comic-a #hud-ster .hs-akcja{background-image:${frameUrl};width:58px;height:61px;bottom:calc(187px + env(safe-area-inset-bottom))}
+html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${roundUrl}}
+html body.hud-comic-a #hud-ster .hs-akcja{background-image:${roundUrl};width:58px;height:61px;bottom:calc(187px + env(safe-area-inset-bottom))}
 html body.hud-comic-a #hud-ster .hs-spec{width:76px;height:79px;bottom:calc(57px + env(safe-area-inset-bottom))}
 html body.hud-comic-a #hud-ster .hs-spec>span:first-child{font-size:30px;filter:drop-shadow(1px 2px 0 #19171b)}
 html body.hud-comic-a #hud-ster .hs-lecz{width:58px;height:61px;bottom:calc(261px + env(safe-area-inset-bottom))}
@@ -69,7 +69,7 @@ html body.hud-comic-a.hud-teleskop #hud .hud-plate,html body.hud-comic-a.hud-tel
 html body.hud-comic-a.hud-teleskop #hud .hud-compass{border-radius:0!important;background:${frameUrl} center/100% 100% no-repeat!important}
 html body.hud-comic-a.hud-teleskop #hud .hud-quest{font-weight:900}
 html body.hud-comic-a #hud-ster button:focus-visible,html body.hud-comic-a #hud-ster input:focus-visible{outline:3px solid #fff0ad;outline-offset:4px}
-@media(max-height:420px), (orientation:portrait) and (pointer:coarse){html body.hud-comic-a #hud-ster .hs-atak{width:96px;height:100px;bottom:calc(30px + env(safe-area-inset-bottom))}html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${frameUrl}}
+@media(max-height:420px), (orientation:portrait) and (pointer:coarse){html body.hud-comic-a #hud-ster .hs-atak{width:96px;height:100px;bottom:calc(30px + env(safe-area-inset-bottom))}html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${roundUrl}}
 html body.hud-comic-a #hud-ster .hs-spec{width:66px;height:69px;bottom:calc(39px + env(safe-area-inset-bottom))}html body.hud-comic-a #hud-ster .hs-lecz{width:52px;height:55px;bottom:calc(149px + env(safe-area-inset-bottom))}#hud-ster .hs-picker{right:calc(177px + env(safe-area-inset-right));bottom:env(safe-area-inset-bottom);width:86px}}
 @media(max-height:420px), (orientation:portrait) and (pointer:coarse){html body.hud-comic-a #hud-ster .hs-akcja{right:calc(178px + env(safe-area-inset-right));width:52px;height:55px;bottom:calc(125px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){html body.hud-comic-a #hud-tel .tel-rura i{transition:none}}
