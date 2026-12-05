@@ -115,4 +115,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ## Zamknięte
 
-- **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): przyczyną była kolejka zleceń do rysowania mapy w tle – po wyjściu z lochu widok czekał za ok. 30 starymi, już niepotrzebnymi zleceniami (do ~minuty); teraz kolejka pomija niepotrzebne i bierze najbliższe kadru (powrót ok. 5–8 s zamiast ~55 s). Pomysł z heksami nie wdrożony: przy tej przyczynie niepotrzebny.
+- **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.

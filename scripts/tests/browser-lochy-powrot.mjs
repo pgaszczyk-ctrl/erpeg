@@ -39,7 +39,11 @@ try {
     if (!s.mapView || s.city?.loch) return null;
     const d = s.mapView.diagnostics();
     const v = s.cameras.main.worldView;
-    return { zoom: s.cameras.main.zoomX, kawalki: d.chunks, wCzekaniu: d.pendingChunks, max: d.maxChunks, gotowy: !!s.firstViewReady?.(), budynki: d.pendingBuildings, tile: !!s.city.ready({ x0: v.x, y0: v.y, x1: v.right, y1: v.bottom }), ladowanie: s.load.isLoading(), widok: Math.round(v.width) + 'x' + Math.round(v.height) };
+    // Kadr pokryty: każdy kawałek w widoku ma już obrazek (nawet jeśli w tle liczy się nowszy).
+    const C = 512, ch = s.mapView.chunks;
+    let pokryty = true;
+    for (let x = Math.floor(v.x / C); x <= Math.floor(v.right / C); x++) for (let y = Math.floor(v.y / C); y <= Math.floor(v.bottom / C); y++) { const c = ch.get(x + ',' + y); if (!c || !c.img.visible || c.paintedVer === undefined) pokryty = false; }
+    return { zoom: s.cameras.main.zoomX, kawalki: d.chunks, wCzekaniu: d.pendingChunks, max: d.maxChunks, gotowy: !!s.firstViewReady?.(), pokryty, budynki: d.pendingBuildings, tile: !!s.city.ready({ x0: v.x, y0: v.y, x1: v.right, y1: v.bottom }), ladowanie: s.load.isLoading(), widok: Math.round(v.width) + 'x' + Math.round(v.height) };
   });
   const maxMap = async () => {};
   // Kolejka zadań w workerach: zliczamy wysłane i odebrane zlecenia.
@@ -78,7 +82,9 @@ try {
         s.player.setPosition(k.x, k.y + 10);
         return { x: k.x, y: k.y, rodzaj: k.rodzaj };
       });
-      await page.waitForTimeout(1500);
+      // Gracz dochodzi do klapy pieszo, więc okolica jest już narysowana: czekamy na to przed zejściem.
+      await page.waitForFunction(() => window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 90000 }).catch(() => {});
+      await page.waitForTimeout(500);
       await g((w) => { const s = window.__game.scene.getScene('game'); s.zejdzDoLochu(s.lochy.lista.find((q) => q.x === w.x && q.y === w.y)); }, w);
       await page.waitForFunction(() => window.__game.scene.getScene('game').city?.loch && window.__game.scene.isActive('game'), null, { timeout: 60000 });
       await page.waitForTimeout(2500);
@@ -87,20 +93,21 @@ try {
       await g(() => window.__game.scene.getScene('game').wyjdzZLochu());
       await page.waitForFunction(() => { const s = window.__game.scene.getScene('game'); return s.city && !s.city.loch && s.scene.isActive('game') && s.mapView; }, null, { timeout: 60000 });
       const t0 = Date.now();
-      let pierwszy = null, najwiecejCzeka = 0, kadr = 0;
+      let pierwszy = null, najwiecejCzeka = 0, kadr = 0, pokrytyMs = null;
       const probki = [];
       while (Date.now() - t0 < 60000) {
         const st = await stan();
         if (st) {
           najwiecejCzeka = Math.max(najwiecejCzeka, st.wCzekaniu);
           if (!pierwszy) pierwszy = st;
+          if (pokrytyMs === null && st.pokryty) pokrytyMs = Date.now() - t0;
           probki.push([Date.now() - t0, st.kawalki, st.wCzekaniu, st.budynki, st.tile, st.ladowanie, st.gotowy]);
           if (st.gotowy && st.wCzekaniu === 0) { kadr = Date.now() - t0; break; }
         }
         await page.waitForTimeout(250);
       }
       const wys = await g(() => [window.__wys, window.__odb]);
-      const r = { krok, proba: i + 1, kadrCalyPoMs: kadr || null, najwiecejWCzekaniu: najwiecejCzeka, pierwszy, zlecenia: wys[0] - wys0[0], zlec_odebrane: wys[1] - wys0[1] };
+      const r = { krok, proba: i + 1, pokrytyPoMs: pokrytyMs, kadrCalyPoMs: kadr || null, najwiecejWCzekaniu: najwiecejCzeka, pierwszy, zlecenia: wys[0] - wys0[0], zlec_odebrane: wys[1] - wys0[1] };
       console.log(JSON.stringify(r));
       wyniki.push(r);
       await page.screenshot({ path: `work/lochy-powrot/${tag}-${krok}-${i + 1}.png` });
@@ -109,6 +116,7 @@ try {
   }
   console.log('błędy strony:', errors.length ? JSON.stringify(errors.slice(0, 3)) : 'brak');
   for (const r of wyniki) assert(r.kadrCalyPoMs !== null, `${r.krok}/${r.proba}: kadr nie wypełnił się w 60 s`);
+if (process.env.MAKS_POKRYCIE_MS) for (const r of wyniki) assert(r.pokrytyPoMs !== null && r.pokrytyPoMs <= Number(process.env.MAKS_POKRYCIE_MS), `${r.krok}/${r.proba}: kadr pokryty dopiero po ${r.pokrytyPoMs} ms`);
   console.log('OK');
 } finally {
   await browser.close();
