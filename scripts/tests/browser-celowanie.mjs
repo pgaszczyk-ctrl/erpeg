@@ -61,7 +61,7 @@ try{for(const mobile of [false,true]){
  for(const q of s.shots)q.sprite.destroy();s.shots=[];reset();
  // picture: a ring on B, crossed rings on A (wall), C (far), D (side)
  const A2=spawn(40,-30),B2=spawn(30,10),C2=spawn(150,0),D2=spawn(10,40);
- s.player.face(1,0);s.updateRanged(s.time.now,false);
+ s.player.face(1,0);s.updateRanged(s.time.now,false);out.narysowano=!!s.celCache&&s.celCache.wynik.cel?.e===B2&&s.celCache.wynik.odrzucone.length;out.polecen=s.aimLine.commandBuffer?.length;out.aimDepth=s.aimLine.depth;out.vis=s.aimLine.visible;
  // a shot into the wall prints "przeszkoda"
  s.fireShot({id:'luk_rekruta',miejsce:'bron',rodzaj:'luk',moc:2},{x:0.7,y:-0.7},false,s.time.now,false,false);for(let i=0;i<40;i++)s.updateShots(.02);
  s.cameras.main.centerOn(P().x+30,P().y);

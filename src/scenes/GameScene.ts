@@ -6970,12 +6970,12 @@ export class GameScene extends Phaser.Scene {
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
       this.player.facing.set(aim.x, aim.y);
-      if (live()) {
-        const celuje = hold.active && performance.now() - hold.start > AIM_DELAY;
-        const sk = weapon!.rodzaj === 'magia' ? 'magia' : 'luk';
-        const kier = celuje ? aim : { x: this.player.facing.x, y: this.player.facing.y };
-        this.rysujCel(now, kier, sk, false, celuje ? WALKA.celowanieStopnie : WALKA.celAutoStopnie);
-      }
+    }
+    if (weapon && !lingering && live()) {
+      const celuje = !!aim;
+      const sk = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
+      const kier = aim ?? { x: this.player.facing.x, y: this.player.facing.y };
+      this.rysujCel(now, kier, sk, false, celuje ? WALKA.celowanieStopnie : WALKA.celAutoStopnie);
     } else this.celMarker?.setVisible(false);
     const r = consumeRelease();
     if (!r || lingering) return;
@@ -7381,11 +7381,6 @@ export class GameScene extends Phaser.Scene {
       if (przed) best = { x: przed.x, y: przed.y, e: przed };
     }
     return { cel: best, kierunek: bestDir, odrzucone, range };
-  }
-
-  /** Aim help: the shot flies straight at the target `analizaCelu` finds, else the way it was aimed. */
-  private aimAssist(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie): { x: number; y: number } {
-    return this.analizaCelu(dir, skill, strong, stopnie).kierunek;
   }
 
   /** A short word floating over a spot (what a shot did: wall, fell short). */
