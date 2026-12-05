@@ -80,8 +80,8 @@ try{for(const mobile of [false,true]){
  ai.stan='powrot';e.hit(s.player,s.time.now+600,1);ai.update(s.time.now+1000,.016);if(!ai.inCombat)throw Error('hit during retreat did not re-engage');
  ai.update(e.pursuitUntil+1,.016);if(ai.stan!=='powrot')throw Error('pursuit never disengages after no further hits');
  return{until,returnState:ai.stan};});
- // Check the actual touch/key input observes the ranged cooldown.
- await page.evaluate(()=>{const s=window.__game.scene.getScene('game');s.player.lastAttack=-Infinity;s.lastShot=-Infinity;window.__gear.equip.bron='luk_rekruta';window.__gear.skills.luk=0;s.applySkill();s.shots=[];window.__rangeEnemy.hp=0;window.__game.scene.resume('game');});
+ // Check the actual touch/key input observes the ranged cooldown (a bow tap shoots only an enemy right next to the hero).
+ await page.evaluate(()=>{const s=window.__game.scene.getScene('game');s.player.lastAttack=-Infinity;s.lastShot=-Infinity;window.__gear.equip.bron='luk_rekruta';window.__gear.skills.luk=0;s.applySkill();s.shots=[];window.__rangeEnemy.hp=0;s.bliskiLukRaz=0;const z=s.spawnEnemy(s.player.x+8,s.player.y,'blisko','herszt');z.hp=10000;z.spokojny=false;z.setVisible(true);window.__game.scene.resume('game');});
  if(mobile){await page.locator('.hs-atak').tap();await page.locator('.hs-atak').tap();}else{await page.keyboard.press('Space');await page.keyboard.press('Space');}
  await page.waitForTimeout(100);
  const cooldown=await page.evaluate(()=>{const s=window.__game.scene.getScene('game');window.__game.scene.pause('game');return{shots:s.shots.length,ms:s.player.attackCooldown};});

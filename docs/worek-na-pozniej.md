@@ -121,4 +121,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ## Zamknięte
 
-- **9 (część: celowanie i trafienia łuku) — 05.12.2026, tylko serwer TEST.** Gracz widzi złoty pierścień na celu, czerwone przekreślone pierścienie z powodem („za daleko”, „zasłonięty”, „z boku”) na wrogach, w których nie da się strzelić, oraz napis „przeszkoda”/„za daleko” po strzale, który nic nie trafił; sprawdzone na kukle, ruchomym celu i kilku wrogach z przeszkodą (`scripts/tests/browser-celowanie.mjs`). Reszta punktu 9 (samouczek) zostaje otwarta.
+- **9 (część: celowanie i trafienia łuku) — 05.12.2026, tylko serwer TEST.** Z łuku strzela się, przesuwając ATAK w stronę celu (trafia najbliższego wroga w wachlarzu 45°, widać wachlarz i linię do celu), samo stuknięcie działa tylko na wroga tuż obok (na zmianę strzał z bliska i cios łukiem, połowa obrażeń strzały), a wrogowie, w których nie da się strzelić, mają czerwony krzyżyk z powodem; sprawdzone na kukle, ruchomym celu i kilku wrogach z przeszkodą (`scripts/tests/browser-celowanie.mjs`). Reszta punktu 9 (samouczek) zostaje otwarta.

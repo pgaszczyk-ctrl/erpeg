@@ -518,6 +518,10 @@ export class GameScene extends Phaser.Scene {
   private bezKosztuStrzalu = false;
   /** The next shot flies through this many enemies (Strzał przebijający). */
   private przebicieStrzalu = 0;
+  /** A point-blank bow attack is under way: the arrow's range (px), 0 = an ordinary shot. */
+  private bliskiZasieg = 0;
+  private bliskiLukRaz = 0;
+  private lukPodpowiedz = 0;
   /** Element for the shots fired right now by a special (Kula ognia = fire). */
   private zywiolStrzalu?: Zywiol;
   /** The next shot is Kula ognia: its burst radius (px). */
@@ -2285,6 +2289,7 @@ export class GameScene extends Phaser.Scene {
     // Old controls: a swing also talks, opens doors and stalls, calls a coachman. New controls (walka/live.ts):
     // only a double tap does (interact()), a swing is only a swing.
     if (ranged && !gathering) {
+      if (live() && ranged.rodzaj !== 'magia') { this.lukStukniecie(ranged, now); return; }
       if (now - this.lastShot >= cooldown(this.handSkill())) {
         // A click on an enemy shoots at it; an ATTACK without aiming (key, button tap) at the nearest visible enemy in
         // range, whichever way the hero faces (report #3, like Tibia's target).
@@ -6964,19 +6969,32 @@ export class GameScene extends Phaser.Scene {
         this.aimLine.strokePath();
       }
     }
-    if (aim) {
+    const lukNowy = !!weapon && live() && weapon.rodzaj !== 'magia';
+    if (weapon && !lingering && live()) {
+      // Red crossed rings: who cannot be shot and why. A bow aims in a narrow fan (WALKA.wachlarzLuku), nearest first.
+      const sk = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
+      const kier = aim ?? { x: this.player.facing.x, y: this.player.facing.y };
+      const stopnie = !aim ? WALKA.celAutoStopnie : lukNowy ? WALKA.wachlarzLuku / 2 : WALKA.celowanieStopnie;
+      const { cel } = this.rysujCel(now, kier, sk, false, stopnie, lukNowy && !!aim);
+      if (aim && lukNowy) {
+        // The fan's edges, faint, and the aim line bends to the creature the arrow will really fly at.
+        const range = this.shotRange('luk'), h = (WALKA.wachlarzLuku / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
+        this.aimLine.lineStyle(1, 0xffffff, 0.22);
+        for (const k of [-h, h]) this.aimLine.lineBetween(this.player.x + Math.cos(a0 + k) * 10, this.player.y + Math.sin(a0 + k) * 10, this.player.x + Math.cos(a0 + k) * range, this.player.y + Math.sin(a0 + k) * range);
+        const dx = cel ? cel.x - this.player.x : aim.x, dy = cel ? cel.y - this.player.y : aim.y, dl = Math.hypot(dx, dy) || 1;
+        const kres = cel ? dl : range;
+        this.aimLine.fillStyle(0xffffff, 0.9);
+        for (let d = 10; d < kres; d += 7) this.aimLine.fillRect(this.player.x + (dx / dl) * d - 1, this.player.y + (dy / dl) * d - 1, 2, 2);
+        this.player.facing.set(aim.x, aim.y);
+      }
+    } else this.celMarker?.setVisible(false);
+    if (aim && !lukNowy) {
       // Dotted aim line.
       const range = this.shotRange(weapon!.rodzaj === 'magia' ? 'magia' : 'luk', !live() && performance.now() - hold.start >= WALKA.mocnyPoMs);
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
       this.player.facing.set(aim.x, aim.y);
     }
-    if (weapon && !lingering && live()) {
-      const celuje = !!aim;
-      const sk = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-      const kier = aim ?? { x: this.player.facing.x, y: this.player.facing.y };
-      this.rysujCel(now, kier, sk, false, celuje ? WALKA.celowanieStopnie : WALKA.celAutoStopnie);
-    } else this.celMarker?.setVisible(false);
     const r = consumeRelease();
     if (!r || lingering) return;
     const strong = !live() && r.held >= WALKA.mocnyPoMs;
@@ -6998,7 +7016,13 @@ export class GameScene extends Phaser.Scene {
     }
     if (r.held < AIM_DELAY && !r.dragged) return; // a plain click: melee only
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
+    // New controls, bow: only a drag of the attack button (or the held mouse) shoots – nearest in the fan that way.
+    if (lukNowy && !r.dragged && r.mode !== 'mouse') return;
     if (now - this.lastShot < cooldown(skill)) return;
+    if (lukNowy) {
+      this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), false, now, true, true, WALKA.wachlarzLuku / 2, true);
+      return;
+    }
     this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), strong && this.zaplacMocny(skill), now);
   }
 
@@ -7345,12 +7369,58 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
+   * A tap of ATTACK with a bow in the new controls (owner, 5 Dec 2026): a mouse click on an enemy still shoots at it;
+   * otherwise it works only on an enemy right next to the hero (a short weapon's reach) – by turns a point-blank arrow
+   * and a blow with the bow, each at WALKA.bliskiMnoznik of an arrow's damage. Nothing that close: a hint to drag.
+   */
+  private lukStukniecie(weapon: Przedmiot, now: number) {
+    if (now - this.lastShot < cooldown('luk')) return;
+    const c = this.clickWorld;
+    const naKlik = c && this.enemies.filter((e) => !e.isDead && !e.peaceful && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
+      .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    if (naKlik) {
+      const d = Math.hypot(naKlik.x - this.player.x, naKlik.y - this.player.y) || 1;
+      this.fireShot(weapon, { x: (naKlik.x - this.player.x) / d, y: (naKlik.y - this.player.y) / d }, false, now, true, false);
+      return;
+    }
+    const zasieg = this.swingReach();
+    const foe = this.enemies.filter((e) => !e.isDead && !e.peaceful && !e.inAir && e.visible && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= zasieg + e.size)
+      .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
+    if (!foe) {
+      // A mouse press is also the start of a held aim (release = the shot), so only a key or a tap gets the hint.
+      if (!c && now - this.lukPodpowiedz > 2500) {
+        this.lukPodpowiedz = now;
+        this.toast(tx('🏹 Przesuń ATAK w stronę wroga, żeby strzelić. Stuknięcie działa tylko z bliska.', '🏹 Drag ATTACK towards an enemy to shoot. A tap works only up close.'), 1800);
+      }
+      return;
+    }
+    const d = Math.hypot(foe.x - this.player.x, foe.y - this.player.y) || 1;
+    const dir = { x: (foe.x - this.player.x) / d, y: (foe.y - this.player.y) / d }, aim = Math.atan2(dir.y, dir.x);
+    this.player.face(dir.x, dir.y);
+    const strzal = this.bliskiLukRaz++ % 2 === 0 && (!ammoOf(weapon) || gear.ammo[ammoOf(weapon)!] > 0);
+    if (strzal) {
+      // A point-blank arrow: a real projectile, only as far as the enemy.
+      this.bliskiZasieg = d + foe.size + 6;
+      try { this.fireShot(weapon, dir, false, now, true, false); } finally { this.bliskiZasieg = 0; }
+      return;
+    }
+    // A blow with the bow.
+    this.lastShot = now;
+    this.animateMelee(aim, false);
+    if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, false);
+    this.practiced('luk');
+    if (Math.random() >= hitChance('luk', false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y - 4 * foe.kind.scale); return; }
+    const dmg = shotDamage(weapon, Math.random) * WALKA.bliskiMnoznik;
+    if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
+  }
+
+  /**
    * Who a shot would go at, and why the others cannot be shot (owner 5 Dec 2026: the player must see whom they aim at,
    * why a shot is unavailable and what was hit). `cel` = the target the shot flies at (aim cone, range, nothing built in
    * between); if another creature stands on the line first, that one is what the arrow really hits, so it is the target.
    * `odrzucone` = hostile creatures that are NOT available, each with the reason (too far / wall / off to the side).
    */
-  private analizaCelu(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie) {
+  private analizaCelu(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie, najblizszy = false) {
     const range = this.shotRange(skill, strong);
     const maxCos = Math.cos((stopnie * Math.PI) / 180);
     const px = this.player.x, py = this.player.y;
@@ -7369,7 +7439,7 @@ export class GameScene extends Phaser.Scene {
       if (!clear) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'sciana', d }); continue; }
       const cos = (dx * dir.x + dy * dir.y) / d;
       if (cos < maxCos) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'bok', d }); continue; }
-      const score = d * (2 - cos);
+      const score = najblizszy ? d : d * (2 - cos);
       if (score < bestScore) { bestScore = score; best = t; bestDir = { x: dx / d, y: dy / d }; }
     }
     // Another creature on the line before the target takes the arrow.
@@ -7398,28 +7468,16 @@ export class GameScene extends Phaser.Scene {
    * Draws what a shot would do right now: a gold ring + corners on the target, red crossed rings on creatures that
    * cannot be shot with the reason in words. Recomputed at most every 90 ms (wall checks are not free).
    */
-  private rysujCel(now: number, dir: { x: number; y: number }, skill: 'luk' | 'magia', strong: boolean, stopnie: number) {
+  private rysujCel(now: number, dir: { x: number; y: number }, skill: 'luk' | 'magia', strong: boolean, stopnie: number, najblizszy = false) {
     const g = this.aimLine;
-    const klucz = `${Math.round(dir.x * 20)}:${Math.round(dir.y * 20)}:${stopnie}:${strong}:${Math.round(this.player.x / 3)}:${Math.round(this.player.y / 3)}`;
-    if (!this.celCache || now - this.celCache.t > 90 || this.celCache.klucz !== klucz) this.celCache = { t: now, wynik: this.analizaCelu(dir, skill, strong, stopnie), klucz };
+    const klucz = `${Math.round(dir.x * 20)}:${Math.round(dir.y * 20)}:${stopnie}:${strong}:${najblizszy}:${Math.round(this.player.x / 3)}:${Math.round(this.player.y / 3)}`;
+    if (!this.celCache || now - this.celCache.t > 90 || this.celCache.klucz !== klucz) this.celCache = { t: now, wynik: this.analizaCelu(dir, skill, strong, stopnie, najblizszy), klucz };
     const { cel, odrzucone } = this.celCache.wynik;
-    const ring = (x: number, y: number, r: number, kolor: number, alfa: number) => {
-      g.lineStyle(2, 0x1e1a24, 0.6).strokeEllipse(x, y, r * 2, r * 1.2);
-      g.lineStyle(1.2, kolor, alfa).strokeEllipse(x, y, r * 2, r * 1.2);
-    };
-    if (cel) {
-      const r = (cel.e ? cel.e.size + 4 : 9) + 1.5 * Math.sin(now / 160);
-      const y = cel.e ? cel.e.y + 2 : cel.y + 6;
-      ring(cel.x, y, r, 0xffd84a, 0.95);
-      g.lineStyle(1.2, 0xffd84a, 0.95);
-      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        g.lineBetween(cel.x + sx * (r + 2), y + sy * (r * 0.6 + 2), cel.x + sx * (r + 5), y + sy * (r * 0.6 + 2));
-      }
-    }
-    // The nearest creature that cannot be shot says why; the rest only get a red ring.
+    // Creatures that cannot be shot: a red crossed ring; the nearest says why (when nothing can be shot).
     odrzucone.sort((a, b) => a.d - b.d);
     odrzucone.slice(0, 4).forEach((o, i) => {
-      ring(o.x, o.y + 2, 9, 0xff6a5a, 0.7);
+      g.lineStyle(2, 0x1e1a24, 0.6).strokeEllipse(o.x, o.y + 2, 18, 10.8);
+      g.lineStyle(1.2, 0xff6a5a, 0.7).strokeEllipse(o.x, o.y + 2, 18, 10.8);
       g.lineStyle(1.2, 0xff6a5a, 0.8).lineBetween(o.x - 3, o.y - 1, o.x + 3, o.y + 5).lineBetween(o.x + 3, o.y - 1, o.x - 3, o.y + 5);
       if (i === 0 && !cel) this.celNapis(o.x, o.y - 12, o.powod);
     });
@@ -7435,11 +7493,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** An arrow or a spell from the weapon in hand, flying in `dir` (or straight at a target near that way, aimAssist). */
-  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie) {
+  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false) {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     if (assist) {
-      const a = this.analizaCelu(dir, skill, strong, stopnie);
+      const a = this.analizaCelu(dir, skill, strong, stopnie, najblizszy);
       dir = a.kierunek;
       // No target but something hostile is near: say why the shot has nothing to fly at (still goes the aimed way).
       if (!a.cel && a.odrzucone.length && now - this.celToast > 1800) {
@@ -7485,7 +7543,7 @@ export class GameScene extends Phaser.Scene {
     if (skill === 'magia') this.oprawa?.dlon(this.player.x + dir.x * 4, this.player.y - 7 + dir.y * 2);
     if (sound) this.combatAudio.at(shotSound(skill, strong || this.bezKosztuStrzalu), 0, () => !this.player.isDead && !this.leaving);
     this.prolog?.shot(skill);
-    const range = this.shotRange(skill, strong);
+    const range = this.bliskiZasieg || this.shotRange(skill, strong);
     const kula = skill === 'magia' ? this.kulaOgniaStrzalu : 0;
     const spec = this.rodzajSpecjalu, arkan = spec === 'mocny_czar' && skill === 'magia', belt = spec === 'belt';
     if (arkan) efekty.teksturaKuliArkanu(this, 'kula-arkanu');
@@ -7508,6 +7566,7 @@ export class GameScene extends Phaser.Scene {
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
       smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined });
     if (belt) this.shots[this.shots.length - 1].damage = shotDamage(weapon, Math.random) * WALKA_SPECJALNE.belt.mnoznik * sila;
+    if (this.bliskiZasieg) { const q = this.shots[this.shots.length - 1]; q.damage *= WALKA.bliskiMnoznik; q.arc = 0; }
   }
 
   /** Kula ognia bursts: everyone within its radius burns (the struck one already took the direct hit). */
