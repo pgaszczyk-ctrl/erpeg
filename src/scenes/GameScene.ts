@@ -6970,7 +6970,13 @@ export class GameScene extends Phaser.Scene {
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
       this.player.facing.set(aim.x, aim.y);
-    }
+      if (live()) {
+        const celuje = hold.active && performance.now() - hold.start > AIM_DELAY;
+        const sk = weapon!.rodzaj === 'magia' ? 'magia' : 'luk';
+        const kier = celuje ? aim : { x: this.player.facing.x, y: this.player.facing.y };
+        this.rysujCel(now, kier, sk, false, celuje ? WALKA.celowanieStopnie : WALKA.celAutoStopnie);
+      }
+    } else this.celMarker?.setVisible(false);
     const r = consumeRelease();
     if (!r || lingering) return;
     const strong = !live() && r.held >= WALKA.mocnyPoMs;
@@ -7339,42 +7345,116 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Aim help: the nearest target (a visible monster, or a training target/crystal for this skill) within the range
-   * and within WALKA.celowanieStopnie of `dir`, with nothing built in between – the shot flies straight at it.
+   * Who a shot would go at, and why the others cannot be shot (owner 5 Dec 2026: the player must see whom they aim at,
+   * why a shot is unavailable and what was hit). `cel` = the target the shot flies at (aim cone, range, nothing built in
+   * between); if another creature stands on the line first, that one is what the arrow really hits, so it is the target.
+   * `odrzucone` = hostile creatures that are NOT available, each with the reason (too far / wall / off to the side).
    */
-  private aimAssist(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie): { x: number; y: number } {
+  private analizaCelu(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie) {
     const range = this.shotRange(skill, strong);
     const maxCos = Math.cos((stopnie * Math.PI) / 180);
     const px = this.player.x, py = this.player.y;
-    const points: { x: number; y: number }[] = [];
-    for (const e of this.enemies) if (!e.isDead && !e.peaceful && e.visible) points.push({ x: e.x, y: e.y });
+    type Pkt = { x: number; y: number; e?: Enemy };
+    const points: Pkt[] = [];
+    for (const e of this.enemies) if (!e.isDead && !e.peaceful && e.visible && !e.inAir) points.push({ x: e.x, y: e.y, e });
     for (const st of this.training.targetsOf(skill)) points.push({ x: st.x, y: st.y - 7 * SKALA_POSTACI });
-    let best: { x: number; y: number } | null = null;
-    let bestScore = Infinity;
+    let best: Pkt | null = null, bestScore = Infinity, bestDir = dir;
+    const odrzucone: { x: number; y: number; powod: 'zasieg' | 'sciana' | 'bok'; d: number }[] = [];
     for (const t of points) {
       const dx = t.x - px, dy = t.y - py, d = Math.hypot(dx, dy);
-      if (d < 2 || d > range) continue;
-      const cos = (dx * dir.x + dy * dir.y) / d;
-      if (cos < maxCos) continue;
-      // Nothing built in between (walls stop shots anyway).
+      if (d < 2) continue;
+      if (d > range) { if (t.e && d < range * 2.2) odrzucone.push({ x: t.x, y: t.y, powod: 'zasieg', d }); continue; }
       let clear = true;
-      for (let s = 6; s < d && clear; s += 6) if (this.city.buildingAt(px + (dx * s) / d, py + (dy * s) / d) !== undefined) clear = false;
-      if (!clear) continue;
-      // Closer and better lined up wins.
+      for (let s = 3; s < d && clear; s += 3) if (this.city.buildingAt(px + (dx * s) / d, py + (dy * s) / d) !== undefined) clear = false;
+      if (!clear) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'sciana', d }); continue; }
+      const cos = (dx * dir.x + dy * dir.y) / d;
+      if (cos < maxCos) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'bok', d }); continue; }
       const score = d * (2 - cos);
-      if (score < bestScore) {
-        bestScore = score;
-        best = { x: dx / d, y: dy / d };
+      if (score < bestScore) { bestScore = score; best = t; bestDir = { x: dx / d, y: dy / d }; }
+    }
+    // Another creature on the line before the target takes the arrow.
+    if (best) {
+      const d = Math.hypot(best.x - px, best.y - py);
+      const przed = this.enemies.filter((e) => !e.isDead && !e.inAir && !e.peaceful && e.visible && e !== best!.e
+        && Math.hypot(e.x - px, e.y - py) < d && distToSegment(e.x, e.y, px, py, best!.x, best!.y) < e.size + 3)
+        .sort((x, y) => Math.hypot(x.x - px, x.y - py) - Math.hypot(y.x - px, y.y - py))[0];
+      if (przed) best = { x: przed.x, y: przed.y, e: przed };
+    }
+    return { cel: best, kierunek: bestDir, odrzucone, range };
+  }
+
+  /** Aim help: the shot flies straight at the target `analizaCelu` finds, else the way it was aimed. */
+  private aimAssist(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie): { x: number; y: number } {
+    return this.analizaCelu(dir, skill, strong, stopnie).kierunek;
+  }
+
+  /** A short word floating over a spot (what a shot did: wall, fell short). */
+  private napisPocisku(x: number, y: number, tekst: string) {
+    const t = this.add.text(x, y - 6, tekst, { fontFamily: 'monospace', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
+      .setOrigin(0.5, 1).setDepth(1_060_000);
+    this.tweens.add({ targets: t, y: y - 16, alpha: 0, duration: 800, onComplete: () => t.destroy() });
+  }
+
+  private celToast = 0;
+  private celMarker?: Phaser.GameObjects.Text;
+  private celCache?: { t: number; wynik: ReturnType<GameScene['analizaCelu']>; klucz: string };
+
+  /**
+   * Draws what a shot would do right now: a gold ring + corners on the target, red crossed rings on creatures that
+   * cannot be shot with the reason in words. Recomputed at most every 90 ms (wall checks are not free).
+   */
+  private rysujCel(now: number, dir: { x: number; y: number }, skill: 'luk' | 'magia', strong: boolean, stopnie: number) {
+    const g = this.aimLine;
+    const klucz = `${Math.round(dir.x * 20)}:${Math.round(dir.y * 20)}:${stopnie}:${strong}:${Math.round(this.player.x / 3)}:${Math.round(this.player.y / 3)}`;
+    if (!this.celCache || now - this.celCache.t > 90 || this.celCache.klucz !== klucz) this.celCache = { t: now, wynik: this.analizaCelu(dir, skill, strong, stopnie), klucz };
+    const { cel, odrzucone } = this.celCache.wynik;
+    const ring = (x: number, y: number, r: number, kolor: number, alfa: number) => {
+      g.lineStyle(2, 0x1e1a24, 0.6).strokeEllipse(x, y, r * 2, r * 1.2);
+      g.lineStyle(1.2, kolor, alfa).strokeEllipse(x, y, r * 2, r * 1.2);
+    };
+    if (cel) {
+      const r = (cel.e ? cel.e.size + 4 : 9) + 1.5 * Math.sin(now / 160);
+      const y = cel.e ? cel.e.y + 2 : cel.y + 6;
+      ring(cel.x, y, r, 0xffd84a, 0.95);
+      g.lineStyle(1.2, 0xffd84a, 0.95);
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        g.lineBetween(cel.x + sx * (r + 2), y + sy * (r * 0.6 + 2), cel.x + sx * (r + 5), y + sy * (r * 0.6 + 2));
       }
     }
-    return best ?? dir;
+    // The nearest creature that cannot be shot says why; the rest only get a red ring.
+    odrzucone.sort((a, b) => a.d - b.d);
+    odrzucone.slice(0, 4).forEach((o, i) => {
+      ring(o.x, o.y + 2, 9, 0xff6a5a, 0.7);
+      g.lineStyle(1.2, 0xff6a5a, 0.8).lineBetween(o.x - 3, o.y - 1, o.x + 3, o.y + 5).lineBetween(o.x + 3, o.y - 1, o.x - 3, o.y + 5);
+      if (i === 0 && !cel) this.celNapis(o.x, o.y - 12, o.powod);
+    });
+    if (cel || !odrzucone.length) this.celMarker?.setVisible(false);
+    return { cel, odrzucone };
+  }
+
+  private celNapis(x: number, y: number, powod: 'zasieg' | 'sciana' | 'bok') {
+    const tekst = powod === 'zasieg' ? tx('za daleko', 'too far') : powod === 'sciana' ? tx('zasłonięty', 'blocked') : tx('z boku', 'off to the side');
+    if (!this.celMarker) this.celMarker = this.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: '7px', color: '#ffb0a6', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_060_000);
+    if (this.celMarker.text !== tekst) this.celMarker.setText(tekst);
+    this.celMarker.setPosition(x, y).setVisible(true);
   }
 
   /** An arrow or a spell from the weapon in hand, flying in `dir` (or straight at a target near that way, aimAssist). */
   private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie) {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-    if (assist) dir = this.aimAssist(dir, skill, strong, stopnie);
+    if (assist) {
+      const a = this.analizaCelu(dir, skill, strong, stopnie);
+      dir = a.kierunek;
+      // No target but something hostile is near: say why the shot has nothing to fly at (still goes the aimed way).
+      if (!a.cel && a.odrzucone.length && now - this.celToast > 1800) {
+        const o = a.odrzucone.sort((x, y) => x.d - y.d)[0];
+        this.celToast = now;
+        this.toast(o.powod === 'zasieg' ? tx('🎯 Cel jest za daleko – podejdź bliżej.', '🎯 Target is too far – move closer.')
+          : o.powod === 'sciana' ? tx('🎯 Cel jest za przeszkodą – strzał by ją trafił.', '🎯 Target is behind an obstacle – the shot would hit it.')
+          : tx('🎯 Cel jest z boku – obróć się w jego stronę.', '🎯 Target is off to the side – turn towards it.'), 1500);
+      }
+    }
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
     const ammo = ammoOf(weapon);
@@ -7502,6 +7582,10 @@ export class GameScene extends Phaser.Scene {
       // A shot spent without a creature: it hits the wall, or drops to the ground at the end of its range.
       if (!done && shot.left <= 1e-7) wTeren = true;
       done ||= shot.left <= 1e-7;
+      if (done && !trafiony && !shot.wybuch && live()) {
+        if (wTeren && shot.left > 1e-7) this.napisPocisku(shot.x, shot.y, tx('przeszkoda', 'obstacle'));
+        else if (wTeren) this.napisPocisku(shot.x, shot.y, tx('za daleko', 'fell short'));
+      }
       if (done && shot.smuga) efekty.smugaPrzebicia(this, shot.originX, shot.originY, shot.x, shot.y);
       if (done && shot.arkan && !trafiony) efekty.wybuchArkanu(this, shot.x, shot.y);
       if (done && shot.wybuch) this.wybuchKuli(shot, trafiony);
