@@ -281,6 +281,8 @@ function kierunekSlownie(a: { lat: number; lon: number }, b: { lat: number; lon:
 }
 // Feet collision box (half sizes) relative to the sprite centre.
 const FEET = { dy: 5, hw: 2, hh: 1.5 };
+/** Turns (rad) tried when the hero's step is blocked, smallest first, both ways. */
+const OBROTY_KROKU = [0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1.0, -1.0, 1.2, -1.2, 1.4, -1.4];
 /** The sign light (cone + flicker) under signs on posts – every server since 1.032 (owner, 20 Oct 2026). */
 const SNOP = true;
 /** The player asked the device for less motion: the sign boards hang still and the lights don't blink fast. */
@@ -1848,15 +1850,20 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // Blocked straight ahead: try the step turned a little either way, so the hero slips into a narrow way
-    // instead of stopping at its edge.
+    // instead of stopping at its edge. In a tight lane that runs at an odd angle (between a fence and a wall) a small
+    // turn isn't enough, so the angle grows up to ~80° – anything that still goes the way he pushes (never back).
+    // Rule: what the hero could walk into he must be able to walk out of with ordinary keys (worek, point 8).
     if (a === this.player && (dx || dy)) {
-      for (const t of [0.35, -0.35, 0.7, -0.7]) {
-        const c = Math.cos(t), s = Math.sin(t);
-        const rx = dx * c - dy * s, ry = dx * s + dy * c;
-        if (free(a.x + rx, fy + ry) && !free(a.x + dx, fy) && !free(a.x, fy + dy)) {
-          a.x += rx;
-          a.y += ry;
-          return;
+      const slideX = dx !== 0 && free(a.x + dx, fy), slideY = dy !== 0 && free(a.x, fy + dy);
+      if (!slideX && !slideY) {
+        for (const t of OBROTY_KROKU) {
+          const c = Math.cos(t), s = Math.sin(t);
+          const rx = dx * c - dy * s, ry = dx * s + dy * c;
+          if (free(a.x + rx, fy + ry)) {
+            a.x += rx;
+            a.y += ry;
+            return;
+          }
         }
       }
     }
