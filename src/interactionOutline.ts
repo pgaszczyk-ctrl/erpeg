@@ -8,7 +8,8 @@ export class InteractionOutline {
   private body?: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   private frame?: Phaser.Textures.Frame;
   private sampledAt = -Infinity;
-  private pixels = new Uint8ClampedArray();
+  private pixels: Uint8ClampedArray<ArrayBufferLike> = new Uint8ClampedArray();
+  private cache = new WeakMap<Phaser.Textures.Frame, Record<string, { px: Uint8ClampedArray; at: number }>>();
 
   draw(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics, x: number, y: number, alpha: number,
     opts: { body?: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image | null; szukaj?: boolean; pomin?: Phaser.GameObjects.GameObject[] } = {}): number | null {
@@ -32,11 +33,20 @@ export class InteractionOutline {
     if (!body) return null;
     const f=body.frame, sx=Math.abs(body.scaleX), sy=Math.abs(body.scaleY);
     const w=Math.max(1,Math.ceil(f.cutWidth*sx)), h=Math.max(1,Math.ceil(f.cutHeight*sy));
-    // Dynamic 3D atlases update at 24 fps. Avoid a GPU readback on every game tick.
-    if(body!==this.body||f!==this.frame||w!==this.canvas.width||h!==this.canvas.height||scene.time.now-this.sampledAt>=1000/24){
-      this.canvas.width=w; this.canvas.height=h;
-      this.context.drawImage(f.source.image as CanvasImageSource,f.cutX,f.cutY,f.cutWidth,f.cutHeight,0,0,w,h);
-      this.pixels=this.context.getImageData(0,0,w,h).data;
+    // Read the picture only when the target, its frame or its size changes (bug report 80 follow-up: re-reading it
+    // 24 times a second cost ~12 % of a phone frame; the 3D atlases that changed in place are gone, chibi frames are
+    // separate textures). A slow refresh stays for canvases redrawn in place.
+    if(body!==this.body||f!==this.frame||w!==this.canvas.width||h!==this.canvas.height||scene.time.now-this.sampledAt>=2000){
+      // Walking people swap between a few frames: each frame's pixels are read once and remembered.
+      const key=`${w}x${h}`, cached=this.cache.get(f);
+      const old=cached?.[key];
+      if(old&&scene.time.now-old.at<2000)this.pixels=old.px;
+      else{
+        this.canvas.width=w; this.canvas.height=h;
+        this.context.drawImage(f.source.image as CanvasImageSource,f.cutX,f.cutY,f.cutWidth,f.cutHeight,0,0,w,h);
+        this.pixels=this.context.getImageData(0,0,w,h).data;
+        const c=cached??{};c[key]={px:this.pixels,at:scene.time.now};if(!cached)this.cache.set(f,c);
+      }
       this.body=body;this.frame=f;this.sampledAt=scene.time.now;
     }
     const pixels=this.pixels;
