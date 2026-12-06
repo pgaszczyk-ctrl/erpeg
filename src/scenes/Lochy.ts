@@ -999,7 +999,7 @@ function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number,
 
 /** Pionowe deski: szare i brązowe, spróchniałe, z gwoździami; listwa u dołu. */
 function deskiDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, seed: number, r: () => number) {
-  const DS = ['#7a5a3c', '#6e5036', '#836244', '#665040', '#74604a'];
+  const DS = ['#706658', '#665c50', '#7a6f60', '#5e564c', '#6c6254']; // szarawe, zwietrzałe – odcinają się od brązowej podłogi
   const sz = 4;
   for (let bx = 0; bx < t; bx += sz) {
     const h = ((((tx * t + bx) / sz) * 73856093) ^ (ty * 19349663) ^ seed) >>> 0;
