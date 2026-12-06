@@ -205,6 +205,7 @@ import { SladyStop } from '../sladyStop';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
 import { MagiaZywiolow } from '../walka/magiaZywiolow';
+import { Odlegle } from '../odlegle';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
 const RESPAWN_MS = 20000;
@@ -452,7 +453,10 @@ const huntStrength = (stars: number) => stars === 3 ? 2.5 : stars === 2 ? 1.5 : 
 const STORY_PLACES = new Set(['school', 'church', 'university']);
 
 /** How often (ms) the hero's sight and the fog picture are worked out while he moves (~16 a second). */
-const FOG_ODSTEP_MS = 60;
+// 150 ms (was 60): each redraw blurs the mask and uploads the picture to the graphics card – about half of the game's
+// own work per frame while walking (bug report 80 follow-up); the cut-out trails the hero by ≤ 6 px, inside its 14 px
+// soft edge, and the fog itself is pinned to the map.
+const FOG_ODSTEP_MS = 150;
 
 export class GameScene extends Phaser.Scene {
   private cityQuestEpoch = 0;
@@ -663,7 +667,10 @@ export class GameScene extends Phaser.Scene {
     this.smokCarry = 0;
     wyczyscEfekty();
     this.pickups = [];
-    this.farObjects = [];
+    this.farObjects = new Odlegle(this);
+    this.farObjects.zmiana = (o, on) => this.postZmiana(o, on);
+    this.postyNaEkranie.clear();
+    this.postyWgSlupa.clear();
     this.signGlows = new Set();
     this.posts = [];
     this.placeSigns.clear();
@@ -946,7 +953,7 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < 3; i++) {
           const star = this.add.image(at.x + (i - 1)*5, at.y - 13, TEX.star).setDisplaySize(5,5).setDepth(900001);
           star.setData('schoolPlace', p).setData('schoolStar', i).setAlpha(i < this.schoolStars(p) ? 1 : 0);
-          this.farObjects.push(star);
+          this.farObjects.dodaj([star]);
         }
       }
       if (p.building && !this.mapView.highlight.has(p.building)) this.mapView.highlight.set(p.building, { roof: look.roof, wall: look.wall });
@@ -955,12 +962,12 @@ export class GameScene extends Phaser.Scene {
       else if (p.kind === 'merchant' && WYGLAD_09) this.merchantStalls(p);
       else {
         const post = this.signPost(p);
-        if (post) this.farObjects.push(...post);
+        if (post) this.farObjects.dodaj(post);
         else {
           const sign = look.sign === TEX.tent && this.textures.exists(TEX.signCamp) ? TEX.signCamp : look.sign;
           const at = this.signSpot(p);
           const img = this.add.image(at.x, at.y, sign).setScale(artScale(sign)).setDepth(900_000);
-          this.farObjects.push(img, this.signGlow(img));
+          this.farObjects.dodaj([img, this.signGlow(img)]);
         }
       }
 
@@ -3382,14 +3389,14 @@ export class GameScene extends Phaser.Scene {
       const key = this.teksturaStraganu(seed);
       // Generator px: 2 per map px; the table's foot (17, 29) on the spot.
       const img = this.add.image(x, y, key).setOrigin(17 / 34, 29 / 32).setScale(0.5).setDepth(y).setFlipX(los() < 0.5);
-      this.farObjects.push(img);
-      if (postawione === 0) this.farObjects.push(this.signGlow(img));
+      this.farObjects.dodaj([img]);
+      if (postawione === 0) this.farObjects.dodaj([this.signGlow(img)]);
       this.stalls.push({ x, y: y - 5, p });
       postawione++;
     }
     if (!postawione) {
       const img = this.add.image(at.x, at.y, TEX.cart).setDepth(900_000);
-      this.farObjects.push(img, this.signGlow(img));
+      this.farObjects.dodaj([img, this.signGlow(img)]);
     }
   }
 
@@ -3644,12 +3651,29 @@ export class GameScene extends Phaser.Scene {
       : this.add.image(at.x, at.y + 1, 'sign-glow-lamp').setBlendMode(Phaser.BlendModes.ADD).setDepth(at.y - 2).setVisible(false)
         .setDisplaySize(S.lampa.promien * 3.4, S.lampa.promien * 1.4).setAlpha(S.lampa.plama);
     lamp.setDisplaySize(S.lampa.promien * 2, S.lampa.promien * 2).setAlpha(S.lampa.mocno);
-    this.posts.push({ post, board: SNOP || arm ? board : null, frames, scale: board.scale, lamp, pool, phase: (h >>> 3) % 6283 });
+    const q = { post, board: SNOP || arm ? board : null, frames, scale: board.scale, lamp, pool, phase: (h >>> 3) % 6283 };
+    this.posts.push(q);
+    this.postyWgSlupa.set(post, q);
+    // The lamp and its cone leave the display list with the post (their visibility stays updatePosts' business).
+    this.farObjects.dodaj([lamp, pool], true);
     return [post, board, shadow]; // the lamp and its pool are shown by updatePosts (night, post on screen)
   }
 
   private zabytki!: Zabytki;
   private posts: { post: Phaser.GameObjects.Image; board: Phaser.GameObjects.Image | null; frames: boolean; scale: number; lamp: Phaser.GameObjects.Image; pool: Phaser.GameObjects.Image; phase: number }[] = [];
+  /** Sign posts near the screen (bug report 80 follow-up: updatePosts walked all ~1200 of the map every frame). */
+  private postyNaEkranie = new Set<GameScene['posts'][number]>();
+  private postyWgSlupa = new Map<Phaser.GameObjects.GameObject, GameScene['posts'][number]>();
+  private postZmiana(o: Phaser.GameObjects.GameObject, on: boolean) {
+    const q = this.postyWgSlupa.get(o);
+    if (!q) return;
+    if (on) this.postyNaEkranie.add(q);
+    else {
+      this.postyNaEkranie.delete(q);
+      if (q.lamp.visible) q.lamp.setVisible(false);
+      if (q.pool.visible) q.pool.setVisible(false);
+    }
+  }
   private postsNight: boolean | null = null;
   private postsNightAt = 0;
 
@@ -3679,12 +3703,9 @@ export class GameScene extends Phaser.Scene {
       }
     }
     const night = !!this.postsNight;
-    for (const q of this.posts) {
-      if (!q.post.visible) {
-        if (q.lamp.visible) q.lamp.setVisible(false);
-        if (q.pool.visible) q.pool.setVisible(false);
-        continue;
-      }
+    // Only the posts near the screen (Odlegle tells which); the far ones had their lamps put out in postZmiana.
+    for (const q of this.postyNaEkranie) {
+      if (!q.post.active) continue;
       if (!SNOP) {
         // Production: the old lamp and its pool, at night only.
         if (q.lamp.visible !== night) q.lamp.setVisible(night);
@@ -3759,18 +3780,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Place signs, their glows and signposts of the whole map (report 56: ~2000 of them were drawn every frame). */
-  private farObjects: Phaser.GameObjects.Image[] = [];
+  private farObjects!: Odlegle;
   private signGlows = new Set<Phaser.GameObjects.Image>();
 
   /** Shows only the far objects near the screen and pulses the visible sign glows. */
   private cullFar(now: number) {
-    const v = this.cameras.main.worldView;
-    const m = 40;
-    for (const o of this.farObjects) {
-      if (!o.active) continue;
-      const on = o.x > v.x - m && o.x < v.right + m && o.y > v.y - m && o.y < v.bottom + m * 2;
-      if (on !== o.visible) o.setVisible(on);
-      if (on && this.signGlows.has(o)) {
+    this.farObjects.update(this.cameras.main.worldView);
+    for (const g of this.farObjects.widoczne()) {
+      const o = g as Phaser.GameObjects.Image;
+      if (this.signGlows.has(o)) {
         if (SNOP && !o.getData('bezLampy')) o.setAlpha(this.lightAlpha(now, o));
         else if (POSWIATA_SZYLDU.pulsMs) o.setAlpha(POSWIATA_SZYLDU.mocno * (0.875 + 0.125 * Math.sin(((now + (o.getData('faza') as number)) / POSWIATA_SZYLDU.pulsMs) * Math.PI)));
       }
@@ -4948,7 +4966,8 @@ export class GameScene extends Phaser.Scene {
       enemy.power = (enemy.power ?? 1) * geography;
       enemy.rescaleLife(session.level.hpWrogow / previous.hpWrogow * geography);
     }
-    for (const star of this.farObjects) {
+    for (const g of this.farObjects) {
+      const star = g as Phaser.GameObjects.Image;
       const place = star.getData('schoolPlace') as CityPlace | undefined;
       if (place) star.setAlpha(star.getData('schoolStar') < this.schoolStars(place) ? 1 : 0);
     }
@@ -5153,7 +5172,7 @@ export class GameScene extends Phaser.Scene {
     this.obrazyTablic.set(kluczTablicy(this.city, t), img);
     const glow = this.signGlow(img);
     glow.setPosition(t.x, t.y - 14);
-    this.farObjects.push(img, glow);
+    this.farObjects.dodaj([img, glow]);
   }
 
   /** Cannons that already got their board (per map: station id). */
@@ -5570,7 +5589,7 @@ export class GameScene extends Phaser.Scene {
       g.destroy();
     }
     const sign = this.add.image(p.door.x - 9, p.door.y + 2, 'sign-port').setOrigin(0.5, 1).setScale(0.5).setDepth(p.door.y + 2);
-    this.farObjects.push(sign, this.signGlow(sign));
+    this.farObjects.dodaj([sign, this.signGlow(sign)]);
     const key = ensureHd(this, `hd-${STALE_HD.woznica.id}`);
     if (this.textures.exists(key)) fitHd(this.add.sprite(p.door.x + 6, p.door.y + 1, key, 'down-0')).setTint(0x9fb4e8).setDepth(p.door.y + 3);
   }

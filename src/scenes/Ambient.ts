@@ -1,4 +1,5 @@
 import { grzybyWLesie } from '../content/poryRoku';
+import { zdejmijZListy, przywrocNaListe } from '../odlegle';
 import { SKALA_POSTACI } from '../skala';
 import { punktPamieci } from '../content/miejscaPamieci';
 import Phaser from 'phaser';
@@ -437,7 +438,7 @@ export interface Gang {
   /** When it was broken up (scene time), 0 while active. */
   clearedAt: number;
   /** The red mist: a soft inside and puffs of smoke along the border. */
-  fog?: { inside: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[] };
+  fog?: { inside: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[]; zdjeta?: boolean };
   /** The last descriptive counter shown (content/gangi.ts stanGangu). */
   said?: string;
 }
@@ -500,7 +501,10 @@ export class StreetEnemies {
     /** Per-login seed: new gangs every time. */
     private seed = 0,
     private events: { bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { noc: boolean; mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
-  ) {}
+  ) {
+    // Mist taken off the display list isn't destroyed by the scene's shutdown: do it here.
+    scene.events.once('shutdown', () => { for (const g of this.gangs) if (g.fog?.zdjeta) this.dropMist(g); });
+  }
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
@@ -788,6 +792,21 @@ export class StreetEnemies {
     for (const g of this.gangs) {
       if (!g.fog) continue;
       const near = g.x + g.r + 40 > v.x && g.x - g.r - 40 < v.right && g.y + g.r + 40 > v.y && g.y - g.r - 40 < v.bottom;
+      // A gang away from the screen: its mist leaves the display list (hundreds of puffs per gang were sorted
+      // and checked every frame while hidden).
+      if (!near) {
+        if (!g.fog.zdjeta) {
+          g.fog.inside.setVisible(false);
+          for (const p of g.fog.puffs) p.setVisible(false);
+          zdejmijZListy(this.scene, [g.fog.inside, ...g.fog.puffs]);
+          g.fog.zdjeta = true;
+        }
+        continue;
+      }
+      if (g.fog.zdjeta) {
+        przywrocNaListe([g.fog.inside, ...g.fog.puffs]);
+        g.fog.zdjeta = false;
+      }
       g.fog.inside.setVisible(near);
       for (const p of g.fog.puffs) {
         const on = near && p.x > v.x - 30 && p.x < v.right + 30 && p.y > v.y - 30 && p.y < v.bottom + 30;
