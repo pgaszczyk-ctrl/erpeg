@@ -79,23 +79,6 @@ na obraz.
 
 ---
 
-## 7. Rozwinięcie magii żywiołów (03.12.2026)
-
-Czasy poniżej są wartościami startowymi do testów balansu.
-
-| Żywioł | Zwykły atak | Mocny atak |
-| --- | --- | --- |
-| Lód | Spowalnia ruch na ok. 1,5 s. | Unieruchamia na ok. 1 s. Wróg może nadal atakować cele w zasięgu. |
-| Prąd | Spowalnia ruch i tempo ataków na ok. 1 s. | Przerywa przygotowywany atak i ogłusza na ok. 0,75 s. |
-| Ogień | Podpala na ok. 3 s. Płomień może przeskoczyć raz, na jednego pobliskiego wroga. | Podpala na ok. 4 s. Płomień może przeskoczyć dwa razy, kolejno po jednym wrogu. |
-
-- Po ok. 1 s od podpalenia płomień szuka najbliższego podatnego wroga w małym promieniu. Jeśli wrogowie się rozbiegną i w zasięgu zabraknie celu, łańcuch gaśnie. Każdy kolejny cel pali się krócej. Jedno trafienie może podpalić łącznie maksymalnie dwa cele zwykłym atakiem i trzy mocnym.
-- Kolejne bezpośrednie trafienie ogniem odświeża podpalenie. Płomień przeniesiony przez wroga nie odświeża trwającego podpalenia i nie wraca na cele już objęte tym samym łańcuchem.
-- Szkielety otrzymują co najwyżej niewielkie obrażenia od bezpośredniego trafienia ogniem. Nie zapalają się ani nie przekazują płomienia. Driady i treefolki otrzymują większe obrażenia od podpalenia, przy tym samym limicie przeskoków.
-- Po mocnym unieruchomieniu lodem albo ogłuszeniu prądem wróg zyskuje krótką ochronę przed kolejnym mocnym efektem obu żywiołów, żeby nie dało się blokować go w nieskończoność.
-
----
-
 ## 8. Wysoki priorytet — przepustowość przejść i zakleszczanie przy budynkach (04.12.2026)
 
 - Na produkcji 1.101 przy Cyruliczej w Lublinie postać weszła w wąski pas między płotem a budynkiem z fioletowym dachem. Powrót na chodnik wymagał wielu prób, a wznowienie gry przywróciło pozycję w tym samym miejscu.
@@ -124,4 +107,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ## Zamknięte
 
-(nic)
+- **7. Rozwinięcie magii żywiołów** — zrobione 06.12.2026 na serwerze TEST: lód spowalnia/unieruchamia, prąd spowalnia/ogłusza, ogień podpala i przeskakuje (2 cele zwykłym, 3 mocnym), z ochroną przed blokowaniem; liczby w `src/content/magiaZywiolow.ts`.
