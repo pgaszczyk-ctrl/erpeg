@@ -65,13 +65,6 @@ na obraz.
 - Na ekranie tworzenia postaci w wersji 1.096 nadal widać stary suwak z pięcioma poziomami trudności, jak na zgłoszonym zrzucie.
 - Zastąpić suwak wyborem trzech ustalonych trybów: Family, Przygoda i Hardcore.
 
-## 5. Wysoki priorytet — grafika znika po wyjściu z katakumb (aktualizacja 04.12.2026)
-
-- Pilne. Na produkcji 1.101 po wyjściu z katakumb przy Cyruliczej w Lublinie, przy włączonym powiększeniu, postać, klapa i przechodnie zostali na zielonym tle. Bruk i budynki wracały fragmentami, a część widoku nadal była pusta przy ostatnim sprawdzeniu.
-- Przejrzeć, jak gra przechowuje, wczytuje, rysuje i zwalnia zasoby powierzchni przy wejściu do lochu i powrocie. Wcześniejsza obserwacja wskazywała, że renderer próbuje rysować bardzo dużo rzeczy naraz. Zmierzyć obciążenie i ustalić, czy ma to związek z błędem.
-- Pomysł do oceny przez programistę. Utrzymywać aktywny heks gracza i sześć sąsiednich. Po przejściu do sąsiedniego heksu wykorzystać cztery wspólne heksy, doczytać trzy nowe i zwolnić trzy opuszczone. Przy powrocie ponownie doczytać potrzebne fragmenty. Rozmiar rzędu 800 m² na heks to punkt wyjścia do pomiarów. Sprawdzić pokrycie całego kadru przy różnych poziomach powiększenia i koszt doczytywania podczas ruchu.
-- Sprawdzić kilka kolejnych wejść i wyjść przy zwykłym i powiększonym widoku. Po powrocie cały widoczny obszar powinien się poprawnie wyświetlać.
-
 ## 6. Stary quest ze strażnikiem, łukiem i misiem nadal pojawia się w grze (01.12.2026)
 
 - Nadal można trafić na quest ze strażnikiem, łukiem i misiem.
@@ -121,4 +114,5 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ## Zamknięte
 
+- **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
 - **9 (część: celowanie i trafienia łuku) — 06.12.2026, tylko serwer TEST.** Z łuku strzela się, przesuwając ATAK w stronę celu: widać tylko blady stożek 45°, a strzała leci w najbliższego wroga w nim; samo stuknięcie działa tylko na wroga tuż obok (na zmianę strzał z bliska i cios łukiem, połowa obrażeń strzały); bez znaczków i komunikatów; sprawdzone na kukle, ruchomym celu i kilku wrogach z przeszkodą (`scripts/tests/browser-celowanie.mjs`). Reszta punktu 9 (samouczek) zostaje otwarta.

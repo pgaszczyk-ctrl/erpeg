@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { ziemiaWTle, przygotujRysunkiUpraw } from './Podloze09';
+import { ziemiaWTle, przygotujRysunkiUpraw, type ObrazBudynku } from './Podloze09';
 import { GEN_DOTS, type Budynek09 } from './ziemia09';
 import type { WielkoscMiasta } from '../gen';
 import { PRZESWIT_BUDYNKU, POZIOMY } from '../content/budynki';
@@ -39,9 +39,14 @@ interface Wysoki {
   znak?: string;
   para: Phaser.GameObjects.Image[];
   miasto: WielkoscMiasta;
+  wyrzuty?: ObrazBudynku['wyrzuty'];
 }
 
 let licznik = 0;
+
+/** Tall-building pictures kept over a dungeon visit (like MapRenderer's ZAPAS): one surface map, used once. */
+let ZAPAS_BUD: { mapa: string; m: Map<number, { b: Budynek09; noc: boolean; g: ObrazBudynku }> } | null = null;
+const tenSam = (a: Budynek09, b: Budynek09) => a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.h === b.h && a.r.length === b.r.length;
 
 export class Wysokie {
   private wszystkie = new Map<number, Wysoki>();
@@ -58,7 +63,9 @@ export class Wysokie {
     return { count, pending, rgbaBytes };
   }
 
-  constructor(private scene: Phaser.Scene, private korony: Korony) {}
+  constructor(private scene: Phaser.Scene, private korony: Korony, private mapa = '') {
+    if (ZAPAS_BUD && ZAPAS_BUD.mapa !== mapa && !mapa.startsWith('loch:')) ZAPAS_BUD = null;
+  }
 
   /** Kawałek mapy `c` pokazuje te budynki (w kolejnym kawałku ten sam budynek liczy się tylko raz). */
   trzymaj(c: object, lista: Budynek09[], noc: boolean, miasto: WielkoscMiasta) {
@@ -95,6 +102,21 @@ export class Wysokie {
   }
 
   destroy() {
+    if (this.mapa && !this.mapa.startsWith('loch:')) {
+      const m = new Map<number, { b: Budynek09; noc: boolean; g: ObrazBudynku }>();
+      for (const [id, w] of this.wszystkie) {
+        if (!w.orig || w.czeka || !w.wyrzuty) continue;
+        const obraz = document.createElement('canvas');
+        obraz.width = w.w;
+        obraz.height = w.h;
+        const ctx = obraz.getContext('2d')!;
+        const d = ctx.createImageData(w.w, w.h);
+        new Uint32Array(d.data.buffer).set(w.orig);
+        ctx.putImageData(d, 0, 0);
+        m.set(id, { b: w.b, noc: w.noc, g: { obraz, x0: w.x0, y0: w.y0, wyrzuty: w.wyrzuty } });
+      }
+      ZAPAS_BUD = m.size ? { mapa: this.mapa, m } : null;
+    }
     for (const [id, w] of this.wszystkie) this.usun(id, w);
   }
 
@@ -134,7 +156,10 @@ export class Wysokie {
     w.czeka = true;
     w.error = undefined;
     const noc = w.noc, b0 = w.b;
-    void przygotujRysunkiUpraw().then(() => ziemiaWTle().budynek(b0, noc, miasto)).then((g) => {
+    const z = ZAPAS_BUD?.mapa === this.mapa ? ZAPAS_BUD.m.get(id) : undefined;
+    if (z) ZAPAS_BUD!.m.delete(id);
+    const obraz = z && z.noc === noc && tenSam(z.b, b0) ? Promise.resolve(z.g) : przygotujRysunkiUpraw().then(() => ziemiaWTle().budynek(b0, noc, miasto));
+    void obraz.then((g) => {
       w.czeka = false;
       // A paused scene (a dialog is open) still takes the picture: dropping it left an invisible building whose
       // shadow and walls stayed on the map (owner, 11 Oct 2026, demo). Only a scene that is gone skips it.
@@ -148,7 +173,7 @@ export class Wysokie {
       const ctx = tex.getContext();
       const dane = ctx.getImageData(0, 0, g.obraz.width, g.obraz.height);
       Object.assign(w, {
-        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height,
+        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, wyrzuty: g.wyrzuty,
         orig: new Uint32Array(dane.data.buffer.slice(0)), wyciete: undefined, znak: undefined,
       });
       w.im = this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);

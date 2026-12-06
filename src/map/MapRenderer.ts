@@ -17,7 +17,7 @@ import { MIESZKANCY } from '../content/mieszkancy';
 import { plazaFurniture } from './landmarks';
 import { OSTROSC } from '../screen';
 import { pixelate } from '../art';
-import { WYGLAD_09, mapaRodzajow, rysujZiemie, ziemiaWTle, przygotujRysunkiUpraw } from './Podloze09';
+import { WYGLAD_09, mapaRodzajow, rysujZiemie, ziemiaWTle, przygotujRysunkiUpraw, ODRZUCONE, type Gotowe } from './Podloze09';
 import { GEN_DOTS, MARGINES, RODZAJE, type Budynek09, type Pole09, type Rodzaj09, type Zlecenie } from './ziemia09';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { Przejecia } from '../przejete';
@@ -483,7 +483,18 @@ interface Chunk {
   ripe?: Phaser.GameObjects.Image[];
   /** Overhaul 09: tall buildings reaching this chunk (shown as their own sprites by Wysokie). */
   wysokie?: Budynek09[];
+  /** What the worker returned for the picture on the canvas (kept for the dungeon return, `ZAPAS`). */
+  dane?: DaneKawalka;
 }
+
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty'> & { budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+
+/**
+ * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
+ * restarts underground and its chunk textures go, so their finished pictures are kept here (one surface map) and
+ * shown at once when the same chunks are wanted again with the same look (snow/season/sun key).
+ */
+let ZAPAS: { mapa: string; klucz: string; at: number; kawalki: Map<string, { obraz: HTMLCanvasElement; dane: DaneKawalka; stary: boolean }> } | null = null;
 
 /** A ripe vegetable on a field (src/gen/pola.ts): where (map px), what goes into the backpack, its id (generator px). */
 export interface Uprawa09 { id: string; x: number; y: number; veg: string; /** The ripe plant's picture (uprawa_<k>.png), when the artist drew one. */ k?: string }
@@ -643,7 +654,7 @@ export class MapRenderer {
     this.korony.snieg = (x, y) => this.sniegW(x, y);
     this.korony.pora = (x, y) => this.poraW(x, y);
     this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
-    this.wysokie = new Wysokie(scene, this.korony);
+    this.wysokie = new Wysokie(scene, this.korony, map.id);
     if (WYGLAD_09 && !architectureOnly && !map.loch && przejeteWlaczone()) {
       const p = new Przejecia(map);
       p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.przejeteWyklucz(b);
@@ -679,6 +690,18 @@ export class MapRenderer {
 
   /** Frees the chunk textures (the scene is going away). */
   destroy() {
+    if (WYGLAD_09 && !this.map.loch && this.sniegKlucz) {
+      const kawalki = new Map<string, { obraz: HTMLCanvasElement; dane: DaneKawalka; stary: boolean }>();
+      for (const [k, c] of this.chunks) {
+        if (!c.dane || c.paintedVer === undefined || c.key !== k) continue;
+        const obraz = document.createElement('canvas');
+        obraz.width = c.tex.width;
+        obraz.height = c.tex.height;
+        obraz.getContext('2d')!.drawImage(c.tex.getSourceImage() as HTMLCanvasElement, 0, 0);
+        kawalki.set(k, { obraz, dane: c.dane, stary: c.paintedVer !== c.ver || this.stale.has(k) });
+      }
+      ZAPAS = kawalki.size ? { mapa: this.map.id, klucz: this.sniegKlucz, at: 0, kawalki } : null;
+    }
     for (const c of [...this.chunks.values(), ...this.free]) {
       this.dropCrowns(c);
       c.img.destroy();
@@ -762,6 +785,12 @@ export class MapRenderer {
       this.sniegKlucz = sk;
       if (bylo) for (const k of this.chunks.keys()) this.stale.add(k);
     }
+    if (ZAPAS) {
+      // Kept pictures nobody asked for soon after the return are let go.
+      const t = performance.now();
+      if (!ZAPAS.at) ZAPAS.at = t;
+      else if (t - ZAPAS.at > 15000 || ZAPAS.mapa !== this.map.id) ZAPAS = null;
+    }
     const v = cam.worldView;
     const want: [number, number, number][] = [];
     const M = prefetch ? CHUNK / 4 : 0;
@@ -818,7 +847,12 @@ export class MapRenderer {
 
     for (const [x, y] of want) {
       const k = `${x},${y}`;
-      if (this.chunks.has(k) && !this.stale.has(k)) continue;
+      const juz = this.chunks.get(k);
+      if (juz && !this.stale.has(k)) continue;
+      // Wyjście z lochu (punkt 5 worka, 5 XII 2026): każdy doładowany kafelek mapy oznacza kawałki jako stare, a worker nie
+      // umie porzucić zlecenia – przemalowanie kawałka, który jeszcze czeka na swój wynik, tylko dokładało zleceń
+      // (po powrocie ~700 w kolejce, widok wypełniał się ~minutę). Stary kawałek z zleceniem w toku czeka na jego wynik.
+      if (juz && WYGLAD_09 && !juz.error && juz.paintedVer !== juz.ver) continue;
       if (budget-- <= 0) break;
       // At the cap with nothing spare: reuse the farthest chunk the view doesn't need.
       if (!this.chunks.has(k) && !this.free.length && this.chunks.size >= MAX_CHUNKS) {
@@ -897,8 +931,22 @@ export class MapRenderer {
       const c = chunk;
       if (fresh) c.img.setVisible(false);
       this.chunks.set(k, c);
+      const z = ZAPAS?.mapa === this.map.id ? ZAPAS.kawalki.get(k) : undefined;
+      if (z) {
+        ZAPAS!.kawalki.delete(k);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, z.obraz.width, z.obraz.height);
+        ctx.drawImage(z.obraz, 0, 0);
+        ctx.restore();
+        this.wykoncz(c, x0, y0, ver, z.dane, t0);
+        if (z.stary || ZAPAS!.klucz !== this.sniegKlucz) this.stale.add(k); // repainted in the background, this picture stays until then
+        return;
+      }
       const order = this.groundOrder(x0, y0);
-      przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order)).then((ready) => {
+      const zywe = () => c.key === k && c.ver === ver && this.chunks.get(k) === c && this.scene.textures.exists(c.tex.key);
+      const waga = () => (cx - (this.lastMid.x / CHUNK - 0.5)) ** 2 + (cy - (this.lastMid.y / CHUNK - 0.5)) ** 2;
+      przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order, { zywe, waga })).then((ready) => {
         if (c.key !== k || c.ver !== ver || !this.scene.textures.exists(c.tex.key)) return;
         const t1 = performance.now();
         if (ready.computeMs !== undefined) {
@@ -906,27 +954,9 @@ export class MapRenderer {
           if (czasyWorker.length > 20) czasyWorker.shift();
         }
         this.paint(ctx, x0, y0, ready.ziemia);
-        // Tall buildings: take the new list before letting go of the old one, so a building this chunk keeps
-        // isn't destroyed and drawn again in the background (it blinked out for a moment on every repaint).
-        const stareWysokie = c.wysokie ?? [];
-        c.wysokie = order.budynki.filter((b) => b.osobno);
-        this.wysokie.trzymaj(c, c.wysokie, order.noc, order.miasto);
-        const noweId = new Set(c.wysokie.map((b) => b.id ?? b.seed));
-        this.wysokie.pusc(c, stareWysokie.filter((b) => !noweId.has(b.id ?? b.seed)));
-        const wysokieNowe = c.wysokie;
-        c.wysokie = undefined;
-        this.dropCrowns(c);
-        c.wysokie = wysokieNowe;
-        c.crowns = ready.drzewa.map((t) => this.korony.make(t));
-        c.steam = [...ready.para.map(([px, py]) => this.korony.steam(px, py)), ...ready.fale.map(([px, py]) => this.korony.fala(px, py)), ...ready.wyrzuty.map((z) => this.korony.wyrzut(z))];
-        c.zbior = ready.zbior.map((q) => ({ id: idRosliny(q.x, q.y), x: q.x / GEN_DOTS, y: q.y / GEN_DOTS, veg: q.przedmiot, k: q.k }));
-        c.ripe = this.onRipe ? c.zbior.filter((q) => !STAN.zebrane.has(q.id)).map((q) => this.onRipe!(q)).filter((im): im is Phaser.GameObjects.Image => !!im) : undefined;
-        (czasyKawalkow.push(Math.round(performance.now() - t1)), czasyKawalkow.length > 20 && czasyKawalkow.shift());
-        (czasyCalosci.push(Math.round(performance.now() - t0)), czasyCalosci.length > 20 && czasyCalosci.shift());
-        c.tex.refresh();
-        c.img.setPosition(x0, y0).setVisible(true);
-        c.paintedVer = ver;
+        this.wykoncz(c, x0, y0, ver, { drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
+        if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
       });
       return;
@@ -943,6 +973,30 @@ export class MapRenderer {
   readonly korony: Korony;
   /** Overhaul 09: tall buildings as sprites with a see-through cut-out (src/map/Wysokie.ts). */
   private readonly wysokie: Wysokie;
+
+  /** A chunk's picture is on its canvas: its tall buildings, crowns, steam and crops follow, then it shows. */
+  private wykoncz(c: Chunk, x0: number, y0: number, ver: number, d: DaneKawalka, t0: number, t1 = t0) {
+    // Tall buildings: take the new list before letting go of the old one, so a building this chunk keeps
+    // isn't destroyed and drawn again in the background (it blinked out for a moment on every repaint).
+    const stareWysokie = c.wysokie ?? [];
+    const wysokieNowe = d.budynki;
+    this.wysokie.trzymaj(c, wysokieNowe, d.noc, d.miasto);
+    const noweId = new Set(wysokieNowe.map((b) => b.id ?? b.seed));
+    this.wysokie.pusc(c, stareWysokie.filter((b) => !noweId.has(b.id ?? b.seed)));
+    c.wysokie = undefined;
+    this.dropCrowns(c);
+    c.wysokie = wysokieNowe;
+    c.dane = d;
+    c.crowns = d.drzewa.map((t) => this.korony.make(t));
+    c.steam = [...d.para.map(([px, py]) => this.korony.steam(px, py)), ...d.fale.map(([px, py]) => this.korony.fala(px, py)), ...d.wyrzuty.map((z) => this.korony.wyrzut(z))];
+    c.zbior = d.zbior.map((q) => ({ id: idRosliny(q.x, q.y), x: q.x / GEN_DOTS, y: q.y / GEN_DOTS, veg: q.przedmiot, k: q.k }));
+    c.ripe = this.onRipe ? c.zbior.filter((q) => !STAN.zebrane.has(q.id)).map((q) => this.onRipe!(q)).filter((im): im is Phaser.GameObjects.Image => !!im) : undefined;
+    (czasyKawalkow.push(Math.round(performance.now() - t1)), czasyKawalkow.length > 20 && czasyKawalkow.shift());
+    (czasyCalosci.push(Math.round(performance.now() - t0)), czasyCalosci.length > 20 && czasyCalosci.shift());
+    c.tex.refresh();
+    c.img.setPosition(x0, y0).setVisible(true);
+    c.paintedVer = ver;
+  }
 
   /** Takes a chunk's tree crowns away (it is recycled or hidden). */
   private dropCrowns(c: Chunk) {

@@ -72,6 +72,8 @@ export const WALKA = {
    * obrażeń strzały.
    */
   wachlarzLuku: 45,
+  /** Magia działa tak samo jak łuk (właściciel 6.12.2026), tylko naprowadzanie łapie wroga w szerszym wachlarzu. */
+  wachlarzMagii: 100,
   bliskiMnoznik: 0.5,
   /** ATAK bez celowania (klawisz, stuknięcie przycisku): najbliższy widoczny wróg w zasięgu, w dowolną stronę. */
   celAutoStopnie: 180,
