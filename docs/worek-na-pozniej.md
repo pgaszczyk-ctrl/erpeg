@@ -101,7 +101,6 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 - Wprowadzić nowy samouczek „Nabór do straży” dla nowych postaci. Zastąpić powtarzalną trasę z listem przewidywalnym naborem, treningiem miecza i łuku oraz wyborami na posterunku. Stare, rozpoczęte wersje obsłużyć zgodnie z projektem.
 - Generować osiągalne miejsca naboru i szkolenia w dowolnym miejscu startu, z punktami zastępczymi. Prowadzić gracza po przechodniej trasie i rozdzielić interakcje z NPC, drzwiami i celami treningowymi.
-- **Zależność o wysokim priorytecie — przeprojektować celowanie i trafienia łuku.** Sprawdzić wybór celu, przeszkody i kolizje pocisków. Gracz ma widzieć, w kogo celuje, dlaczego strzał jest niedostępny i co faktycznie trafił. Potwierdzić działanie na kukle, ruchomym trenerze i kilku rekrutach przed włączeniem nowego samouczka.
 - Projekt i kryteria odbioru: [EXP-LORE_samouczek.md](https://github.com/pgaszczyk-ctrl/erpeg/blob/585580a6829d54430669c7d56f9530a7ba8c13de/docs/EXP-LORE_samouczek.md).
 
 ---
@@ -116,3 +115,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
+- **9 (część: celowanie i trafienia łuku) — 06.12.2026, tylko serwer TEST.** Z łuku strzela się, przesuwając ATAK w stronę celu: widać tylko blady stożek 45°, a strzała leci w najbliższego wroga w nim; samo stuknięcie działa tylko na wroga tuż obok (na zmianę strzał z bliska i cios łukiem, połowa obrażeń strzały); bez znaczków i komunikatów; sprawdzone na kukle, ruchomym celu i kilku wrogach z przeszkodą (`scripts/tests/browser-celowanie.mjs`). Reszta punktu 9 (samouczek) zostaje otwarta.
