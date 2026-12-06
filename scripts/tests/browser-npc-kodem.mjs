@@ -59,6 +59,24 @@ try {
     await page.screenshot({ path: `${OUT}/woz-${i}-${tag}.png` });
   }
 
+  // The horse's life: every behaviour on the nearest cart, frames for a GIF (work/npc-kodem/kon-*.png).
+  await page.waitForFunction(() => { const s = window.__game.scene.getScene('game'); return s.wozy.some((w) => w.img.active && w.zachowanie); }, null, { timeout: 30000 });
+  await page.waitForTimeout(25000); // the behaviours' poses are computed in the background
+  const box = await page.evaluate(() => {
+    const s = window.__game.scene.getScene('game'), p = s.player;
+    const w = s.wozy.filter((q) => q.img.active).sort((a, b) => Math.hypot(a.img.x - p.x, a.img.y - p.y) - Math.hypot(b.img.x - p.x, b.img.y - p.y))[0];
+    const c = s.cameras.main, b = w.img.getBounds();
+    window.__woz = w;
+    return { x: (b.x - c.worldView.x) * c.zoomX / (window.__game.canvas.width / window.innerWidth), y: (b.y - c.worldView.y) * c.zoomY / (window.__game.canvas.height / window.innerHeight), w: b.width * c.zoomX / (window.__game.canvas.width / window.innerWidth), h: b.height * c.zoomY / (window.__game.canvas.height / window.innerHeight) };
+  });
+  const clip = { x: Math.max(0, box.x - 30), y: Math.max(0, box.y - 40), width: box.w + 60, height: box.h + 60 };
+  let nr = 0;
+  for (const z of [0, 1, 2, 3, 4]) {
+    await page.evaluate((z) => window.__woz.zachowanie(z), z);
+    for (let i = 0; i < 6; i++) { await page.waitForTimeout(z === 0 ? 120 : 260); await page.screenshot({ path: `${OUT}/kon-${tag}-${String(nr++).padStart(2, '0')}.png`, clip }); }
+    await page.waitForTimeout(1200);
+  }
+
   // Arena: the rival as a code-drawn chibi in its owner's look.
   await page.evaluate(() => {
     const s = window.__game.scene.getScene('game');

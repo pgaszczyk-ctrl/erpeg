@@ -3756,7 +3756,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Horse carts at bus stations: a swing/click on one (or standing by it) opens its coachman, like trains. */
-  private wozy: { img: Phaser.GameObjects.Image; driver?: Phaser.GameObjects.Sprite; p: CityPlace }[] = [];
+  private wozy: { img: Phaser.GameObjects.Image; driver?: Phaser.GameObjects.Sprite; p: CityPlace; zachowanie?: (nr: number) => void }[] = [];
 
   private cartAt(x: number, y: number, pad = 0): CityPlace | null {
     for (const w of this.wozy) {
@@ -3809,31 +3809,81 @@ export class GameScene extends Phaser.Scene {
       const o = { stwor: 'zaprzeg', skret: plan.skret, ladunek: W.ladunki[h % W.ladunki.length], masc: W.masci[(h >>> 4) % W.masci.length] };
       const k = plan.k;
       const H = W.wysokoscModelu;
+      // Its own front and hind leg for lifting/stamping (fixed per cart).
+      const przednia = (h >>> 6) % 2, tylna = 2 + ((h >>> 7) % 2);
+      type Poza = Record<string, number>;
+      const zPoza = (pz: Poza) => Object.assign({}, o, pz);
       let img: Phaser.GameObjects.Image | undefined;
-      let faza = 0;
-      const pokaz = () => {
+      const pokaz = (pz: Poza) => {
+        const kl = pr.ma(zPoza(pz), k, 0, H, 'Z');
+        if (kl && img?.active) img.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, kl.oy / kl.h);
+        return !!kl;
+      };
+      // Life (owner, 6 Dec 2026: „parskają parą, podnoszą nogę, opuszczają łeb, machają ogonem – życiowo”):
+      // short behaviours of a few poses each, a random pause standing between them. A pose not computed yet is skipped.
+      const ZACHOWANIA: { kroki: [Poza, number][]; para?: boolean }[] = [
+        { kroki: [[{ ogon: -1 }, 130], [{ ogon: 0 }, 110], [{ ogon: 1 }, 130], [{ ogon: 0 }, 110], [{ ogon: -1 }, 130], [{ ogon: 0 }, 110]] },
+        { kroki: [[{ leb: 0.5 }, 320], [{ leb: 1 }, 2400], [{ leb: 0.5 }, 280]] },
+        { kroki: [[{ noga: przednia, unies: 0.5 }, 140], [{ noga: przednia, unies: 1 }, 700], [{ noga: przednia, unies: 0.5 }, 110], [{}, 260], [{ noga: przednia, unies: 0.5 }, 140], [{ noga: przednia, unies: 1 }, 380], [{ noga: przednia, unies: 0.5 }, 110]] },
+        { kroki: [[{ noga: tylna, unies: 0.5 }, 220], [{ noga: tylna, unies: 1 }, 2600], [{ noga: tylna, unies: 0.5 }, 220]] },
+        { kroki: [[{ leb: -0.35 }, 260], [{ leb: -0.2 }, 140], [{ leb: -0.35 }, 140], [{ leb: -0.1 }, 220]], para: true },
+      ];
+      const pozy = [{}, ...ZACHOWANIA.flatMap((z) => z.kroki.map(([pz]) => pz))];
+      const start = () => {
         if (!this.sys.isActive() && !this.sys.isPaused()) return;
-        const kl = pr.klatka(o, k, faza, 4, H, 'Z') ?? pr.ma(o, k, 0, H, 'Z');
-        if (!kl) { this.time.delayedCall(250, pokaz); return; }
-        if (!img) {
-          signs[i].destroy();
-          img = this.add.image(plan.x, plan.y, kl.klucz).setScale(0.5).setDepth(plan.glebia);
-          this.wozy = this.wozy.filter((w) => w.img.active);
-          const driver = this.coachmanAt(plan.woznica.x, plan.woznica.y, true);
-          this.wozy.push({ img, driver, p });
-          pr.klatka(o, k, 0.5, 2, H, 'Z');
-        }
-        img.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, kl.oy / kl.h);
+        const kl = pr.klatka(o, k, 0, 4, H, 'Z');
+        if (!kl) { this.time.delayedCall(250, start); return; }
+        signs[i].destroy();
+        img = this.add.image(plan.x, plan.y, kl.klucz).setScale(0.5).setOrigin(kl.ox / kl.w, kl.oy / kl.h).setDepth(plan.glebia);
+        this.wozy = this.wozy.filter((w) => w.img.active);
+        const driver = this.coachmanAt(plan.woznica.x, plan.woznica.y, true);
+        this.wozy.push({ img, driver, p, zachowanie: (nr) => zrob(ZACHOWANIA[nr]) });
+        // Every pose of its behaviours in the background, after the standing frame.
+        const znane = new Set<string>();
+        for (const pz of pozy) { const kk = JSON.stringify(pz); if (znane.has(kk)) continue; znane.add(kk); pr.klatka(zPoza(pz), k, 0, 1.5, H, 'Z'); }
+        this.time.delayedCall(1500 + Math.random() * 3000, zyj);
       };
-      const swap = () => {
+      const zrob = (z: (typeof ZACHOWANIA)[number]) => {
+        let t = 0;
+        for (const [pz, ms] of z.kroki) { this.time.delayedCall(t, () => pokaz(pz)); t += ms; }
+        if (z.para) this.time.delayedCall(60, () => img?.active && pr.ma(zPoza({ leb: -0.35 }), k, 0, H, 'Z') && this.paraKonia(plan, -0.35));
+        this.time.delayedCall(t, () => pokaz({}));
+        return t;
+      };
+      const zyj = () => {
         if (!img?.active) return;
-        faza = faza ? 0 : 0.5;
-        pokaz();
-        this.time.delayedCall(W.klatkaMs[0] + Math.random() * (W.klatkaMs[1] - W.klatkaMs[0]), swap);
+        const t = zrob(ZACHOWANIA[Math.floor(Math.random() * ZACHOWANIA.length)]);
+        this.time.delayedCall(t + W.przerwaMs[0] + Math.random() * (W.przerwaMs[1] - W.przerwaMs[0]), zyj);
       };
-      pokaz();
-      this.time.delayedCall(W.klatkaMs[1] + Math.random() * W.klatkaMs[1], swap);
+      start();
     });
+  }
+
+  /**
+   * A snort: two small steam puffs from the nostrils, drifting forward and up. Nostrils = the model's muzzle point
+   * (src/chibi/rysownik.ts zaprzeg) turned by skret about the front pivot and projected like the chibi camera.
+   */
+  private paraKonia(plan: { x: number; y: number; k: number; skret: number; glebia: number }, leb: number) {
+    if (!this.textures.exists('para-konia')) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 12;
+      const g = c.getContext('2d')!;
+      for (const [r, a] of [[6, 0.25], [4.5, 0.45], [3, 0.7]] as const) { g.fillStyle = `rgba(240,244,250,${a})`; g.beginPath(); g.arc(6, 6, r, 0, Math.PI * 2); g.fill(); }
+      this.textures.addCanvas('para-konia', c);
+    }
+    const u = (WOZY.wysokoscModelu / 20) * 0.5, E = (32 * Math.PI) / 180;
+    const yaw = (plan.k * Math.PI * 2) / CHIBI.katy, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const ys = 17.6 + (4.4 - 17.6) * leb, zl = 14.6 + 0.6 * leb + 11 + 3; // horse-local muzzle, from the pivot
+    const lx = Math.sin(plan.skret) * zl, lz = Math.cos(plan.skret) * zl - 3;
+    const w0 = cy * lx + sy * lz, w2 = -sy * lx + cy * lz;
+    const x = plan.x + w0 * u, y = plan.y + (w2 * Math.sin(E) - ys * Math.cos(E)) * u;
+    // Forward on screen for the drift.
+    const fx = cy * Math.sin(plan.skret) + sy * Math.cos(plan.skret), fy = (-sy * Math.sin(plan.skret) + cy * Math.cos(plan.skret)) * Math.sin(E);
+    for (let n = 0; n < 3; n++) {
+      const puf = this.add.image(x, y, 'para-konia').setScale(0.25).setAlpha(0.9).setDepth(plan.glebia + 1);
+      this.tweens.add({ targets: puf, x: x + fx * (6 + n * 3) + (Math.random() - 0.5) * 2, y: y + fy * (6 + n * 3) - 4 - n * 1.5,
+        scale: 0.7 + n * 0.15, alpha: 0, delay: n * 90, duration: 900 + n * 150, ease: 'Sine.out', onComplete: () => puf.destroy() });
+    }
   }
 
   /**

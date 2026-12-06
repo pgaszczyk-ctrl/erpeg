@@ -848,31 +848,47 @@ function modelZaprzegu(o, faza) {
   // --- koń (lokalnie wzdłuż +z, środek tułowia w H) ---
   const H = [0, 0, 11];
   const k = (pp) => [H[0] + pp[0], pp[1], H[2] + pp[2]];
-  const glowaW = (o.glowaW ?? 0) + (faza >= 0.5 ? 0.6 : 0); // druga klatka: koń spuszcza łeb
+  // Pose (owner, 6 Dec 2026: „życiowo”): o.leb 0 = head up … 1 = head down to the ground (negative = raised, snorting),
+  // o.noga 0–3 (front L/R, hind L/R) lifted by o.unies 0…1 (bent at the knee / hock), o.ogon −1…1 tail to a side.
+  const L = o.leb ?? (faza >= 0.5 ? 0.35 : 0);
+  const lerp = (u, d) => [u[0] + (d[0] - u[0]) * L, u[1] + (d[1] - u[1]) * L, u[2] + (d[2] - u[2]) * L];
   addK(elip(k([0, 11.6, 0]), [2.9, 3.3, 7.2]), 'siersc');
   addK(elip(k([0, 12.0, 4.6]), [2.8, 3.4, 3.0]), 'siersc');
   addK(elip(k([0, 12.0, -4.8]), [3.0, 3.4, 3.2]), 'siersc');
-  const kark = k([0, 14.0, 6.0]), szyja = k([0, 18.4 - glowaW, 8.8 + glowaW * 0.5]);
-  addK(stozek(kark, szyja, 2.3, 1.45), 'siersc');
-  const hc = k([0, 19.2 - glowaW * 1.6, 10.0 + glowaW]);
-  addK(sph(hc, 1.75), 'siersc', { glowa: obrocWektor(hc, P, a), hr: 1.75 });
-  addK(stozek(hc, k([0, 17.4 - glowaW * 2.2, 13.4 + glowaW * 0.8]), 1.45, 1.05), 'siersc');
-  addK(sph(k([0, 17.2 - glowaW * 2.2, 13.6 + glowaW * 0.8]), 1.05), 'chrapy');
-  for (const sx of [-1, 1]) addK(stozek(k([sx * 0.8, 20.4 - glowaW * 1.6, 9.4 + glowaW]), k([sx * 1.0, 22.0 - glowaW * 1.4, 9.0 + glowaW]), 0.5, 0.15), 'siersc');
-  for (let i = 0; i < 6; i++) { const t = i / 5; addK(elip(k([0, 15.0 + t * 4.8 - t * glowaW, 5.4 + t * 4.0 + t * glowaW * 0.4]), [0.7, 1.0, 1.1]), 'grzywa'); }
-  for (const [sx, sz] of [[-1, 4.6], [1, 4.6], [-1, -5.0], [1, -5.0]]) {
-    addK(kaps(k([sx * 1.6, 9.5, sz]), k([sx * 1.6, 1.2, sz + 0.2]), 0.85), 'siersc');
-    addK(rbox(k([sx * 1.6, 0.55, sz + 0.35]), [0.85, 0.55, 0.95], 0.3), 'kopyto');
-  }
-  const ogon = sw * 1.2;
-  addK(stozek(k([0, 13.2, -7.6]), k([ogon * 0.5, 10.4, -9.6]), 1.0, 0.85), 'grzywa');
-  addK(stozek(k([ogon * 0.5, 10.4, -9.6]), k([ogon, 6.4, -10.2]), 0.85, 0.45), 'grzywa');
+  const kark = k([0, 14.0, 6.0]);
+  const szyja = k(lerp([0, 18.6, 9.0], [0, 11.0, 12.4]));
+  addK(stozek(kark, szyja, 2.4, 1.6), 'siersc');
+  const HR = 2.35; // bigger head (owner: „trochę większą głowę”)
+  const hc = k(lerp([0, 19.8, 10.4], [0, 8.8, 14.0]));
+  const pysk = k(lerp([0, 17.6, 14.6], [0, 4.4, 15.2]));
+  addK(sph(hc, HR), 'siersc', { glowa: obrocWektor(hc, P, a), hr: HR });
+  addK(stozek(hc, pysk, 1.9, 1.35), 'siersc');
+  addK(sph(pysk, 1.4), 'chrapy');
+  const uchoA = lerp([1.0, 1.9, -0.6], [1.0, 0.8, -2.0]), uchoB = lerp([1.25, 3.9, -1.0], [1.3, 1.2, -4.0]);
+  for (const sx of [-1, 1]) addK(stozek([hc[0] + sx * uchoA[0], hc[1] + uchoA[1], hc[2] + uchoA[2]], [hc[0] + sx * uchoB[0], hc[1] + uchoB[1], hc[2] + uchoB[2]], 0.6, 0.18), 'siersc');
+  for (let i = 0; i < 7; i++) { const t = i / 6; addK(elip([kark[0], kark[1] + 1.2 + (hc[1] + 1.4 - kark[1] - 1.2) * t, kark[2] - 0.6 + (hc[2] - 1.8 - kark[2] + 0.6) * t], [0.75, 1.05, 1.15]), 'grzywa'); }
+  // Legs in two parts: front legs bend the knee forward, hind legs the hock back (a resting or stamping hoof).
+  [[-1, 4.6], [1, 4.6], [-1, -5.0], [1, -5.0]].forEach(([sx, sz], i) => {
+    const u = o.noga === i ? (o.unies ?? 0) : 0, przod = sz > 0, x = sx * 1.6;
+    const biodro = k([x, 9.6, sz]);
+    const kolano = przod ? k([x, 5.0 + 2.3 * u, sz + 0.1 + 2.6 * u]) : k([x, 5.4 + 1.6 * u, sz - 0.6 - 1.4 * u]);
+    const kopyto = przod ? k([x, 1.2 + 4.2 * u, sz + 0.3 + 0.4 * u]) : k([x, 1.2 + 4.0 * u, sz + 0.2 - 3.4 * u]);
+    addK(kaps(biodro, kolano, 0.95), 'siersc');
+    addK(kaps(kolano, kopyto, 0.75), 'siersc');
+    addK(rbox([kopyto[0], kopyto[1] - 0.65, kopyto[2] + 0.15], [0.85, 0.55, 0.95], 0.3), 'kopyto');
+  });
+  const ogon = o.ogon ?? sw * 1.2;
+  // A swish throws the tail to a side and up over the croup, so it reads from every direction.
+  const ou = Math.abs(ogon);
+  const ogonSr = k([ogon * 1.6, 11.2 + ou * 1.6, -9.4 - ou * 0.6]), ogonKon = k([ogon * 3.6, 7.0 + ou * 4.6, -10.0 - ou * 1.4]);
+  addK(stozek(k([0, 13.2, -7.6]), ogonSr, 1.05, 0.95), 'grzywa');
+  addK(stozek(ogonSr, ogonKon, 0.95, 0.5), 'grzywa');
   // uprząż: chomąto z mosiężną gałką, popręg
   addK(elip(k([0, 14.0, 6.2]), [2.7, 2.7, 0.8]), 'uprzaz');
   addK(sph(k([0, 16.6, 6.0]), 0.6), 'mosiadz');
   addK(elip(k([0, 11.6, 2.0]), [3.05, 3.45, 0.6]), 'uprzaz');
   const m = MASCI[o.masc] || MASCI.brazowy;
-  return { czesci, k: {}, A: true, hy: hc[1], hr: 1.75, ty: 10, bezRumiencow: true,
+  return { czesci, k: {}, A: true, hy: hc[1], hr: HR, ty: 10, bezRumiencow: true,
     kolory: { siersc: m.siersc, grzywa: m.grzywa, chrapy: m.chrapy, kopyto: '#2a2426', uprzaz: '#3e2618', deska: '#8a5a32', deskaCiemna: '#5e3a20', drewno: '#6e4628',
       zelazo: '#4a4a54', zelazoCiemne: '#2e2c34', beczka: '#9a6a3a', beczkaCiemna: '#6a4424', worek: '#cdb98a', siano: '#d8b85a' },
     kolorOczu: '#1e1a24', oczyX: 0.72, oczyY: 0.1, oczyWys: 1, oczySzer: 1, twarz: ['siersc'] };

@@ -104,6 +104,8 @@ export const WOZY = {
   /** Kąty konia do wozu (radiany, znak losowy): prosto, lekko, ~30°, ~50° (właściciel 6.12.2026: „nie zawsze 180 stopni”). */
   skrety: [0, 0.26, 0.52, 0.87, 0, 0.35],
   klatkaMs: [1400, 2600] as [number, number],
+  /** Przerwa między zachowaniami konia (machnięcie ogonem, łeb w dół, noga, parsknięcie), ms. */
+  przerwaMs: [1800, 6000] as [number, number],
 };
 
 /** Przyrządy treningowe (paczka 07): 3 klatki (stoi, trafiony, wraca); kukła ma w grze `wysokosc` punktów mapy (jak mieszkaniec), reszta w tej samej skali. */
