@@ -67,14 +67,6 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 ---
 
-## 8. Wysoki priorytet — przepustowość przejść i zakleszczanie przy budynkach (04.12.2026)
-
-- Na produkcji 1.101 przy Cyruliczej w Lublinie postać weszła w wąski pas między płotem a budynkiem z fioletowym dachem. Powrót na chodnik wymagał wielu prób, a wznowienie gry przywróciło pozycję w tym samym miejscu.
-- Sprawdzić minimalną szerokość przejść po uwzględnieniu kolizji postaci, ogrodzeń i narożników. Jeśli gracz może wejść w przesmyk, powinien też móc z niego wyjść zwykłym ruchem.
-- Rozważyć dzielenie wyjątkowo dużych lub długich brył na mniejsze segmenty i dodawanie między nimi czytelnych, przechodnich przesmyków. Sprawdzić na Cyruliczej, czy poprawka ułatwia dojście do kryjówki, oraz na kilku innych gęsto zabudowanych ulicach.
-
----
-
 ## 9. Wysoki priorytet — przebudowa questa startowego (04.12.2026)
 
 - Wprowadzić nowy samouczek „Nabór do straży” dla nowych postaci. Zastąpić powtarzalną trasę z listem przewidywalnym naborem, treningiem miecza i łuku oraz wyborami na posterunku. Stare, rozpoczęte wersje obsłużyć zgodnie z projektem.
@@ -98,3 +90,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 - 4. Trzy tryby w kreatorze (05.12.2026) – sprawdzone: od 1.101 kreator ma Family / Normalny / Hardcore zamiast suwaka. Bez zmian w kodzie.
 - 6. Stary quest strażnik/łuk/miś (05.12.2026) – sprawdzone: `PROLOG_WLACZONY = false`, aktywny zapis jest oznaczany jako „pominięty”, nic nowego się nie uruchamia. Bez zmian w kodzie.
 - 2. Pasek treningu (05.12.2026) – ćwiartka okręgu przyklejona do przycisku ataku (w trybie na żywo), środek ekranu wolny (TEST).
+- **Punkt 8, przepustowość przejść (05.12.2026):** bohater przy zablokowanym kroku próbuje teraz skrętów do ok. 80° (także idąc w jedną stronę), a gdy mimo to stoi zakleszczony, zostaje przesunięty na najbliższe luźne miejsce; test na prawdziwej mapie (Cyrulicza, Rybna, Lubartowska, Grodzka) znajduje pułapki: 5 → 1 przed zabezpieczeniem, 0 po nim. Dzielenia budynków nie było potrzeba.
