@@ -1,0 +1,384 @@
+diff --git a/src/interactionOutline.ts b/src/interactionOutline.ts
+index a634719..034ad52 100644
+--- a/src/interactionOutline.ts
++++ b/src/interactionOutline.ts
+@@ -18,8 +18,9 @@ export class InteractionOutline {
+     if (!body) return null;
+     const f=body.frame, sx=Math.abs(body.scaleX), sy=Math.abs(body.scaleY);
+     const w=Math.max(1,Math.ceil(f.cutWidth*sx)), h=Math.max(1,Math.ceil(f.cutHeight*sy));
+-    // Dynamic 3D atlases update at 24 fps. Avoid a GPU readback on every game tick.
+-    if(body!==this.body||f!==this.frame||w!==this.canvas.width||h!==this.canvas.height||scene.time.now-this.sampledAt>=1000/24){
++    // Dynamic 3D atlases update in place: re-read 4 times a second, not 24 (bug report 80 follow-up: each read is a
++    // readback of the whole shared WebGL atlas – ~12 % of a phone frame while a person was highlighted).
++    if(body!==this.body||f!==this.frame||w!==this.canvas.width||h!==this.canvas.height||scene.time.now-this.sampledAt>=250){
+       this.canvas.width=w; this.canvas.height=h;
+       this.context.drawImage(f.source.image as CanvasImageSource,f.cutX,f.cutY,f.cutWidth,f.cutHeight,0,0,w,h);
+       this.pixels=this.context.getImageData(0,0,w,h).data;
+diff --git a/src/odlegle.ts b/src/odlegle.ts
+new file mode 100644
+index 0000000..6733c80
+--- /dev/null
++++ b/src/odlegle.ts
+@@ -0,0 +1,141 @@
++import Phaser from 'phaser';
++
++/**
++ * Far static objects off the display list (owner, 6 Dec 2026: „optymalizuj, unikaj rysowania niepotrzebnych rzeczy”).
++ * The game scene held ~7800 objects – signs, posts, lamps, light cones and shadows of every place on the whole map –
++ * of which ~300 were on screen; hiding them with setVisible still left Phaser's depth sort, its render check and our
++ * own culling loop walking all of them every frame. Here they sit in a grid of KRATKA px cells; only the cells around
++ * the view are looked at, and an object away from the screen is taken off the display list altogether (it keeps
++ * existing, its position and data stay, and it comes back the moment the view nears it).
++ *
++ * Two kinds of objects:
++ *  - `widoczne` (default): on screen = in the list and visible; off = out of the list and invisible (callers that test
++ *    `.visible` keep working, as with the old cullFar).
++ *  - `tylkoLista`: only the list membership is changed – their visibility belongs to someone else (night lamps,
++ *    light cones of the sign posts are shown by updatePosts).
++ */
++const KRATKA = 256;
++
++interface Wpis { o: Phaser.GameObjects.GameObject & { x: number; y: number; visible: boolean; setVisible(v: boolean): unknown }; tylkoLista: boolean; on: boolean }
++
++export class Odlegle {
++  private kratki = new Map<number, Wpis[]>();
++  private wszystkie: Wpis[] = [];
++  /** Entries currently on (in the list). */
++  private wlaczone = new Set<Wpis>();
++  private zakres = '';
++  /** Newly added objects still on the display list: removed in one pass (removing one by one is a scan each). */
++  private doZdjecia = new Set<Phaser.GameObjects.GameObject>();
++  private margines: number;
++  /** Called for every object that came on screen / went off (e.g. the sign posts' lamps). */
++  zmiana?: (o: Phaser.GameObjects.GameObject, on: boolean) => void;
++
++  constructor(private scene: Phaser.Scene, margines = 48) {
++    this.margines = margines;
++    scene.events.once('shutdown', () => this.zniszcz());
++  }
++
++  private klucz(cx: number, cy: number) { return (cx + 32768) * 65536 + (cy + 32768); }
++
++  /** Adds objects (static world position). They start off the list until the next update puts the near ones back. */
++  dodaj(objs: Iterable<Phaser.GameObjects.GameObject | null | undefined>, tylkoLista = false) {
++    for (const g of objs) {
++      if (!g) continue;
++      const o = g as Wpis['o'];
++      // Parked at once (taken off the list in one pass by the next update); the near ones come back there.
++      const w: Wpis = { o, tylkoLista, on: false };
++      if (!tylkoLista) o.setVisible(false);
++      this.doZdjecia.add(o);
++      const k = this.klucz(Math.floor(o.x / KRATKA), Math.floor(o.y / KRATKA));
++      let l = this.kratki.get(k);
++      if (!l) this.kratki.set(k, (l = []));
++      l.push(w);
++      this.wszystkie.push(w);
++      this.zakres = ''; // re-check on the next update
++    }
++  }
++
++  /** Every registered object (also the parked ones). */
++  *[Symbol.iterator]() {
++    for (const w of this.wszystkie) if (w.o.active) yield w.o;
++  }
++
++  private ustaw(w: Wpis, on: boolean) {
++    if (w.on === on) return;
++    w.on = on;
++    const o = w.o;
++    if (on) {
++      this.wlaczone.add(w);
++      if (!o.displayList) o.addToDisplayList();
++      if (!w.tylkoLista) o.setVisible(true);
++    } else {
++      this.wlaczone.delete(w);
++      if (!w.tylkoLista) o.setVisible(false);
++      if (o.displayList) o.removeFromDisplayList();
++    }
++    this.zmiana?.(o, on);
++  }
++
++  private naEkranie(o: Wpis['o'], v: Phaser.Geom.Rectangle) {
++    const m = this.margines;
++    return o.x > v.x - m && o.x < v.right + m && o.y > v.y - m && o.y < v.bottom + m * 2;
++  }
++
++  /**
++   * Once per frame. Only the cells around the view are visited, and only when the view crosses a cell border or
++   * something was added; between those, only the objects already on are re-tested (they're few).
++   */
++  update(v: Phaser.Geom.Rectangle) {
++    if (this.doZdjecia.size) {
++      const dl = this.scene.sys.displayList;
++      const z = this.doZdjecia;
++      dl.list = dl.list.filter((o) => !z.has(o));
++      for (const o of z) if (o.displayList === dl) (o as unknown as { displayList: null }).displayList = null;
++      z.clear();
++      dl.queueDepthSort();
++    }
++    const m = this.margines * 2;
++    const cx0 = Math.floor((v.x - m) / KRATKA), cx1 = Math.floor((v.right + m) / KRATKA);
++    const cy0 = Math.floor((v.y - m) / KRATKA), cy1 = Math.floor((v.bottom + m) / KRATKA);
++    const zakres = `${cx0},${cy0},${cx1},${cy1}`;
++    for (const w of [...this.wlaczone]) {
++      if (!w.o.active) { this.wlaczone.delete(w); continue; }
++      if (!this.naEkranie(w.o, v)) this.ustaw(w, false);
++    }
++    if (zakres === this.zakres) return;
++    this.zakres = zakres;
++    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
++      const l = this.kratki.get(this.klucz(cx, cy));
++      if (!l) continue;
++      for (const w of l) if (w.o.active && !w.on && this.naEkranie(w.o, v)) this.ustaw(w, true);
++    }
++  }
++
++  /** Objects currently on screen (in the list). */
++  *widoczne() {
++    for (const w of this.wlaczone) if (w.o.active) yield w.o;
++  }
++
++  /** Parked objects are no longer on the display list, so the scene's shutdown would not destroy them. */
++  private zniszcz() {
++    for (const w of this.wszystkie) if (w.o.active && !w.o.displayList) w.o.destroy();
++    this.wszystkie = [];
++    this.kratki.clear();
++    this.wlaczone.clear();
++  }
++}
++
++/** Takes a group of objects off the scene's display list in one pass (they keep existing; see Odlegle). */
++export function zdejmijZListy(scene: Phaser.Scene, objs: Phaser.GameObjects.GameObject[]) {
++  const dl = scene.sys.displayList;
++  const z = new Set(objs.filter((o) => o.displayList === dl));
++  if (!z.size) return;
++  dl.list = dl.list.filter((o) => !z.has(o));
++  for (const o of z) (o as unknown as { displayList: null }).displayList = null;
++  dl.queueDepthSort();
++}
++
++/** Puts them back (no-op for those already on it). */
++export function przywrocNaListe(objs: Phaser.GameObjects.GameObject[]) {
++  for (const o of objs) if (o.active && !o.displayList) o.addToDisplayList();
++}
+diff --git a/src/scenes/Ambient.ts b/src/scenes/Ambient.ts
+index 1ffe88b..5ec1cb3 100644
+--- a/src/scenes/Ambient.ts
++++ b/src/scenes/Ambient.ts
+@@ -1,4 +1,5 @@
+ import { grzybyWLesie } from '../content/poryRoku';
++import { zdejmijZListy, przywrocNaListe } from '../odlegle';
+ import { SKALA_POSTACI } from '../skala';
+ import Phaser from 'phaser';
+ import { SKLAD_GANGOW } from '../content/pogoda';
+@@ -436,7 +437,7 @@ export interface Gang {
+   /** When it was broken up (scene time), 0 while active. */
+   clearedAt: number;
+   /** The red mist: a soft inside and puffs of smoke along the border. */
+-  fog?: { inside: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[] };
++  fog?: { inside: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[]; zdjeta?: boolean };
+   /** The last descriptive counter shown (content/gangi.ts stanGangu). */
+   said?: string;
+ }
+@@ -499,7 +500,10 @@ export class StreetEnemies {
+     /** Per-login seed: new gangs every time. */
+     private seed = 0,
+     private events: { bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { noc: boolean; mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
+-  ) {}
++  ) {
++    // Mist taken off the display list isn't destroyed by the scene's shutdown: do it here.
++    scene.events.once('shutdown', () => { for (const g of this.gangs) if (g.fog?.zdjeta) this.dropMist(g); });
++  }
+ 
+   private nearAvoid(x: number, y: number, m: number) {
+     const d = m * PX_PER_M;
+@@ -786,6 +790,21 @@ export class StreetEnemies {
+     for (const g of this.gangs) {
+       if (!g.fog) continue;
+       const near = g.x + g.r + 40 > v.x && g.x - g.r - 40 < v.right && g.y + g.r + 40 > v.y && g.y - g.r - 40 < v.bottom;
++      // A gang away from the screen: its mist leaves the display list (hundreds of puffs per gang were sorted
++      // and checked every frame while hidden).
++      if (!near) {
++        if (!g.fog.zdjeta) {
++          g.fog.inside.setVisible(false);
++          for (const p of g.fog.puffs) p.setVisible(false);
++          zdejmijZListy(this.scene, [g.fog.inside, ...g.fog.puffs]);
++          g.fog.zdjeta = true;
++        }
++        continue;
++      }
++      if (g.fog.zdjeta) {
++        przywrocNaListe([g.fog.inside, ...g.fog.puffs]);
++        g.fog.zdjeta = false;
++      }
+       g.fog.inside.setVisible(near);
+       for (const p of g.fog.puffs) {
+         const on = near && p.x > v.x - 30 && p.x < v.right + 30 && p.y > v.y - 30 && p.y < v.bottom + 30;
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index b49b81d..3295d9d 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -198,6 +198,7 @@ import type { CombatSound } from '../audio/combatCatalog';
+ import { SladyStop } from '../sladyStop';
+ import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
+ import * as efekty from '../walka/efektySpecjalne';
++import { Odlegle } from '../odlegle';
+ import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
+ 
+ const RESPAWN_MS = 20000;
+@@ -444,7 +445,7 @@ const FLAGI_NAZWY: Record<NonNullable<Misja['flaga']>, string> = {
+ const STORY_PLACES = new Set(['school', 'church', 'university']);
+ 
+ /** How often (ms) the hero's sight and the fog picture are worked out while he moves (~16 a second). */
+-const FOG_ODSTEP_MS = 60;
++const FOG_ODSTEP_MS = 150;
+ 
+ export class GameScene extends Phaser.Scene {
+   private cityQuestEpoch = 0;
+@@ -651,7 +652,10 @@ export class GameScene extends Phaser.Scene {
+     this.smokCarry = 0;
+     wyczyscEfekty();
+     this.pickups = [];
+-    this.farObjects = [];
++    this.farObjects = new Odlegle(this);
++    this.farObjects.zmiana = (o, on) => this.postZmiana(o, on);
++    this.postyNaEkranie.clear();
++    this.postyWgSlupa.clear();
+     this.signGlows = new Set();
+     this.posts = [];
+     this.placeSigns.clear();
+@@ -928,12 +932,12 @@ export class GameScene extends Phaser.Scene {
+       else if (p.kind === 'merchant' && WYGLAD_09) this.merchantStalls(p);
+       else {
+         const post = this.signPost(p);
+-        if (post) this.farObjects.push(...post);
++        if (post) this.farObjects.dodaj(post);
+         else {
+           const sign = look.sign === TEX.tent && this.textures.exists(TEX.signCamp) ? TEX.signCamp : look.sign;
+           const at = this.signSpot(p);
+           const img = this.add.image(at.x, at.y, sign).setScale(artScale(sign)).setDepth(900_000);
+-          this.farObjects.push(img, this.signGlow(img));
++          this.farObjects.dodaj([img, this.signGlow(img)]);
+         }
+       }
+ 
+@@ -3315,14 +3319,14 @@ export class GameScene extends Phaser.Scene {
+       const key = this.teksturaStraganu(seed);
+       // Generator px: 2 per map px; the table's foot (17, 29) on the spot.
+       const img = this.add.image(x, y, key).setOrigin(17 / 34, 29 / 32).setScale(0.5).setDepth(y).setFlipX(los() < 0.5);
+-      this.farObjects.push(img);
+-      if (postawione === 0) this.farObjects.push(this.signGlow(img));
++      this.farObjects.dodaj([img]);
++      if (postawione === 0) this.farObjects.dodaj([this.signGlow(img)]);
+       this.stalls.push({ x, y: y - 5, p });
+       postawione++;
+     }
+     if (!postawione) {
+       const img = this.add.image(at.x, at.y, TEX.cart).setDepth(900_000);
+-      this.farObjects.push(img, this.signGlow(img));
++      this.farObjects.dodaj([img, this.signGlow(img)]);
+     }
+   }
+ 
+@@ -3577,12 +3581,29 @@ export class GameScene extends Phaser.Scene {
+       : this.add.image(at.x, at.y + 1, 'sign-glow-lamp').setBlendMode(Phaser.BlendModes.ADD).setDepth(at.y - 2).setVisible(false)
+         .setDisplaySize(S.lampa.promien * 3.4, S.lampa.promien * 1.4).setAlpha(S.lampa.plama);
+     lamp.setDisplaySize(S.lampa.promien * 2, S.lampa.promien * 2).setAlpha(S.lampa.mocno);
+-    this.posts.push({ post, board: SNOP || arm ? board : null, frames, scale: board.scale, lamp, pool, phase: (h >>> 3) % 6283 });
++    const q = { post, board: SNOP || arm ? board : null, frames, scale: board.scale, lamp, pool, phase: (h >>> 3) % 6283 };
++    this.posts.push(q);
++    this.postyWgSlupa.set(post, q);
++    // The lamp and its cone leave the display list with the post (their visibility stays updatePosts' business).
++    this.farObjects.dodaj([lamp, pool], true);
+     return [post, board, shadow]; // the lamp and its pool are shown by updatePosts (night, post on screen)
+   }
+ 
+   private zabytki!: Zabytki;
+   private posts: { post: Phaser.GameObjects.Image; board: Phaser.GameObjects.Image | null; frames: boolean; scale: number; lamp: Phaser.GameObjects.Image; pool: Phaser.GameObjects.Image; phase: number }[] = [];
++  /** Sign posts near the screen (bug report 80 follow-up: updatePosts walked all ~1200 of the map every frame). */
++  private postyNaEkranie = new Set<GameScene['posts'][number]>();
++  private postyWgSlupa = new Map<Phaser.GameObjects.GameObject, GameScene['posts'][number]>();
++  private postZmiana(o: Phaser.GameObjects.GameObject, on: boolean) {
++    const q = this.postyWgSlupa.get(o);
++    if (!q) return;
++    if (on) this.postyNaEkranie.add(q);
++    else {
++      this.postyNaEkranie.delete(q);
++      if (q.lamp.visible) q.lamp.setVisible(false);
++      if (q.pool.visible) q.pool.setVisible(false);
++    }
++  }
+   private postsNight: boolean | null = null;
+   private postsNightAt = 0;
+ 
+@@ -3612,12 +3633,9 @@ export class GameScene extends Phaser.Scene {
+       }
+     }
+     const night = !!this.postsNight;
+-    for (const q of this.posts) {
+-      if (!q.post.visible) {
+-        if (q.lamp.visible) q.lamp.setVisible(false);
+-        if (q.pool.visible) q.pool.setVisible(false);
+-        continue;
+-      }
++    // Only the posts near the screen (Odlegle tells which); the far ones had their lamps put out in postZmiana.
++    for (const q of this.postyNaEkranie) {
++      if (!q.post.active) continue;
+       if (!SNOP) {
+         // Production: the old lamp and its pool, at night only.
+         if (q.lamp.visible !== night) q.lamp.setVisible(night);
+@@ -3692,18 +3710,15 @@ export class GameScene extends Phaser.Scene {
+   }
+ 
+   /** Place signs, their glows and signposts of the whole map (report 56: ~2000 of them were drawn every frame). */
+-  private farObjects: Phaser.GameObjects.Image[] = [];
++  private farObjects!: Odlegle;
+   private signGlows = new Set<Phaser.GameObjects.Image>();
+ 
+   /** Shows only the far objects near the screen and pulses the visible sign glows. */
+   private cullFar(now: number) {
+-    const v = this.cameras.main.worldView;
+-    const m = 40;
+-    for (const o of this.farObjects) {
+-      if (!o.active) continue;
+-      const on = o.x > v.x - m && o.x < v.right + m && o.y > v.y - m && o.y < v.bottom + m * 2;
+-      if (on !== o.visible) o.setVisible(on);
+-      if (on && this.signGlows.has(o)) {
++    this.farObjects.update(this.cameras.main.worldView);
++    for (const g of this.farObjects.widoczne()) {
++      const o = g as Phaser.GameObjects.Image;
++      if (this.signGlows.has(o)) {
+         if (SNOP && !o.getData('bezLampy')) o.setAlpha(this.lightAlpha(now, o));
+         else if (POSWIATA_SZYLDU.pulsMs) o.setAlpha(POSWIATA_SZYLDU.mocno * (0.875 + 0.125 * Math.sin(((now + (o.getData('faza') as number)) / POSWIATA_SZYLDU.pulsMs) * Math.PI)));
+       }
+@@ -5040,7 +5055,7 @@ export class GameScene extends Phaser.Scene {
+     this.obrazyTablic.set(kluczTablicy(this.city, t), img);
+     const glow = this.signGlow(img);
+     glow.setPosition(t.x, t.y - 14);
+-    this.farObjects.push(img, glow);
++    this.farObjects.dodaj([img, glow]);
+   }
+ 
+   /** Cannons that already got their board (per map: station id). */
+@@ -5457,7 +5472,7 @@ export class GameScene extends Phaser.Scene {
+       g.destroy();
+     }
+     const sign = this.add.image(p.door.x - 9, p.door.y + 2, 'sign-port').setOrigin(0.5, 1).setScale(0.5).setDepth(p.door.y + 2);
+-    this.farObjects.push(sign, this.signGlow(sign));
++    this.farObjects.dodaj([sign, this.signGlow(sign)]);
+     const key = ensureHd(this, `hd-${STALE_HD.woznica.id}`);
+     if (this.textures.exists(key)) fitHd(this.add.sprite(p.door.x + 6, p.door.y + 1, key, 'down-0')).setTint(0x9fb4e8).setDepth(p.door.y + 3);
+   }
+diff --git a/src/version.ts b/src/version.ts
+index d74d685..e137c13 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -5,7 +5,7 @@ import { tx } from './i18n';
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.104';
++export const WERSJA = '1.105';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
