@@ -22,6 +22,8 @@ export interface MagiaHost {
   wrogowie(): readonly Slime[];
   /** 0 (bright day) … 1 (night, a dungeon): effect light shows only in the dark. */
   ciemno?(): number;
+  /** The hero's pictures (they also cut a hole in the light). */
+  bohaterowie?(): readonly Phaser.GameObjects.Sprite[];
   zabity(s: Slime): void;
 }
 
@@ -53,7 +55,8 @@ export class MagiaZywiolow {
     this.g.destroy();
     this.gAdd.destroy();
     this.gZiemia?.destroy();
-    for (const l of this.swiatla) l.destroy();
+    this.warstwa?.destroy();
+    for (const l of [...this.pedzle, ...this.wycinki]) l.destroy();
     for (const n of this.nakladki.values()) { n.lod?.destroy(); n.brzeg?.destroy(); n.blask?.destroy(); }
     this.nakladki.clear();
     this.plomienie.clear();
@@ -154,8 +157,6 @@ export class MagiaZywiolow {
   // Everything hugs the creature's own silhouette (tinted copies of its current frame), never a ring round it.
   // Light is shown only when it's dark (night, a dungeon, heavy clouds), as a soft, uneven, flickering patch.
   private nakladki = new Map<Slime, { lod?: Phaser.GameObjects.Image; brzeg?: Phaser.GameObjects.Image; blask?: Phaser.GameObjects.Image }>();
-  private swiatla: Phaser.GameObjects.Image[] = [];
-  private uzyteSwiatla = 0;
   private gZiemia?: Phaser.GameObjects.Graphics;
 
   /** Where the drawn body is: feet, visible width and height (the artist's frames leave empty space round it). */
@@ -202,21 +203,53 @@ export class MagiaZywiolow {
   /** Light where it's dark: several soft blobs of one texture at jittered spots and sizes – an uneven patch. */
   private swiatlo(x: number, y: number, r: number, kolor: number, moc: number, now: number, seed: number) {
     if (moc <= 0.01) return;
+    for (let i = 0; i < 4; i++) {
+      const f = seed * 3.7 + i * 2.1, mig = 0.75 + 0.25 * Math.sin(now / (90 + i * 37) + f) * Math.sin(now / 53 + f * 1.3);
+      const ox = Math.sin(now / 410 + f) * r * 0.35 + (i - 1.5) * r * 0.22, oy = Math.cos(now / 370 + f * 1.7) * r * 0.25;
+      const rr = r * (0.6 + 0.35 * ((i * 0.37 + 0.2) % 1)) * (0.92 + 0.08 * mig);
+      this.plamy.push({ x: x + ox, y: y + oy, w: rr * 2, h: rr * 1.5, kolor, alfa: moc * 0.32 * mig });
+    }
+  }
+
+  // Light layer: blobs drawn into one texture over the view, then every figure's silhouette is erased from it –
+  // fully inside, half at its outline – so the light falls round the figures and only touches their edges.
+  private plamy: { x: number; y: number; w: number; h: number; kolor: number; alfa: number }[] = [];
+  private warstwa?: Phaser.GameObjects.RenderTexture;
+  private pedzle: Phaser.GameObjects.Image[] = [];
+  private pedzel(i: number) {
     if (!this.scene.textures.exists('magia-swiatlo')) {
       const t = this.scene.textures.createCanvas('magia-swiatlo', 64, 64)!, c = t.getContext();
       const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
       gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
       c.fillStyle = gr; c.fillRect(0, 0, 64, 64); t.refresh();
     }
-    for (let i = 0; i < 4; i++) {
-      let img = this.swiatla[this.uzyteSwiatla];
-      if (!img) { img = this.scene.add.image(0, 0, 'magia-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setDepth(GLEBIA - 1); this.swiatla.push(img); }
-      this.uzyteSwiatla++;
-      const f = seed * 3.7 + i * 2.1, mig = 0.75 + 0.25 * Math.sin(now / (90 + i * 37) + f) * Math.sin(now / 53 + f * 1.3);
-      const ox = Math.sin(now / 410 + f) * r * 0.35 + (i - 1.5) * r * 0.22, oy = Math.cos(now / 370 + f * 1.7) * r * 0.25;
-      const rr = r * (0.6 + 0.35 * ((i * 0.37 + 0.2) % 1)) * (0.92 + 0.08 * mig);
-      img.setPosition(x + ox, y + oy).setDisplaySize(rr * 2, rr * 1.5).setTint(kolor).setAlpha(moc * 0.32 * mig).setVisible(true);
+    return (this.pedzle[i] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, 'magia-swiatlo'));
+  }
+  private wycinki: Phaser.GameObjects.Image[] = [];
+  private wycinek(i: number) { return (this.wycinki[i] ??= new Phaser.GameObjects.Image(this.scene, 0, 0, '__WHITE')); }
+
+  private rysujSwiatlo(figury: readonly Phaser.GameObjects.Sprite[]) {
+    if (!this.plamy.length) { this.warstwa?.setVisible(false); return; }
+    const v = this.scene.cameras.main.worldView, vx = Math.floor(v.x) - 2, vy = Math.floor(v.y) - 2;
+    const w = Math.ceil(v.width) + 4, h = Math.ceil(v.height) + 4;
+    if (!this.warstwa) this.warstwa = this.scene.add.renderTexture(0, 0, w, h).setOrigin(0).setBlendMode(Phaser.BlendModes.ADD).setDepth(GLEBIA - 1);
+    const rt = this.warstwa;
+    if (rt.width !== w || rt.height !== h) rt.resize(w, h);
+    rt.setPosition(vx, vy).setVisible(true);
+    rt.clear();
+    this.plamy.forEach((p, i) => rt.draw(this.pedzel(i).setDisplaySize(p.w, p.h).setTint(p.kolor).setAlpha(p.alfa), p.x - vx, p.y - vy));
+    let n = 0;
+    for (const f of figury) {
+      if (!f.visible || !f.active || f.alpha < 0.05) continue;
+      const fr = f.frame, sx = f.scaleX, sy = f.scaleY;
+      const cx = f.x + ((fr.width / 2 - f.displayOriginX) * sx) * (f.flipX ? -1 : 1), cy = f.y + (fr.height / 2 - f.displayOriginY) * sy;
+      if (cx < vx - 40 || cy < vy - 40 || cx > vx + w + 40 || cy > vy + h + 40) continue;
+      for (const [k, a] of [[1.08, 0.35], [1, 0.6], [0.88, 1]] as const) {
+        const img = this.wycinek(n++).setTexture(f.texture.key, fr.name).setOrigin(0.5).setFlipX(f.flipX).setScale(sx * k, sy * k).setAlpha(a);
+        rt.erase(img, cx - vx, cy - vy);
+      }
     }
+    rt.render();
   }
 
   private rysuj(now: number) {
@@ -224,7 +257,7 @@ export class MagiaZywiolow {
     g.clear(); a.clear();
     const z = (this.gZiemia ??= this.scene.add.graphics().setDepth(-1e7 + 2));
     z.clear();
-    this.uzyteSwiatla = 0;
+    this.plamy.length = 0;
     const ciemno = Math.max(0, Math.min(1, this.host.ciemno?.() ?? 0));
     const zywe = new Set<Slime>();
     for (const s of this.host.wrogowie()) {
@@ -245,9 +278,9 @@ export class MagiaZywiolow {
         if (szronNa) { this.szron(g, c, now, seed); this.szronNaZiemi(z, c, 0.45, seed); }
       }
       if (pali) {
-        n.blask = this.kopia(s, n.blask, 1, 0.005, 0xff8a2e, 0.16 + 0.08 * Math.sin(now / 70 + seed), true);
+        n.blask = this.kopia(s, n.blask, 1.07, -0.01, 0xff8a2e, 0.18 + 0.08 * Math.sin(now / 70 + seed), true); // warm rim just round its outline
         const p = this.plomienie.get(s)!;
-        this.plomien(a, c, now, (p.do - now) / p.czas, seed);
+        this.plomienNaCiele(g, c, now, (p.do - now) / p.czas, seed, s.flipX);
         this.swiatlo(c.x, c.feet - c.h * 0.3, 26, 0xff9a40, ciemno, now, seed);
       } else this.zdejmij(s, 'blask');
       if (iskrzy) {
@@ -256,9 +289,9 @@ export class MagiaZywiolow {
       }
     }
     for (const [s, n] of this.nakladki) if (!zywe.has(s)) { n.lod?.destroy(); n.brzeg?.destroy(); n.blask?.destroy(); this.nakladki.delete(s); }
-    for (let i = this.uzyteSwiatla; i < this.swiatla.length; i++) this.swiatla[i].setVisible(false);
     for (const k of this.skoki) this.lecacyPlomien(a, k, now, ciemno);
     for (const d of this.dymy) this.dym(g, d, now);
+    this.rysujSwiatlo([...this.host.wrogowie(), ...(this.host.bohaterowie?.() ?? [])]);
   }
 
   /** Slowed by frost: a few icy glints on the legs, inside the body. */
@@ -315,28 +348,45 @@ export class MagiaZywiolow {
     }
   }
 
-  /** Burning: a dense, low fire hugging the lower body – broad flickering tongues, white-yellow at the base, red tips. */
-  private plomien(a: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, zostalo: number, seed: number) {
-    const sila = 0.6 + 0.4 * Math.max(0, Math.min(1, zostalo));
-    const pol = c.w * 0.62, maks = c.h * 0.48 * sila;
-    for (let x = -pol; x <= pol; x += PX) {
-      const u = x / pol, brzeg = 1 - u * u;
-      const fal = 0.72 + 0.16 * Math.sin(x * 0.9 + now / 110 + seed) + 0.12 * Math.sin(x * 1.6 - now / 70);
-      const h = Math.max(PX * 2, maks * brzeg * fal);
-      const n = Math.round(h / PX);
-      const wx = Math.round((c.x + x) / PX) * PX;
-      for (let j = 0; j < n; j++) {
-        const v = j / n;
-        const kolor = v < 0.25 ? 0xfff4b8 : v < 0.55 ? 0xffb43a : v < 0.85 ? 0xff6a1e : 0xc8321a;
-        a.fillStyle(kolor, v < 0.85 ? 0.95 : 0.7);
-        a.fillRect(wx, Math.round((c.feet - PX - j * PX) / PX) * PX, PX, PX);
-      }
-    }
-    // a few sparks just above the flames
-    for (let k = 0; k < 2; k++) {
-      const t = (now / 600 + k * 0.5 + seed * 0.13) % 1;
-      a.fillStyle(0xffd34a, 1 - t);
-      kw(a, c.x + Math.sin(k * 2.3 + now / 250) * pol * 0.6, c.feet - maks - t * c.h * 0.3);
+  /** Burning: one or two pixel-art flames on the body itself – an arm, a leg, the clothes – teardrop shape with a
+   *  yellow-white core, orange body, dark red rim and a flicking tip (like a classic pixel fire). */
+  private plomienNaCiele(g: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, zostalo: number, seed: number, flip: boolean) {
+    const sila = 0.65 + 0.35 * Math.max(0, Math.min(1, zostalo));
+    const miejsca = [
+      { x: -0.5, y: 0.52 }, // ręka
+      { x: 0.5, y: 0.5 },   // druga ręka
+      { x: -0.18, y: 0.14 }, // noga
+      { x: 0.08, y: 0.36 },  // ubranie na brzuchu
+    ];
+    const a = Math.abs(seed) % 4, b = (a + 1 + (Math.abs(seed >> 2) % 3)) % 4;
+    const ile = Math.max(1, Math.min(2, Math.round(c.h / 6)));
+    [a, b].slice(0, ile).forEach((m, i) => {
+      const q = miejsca[m];
+      const H = Math.max(5, c.h * 0.58 * sila * (i ? 0.8 : 1));
+      this.plomyk(g, c.x + q.x * c.w * (flip ? -1 : 1), c.feet - q.y * c.h + H * 0.3, H, now, seed + i * 17);
+    });
+  }
+
+  /** One pixel flame standing on (x, y), H world px tall. */
+  private plomyk(g: Phaser.GameObjects.Graphics, x: number, y: number, H: number, now: number, seed: number) {
+    const rows = Math.max(10, Math.round(H / PX)), cols = Math.max(3, Math.round(rows * 0.27));
+    const klatka = Math.floor(now / 110 + seed);
+    const sway = Math.sin(klatka * 1.3 + seed) * 0.35, jez = (klatka % 3) - 1;
+    const r = (v: number) => (v < 0.3 ? Math.sqrt(1 - ((0.3 - v) / 0.3) ** 2) : 1) * (1 - v) ** 0.85;
+    const w = (px: number, py: number) => {
+      const v = py / rows, u = px / cols - sway * v * v;
+      if (Math.abs(u) <= r(v) + 0.08) return true;
+      // a side tongue and the flicking tip
+      if (v > 0.45 && v < 0.75 && Math.abs(u - 0.62 * jez) < 0.18 * (0.75 - v) / 0.3) return true;
+      return false;
+    };
+    const x0 = Math.round(x / PX) * PX, y0 = Math.round(y / PX) * PX;
+    for (let py = 0; py < rows; py++) for (let px = -cols; px <= cols; px++) {
+      if (!w(px, py)) continue;
+      const brzeg = !w(px - 1, py) || !w(px + 1, py) || !w(px, py + 1) || (py > 0 && !w(px, py - 1));
+      const v = py / rows, u = Math.abs(px / cols - sway * v * v) / Math.max(0.05, r(v));
+      const kolor = brzeg ? 0xb5261b : v < 0.38 && u < 0.45 ? (v < 0.2 && u < 0.25 ? 0xfff6c8 : 0xffd23a) : v < 0.7 ? 0xff8a1e : 0xe8501c;
+      g.fillStyle(kolor, 1).fillRect(x0 + px * PX, y0 - py * PX, PX, PX);
     }
   }
 

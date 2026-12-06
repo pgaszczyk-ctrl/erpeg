@@ -736,6 +736,7 @@ export class GameScene extends Phaser.Scene {
     this.magia = new MagiaZywiolow(this, {
       wrogowie: () => this.enemies,
       zabity: (e) => this.onEnemyKilled(e as Enemy),
+      bohaterowie: () => [this.player, ...(((this.ludzik3d as { obrazy?: () => Phaser.GameObjects.GameObject[] } | undefined)?.obrazy?.() ?? []) as Phaser.GameObjects.Sprite[])],
       ciemno: () => this.city.loch ? 1 : Math.max(1 - (this.fogView?.daylight ?? 1), weather.kind === 'czysto' ? 0 : weather.cloud * 0.55),
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
