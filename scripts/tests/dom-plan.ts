@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { CityMap } from '../../src/map/CityMap';
 import { Przejecia, ustawDzienPrzejec } from '../../src/przejete';
-import { cechyDomu, klasaPietra, pietroSkrzyni, planDomu } from '../../src/loch/dom';
+import { cechyDomu, klasaPietra, pietroSkrzyni, planDomu, ustawProstowanie } from '../../src/loch/dom';
 import { podloga, type PlanLochu } from '../../src/loch/plan';
 
 const full = JSON.parse(readFileSync('.cache/lublin-full.json', 'utf8'));
@@ -64,6 +64,24 @@ for (const { b, f } of budynki) {
   }
   domow++;
 }
+// Schodki na ścianach: narożniki obrysu podłogi parteru (mniej = prostsze ściany). Porównanie z wnętrzem nieobróconym.
+const rogi = (p: PlanLochu) => {
+  let n = 0;
+  for (let y = 0; y <= p.h; y++) for (let x = 0; x <= p.w; x++) {
+    const a = podloga(p, x - 1, y - 1) ? 1 : 0, b2 = podloga(p, x, y - 1) ? 1 : 0, c2 = podloga(p, x - 1, y) ? 1 : 0, d2 = podloga(p, x, y) ? 1 : 0;
+    const s = a + b2 + c2 + d2;
+    if (s === 1 || s === 3) n++;
+  }
+  return n;
+};
+let rPo = 0, rPrzed = 0;
+for (const { b, f } of budynki) {
+  const seed = b.id * 7919 + 13, c = cechyDomu(seed, 1);
+  const o = { rings: b.rings, drzwi: city.entranceOf(b), frakcja: f, ...c, pieter: 1, piwnica: false };
+  ustawProstowanie(false); rPrzed += rogi(planDomu(o, seed, 1));
+  ustawProstowanie(true); rPo += rogi(planDomu(o, seed, 1));
+}
+console.log(`narożniki ścian (z działowymi): przed obrotem ${rPrzed}, po ${rPo} (${((rPo / rPrzed) * 100).toFixed(0)} %)`);
 console.log(`${domow} domów (${wysokich} piętrowych), ${pieter} pięter, ${piwnic} piwnic, ${(performance.now() - t0).toFixed(0)} ms`);
 if (zle) { console.log(`${zle} błędów`); process.exit(1); }
 console.log('OK');

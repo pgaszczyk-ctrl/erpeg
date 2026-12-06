@@ -67,9 +67,73 @@ function wObrysie(rings: number[][], x: number, y: number) {
   return inside;
 }
 
+/** Kąt głównych ścian obrysu (0…90°, liczony z długości krawędzi) i obrót wszystkiego tak, żeby stały równo z osiami. */
+export function katScian(r: number[]): number {
+  const kubly = new Float64Array(90);
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const dx = r[i] - r[j], dy = r[i + 1] - r[j + 1], d = Math.hypot(dx, dy);
+    if (d < 1e-6) continue;
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    a = ((a % 90) + 90) % 90;
+    kubly[Math.round(a) % 90] += d;
+  }
+  let best = 0;
+  for (let a = 1; a < 90; a++) if (kubly[a] > kubly[best]) best = a;
+  // Dokładniej: średnia ważona kątów w kubełku ±1° wokół najlepszego.
+  let s = 0, wsum = 0;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const dx = r[i] - r[j], dy = r[i + 1] - r[j + 1], d = Math.hypot(dx, dy);
+    if (d < 1e-6) continue;
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    a = ((a % 90) + 90) % 90;
+    let roz = a - best;
+    if (roz > 45) roz -= 90; else if (roz < -45) roz += 90;
+    if (Math.abs(roz) <= 1.5) { s += roz * d; wsum += d; }
+  }
+  return best + (wsum ? s / wsum : 0);
+}
+let PROSTUJ = true;
+/** Tylko do testów/porównań: wyłącza obracanie wnętrza. */
+export function ustawProstowanie(on: boolean) { PROSTUJ = on; }
+function wyprostuj(rings: number[][], drzwi: { x: number; y: number }) {
+  if (!PROSTUJ) return { rings, drzwiObr: drzwi };
+  let a = katScian(rings[0]);
+  if (a > 45) a -= 90;
+  if (Math.abs(a) < 0.5) return { rings, drzwiObr: drzwi };
+  const z = rings[0];
+  let cx = 0, cy = 0;
+  for (let i = 0; i < z.length; i += 2) { cx += z[i]; cy += z[i + 1]; }
+  cx /= z.length / 2; cy /= z.length / 2;
+  const t = (-a * Math.PI) / 180, c = Math.cos(t), sn = Math.sin(t);
+  const obr = (x: number, y: number) => ({ x: cx + (x - cx) * c - (y - cy) * sn, y: cy + (x - cx) * sn + (y - cy) * c });
+  const nowe = rings.map((r) => { const o: number[] = []; for (let i = 0; i < r.length; i += 2) { const p = obr(r[i], r[i + 1]); o.push(p.x, p.y); } return o; });
+  // Skrzydło pod innym kątem może się po obrocie rozsypać na schodki i wypaść – wtedy zostaje bez obrotu.
+  if (poleMaski(nowe) < 0.9 * poleMaski(rings)) return { rings, drzwiObr: drzwi };
+  return { rings: nowe, drzwiObr: obr(drzwi.x, drzwi.y) };
+}
+/** Ile kratek podłogi zostanie z obrysu po usunięciu wypustek na 1 kratkę (jak w planDomu, bez limitów rozmiaru). */
+function poleMaski(rings: number[][]) {
+  const T = LOCH.kratka, k = DOM.powiekszenie, z = rings[0];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < z.length; i += 2) { x0 = Math.min(x0, z[i]); x1 = Math.max(x1, z[i]); y0 = Math.min(y0, z[i + 1]); y1 = Math.max(y1, z[i + 1]); }
+  const w = Math.ceil(((x1 - x0) * k) / T) + 2, h = Math.ceil(((y1 - y0) * k) / T) + 2;
+  if (w * h > 40000) return 1;
+  const g = new Uint8Array(w * h);
+  for (let ty = 1; ty < h - 1; ty++) for (let tx = 1; tx < w - 1; tx++) if (wObrysie(rings, x0 + ((tx - 0.5) * T) / k, y0 + ((ty - 0.5) * T) / k)) g[ty * w + tx] = 1;
+  for (let pass = 0; pass < 2; pass++) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (g[i] && (g[i - 1] + g[i + 1] === 0 || g[i - w] + g[i + w] === 0)) g[i] = 0;
+  }
+  let n = 0;
+  for (let i = 0; i < g.length; i++) n += g[i];
+  return n;
+}
+
 export function planDomu(o: OpisDomu, seed: number, poziom: number): PlanLochu {
   const T = LOCH.kratka, Sc = LOCH.sciana;
-  const rings = o.rings.length && o.rings[0].length >= 6 ? o.rings : [[0, 0, 20, 0, 20, 14, 0, 14]];
+  const surowe = o.rings.length && o.rings[0].length >= 6 ? o.rings : [[0, 0, 20, 0, 20, 14, 0, 14]];
+  // Wnętrze obrócone tak, żeby główne ściany leżały równo z kratkami (bez schodków na domach pod kątem).
+  const { rings, drzwiObr } = wyprostuj(surowe, o.drzwi);
   const zew = rings[0];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < zew.length; i += 2) { x0 = Math.min(x0, zew[i]); x1 = Math.max(x1, zew[i]); y0 = Math.min(y0, zew[i + 1]); y1 = Math.max(y1, zew[i + 1]); }
@@ -128,7 +192,7 @@ export function planDomu(o: OpisDomu, seed: number, poziom: number): PlanLochu {
   };
 
   // Drzwi z ulicy: kratka obrysu najbliższa drzwiom budynku (na brzegu – tam, gdzie wchodzi się z zewnątrz).
-  const dz = zMapy(o.drzwi.x, o.drzwi.y);
+  const dz = zMapy(drzwiObr.x, drzwiObr.y);
   const drzwi = najblizsza(obrys, dz.x, dz.y, (x, y) => at(obrys, x, y - 1) === 1 || at(obrys, x, y + 1) === 1);
   // Klatka schodowa (to samo miejsce na każdym piętrze): K1 najdalej od drzwi z zapasem, K2 obok (3–5 kratek).
   const odDrzwi = bfs(obrys, drzwi.x, drzwi.y);
@@ -195,6 +259,31 @@ export function planDomu(o: OpisDomu, seed: number, poziom: number): PlanLochu {
       const nast = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).find((v) => at(obrys, v.x, v.y) && d[v.y * w + v.x] === d[c.y * w + c.x] - 1);
       if (!nast) break;
       c = nast;
+    }
+    odSchodow = bfs(g, schody.x, schody.y);
+  }
+  // Ściany działowe potrafią odgrodzić kawałek domu bez drzwi: przebij w nich przejście (2 kratki, gdzie się da).
+  for (let proba = 0; proba < 60; proba++) {
+    let otwarta = -1;
+    for (let i = 0; i < w * h && otwarta < 0; i++) {
+      if (!obrys[i] || g[i]) continue;
+      const x = i % w, y = (i - x) / w;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const a = (y - dy) * w + x - dx, b = (y + dy) * w + x + dx;
+        if (!at(g, x - dx, y - dy) || !at(g, x + dx, y + dy)) continue;
+        if ((odSchodow[a] >= 0) !== (odSchodow[b] >= 0)) { otwarta = i; break; }
+      }
+    }
+    if (otwarta < 0) break;
+    g[otwarta] = 1;
+    const x = otwarta % w, y = (otwarta - x) / w;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = (y + dy) * w + x + dx;
+      if (at(obrys, x + dx, y + dy) && !g[n]) {
+        const pion = dx === 0;
+        const ok = pion ? at(g, x + dx - 1, y + dy) && at(g, x + dx + 1, y + dy) : at(g, x + dx, y + dy - 1) && at(g, x + dx, y + dy + 1);
+        if (ok) { g[n] = 1; break; }
+      }
     }
     odSchodow = bfs(g, schody.x, schody.y);
   }
