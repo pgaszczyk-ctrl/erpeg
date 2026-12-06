@@ -177,6 +177,9 @@ import { CombatAudio } from '../audio/CombatAudio';
 import { COMBAT_SOUNDS, meleeSound, shotSound } from '../audio/combatCatalog';
 import { SmokiNaMapie } from './SmokiNaMapie';
 import { Etapy, lochKlucz } from './Etapy';
+import { NaborStrazy, NABOR_KRYPTA } from './NaborStrazy';
+import { naborWlaczony } from '../nabor/stan';
+import { NABOR } from '../content/nabor';
 import { rideMs, rideText, serverNow, showJourney, syncClock } from '../journey';
 import { SEN, JAWA, DEMO_TEKSTY } from '../content/demo';
 import { weather, loadWeather, tickWeather, weatherLabel, isWet } from '../weather';
@@ -435,6 +438,8 @@ type Enemy = Slime & {
   lowisko?: boolean; lowiskoHome?: { x: number; y: number; r: number; krazy?: number };
   /** Elzet 10 (scenes/Elzet.ts): fights by its own brain, never by touching the hero. */
   elzet?: boolean;
+  /** A training partner or dummy of „Nabór do straży” (never touch damage, never cleared from the home area). */
+  cwiczebny?: boolean;
 };
 
 /** Permanent mission rewards, as named in the reward line. */
@@ -604,6 +609,7 @@ export class GameScene extends Phaser.Scene {
   private prolog?: PrologRekruta;
   /** Elzet 10, the owner's robot quest (Lublin, live fight only). */
   private elzet?: Elzet;
+  private nabor?: NaborStrazy;
   private lochy?: LochyWejscia;
   private loch?: LochWnetrze;
   /** Footprints in mud/sand/snow and grass blades bending under the boots (src/sladyStop.ts). */
@@ -755,7 +761,7 @@ export class GameScene extends Phaser.Scene {
       scene: this,
       city: this.city,
       player: this.player,
-      interactionObstacles: () => [...(this.fixed?.positions() ?? []), ...(this.npcs?.list ?? []), ...(this.prolog?.interactionTargets() ?? []), ...(this.folk?.interactionPeople() ?? []), ...(this.training?.visibleNpcs() ?? [])],
+      interactionObstacles: () => [...(this.fixed?.positions() ?? []), ...(this.npcs?.list ?? []), ...(this.prolog?.interactionTargets() ?? []), ...(this.nabor?.interactionTargets() ?? []), ...(this.folk?.interactionPeople() ?? []), ...(this.training?.visibleNpcs() ?? [])],
       dialog: (r) => this.dialog(r),
       toast: (t, ms) => this.toast(t, ms),
       stageDone: (rm, said) => this.completeStage(rm, said),
@@ -1183,6 +1189,20 @@ export class GameScene extends Phaser.Scene {
     }
     const prolog = this.prolog;
     this.events.once('shutdown', () => prolog?.destroy());
+    this.nabor?.destroy();
+    this.nabor = naborWlaczony() && live() && !demo.on ? new NaborStrazy({
+      scene: this, city: this.city, player: this.player, mapName: mapName(this.city.id),
+      lochy: () => this.lochy,
+      dialog: (d) => this.dialog(d), toast: (t, ms) => this.toast(t, ms),
+      hud: () => this.emitHud(), refresh: () => this.refreshLook(),
+      ready: () => !this.witam && !this.travelling && !this.scene.isPaused() && this.firstViewReady(),
+      save: () => { this.keepFog(); session.tu = this.miejsceZapisu(); return saveNow(this.player.hp); },
+      spawn: (x, y) => this.spawnEnemy(x, y, undefined, 'wojownik'),
+      usun: (e) => { this.wilki.get(e)?.destroy(); this.wilki.delete(e); this.enemies = this.enemies.filter((q) => q !== e); e.destroy(); },
+      shotRange: () => this.shotRange('luk'),
+      kryptaOtwarta: () => !!session.questResults[NABOR_KRYPTA]?.choices?.[lochKlucz(0)],
+    }) : undefined;
+    { const nb = this.nabor; this.events.once('shutdown', () => nb?.destroy()); }
     if (this.loch) this.toast(LOCH_TEKSTY.zszedl(this.loch.nazwaPoziomu), 4500);
 
     if(session.artilleryHero){restoreHero(this.player,session.artilleryHero);session.artilleryHero=null;}
@@ -1526,8 +1546,9 @@ export class GameScene extends Phaser.Scene {
     this.loch?.update(now, this.cameras.main, this.player, (x, y) => this.explored.hasCell(Math.floor(x / FOG_CELL), Math.floor(y / FOG_CELL)));
     this.lochy?.update(this.player.x, this.player.y, now);
     this.prolog?.update();
-    // A tutorial never kills: while the first duty runs, life stops at 1.
-    this.player.minHp = this.prolog?.state?.status === 'active' ? 1 : 0;
+    this.nabor?.update(now);
+    // A tutorial never kills: while the first duty / the recruitment runs, life stops at 1.
+    this.player.minHp = this.prolog?.state?.status === 'active' || session.story.nabor?.status === 'aktywny' ? 1 : 0;
     if (this.prolog?.protectingStart) this.noHurtUntil = Math.max(this.noHurtUntil, now + 1000);
     // Underground: none of the surface's life (people, gangs, trees, hunting grounds, training).
     if (!podZiemia) {
@@ -1627,7 +1648,7 @@ export class GameScene extends Phaser.Scene {
       s.updateLook();
       s.setDepth(s.y + s.depthOff);
       if (now < this.noHurtUntil) continue; // just back from a talk: a moment of peace
-      if (dragon || wilk || s.elzet) continue; // their own attack deals the damage, not touching them
+      if (dragon || wilk || s.elzet || s.cwiczebny) continue; // their own attack deals the damage, not touching them
       if (s.duel && Phaser.Math.Distance.Between(s.x, s.y, this.player.x, this.player.y) < 5 + s.size) {
         // A duel takes the purple hearts, never the real ones.
         if (this.player.hurt(new Phaser.Math.Vector2(s.x, s.y), now, 0)) {
@@ -1708,7 +1729,7 @@ export class GameScene extends Phaser.Scene {
     const r = HOME_SAFE_M * PX_PER_M;
     for (const e of this.enemies) {
       const { x, y } = this.safeAt;
-      if (e.isDead || e.missionId || e.elzet || e.getData('odlamek') || Math.abs(e.x - x) > r || Math.abs(e.y - y) > r) continue;
+      if (e.isDead || e.missionId || e.elzet || e.cwiczebny || e.getData('odlamek') || Math.abs(e.x - x) > r || Math.abs(e.y - y) > r) continue;
       if (Math.hypot(e.x - x, e.y - y) > r) continue;
       this.enemies = this.enemies.filter((x) => x !== e);
       this.tweens.add({ targets: e, alpha: 0, scaleX: e.scaleX * 0.25, scaleY: e.scaleY * 0.25, duration: 250, onComplete: () => e.destroy() });
@@ -1990,7 +2011,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // Too far: say so if there is something to talk to or go into there.
-    if (this.prolog?.interactionAt(w.x, w.y) || this.talkableAt(w.x, w.y, 14) || this.city.places.some((q) => Math.hypot(q.door.x - w.x, q.door.y - (w.y + FEET.dy)) < DOOR_RADIUS) || this.cartAt(w.x, w.y) || this.pociagi?.stacjaPrzy(w.x, w.y)) this.toast('👣 Podejdź bliżej.', 1200);
+    if (this.prolog?.interactionAt(w.x, w.y) || this.nabor?.interactionAt(w.x, w.y) || this.talkableAt(w.x, w.y, 14) || this.city.places.some((q) => Math.hypot(q.door.x - w.x, q.door.y - (w.y + FEET.dy)) < DOOR_RADIUS) || this.cartAt(w.x, w.y) || this.pociagi?.stacjaPrzy(w.x, w.y)) this.toast('👣 Podejdź bliżej.', 1200);
   }
 
   private interactionSelection = new InteractionSelection();
@@ -2006,7 +2027,7 @@ export class GameScene extends Phaser.Scene {
       out.push({id,x:p.x,y:p.y,kind,label:(kind==='talk'?tx('Porozmawiaj: ','Talk: '):kind==='enter'?tx('Wejdź: ','Enter: '):tx('Użyj: ','Use: '))+name,run,range});
     };
     if (!this.loch) for (const z of this.zloza?.lista ?? []) if (this.zloza.dostepne(z)) add(`ore:${z.id}`, z, 'use', 'Złoże żelaza', () => this.mine(z), 28);
-    out.push(...this.etapy.interactionTargets(), ...(this.prolog?.interactionTargets()??[]));
+    out.push(...this.etapy.interactionTargets(), ...(this.prolog?.interactionTargets()??[]), ...(this.nabor?.interactionTargets()??[]));
     for(const n of this.npcs.list) add(`riddle:${n.id}`,n,'talk',n.name,()=>this.openRiddle(n));
     for(const n of this.fixed.interactionPeople())add(`fixed:${n.id}`,n,'talk',n.name,()=>this.fixed.talk(n));
     if(this.duelHp===null)for(const n of this.folk.interactionPeople())add(`folk:${n.id}`,n,'talk',n.name,()=>this.talkToFolk(n));
@@ -2217,7 +2238,7 @@ export class GameScene extends Phaser.Scene {
     if(cannon){this.otworzStacje(cannon);return true;}
     const tablica = !strong && !foeNear && (this.tablicaAt(hit.x, hit.y) ?? this.tablicaPrzy());
     if (tablica) { this.otworzTablice(tablica); return true; }
-    if (!strong && this.prolog?.interact()) return true;
+    if (!strong && (this.prolog?.interact() || this.nabor?.interact())) return true;
     if (!strong && this.lochDotyk(hit)) return true;
     if (!strong && this.hitsHome(hit.x, hit.y) && !this.inCombat()) {
       session.at = null; // the next login starts at home
@@ -4764,6 +4785,7 @@ export class GameScene extends Phaser.Scene {
     this.samouczekCel = null;
     if (session.story.prolog || session.missions[PROLOG_ID]) return;
     if (this.prolog?.goal()) return;
+    if (this.nabor?.trwa) return;
     if (this.demoRun || demo.on || session.flagi.samouczek || session.immortal) return;
     if (session.exp >= 100 || (session.stats.m ?? 0) > 800) return;
     this.samouczek = new SamouczekStartu({
@@ -5242,6 +5264,7 @@ export class GameScene extends Phaser.Scene {
   private openDoorAt(x: number, y: number, standing = false, skipProlog = false): boolean {
     const chief = this.city.places.find(p => p.kind === 'police' && Math.hypot(p.door.x-x,p.door.y-y) < DOOR_RADIUS);
     if (!skipProlog && chief && this.prolog?.offerChief(() => this.openDoorAt(x,y,standing,true))) return true;
+    if (!skipProlog && chief && this.nabor?.drzwiPosterunku(chief, () => this.openDoorAt(x,y,standing,true))) return true;
     const fx = x;
     const fy = y;
     let id: string | null = null;
@@ -5352,6 +5375,7 @@ export class GameScene extends Phaser.Scene {
 
   private openPlace(p: CityPlace, venueChosen = false, skipProlog = false) {
     if (!skipProlog && p.kind === 'police' && this.prolog?.offerChief(() => this.openPlace(p, venueChosen, true))) return;
+    if (!skipProlog && p.kind === 'police' && this.nabor?.drzwiPosterunku(p, () => this.openPlace(p, venueChosen, true))) return;
     if (!skipProlog && p.kind === 'police' && this.wyborProfesji(() => this.openPlace(p, venueChosen, true))) return;
     if (!venueChosen) {
       const shared = this.city.places.filter(q => Math.hypot(q.door.x - p.door.x, q.door.y - p.door.y) < 1);
@@ -7051,6 +7075,7 @@ export class GameScene extends Phaser.Scene {
     if (weaponRequirement(gear.equip.bron)) { this.toast(weaponRequirement(gear.equip.bron)!, 1500); return; }
     if (this.story.busy || this.demoRun?.busy || this.witam || this.player.isDead || now < this.lingerUntil) return;
     const u = this.umiejetnosc();
+    if (u.id === 'salwa' && this.nabor?.cwiczebne) { this.toast(tx('Na treningu liczy się zwykły strzał – Salwa wyłączona.', 'Training counts plain shots only – Volley is off.'), 2500); return; }
     if (!this.zaplacMocny(u.bron)) return;
     const weapon = rangedWeapon();
     if (u.id === 'mocny') return this.mocnyLuk(now);
@@ -7067,7 +7092,17 @@ export class GameScene extends Phaser.Scene {
     const a0 = Math.atan2(base.y, base.x);
     const SW = WALKA_SPECJALNE.salwa;
     const ileSalwy = SW.strzal + (gear.equip.dystans === 'kolczan_zloty' ? SW.zlotyDodaje : 0);
-    const katy = u.id === 'salwa' ? Array.from({ length: ileSalwy }, (_, i) => (i - (ileSalwy - 1) / 2) * SW.rozrzut) : [0];
+    const marcina = u.id === 'salwa' && gear.equip.bron === 'luk_marcina';
+    // Łuk Strażnika Marcina („Nabór do straży” C): five arrows at fixed angles; it spends five arrows (fewer if short).
+    let katy = marcina ? NABOR.salwaMarcina.map((d) => (d * Math.PI) / 180)
+      : u.id === 'salwa' ? Array.from({ length: ileSalwy }, (_, i) => (i - (ileSalwy - 1) / 2) * SW.rozrzut) : [0];
+    if (marcina) {
+      let ma = 0;
+      for (let i = 0; i < katy.length; i++) if (takeAmmo('strzaly')) ma++;
+      if (!ma) return void this.toast(tx('🏹 Brak strzał!', '🏹 No arrows!'), 2000);
+      katy = katy.slice((katy.length - ma) >> 1, ((katy.length - ma) >> 1) + ma);
+      this.emitHud();
+    }
     this.rodzajSpecjalu = u.id;
     this.bezKosztuStrzalu = true; // the skill was paid as a whole above
     this.przebicieStrzalu = u.id === 'przebicie' ? WALKA_SPECJALNE.przebicie : 0;
@@ -7448,7 +7483,8 @@ export class GameScene extends Phaser.Scene {
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
     const ammo = ammoOf(weapon);
-    if (ammo) {
+    // „Nabór do straży”: practice arrows on the training square (the quiver must be on, nothing is spent).
+    if (ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne)) {
       if (!takeAmmo(ammo)) {
         const a = AMUNICJA[ammo];
         if (now - this.noArrowsToast > 2500) this.toast(`${a.ikona} Brak: ${a.nazwa.toLowerCase()}! Kup je w sklepie.`, 2000);
@@ -8508,9 +8544,9 @@ export class GameScene extends Phaser.Scene {
     const list: Omit<QuestInfo, 'color'>[] = [];
     // The demo's own goal takes the story's place; quests taken in the demo (a newsboy's errand) still get their
     // arrows (owner, 12 Oct 2026: after taking the newsboy's quest no arrow showed).
-    const recruit = this.prolog?.goal();
-    // During the first duty its goal leads; quests taken meanwhile stay visible under it (report #6).
-    const inProlog = !!(recruit && session.story.prolog);
+    const recruit = this.prolog?.goal() ?? this.nabor?.goal() ?? null;
+    // During the first duty (or the recruitment) its goal leads; quests taken meanwhile stay visible under it (report #6).
+    const inProlog = !!(recruit && (session.story.prolog || session.story.nabor));
     const main = inProlog ? null : this.demoRun ? this.demoRun.goal() : this.story.goal();
     if (main) list.push({ id: this.demoRun ? 'demo' : 'main', main: true, title: this.demoRun ? 'Demo' : 'Cień smoka', ...main });
     for (const q of this.sideQuests()) list.push({ ...q, main: false });

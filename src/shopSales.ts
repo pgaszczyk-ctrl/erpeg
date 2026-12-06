@@ -1,4 +1,5 @@
-import { condition, gear, item, type Slot } from './inventory';
+import { condition, gear, item, zablokowany, type Slot } from './inventory';
+import { tx } from './i18n';
 import { SKUP_SPRZETU } from './content/sklepy';
 
 /** Only ordinary priced items can be resold; rewards and premium goods retain their existing rules. */
@@ -7,6 +8,7 @@ export function bagSaleOffer(slot: Slot): { price: number; reason?: string } {
   if (!('item' in slot)) return { price: 0, reason: 'Kupiec nie skupuje esencji. Zachowaj ją do nasycenia broni.' };
   const p = item(slot.item);
   if (!p) return { price: 0, reason: 'Kupiec nie zna tego przedmiotu.' };
+  if (zablokowany(p.id)) return { price: 0, reason: tx('Sprzęt pożyczony ze straży — do końca szkolenia nie da się go sprzedać.', 'Kit lent by the guard — it cannot be sold until the training ends.') };
   if (p.fabularny) return { price: 0, reason: 'Przedmiot fabularny — kupiec go nie skupuje.' };
   if (p.cenaDiamenty) return { price: 0, reason: 'Kupiec nie skupuje przedmiotów kupowanych za diamenty.' };
   if (p.cena <= 0) return { price: 0, reason: 'Nagroda lub przedmiot bez ceny odkupu — kupiec go nie skupuje.' };

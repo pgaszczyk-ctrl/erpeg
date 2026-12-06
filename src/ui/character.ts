@@ -17,7 +17,7 @@ import { slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
 import {
-  gear, item, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  gear, item, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
@@ -504,7 +504,7 @@ function show(host: CharacterHost) {
         if ('esencja' in sl) return ask(slotLabel(sl), [['Wyrzuć', () => dropFromBag(i)]]);
         ask(itemCard(sl.item), item(sl.item)?.pojazd || item(sl.item)?.leczenie
           ? [['Wyrzuć', () => dropFromBag(i)]]
-          : [...(weaponRequirement(sl.item) ? [] : [['Załóż', () => equipFromBag(i)] as [string, () => void]]), ['Wyrzuć', () => dropFromBag(i)]]);
+          : [...(weaponRequirement(sl.item) ? [] : [['Załóż', () => equipFromBag(i)] as [string, () => void]]), ...(zablokowany(sl.item) ? [] : [['Wyrzuć', () => dropFromBag(i)] as [string, () => void]])]);
       },
     });
     if (gear.equip.bron) ask(itemCard(gear.equip.bron), []);

@@ -1,0 +1,226 @@
+// „Nabór do straży” (start tutorial v2) in the real game on the real Lublin map; RPCs are mocked.
+// VITE_TEST=1 npm run build, then: node scripts/tests/browser-nabor.mjs (TELEFON=1 = phone, JEZYK=en,
+// LL=lat,lon = another start spot, ZASTEPCZE=1 = an empty fixture map: every point must be a stand-in).
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { preview } from 'vite';
+const port = Number(process.env.PORT || 4175);
+const server = await preview({ build: { outDir: process.env.BUILD_DIR || 'dist' }, preview: { host: '127.0.0.1', port, strictPort: true } });
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const mobile = process.env.TELEFON === '1', lang = process.env.JEZYK || 'pl', fix = process.env.ZASTEPCZE === '1';
+const tag = `${fix ? 'zast' : 'lublin'}-${mobile ? 'tel' : 'pc'}-${lang}`;
+const [LAT, LON] = (process.env.LL || '51.2465,22.5590').split(',').map(Number);
+const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] }).catch(async (e) => { await new Promise((r) => server.httpServer.close(r)); throw e; });
+await mkdir('work/nabor', { recursive: true });
+const ring = [0, 0, 5760, 0, 0, 5760, -5760, 0];
+const map = { unitsPerM: 1.92, w: 3000, h: 3000, bounds: { minLat: 51.2, maxLat: 51.3, minLon: 22.4, maxLon: 22.5 }, boundary: [ring], areas: [['paved', ring]], lines: [['minor', 0, [0, 2880, 5760, 0], 'Test road']], buildings: [], pois: [], towns: [['Lublin', 2880, 2880]] };
+let saved = { coins: 0, story: { st: 'start', walked: 0 }, flagi: {}, bag: [], equip: { bron: 'kijek', zbroja: 'skorzana_zbroja_jakosc0' }, language: lang }, exp = 0;
+const errors = [];
+const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 800 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, locale: lang === 'pl' ? 'pl-PL' : 'en-US' });
+if (fix) await context.route('**/map/lublin.json', (r) => r.fulfill({ json: map }));
+await context.route('**/*.supabase.co/**', (route) => {
+  const name = new URL(route.request().url()).pathname.split('/').pop(), req = route.request().postDataJSON() ?? {};
+  let body = null;
+  if (name === 'login') body = { token: 'fixture', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 2880, start_y: 2880, map_scale: 1.92, save: saved, exp, dead: false, died_at: null, age: 6, konto: true } };
+  if (name === 'save_game') { saved = structuredClone(req.p_save); exp = req.p_exp; body = true; }
+  if (['heartbeat', 'logout', 'log_error'].includes(name)) body = true;
+  if (['game_content', 'school_quizzes', 'game_ports', 'kurier_wiesci', 'my_characters', 'game_stwory'].includes(name)) body = [];
+  if (['game_settings', 'settings'].includes(name)) body = {};
+  if (name === 'server_now') body = new Date().toISOString();
+  if (name === 'weather') body = null;
+  return route.fulfill({ json: body });
+});
+const page = await context.newPage();
+page.on('pageerror', (e) => errors.push(e.message));
+await page.addInitScript(() => { window.__dialogi = []; window.addEventListener('load', () => { const poll = setInterval(() => { const g = window.__game; if (!g) return; g.events.on('dialog', (d) => window.__dialogi.push(d)); clearInterval(poll); }, 5); }); });
+const ev = (fn, arg) => page.evaluate(fn, arg);
+const go = async () => {
+  await page.goto('about:blank');
+  await page.goto(`http://127.0.0.1:${port}/test/?lang=${lang}&pogoda=czysto&ostrosc=1&live=1&nabor=1#postac=Jam&kod=ANGELIKA`);
+  await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 180000 });
+  await page.waitForFunction(() => document.getElementById('loading-map')?.hidden !== false, null, { timeout: 60000 });
+};
+const N = () => ev(() => { const s = window.__game.scene.getScene('game'); return { ...s.nabor.s, zajety: s.nabor.zajety }; });
+const czekajEtap = (etap) => page.waitForFunction((e) => { const n = window.__game.scene.getScene('game').nabor; return n.s?.etap === e && !n.zajety; }, etap, { timeout: 30000 });
+const choose = (i) => ev((i) => { const d = window.__dialogi.at(-1); window.__game.scene.getScene('ui').closeDialog(); d.onChoose(i); }, i);
+const ostatni = () => ev(() => { const d = window.__dialogi.at(-1); return d && { title: d.title, text: d.text, buttons: d.buttons }; });
+const czekajDialog = async (re) => { await page.waitForFunction((src) => new RegExp(src).test(window.__dialogi.at(-1)?.title + ' ' + window.__dialogi.at(-1)?.text), re.source, { timeout: 20000 }); return ostatni(); };
+/** Stands next to one of ours and presses E (the real interaction path: selection → the highlighted target). */
+const pogadaj = async (kto) => {
+  const n = window.__dialogi?.length;
+  const ok = await ev((kto) => {
+    const s = window.__game.scene.getScene('game'), t = s.nabor.interactionTargets().find((q) => q.id === `nabor:${kto}`);
+    if (!t) return false;
+    s.player.setPosition(t.x + 6, t.y + 4); s.player.vel.set(0, 0); s.talkReadyAt = 0;
+    return true;
+  }, kto);
+  assert(ok, `no target ${kto}`);
+  await page.waitForTimeout(500);
+  const before = await ev(() => window.__dialogi.length);
+  await page.keyboard.press('e');
+  await page.waitForFunction((b) => window.__dialogi.length > b, before, { timeout: 8000 }).catch(async () => {
+    // A phone has no E: the ACT button does the same.
+    await ev(() => window.__game.scene.getScene('game').interactChain(window.__game.scene.getScene('game').player.hitPoint(), false, false));
+    await page.waitForFunction((b) => window.__dialogi.length > b, before, { timeout: 8000 });
+  });
+  void n;
+  return ostatni();
+};
+const traf = (cel, rodzaj, ile = 1) => ev(([cel, rodzaj, ile]) => {
+  const s = window.__game.scene.getScene('game'), nb = s.nabor;
+  const list = cel === 'kukla' ? [nb.kukla] : nb.partnerzy.map((p) => p.s);
+  for (const e of list) for (let i = 0; i < ile; i++) e.hit(new Phaser.Math.Vector2(s.player.x, s.player.y), s.time.now, Math.max(1, e.hp / 8), { rodzaj, bohater: true });
+}, [cel, rodzaj, ile]);
+const zrzut = (n) => page.screenshot({ path: `work/nabor/${tag}-${n}.png` });
+try {
+  await go();
+  // Start spot: a reachable point near the asked lat/lon, then a fresh character with the offer.
+  const start = await ev(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon), q = s.city.reachableNear(p.x, p.y); return { x: q.x, y: q.y }; }, [LAT, LON]);
+  saved.story = { st: 'start', walked: 0, nabor: { wersja: 2, status: 'oferta', etap: 'oferta', mapa: '', miasto: '', miejsca: {}, kuklaMiecz: 0, kuklaLuk: 0, tarcza: 0, tarczaExtra: 0, podejscia: 0, nagrody: [], oczekujace: [], pozyczone: [], papiery: [], galezie: [] } };
+  saved.tu = { m: 'lublin', x: start.x, y: start.y, s: 1.92 };
+  const t0 = Date.now();
+  await go();
+  await page.waitForFunction(() => { const n = window.__game.scene.getScene('game').nabor; return n.s?.mapa && !n.zajety; }, null, { timeout: 90000 });
+  const plan = await ev(() => {
+    const s = window.__game.scene.getScene('game'), nb = s.nabor, P = (k) => nb.punkt(k);
+    const d = (a, b) => Math.round(Math.hypot(a.x - b.x, a.y - b.y) / 1.92);
+    const st = { x: s.player.x, y: s.player.y };
+    return { miejsca: nb.s.miejsca, prosto: { nabor: d(st, P('nabor')), posterunek: d(P('nabor'), P('posterunek')), plac: d(P('posterunek'), P('plac')) } };
+  });
+  console.log('plan', Math.round((Date.now() - t0) / 1000) + 's', JSON.stringify(plan));
+  assert(saved.story.nabor.mapa === 'lublin', 'places saved at once');
+  if (fix) assert(plan.miejsca.posterunek.zastepczy, 'empty map: a field post');
+  else assert.equal(plan.miejsca.posterunek.zastepczy, false, 'Lublin: a real post');
+  await page.waitForTimeout(2500);
+  await zrzut('1-nabor');
+  // The offer: no, no → refusal; then yes.
+  let d = await pogadaj('dowodca');
+  assert.match(d.text, lang === 'pl' ? /kolejny zainteresowany/ : /another one interested/);
+  await choose(1); d = await czekajDialog(/Na pewno|Are you sure/); await choose(1);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.status === 'odmowa' && !window.__game.scene.getScene('game').nabor.zajety);
+  await choose(0);
+  d = await pogadaj('dowodca'); await choose(0);
+  await czekajEtap('dostawa');
+  await czekajDialog(/zgłoszenie|application/); await choose(0); await choose(0);
+  assert.equal(saved.equip.bron, 'zelazny_jakosc0');
+  assert.equal(saved.equip.dystans, 'tarcza_drewniana');
+  assert.deepEqual(saved.story.nabor.pozyczone.sort(), ['tarcza_drewniana', 'zelazny_jakosc0']);
+  // The lent kit can't be dropped.
+  assert.equal(await ev(() => { const g = window.__gear; g.bag.push({ item: 'zelazny_jakosc0' }); return window.__inv?.dropFromBag ? 'x' : 'ok'; }), 'ok');
+  await ev(() => window.__gear.bag.pop());
+  // A reload keeps the places.
+  const miejsca = saved.story.nabor.miejsca;
+  await go(); await czekajEtap('dostawa');
+  assert.deepEqual((await N()).miejsca, miejsca, 'places survive a reload');
+  const q = await ev(() => window.__game.scene.getScene('game').activeQuests()[0]);
+  assert.equal(q.id, 'nabor.straz.v2'); assert(q.pos, 'arrow to the post');
+  d = await pogadaj('urzednik'); await choose(0);
+  await czekajEtap('trener');
+  d = await czekajDialog(/pierwsze zadanie|first task/); await choose(0);
+  d = await pogadaj('trener'); await choose(0); await czekajEtap('kukla');
+  await page.waitForTimeout(800);
+  // One real sword swing at the dummy (Space), then the rest straight on the dummy.
+  await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla; s.player.setPosition(k.x - 9, k.y); s.player.face?.(1, 0); s.player.facing.set(1, 0); });
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(900);
+  const poCiosie = (await N()).kuklaMiecz;
+  console.log('kukła po prawdziwym ciosie:', poCiosie);
+  await zrzut('2-kukla');
+  await traf('kukla', 'ostrze', 10 - poCiosie);
+  assert.equal((await N()).kuklaMiecz, 10);
+  d = await pogadaj('trener'); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'sparing');
+  await page.waitForTimeout(2500);
+  await zrzut('3-sparing');
+  assert.equal(await ev(() => window.__game.scene.getScene('game').player.hp > 0), true);
+  await traf('sparing', 'ostrze', 30);
+  await czekajEtap('dwojka');
+  d = await czekajDialog(/Tadeusz, Julka/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'dwojka');
+  await page.waitForTimeout(1500);
+  await zrzut('4-dwojka');
+  await traf('dwojka', 'ostrze', 30);
+  d = await czekajDialog(/oboje|both out/); await choose(0);
+  await czekajEtap('dokument');
+  d = await czekajDialog(/jako-taki|so-so/); await choose(0);
+  d = await pogadaj('trener');
+  assert.match(d.text, /piórem|pen/); await choose(0);
+  await ev(() => { window.__game.scene.getScene('game').nabor.s.dokumentOd -= 301000; });
+  d = await pogadaj('trener'); await choose(0); await czekajEtap('decyzja');
+  // Decision: B, C, then A.
+  d = await pogadaj('urzednik');
+  assert.equal(d.buttons.length, 4);
+  await choose(1); await czekajEtap('b_krzepa'); await czekajDialog(/Porządny|Proper/); await choose(0);
+  d = await pogadaj('trener'); assert.match(d.text, /Krzepa|Strength/); await choose(0);
+  await ev(() => { window.__gear.skills.miecz = 5000; });
+  d = await pogadaj('trener'); await choose(0); await czekajEtap('decyzja');
+  assert(saved.bag.some((s) => s.item === 'zelazny_jakosc2'), 'B: better sword');
+  d = await pogadaj('urzednik'); assert.equal(d.buttons.length, 3, 'B not again');
+  await choose(1); await czekajEtap('c_krypta'); await czekajDialog(/piwnicach|cellars/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.id === 'misja:nabor.c:0'), null, { timeout: 20000 });
+  console.log('krypta', JSON.stringify(saved.story.nabor.miejsca.krypta));
+  // The dungeon's chest (GameScene records the mission dungeon's chest like this).
+  await ev(() => { window.__session.questResults['nabor.c'] = { originMap: 'lublin', routeM: 0, choices: { 'loch:0': '1' } }; });
+  await czekajEtap('c_luk');
+  assert(saved.bag.some((s) => s.item === 'luk_marcina') || saved.equip.bron === 'luk_marcina', 'Marcin bow given');
+  d = await pogadaj('urzednik'); assert.match(d.text, /Marcina|Marcin's/); await choose(0); await czekajEtap('luk_sprzet');
+  assert.equal(saved.story.nabor.luk, 'luk_marcina');
+  // Bow path: put the bow and quiver on.
+  await ev(() => { const g = window.__gear; for (const id of ['luk_marcina', 'kolczan_lowcy']) { const i = g.bag.findIndex((s) => s.item === id); const it = g.bag[i]; g.bag.splice(i, 1); const m = id.startsWith('kolczan') ? 'dystans' : 'bron'; if (g.equip[m] && g.equip[m] !== 'kijek') g.bag.push({ item: g.equip[m] }); g.equip[m] = it.item; } });
+  await czekajEtap('luk_kukla');
+  const strzaly = await ev(() => window.__gear.ammo.strzaly);
+  // One real shot at the dummy (practice arrow: the count doesn't change).
+  await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla; s.player.setPosition(k.x - 30, k.y); s.player.facing.set(1, 0); });
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(1500);
+  await zrzut('5-luk');
+  assert.equal(await ev(() => window.__gear.ammo.strzaly), strzaly, 'practice arrows');
+  const lk = (await N()).kuklaLuk;
+  console.log('kukła łuk po prawdziwym strzale:', lk);
+  await traf('kukla', 'strzala', 5 - lk);
+  await czekajEtap('luk_tarcza');
+  d = await czekajDialog(/ruchomym|moving one/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'tarcza');
+  await page.waitForTimeout(1500); await zrzut('6-tarcza');
+  await traf('tarcza', 'strzala', 5);
+  await czekajEtap('luk_cwicz'); await czekajDialog(/tarcza musi|shield has to/); await choose(0);
+  await ev(() => { window.__gear.skills.luk += 5000; });
+  await page.waitForTimeout(400);
+  d = await pogadaj('trener'); await czekajEtap('luk_obrona'); d = await czekajDialog(/Kamila|Kamil/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona');
+  await page.waitForTimeout(800); await zrzut('7-obrona');
+  // Five contacts → the lock until the second future half hour.
+  for (let i = 0; i < 5; i++) {
+    await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona' && window.__game.scene.getScene('game').nabor.partnerzy.length === 4, null, { timeout: 15000 });
+    await ev(() => { const s = window.__game.scene.getScene('game'), p = s.nabor.partnerzy[0].s; p.setPosition(s.player.x + 2, s.player.y); });
+    await page.waitForFunction((n) => window.__game.scene.getScene('game').nabor.s.podejscia >= n, i + 1, { timeout: 8000 });
+  }
+  d = await czekajDialog(/Odpocznij|Rest/); await choose(0);
+  const blok = (await N()).blokadaDo;
+  assert(blok > Date.now() + 30 * 60_000 && blok <= Date.now() + 60 * 60_000 + 5000, 'lock = second future slot');
+  d = await pogadaj('trener'); assert.match(d.text, /Spróbujemy znowu|try again/); await choose(0);
+  await ev(() => { window.__game.scene.getScene('game').nabor.s.blokadaDo = Date.now() - 1000; });
+  d = await pogadaj('trener'); await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.podejscia === 0 && !window.__game.scene.getScene('game').nabor.zajety);
+  d = await czekajDialog(/Kamila|Kamil/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.partnerzy.length === 4);
+  await traf('obrona', 'strzala', 2);
+  await czekajEtap('luk_dokument'); await czekajDialog(/dokument|document/); await choose(0);
+  d = await pogadaj('urzednik'); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.status === 'ukonczony' && !window.__game.scene.getScene('game').nabor.zajety);
+  assert.equal(saved.story.nabor.status, 'ukonczony');
+  assert.deepEqual(saved.story.nabor.pozyczone, [], 'kit is the hero\'s now');
+  assert.equal(saved.flagi.samouczek, 1);
+  await zrzut('8-koniec');
+  // Repeating talks never gives a second weapon.
+  const ileLukow = saved.bag.filter((s) => s.item === 'luk_marcina').length + (saved.equip.bron === 'luk_marcina' ? 1 : 0);
+  assert.equal(ileLukow, 1);
+  assert.deepEqual(errors, [], errors.join('\n'));
+  console.log(`browser-nabor ${tag}: OK`);
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}

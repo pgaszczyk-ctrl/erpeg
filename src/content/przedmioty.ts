@@ -93,6 +93,9 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // Quest equipment has no resale value; one global reward per character.
   { id: 'miecz_rekruta', nazwa: 'Miecz ćwiczebny straży', miejsce: 'bron', moc: 2, cena: 0 },
   { id: 'luk_rekruta', nazwa: 'Stary łuk ćwiczebny', miejsce: 'bron', rodzaj: 'luk', moc: 2, cena: 0 },
+  // „Nabór do straży” branch C (design 585580a): the base bow's numbers, a name and its own special – Salwa of five.
+  { id: 'luk_marcina', get nazwa() { return tx('Łuk Strażnika Marcina', "Guard Marcin's Bow"); }, miejsce: 'bron', rodzaj: 'luk', moc: 4, cena: 0, wytrzymalosc: 800,
+    get opis() { return tx('Zwykły łuk straży z podpisem na grzbiecie: „Marcin”. Specjalny atak Salwa wypuszcza pięć strzał naraz.', 'An ordinary guard bow, signed on its back: "Marcin". Its special attack, Volley, looses five arrows at once.'); } },
   { id: 'rozdzka_szkolna', nazwa: 'Różdżka szkoleniowa', miejsce: 'bron', rodzaj: 'magia', moc: 2, cena: 0 },
   { id: 'kapelusz_szkolny', nazwa: 'Kapelusz szkoleniowy', miejsce: 'helm', moc: 1, cena: 0 },
   { id: 'kijek', nazwa: 'Kijek', miejsce: 'bron', moc: 1, cena: 0 },
@@ -182,7 +185,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
 
 // Training/prologue equipment remains usable at skill 1. Thresholds follow weapon families.
 const WYMAGANIA_BRONI: Record<string, number> = {
-  kijek: 1, miecz_rekruta: 1, luk_rekruta: 1, rozdzka_szkolna: 1,
+  kijek: 1, miecz_rekruta: 1, luk_rekruta: 1, luk_marcina: 1, rozdzka_szkolna: 1,
   zelazny: 3, miecz_mosiezny: 4, stalowy: 5, szabla_hartowana: 8, rycerski: 10,
   karabela_damascenska: 12, szklany_miecz: 10, siekiera: 1,
   luk: 1, luk_refleksyjny: 5, dlugi_luk: 7, kusza: 10, pistolet_parowy: 12,

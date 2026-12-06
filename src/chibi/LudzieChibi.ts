@@ -83,6 +83,9 @@ export class LudzieChibi {
 
   /** Who a sprite shows, from its texture key; undefined = not a person (or the hero / an enemy). */
   private strojDla(a: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image): Stroj | undefined {
+    // An own outfit given by the code that made the sprite (e.g. „Nabór do straży” guards).
+    const wlasny = a.getData?.('chibiLudz') as Stroj | undefined;
+    if (wlasny) return wlasny;
     const key = a.texture.key;
     const osoba = key.startsWith('hd-') || key === TEX.wizard || key === TEX.dog || key === 'sporty' || /^folk\d+$/.test(key) || (key === TEX.hero && a.isTinted);
     if (!osoba) return undefined;

@@ -24,7 +24,7 @@ export const ITEM_PICTURES = [
 // Vehicle pictures already load with MATERIAL_PICTURES; recognise them as backpack/shop items.
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
 // Excalibur borrows the glowing sword's picture until the artist draws its own icon.
-const QUEST_PICTURES: Record<string, string> = { excalibur: 'swietlisty' };
+const QUEST_PICTURES: Record<string, string> = { excalibur: 'swietlisty', luk_marcina: 'luk_refleksyjny' };
 const pictureBase = (id: string) => {
   const base = obrazKatalogu(id)?.wzor ?? id;
   return QUEST_PICTURES[base] ?? PRZEDMIOTY.find(p => p.id === base)?.baza ?? base;
