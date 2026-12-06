@@ -2288,7 +2288,7 @@ export class GameScene extends Phaser.Scene {
     // Old controls: a swing also talks, opens doors and stalls, calls a coachman. New controls (walka/live.ts):
     // only a double tap does (interact()), a swing is only a swing.
     if (ranged && !gathering) {
-      if (live() && ranged.rodzaj !== 'magia') { this.lukStukniecie(ranged, now); return; }
+      if (live()) { this.lukStukniecie(ranged, now); return; }
       if (now - this.lastShot >= cooldown(this.handSkill())) {
         // A click on an enemy shoots at it; an ATTACK without aiming (key, button tap) at the nearest visible enemy in
         // range, whichever way the hero faces (report #3, like Tibia's target).
@@ -6968,12 +6968,16 @@ export class GameScene extends Phaser.Scene {
         this.aimLine.strokePath();
       }
     }
-    const lukNowy = !!weapon && live() && weapon.rodzaj !== 'magia';
+    // New controls (walka/live.ts): bow and magic shoot by dragging ATTACK – the nearest enemy in a fan that way
+    // (WALKA.wachlarzLuku 45°, WALKA.wachlarzMagii 100°).
+    const lukNowy = !!weapon && live();
+    const magia = weapon?.rodzaj === 'magia';
+    const wachlarz = magia ? WALKA.wachlarzMagii : WALKA.wachlarzLuku;
     if (aim && lukNowy && !lingering) {
-      // Only a faint cone (WALKA.wachlarzLuku): the arrow goes to the nearest enemy inside it.
-      const range = this.shotRange('luk'), h = (WALKA.wachlarzLuku / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
-      const px = this.player.x, py = this.player.y;
-      this.aimLine.fillStyle(0xffffff, 0.08).lineStyle(1, 0xffffff, 0.18);
+      // Only a faint cone: the shot goes to the nearest enemy inside it.
+      const range = this.shotRange(magia ? 'magia' : 'luk'), h = (wachlarz / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
+      const px = this.player.x, py = this.player.y, kolor = magia ? 0x9be7ff : 0xffffff;
+      this.aimLine.fillStyle(kolor, 0.08).lineStyle(1, kolor, 0.18);
       this.aimLine.beginPath();
       this.aimLine.moveTo(px, py);
       this.aimLine.arc(px, py, range, a0 - h, a0 + h);
@@ -7010,11 +7014,11 @@ export class GameScene extends Phaser.Scene {
     }
     if (r.held < AIM_DELAY && !r.dragged) return; // a plain click: melee only
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-    // New controls, bow: only a drag of the attack button (or the held mouse) shoots – nearest in the fan that way.
+    // New controls, bow and magic: only a drag of the attack button (or the held mouse) shoots – nearest in the fan that way.
     if (lukNowy && !r.dragged && r.mode !== 'mouse') return;
     if (now - this.lastShot < cooldown(skill)) return;
     if (lukNowy) {
-      this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), false, now, true, true, WALKA.wachlarzLuku / 2, true);
+      this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), false, now, true, true, wachlarz / 2, true);
       return;
     }
     this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), strong && this.zaplacMocny(skill), now);
@@ -7363,12 +7367,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * A tap of ATTACK with a bow in the new controls (owner, 5 Dec 2026): a mouse click on an enemy still shoots at it;
+   * A tap of ATTACK with a bow or a magic weapon in the new controls (owner, 5–6 Dec 2026): a mouse click on an enemy still shoots at it;
    * otherwise it works only on an enemy right next to the hero (a short weapon's reach) – by turns a point-blank arrow
    * and a blow with the bow, each at WALKA.bliskiMnoznik of an arrow's damage. Nothing that close: nothing happens.
    */
   private lukStukniecie(weapon: Przedmiot, now: number) {
-    if (now - this.lastShot < cooldown('luk')) return;
+    const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
+    if (now - this.lastShot < cooldown(skill)) return;
     const c = this.clickWorld;
     const naKlik = c && this.enemies.filter((e) => !e.isDead && !e.peaceful && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
       .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
@@ -7391,12 +7396,12 @@ export class GameScene extends Phaser.Scene {
       try { this.fireShot(weapon, dir, false, now, true, false); } finally { this.bliskiZasieg = 0; }
       return;
     }
-    // A blow with the bow.
+    // A blow with the bow (or the wand/staff).
     this.lastShot = now;
     this.animateMelee(aim, false);
     if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, false);
-    this.practiced('luk');
-    if (Math.random() >= hitChance('luk', false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y - 4 * foe.kind.scale); return; }
+    this.practiced(skill);
+    if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y - 4 * foe.kind.scale); return; }
     const dmg = shotDamage(weapon, Math.random) * WALKA.bliskiMnoznik;
     if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
   }
