@@ -12,6 +12,8 @@ import { resetTouch, resetKeys } from '../controls';
 import { hdOn, useHdHero, fitHd, ensureRed, heroSkin } from '../sprites';
 import { PLAYER_TEX } from '../art';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
+import { StworyChibi, stworyChibi, GLADIATOR } from '../chibi/StworyChibi';
+import { strojPostaci } from '../chibi/LudzikChibi';
 import type { DuchAreny } from '../api';
 import { FLAGI, FLAGA_NIEZNANA, KOLORY_FLAG } from '../content/flagi';
 import { choragiewKraju } from '../arenaChoragiew';
@@ -101,6 +103,15 @@ export class ArenaScene extends Phaser.Scene {
       e.walkAnim = `${key}-walk`;
     }
     if (d.gladiator && !hdOn) e.setTint(0xd8a860);
+    // Drawn by code like the hero (6 Dec 2026): the ghost in its owner's look and gear, the Gladiator as a bronze knight.
+    e.strojChibi = d.gladiator ? { o: GLADIATOR, wys: 1.3, bron: true }
+      : { o: strojPostaci({ wyg: r.wyg, guard3d: r.plec } as Parameters<typeof strojPostaci>[0], r.name, r.eq ?? { bron: r.bron ?? null }), wys: 1.2, bron: !r.strzal, czar: !!r.strzal && !!r.magicznyAtak };
+    if (stworyChibi()) {
+      const sc = new StworyChibi(this);
+      const krok = (now: number) => sc.update(e.active ? [e] : [], now);
+      this.events.on('update', krok);
+      this.events.once('shutdown', () => { this.events.off('update', krok); sc.destroy(); });
+    }
     e.hp = Math.max(4, Math.round(r.maxHp * ARENA.jednostka));
     e.setDepth(-start);
     // The name over the ghost.

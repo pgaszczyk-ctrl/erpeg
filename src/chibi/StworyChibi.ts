@@ -12,6 +12,8 @@ import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 
 type Stroj = { o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
 const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
+/** The Mechanical Gladiator (Arena stand-in rival, robot Elzet 10): bronze knight with a shield and amber eyes. */
+export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' });
 const BANDYTA = { skora: '#e0a878', wlosy: '#3a2a22', mundur: '#5a3a2a', spodnie: '#2a2a30' };
 const HERSZT = { skora: '#d99a6a', wlosy: '#2a2020', mundur: '#4a2a22', spodnie: '#1f1f26', czapka: '#2a2226', plaszcz: '#8a2a24' };
 export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
@@ -29,6 +31,8 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   wielki_herszt: { o: C({ kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'miecz', naramiennik: 1, tarcza: 1, mankiet: 1 }), wys: 1, bron: true },
   zombie: { o: C({ kolory: { skora: '#93b07c', wlosy: '#4a3a2a', mundur: '#6a5a4a', spodnie: '#3e4a5a' }, rekaPrzod: 1, kolorOczu: '#f2f0c8', bezRumiencow: true, ustaD: { y: -0.42, w: 0.18 } }), wys: 1 },
   // A townsperson who took up the hero's challenge (duel): plain clothes, bare fists.
+  // Elzet 10 standing up to fight (scenes/Elzet.ts): the same bronze figure as the sitting robot.
+  elzet: { o: GLADIATOR, wys: 1.05, bron: true },
   wojownik: { o: C({ kolory: { skora: '#e0a878', wlosy: '#3b2a20', mundur: '#8a4a36', spodnie: '#3a3030' }, fryz: 'krotkie', podwiniete: 1, pas: 1 }), wys: 1 },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
@@ -105,12 +109,12 @@ export class StworyChibi {
     const widac = new Set<Slime>();
     for (const a of enemies) {
       if (!a.active || a.ownLook || a.inAir) continue;
-      const st = STROJE_STWOROW[a.kindId];
+      const st = a.strojChibi ?? STROJE_STWOROW[a.kindId];
       if (!st) continue;
       if (a.x < view.x - 80 || a.x > view.right + 80 || a.y < view.y - 80 || a.y > view.bottom + 80) continue;
       widac.add(a);
       const H = this.H(a, st);
-      this.zamowRodzaj(a.kindId, st, H);
+      this.zamowRodzaj(a.strojChibi ? JSON.stringify(st.o) : a.kindId, st, H);
       let s = this.stany.get(a);
       const atak = a.modelAttack && a.czasModelu(now) < a.modelAttack.end ? a.modelAttack : undefined;
       const yaw = atak ? Math.atan2(Math.cos(atak.aim), Math.sin(atak.aim)) : a.vel.lengthSq() > 1 ? Math.atan2(a.vel.x, a.vel.y) : s?.yaw ?? 0;
@@ -137,7 +141,7 @@ export class StworyChibi {
       if (!a.active) { this.stany.delete(a); continue; }
       if (widac.has(a)) continue;
       if (a.isDead) {
-        const st = STROJE_STWOROW[a.kindId]!, H = this.H(a, st);
+        const st = (a.strojChibi ?? STROJE_STWOROW[a.kindId])!, H = this.H(a, st);
         const { o } = this.poza(a, st, now);
         const kl = this.p.klatka(o, s.k, 0, 25, H, 'S') ?? s.ostatnia;
         if (kl && a.texture.key !== kl.klucz) a.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, (kl.oy - (8 * SKALA_POSTACI) / 0.5) / kl.h);

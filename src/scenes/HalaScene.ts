@@ -14,7 +14,7 @@ import {
 import { hdOn, useHdHero, fitHd, ensureHd } from '../sprites';
 import { PLAYER_TEX } from '../art';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
-import { LudzieChibi } from '../chibi/LudzieChibi';
+import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { GAZETA } from '../content/gazeta';
 import { ustawInterakcjeHud } from '../ui/hudLive';
 import { nazwaIMozaika } from '../artillery/kulociag';
@@ -231,6 +231,8 @@ export class HalaScene extends Phaser.Scene {
       cien.fillStyle(0x1e1a24, 0.32).fillEllipse(st.x + 4, st.y + 2, 118, 20);
       if (this.textures.exists('hala-straganiarz')) {
         this.sprzedawca = this.add.sprite(st.x, st.y - 46, 'hala-straganiarz', 1).setOrigin(32 / 64, 63 / 64).setDepth(st.y - 46).setTint(H.swiatlo);
+        // Drawn by code like the other people (src/chibi/LudzieChibi.ts): placed by its feet, in the hall's warm light.
+        this.sprzedawca.setData('chibiStroj', 'straganiarz').setData('chibiStopy', 1).setData('chibiTint', H.swiatlo);
         this.nastepneMachanie = this.time.now + 2500;
       }
       // Stall image: 128×128, its base at (64, 103) on the floor.
@@ -318,7 +320,7 @@ export class HalaScene extends Phaser.Scene {
       const bok = blisko && Math.abs(ox) > Math.abs(oy) * 1.2;
       this.gazeciarz.setFrame(bok ? 'side-1' : blisko && oy < -10 ? 'up-1' : 'down-1').setFlipX(bok && ox > 0);
     }
-    if (this.sprzedawca && now > this.nastepneMachanie) {
+    if (this.sprzedawca && now > this.nastepneMachanie && !ludzieChibi()) {
       const macha = this.sprzedawca.texture.key !== 'hala-straganiarz-macha' && this.textures.exists('hala-straganiarz-macha');
       if (macha) this.sprzedawca.setTexture('hala-straganiarz-macha');
       else this.sprzedawca.setTexture('hala-straganiarz', 1);

@@ -5,7 +5,7 @@ import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
 import { showShop, type ShopHandle } from '../ui/shop';
 import { trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor } from '../ustawieniaGracza';
-import { GATUNKI_SMOKOW, type GatunekId } from '../content/smoki';
+import { GATUNKI_SMOKOW, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
 import Phaser from 'phaser';
 import { askBug } from '../ui/bug';
 import { gameShotJpeg } from '../ui/snapshot';
@@ -1276,7 +1276,7 @@ export class UIScene extends Phaser.Scene {
       `⛰ Efekt gór: ${efektGorWlaczony() ? 'wł.' : 'wył.'}`,
       `⚖ Wariant przygody: ${session.level.nazwa}`,
       MUZYKA,
-      ...(TEST ? [SMOK] : []),
+      ...(TEST && SMOKI_WLACZONE ? [SMOK] : []),
       ...(jakoAplikacja() || offline.demo ? [] : [INSTALUJ]),
       WSTECZ,
     ];

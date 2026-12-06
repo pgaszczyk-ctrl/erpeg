@@ -87,6 +87,12 @@ export const LEGOWISKO = { promienM: 45, widacM: 1400, klebyCoPx: 9, klebyPx: [2
 // Wyłączone (właściciel 28.11.2026: „bijąc bandytów przypadkiem natknąłem się na smoka – nieklimatyczne”): losowe smoki
 // w kratkach i smok testowy przy Decathlonie znikają. Docelowo kilkanaście smoków ustawionych ręcznie w trudno
 // dostępnych miejscach i w jaskiniach, rysowanych kodem.
+// WSZYSTKIE SPOTKANIA ZE SMOKAMI WYŁĄCZONE (właściciel 6.12.2026: „nie chcę żadnych spotkań ze smokami na ten moment,
+// przerobimy je kompleksowo w przyszłości”). Ten przełącznik zamyka: smoki w dziczy i legowiska (SmokiNaMapie), smoki
+// przy Złożach Pierwotnych, smoka z głównej historii (Story – mag nie wysyła na smoka), smoka ze snu w demie (Demo –
+// po przypomnieniu imienia od razu pobudka) i przywołanie „🐉 Smok (test)”. Kod smoków zostaje; true = z powrotem.
+export const SMOKI_WLACZONE = false;
+
 export const SMOKI_NA_MAPIE = { wlaczone: false, odPoziomu: 5, szansa: 0.18, maksMiejsc: 4, prob: 14, odDomuM: 600, odMiejscM: 120, odRuchu: 1600 };
 
 /**

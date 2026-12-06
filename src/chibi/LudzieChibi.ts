@@ -13,6 +13,7 @@ import { SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
 import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 import { Slime } from '../objects/Slime';
 import { TEX } from '../art';
+import { GLADIATOR } from './StworyChibi';
 
 type Stroj = { o: Record<string, unknown>; H: number };
 type Plec = 'k' | 'm';
@@ -58,7 +59,11 @@ const STALI: Record<string, Stroj> = {
   woznica: { o: C({ kolory: { skora: '#e0ac85', wlosy: '#3b2a20', mundur: '#3a4434', spodnie: '#2a2a30', plaszcz: '#2f3a2a', szal: '#8a3a2a' }, plaszcz: 1, dol: 1, szal: 1, eq: { helm: { typ: 'helm', ksztalt: 'cylinder', kolor: '#2a2226' } } }), H: H_DOROSLY },
   gazeciarz: { o: C({ kolory: { skora: '#f1c7a5', wlosy: '#5e3e2a', mundur: '#d2bd96', spodnie: '#4a3a2a', czapka: '#4a3a30' }, helm: 1, helmTyp: 'kaszkiet', podwiniete: 1, pas: 1 }), H: H_DZIECKO },
   sedzia: { o: C({ kolory: { skora: '#e8b48e', wlosy: '#d8d4cc', mundur: '#2a2830', spodnie: '#2a2830' }, dol: 1, plaszcz: 1, kolDod: { plaszcz: '#2a2830' }, eq: { helm: { typ: 'helm', ksztalt: 'cylinder', kolor: '#2a2226' } } }), H: H_STARSZY },
-  gladiator: { o: C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' }), H: H_DOROSLY + 2 },
+  gladiator: { o: GLADIATOR, H: H_DOROSLY + 2 },
+  // Harbour master (ports): navy coat with brass, a captain's cap – no longer the coachman in a blue tint.
+  kapitan: { o: C({ kolory: { skora: '#e0ac85', wlosy: '#d8d4cc', mundur: '#24305a', spodnie: '#1f2338', plaszcz: '#24305a', czapka: '#1a2040' }, plaszcz: 1, kolDod: { plaszcz: '#24305a' }, fryz: 'krotkie', helm: 1, helmTyp: 'kaszkiet', pas: 1 }), H: H_STARSZY },
+  // The trader in the Ballway hall (HalaScene): apron over a shirt, flat cap.
+  straganiarz: { o: C({ kolory: { skora: '#e8b48e', wlosy: '#5e3e2a', mundur: '#8a5a3a', spodnie: '#3a3030', szal: '#d8c8a0', czapka: '#5a6a4a' }, helm: 1, helmTyp: 'kaszkiet', szal: 1, podwiniete: 1, pas: 1 }), H: H_DOROSLY },
   // The black-and-white dog: the wolf's body in a dog's coat.
   pies: { o: C({ stwor: 'wilk', pies: 1 }), H: Math.round(CHIBI.wysokosc * 0.62) },
 };
@@ -67,6 +72,30 @@ const KIERUNKI = 8, KROK_K = CHIBI.katy / KIERUNKI;
 const hashS = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 type Slot = { img: Phaser.GameObjects.Image; stroj: Stroj; yaw: number; px: number; py: number; droga: number; stoi: number; ostatnia?: Klatka };
+
+/**
+ * Front-facing standing townsfolk drawn by code, as canvases (the Ballway hall's passengers in the other lanes):
+ * resolves once the frames are computed (or after ~8 s with whatever is ready).
+ */
+export function mieszkancyNaObrazkach(textures: Phaser.Textures.TextureManager, ile = 10): Promise<HTMLCanvasElement[]> {
+  const p = pracowniaChibi(textures);
+  const stroje: Stroj[] = [];
+  const kto: [Plec, Wiek][] = [['m', 'dorosly'], ['k', 'dorosly'], ['m', 'starszy'], ['k', 'starszy'], ['k', 'dziecko'], ['m', 'dziecko']];
+  for (let i = 0; i < ile; i++) { const [pl, w] = kto[i % kto.length]; stroje.push(mieszkaniec(pl, w, Math.floor(i / kto.length) + i)); }
+  for (const s of stroje) p.klatka(s.o, 0, 0, 6, s.H, 'N');
+  return new Promise((done) => {
+    const t0 = performance.now();
+    const sprawdz = () => {
+      const gotowe = stroje.map((s) => p.ma(s.o, 0, 0, s.H, 'N'));
+      if (gotowe.every(Boolean) || performance.now() - t0 > 8000) {
+        done(gotowe.filter(Boolean).map((k) => textures.get(k!.klucz).getSourceImage() as HTMLCanvasElement));
+        return;
+      }
+      setTimeout(sprawdz, 150);
+    };
+    sprawdz();
+  });
+}
 
 export function ludzieChibi(): boolean {
   try { if (new URLSearchParams(location.search).get('ludzieChibi') === '0') return false; } catch { /* default */ }
@@ -83,6 +112,9 @@ export class LudzieChibi {
 
   /** Who a sprite shows, from its texture key; undefined = not a person (or the hero / an enemy). */
   private strojDla(a: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image): Stroj | undefined {
+    // A sprite may name its outfit itself (data 'chibiStroj': port captain, hall trader).
+    const wlasny = a.getData?.('chibiStroj') as string | undefined;
+    if (wlasny && STALI[wlasny]) return STALI[wlasny];
     const key = a.texture.key;
     const osoba = key.startsWith('hd-') || key === TEX.wizard || key === TEX.dog || key === 'sporty' || /^folk\d+$/.test(key) || (key === TEX.hero && a.isTinted);
     if (!osoba) return undefined;
@@ -169,8 +201,13 @@ export class LudzieChibi {
       s.ostatnia = kl;
       const skala = 0.5 * this.skalaSceny;
       if (s.img.texture.key !== kl.klucz) s.img.setTexture(kl.klucz);
-      s.img.setScale(skala).setOrigin(kl.ox / kl.w, (kl.oy - (8 * SKALA_POSTACI) / 0.5) / kl.h)
+      // Sprites placed by their feet (data 'chibiStopy') need no fitHd offset.
+      const stopy = a.getData?.('chibiStopy') ? 0 : (8 * SKALA_POSTACI) / 0.5;
+      s.img.setScale(skala).setOrigin(kl.ox / kl.w, (kl.oy - stopy) / kl.h)
         .setPosition(a.x, a.y).setDepth(a.depth + 0.01).setAlpha(a.alpha);
+      // A colour kept on purpose (data 'chibiTint': quest ghosts' blue, the hall's warm light).
+      const tint = a.getData?.('chibiTint') as number | undefined;
+      if (tint !== undefined) s.img.setTint(tint); else if (s.img.isTinted) s.img.clearTint();
     }
     for (const [a, s] of this.sloty) {
       if (a.active) continue;

@@ -1,3 +1,5 @@
+import type Phaser from 'phaser';
+import { mieszkancyNaObrazkach, ludzieChibi } from '../chibi/LudzieChibi';
 // Kulociąg Parowy hall (artist's pack 48-G001, owner 2 Nov 2026): the underground station of the pinball ride. The
 // artist's flattened hall + moving layers (springs, pistons, gauge, glass ball, steam) and his lane state machine
 // (docs/poczta/od-grafika/48_kulociag/src/kulociag.js) ported as is: board → compress → hold (until the destination is
@@ -126,6 +128,12 @@ let mieszkancy: Postac[] | null = null;
 async function wczytajMieszkancow() {
   if (mieszkancy) return mieszkancy;
   const lista: Postac[] = [];
+  // Drawn by code like the townsfolk on the street (src/chibi/LudzieChibi.ts); the old sheets only without the game.
+  const gra = (window as unknown as { __game?: { textures: Phaser.Textures.TextureManager } }).__game;
+  if (gra && ludzieChibi()) {
+    for (const c of await mieszkancyNaObrazkach(gra.textures)) lista.push(postacZ(c, { x: 0, y: 0, w: c.width, h: c.height }));
+    if (lista.length) return (mieszkancy = lista);
+  }
   await Promise.all(PASAZEROWIE.map(async (n) => {
     try {
       const i = await obraz(`${import.meta.env.BASE_URL || '/'}postacie/mieszkaniec_${String(n).padStart(2, '0')}.png`);

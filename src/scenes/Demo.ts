@@ -8,6 +8,7 @@ import { session } from '../quests';
 import { totalFruit } from '../inventory';
 import { pokazOdlot, zaladujSmoka, ubierzSmoka } from '../objects/smokRysunki';
 import type { Slime } from '../objects/Slime';
+import { SMOKI_WLACZONE } from '../content/smoki';
 import type { Player } from '../objects/Player';
 import type { Orchards, FruitTree } from './Ambient';
 import type { DialogRequest } from './GameScene';
@@ -247,6 +248,13 @@ export class DemoRun {
     bigText(DEMO_TEKSTY.jablkoWGlowe(session.name), 3600);
     this.scene.time.delayedCall(5000, () => {
       ex.destroy();
+      // Smoki wyłączone na razie (content/smoki.ts SMOKI_WLACZONE): po przypomnieniu imienia od razu pobudka.
+      if (!SMOKI_WLACZONE) {
+        this.host.toast(DEMO_TEKSTY.kimJestem(session.name), 3000);
+        void przygotujPobudke().catch(() => {});
+        this.scene.time.delayedCall(2500, () => this.sleep());
+        return;
+      }
       demo.phase = 'smok';
       void this.placeDragon().then(() => {
         if (!this.scene.sys.isActive() || this.frozen) return;

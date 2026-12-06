@@ -50,6 +50,39 @@ export const CHIBI = {
 
 const KLUCZ = 'exp-chibi';
 /** On everywhere; `?chibi=0` switches it off on this device (the 3D model or the drawn sheet then). */
+/**
+ * A character's chibi outfit from its look (skin, hair, hairstyle, gender) and its worn equipment – the hero's own,
+ * and also an Arena ghost's (another player's snapshot), so both are drawn by the same code.
+ */
+export function strojPostaci(look: Parameters<typeof wygladGracza>[0], name: string, equip: Record<string, string | null>): Record<string, unknown> {
+  // The editor's look (pack 51): skin, hair colour and hairstyle; the clothes are always the recruit's linen
+  // shirt and leather trousers (owner, 25 Nov 2026).
+  const wy = wygladGracza(look, name);
+  const o: Record<string, unknown> = {
+    styl: 'A',
+    kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie },
+    fryz: fryzura(wy.p, wy.f).chibi,
+  };
+  if ((look.guard3d ?? look.modul?.p) === 'k' || wy.p === 'k') o.plec = 'k';
+  const bron = equip.bron ? item(equip.bron) : undefined;
+  // Each worn item's own look (content/naPostaci.ts); an item without one falls back to the generic picture.
+  const eq = wygladEkwipunku(equip);
+  if (Object.keys(eq).length) o.eq = eq;
+  const helm = equip.helm;
+  if (helm && !eq.helm) { o.helm = 1; o.helmTyp = /helm/.test(helm) ? 'kopula' : 'kaszkiet'; }
+  if (equip.zbroja && !eq.zbroja) o.naramiennik = 1;
+  if (equip.dystans && /tarcza/.test(equip.dystans) && !eq.druga) o.tarcza = 1;
+  if (eq.druga?.ksztalt === 'kolczan') o.pas = 1;
+  if (bron?.rodzaj === 'luk') { o.bron = 'luk'; o.pas = 1; }
+  else if (bron?.rodzaj === 'magia') { o.bron = 'kostur'; if (eq.zbroja?.ksztalt !== 'plaszcz') o.peleryna = 'niebieska'; }
+  else if (equip.bron === 'kijek' || !equip.bron) o.bron = 'galaz';
+  else if (/szabla|karabela/.test(equip.bron)) o.bron = 'szabla';
+  else o.bron = 'miecz';
+  // armour: leather cuffs; the plain linen shirt has its sleeves rolled up (bare forearms, as the artist drew)
+  if (equip.zbroja) o.mankiet = 1; else o.podwiniete = 1;
+  return o;
+}
+
 export function chibi(): boolean {
   try {
     const q = new URLSearchParams(location.search).get('chibi');
@@ -205,29 +238,7 @@ export class LudzikChibi {
   private ubierz() {
     // The editor's look (pack 51): skin, hair colour and hairstyle; the clothes are always the recruit's linen
     // shirt and leather trousers (owner, 25 Nov 2026).
-    const wy = wygladGracza(session.look, session.name);
-    const o: Record<string, unknown> = {
-      styl: 'A',
-      kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie },
-      fryz: fryzura(wy.p, wy.f).chibi,
-    };
-    if ((session.look.guard3d ?? session.look.modul?.p) === 'k') o.plec = 'k';
-    const bron = gear.equip.bron ? item(gear.equip.bron) : undefined;
-    // Each worn item's own look (content/naPostaci.ts); an item without one falls back to the generic picture.
-    const eq = wygladEkwipunku(gear.equip);
-    if (Object.keys(eq).length) o.eq = eq;
-    const helm = gear.equip.helm;
-    if (helm && !eq.helm) { o.helm = 1; o.helmTyp = /helm/.test(helm) ? 'kopula' : 'kaszkiet'; }
-    if (gear.equip.zbroja && !eq.zbroja) o.naramiennik = 1;
-    if (gear.equip.dystans && /tarcza/.test(gear.equip.dystans) && !eq.druga) o.tarcza = 1;
-    if (eq.druga?.ksztalt === 'kolczan') o.pas = 1;
-    if (bron?.rodzaj === 'luk') { o.bron = 'luk'; o.pas = 1; }
-    else if (bron?.rodzaj === 'magia') { o.bron = 'kostur'; if (eq.zbroja?.ksztalt !== 'plaszcz') o.peleryna = 'niebieska'; }
-    else if (gear.equip.bron === 'kijek' || !gear.equip.bron) o.bron = 'galaz';
-    else if (/szabla|karabela/.test(gear.equip.bron)) o.bron = 'szabla';
-    else o.bron = 'miecz';
-    // armour: leather cuffs; the plain linen shirt has its sleeves rolled up (bare forearms, as the artist drew)
-    if (gear.equip.zbroja) o.mankiet = 1; else o.podwiniete = 1;
+    const o = strojPostaci(session.look, session.name, gear.equip);
     const s = JSON.stringify(o);
     if (s === this.stroj) return false;
     this.stroj = s;

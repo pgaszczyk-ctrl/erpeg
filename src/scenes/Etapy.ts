@@ -423,7 +423,7 @@ export class Etapy {
     if (tex && sc.textures.exists(tex)) s = fitHd(sc.add.sprite(x, y, tex, 'down-1').setDepth(y));
     else s = sc.add.sprite(x, y, TEX.hero, 'down-0').setDepth(y).setScale(SKALA_POSTACI);
     if (p.zjawa) {
-      s.setTint(0x9fd0ff).setAlpha(0.6);
+      s.setTint(0x9fd0ff).setAlpha(0.6).setData('chibiTint', 0x9fd0ff);
       sc.tweens.add({ targets: s, alpha: 0.35, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     const name = sc.add.text(x, y - 24 * SKALA_POSTACI, p.imie, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_150_000);

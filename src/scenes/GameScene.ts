@@ -40,6 +40,7 @@ import { TestRide, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
 import { StworyChibi, stworyChibi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
+import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { LOOK_TOP, LOOK_H } from '../look';
 import { touchInput, keyboardDir, consumeAttack, attackAim, resetTouch, resetKeys } from '../controls';
 import { loadingGame, loadingMapError } from '../ui/loadingMap';
@@ -171,7 +172,7 @@ import { SmokAI, aktualizujEfekty, wyczyscEfekty, smokSmierc, type StanGracza } 
 import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from '../content/odlamki';
 import { ZlozaPierwotne } from './ZlozaPierwotne';
 import { playMelody } from '../ui/melody';
-import { GATUNKI_SMOKOW, ATAKI_SMOKA, TRUDNOSC_SMOKOW, SMOKI_NA_MAPIE, type GatunekId } from '../content/smoki';
+import { GATUNKI_SMOKOW, ATAKI_SMOKA, TRUDNOSC_SMOKOW, SMOKI_NA_MAPIE, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 import { CombatAudio } from '../audio/CombatAudio';
 import { COMBAT_SOUNDS, meleeSound, shotSound } from '../audio/combatCatalog';
@@ -979,7 +980,8 @@ export class GameScene extends Phaser.Scene {
     });
     this.events.once('shutdown', () => offPlaces());
     // Dragons in the wild (content/smoki.ts SMOKI_NA_MAPIE): by the ground, rarely, outside the centre.
-    this.smokiNaMapie = demo.on ? undefined : new SmokiNaMapie({
+    // Smoki wyłączone na razie (content/smoki.ts SMOKI_WLACZONE).
+    this.smokiNaMapie = demo.on || !SMOKI_WLACZONE ? undefined : new SmokiNaMapie({
       city: this.city,
       home: inLublin ? { x: session.startX, y: session.startY } : null,
       spawn: (x, y, g) => this.spawnDragon(x, y, g),
@@ -1018,6 +1020,7 @@ export class GameScene extends Phaser.Scene {
     });
     if (TEST) (window as unknown as { __odlamki?: unknown }).__odlamki = { lista: ODLAMKI, zloza: this.zlozaPierwotne, smoki: this.smokiNaMapie };
     (window as unknown as { __smok?: (g: GatunekId) => void }).__smok = (g) => {
+      if (!SMOKI_WLACZONE) return this.toast('🐉 Smoki są na razie wyłączone.');
       const a = Math.random() * Math.PI * 2;
       this.spawnDragon(this.player.x + Math.cos(a) * 70, this.player.y + Math.sin(a) * 50, g);
     };
@@ -3116,6 +3119,9 @@ export class GameScene extends Phaser.Scene {
       atak: Math.round(meleeDamage() * 10) / 10, trafienie: Math.round(hitChance(skill, false, gearAimBonus()) * 100) / 100,
       pancerz: defense(), magicznyAtak: r?.rodzaj === 'magia', blok: blockChance(), mocny: Math.round(strongFactor('miecz') * 10) / 10, bron: gear.equip.bron ?? null,
       ...(r ? { strzal: Math.round(shotDamage(r) * 10) / 10 } : {}),
+      ...(session.look.wyg ? { wyg: session.look.wyg } : {}),
+      plec: (session.look.guard3d ?? session.look.modul?.p) === 'k' ? 'k' : 'm',
+      eq: { bron: gear.equip.bron ?? null, dystans: gear.equip.dystans ?? null, helm: gear.equip.helm ?? null, zbroja: gear.equip.zbroja ?? null, buty: gear.equip.buty ?? null },
     };
   }
 
@@ -3297,38 +3303,6 @@ export class GameScene extends Phaser.Scene {
     // A healing potion instead of the old heart (owner, 29 Nov 2026), rarer: it is worth ~200 gold and stacks to 99.
     if (Math.random() < MIKSTURA_Z_POTWORA) this.upuscRzecz(x + 5, y, 'mikstura');
     this.dropPickup(x, y, false);
-  }
-
-  /**
-   * The coachmen's carts (content/swiat.ts WOZY): loaded in the background after the start,
-   * one per station (load and horse colour by the station's id); until they arrive, the drawn cart sign.
-   */
-  /**
-   * Where a station's cart and coachman stand: at its door, or – when the door lies in a building
-   * (world maps put the station inside it; the owner saw the coachman on a roof) – the nearest spot
-   * with no building under the cart and coachman. Rails don't count, carts stand by the platforms.
-   */
-  private cartSpot(p: CityPlace) {
-    const clear = (x: number, y: number) => {
-      // The cart faces left. Give the full horizontal silhouette room, and keep the stop's walking space open.
-      if (this.wozy.some(w => w.img.active && Math.abs(w.img.x - x) < 48 && Math.abs(w.img.y - y) < 30)) return false;
-      if (this.city.places.some(q => Math.abs(q.door.x - x) < 26 && Math.abs(q.door.y - y) < 20)) return false;
-      const span = { x0: x - 24, y0: y - 32, x1: x + 24, y1: y + 4 };
-      if (this.city.buildingsIn(span).some(b => b.x0 < span.x1 && b.x1 > span.x0 && b.y0 < span.y1 && b.y1 > span.y0)) return false;
-      for (const dx of [-24, -12, 0, 12, 24]) for (const dy of [-32, -20, -8, 0]) {
-        if (!this.city.isFree(x + dx, y + dy, 2, 2)) return false;
-        const road = this.city.roadAt(x + dx, y + dy);
-        if (road && !['service', 'path', 'pedestrian'].includes(road.kind)) return false;
-      }
-      return true;
-    };
-    for (let r = 24; r <= 64; r += 8) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [1, 0.5], [-1, 0.5], [0, 1], [1, -0.5], [-1, -0.5], [0, -1]]) {
-        const x = p.door.x + dx * r, y = p.door.y + dy * r;
-        if (clear(x, y)) return { x, y };
-      }
-    }
-    return null;
   }
 
   /** Merchant stalls by the roundabout: where each stands and whose shop it opens (a swing on any of them). */
@@ -3817,47 +3791,97 @@ export class GameScene extends Phaser.Scene {
     return driver;
   }
 
+  /**
+   * Horse carts drawn by code (owner 6 Dec 2026: „koń ma się obracać, wóz ciągnięty jak połączony dyszlem”):
+   * one chibi model (src/chibi/rysownik.ts `zaprzeg`) – a wagon whose front axle with the shafts and the horse turns
+   * on a pivot by `skret`, so the horse stands straight or at an angle to the wagon. The team lies along the nearest
+   * road/platform at the station (content/swiat.ts WOZY), checked against buildings and car roads.
+   */
   private placeCarts(stations: CityPlace[]) {
     const W = WOZY;
-    const file = (p: CityPlace) => {
-      let h = 0;
-      for (let i = 0; i < p.id.length; i++) h = (h * 31 + p.id.charCodeAt(i)) >>> 0;
-      return `woz_konny_${W.ladunki[h % W.ladunki.length]}_${W.masci[(h >>> 4) % W.masci.length]}`;
-    };
+    const hashS = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
     const signs = stations.map((p) => this.add.image(p.door.x, p.door.y - 10, TEX.coach).setDepth(900_000));
-    const put = () => {
-      stations.forEach((p, i) => {
-        const key = `swiat-${file(p)}`;
-        if (!this.textures.exists(key)) return;
-        const at = this.cartSpot(p);
-        if (!at) return;
-        signs[i].destroy();
-        const tex = this.textures.get(key);
-        if (!tex.has('f0')) {
-          const src = tex.getSourceImage() as HTMLImageElement;
-          tex.add('f0', 0, 0, 0, src.width / 2, src.height);
-          tex.add('f1', 0, src.width / 2, 0, src.width / 2, src.height);
-          // Lined up with the world (scripts/wyrownaj-wozy.py): sharp pixels, no smoothing.
-          tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    const pr = pracowniaChibi(this.textures);
+    stations.forEach((p, i) => {
+      const h = hashS(p.id);
+      const plan = this.planZaprzegu(p, h);
+      if (!plan) return;
+      const o = { stwor: 'zaprzeg', skret: plan.skret, ladunek: W.ladunki[h % W.ladunki.length], masc: W.masci[(h >>> 4) % W.masci.length] };
+      const k = plan.k;
+      const H = W.wysokoscModelu;
+      let img: Phaser.GameObjects.Image | undefined;
+      let faza = 0;
+      const pokaz = () => {
+        if (!this.sys.isActive() && !this.sys.isPaused()) return;
+        const kl = pr.klatka(o, k, faza, 4, H, 'Z') ?? pr.ma(o, k, 0, H, 'Z');
+        if (!kl) { this.time.delayedCall(250, pokaz); return; }
+        if (!img) {
+          signs[i].destroy();
+          img = this.add.image(plan.x, plan.y, kl.klucz).setScale(0.5).setDepth(plan.glebia);
+          this.wozy = this.wozy.filter((w) => w.img.active);
+          const driver = this.coachmanAt(plan.woznica.x, plan.woznica.y, true);
+          this.wozy.push({ img, driver, p });
+          pr.klatka(o, k, 0.5, 2, H, 'Z');
         }
-        const img = this.add.image(at.x, at.y, key, 'f0').setOrigin(0.5, 0.92);
-        img.setScale(W.wysokosc / img.height).setDepth(at.y);
-        this.wozy = this.wozy.filter((w) => w.img.active);
-        const driver = this.coachmanAt(at.x + 12, at.y + 2, true);
-        this.wozy.push({ img, driver, p });
-        const swap = () => {
-          if (!img.active) return;
-          img.setFrame(img.frame.name === 'f0' ? 'f1' : 'f0');
-          this.time.delayedCall(W.klatkaMs[0] + Math.random() * (W.klatkaMs[1] - W.klatkaMs[0]), swap);
-        };
-        this.time.delayedCall(Math.random() * W.klatkaMs[1], swap);
-      });
+        img.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, kl.oy / kl.h);
+      };
+      const swap = () => {
+        if (!img?.active) return;
+        faza = faza ? 0 : 0.5;
+        pokaz();
+        this.time.delayedCall(W.klatkaMs[0] + Math.random() * (W.klatkaMs[1] - W.klatkaMs[0]), swap);
+      };
+      pokaz();
+      this.time.delayedCall(W.klatkaMs[1] + Math.random() * W.klatkaMs[1], swap);
+    });
+  }
+
+  /**
+   * Where and how a station's team stands: a spot near the door, the team along the nearest road (either way),
+   * the horse at one of WOZY.skrety to the wagon; every ground point of wagon and horse must be free and off car roads.
+   * Model units → map px: x/z ground offsets × (H/20 px per unit × ½ map px), depth foreshortened by the chibi camera.
+   */
+  private planZaprzegu(p: CityPlace, h: number) {
+    const W = WOZY, u = (W.wysokoscModelu / 20) * 0.5, skrot = Math.sin((32 * Math.PI) / 180); // chibi camera 32° (rysownik.ts E)
+    const kandydaci: number[] = [];
+    for (let i = 0; i < W.skrety.length; i++) kandydaci.push(W.skrety[(h + i * 3) % W.skrety.length] * (((h >>> 9) + i) % 2 ? 1 : -1));
+    // Ground points of the model (x, z): the wagon fixed, the horse and shafts turned by skret about the pivot (0, −3).
+    const punkty = (skret: number) => {
+      const c = Math.cos(skret), sn = Math.sin(skret), pts: [number, number][] = [];
+      for (const z of [-20, -15, -10, -5, -1]) for (const x of [-4.5, 0, 4.5]) pts.push([x, z]);
+      for (const z of [2, 6, 11, 16, 21, 25]) for (const x of [-2.5, 2.5]) { const zz = z + 3; pts.push([c * x + sn * zz, -sn * x + c * zz - 3]); }
+      return pts;
     };
-    const want = [...new Set(stations.map(file))].filter((f) => !this.textures.exists(`swiat-${f}`));
-    if (!want.length) return put();
-    for (const f of want) this.load.image(`swiat-${f}`, `swiat/konie_test26/${f}.png`);
-    this.load.once('complete', put);
-    this.load.start();
+    const naMape = (x: number, z: number, yaw: number) => { const cy = Math.cos(yaw), sy = Math.sin(yaw); return { dx: (cy * x + sy * z) * u, dy: (-sy * x + cy * z) * u * skrot }; };
+    const wolne = (x: number, y: number) => {
+      if (!this.city.isFree(x, y, 2, 2)) return false;
+      const road = this.city.roadAt(x, y);
+      if (road && !['service', 'path', 'pedestrian', 'track', 'steps'].includes(road.kind)) return false;
+      if (this.city.places.some(q => Math.abs(q.door.x - x) < 10 && Math.abs(q.door.y - y) < 8)) return false;
+      return !this.wozy.some(w => w.img.active && Math.abs(w.img.x - x) < 30 && Math.abs(w.img.y - y) < 20);
+    };
+    for (let r = 20; r <= 90; r += 10) {
+      for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 0.6], [-1, 0.6], [1, -0.6], [-1, -0.6]]) {
+        const x = p.door.x + ddx * r, y = p.door.y + ddy * r;
+        if (!wolne(x, y)) continue;
+        const kier = this.city.kierunekDrogi(x, y, 40 * PX_PER_M);
+        const baza = kier ? [kier.dx, kier.dy] : [1, 0];
+        for (const zw of (h >>> 3) % 2 ? [1, -1] : [-1, 1]) {
+          // The yaw whose forward on screen (sin yaw, cos yaw·skrót) runs along the road.
+          const yaw = Math.atan2(baza[0] * zw, (baza[1] * zw) / skrot);
+          for (const skret of kandydaci) {
+            const pts = punkty(skret).map(([a, b]) => naMape(a, b, yaw));
+            if (!pts.every(q => wolne(x + q.dx, y + q.dy))) continue;
+            const k = ((Math.round((yaw / (Math.PI * 2)) * CHIBI.katy) % CHIBI.katy) + CHIBI.katy) % CHIBI.katy;
+            const glebia = y + pts.reduce((m, q) => m + q.dy, 0) / pts.length;
+            // The coachman beside the box seat, on the side away from the road.
+            const strona = [-9, 9].map((xx) => naMape(xx, -3, yaw)).map(q => ({ x: x + q.dx, y: y + q.dy })).find(q => this.city.isFree(q.x, q.y, 3, 3)) ?? { x: x + 14, y: y + 4 };
+            return { x, y, k, skret, glebia, woznica: strona };
+          }
+        }
+      }
+    }
+    return null;
   }
 
   private weatherFx!: WeatherFx;
@@ -5521,7 +5545,7 @@ export class GameScene extends Phaser.Scene {
     const sign = this.add.image(p.door.x - 9, p.door.y + 2, 'sign-port').setOrigin(0.5, 1).setScale(0.5).setDepth(p.door.y + 2);
     this.farObjects.push(sign, this.signGlow(sign));
     const key = ensureHd(this, `hd-${STALE_HD.woznica.id}`);
-    if (this.textures.exists(key)) fitHd(this.add.sprite(p.door.x + 6, p.door.y + 1, key, 'down-0')).setTint(0x9fb4e8).setDepth(p.door.y + 3);
+    if (this.textures.exists(key)) fitHd(this.add.sprite(p.door.x + 6, p.door.y + 1, key, 'down-0')).setTint(0x9fb4e8).setDepth(p.door.y + 3).setData('chibiStroj', 'kapitan');
   }
 
   /** The harbour master: the port's fixed ferry lines (no drawing – a ferry always sails the same way). */

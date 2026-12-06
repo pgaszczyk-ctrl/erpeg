@@ -209,7 +209,10 @@ class Walka {
     const s = this.s, p = this.h.player;
     this.stan = 'zapowiedz';
     this.kat = Math.atan2(p.y - s.y, p.x - s.x);
-    this.until = now + this.zapowiedzMs(this.akcje[this.i % this.akcje.length]);
+    const akcja = this.akcje[this.i % this.akcje.length];
+    this.until = now + this.zapowiedzMs(akcja);
+    // The chibi's wind-up → strike (src/chibi/StworyChibi.ts): a sword blow, or a cast for the magic bolts.
+    s.modelAttack = { clip: akcja === 'czar' ? 'czar' : 'cios', start: now, contact: this.until, end: this.until + 260, aim: this.kat };
     s.vel.set(0, 0);
   }
 
