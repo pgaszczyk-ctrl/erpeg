@@ -159,6 +159,14 @@ export class StworAI {
       return;
     }
 
+    // Lightning (walka/magiaZywiolow.ts): a slowed attack pace stretches the wind-up and the rest.
+    const tempo = s.tempoAtaku(now);
+    if (tempo < 1 && (this.stan === 'zapowiedz' || this.stan === 'odpoczynek')) {
+      const dalej = dt * 1000 * (1 - tempo);
+      this.until += dalej;
+      if (this.stan === 'zapowiedz' && s.modelAttack) { s.modelAttack.contact += dalej; s.modelAttack.end += dalej; }
+    }
+
     if (!provoked && this.stan !== 'patrol' && this.stan !== 'powrot' && odDomu > this.home.r * 1.3) {
       this.silence();
       s.modelAttack = undefined;

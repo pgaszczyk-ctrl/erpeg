@@ -34,7 +34,7 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   driada: { ogien: 1.75, mroz: 0.75 },
   // Nieumarli: światło i ogień ich palą, zimno im nie szkodzi.
   zombie: { ogien: 1.5, swiatlo: 1.5, mroz: 0 },
-  szkielet: { fizyczny: 0.75, swiatlo: 2, mroz: 0 },
+  szkielet: { fizyczny: 0.75, swiatlo: 2, mroz: 0, ogien: 0.25 }, // ogień ledwo liże gołe kości i ich nie zapala (magiaZywiolow.ts)
   upior: { fizyczny: 0.6, swiatlo: 2, magia: 1.25, mroz: 0.5 },
   // Woda: piorun przewodzi, ogień syczy i gaśnie, mróz ścina.
   blob: { piorun: 2, ogien: 0.5, mroz: 1.5 },

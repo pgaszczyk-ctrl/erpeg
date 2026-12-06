@@ -42,20 +42,20 @@ export const ESENCJE: Esencja[] = [
     opis: 'Twarda jak dąb: trafiony potwór bywa ogłuszony na chwilę i wtedy nie może uderzyć.',
   },
   {
-    id: 'mroz', nazwa: 'Esencja mrozu', ikona: '❄️', kolor: '#6fd3ff', minut: 10, efekt: 'mroz', szansa: 0.25, ms: 1000,
+    id: 'mroz', nazwa: 'Esencja mrozu', ikona: '❄️', kolor: '#6fd3ff', minut: 10, efekt: 'brak', szansa: 0, ms: 0,
     zywiol: 'mroz',
     przepis: { warzywa: 20, grzyby: 5 },
-    opis: 'Ciosy niosą mróz: chochliki, wodne stwory i ognisty smok go nie znoszą, a czasem potwór zamarza na sekundę. Nieumarli i wilki są na mróz odporni.',
+    opis: 'Ciosy niosą mróz: chochliki, wodne stwory i ognisty smok go nie znoszą, trafiony zwalnia, a mocny cios zamraża go na chwilę. Nieumarli i wilki są na mróz odporni.',
   },
   {
     id: 'ogien', nazwa: 'Esencja ognia', ikona: '🔥', kolor: '#ff7a2e', minut: 10, efekt: 'brak', szansa: 0, ms: 0, zywiol: 'ogien',
     przepis: { drewno: 10, owoce: 10 },
-    opis: 'Ciosy niosą ogień: driady, zombiaki i leśny smok płoną. Chochliki i wodne stwory są na ogień odporne.',
+    opis: 'Ciosy niosą ogień i podpalają, a płomień przeskakuje na sąsiadów: driady, zombiaki i leśny smok płoną. Chochliki i wodne stwory są na ogień odporne.',
   },
   {
     id: 'piorun', nazwa: 'Esencja burzy', ikona: '⚡', kolor: '#fff06a', minut: 10, efekt: 'brak', szansa: 0, ms: 0, zywiol: 'piorun',
     przepis: { grzyby: 10, warzywa: 10 },
-    opis: 'Ciosy niosą piorun: wodne stwory i mosiężne automaty go nie znoszą. Górski smok jest na niego odporny.',
+    opis: 'Ciosy niosą piorun: trafiony zwalnia, a mocny cios go ogłusza. Wodne stwory i mosiężne automaty go nie znoszą. Górski smok jest na niego odporny.',
   },
   {
     id: 'swiatlo', nazwa: 'Esencja światła', ikona: '☀', kolor: '#fff3c4', minut: 10, efekt: 'brak', szansa: 0, ms: 0, zywiol: 'swiatlo',

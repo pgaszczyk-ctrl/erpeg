@@ -202,6 +202,7 @@ import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop } from '../sladyStop';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
+import { MagiaZywiolow } from '../walka/magiaZywiolow';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
 const RESPAWN_MS = 20000;
@@ -462,6 +463,8 @@ export class GameScene extends Phaser.Scene {
   private ludzik3d?: Bohater;
   /** Combat presentation: sparks, trails, hit stop, shake, contact and fall sounds (walka/oprawa.ts). */
   private oprawa?: OprawaWalki;
+  /** Element magic: frost slows/holds, lightning slows/stuns, fire burns and jumps (walka/magiaZywiolow.ts). */
+  private magia?: MagiaZywiolow;
   /** Movement feel: run-up/braking, look-ahead camera, dust, footsteps (src/ruch.ts). */
   private ruch?: DynamikaRuchu;
   /** Monsters as code-drawn clay chibis (chibi/StworyChibi.ts); the 3D models then draw only the townsfolk. */
@@ -730,6 +733,11 @@ export class GameScene extends Phaser.Scene {
       dzwiek: (id, g = 1) => { this.combatAudio.at(id as CombatSound, 0, () => !this.leaving, g); },
       odBohatera: (t) => !!t.fx.bohater,
     });
+    this.magia = new MagiaZywiolow(this, {
+      wrogowie: () => this.enemies,
+      zabity: (e) => this.onEnemyKilled(e as Enemy),
+    });
+    if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
     this.slady = new SladyStop(this);
     this.ruch = new DynamikaRuchu(this, {
       kurz: (x, y, kat, sila) => this.oprawa?.kurz(x, y, kat, sila, KOLOR_KURZU[this.city.surfaceAt(x, y)]),
@@ -1620,6 +1628,8 @@ export class GameScene extends Phaser.Scene {
       else if (wilk) wilk.update(now, dt);
       else if (s.brain) s.brain(now);
       else s.think(target, now);
+      const ruch = s.mnoznikRuchu(now); // frost / lightning (walka/magiaZywiolow.ts)
+      if (ruch < 1) s.vel.scale(ruch);
       this.moveActor(s, dt);
       s.updateLook();
       s.setDepth(s.y + s.depthOff);
@@ -1654,6 +1664,7 @@ export class GameScene extends Phaser.Scene {
     this.testRide.update(this.player, session.look.postac, session.name);
     this.ludzik3d?.update(this.player, dt);
     this.oprawa?.update();
+    this.magia?.update(now);
     this.slady?.update(this.player.x, this.player.y, this.player.depth);
     this.updateMythic(now);
     this.fixed.update(dt, this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y) && !this.streets.blocks(x, y));

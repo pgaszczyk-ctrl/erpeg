@@ -14,6 +14,8 @@ export interface TrafienieFx {
   bohater?: boolean;
   /** The blow's element (content/zywioly.ts); none = physical. */
   zywiol?: Zywiol;
+  /** A burn tick or a flame passed on (walka/magiaZywiolow.ts): never starts another element effect. */
+  podpalenie?: boolean;
 }
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
 import { live } from '../walka/live';
@@ -147,6 +149,23 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private knockUntil = 0;
   /** Dazed by the stunning essence (content/sklepy.ts ESENCJA): stands and can't hurt. */
   dazedUntil = 0;
+  // Element magic (walka/magiaZywiolow.ts): slowed walk / attack pace, held in ice, and the short guard against
+  // another strong ice/lightning effect.
+  ruchDo = 0;
+  ruchMnoz = 1;
+  atakDo = 0;
+  atakMnoz = 1;
+  unieruchomionyDo = 0;
+  ochronaDo = 0;
+  /** Walking speed share now (1 = normal, 0 = held in ice). */
+  mnoznikRuchu(now: number) {
+    if (now < this.unieruchomionyDo) return 0;
+    return now < this.ruchDo ? this.ruchMnoz : 1;
+  }
+  /** Attack pace share now (lightning: < 1 = its wind-up and rest last longer). */
+  tempoAtaku(now: number) {
+    return now < this.atakDo ? this.atakMnoz : 1;
+  }
   private dazeMark?: Phaser.GameObjects.Text;
   /** A berserker (content/gangi.ts BERSERKER): a blinking aura, hits faster, less life. */
   berserk = false;
@@ -469,8 +488,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
     // One event for the presentation (walka/oprawa.ts: sparks, sound, hit stop, shake); the damage is already done.
     if (applied > 0) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
     if (applied > 0 && !this.isDead) this.odchyl(from, !!(fx.mocny || fx.krytyk));
-    this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-    this.scene.time.delayedCall(90, () => {
+    if (!this.isDead && fx.bohater && !fx.podpalenie && (zywiol === 'mroz' || zywiol === 'piorun' || zywiol === 'ogien'))
+      this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile: applied, now });
+    if (!fx.podpalenie) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); // a burn tick doesn't flash
+    if (!fx.podpalenie) this.scene.time.delayedCall(90, () => {
       this.setTintMode(Phaser.TintModes.MULTIPLY).clearTint();
       if (this.kind.tint) this.setTint(this.kind.tint);
     });
