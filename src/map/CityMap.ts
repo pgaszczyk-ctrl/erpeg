@@ -1447,7 +1447,8 @@ export class CityMap {
         const vx = bx - ax, vy = by - ay, ll = vx * vx + vy * vy;
         if (!ll) continue;
         const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / ll));
-        const d = Math.hypot(ax + vx * t - x, ay + vy * t - y);
+        // Streets and platforms win over footpaths (a team stands along the road it came by).
+        const d = Math.hypot(ax + vx * t - x, ay + vy * t - y) * (l.kind === 'path' || l.kind === 'steps' || l.kind === 'track' ? 1.8 : 1);
         if (d <= r && (!best || d < best.d)) { const n = Math.sqrt(ll); best = { dx: vx / n, dy: vy / n, d, kind: l.kind }; }
       }
     }

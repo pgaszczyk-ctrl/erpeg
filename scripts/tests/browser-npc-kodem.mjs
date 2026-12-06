@@ -52,8 +52,10 @@ try {
   console.log('carts drawn by code', wozy.length, wozy.map((w) => w.name).join(' | '));
   assert(wozy.length >= 1, 'a cart drawn by code');
   for (const [i, w] of wozy.slice(0, 2).entries()) {
-    await page.evaluate(({ x, y }) => { const s = window.__game.scene.getScene('game'); s.player.setPosition(x + 26, y + 30); s.cameras.main.centerOn(x, y); }, w);
+    await page.evaluate(({ x, y }) => { const s = window.__game.scene.getScene('game'); s.player.setPosition(x + 6, y + 34); }, w);
     await page.waitForTimeout(1500);
+    await page.waitForFunction(() => window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 120000 });
+    await page.waitForTimeout(4000);
     await page.screenshot({ path: `${OUT}/woz-${i}-${tag}.png` });
   }
 

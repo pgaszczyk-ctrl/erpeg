@@ -100,7 +100,7 @@ export const WOZY = {
   ladunki: ['pusty', 'beczki', 'worki'],
   masci: ['brazowy', 'czarny', 'szary', 'kasztan'],
   /** Koń i wóz rysowane kodem (src/chibi/rysownik.ts `zaprzeg`): skala modelu = wysokość bohatera-chibi (px klatki). */
-  wysokoscModelu: 24,
+  wysokoscModelu: 30,
   /** Kąty konia do wozu (radiany, znak losowy): prosto, lekko, ~30°, ~50° (właściciel 6.12.2026: „nie zawsze 180 stopni”). */
   skrety: [0, 0.26, 0.52, 0.87, 0, 0.35],
   klatkaMs: [1400, 2600] as [number, number],
