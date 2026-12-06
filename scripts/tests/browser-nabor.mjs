@@ -124,6 +124,11 @@ try {
   await page.waitForTimeout(400);
   await page.keyboard.press('Space');
   await page.waitForTimeout(900);
+  // The dummy stands on grass/earth, at least 15 m from any street's edge (owner, 6 Dec 2026).
+  const grunt = await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla, c = s.city, PX = 1.92, R = 15 * PX; let ulica = Infinity; for (const l of c.query({ x0: k.x - 80, y0: k.y - 80, x1: k.x + 80, y1: k.y + 80 }).lines) if (['major', 'medium', 'minor', 'service', 'pedestrian'].includes(l.kind)) { let m = Infinity; for (let i = 0; i + 3 < l.pts.length; i += 2) { const ax = l.pts[i], ay = l.pts[i + 1], bx = l.pts[i + 2], by = l.pts[i + 3], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((k.x - ax) * dx + (k.y - ay) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(ax + dx * t - k.x, ay + dy * t - k.y)); } ulica = Math.min(ulica, (m - l.width / 2) / PX); } return { pod: c.surfaceAt(k.x, k.y), ulicaM: Math.round(ulica) }; });
+  console.log('kukła', JSON.stringify(grunt));
+  assert(['trawa', 'piasek', 'pole', 'bloto'].includes(grunt.pod), 'dummy on grass/earth: ' + grunt.pod);
+  assert(grunt.ulicaM >= 15, 'dummy ≥ 15 m from a street: ' + grunt.ulicaM);
   const poCiosie = (await N()).kuklaMiecz;
   console.log('kukła po prawdziwym ciosie:', poCiosie);
   await zrzut('2-kukla');

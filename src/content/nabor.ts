@@ -12,6 +12,8 @@ export const NABOR = {
   placDoM: 400,
   /** The square needs this much free ground round its middle (m). */
   placPromienM: 11,
+  /** The dummy stands on grass/earth at least this far from a street's edge (owner, 6 Dec 2026). */
+  kuklaOdUlicyM: 15,
   /** Leaving the square this far from its middle ends a sparring round without counting it (m). */
   placWyjscieM: 34,
   /** Hits on the dummy with a sword / with the bow, hits on the moving trainer's shield. */

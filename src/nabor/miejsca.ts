@@ -1,11 +1,11 @@
 // Where „Nabór do straży” happens, for ANY start spot (design: docs/EXP-LORE_samouczek.md, „Generowanie i nawigacja”).
 // Every distance is measured along walkable ground (the same collisions as the hero's feet), never in a straight
 // line over walls or rivers. Each point has a stand-in when no fitting place lies within reach.
-import { PX_PER_M, type CityMap, type Place } from '../map/CityMap';
+import { PX_PER_M, distToPolyline, type CityMap, type Place } from '../map/CityMap';
 import { NABOR } from '../content/nabor';
 
 type Pt = { x: number; y: number };
-type Mapa = Pick<CityMap, 'isFree' | 'places'>;
+type Mapa = Pick<CityMap, 'isFree' | 'places'> & Partial<Pick<CityMap, 'surfaceAt' | 'query'>>;
 
 /** Room for the hero's feet (the same box the walk checks). */
 export const wolne = (c: Pick<CityMap, 'isFree'>, x: number, y: number) => c.isFree(x, y + 4, 3, 2);
@@ -143,6 +143,33 @@ export function planPosterunku(c: Mapa, od: Pt): Posterunek {
   return { drzwi: pole, urzednik: pole, droga: 'd' in pole ? (pole as { d: number }).d : 0, zastepczy: true };
 }
 
+/** Streets the dummy keeps away from (car roads and pedestrian streets – not park paths). */
+const ULICE = new Set(['major', 'medium', 'minor', 'service', 'pedestrian']);
+/** Soft ground a dummy can be dug into: a lawn or bare earth (owner, 6 Dec 2026: never on a pavement). */
+const ZIEMIA = new Set(['trawa', 'piasek', 'pole', 'bloto']);
+
+/**
+ * May the training dummy stand here? On grass or earth (also round its foot), and at least NABOR.kuklaOdUlicyM
+ * from the edge of any street or paved square (owner, 6 Dec 2026). Maps without ground data say yes.
+ */
+export function miejsceNaKukle(c: Mapa, p: Pt): boolean {
+  if (!c.surfaceAt || !c.query) return true;
+  const R = NABOR.kuklaOdUlicyM * PX_PER_M;
+  if (!ZIEMIA.has(c.surfaceAt(p.x, p.y))) return false;
+  for (const l of c.query({ x0: p.x - R - 40, y0: p.y - R - 40, x1: p.x + R + 40, y1: p.y + R + 40 }).lines) {
+    if (ULICE.has(l.kind) && distToPolyline(l.pts, p.x, p.y) - l.width / 2 < R) return false;
+  }
+  // Paved squares, car parks and road polygons have no line: sample the ground round the dummy.
+  for (const f of [0.15, 0.5, 1]) {
+    const n = f < 0.5 ? 8 : 20;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      if (c.surfaceAt(p.x + Math.cos(a) * R * f, p.y + Math.sin(a) * R * f) === 'asfalt') return false;
+    }
+  }
+  return true;
+}
+
 /** The training square: 200–400 m of walking from the post, room for the dummy, the trainer, four recruits and a
  *  line of fire. Stand-in: the nearest reachable open spot (smaller room accepted). */
 export function planPlacu(c: Mapa, od: Pt): { p: Pt; zastepczy: boolean } {
@@ -150,7 +177,14 @@ export function planPlacu(c: Mapa, od: Pt): { p: Pt; zastepczy: boolean } {
   const r = NABOR.placPromienM * PX_PER_M;
   const lo = NABOR.placOdM * PX_PER_M, hi = NABOR.placDoM * PX_PER_M, mid = (lo + hi) / 2;
   const w = s.punkty.filter((q) => q.d >= lo && q.d <= hi).sort((a, b) => Math.abs(a.d - mid) - Math.abs(b.d - mid));
-  for (const q of w) if (placWolny(c, q, r)) return { p: q, zastepczy: false };
+  for (const q of w) if (miejsceNaKukle(c, q) && placWolny(c, q, r)) return { p: q, zastepczy: false };
+  // No fitting lawn at 200–400 m: the nearest-to-ideal lawn anywhere in reach, smaller room accepted.
+  const wszystkie = [...s.punkty].sort((a, b) => Math.abs(a.d - mid) - Math.abs(b.d - mid));
+  for (const f of [1, 0.8, 0.6, 0.45]) {
+    const any = wszystkie.find((q) => q.d > 20 * PX_PER_M && miejsceNaKukle(c, q) && placWolny(c, q, r * f));
+    if (any) return { p: any, zastepczy: true };
+  }
+  // Last resort (no lawn at all within reach): any open ground.
   for (const f of [0.8, 0.6, 0.45]) {
     const any = [...s.punkty].sort((a, b) => Math.abs(a.d - mid) - Math.abs(b.d - mid)).find((q) => q.d > 20 * PX_PER_M && placWolny(c, q, r * f));
     if (any) return { p: any, zastepczy: true };
