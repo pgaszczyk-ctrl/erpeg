@@ -117,6 +117,8 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 - Zastąpić obecne modele GLB i sprite’y NPC postaciami generowanymi z kodu przy użyciu tego samego mechanizmu co główny bohater.
 - Zachować rozpoznawalny wygląd ważnych NPC oraz ich dotychczasowe funkcje i interakcje w grze.
+- **Częściowo zrobione (06.12.2026, TEST, gałąź ccr-2b620258-exgzzy):** kodem są już ludzie, stałe postacie i stwory, a teraz także rywal i Gladiator na arenie, Elzet 10 w walce, straganiarz w hali kulociągu, pasażerowie kul, kapitan portu (własny strój), zjawy (znów niebieskie) oraz konie z wozami (koń na dyszlu pod różnym kątem do wozu, ustawiony wzdłuż drogi).
+- **Zostało:** smoki – na razie wszystkie spotkania wyłączone (`SMOKI_WLACZONE` w src/content/smoki.ts), do przerobienia kompleksowo; portrety rozmówców – od grafika, lista w docs/poczta/do-grafika/2026-12-06_52-P001_portrety_rozmowcow.md (po dostawie trzeba je podpiąć w grze pod nowymi nazwami).
 
 ---
 
