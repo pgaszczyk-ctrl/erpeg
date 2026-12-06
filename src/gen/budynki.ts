@@ -3,6 +3,7 @@
 // Wszystkie miary w px obrazu (0,5 px mapy): ściany 8 / 12 / 16 px.
 import { Obraz, nowy, hex, hash, rng, OBRYS, mieszaj } from './wspolne';
 import { osniezDach } from './snieg';
+import { type Zaniedbanie, oknoPrzejete, sadza, dziuraWDachu, przyciemnij as przyciemnijZajety } from './przejete';
 
 /**
  * Kolor wyróżnienia miejsca (sklep, policja…) przygaszony do palety świata: połowa nasycenia mniej i odrobina
@@ -199,6 +200,8 @@ export interface OpcjeBudynku {
   bluszcz?: number;
   /** Wysokość jednego poziomu gry w px (z `ksztaltBudynku`); ściana = poziomy × poziom. Bez niej stary układ małych okienek. */
   poziom?: number;
+  /** Budynek zajęty przez chochliki/bandytów (content/przejete.ts): wybite okna, sadza, dziury w dachu, ciemniej, dym. */
+  przejety?: Zaniedbanie;
 }
 
 /** Dachy płaskie: żwir jasny, papa, zielony dach, blacha (wybór z ziarna budynku). */
@@ -237,7 +240,7 @@ export function poziomSteampunku(miasto: WielkoscMiasta, powierzchniaM2: number,
 export const poleM2 = (pierscien: number[]) => { let a = 0; const n = pierscien.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += pierscien[2 * i] * pierscien[2 * j + 1] - pierscien[2 * j] * pierscien[2 * i + 1]; } return Math.abs(a) / 2 / (3.84 * 3.84); };
 
 /** Źródło pary: miejsce w świecie, wielkość obłoczka (16/24/32) i rytm krótkich wyrzutów (okres 0 = nieczynne). */
-export interface ZrodloPary { x: number; y: number; rozmiar: number; okres: number; faza: number; czas: number }
+export interface ZrodloPary { x: number; y: number; rozmiar: number; okres: number; faza: number; czas: number; /** Ciemny dym (zajęty budynek), nie para. */ dym?: boolean }
 /**
  * Para „pryska” krótko i rzadko (decyzja właściciela 5.10: było jej za dużo): tylko ok. 40 % wylotów działa (na poziomie 3 ok. 55 %),
  * każdy co 5–14 s wyrzuca jeden obłoczek na 0,8–1,6 s. Zwraca klatkę animacji `para()` (0–5) albo −1, gdy w tej chwili nic nie leci.
@@ -452,7 +455,7 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
           const lo = 3 + f * 7, m = Math.floor(along + (op.seed % 5)) % 7;
           if (hh >= lo && hh <= lo + 3 && m >= 2 && m <= 4 && along > 3 && along < e.L - 3) {
             const id = Math.floor((along + (op.seed % 5)) / 7) * 3 + f, swieci = !!op.noc && hash(id, f, op.seed) < 0.45;
-            c = swieci ? (hh === lo + 3 || m === 2 ? SWIATLO[1] : SWIATLO[0]) : (hh === lo + 3 && m === 2 ? SZYBA[1] : SZYBA[0]);
+            c = op.przejety ? oknoPrzejete(m - 2, lo + 3 - hh, 3, 4, id, f, op.seed, op.przejety, !!op.noc) : swieci ? (hh === lo + 3 || m === 2 ? SWIATLO[1] : SWIATLO[0]) : (hh === lo + 3 && m === 2 ? SZYBA[1] : SZYBA[0]);
             okno = true;
           }
           if (hh === lo - 1 && m >= 2 && m <= 4 && along > 3 && along < e.L - 3) c = S.tony[4];
@@ -495,6 +498,7 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
           if (u >= 0 && u < ww && v >= 0 && v < wh) { okno = true;
             const bul = SP >= 2 && f >= 1 && hash(nr, f, op.seed + 5) < 0.3;
             if (bul) { const d = Math.hypot(u - (ww - 1) / 2, v - (wh - 1) / 2), r = Math.min(ww, wh) / 2; c = d > r ? c : d > r - 1.3 ? MOSIADZ[u + v < ww ? 3 : 1] : op.noc ? SWIATLO[0] : SZYBA[d < r * 0.5 && u < ww / 2 ? 1 : 0]; if (d > r) okno = false; }
+            else if (op.przejety) c = u === 0 || u === ww - 1 || v === 0 || v === wh - 1 ? (hash(u + nr, v + f, op.seed + 77) < 0.2 ? hex('#1a1418') : hex('#3a2c22')) : oknoPrzejete(u, wh - 1 - v, ww, wh, nr, f, op.seed, op.przejety, !!op.noc);
             else if (u === 0 || u === ww - 1 || v === 0 || v === wh - 1 || u === ww >> 1 || v === Math.floor(wh * 0.55)) c = RAMA;
             else { const swieci = !!op.noc && hash(nr, f, op.seed) < 0.45; c = swieci ? (u + (wh - v) < 5 ? SWIATLO[1] : SWIATLO[0]) : (u - 1 + (wh - 2 - v) < 3 ? SZYBA[1] : SZYBA[0]); }
           } else if (v === -1 && u >= -1 && u <= ww) c = S.tony[4]; // parapet
@@ -510,6 +514,7 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         if (hh >= lo && hh <= lo + 3 && m >= 2 && m <= 4 && hash(Math.floor((along + (op.seed % 5)) / 7), f, op.seed + 5) < 0.3) { const cx = 3, cy = lo + 1.5, d = Math.hypot(m - cx, hh - cy); c = d > 1.2 ? MOSIADZ[2] : (op.noc ? SWIATLO[0] : SZYBA[1]); } }
       if (!okno && K(i, j - 1) === 1) c = S.tony[0];
       if (hh === 0) c = S.tony[0];
+      if (op.przejety && !okno) c = sadza(c, along, hh, H, q.i1, op.seed);
       // Ivy climbing from the ground in patches along the wall (in the wall's own coordinates, so it leans with it).
       if (op.bluszcz && hh > 0) {
         const pas = Math.floor((along + q.i1 * 31) / 6), plama = hash(pas, q.i1, op.seed + 41);
@@ -520,8 +525,10 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         }
       }
     }
+    if (k === 1 && op.przejety) c = dziuraWDachu(x, y, dd[j * W + i], op.seed, c);
     o.px[j * W + i] = c;
   }
+  if (op.przejety) przyciemnijZajety(o, op.przejety);
   // Obwódka jako ciągła linia (właściciel 2.11.2026: „jedna ciągła wektorowa linia, a nie schodki”): tusz liczony
   // z prawdziwych odcinków obrysu (dach), podstawy ścian (obrys przesunięty o wysokość) i pionów w narożnikach.
   // Każdy piksel przy krawędzi dostaje tyle tuszu, ile wynika z jego odległości od linii – brzeg jest gładki,
@@ -559,6 +566,11 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
   if (SP >= 1 || op.ozdoby) ozdoby();
   const RP = rng(op.seed * 61 + 5), czynne = (op.steampunk ?? 0) >= 3 ? 0.55 : 0.4;
   const zrodla: ZrodloPary[] = para.map(([x, y, r]) => { const dziala = RP() < czynne; return { x, y, rozmiar: r, okres: dziala ? 5 + RP() * 9 : 0, faza: RP() * 14, czas: 0.8 + RP() * 0.8 }; });
+  if (op.przejety) { // dym z najgłębszego miejsca dachu (ze środka dziury, jeśli jest), prawie bez przerwy
+    let bi = -1, bj = 0, bd = -1;
+    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1 && dd[j * W + i] > bd + hash(i, j, op.seed + 120) * 2) { bd = dd[j * W + i]; bi = i; bj = j; }
+    if (bi >= 0) for (let n = 0; n < 2; n++) zrodla.push({ x: x0 + bi + n * 3, y: y0 + bj - 2 - n * 2, rozmiar: n ? 24 : 32, okres: 2.6 + n * 0.7, faza: n * 1.3 + hash(op.seed, n, 121) * 2, czas: 2.3 + n * 0.5, dym: true });
+  }
   return { obraz: o, x0, y0, para: zrodla };
 
   /**

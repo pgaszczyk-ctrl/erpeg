@@ -17,6 +17,8 @@ import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
 import { stylPoId } from '../content/styleRegionow';
+import { brudWokol, type Zaniedbanie } from '../gen/przejete';
+import { PRZEJETE } from '../content/przejete';
 import { GATUNKI, osniezPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
 
 // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
@@ -62,6 +64,8 @@ export interface Budynek09 {
   forma?: FormaObrotowa | FormaKsztaltu;
   /** Snow on the roof, 0..1 coverage (src/gen/snieg.ts), quantized so pictures can be cached. */
   snieg?: number;
+  /** Zajęty dziś przez chochliki/bandytów (src/przejete.ts): mroczniejszy, brud dookoła, dym. */
+  przejety?: Zaniedbanie;
 }
 
 export interface Zlecenie {
@@ -247,13 +251,15 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   const plaski = !b.hl && hash(b.seed, 11, 7) < R.plaskie ? true : undefined;
   // Steampunk wg wielkości miasta i budynku (właściciel 5.10.2026, GENERATOR_SWIATA 0.10): rury, kotły, lunety, para.
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
-  const klucz = `${b.swiatynia ?? ''}${b.forma ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
+  const Z = b.przejety;
+  const klucz = `${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
   let gotowy = pamiec.get(klucz);
   if (gotowy) { pamiec.delete(klucz); pamiec.set(klucz, gotowy); }
   else {
     const op = { wysokosc: b.h, poziom: b.poziom, dach, sciana, seed: b.seed, noc, snieg: b.snieg, drzwi: b.drzwi, dziury: b.dziury, komin: !plaski && !R.drewnianeLaczniki && hash(b.seed, 7, 3) < 0.4, plaski, dachPlaski: plaski ? R.dachPlaski : undefined, okap: plaski ? 0 : R.okap, azja: !plaski && !!R.drewnianeLaczniki, rura: hash(b.seed, 9, 5) < 0.25, steampunk,
       // Ivy on old walls (owner, 20 Nov 2026: „może bluszcz”): some houses in temperate regions, most libraries/town halls.
-      bluszcz: (b.forma === 'biblioteka' || b.forma === 'ratusz' || b.forma === 'obserwatorium') ? 0.55 : (R.id === 'umiarkowany' || R.id === 'polnoc' || R.id === 'balkany') && hash(b.seed, 21, 5) < 0.13 ? 0.45 : 0 };
+      ...(Z ? { przejety: Z, steampunk: 0 as const, rura: false } : {}),
+      bluszcz: Z ? 0.4 : (b.forma === 'biblioteka' || b.forma === 'ratusz' || b.forma === 'obserwatorium') ? 0.55 : (R.id === 'umiarkowany' || R.id === 'polnoc' || R.id === 'balkany') && hash(b.seed, 21, 5) < 0.13 ? 0.45 : 0 };
     const obrot = b.forma && OBROTOWE.has(b.forma) ? b.forma as FormaObrotowa : undefined;
     const ksztalt = b.forma && !obrot ? b.forma as FormaKsztaltu : undefined;
     // An irregular or big building keeps its ordinary roof; the form stands only on its most regular part.
@@ -399,6 +405,22 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     malujMost(obraz, m, X0, Y0, wodaPod);
   }
   stragany(obraz, X0, Y0, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
+  // Zajęte budynki (właściciel 6.12.2026): błoto/popiół, gruz i śmieci dookoła (też na podwórkach), pod budynkami i drzewami.
+  for (const b of z.budynki) {
+    if (!b.przejety) continue;
+    const pr = [b.r, ...b.dziury];
+    let a = Infinity, c = Infinity, e = -Infinity, f = -Infinity;
+    for (let i = 0; i < b.r.length; i += 2) { a = Math.min(a, b.r[i]); c = Math.min(c, b.r[i + 1]); e = Math.max(e, b.r[i]); f = Math.max(f, b.r[i + 1]); }
+    const R = PRZEJETE.brudPx;
+    if (e + R < X0 || a - R > X0 + N || f + R < Y0 || c - R > Y0 + N) continue;
+    const odl = (x: number, y: number) => {
+      if (wWielokacie(b.r, x + 0.5, y + 0.5) && !b.dziury.some((h) => wWielokacie(h, x + 0.5, y + 0.5))) return 0;
+      let m = Infinity;
+      for (const r of pr) m = Math.min(m, odlegloscOdObrysu(r, x + 0.5, y + 0.5));
+      return m;
+    };
+    brudWokol(obraz, X0, Y0, [a, c, e, f], R, b.przejety, b.seed, odl, (x, y) => rodzajW(x, y) !== 'woda');
+  }
   // Śnieg (właściciel 27.11.2026): na ziemi, torach i peronach, pod budynkami, drzewami, rurami i dekoracjami peronów.
   if (z.snieg) {
     const sn = z.snieg;

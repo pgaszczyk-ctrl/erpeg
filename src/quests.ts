@@ -1,4 +1,5 @@
 import { SRODOWISKO_KATALOGU, ustawKatalog, type WersjaKatalogu } from './content/katalog';
+import { ustawDzienPrzejec } from './przejete';
 import { formatCzasKrotki } from './czasPodrozy';
 import { grzybyWLesie } from './content/poryRoku';
 import { profesja } from './content/profesje';
@@ -268,6 +269,7 @@ export function startSession(r: LoginResult, remember = true) {
   // The profile's language may differ from the device's one the missions were read in.
   if (surowaTresc.length) session.extra = surowaTresc.map(({ sekret, ...m }) => odswiezSlownictwoMisji(wybierzJezyk(m)));
   session.token = r.token ?? '';
+  ustawDzienPrzejec(); // zajęte budynki zmieniają się przy wejściu do gry, nie o północy
   session.name = p.name;
   session.idik = p.idik;
   session.konto = !!p.konto;

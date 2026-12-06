@@ -1,4 +1,5 @@
 import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
+import { dzienPrzejec } from '../przejete';
 import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
 import { TEKSTY_POR, grzybyWLesie } from '../content/poryRoku';
 import { oknoTrudnosci } from '../ui/trudnoscPozy';
@@ -674,6 +675,9 @@ export class GameScene extends Phaser.Scene {
     this.localTown = null;
     this.askingTown = false;
     this.mapView = new MapRenderer(this, this.city);
+    // Zajęte budynki (src/przejete.ts): nigdy dom gracza ani hotel, w którym ma punkt wczytania.
+    this.mapView.przejeteWyklucz = (b) => b === this.home || (!!session.at && session.at.m === this.city.id && (() => { const d = this.city.entranceOf(b); return Math.hypot(d.x - session.at!.x, d.y - session.at!.y) < 8; })());
+    if (TEST) (window as unknown as { __przejete?: unknown }).__przejete = { mapa: () => this.mapView.przejecia, dzien: dzienPrzejec };
     this.testRide = new TestRide(this);
     this.stworyChibi = stworyChibi() ? new StworyChibi(this) : undefined;
     if (this.stworyChibi) { const sc = this.stworyChibi; this.events.once('shutdown', () => { sc.destroy(); if (this.stworyChibi === sc) this.stworyChibi = undefined; }); }

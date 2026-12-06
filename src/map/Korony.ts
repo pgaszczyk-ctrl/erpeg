@@ -145,6 +145,7 @@ export class Korony {
     const im = this.steam(z.x, z.y);
     this.obloczki.delete(im);
     im.setData('z', z).setScale(z.rozmiar / 24 / GEN_DOTS).setDepth(z.y / GEN_DOTS + 40).setVisible(false);
+    if (z.dym) im.setTint(0x3e383a); // zajęty budynek: ciemny dym, nie biała para
     this.wyrzuty.add(im);
     return im;
   }

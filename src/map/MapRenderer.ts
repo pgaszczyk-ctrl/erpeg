@@ -20,6 +20,10 @@ import { pixelate } from '../art';
 import { WYGLAD_09, mapaRodzajow, rysujZiemie, ziemiaWTle, przygotujRysunkiUpraw } from './Podloze09';
 import { GEN_DOTS, MARGINES, RODZAJE, type Budynek09, type Pole09, type Rodzaj09, type Zlecenie } from './ziemia09';
 import { prostokatnosc } from '../gen/dachyKsztalt';
+import { Przejecia } from '../przejete';
+import { przejeteWlaczone } from '../przejeteWlacznik';
+import { FRAKCJE } from '../content/przejete';
+import type { Zaniedbanie } from '../gen/przejete';
 
 const poleObrysu = (r: number[]) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += (r[j] - r[i]) * (r[j + 1] + r[i + 1]) / 2; return Math.abs(a); };
 const hashSeed = (s: number, k: number) => { let h = Math.imul(s ^ (k * 2654435761), 2246822519) >>> 0; h ^= h >>> 13; h = Math.imul(h, 3266489917) >>> 0; h ^= h >>> 16; return h / 4294967296; };
@@ -640,7 +644,19 @@ export class MapRenderer {
     this.korony.pora = (x, y) => this.poraW(x, y);
     this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
     this.wysokie = new Wysokie(scene, this.korony);
+    if (WYGLAD_09 && !architectureOnly && !map.loch && przejeteWlaczone()) {
+      const p = new Przejecia(map);
+      p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.przejeteWyklucz(b);
+      // Decyzja zapadła po dojechaniu kafelków sąsiednich kratek: przemaluj kawałki pod budynkiem (ze ścianami i brudem).
+      p.onNowy = (b) => {
+        for (let cx = Math.floor((b.x0 - 20) / CHUNK); cx <= Math.floor((b.x1 + 20) / CHUNK); cx++)
+          for (let cy = Math.floor((b.y0 - 60) / CHUNK); cy <= Math.floor((b.y1 + 20) / CHUNK); cy++)
+            if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
+      };
+      this.przejecia = p;
+    }
     const off = map.onTile((b) => {
+      this.przejecia?.poKafelku(b);
       // Walls hang up to ~60 px below a footprint: one chunk of margin.
       for (let cx = Math.floor(b.x0 / CHUNK) - 1; cx <= Math.floor(b.x1 / CHUNK) + 1; cx++)
         for (let cy = Math.floor(b.y0 / CHUNK) - 1; cy <= Math.floor(b.y1 / CHUNK) + 1; cy++)
@@ -967,6 +983,19 @@ export class MapRenderer {
     this.redrawAround(x, y);
   }
 
+  /** Dziś zajęte budynki (chochliki, bandyci…; src/przejete.ts), null gdy wyłączone. */
+  przejecia: Przejecia | null = null;
+  /** Wykluczenia z gry (dom gracza, hotel z punktem wczytania…): nigdy zajęte. */
+  przejeteWyklucz: (b: Building) => boolean = () => false;
+
+  /** Wygląd zajętego budynku dla workera (albo nic). */
+  private zaniedbanie(b: Building): Zaniedbanie | undefined {
+    const f = this.przejecia?.frakcja(b);
+    if (!f) return undefined;
+    const o = FRAKCJE[f];
+    return { frakcja: f, deski: o.deski, zar: o.zar, ton: o.ton };
+  }
+
   /** Buildings under a landmark picture (G12, Zabytki.ts): painted as a shadow only. */
   zabytekCovers: (b: Building) => boolean = () => false;
 
@@ -1071,7 +1100,9 @@ export class MapRenderer {
       const hl = this.highlight.get(b);
       const k = ksztalt09(b);
       const zabytek = this.zabytekCovers(b);
+      const przejety = !hl && !zabytek ? this.zaniedbanie(b) : undefined;
       return {
+        przejety,
         zabytek,
         r: b.rings[0].map((v) => v * G),
         dziury: b.rings.slice(1).map((r) => r.map((v) => v * G)),
@@ -1084,7 +1115,7 @@ export class MapRenderer {
         hl: hl ? [hl.roof, hl.wall] as [string, string] : undefined,
         region: this.regionBudynku(b),
         swiatynia: this.swiatyniaBudynku(b),
-        forma: this.formaBudynku(b, k.poziomy),
+        forma: przejety ? undefined : this.formaBudynku(b, k.poziomy),
         snieg: this.sniegDachu(b),
       };
     });
