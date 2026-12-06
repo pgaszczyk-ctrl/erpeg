@@ -199,25 +199,33 @@ function tekstury(scene: Phaser.Scene) {
     c.fillStyle = '#e8dcbc'; c.fillRect(2, 2, 44, 2);
   });
   // Dom: wąskie, krótkie drewniane schody z poręczą (właściciel: „schody węższe i krótsze – w domach to wygląda nienormalnie”).
-  plotno('dom-schody-gora', 20, 26, (c) => {
-    c.fillStyle = ink; c.fillRect(0, 0, 20, 26);
-    for (let i = 0; i < 5; i++) {
-      const v = i * 10;
-      c.fillStyle = `rgb(${150 - v},${108 - v},${66 - v})`; c.fillRect(3, 2 + i * 5, 14, 4);
-      c.fillStyle = `rgb(${178 - v},${132 - v},${84 - v})`; c.fillRect(3, 2 + i * 5, 14, 1);
+  plotno('dom-schody-gora', 14, 16, (c) => {
+    c.fillStyle = ink; c.fillRect(0, 0, 14, 16);
+    for (let i = 0; i < 4; i++) {
+      const v = i * 12;
+      c.fillStyle = `rgb(${150 - v},${108 - v},${66 - v})`; c.fillRect(2, 1 + i * 4, 10, 3);
+      c.fillStyle = `rgb(${178 - v},${132 - v},${84 - v})`; c.fillRect(2, 1 + i * 4, 10, 1);
     }
-    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 2, 24); c.fillRect(17, 1, 2, 24);
-    c.fillStyle = '#8a6440'; c.fillRect(1, 1, 1, 24); c.fillRect(17, 1, 1, 24);
+    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 1, 14); c.fillRect(12, 1, 1, 14);
   });
-  plotno('dom-schody-dol', 20, 26, (c) => {
-    c.fillStyle = ink; c.fillRect(0, 0, 20, 26);
-    for (let i = 0; i < 5; i++) {
-      const v = 30 + i * 22;
-      c.fillStyle = `rgb(${v + 20},${v + 6},${v - 8})`; c.fillRect(3, 2 + i * 5, 14, 4);
-      c.fillStyle = `rgba(255,220,170,0.15)`; c.fillRect(3, 5 + i * 5, 14, 1);
+  plotno('dom-schody-dol', 14, 16, (c) => {
+    c.fillStyle = ink; c.fillRect(0, 0, 14, 16);
+    for (let i = 0; i < 4; i++) {
+      const v = 30 + i * 26;
+      c.fillStyle = `rgb(${v + 20},${v + 6},${v - 8})`; c.fillRect(2, 1 + i * 4, 10, 3);
+      c.fillStyle = `rgba(255,220,170,0.15)`; c.fillRect(2, 3 + i * 4, 10, 1);
     }
-    c.fillStyle = '#08060a'; c.fillRect(3, 2, 14, 4);
-    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 2, 24); c.fillRect(17, 1, 2, 24);
+    c.fillStyle = '#08060a'; c.fillRect(2, 1, 10, 3);
+    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 1, 14); c.fillRect(12, 1, 1, 14);
+  });
+  // Dom, parter: drzwi na ulicę w ścianie – deski w ramie, klamka, wycieraczka (zamiast schodów lochu).
+  plotno('dom-drzwi', 16, 14, (c) => {
+    c.fillStyle = ink; c.fillRect(1, 0, 14, 10);
+    c.fillStyle = '#6a4a2c'; c.fillRect(2, 1, 12, 8);
+    c.fillStyle = '#7e5a36'; for (let x = 2; x < 14; x += 3) c.fillRect(x, 1, 2, 8);
+    c.fillStyle = '#d8b25a'; c.fillRect(11, 5, 1, 1);
+    c.fillStyle = '#4a3a2a'; c.fillRect(3, 11, 10, 3);
+    c.fillStyle = '#5c4a36'; c.fillRect(4, 12, 8, 1);
   });
   // Schody w dół: stopnie ciemniejące w głąb (czarna czeluść u góry).
   plotno('loch-w-dol', 48, 40, (c) => {
@@ -1735,8 +1743,8 @@ export class LochWnetrze {
     // Schody w górę, smuga światła dziennego z góry.
     const sch = this.px(p.schody.x, p.schody.y);
     // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
-    s.add.image(sch.x, sch.y - T * 0.5, dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'loch-schody') : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
-    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!dom || p.poziom === 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(T * 5, T * 4).setDepth(1_041_200).setAlpha(0.35);
+    s.add.image(sch.x, sch.y - T * 0.5, dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!dom || p.poziom === 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
     if (p.piwnica) {
