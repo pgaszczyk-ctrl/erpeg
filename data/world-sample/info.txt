@@ -1,17 +1,19 @@
-build 20261011.pmtiles
-total 38572
--rw-r--r-- 1 runner runner 3085370 Oct 12 06:08 berlin.pmtiles
--rw-r--r-- 1 runner runner 3642994 Oct 12 06:08 gorzow.pmtiles
--rw-r--r-- 1 runner runner      23 Oct 12 06:09 info.txt
--rw-r--r-- 1 runner runner 4690156 Oct 12 06:08 krakow.pmtiles
--rw-r--r-- 1 runner runner 3897903 Oct 12 06:08 lublin.pmtiles
--rw-r--r-- 1 runner runner 2635956 Oct 12 06:08 madryt.pmtiles
--rw-r--r-- 1 runner runner 3814726 Oct 12 06:09 pulawy.pmtiles
--rw-r--r-- 1 runner runner 1655901 Oct 12 06:09 singapur.pmtiles
--rw-r--r-- 1 runner runner 3985690 Oct 12 06:08 szczecin.pmtiles
-drwxr-xr-x 3 runner runner    4096 Oct 12 06:08 terrarium
--rw-r--r-- 1 runner runner 2248777 Oct 12 06:09 triglav.pmtiles
--rw-r--r-- 1 runner runner 9802877 Oct 12 06:08 zakopane.pmtiles
+build 20261129.pmtiles
+total 51464
+-rw-r--r-- 1 runner runner 8757934 Nov 29 14:47 barcelona.pmtiles
+-rw-r--r-- 1 runner runner 3089311 Nov 29 14:48 berlin.pmtiles
+-rw-r--r-- 1 runner runner 3664052 Nov 29 14:48 gorzow.pmtiles
+-rw-r--r-- 1 runner runner      23 Nov 29 14:48 info.txt
+-rw-r--r-- 1 runner runner 4706979 Nov 29 14:48 krakow.pmtiles
+-rw-r--r-- 1 runner runner 3908498 Nov 29 14:48 lublin.pmtiles
+-rw-r--r-- 1 runner runner 2638173 Nov 29 14:48 madryt.pmtiles
+-rw-r--r-- 1 runner runner 3828656 Nov 29 14:48 pulawy.pmtiles
+-rw-r--r-- 1 runner runner 1663969 Nov 29 14:48 singapur.pmtiles
+-rw-r--r-- 1 runner runner 4005299 Nov 29 14:48 szczecin.pmtiles
+drwxr-xr-x 3 runner runner    4096 Nov 29 14:47 terrarium
+-rw-r--r-- 1 runner runner 2251295 Nov 29 14:48 triglav.pmtiles
+-rw-r--r-- 1 runner runner 4255853 Nov 29 14:48 warszawa.pmtiles
+-rw-r--r-- 1 runner runner 9889805 Nov 29 14:47 zakopane.pmtiles
 pmtiles spec version: 3
 tile type: mvt
 bounds: (long: 19.800000, lat: 49.150000) (long: 20.150000, lat: 49.330000)
@@ -25,17 +27,17 @@ tile contents count: 1216
 clustered: true
 internal compression: gzip
 tile compression: gzip
-type baselayer
-version 4.15.2
-description Basemap layers derived from OpenStreetMap and Natural Earth
+planetiler:githash 0e5588c4a6e8c29a270a33afe8df62027d889604
+planetiler:osm:osmosisreplicationseq 124581
+attribution <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap</a>
 name Protomaps Basemap
 pgf:devanagari:name NotoSansDevanagari-Regular
-pgf:devanagari:version 1
-planetiler:buildtime 2026-03-28T14:41:39.524Z
-planetiler:githash 0e5588c4a6e8c29a270a33afe8df62027d889604
+planetiler:osm:osmosisreplicationtime 2026-11-29T04:00:00Z
 planetiler:osm:osmosisreplicationurl https://planet.osm.org/replication/hour/
 planetiler:version 0.10.2
+type baselayer
+version 4.15.2
 vector_layers <object, use --metadata to view full JSON metadata>
-attribution <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap</a>
-planetiler:osm:osmosisreplicationseq 123405
-planetiler:osm:osmosisreplicationtime 2026-10-11T04:00:00Z
+description Basemap layers derived from OpenStreetMap and Natural Earth
+pgf:devanagari:version 1
+planetiler:buildtime 2026-03-28T14:41:39.524Z

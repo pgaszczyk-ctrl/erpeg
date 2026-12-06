@@ -50,35 +50,12 @@ na obraz.
 
 ---
 
-## 7. Rozwinięcie magii żywiołów (03.12.2026)
-
-Czasy poniżej są wartościami startowymi do testów balansu.
-
-| Żywioł | Zwykły atak | Mocny atak |
-| --- | --- | --- |
-| Lód | Spowalnia ruch na ok. 1,5 s. | Unieruchamia na ok. 1 s. Wróg może nadal atakować cele w zasięgu. |
-| Prąd | Spowalnia ruch i tempo ataków na ok. 1 s. | Przerywa przygotowywany atak i ogłusza na ok. 0,75 s. |
-| Ogień | Podpala na ok. 3 s. Płomień może przeskoczyć raz, na jednego pobliskiego wroga. | Podpala na ok. 4 s. Płomień może przeskoczyć dwa razy, kolejno po jednym wrogu. |
-
-- Po ok. 1 s od podpalenia płomień szuka najbliższego podatnego wroga w małym promieniu. Jeśli wrogowie się rozbiegną i w zasięgu zabraknie celu, łańcuch gaśnie. Każdy kolejny cel pali się krócej. Jedno trafienie może podpalić łącznie maksymalnie dwa cele zwykłym atakiem i trzy mocnym.
-- Kolejne bezpośrednie trafienie ogniem odświeża podpalenie. Płomień przeniesiony przez wroga nie odświeża trwającego podpalenia i nie wraca na cele już objęte tym samym łańcuchem.
-- Szkielety otrzymują co najwyżej niewielkie obrażenia od bezpośredniego trafienia ogniem. Nie zapalają się ani nie przekazują płomienia. Driady i treefolki otrzymują większe obrażenia od podpalenia, przy tym samym limicie przeskoków.
-- Po mocnym unieruchomieniu lodem albo ogłuszeniu prądem wróg zyskuje krótką ochronę przed kolejnym mocnym efektem obu żywiołów, żeby nie dało się blokować go w nieskończoność.
-
----
-
-## 9. Wysoki priorytet — przebudowa questa startowego (04.12.2026)
-
-- Wprowadzić nowy samouczek „Nabór do straży” dla nowych postaci. Zastąpić powtarzalną trasę z listem przewidywalnym naborem, treningiem miecza i łuku oraz wyborami na posterunku. Stare, rozpoczęte wersje obsłużyć zgodnie z projektem.
-- Generować osiągalne miejsca naboru i szkolenia w dowolnym miejscu startu, z punktami zastępczymi. Prowadzić gracza po przechodniej trasie i rozdzielić interakcje z NPC, drzwiami i celami treningowymi.
-- Projekt i kryteria odbioru: [EXP-LORE_samouczek.md](https://github.com/pgaszczyk-ctrl/erpeg/blob/585580a6829d54430669c7d56f9530a7ba8c13de/docs/EXP-LORE_samouczek.md).
-
----
-
 ## 10. Wysoki priorytet — NPC generowani z kodu (04.12.2026)
 
 - Zastąpić obecne modele GLB i sprite’y NPC postaciami generowanymi z kodu przy użyciu tego samego mechanizmu co główny bohater.
 - Zachować rozpoznawalny wygląd ważnych NPC oraz ich dotychczasowe funkcje i interakcje w grze.
+- **Częściowo zrobione (06.12.2026, TEST, gałąź ccr-2b620258-exgzzy):** kodem są już ludzie, stałe postacie i stwory, a teraz także rywal i Gladiator na arenie, Elzet 10 w walce, straganiarz w hali kulociągu, pasażerowie kul, kapitan portu (własny strój), zjawy (znów niebieskie) oraz konie z wozami (koń na dyszlu pod różnym kątem do wozu, ustawiony wzdłuż drogi).
+- **Zostało:** smoki – na razie wszystkie spotkania wyłączone (`SMOKI_WLACZONE` w src/content/smoki.ts), do przerobienia kompleksowo; portrety rozmówców – od grafika, lista w docs/poczta/do-grafika/2026-12-06_52-P001_portrety_rozmowcow.md (po dostawie trzeba je podpiąć w grze pod nowymi nazwami).
 
 ---
 
@@ -91,3 +68,4 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 - 6. Stary quest strażnik/łuk/miś (05.12.2026) – sprawdzone: `PROLOG_WLACZONY = false`, aktywny zapis jest oznaczany jako „pominięty”, nic nowego się nie uruchamia. Bez zmian w kodzie.
 - 2. Pasek treningu (05.12.2026) – ćwiartka okręgu przyklejona do przycisku ataku (w trybie na żywo), środek ekranu wolny (TEST).
 - **Punkt 8, przepustowość przejść (05.12.2026):** bohater przy zablokowanym kroku próbuje teraz skrętów do ok. 80° (także idąc w jedną stronę), a gdy mimo to stoi zakleszczony, zostaje przesunięty na najbliższe luźne miejsce; test na prawdziwej mapie (Cyrulicza, Rybna, Lubartowska, Grodzka) znajduje pułapki: 5 → 1 przed zabezpieczeniem, 0 po nim. Dzielenia budynków nie było potrzeba.
+- **7. Rozwinięcie magii żywiołów** — zrobione 06.12.2026 na serwerze TEST: lód spowalnia/unieruchamia, prąd spowalnia/ogłusza, ogień podpala i przeskakuje (2 cele zwykłym, 3 mocnym), z ochroną przed blokowaniem; liczby w `src/content/magiaZywiolow.ts`.

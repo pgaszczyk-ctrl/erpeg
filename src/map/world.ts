@@ -550,7 +550,10 @@ function worldLoader(map: CityMap): WorldLoader {
 
   return async (box) => {
     // World tiles under this 1 km game tile.
-    const a = map.toLatLon(box.x0, box.y0), b = map.toLatLon(box.x1, box.y1);
+    // Cztery rogi (rzut może być obrócony – makieta wysokości, ?obrot=): najdalej na zachód/północ i wschód/południe.
+    const rogi = [map.toLatLon(box.x0, box.y0), map.toLatLon(box.x1, box.y0), map.toLatLon(box.x0, box.y1), map.toLatLon(box.x1, box.y1)];
+    const a = { lat: Math.max(...rogi.map((r) => r.lat)), lon: Math.min(...rogi.map((r) => r.lon)) };
+    const b = { lat: Math.min(...rogi.map((r) => r.lat)), lon: Math.max(...rogi.map((r) => r.lon)) };
     const parts: Promise<RawTile>[] = [];
     for (let tx = tileX(a.lon); tx <= tileX(b.lon); tx++)
       for (let ty = tileY(a.lat); ty <= tileY(b.lat); ty++) {
