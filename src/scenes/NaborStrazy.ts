@@ -415,7 +415,7 @@ export class NaborStrazy {
     // The trainer stands by the dummy unless he is fighting (then he is a sparring partner).
     const walczy = this.runda && (this.runda.tryb === 'sparing' || this.runda.tryb === 'tarcza');
     const trenerCzeka = ['trener', 'kukla', 'sparing', 'dwojka', 'dokument', 'b_krzepa', 'luk_sprzet', 'luk_tarcza', 'luk_cwicz', 'luk_obrona'].includes(e);
-    if (!walczy) this.osoba(this.trenerMiejsce, (trenerCzeka ? '! ' : '') + tx('Trener', 'Trainer'), 'trener');
+    if (!walczy) this.osoba(this.trenerMiejsce, (trenerCzeka && !this.runda ? '! ' : '') + tx('Trener', 'Trainer'), 'trener');
     if (!this.runda || this.runda.tryb !== 'obrona') {
       if (['kukla', 'sparing', 'dokument', 'b_krzepa'].includes(e) || (e === 'dwojka' && !this.runda)) {
         this.osoba(this.miejsceNa(8, -5), 'Tadeusz', 'rekrut_m');
