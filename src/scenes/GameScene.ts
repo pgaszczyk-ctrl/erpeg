@@ -135,9 +135,10 @@ import { LochyWejscia, LochWnetrze, lochSesja, type WejscieLochu, type Zyla } fr
 import { JASKINIE, ZYLY, ZYLY_TEKSTY, kopalniaStala, regionZloz } from '../content/kopalnie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
+import { zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
-import { LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
+import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
@@ -1152,6 +1153,7 @@ export class GameScene extends Phaser.Scene {
     // Dungeons (content/lochy.ts): entrances on the surface, or – underground – the maze, its monsters and chest.
     this.lochy?.destroy();
     this.lochy = live() && !demo.on && !this.city.loch ? new LochyWejscia(this, this.city) : undefined;
+    if (this.lochy) { this.lochy.zajete = () => this.mapView.przejecia?.lista() ?? []; this.lochy.dzien = dzienPrzejec(); }
     if (this.widokSiedlisk) for (const sd of this.city.siedliska) this.jaskiniaSiedliska(sd);
     this.loch?.destroy();
     this.loch = this.city.loch
@@ -2028,11 +2030,13 @@ export class GameScene extends Phaser.Scene {
     const robot=this.elzet?.interactionTarget();if(robot)out.push(robot);
     out.push(...(this.zlozaPierwotne?.interactionTargets()??[]));
     const wizard=this.story.wizardSpot();if(wizard)add('wizard',wizard,'talk',tx('Mag','Wizard'),()=>this.story.talkToWizard());
-    for(const w of this.lochy?.lista??[])add(`dungeon:${w.id}`,w,'enter',w.misja?.nazwa??w.nazwa??(w.rodzaj==='jaskinia'?tx('Jaskinia','Cave'):w.rodzaj==='kopalnia'?tx('Kopalnia','Mine'):tx('Piwnica','Cellar')),()=>this.lochDotyk(new Phaser.Math.Vector2(w.x,w.y-FEET.dy),w));
+    for(const w of this.lochy?.lista??[])add(`dungeon:${w.id}`,w,'enter',w.misja?.nazwa??w.nazwa??(w.dom?tx('Zajęty dom','Occupied house'):w.rodzaj==='jaskinia'?tx('Jaskinia','Cave'):w.rodzaj==='kopalnia'?tx('Kopalnia','Mine'):tx('Piwnica','Cellar')),()=>this.lochDotyk(new Phaser.Math.Vector2(w.x,w.y-FEET.dy),w));
     if(this.loch) {
       const l=this.loch;
-      add('dungeon:stairs',l.schody,'enter',l.plan.poziom>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
-      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
+      const dom=!!l.plan.dom,pz=l.plan.poziom;
+      add('dungeon:stairs',l.schody,'enter',dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
+      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
+      const pw=l.piwnica;if(pw)add('dungeon:cellar',pw,'enter',tx('Piwnica','Cellar'),()=>this.lochDotyk(new Phaser.Math.Vector2(pw.x,pw.y)));
       for(const z of l.zyly)if(l.zylaDostepna(z))add(`vein:${z.i}`,{x:z.x,y:z.y+l.plan.T*0.5},'use',ZYLY_TEKSTY.nazwa(z.s),()=>this.kopZyle(z),28);
       if(!out.some(t=>t.id==='prolog:chest')&&(this.city.loch?.tutorial||(l.skrzyniaPowod()!=='pusta'&&l.skrzyniaPowod()!=='brak')))add('dungeon:chest',l.skrzynia,'use',tx('Skrzynia','Chest'),()=>this.otworzSkrzynieLochu());
     }
@@ -4428,9 +4432,10 @@ export class GameScene extends Phaser.Scene {
         return true;
       }
       const opis = LOCHY[w.rodzaj];
+      const dom = w.dom ? DOM_FRAKCJE[w.dom.frakcja] : null;
       this.dialog({
-        title: w.misja?.nazwa ? `🕯 ${w.misja.nazwa}` : w.nazwa ? `⛏ ${w.nazwa}` : `🕯 ${opis.nazwa}${w.przy ? ` – ${w.przy}` : ''}`,
-        text: opis.wejscie,
+        title: dom ? `🏚 ${tr(dom.nazwa)}${w.dom!.adres ? ` – ${w.dom!.adres}` : ''}` : w.misja?.nazwa ? `🕯 ${w.misja.nazwa}` : w.nazwa ? `⛏ ${w.nazwa}` : `🕯 ${opis.nazwa}${w.przy ? ` – ${w.przy}` : ''}`,
+        text: dom ? tr(dom.wejscie) + LOCH_TEKSTY.domWejscie(w.dom!.klasa) : opis.wejscie,
         buttons: [LOCH_TEKSTY.schodze, LOCH_TEKSTY.nieTeraz],
         onChoose: (i) => { if (i === 0) this.zejdzDoLochu(w); },
       });
@@ -4439,6 +4444,25 @@ export class GameScene extends Phaser.Scene {
     const loch = this.loch;
     if (!loch) return false;
     const co = loch.przy(hit.x, hit.y) ?? loch.przy(this.player.x, this.player.y) ?? loch.przy(this.player.x, this.player.y + FEET.dy);
+    if (loch.plan.dom && (co === 'schody' || co === 'zejscie' || co === 'piwnica')) {
+      const pz = loch.plan.poziom;
+      // Dom: schody = z powrotem (parter → ulica, piętro → niżej, piwnica → parter), zejscie = wyżej, piwnica = w dół.
+      const cel = co === 'piwnica' ? 0 : co === 'zejscie' ? pz + 1 : pz === 0 ? 1 : pz - 1;
+      if (co === 'schody' && pz === 1) {
+        this.dialog({ title: LOCH_TEKSTY.drzwiNaUlice, text: LOCH_TEKSTY.wyjscDom, buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje], zamknij: 1, onChoose: (i) => { if (i === 0) this.wyjdzZLochu(); } });
+        return true;
+      }
+      const tytul = co === 'piwnica' ? LOCH_TEKSTY.doPiwnicy : cel > pz ? LOCH_TEKSTY.schodyWGore : LOCH_TEKSTY.schodyWDol;
+      const grozniej = co !== 'schody';
+      this.dialog({
+        title: tytul,
+        text: LOCH_TEKSTY.domPrzejdz(cel) + (grozniej ? LOCH_TEKSTY.mocniejszePietro + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia) : ''),
+        buttons: [LOCH_TEKSTY.idzDom, LOCH_TEKSTY.zostaje],
+        zamknij: 1,
+        onChoose: (i) => { if (i === 0) this.przejdzPoziom(cel); },
+      });
+      return true;
+    }
     if (co === 'schody' || co === 'zejscie') {
       const pz = loch.plan.poziom;
       if (co === 'zejscie') {
@@ -4502,7 +4526,7 @@ export class GameScene extends Phaser.Scene {
     if (this.travelling) return;
     this.travelling = true;
     const ll = this.city.toLatLon(w.x, w.y);
-    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + 6, nazwa: w.misja?.nazwa ?? w.nazwa ?? LOCHY[w.rodzaj].nazwa };
+    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + 6, nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
     lochSesja.misja = w.misja ?? null;
     // The tutorial owns its stable instance globally; entering the ordinary dungeon earlier never consumes it.
     const tutorialId = this.prolog?.prepareDungeon(w);
@@ -4519,7 +4543,10 @@ export class GameScene extends Phaser.Scene {
     }
     const cam = this.cameras.main;
     cam.fadeOut(500, 0, 0, 0);
-    const id = tutorialId ?? idLochu({ rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala });
+    if (w.dom) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
+    const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
+    const id = tutorialId ?? idLochu({ rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom });
+    if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {
       getMap(id).then((city) => {
@@ -4594,11 +4621,17 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     cam.fadeOut(420, 0, 0, 0);
     const id = idPoziomu(this.city.id, n);
+    const nazwa = nazwyLochow.get(this.city.id);
+    if (nazwa) nazwyLochow.set(id, nazwa);
     this.time.delayedCall(440, () => {
       getMap(id).then((city) => {
         const p = city.loch!;
         let at = p.start;
-        if (gora) {
+        const zPiwnicy = !!p.dom && loch.plan.poziom === 0 && p.piwnica;
+        if (zPiwnicy) {
+          const s = p.piwnica!;
+          for (let dy = 2; dy >= 1; dy--) if (podloga(p, s.x, s.y + dy)) { at = { x: s.x, y: s.y + dy }; break; }
+        } else if (gora) {
           const s = zUkrytego && p.ukryte ? p.ukryte : p.zejscie ?? p.ukryte;
           if (s) {
             const pod = s === p.ukryte ? 2 : 3;
@@ -4642,12 +4675,13 @@ export class GameScene extends Phaser.Scene {
     przygotujLup(this);
     // Deeper levels pay more; the hidden level's chest is better still (SKRZYNIA_UKRYTA).
     const pl = loch.plan, U = pl.ukrytyPoziom ? SKRZYNIA_UKRYTA : null;
-    const fp = 1 + POZIOMY_LOCHU.nagrodaNaPoziom * (pl.poziom - 1);
+    const klasa = pl.klasa ?? pl.poziom;
+    const fp = 1 + POZIOMY_LOCHU.nagrodaNaPoziom * (klasa - 1);
     const N0 = loch.opis.nagroda;
     const N = { ...N0, exp: Math.round(N0.exp * fp * (U?.exp ?? 1)), diament: N0.diament * (U?.diament ?? 1) };
     const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(Math.random() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
     const LUP = U ?? SKRZYNIA_LUP;
-    const profil = misja ? undefined : profilSkrzyni(pl.poziom, Boolean(pl.ukrytyPoziom));
+    const profil = misja ? undefined : profilSkrzyni(klasa, Boolean(pl.ukrytyPoziom));
     session.exp += N.exp;
     session.stats.lochy = (session.stats.lochy ?? 0) + 1;
     loch.otworzSkrzynie(true);

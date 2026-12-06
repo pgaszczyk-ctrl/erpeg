@@ -1,6 +1,6 @@
 // Przejęte budynki (właściciel, 6 Dec 2026): codziennie kilka większych budynków w każdym mieście zajmują chochliki
 // albo bandyci (w przyszłości ktoś jeszcze). Są mroczniejsze: wybite albo zabite deskami okna, sadza, dziury w dachu,
-// brud i śmieci dookoła, dym. Na razie tylko wygląd – wejście jak do podziemi (schody w dół i w górę) przyjdzie później.
+// brud i śmieci dookoła, dym. Wejście jak do lochu: wnętrze z obrysu OSM (src/loch/dom.ts, content/lochy.ts DOM).
 
 /** Kto zajął budynek. Nowy okupant = nowy wpis w FRAKCJE (+ jego wygląd w gen/przejete.ts). */
 export type Frakcja = 'chochliki' | 'bandyci';
@@ -25,8 +25,8 @@ export const FRAKCJE: Record<Frakcja, OpisFrakcji> = {
 };
 
 export const PRZEJETE = {
-  /** Kandydaci: obrys od…do m² (większe budynki; ogromne scalone kwartały pomijamy). */
-  minM2: 400,
+  /** Kandydaci: obrys od…do m² (właściciel: „resztę losuj” – każdy dom, bez szop; ogromne scalone kwartały pomijamy). */
+  minM2: 50,
   maksM2: 9000,
   /** Kratka losowania: w każdej kratce co najwyżej jeden zajęty budynek. */
   kratkaM: 1000,
@@ -36,14 +36,22 @@ export const PRZEJETE = {
    * Szansa kratki = min(maks, K × kandydaci kratki / kandydaci w 3×3 kratkach wokół): miasteczko razem ok. 1 (czasem 2),
    * duże miasto ok. jednego na każde 3×3 km zabudowy (właściciel: „max kilkanaście w mieście, w małych miasteczkach 1 może 2”).
    */
-  K: 0.85,
+  K: 0.8,
   maks: 0.75,
   /** Miasteczko (okolica poniżej tylu kandydatów) dostaje więcej: zwykle 1, czasem 2. */
   miasteczkoDo: 400,
-  miasteczko: 1.5,
-  /** Wieś się nie liczy: okolica musi mieć tylu kandydatów, a sama kratka co najmniej tylu. */
-  okolicaOd: 60,
-  kratkaOd: 8,
+  miasteczko: 1.2,
+  /** Wieś też (właściciel: „w Jastkowie, jeśli jest 100 domów, to jeden może być zajęty”); przysiółek nie: okolica musi
+   * mieć tylu kandydatów, a sama kratka co najmniej tylu. */
+  okolicaOd: 25,
+  kratkaOd: 6,
+  /**
+   * Zakazane (właściciel: „z OSM bierz tylko zakazane typy jak szpital itd.”): budynki miejsc tych rodzajów i ich teren –
+   * każdy budynek, którego środek leży bliżej niż tyle metrów od drzwi takiego miejsca (szpital to zwykle kilka budynków).
+   */
+  zakazaneWokol: { hospital: 140, school: 70, university: 90, police: 50, church: 45 } as Record<string, number>,
+  /** Zakazane po nazwie budynku z OSM. */
+  zakazanaNazwa: /szpital|klinik|przychodn|hospital|clinic|szkoł|szkol|przedszkol|liceum|technikum|gimnazj|school|kindergarten|uniwersyt|politechn|akademi|universit|college|kości|kosciol|cerkie|cerkw|kaplic|klasztor|synagog|meczet|church|chapel|monaster|mosque|policj|komend|police|wojsk|jednostka|koszar|military|barracks|muzeum|museum|pomnik|memorial/i,
   /** Ile brudu wokół budynku (px generatora od ściany). */
   brudPx: 22,
 };

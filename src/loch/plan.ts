@@ -3,6 +3,7 @@
 // ten sam loch dla każdego i po każdym wejściu. Bez Phasera i DOM-u (scripts/test-lochy.mjs liczy to w Node).
 import { rng } from '../rng';
 import { LOCH, LOCHY, POZIOMY_LOCHU, jaskiniowy, type RodzajLochu } from '../content/lochy';
+import type { Frakcja } from '../content/przejete';
 import { MAKS_WEZLOW, POZIOMY_ZWYKLE, SKALE, ZYLY, type SkalaLochu, type Surowiec } from '../content/kopalnie';
 
 export interface Komnata {
@@ -53,6 +54,10 @@ export interface PlanLochu {
   skala: SkalaLochu;
   /** Żyły rudy w licu ściany (kratka podłogi pod licem) – kopie się je kilofem. */
   zyly: { x: number; y: number; s: Surowiec }[];
+  /** Zajęty dom (src/loch/dom.ts): schody do piwnicy na parterze, klasa trudności piętra, kto go zajął. */
+  piwnica?: { x: number; y: number } | null;
+  klasa?: number;
+  dom?: { frakcja: Frakcja; pieter: number; maPiwnice: boolean };
 }
 
 /** Jaskinie i kopalnie: wielkość i surowce z miejsca (content/kopalnie.ts). */
@@ -261,34 +266,7 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
   const ks = komnaty[skarb];
   const skrzynia = { x: ks.cx, y: ks.y0 + 1 };
 
-  // Ściany: skała w promieniu L.sciana od podłogi (dalej nikt nie zajrzy).
-  const sciana = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (at(x, y)) continue;
-    let blisko = false;
-    for (let dy = -L.sciana; dy <= L.sciana && !blisko; dy++) for (let dx = -L.sciana; dx <= L.sciana; dx++) if (at(x + dx, y + dy)) { blisko = true; break; }
-    if (blisko) sciana[y * w + x] = 1;
-  }
-  // Prostokąty: odcinki w wierszach, sklejane z identycznymi z wiersza wyżej.
-  const sciany: [number, number, number, number][] = [];
-  let otwarte = new Map<string, [number, number, number, number]>();
-  for (let y = 0; y <= h; y++) {
-    const teraz = new Map<string, [number, number, number, number]>();
-    if (y < h) {
-      for (let x = 0; x < w; ) {
-        if (!sciana[y * w + x]) { x++; continue; }
-        let e = x;
-        while (e < w && sciana[y * w + e]) e++;
-        const key = `${x},${e}`;
-        const stary = otwarte.get(key);
-        if (stary) { stary[3] = y + 1; teraz.set(key, stary); otwarte.delete(key); }
-        else teraz.set(key, [x, y, e, y + 1]);
-        x = e;
-      }
-    }
-    for (const p of otwarte.values()) sciany.push(p);
-    otwarte = teraz;
-  }
+  const sciany = scianyPlanu(g, w, h, L.sciana);
 
   // Pochodnie na północnych ścianach komnat (lico widać od dołu), co L.pochodniaCo kratek.
   const pochodnie: { x: number; y: number }[] = [];
@@ -397,4 +375,37 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
 /** Kratka podłogi? (poza planem: skała) */
 export function podloga(p: PlanLochu, x: number, y: number) {
   return x >= 0 && y >= 0 && x < p.w && y < p.h && p.siatka[y * p.w + x] === 1;
+}
+
+/** Ściany: skała w promieniu `grubosc` kratek od podłogi (dalej nikt nie zajrzy), sklejona w prostokąty [x0, y0, x1, y1). */
+export function scianyPlanu(g: Uint8Array, w: number, h: number, grubosc: number): [number, number, number, number][] {
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : g[y * w + x]);
+  const sciana = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (at(x, y)) continue;
+    let blisko = false;
+    for (let dy = -grubosc; dy <= grubosc && !blisko; dy++) for (let dx = -grubosc; dx <= grubosc; dx++) if (at(x + dx, y + dy)) { blisko = true; break; }
+    if (blisko) sciana[y * w + x] = 1;
+  }
+  // Prostokąty: odcinki w wierszach, sklejane z identycznymi z wiersza wyżej.
+  const sciany: [number, number, number, number][] = [];
+  let otwarte = new Map<string, [number, number, number, number]>();
+  for (let y = 0; y <= h; y++) {
+    const teraz = new Map<string, [number, number, number, number]>();
+    if (y < h) {
+      for (let x = 0; x < w; ) {
+        if (!sciana[y * w + x]) { x++; continue; }
+        let e = x;
+        while (e < w && sciana[y * w + e]) e++;
+        const key = `${x},${e}`;
+        const stary = otwarte.get(key);
+        if (stary) { stary[3] = y + 1; teraz.set(key, stary); otwarte.delete(key); }
+        else teraz.set(key, [x, y, e, y + 1]);
+        x = e;
+      }
+    }
+    for (const p of otwarte.values()) sciany.push(p);
+    otwarte = teraz;
+  }
+  return sciany;
 }

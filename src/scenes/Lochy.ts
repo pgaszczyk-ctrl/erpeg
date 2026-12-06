@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
-import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, type RodzajLochu } from '../content/lochy';
+import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, DOM, DOM_FRAKCJE, type RodzajLochu } from '../content/lochy';
 import { JASKINIE, KOPALNIE_STALE, SKALE, ZYLY, ZYLY_TEKSTY, regionZloz, type SkalaLochu, type Surowiec } from '../content/kopalnie';
 import { tr } from '../i18n';
 import { BERSERKER } from '../content/gangi';
@@ -15,6 +15,10 @@ import { kapniecie, pukanie } from '../sfx';
 import { hashLochu, podloga, type PlanLochu } from '../loch/plan';
 import type { RodzajWroga } from '../content/fabula';
 import { pasekWyjsciaZLochu } from '../ui/lochWyjscie';
+import type { Frakcja } from '../content/przejete';
+import { FRAKCJE } from '../content/przejete';
+import { cechyDomu } from '../loch/dom';
+import type { Building } from '../map/CityMap';
 
 const M = PX_PER_M;
 /** Rysunek lochu: tyle pikseli płótna na piksel mapy (jak postacie – piksel świata to pół piksela mapy). */
@@ -58,6 +62,8 @@ export interface WejscieLochu {
   /** Caves and mines: size (content/kopalnie.ts) and a fixed mine's own name. */
   skala?: SkalaLochu;
   nazwa?: string;
+  /** Zajęty dom (src/przejete.ts): wejście to drzwi budynku; wnętrze z jego obrysu (src/loch/dom.ts). */
+  dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number; rings: number[][]; drzwi: { x: number; y: number }; adres?: string };
 }
 
 function poleRing(r: number[]) {
@@ -331,6 +337,9 @@ export class LochyWejscia {
   /** Per shown entrance: next knock, last knock, doors open (1) and when they last changed. */
   private stan = new Map<string, { nast: number; puk: number; otw: number; zmiana: number }>();
   readonly lista: WejscieLochu[] = [];
+  /** Zajęte dziś budynki (MapRenderer.przejecia) i dzień – ich drzwi są wejściami (GameScene ustawia). */
+  zajete: () => { b: Building; frakcja: Frakcja }[] = () => [];
+  dzien = '';
 
   constructor(private scene: Phaser.Scene, private city: CityMap) {
     tekstury(scene);
@@ -411,6 +420,7 @@ export class LochyWejscia {
       this.dodaj(id, this.swiatynia(p));
     }
     this.jaskinie(px, py, R);
+    this.domy(px, py, R);
     // Daleko od bohatera: obrazki zdjęte (wrócą, gdy podejdzie).
     for (const w of this.lista) {
       const blisko = Math.abs(w.x - px) < R * 1.2 && Math.abs(w.y - py) < R * 1.2;
@@ -463,6 +473,22 @@ export class LochyWejscia {
         const kop = r() < (reg ? JASKINIE.kopalnieWRegionie : JASKINIE.kopalnie);
         this.dodaj(id, { id: `${c.id}:jaskinia:${gx}:${gy}`, rodzaj: kop ? 'kopalnia' : 'jaskinia', x: q.x, y: q.y, seed: hashLochu(`jaskinia:${gx}:${gy}:seed`), skala: reg ? 'duzy' : 'zwykly' });
       }
+    }
+  }
+
+  /** Zajęte budynki: wejście w ich drzwiach (właściciel: „zrób wejście do takiej chałupy”). Dzień w ziarnie – jutro inny dom. */
+  private domy(px: number, py: number, R: number) {
+    const c = this.city;
+    for (const { b, frakcja } of this.zajete()) {
+      const id = `dom:${b.id}`;
+      if (this.znane.has(id)) continue;
+      const d = c.entranceOf(b);
+      if (Math.abs(d.x - px) > R || Math.abs(d.y - py) > R) continue;
+      const seed = hashLochu(`${c.id}|${this.dzien}|dom|${b.id}`);
+      const cechy = cechyDomu(seed, b.levels || 1);
+      const w: WejscieLochu = { id: `${c.id}:${id}`, rodzaj: 'dom', x: d.x, y: d.y, seed, dom: { frakcja, ...cechy, rings: b.rings, drzwi: d, adres: b.addresses[0] } };
+      this.znane.set(id, w);
+      this.lista.push(w);
     }
   }
 
@@ -525,6 +551,14 @@ export class LochyWejscia {
 
   private pokaz(w: WejscieLochu) {
     const s = this.scene;
+    if (w.dom) {
+      // Drzwi namalował już generator budynku: tylko przyćmiony blask w progu (żar chochlików / dym bandytów).
+      const kol = w.dom.frakcja === 'chochliki' ? 0xff8a3a : FRAKCJE[w.dom.frakcja].dym;
+      const blask = s.add.image(w.x, w.y - 3, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(kol).setDisplaySize(26, 18).setDepth(w.y - 1).setAlpha(0.3);
+      s.tweens.add({ targets: blask, alpha: { from: 0.18, to: 0.42 }, duration: 1400 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.obrazki.set(w.id, [blask]);
+      return;
+    }
     if (jaskiniowy(w.rodzaj)) {
       // Skalny otwór jaskini / sztolnia kopalni – bez klapy i bez pukania.
       const kop = w.rodzaj === 'kopalnia';
@@ -904,6 +938,80 @@ function scianyOrganiczne(x: CanvasRenderingContext2D, W: number, H: number, t: 
   return kapiace;
 }
 
+/** Podłoga domu: na piętrach deski (rzędy po ćwierć kratki, różne długości, słoje), w piwnicy kamienne płyty. */
+function podlogaDomu(x: CanvasRenderingContext2D, X: number, Y: number, t: number, tx: number, ty: number, piwnica: boolean, seed: number, r: () => number) {
+  if (piwnica) {
+    const PL = ['#4e4842', '#48433d', '#55504a', '#443f3a'];
+    const h = (((tx >> 1) * 73856093) ^ ((ty >> 1) * 19349663) ^ seed) >>> 0;
+    x.fillStyle = PL[h % PL.length]; x.fillRect(X, Y, t, t);
+    x.fillStyle = '#2c2723';
+    if (ty % 2 === 0) x.fillRect(X, Y, t, 1);
+    if (tx % 2 === 0) x.fillRect(X, Y, 1, t);
+    if (r() < 0.25) { x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(X + Math.floor(r() * (t - 4)), Y + Math.floor(r() * (t - 3)), 4, 3); }
+    return;
+  }
+  const DE = ['#8a6440', '#7f5b3a', '#94704a', '#77553a', '#86603d'];
+  const hd = Math.max(3, Math.round(t / 4));
+  for (let yy = 0; yy < t; yy += hd) {
+    const rzad = ty * 8 + Math.floor(yy / hd);
+    // Deska: długość 3–6 kratek, przesunięcie zależne od rzędu (spoiny nie w jednej linii).
+    const dl = 3 + (((rzad * 2654435761) >>> 0) % 4);
+    const off = ((rzad * 40503) >>> 0) % dl;
+    const nr = Math.floor((tx + off) / dl);
+    const h = (((nr * 73856093) ^ (rzad * 19349663) ^ seed) >>> 0);
+    x.fillStyle = DE[h % DE.length]; x.fillRect(X, Y + yy, t, hd);
+    if ((h >> 5) % 3 === 0) { x.fillStyle = 'rgba(40,24,12,0.22)'; x.fillRect(X + ((h >> 8) % t), Y + yy + 1, Math.min(t, 6), 1); }
+    x.fillStyle = 'rgba(255,230,190,0.08)'; x.fillRect(X, Y + yy, t, 1);
+    x.fillStyle = '#4a3020'; x.fillRect(X, Y + yy + hd - 1, t, 1);
+    if ((tx + off) % dl === 0) x.fillRect(X, Y + yy, 1, hd);
+  }
+  if (r() < 0.06) { x.fillStyle = 'rgba(30,20,12,0.35)'; x.fillRect(X + Math.floor(r() * (t - 5)), Y + Math.floor(r() * (t - 3)), 5, 3); }
+}
+
+/** Lico ściany domu: czerwona cegła (piwnica ciemniejsza), na piętrach jaśniejsza fuga; okno – rama, szyby, czasem zabite deskami albo wybite. */
+function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, okno: boolean, seed: number, r: () => number) {
+  const CEG = piwnica ? ['#5e3a2e', '#553428', '#64402f', '#4e3026'] : ['#9a523b', '#8c4a35', '#a45c42', '#7f4331', '#93503a'];
+  x.fillStyle = piwnica ? '#3e322b' : '#c8b49a'; x.fillRect(X, yL, t, hL);
+  const hc = 3;
+  for (let i = 0, yy = yL; yy < Y + t; i++, yy += hc) {
+    const off = (i % 2) * 3;
+    for (let bx = X - 6 + off; bx < X + t; bx += 6) {
+      const h = ((Math.floor((bx - X + tx * t) / 6) * 73856093) ^ ((ty * 40 + i) * 19349663) ^ seed) >>> 0;
+      x.fillStyle = CEG[h % CEG.length];
+      const a = Math.max(X, bx), b = Math.min(X + t, bx + 5);
+      if (b > a) x.fillRect(a, yy, b - a, Math.min(hc - 1, Y + t - yy));
+    }
+  }
+  x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(X, Y + t - 2, t, 2);
+  if (!piwnica && r() < 0.12) { x.fillStyle = 'rgba(20,14,12,0.35)'; x.fillRect(X + Math.floor(r() * (t - 4)), yL + Math.floor(r() * (hL - 4)), 3, 4); }
+  if (piwnica && r() < 0.1) { x.fillStyle = '#56703f'; x.fillRect(X + Math.floor(r() * (t - 3)), yL, 2, 3); }
+  if (!okno) return;
+  const ow = Math.max(6, Math.round(t * 0.62)), oh = Math.max(7, Math.round(hL * 0.52));
+  const ox = X + Math.round((t - ow) / 2), oy = yL + Math.max(2, Math.round(hL * 0.14));
+  const ink = '#1e1a24';
+  x.fillStyle = ink; x.fillRect(ox - 1, oy - 1, ow + 2, oh + 2);
+  x.fillStyle = '#5a3a22'; x.fillRect(ox, oy, ow, oh);
+  const h = (((tx * 2654435761) ^ (ty * 40503) ^ seed) >>> 0) % 100;
+  if (h < 30) {
+    // Zabite deskami.
+    x.fillStyle = '#2a1c14'; x.fillRect(ox + 1, oy + 1, ow - 2, oh - 2);
+    for (let i = 0; i < 3; i++) { const py = oy + 1 + Math.round(((oh - 3) * (i + 0.5)) / 3) - 1; x.fillStyle = i % 2 ? '#8a6a46' : '#7a5a3a'; x.fillRect(ox - 1, py, ow + 2, 2); x.fillStyle = '#c0c0c0'; x.fillRect(ox, py, 1, 1); x.fillRect(ox + ow - 1, py, 1, 1); }
+  } else {
+    // Szyby: niebo za oknem, krzyż ramy; wybite – ciemna dziura i odłamki.
+    const wybite = h < 55;
+    x.fillStyle = '#bcd6e6'; x.fillRect(ox + 1, oy + 1, ow - 2, oh - 2);
+    x.fillStyle = '#e8f4fa'; x.fillRect(ox + 1, oy + 1, Math.max(1, Math.floor((ow - 2) / 3)), 1);
+    if (wybite) {
+      x.fillStyle = '#d8eaf2';
+      x.beginPath(); x.moveTo(ox + 1, oy + 1); x.lineTo(ox + ow - 1, oy + 1); x.lineTo(ox + Math.round(ow * 0.6), oy + Math.round(oh * 0.45)); x.lineTo(ox + Math.round(ow * 0.3), oy + Math.round(oh * 0.6)); x.lineTo(ox + 1, oy + oh - 1); x.closePath(); x.fill();
+      x.fillStyle = '#8fb3c8'; x.fillRect(ox + 2, oy + 2, 1, 2);
+    }
+    x.fillStyle = '#5a3a22'; x.fillRect(ox + Math.floor(ow / 2), oy, 1, oh); x.fillRect(ox, oy + Math.floor(oh / 2), ow, 1);
+  }
+  // Parapet.
+  x.fillStyle = '#d8c8b0'; x.fillRect(ox - 1, oy + oh + 1, ow + 2, 1);
+}
+
 export class LochWnetrze {
   readonly plan: PlanLochu;
   private img: Phaser.GameObjects.Image[] = [];
@@ -945,6 +1053,11 @@ export class LochWnetrze {
 
   get opis() {
     const o = LOCHY[this.plan.rodzaj];
+    const d = this.plan.dom;
+    if (d) {
+      const f = DOM_FRAKCJE[d.frakcja];
+      return { nazwa: this.h.nazwa ?? tr(f.nazwa), wejscie: tr(f.wejscie), wezly: o.wezly, potwory: f.potwory, straznik: f.straznik, obstawa: f.obstawa, kolory: o.kolory, nagroda: o.nagroda };
+    }
     if (!this.h.nazwa && !this.h.straznik) return o;
     // Getters (nazwa/wejscie in the player's language) don't survive a spread, so the base is read field by field.
     return { nazwa: this.h.nazwa ?? o.nazwa, wejscie: o.wejscie, wezly: o.wezly, potwory: o.potwory, straznik: this.h.straznik ?? o.straznik, obstawa: o.obstawa, kolory: o.kolory, nagroda: o.nagroda };
@@ -952,6 +1065,7 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
+    if (this.plan.dom) return `${this.opis.nazwa} · ${LOCH_TEKSTY.pietroDomu(this.plan.poziom)}`;
     return this.plan.poziom > 1 ? `${this.opis.nazwa} · ${LOCH_TEKSTY.poziom(this.plan.poziom)}` : this.opis.nazwa;
   }
 
@@ -1016,6 +1130,14 @@ export class LochWnetrze {
     return { x: (tx + 0.5) * this.plan.T, y: (ty + 0.5) * this.plan.T };
   }
 
+  /** Dom: zejście do piwnicy (na parterze). */
+  get piwnica() {
+    const q = this.plan.piwnica;
+    if (!q) return null;
+    const p = this.px(q.x, q.y);
+    return { x: p.x, y: p.y + this.plan.T * 0.5 };
+  }
+
   /** Gdzie staje bohater po zejściu. */
   get start() {
     return this.px(this.plan.start.x, this.plan.start.y);
@@ -1050,6 +1172,9 @@ export class LochWnetrze {
     const marmur = p.ukrytyPoziom;
     const zmurszaly = !marmur && !jaskiniowy(p.rodzaj);
     const kopalnia = p.rodzaj === 'kopalnia';
+    // Zajęty dom (src/loch/dom.ts): ceglane ściany z oknami, deski na piętrach; piwnica ciemniejsza, bez okien.
+    const dom = p.rodzaj === 'dom', piwnicaDomu = dom && p.poziom === 0;
+    const okna: { x: number; y: number }[] = [];
     const MECH = '#56703f';
     const scianaKratka = new Set<number>();
     for (const [a, b, cc, d] of p.sciany) for (let ty = b; ty < d; ty++) for (let tx = a; tx < cc; tx++) scianaKratka.add(ty * p.w + tx);
@@ -1101,6 +1226,7 @@ export class LochWnetrze {
         // Rzadkie większe szczegóły na wierzchu (mogą zachodzić na sąsiedni kafel, więc nie widać siatki).
         continue;
       }
+      if (dom) { podlogaDomu(x, X, Y, t, tx, ty, piwnicaDomu, p.seed, r); if (!pod(tx, ty - 1)) { x.fillStyle = 'rgba(0,0,0,0.32)'; x.fillRect(X, Y, t, 5); x.fillStyle = 'rgba(0,0,0,0.14)'; x.fillRect(X, Y + 5, t, 4); } if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(X, Y, 4, t); } continue; }
       x.fillStyle = K.plyta[blok % K.plyta.length];
       x.fillRect(X, Y, t, t);
       // Drobny szum.
@@ -1167,6 +1293,14 @@ export class LochWnetrze {
             x.fillStyle = UK.licoCien; x.fillRect(px0 + 5, yL + 3, 1, hL - 7); x.fillRect(px0 + 2, yL + 4, 1, hL - 9);
             x.fillStyle = UK.zloto; x.fillRect(px0 - 1, yL + 3, 8, 2); x.fillRect(px0 - 1, Y + t - 5, 8, 1);
           }
+          continue;
+        }
+        if (dom) {
+          // Okno tylko w ścianie zewnętrznej (nad nią nie ma podłogi – ściana działowa ma podłogę z obu stron), co 2 kratki.
+          const zewn = !pod(tx, ty - 1) && !pod(tx, ty - 2);
+          const okno = !piwnicaDomu && zewn && (tx + (p.seed % 2)) % 2 === 0 && pod(tx - 1, ty + 1) && pod(tx + 1, ty + 1);
+          licoDomu(x, X, yL, t, hL, Y, tx, ty, piwnicaDomu, okno, p.seed, r);
+          if (okno) okna.push({ x: tx, y: ty });
           continue;
         }
         x.fillStyle = K.lico;
@@ -1455,13 +1589,18 @@ export class LochWnetrze {
 
     // Schody w górę, smuga światła dziennego z góry.
     const sch = this.px(p.schody.x, p.schody.y);
-    s.add.image(sch.x, sch.y - T * 0.5, 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
-    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(T * 5, T * 4).setDepth(1_041_200).setAlpha(0.35);
+    // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
+    s.add.image(sch.x, sch.y - T * 0.5, dom && p.poziom > 1 ? 'loch-w-dol' : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!dom || p.poziom === 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(T * 5, T * 4).setDepth(1_041_200).setAlpha(0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
+    if (p.piwnica) {
+      const z = this.px(p.piwnica.x, p.piwnica.y);
+      s.add.image(z.x, z.y - T * 0.5, 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+    }
     if (p.zejscie) {
       const z = this.px(p.zejscie.x, p.zejscie.y);
-      s.add.image(z.x, z.y - T * 0.5, 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+      s.add.image(z.x, z.y - T * 0.5, dom ? 'loch-schody' : 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     }
     if (p.ukryte) {
       const u = this.px(p.ukryte.x, p.ukryte.y);
@@ -1492,15 +1631,22 @@ export class LochWnetrze {
       const plusk = s.add.image(q.x, q.y1, 'loch-plusk', 'p0').setScale(1 / D).setDepth(q.y1 + 0.5).setVisible(false);
       this.krople.push({ ...q, kropla, plusk, dzwiek: -1 });
     }
-    // Ciemność poza lampą i pochodniami (nad mgłą wojny, pod światłami).
-    this.ciemno = s.add.rectangle(0, 0, 10, 10, 0x05040a, LOCH.ciemnosc).setOrigin(0).setDepth(999_500);
+    // Dom: dzienne światło przez okna (plama na podłodze pod oknem).
+    for (const o of okna) {
+      const at = this.px(o.x, o.y + 1);
+      const sw = s.add.image(at.x, at.y + T * 0.3, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff1d6).setDisplaySize(T * 3.2, T * 3.6).setDepth(1_041_200).setAlpha(0.42);
+      this.img.push(sw);
+    }
+    // Ciemność poza lampą i pochodniami (nad mgłą wojny, pod światłami). Dom: na piętrach jasno (okna), w piwnicy ciemno.
+    const ciemnosc = dom ? (piwnicaDomu ? DOM.ciemnoscPiwnicy : DOM.ciemnoscPietra) : LOCH.ciemnosc;
+    this.ciemno = s.add.rectangle(0, 0, 10, 10, 0x05040a, ciemnosc).setOrigin(0).setDepth(999_500);
   }
 
   private planujPotwory() {
     const p = this.plan, O = this.opis, T = p.T;
     const r = rng(p.seed ^ 0x2545f491);
     let pierwszaGrupa = -1;
-    if (!p.tutorial && p.poziom > 1 && !p.ukrytyPoziom) {
+    if (!p.tutorial && (p.dom || p.poziom > 1) && !p.ukrytyPoziom) {
       p.komnaty.forEach((k, i) => {
         if (!k.duza || k.wejscie || (k.skarb && p.maSkrzynie)) return;
         if (pierwszaGrupa < 0 || k.glebokosc < p.komnaty[pierwszaGrupa].glebokosc) pierwszaGrupa = i;
@@ -1527,7 +1673,7 @@ export class LochWnetrze {
       } else {
         const los = r();
         if (i !== pierwszaGrupa && los > (jaskiniowy(p.rodzaj) ? SKALE[p.skala].szansaGrupy : LOCH.szansaGrupy)) return;
-        const [a, b] = LOCH.wKomnacie;
+        const [a, b] = p.dom ? DOM.wPokoju : LOCH.wKomnacie;
         const ile = Math.max(i === pierwszaGrupa ? 2 : 1,
           Math.round(a + (b - a) * (0.25 + 0.75 * k.glebokosc) * (0.6 + 0.4 * r())));
         for (let j = 0; j < ile; j++) kinds.push({ kind: O.potwory[Math.floor(r() * O.potwory.length)], straznik: false });
@@ -1546,7 +1692,8 @@ export class LochWnetrze {
     });
     const komnatyZLucznikiem = new Set<number>();
     const komnatyZBandytami = new Set<number>();
-    const balans = balansPietra(p.tutorial ? 1 : p.poziom);
+    const klasa = p.klasa ?? p.poziom;
+    const balans = balansPietra(p.tutorial ? 1 : klasa);
     const premiaMiejsca = (jaskiniowy(p.rodzaj) && !p.tutorial ? (p.rodzaj === 'jaskinia' ? 1.4 : 1.25) : 1) *
       (p.ukrytyPoziom ? POZIOMY_LOCHU.mocUkrytego : 1);
     const mnoznikHp = balans.hp * premiaMiejsca;
@@ -1556,13 +1703,13 @@ export class LochWnetrze {
       const obstawa = p.rodzaj === 'krypta' && p.poziom >= 3 && !l.straznik && (l.kind === 'zombie' || l.kind === 'szkielet');
       const lucznik = obstawa && p.poziom >= 5 && !komnatyZLucznikiem.has(l.komnata);
       if (lucznik) komnatyZLucznikiem.add(l.komnata);
-      const skokBandytow = !p.tutorial && p.poziom >= 3 && l.kind === 'bandyta' && !komnatyZBandytami.has(l.komnata);
+      const skokBandytow = !p.tutorial && klasa >= 3 && l.kind === 'bandyta' && !komnatyZBandytami.has(l.komnata);
       if (skokBandytow) komnatyZBandytami.add(l.komnata);
       if (this.stan.zabici.has(i)) return;
       const k = p.komnaty[l.komnata];
       const R = Math.max(k.x1 - k.x0, k.y1 - k.y0) * T * 0.9 + 4 * T;
       const e = this.h.spawn(l.x, l.y, lucznik ? 'szkielet' : l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
-      if (!p.tutorial) e.poziomLochu = p.poziom;
+      if (!p.tutorial) e.poziomLochu = klasa;
       e.skokBandytow = skokBandytow;
       if (lucznik) e.rolaKrypty = 'lucznik';
       else if (obstawa && l.kind === 'szkielet') e.rolaKrypty = 'tarczownik';
@@ -1660,11 +1807,15 @@ export class LochWnetrze {
   private ostrzegl = false;
 
   /** Co jest w zasięgu ręki: schody w górę, zejście w głąb albo skrzynia. */
-  przy(x: number, y: number): 'schody' | 'zejscie' | 'skrzynia' | null {
-    const r = LOCH.dotykM * M;
-    const s = this.schody, k = this.skrzynia, z = this.zejscie;
-    if (Math.hypot(s.x - x, s.y - y) < r) return 'schody';
-    if (z && Math.hypot(z.x - x, z.y - y) < r) return 'zejscie';
+  przy(x: number, y: number): 'schody' | 'zejscie' | 'piwnica' | 'skrzynia' | null {
+    const r = LOCH.dotykM * M * (this.plan.dom ? 0.6 : 1);
+    const s = this.schody, k = this.skrzynia, z = this.zejscie, pw = this.piwnica;
+    // Najbliższe z wejść (w domu schody stoją blisko siebie).
+    const kand: ['schody' | 'zejscie' | 'piwnica', number][] = [['schody', Math.hypot(s.x - x, s.y - y)]];
+    if (z) kand.push(['zejscie', Math.hypot(z.x - x, z.y - y)]);
+    if (pw) kand.push(['piwnica', Math.hypot(pw.x - x, pw.y - y)]);
+    kand.sort((a, b) => a[1] - b[1]);
+    if (kand[0][1] < r) return kand[0][0];
     if (this.plan.maSkrzynie && Math.hypot(k.x - x, k.y - y) < r) return 'skrzynia';
     return null;
   }

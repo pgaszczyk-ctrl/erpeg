@@ -7,7 +7,7 @@
 import type { RodzajWroga } from './fabula';
 import { tx } from '../i18n';
 
-export type RodzajLochu = 'krypta' | 'podziemia' | 'jaskinia' | 'kopalnia';
+export type RodzajLochu = 'krypta' | 'podziemia' | 'jaskinia' | 'kopalnia' | 'dom';
 
 /** Jaskinie i kopalnie: nieregularne komnaty, kręte korytarze, żyły rudy, skarb w leżu (content/kopalnie.ts). */
 export const jaskiniowy = (r: RodzajLochu) => r === 'jaskinia' || r === 'kopalnia';
@@ -102,6 +102,63 @@ export const LOCHY: Record<RodzajLochu, OpisLochu> = {
     },
     nagroda: { monety: [140, 280], exp: 280, mikstura: 1, diament: 0.05 },
   },
+  // Zajęty dom (właściciel, 6.12.2026: przejęte budynki – „zrób wejście do takiej chałupy”): wnętrze z obrysu OSM ×3,
+  // piętra z OSM, mieszkańcy według tego, kto zajął budynek (DOM_FRAKCJE). Tu tylko wartości domyślne (chochliki).
+  dom: {
+    get nazwa() { return tx('Zajęty dom', 'Occupied house'); },
+    get wejscie() { return tx('Drzwi wiszą na jednym zawiasie, okna zabite deskami. Ze środka dochodzą szmery i czyjś śmiech.\n\nWejść do środka?', 'The door hangs by one hinge, the windows are boarded up. Rustling and someone\'s laughter come from inside.\n\nGo in?'); },
+    wezly: [[1, 1], [1, 1]],
+    potwory: ['glut', 'glut', 'glut'],
+    straznik: 'wielki_glut',
+    obstawa: ['glut', 'glut'],
+    kolory: {
+      plyta: ['#6b4a32', '#634430', '#71503a', '#5d412d'],
+      spoina: '#3a2618',
+      wierzch: '#1c1612',
+      lico: '#857563',
+      licoCien: '#5a4e42',
+      akcent: '#4a3a2c',
+    },
+    nagroda: { monety: [50, 110], exp: 90, mikstura: 1, diament: 0.01 },
+  },
+};
+
+/** Mieszkańcy zajętego domu według okupanta (content/przejete.ts FRAKCJE). Nowa frakcja = nowy wpis. */
+export const DOM_FRAKCJE: Record<import('./przejete').Frakcja, { potwory: RodzajWroga[]; straznik: RodzajWroga; obstawa: RodzajWroga[]; nazwa: { pl: string; en: string }; wejscie: { pl: string; en: string } }> = {
+  chochliki: {
+    potwory: ['glut', 'glut', 'glut'], straznik: 'wielki_glut', obstawa: ['glut', 'glut'],
+    nazwa: { pl: 'Dom zajęty przez chochliki', en: 'House taken by imps' },
+    wejscie: { pl: 'Z wybitych okien bije ciepły blask, a w środku coś chichocze i brzęczy kradzionym metalem. Chochliki urządziły tu sobie gniazdo.\n\nWejść do środka?', en: 'A warm glow spills from the broken windows, and inside something giggles and clinks stolen metal. Imps have made a nest here.\n\nGo in?' },
+  },
+  bandyci: {
+    potwory: ['bandyta', 'bandyta', 'bandyta'], straznik: 'herszt', obstawa: ['bandyta', 'bandyta'],
+    nazwa: { pl: 'Dom zajęty przez bandytów', en: 'House taken by bandits' },
+    wejscie: { pl: 'Okna zabite deskami, przed drzwiami skrzynie z łupem. Ze środka dochodzą rubaszne śmiechy i stukot kubków. Bandyci zrobili tu sobie kryjówkę.\n\nWejść do środka?', en: 'Boarded-up windows, crates of loot by the door. Coarse laughter and the clatter of mugs come from inside. Bandits have made a hideout here.\n\nGo in?' },
+  },
+};
+
+/** Zajęty dom: ile pięter najwyżej (OSM bywa po 10+), jaka trudność. WARTOŚCI DO TESTU. */
+export const DOM = {
+  /** Wnętrze = obrys z OSM powiększony tyle razy (właściciel: „powiększony 3 razy”). */
+  powiekszenie: 3,
+  /** Pięter (z parterem) najwyżej – wyższe budynki mają tyle. */
+  maksPieter: 4,
+  /** Parterowy dom ma piwnicę z taką szansą. */
+  piwnica: 0.5,
+  /** Klasa trudności budynku (parter) losowana z [od, do]; piwnica +1, każde piętro +2 (właściciel). */
+  klasa: [1, 3] as [number, number],
+  piwnicaPlus: 1,
+  pietroPlus: 2,
+  /** Wnętrze w kratkach: co najmniej / najwyżej (bok). */
+  minBok: 8,
+  maksBok: 70,
+  /** Pokój dzielimy ścianą, gdy jest dłuższy niż tyle kratek. */
+  pokojDo: 12,
+  /** Ciemność wnętrza (0..1, poza lampą): piętra mają okna – jasno, piwnica ciemna jak loch (właściciel: „jaśniejsze na piętrach niż w piwnicy”). */
+  ciemnoscPietra: 0.14,
+  ciemnoscPiwnicy: 0.58,
+  /** Lokatorów w pokoju [min, max] (dom ma ciaśniej niż loch). */
+  wPokoju: [1, 3] as [number, number],
 };
 
 export const LOCH = {
@@ -229,11 +286,11 @@ export const UKRYTY_POZIOM = {
   liczniej: 1.3,
   /** Szansa, że potwór w komnacie jest z elity (silniejsze rodzaje danego lochu). */
   szansaElity: 0.25,
-  elita: { krypta: ['zombie', 'zombie', 'upior'], podziemia: ['wielki_glut', 'herszt'], jaskinia: ['koziol', 'warg'], kopalnia: ['koziol', 'warg'] } as Record<RodzajLochu, RodzajWroga[]>,
+  elita: { krypta: ['zombie', 'zombie', 'upior'], podziemia: ['wielki_glut', 'herszt'], jaskinia: ['koziol', 'warg'], kopalnia: ['koziol', 'warg'], dom: ['wielki_glut', 'herszt'] } as Record<RodzajLochu, RodzajWroga[]>,
   /** Szansa, że zwykły potwór wpada w szał (berserker: szybszy, częstsze ciosy, czerwona poświata). */
   berserk: 0.18,
   /** Dodatkowa obstawa strażnika skrzyni. */
-  obstawa: { krypta: ['zombie', 'szkielet'], podziemia: ['herszt', 'bandyta'], jaskinia: ['warg', 'koziol'], kopalnia: ['warg', 'koziol'] } as Record<RodzajLochu, RodzajWroga[]>,
+  obstawa: { krypta: ['zombie', 'szkielet'], podziemia: ['herszt', 'bandyta'], jaskinia: ['warg', 'koziol'], kopalnia: ['warg', 'koziol'], dom: ['bandyta', 'glut'] } as Record<RodzajLochu, RodzajWroga[]>,
   /** Kolory marmurowej sali. */
   kolory: {
     jasny: ['#ece6da', '#e3dccd', '#efe9de'], ciemny: ['#3b3542', '#332e3a', '#403946'],
@@ -283,6 +340,18 @@ export const LOCH_TEKSTY = {
   get scianaPeka() { return tx('Ściana się kruszy…', 'The wall crumbles…'); },
   get scianaOdkryta() { return tx('🕳 Luźna ściana runęła – za nią schody w głąb!', '🕳 The loose wall caved in – stairs lead deeper behind it!'); },
   get zejscieNizej() { return tx('Zejście', 'Way down'); },
+  pietroDomu: (n: number) => n === 0 ? tx('piwnica', 'cellar') : n === 1 ? tx('parter', 'ground floor') : tx(`${n - 1}. piętro`, `floor ${n - 1}`),
+  get schodyWGore() { return tx('⬆ Schody na górę', '⬆ Stairs up'); },
+  get schodyWDol() { return tx('⬇ Schody w dół', '⬇ Stairs down'); },
+  get doPiwnicy() { return tx('⬇ Zejście do piwnicy', '⬇ Down to the cellar'); },
+  get drzwiNaUlice() { return tx('🚪 Drzwi na ulicę', '🚪 Door to the street'); },
+  domPrzejdz: (n: number) => n === 0
+    ? tx('Strome schody prowadzą do piwnicy. Pachnie stęchlizną, a na dole ktoś szura.\n\nZejść?', 'Steep steps lead down to the cellar. It smells musty, and something shuffles below.\n\nGo down?')
+    : n === 1 ? tx('Wrócić na parter?', 'Go back to the ground floor?')
+      : tx(`Schody na ${n - 1}. piętro. Im wyżej, tym groźniej – a skrzynia z łupem czeka gdzieś na górze.\n\nIść?`, `Stairs to floor ${n - 1}. The higher you go, the more dangerous – and the chest of loot waits somewhere at the top.\n\nGo?`),
+  get wyjscDom() { return tx('Wyjść z domu na ulicę?', 'Leave the house for the street?'); },
+  get idzDom() { return tx('Idę', 'Go'); },
+  domWejscie: (klasa: number) => tx(['\n\nZ wyglądu – nic groźnego.', '\n\nWygląda na niełatwą przeprawę.', '\n\nLepiej się przygotuj – to wygląda groźnie.'][Math.max(0, Math.min(2, klasa - 1))], ['\n\nIt doesn\'t look too dangerous.', '\n\nIt looks like a tough fight.', '\n\nBetter be ready – this looks dangerous.'][Math.max(0, Math.min(2, klasa - 1))]),
   get uciekajTytul() { return tx('🏃 Ucieczka z lochu', '🏃 Escape the dungeon'); },
   get uciekajPytanie() { return tx('Na pewno chcesz uciec na powierzchnię? Wrócisz przy wejściu do lochu.', 'Do you really want to run back to the surface? You will come out by the dungeon\'s entrance.'); },
   get uciekam() { return tx('🏃 Uciekam', '🏃 Run'); },

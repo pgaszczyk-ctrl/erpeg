@@ -75,6 +75,52 @@ async function sesja(wylacz) {
     const mv = s.mapView; return { hero: [Math.round(s.player.x), Math.round(s.player.y)], b: z && [z.b.x0, z.b.y0, z.b.x1, z.b.y1].map(Math.round), z: z && mv['zaniedbanie'](z.b), hl: z && mv.highlight.has(z.b), lv: z && z.b.levels, wys: [...mv.chunks.values()].flatMap((c) => (c.wysokie ?? []).filter((q) => q.id === z.b.id).map((q) => ({ p: q.przejety?.frakcja ?? null, f: q.forma ?? null }))), stale: mv.stale.size, ww: (() => { const w = mv.wysokie.wszystkie.get(z.b.id); return w && { p: w.b.przejety?.frakcja ?? null, czeka: w.czeka, im: !!w.im, vis: w.im?.visible, pos: w.im && [Math.round(w.im.x), Math.round(w.im.y), w.w, w.h] }; })(), wv: (() => { const v = s.cameras.main.worldView; return [v.x, v.y, v.width, v.height].map(Math.round); })() }; })));
   const fps = await page.evaluate(() => Math.round(window.__game.loop.actualFps));
   console.log('fps', fps);
+  // 3. Wejście do środka: drzwi zajętego budynku to wejście (LochyWejscia), wnętrze z obrysu ×3.
+  if (!process.env.BEZ_WNETRZA) {
+    const sfx = mobile ? '-tel' : '';
+    await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.dom), null, { timeout: 30000 }).catch(() => blad('brak wejścia do zajętego domu'));
+    const czekaj = async () => {
+      await page.waitForFunction(() => { const g = window.__game.scene.getScene('game'); return g.scene.isActive() && g.loch && !g.travelling; }, null, { timeout: 60000 });
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => document.querySelectorAll('.m-screen, #samouczek-krok, .toast, #toast').forEach((e) => e.remove()));
+    };
+    const opis = () => page.evaluate(() => { const g = window.__game.scene.getScene('game'), p = g.loch.plan; return { id: g.city.id, poziom: p.poziom, klasa: p.klasa, w: p.w, h: p.h, pokoi: p.komnaty.length, potworow: g.enemies.filter((e) => e.active).length, nazwa: g.loch.nazwaPoziomu, skrzynia: p.maSkrzynie, hp: g.enemies.filter((e) => e.active).map((e) => e.hp) }; });
+    // Dwa piętra: parter → piętro.
+    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 2; w.dom.piwnica = false; g.zejdzDoLochu(w); });
+    await czekaj();
+    let o = await opis(); console.log('parter', JSON.stringify(o));
+    if (o.poziom !== 1) blad('nie parter', o.poziom);
+    await page.screenshot({ path: `${OUT}/wnetrze-parter${sfx}.png` });
+    const k1 = o.klasa;
+    await page.evaluate(() => window.__game.scene.getScene('game').przejdzPoziom(2));
+    await czekaj();
+    o = await opis(); console.log('piętro', JSON.stringify(o));
+    if (o.poziom !== 2 || o.klasa !== k1 + 2) blad('piętro: zła klasa', o.klasa, k1);
+    if (!o.skrzynia) blad('skrzynia nie na najwyższym piętrze');
+    await page.screenshot({ path: `${OUT}/wnetrze-pietro${sfx}.png` });
+    // Na dół i na ulicę.
+    await page.evaluate(() => window.__game.scene.getScene('game').przejdzPoziom(1));
+    await czekaj();
+    const przySchodach = await page.evaluate(() => { const g = window.__game.scene.getScene('game'), z = g.loch.zejscie; return Math.hypot(z.x - g.player.x, z.y - g.player.y); });
+    if (przySchodach > 30) blad('po zejściu z piętra bohater nie przy schodach', przySchodach);
+    // Parterowy z piwnicą.
+    await page.evaluate(() => window.__game.scene.getScene('game').wyjdzZLochu());
+    await page.waitForFunction(() => { const g = window.__game.scene.getScene('game'); return g.scene.isActive() && !g.loch && !g.travelling && g.lochy; }, null, { timeout: 120000 });
+    await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.dom), null, { timeout: 30000 });
+    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 1; w.dom.piwnica = true; g.zejdzDoLochu(w); });
+    await czekaj();
+    const pw = await page.evaluate(() => !!window.__game.scene.getScene('game').loch.piwnica);
+    if (!pw) blad('parter bez zejścia do piwnicy');
+    await page.evaluate(() => window.__game.scene.getScene('game').przejdzPoziom(0));
+    await czekaj();
+    o = await opis(); console.log('piwnica', JSON.stringify(o));
+    if (o.poziom !== 0 || o.klasa !== k1 + 1) blad('piwnica: zła klasa', o.klasa);
+    await page.screenshot({ path: `${OUT}/wnetrze-piwnica${sfx}.png` });
+    await page.evaluate(() => window.__game.scene.getScene('game').przejdzPoziom(1));
+    await czekaj();
+    const przyPiwnicy = await page.evaluate(() => { const g = window.__game.scene.getScene('game'), z = g.loch.piwnica; return Math.hypot(z.x - g.player.x, z.y - g.player.y); });
+    if (przyPiwnicy > 30) blad('po wyjściu z piwnicy bohater nie przy schodach', przyPiwnicy);
+  }
   await context.close();
 }
 // 2. Wyłączone: żadnej listy.

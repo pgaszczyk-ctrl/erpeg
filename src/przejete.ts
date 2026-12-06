@@ -50,12 +50,27 @@ export class Przejecia {
     return this.miejsca.has(b);
   }
 
+  /** Drzwi zakazanych miejsc (szpital, szkoła…) z promieniem ich terenu; liczone od nowa, gdy przybędzie miejsc. */
+  private zakazane: { x: number; y: number; r: number }[] = [];
+  private zakazaneIle = -1;
+  private wZakazanym(x: number, y: number) {
+    const pl = this.map.places;
+    if (this.zakazaneIle !== pl.length) {
+      this.zakazane = [];
+      for (const p of pl) { const m = PRZEJETE.zakazaneWokol[p.kind]; if (m) this.zakazane.push({ x: p.door.x, y: p.door.y, r: m * PX_PER_M }); }
+      this.zakazaneIle = pl.length;
+    }
+    return this.zakazane.some((z) => Math.abs(z.x - x) < z.r && Math.abs(z.y - y) < z.r && Math.hypot(z.x - x, z.y - y) < z.r);
+  }
+
   private kandydat(b: Building) {
     if (b.open || b.brama) return false;
     const m2 = pole(b.rings[0]) / (PX_PER_M * PX_PER_M);
     if (m2 < PRZEJETE.minM2 || m2 > PRZEJETE.maksM2) return false;
     if (this.zMiejscem(b) || this.wyklucz(b)) return false;
-    return !punktPamieci(this.map, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    if (b.name && PRZEJETE.zakazanaNazwa.test(b.name)) return false;
+    const sx = (b.x0 + b.x1) / 2, sy = (b.y0 + b.y1) / 2;
+    return !this.wZakazanym(sx, sy) && !punktPamieci(this.map, sx, sy);
   }
 
   private ramka(cx: number, cy: number) {
