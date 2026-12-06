@@ -68,6 +68,7 @@ export const NA_POSTACI: Record<string, NaPostaci> = {
   luk_rekruta: { typ: 'bron', ksztalt: 'luk', kolor: '#8a5530' },
   luk: { typ: 'bron', ksztalt: 'luk', kolor: DREWNO },
   luk_refleksyjny: { typ: 'bron', ksztalt: 'luk', kolor: DREWNO_J, zdobienie: MOSIADZ },
+  luk_marcina: { typ: 'bron', ksztalt: 'luk', kolor: '#7a4a2a', zdobienie: '#d0a548' },
   dlugi_luk: { typ: 'bron', ksztalt: 'luk', kolor: '#6e3e22', dl: 1.25 },
   kusza: { typ: 'bron', ksztalt: 'kusza', kolor: STAL, kolor2: '#8a5530' },
   pistolet_parowy: { typ: 'bron', ksztalt: 'pistolet', kolor: MOSIADZ, kolor2: DREWNO },

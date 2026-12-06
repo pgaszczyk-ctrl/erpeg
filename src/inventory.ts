@@ -591,8 +591,19 @@ export function unequip(m: Miejsce): boolean {
   return true;
 }
 
+/** Lent guard kit (src/scenes/NaborStrazy.ts): not to be sold or dropped while the training lasts. */
+const zablokowane = new Set<string>();
+export function zablokujPrzedmioty(ids: readonly string[]) {
+  zablokowane.clear();
+  for (const id of ids) zablokowane.add(id);
+}
+export const zablokowany = (id: string) => zablokowane.has(id);
+
 export function dropFromBag(index: number) {
+  const s = gear.bag[index];
+  if (s && 'item' in s && zablokowane.has(s.item)) return false;
   gear.bag.splice(index, 1);
+  return true;
 }
 
 /** Takes one item away (a story item handed over in a mission): from the backpack first, else off the body. */

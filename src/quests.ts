@@ -37,6 +37,7 @@ import { odswiezSlownictwoMisji } from './content/slownictwo';
 import type { Proba } from './content/probyMaga';
 import { live } from './walka/live';
 import { freshProlog, PROLOG_WLACZONY } from './prolog/state';
+import { napraw as naprawNabor, naborWlaczony, nowyNabor } from './nabor/stan';
 import { zapiszZasoby, wczytajZasoby } from './content/zasoby';
 import { scisnijMgle } from './map/mglaZapis';
 
@@ -52,6 +53,8 @@ export const MAX_HP = 6;
 export interface Story {
   /** Global one-time recruit origin, never keyed by the current city. */
   prolog?: import('./prolog/state').PrologState;
+  /** „Nabór do straży” (start tutorial v2, src/scenes/NaborStrazy.ts). */
+  nabor?: import('./nabor/stan').NaborState;
   st: 'start' | 'cien' | 'uczelnia' | 'smok' | 'koniec';
   /** Seconds walked before the dragon's shadow. */
   walked: number;
@@ -311,6 +314,10 @@ export function startSession(r: LoginResult, remember = true) {
   session.story = { st: 'start', walked: 0, ...(p.save.story ?? {}) };
   if (PROLOG_WLACZONY && r.newCharacter && live() && !session.story.prolog) session.story.prolog = freshProlog();
   if (!PROLOG_WLACZONY && session.story.prolog?.status === 'active') session.story.prolog.status = 'skipped';
+  // The start tutorial v2: every new character gets the offer (TEST first); older ones may join at a police door.
+  session.story.nabor = naprawNabor(session.story.nabor);
+  if (!session.story.nabor) delete session.story.nabor;
+  if (naborWlaczony() && r.newCharacter && live() && !session.story.nabor) session.story.nabor = nowyNabor();
   // Power stones are gone (4 Oct 2026): each old one is worth one diamond resurrection.
   session.diamenty = Math.max(0, p.save.diamenty ?? 0) + Math.max(0, p.save.kamienie ?? 0) * WSKRZESZENIE.diamentow;
   session.flagi = { ...(p.save.flagi ?? {}) };

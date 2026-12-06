@@ -105,7 +105,7 @@ export class StworyChibi {
     const widac = new Set<Slime>();
     for (const a of enemies) {
       if (!a.active || a.ownLook || a.inAir) continue;
-      const st = STROJE_STWOROW[a.kindId];
+      const st = (a.getData('chibiStwor') as Stroj | undefined) ?? STROJE_STWOROW[a.kindId];
       if (!st) continue;
       if (a.x < view.x - 80 || a.x > view.right + 80 || a.y < view.y - 80 || a.y > view.bottom + 80) continue;
       widac.add(a);
@@ -137,7 +137,7 @@ export class StworyChibi {
       if (!a.active) { this.stany.delete(a); continue; }
       if (widac.has(a)) continue;
       if (a.isDead) {
-        const st = STROJE_STWOROW[a.kindId]!, H = this.H(a, st);
+        const st = ((a.getData('chibiStwor') as Stroj | undefined) ?? STROJE_STWOROW[a.kindId])!, H = this.H(a, st);
         const { o } = this.poza(a, st, now);
         const kl = this.p.klatka(o, s.k, 0, 25, H, 'S') ?? s.ostatnia;
         if (kl && a.texture.key !== kl.klucz) a.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, (kl.oy - (8 * SKALA_POSTACI) / 0.5) / kl.h);

@@ -58,6 +58,7 @@ export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null 
   if (bron === 'luk') {
     if (id === 'pistolet_parowy') return 'parowy';
     if (id === 'kusza') return 'belt';
+    if (id === 'luk_marcina') return 'salwa';
     return druga.startsWith('kolczan') ? 'salwa' : 'przebicie';
   }
   if (id.startsWith('kostur')) return 'lodowa_fala';
