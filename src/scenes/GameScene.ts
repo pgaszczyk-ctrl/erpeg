@@ -2081,6 +2081,7 @@ export class GameScene extends Phaser.Scene {
     const g=this.interactionMark;g.clear();this.interactionLabel.setVisible(false);
     const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36,this.player.facing);
     this.prolog?.updateNameplates(t);
+    this.nabor?.updateNameplates(t);
     if (rysowanaMakieta) {
       for (const { place, board } of this.placeSigns.values()) {
         if (!board.active || !board.visible || Phaser.Math.Distance.Between(this.player.x, this.player.y, place.door.x, place.door.y) > 74 ||

@@ -38,7 +38,7 @@ await page.addInitScript(() => { window.__dialogi = []; window.addEventListener(
 const ev = (fn, arg) => page.evaluate(fn, arg);
 const go = async () => {
   await page.goto('about:blank');
-  await page.goto(`http://127.0.0.1:${port}/test/?lang=${lang}&pogoda=czysto&ostrosc=1&live=1&nabor=1#postac=Jam&kod=ANGELIKA`);
+  await page.goto(`http://127.0.0.1:${port}/?lang=${lang}&pogoda=czysto&ostrosc=1&live=1&nabor=1#postac=Jam&kod=ANGELIKA`);
   await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 180000 });
   await page.waitForFunction(() => document.getElementById('loading-map')?.hidden !== false, null, { timeout: 60000 });
 };
@@ -49,7 +49,6 @@ const ostatni = () => ev(() => { const d = window.__dialogi.at(-1); return d && 
 const czekajDialog = async (re) => { await page.waitForFunction((src) => new RegExp(src).test(window.__dialogi.at(-1)?.title + ' ' + window.__dialogi.at(-1)?.text), re.source, { timeout: 20000 }); return ostatni(); };
 /** Stands next to one of ours and presses E (the real interaction path: selection → the highlighted target). */
 const pogadaj = async (kto) => {
-  const n = window.__dialogi?.length;
   const ok = await ev((kto) => {
     const s = window.__game.scene.getScene('game'), t = s.nabor.interactionTargets().find((q) => q.id === `nabor:${kto}`);
     if (!t) return false;
@@ -65,13 +64,12 @@ const pogadaj = async (kto) => {
     await ev(() => window.__game.scene.getScene('game').interactChain(window.__game.scene.getScene('game').player.hitPoint(), false, false));
     await page.waitForFunction((b) => window.__dialogi.length > b, before, { timeout: 8000 });
   });
-  void n;
   return ostatni();
 };
 const traf = (cel, rodzaj, ile = 1) => ev(([cel, rodzaj, ile]) => {
   const s = window.__game.scene.getScene('game'), nb = s.nabor;
   const list = cel === 'kukla' ? [nb.kukla] : nb.partnerzy.map((p) => p.s);
-  for (const e of list) for (let i = 0; i < ile; i++) e.hit(new Phaser.Math.Vector2(s.player.x, s.player.y), s.time.now, Math.max(1, e.hp / 8), { rodzaj, bohater: true });
+  for (const e of list) for (let i = 0; i < ile; i++) if (e?.active) e.hit(s.player.getCenter(), s.time.now, Math.max(1, e.hp / 8), { rodzaj, bohater: true });
 }, [cel, rodzaj, ile]);
 const zrzut = (n) => page.screenshot({ path: `work/nabor/${tag}-${n}.png` });
 try {
@@ -89,10 +87,10 @@ try {
     const st = { x: s.player.x, y: s.player.y };
     return { miejsca: nb.s.miejsca, prosto: { nabor: d(st, P('nabor')), posterunek: d(P('nabor'), P('posterunek')), plac: d(P('posterunek'), P('plac')) } };
   });
-  console.log('plan', Math.round((Date.now() - t0) / 1000) + 's', JSON.stringify(plan));
+  console.log('plan', Math.round((Date.now() - t0) / 1000) + 's', 'ms (nabór/posterunek/plac):', JSON.stringify(await ev(() => window.__naborCzasy)), JSON.stringify(plan));
   assert(saved.story.nabor.mapa === 'lublin', 'places saved at once');
   if (fix) assert(plan.miejsca.posterunek.zastepczy, 'empty map: a field post');
-  else assert.equal(plan.miejsca.posterunek.zastepczy, false, 'Lublin: a real post');
+  else if (!process.env.LL) assert.equal(plan.miejsca.posterunek.zastepczy, false, 'Lublin centre: a real post');
   await page.waitForTimeout(2500);
   await zrzut('1-nabor');
   // The offer: no, no → refusal; then yes.
@@ -104,11 +102,11 @@ try {
   d = await pogadaj('dowodca'); await choose(0);
   await czekajEtap('dostawa');
   await czekajDialog(/zgłoszenie|application/); await choose(0); await choose(0);
-  assert.equal(saved.equip.bron, 'zelazny_jakosc0');
+  assert.equal(saved.equip.bron, 'miecz_rekruta');
   assert.equal(saved.equip.dystans, 'tarcza_drewniana');
-  assert.deepEqual(saved.story.nabor.pozyczone.sort(), ['tarcza_drewniana', 'zelazny_jakosc0']);
+  assert.deepEqual(saved.story.nabor.pozyczone.sort(), ['miecz_rekruta', 'tarcza_drewniana']);
   // The lent kit can't be dropped.
-  assert.equal(await ev(() => { const g = window.__gear; g.bag.push({ item: 'zelazny_jakosc0' }); return window.__inv?.dropFromBag ? 'x' : 'ok'; }), 'ok');
+  assert.equal(await ev(() => { const g = window.__gear; g.bag.push({ item: 'miecz_rekruta' }); return window.__inv?.dropFromBag ? 'x' : 'ok'; }), 'ok');
   await ev(() => window.__gear.bag.pop());
   // A reload keeps the places.
   const miejsca = saved.story.nabor.miejsca;
@@ -174,8 +172,13 @@ try {
   const strzaly = await ev(() => window.__gear.ammo.strzaly);
   // One real shot at the dummy (practice arrow: the count doesn't change).
   await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla; s.player.setPosition(k.x - 30, k.y); s.player.facing.set(1, 0); });
-  await page.waitForTimeout(500);
-  await page.keyboard.press('Space');
+  await page.waitForTimeout(700);
+  // A real click (desktop) / tap (phone) on the dummy: the bow shoots at what was clicked.
+  for (let i = 0; i < 8 && (await N()).kuklaLuk === 0; i++) {
+    const kp = await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla, c = s.cameras.main, r = s.game.canvas.getBoundingClientRect(); const sx = (k.x - c.worldView.x) * c.zoom / (s.game.canvas.width / r.width) + r.left, sy = (k.y - 6 - c.worldView.y) * c.zoom / (s.game.canvas.height / r.height) + r.top; return { x: sx, y: sy }; });
+    if (mobile) await page.touchscreen.tap(kp.x, kp.y); else await page.mouse.click(kp.x, kp.y);
+    await page.waitForTimeout(1300);
+  }
   await page.waitForTimeout(1500);
   await zrzut('5-luk');
   assert.equal(await ev(() => window.__gear.ammo.strzaly), strzaly, 'practice arrows');

@@ -120,9 +120,11 @@ export interface Posterunek { place?: Place; drzwi: Pt; urzednik: Pt; droga: num
  * 500 m, then wider up to 1.5 km. Never refused for being near. Stand-in: a field post on reachable ground.
  */
 export function planPosterunku(c: Mapa, od: Pt): Posterunek {
-  const s = siatkaDrog(c, od, NABOR.posterunekDoM * 1.15, 10, 60000);
+  // The walking grid grows only as far as needed: 500 m first (most towns end here), then the whole 1.5 km.
+  let s = siatkaDrog(c, od, NABOR.posterunekOdM * 1.15, 8, 30000);
   const zKind = (kinds: Place['kind'][]) => c.places.filter((p) => kinds.includes(p.kind) && Math.hypot(p.door.x - od.x, p.door.y - od.y) <= NABOR.posterunekDoM * PX_PER_M);
   for (const R of [NABOR.posterunekOdM, 1000, NABOR.posterunekDoM]) {
+    if (R > NABOR.posterunekOdM && s.punkty.length < 60000 && !(s as { pelna?: boolean }).pelna) { s = siatkaDrog(c, od, NABOR.posterunekDoM * 1.15, 10, 60000); (s as { pelna?: boolean }).pelna = true; }
     for (const kinds of [['police'], ['office']] as Place['kind'][][]) {
       const cand = zKind(kinds).map((p) => {
         const u = obokDrzwi(c, p.door);

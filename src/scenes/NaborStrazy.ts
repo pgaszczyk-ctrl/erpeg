@@ -96,7 +96,7 @@ class Partner {
   constructor(private n: NaborStrazy, readonly s: Aktor, readonly tryb: Tryb, private o: { hp: number; prog?: number; cios: number; odstepMs: number; predkosc: number; zasieg: number; pas?: { c: Pt; n: Pt } }, onProg?: () => void) {
     this.maxHp = o.hp;
     s.hp = o.hp;
-    if (o.prog !== undefined) s.prog = { hp: o.prog, fn: () => { this.stan = 'koniec'; s.vel.set(0, 0); this.gfx.clear(); onProg?.(); } };
+    if (o.prog !== undefined) s.prog = { hp: o.prog, fn: () => { this.stan = 'koniec'; s.vel.set(0, 0); this.gfx.clear(); n.h.scene.time.delayedCall(0, () => onProg?.()); } };
     if (o.pas) this.pas = { ...o.pas, faza: Math.random() * 6, skok: 0 };
     s.brain = (now) => this.mysl(now);
     this.gfx = n.h.scene.add.graphics().setDepth(1_000_000);
@@ -160,6 +160,7 @@ class Partner {
 
 export class NaborStrazy {
   private obiekty: Phaser.GameObjects.GameObject[] = [];
+  private podpisy: Phaser.GameObjects.Text[] = [];
   private narysowane = '';
   private planuje = false;
   private planNieudany = false;
@@ -201,7 +202,7 @@ export class NaborStrazy {
     }
     return c;
   }
-  private get trenerMiejsce() { return this.miejsceNa(-5, 2); }
+  private get trenerMiejsce() { return this.miejsceNa(-7, 3); }
   private get kuklaMiejsce() { return this.plac!; }
   private get urzednikMiejsce() { return this.punkt('posterunek'); }
   private get dowodcaMiejsce() { return this.punkt('nabor'); }
@@ -266,9 +267,13 @@ export class NaborStrazy {
       for (let i = 0; i < 60 && !this.h.city.ready({ x0: hero.x - 600 * M, y0: hero.y - 600 * M, x1: hero.x + 600 * M, y1: hero.y + 600 * M }); i++) await new Promise((r) => setTimeout(r, 250));
       if (this.zniszczony) return;
       const ll = (p: Pt) => this.h.city.toLatLon(p.x, p.y);
+      const t0 = performance.now();
       const n = planNaboru(this.h.city, hero);
+      const t1 = performance.now();
       const post = planPosterunku(this.h.city, n.p);
+      const t2 = performance.now();
       const plac = planPlacu(this.h.city, post.urzednik);
+      (window as unknown as { __naborCzasy?: number[] }).__naborCzasy = [t1 - t0, t2 - t1, performance.now() - t2].map(Math.round);
       await this.zmien(() => {
         s.mapa = this.h.city.id;
         s.miasto = this.h.mapName;
@@ -361,6 +366,7 @@ export class NaborStrazy {
     this.obiekty.push(sp);
     const t = sc.add.text(at.x, at.y - 17, nazwa, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '6px', resolution: 4, color: '#fff2d0', backgroundColor: '#241d29', padding: { x: 2, y: 1 } }).setOrigin(0.5, 1).setDepth(at.y + 100);
     this.obiekty.push(t);
+    this.podpisy.push(t);
     if (wolanie) {
       const w = sc.add.text(at.x, at.y - 27, wolanie, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4, color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(0.5, 1).setDepth(at.y + 101);
       sc.tweens.add({ targets: w, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -376,6 +382,7 @@ export class NaborStrazy {
   private wyczysc() {
     for (const o of this.obiekty) o.destroy();
     this.obiekty = [];
+    this.podpisy = [];
     if (!this.runda) this.zabierzAktorow();
   }
   private zabierzAktorow() {
@@ -411,8 +418,8 @@ export class NaborStrazy {
     if (!walczy) this.osoba(this.trenerMiejsce, (trenerCzeka ? '! ' : '') + tx('Trener', 'Trainer'), 'trener');
     if (!this.runda || this.runda.tryb !== 'obrona') {
       if (['kukla', 'sparing', 'dokument', 'b_krzepa'].includes(e) || (e === 'dwojka' && !this.runda)) {
-        this.osoba(this.miejsceNa(6, -3), 'Tadeusz', 'rekrut_m');
-        this.osoba(this.miejsceNa(7.5, 0), 'Julka', 'rekrut_k');
+        this.osoba(this.miejsceNa(8, -5), 'Tadeusz', 'rekrut_m');
+        this.osoba(this.miejsceNa(9, 1), 'Julka', 'rekrut_k');
       }
     }
     if (!this.kukla?.active) this.postawKukle();
@@ -464,7 +471,7 @@ export class NaborStrazy {
     if (!p || !this.runda) return;
     if (this.runda.tryb === 'tarcza' && strzala) {
       s.tarcza++;
-      if (s.tarcza >= NABOR.tarczaLuk) this.koniecTarczy();
+      if (s.tarcza >= NABOR.tarczaLuk) this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'tarcza') this.koniecTarczy(); });
     } else if (this.runda.tryb === 'obrona' && strzala && !p.odpadl) {
       p.trafienia++;
     } else if (this.runda.tryb === 'dwojka' && wrecz && !this.wskazowkaMocny) {
@@ -482,8 +489,9 @@ export class NaborStrazy {
     this.h.player.setTint(0xff8080);
     this.h.scene.time.delayedCall(120, () => this.h.player.clearTint());
     void od;
-    if (r.tryb === 'sparing' && r.pula <= 100 * (1 - NABOR.trenerKoniec)) this.koniecSparingu();
-    if (r.tryb === 'dwojka' && r.pula <= 100 * NABOR.dwojkaPorazka) this.porazkaDwojki();
+    // Never destroy a partner inside its own brain/hit: the end comes on the next tick.
+    if (r.tryb === 'sparing' && r.pula <= 100 * (1 - NABOR.trenerKoniec)) this.h.scene.time.delayedCall(0, () => this.koniecSparingu());
+    if (r.tryb === 'dwojka' && r.pula <= 100 * NABOR.dwojkaPorazka) this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'dwojka') this.porazkaDwojki(); });
   }
 
   // ---------------------------------------------------------------- rounds
@@ -688,6 +696,10 @@ export class NaborStrazy {
     if (this.plac && e !== 'dostawa') add('trener', this.trenerMiejsce, tx('Trener', 'Trainer'), e !== 'decyzja' && e !== 'c_krypta' && e !== 'c_luk' && e !== 'luk_dokument', () => this.trener());
     return out;
   }
+  /** Our name tags step aside for the interaction label of the selected target (no double text). */
+  updateNameplates(t: InteractionTarget | null) {
+    for (const p of this.podpisy) if (p.active) p.setVisible(!t || Math.hypot(t.x - p.x, t.y - (p.y + 17)) >= 36);
+  }
   interactionAt(x: number, y: number): 'talk' | null {
     return this.interactionTargets().some((t) => Math.hypot(t.x - x, t.y - y) < 16) ? 'talk' : null;
   }
@@ -723,7 +735,7 @@ export class NaborStrazy {
   private wydajZestaw() {
     const s = this.s!;
     razem(s, 'zestaw', () => {
-      this.daj('zelazny_jakosc0', true);
+      this.daj('miecz_rekruta', true);
       this.daj('tarcza_drewniana', true);
       if (!gear.equip.zbroja) this.daj('skorzana_zbroja_jakosc0', true);
       s.papiery.push('zgloszenie');
@@ -898,7 +910,7 @@ export class NaborStrazy {
   private wskazowkaLuku() {
     return this.dotyk
       ? tx(`Pięć trafień w kukłę. Przesuń ATAK w stronę kukły – blady stożek pokaże, gdzie poleci strzała – i puść. Strzały są ćwiczebne, twoich ${NABOR.strzaly} zostaje.`, `Five hits on the dummy. Drag ATTACK towards the dummy – the pale cone shows where the arrow goes – and let go. These are practice arrows; your ${NABOR.strzaly} stay.`)
-      : tx(`Pięć trafień w kukłę. Kliknij kukłę albo obróć się do niej i naciśnij Spację. Strzały są ćwiczebne, twoich ${NABOR.strzaly} zostaje.`, `Five hits on the dummy. Click the dummy, or face it and press Space. These are practice arrows; your ${NABOR.strzaly} stay.`);
+      : tx(`Pięć trafień w kukłę. Kliknij kukłę myszką (albo przytrzymaj przycisk myszy i przeciągnij w jej stronę – blady stożek pokaże, gdzie poleci strzała). Strzały są ćwiczebne, twoich ${NABOR.strzaly} zostaje.`, `Five hits on the dummy. Click the dummy (or hold the mouse button and drag towards it – the pale cone shows where the arrow goes). These are practice arrows; your ${NABOR.strzaly} stay.`);
   }
 
   // ---------------------------------------------------------------- branch C dungeon
