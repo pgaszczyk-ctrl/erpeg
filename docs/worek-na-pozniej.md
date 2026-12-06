@@ -50,28 +50,6 @@ na obraz.
 
 ---
 
-## 2. Mniejszy pasek treningu z boku ekranu (01.12.2026)
-
-- Pasek treningu nadal zajmuje dużo miejsca na środku widoku gry, jak na zgłoszonym zrzucie z walki ze szkieletem.
-- Zmniejszyć pasek wyraźnie i przenieść go w boczną część HUD-u, tak żeby środek widoku gry był wolny.
-
-## 3. Obrys przedmiotu z dostępną akcją (01.12.2026)
-
-- Obecnie przy przedmiocie z dostępną akcją pojawia się kwadratowy znacznik.
-- Zastąpić go obwódką biegnącą po konturze samego przedmiotu, żeby od razu było widać, którego obiektu dotyczy akcja.
-
-## 4. Trzy tryby trudności w kreatorze postaci (01.12.2026)
-
-- Na ekranie tworzenia postaci w wersji 1.096 nadal widać stary suwak z pięcioma poziomami trudności, jak na zgłoszonym zrzucie.
-- Zastąpić suwak wyborem trzech ustalonych trybów: Family, Przygoda i Hardcore.
-
-## 6. Stary quest ze strażnikiem, łukiem i misiem nadal pojawia się w grze (01.12.2026)
-
-- Nadal można trafić na quest ze strażnikiem, łukiem i misiem.
-- Sprawdzić wcześniejsze ustalenia o wycofaniu tego questa. Jeśli miał zostać usunięty, ustalić, dlaczego nadal się pojawia, i wycofać go zgodnie z ustaleniami.
-
----
-
 ## 7. Rozwinięcie magii żywiołów (03.12.2026)
 
 Czasy poniżej są wartościami startowymi do testów balansu.
@@ -116,3 +94,7 @@ Czasy poniżej są wartościami startowymi do testów balansu.
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
 - **9 (część: celowanie i trafienia łuku) — 06.12.2026, tylko serwer TEST.** Z łuku strzela się, przesuwając ATAK w stronę celu: widać tylko blady stożek 45°, a strzała leci w najbliższego wroga w nim; samo stuknięcie działa tylko na wroga tuż obok (na zmianę strzał z bliska i cios łukiem, połowa obrażeń strzały); bez znaczków i komunikatów; sprawdzone na kukle, ruchomym celu i kilku wrogach z przeszkodą (`scripts/tests/browser-celowanie.mjs`). Reszta punktu 9 (samouczek) zostaje otwarta.
+- 3. Obrys celu akcji (05.12.2026) – sprawdzone: obwódka biegnie po konturze obiektu, a bez obrazka jest mała złota elipsa; kwadrat zostaje tylko w trybie próbnym `?makieta=rysowana`. Bez zmian w kodzie.
+- 4. Trzy tryby w kreatorze (05.12.2026) – sprawdzone: od 1.101 kreator ma Family / Normalny / Hardcore zamiast suwaka. Bez zmian w kodzie.
+- 6. Stary quest strażnik/łuk/miś (05.12.2026) – sprawdzone: `PROLOG_WLACZONY = false`, aktywny zapis jest oznaczany jako „pominięty”, nic nowego się nie uruchamia. Bez zmian w kodzie.
+- 2. Pasek treningu (05.12.2026) – ćwiartka okręgu przyklejona do przycisku ataku (w trybie na żywo), środek ekranu wolny (TEST).

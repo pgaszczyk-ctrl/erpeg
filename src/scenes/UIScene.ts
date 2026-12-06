@@ -30,7 +30,7 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
   [...MIESZKANCY_HD, ...Object.values(STALE_HD)].map((p) => [p.id, p.plik]),
 );
 import { live } from '../walka/live';
-import { ODSTEP_OD_KRAWEDZI } from '../ui/hudLive';
+import { ODSTEP_OD_KRAWEDZI, pokazMiernikTreningu } from '../ui/hudLive';
 import { hudKompakt, bezpieczneMarginesy, skalaKontrolek } from '../ui/kompakt';
 import { zainstaluj, jakoAplikacja } from '../instalacja';
 import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
@@ -313,6 +313,8 @@ export class UIScene extends Phaser.Scene {
 
   /** "Krzepa – poziom 2" with a bar filling up to the next level. */
   private showPractice(p: { skill: string; into: number; need: number; max: boolean; gain?: number }) {
+    // Live mode: a quarter-circle gauge stuck to the attack button instead of a bar in the middle of the view.
+    if (live() && pokazMiernikTreningu(p.max ? 1 : p.into / p.need, p.skill === 'luk' ? '🏹' : p.skill === 'magia' ? '✨' : '⚔', p.max ? undefined : p.gain)) return;
     this.skillLabel.setText(p.skill === 'luk' ? '🏹' : p.skill === 'magia' ? '✨' : '⚔');
     const full = this.skillW;
     this.skillFill.setSize(Math.max(2 * this.ui, full * (p.max ? 1 : p.into / p.need)), this.skillFill.height);

@@ -61,6 +61,12 @@ const CSS = `
 #hud-ster .hs-atak .nub img{width:32px;height:32px;image-rendering:pixelated}
 #hud-ster .hs-atak .nub b{font-size:22px;line-height:1}
 #hud-ster .hs-atak.on{border-color:#ffe2a0;box-shadow:inset 0 0 0 7px rgba(255,214,120,.4),0 0 18px rgba(255,190,80,.45)}
+#hud-ster .hs-miernik{position:absolute;left:-14px;top:-14px;width:calc(100% + 28px);height:calc(100% + 28px);overflow:visible;pointer-events:none;opacity:0;transition:opacity .5s}
+#hud-ster .hs-miernik.on{opacity:1;transition:opacity .08s}
+#hud-ster .hs-miernik path{fill:none;stroke-linecap:round}
+#hud-ster .hs-miernik .tlo{stroke:rgba(30,26,36,.85);stroke-width:7}
+#hud-ster .hs-miernik .wypelnienie{stroke:#f7c531;stroke-width:4}
+#hud-ster .hs-miernik text{font:800 11px 'Alegreya Sans',sans-serif;fill:#f7c531;stroke:#1e1a24;stroke-width:3;paint-order:stroke}
 #hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
 #hud-ster .hs-spec{right:calc(${154 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));bottom:calc(50px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:26px;
@@ -159,6 +165,19 @@ export function zamontujHudLive() {
   const atakSmall = document.createElement('small');
   atakSmall.textContent = tx('ATAK', 'ATTACK');
   atak.append(nub, atakSmall);
+  // Training gauge: a quarter circle hugging the attack button (owner, 5 Dec 2026), from 9 o'clock up to 12 o'clock.
+  const SVG = 'http://www.w3.org/2000/svg';
+  miernik = document.createElementNS(SVG, 'svg');
+  miernik.setAttribute('class', 'hs-miernik');
+  miernik.setAttribute('viewBox', '0 0 128 128');
+  miernik.setAttribute('aria-hidden', 'true');
+  const luk = 'M 8 64 A 56 56 0 0 1 64 8';
+  const tlo = document.createElementNS(SVG, 'path'); tlo.setAttribute('class', 'tlo'); tlo.setAttribute('d', luk);
+  miernikWyp = document.createElementNS(SVG, 'path'); miernikWyp.setAttribute('class', 'wypelnienie'); miernikWyp.setAttribute('d', luk);
+  miernikWyp.setAttribute('pathLength', '100'); miernikWyp.setAttribute('stroke-dasharray', '0 100');
+  miernikTxt = document.createElementNS(SVG, 'text'); miernikTxt.setAttribute('x', '14'); miernikTxt.setAttribute('y', '24');
+  miernik.append(tlo, miernikWyp, miernikTxt);
+  atak.append(miernik);
   let start: { x: number; y: number; id: number } | null = null;
   atak.addEventListener('pointerdown', (e) => {
     e.preventDefault();
@@ -244,7 +263,23 @@ export function zamontujHudLive() {
   el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
 }
 
+let miernik: SVGElement | null = null, miernikWyp: SVGPathElement | null = null, miernikTxt: SVGTextElement | null = null;
+let miernikCzas = 0;
+
+/** Training progress shown as a quarter-circle gauge round the attack button; fades after 2.5 s. */
+export function pokazMiernikTreningu(udzial: number, ikona: string, zysk?: number) {
+  if (!miernik || !miernikWyp || !miernikTxt) return false;
+  const u = Math.max(0.02, Math.min(1, udzial));
+  miernikWyp.setAttribute('stroke-dasharray', `${(u * 100).toFixed(1)} 100`);
+  miernikTxt.textContent = zysk ? `${ikona} +${zysk}` : ikona;
+  miernik.classList.add('on');
+  clearTimeout(miernikCzas);
+  miernikCzas = window.setTimeout(() => miernik?.classList.remove('on'), 2500);
+  return true;
+}
+
 export function odmontujHudLive() {
+  miernik = miernikWyp = miernikTxt = null;
   document.body.classList.remove('hud-comic-a');
   ostatnieZasoby = null;
   ster?.remove();
