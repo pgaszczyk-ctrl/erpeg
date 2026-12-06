@@ -198,6 +198,27 @@ function tekstury(scene: Phaser.Scene) {
     }
     c.fillStyle = '#e8dcbc'; c.fillRect(2, 2, 44, 2);
   });
+  // Dom: wąskie, krótkie drewniane schody z poręczą (właściciel: „schody węższe i krótsze – w domach to wygląda nienormalnie”).
+  plotno('dom-schody-gora', 20, 26, (c) => {
+    c.fillStyle = ink; c.fillRect(0, 0, 20, 26);
+    for (let i = 0; i < 5; i++) {
+      const v = i * 10;
+      c.fillStyle = `rgb(${150 - v},${108 - v},${66 - v})`; c.fillRect(3, 2 + i * 5, 14, 4);
+      c.fillStyle = `rgb(${178 - v},${132 - v},${84 - v})`; c.fillRect(3, 2 + i * 5, 14, 1);
+    }
+    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 2, 24); c.fillRect(17, 1, 2, 24);
+    c.fillStyle = '#8a6440'; c.fillRect(1, 1, 1, 24); c.fillRect(17, 1, 1, 24);
+  });
+  plotno('dom-schody-dol', 20, 26, (c) => {
+    c.fillStyle = ink; c.fillRect(0, 0, 20, 26);
+    for (let i = 0; i < 5; i++) {
+      const v = 30 + i * 22;
+      c.fillStyle = `rgb(${v + 20},${v + 6},${v - 8})`; c.fillRect(3, 2 + i * 5, 14, 4);
+      c.fillStyle = `rgba(255,220,170,0.15)`; c.fillRect(3, 5 + i * 5, 14, 1);
+    }
+    c.fillStyle = '#08060a'; c.fillRect(3, 2, 14, 4);
+    c.fillStyle = '#5a3a20'; c.fillRect(1, 1, 2, 24); c.fillRect(17, 1, 2, 24);
+  });
   // Schody w dół: stopnie ciemniejące w głąb (czarna czeluść u góry).
   plotno('loch-w-dol', 48, 40, (c) => {
     c.fillStyle = ink; c.fillRect(0, 0, 48, 40);
@@ -969,7 +990,57 @@ function podlogaDomu(x: CanvasRenderingContext2D, X: number, Y: number, t: numbe
 }
 
 /** Lico ściany domu: czerwona cegła (piwnica ciemniejsza), na piętrach jaśniejsza fuga; okno – rama, szyby, czasem zabite deskami albo wybite. */
-function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, okno: boolean, seed: number, r: () => number) {
+function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, okno: boolean, seed: number, r: () => number, sciany: 'deski' | 'cegla' = 'cegla', steampunk = 0) {
+  if (sciany === 'deski' && !piwnica) deskiDomu(x, X, yL, t, hL, Y, tx, ty, seed, r);
+  else ceglaDomu(x, X, yL, t, hL, Y, tx, ty, piwnica, seed, r);
+  if (steampunk) ruryNaScianie(x, X, yL, t, hL, Y, tx, ty, steampunk, seed);
+  if (okno) oknoDomu(x, X, yL, t, hL, tx, ty, seed);
+}
+
+/** Pionowe deski: szare i brązowe, spróchniałe, z gwoździami; listwa u dołu. */
+function deskiDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, seed: number, r: () => number) {
+  const DS = ['#7a5a3c', '#6e5036', '#836244', '#665040', '#74604a'];
+  const sz = 4;
+  for (let bx = 0; bx < t; bx += sz) {
+    const h = ((((tx * t + bx) / sz) * 73856093) ^ (ty * 19349663) ^ seed) >>> 0;
+    x.fillStyle = DS[h % DS.length]; x.fillRect(X + bx, yL, sz, Y + t - yL);
+    x.fillStyle = 'rgba(255,230,190,0.10)'; x.fillRect(X + bx, yL, 1, Y + t - yL);
+    x.fillStyle = '#3a281a'; x.fillRect(X + bx + sz - 1, yL, 1, Y + t - yL);
+    x.fillStyle = '#b8b0a0'; x.fillRect(X + bx + 1, yL + 2, 1, 1); x.fillRect(X + bx + 1, Y + t - 4, 1, 1);
+    if ((h >> 7) % 5 === 0) { x.fillStyle = 'rgba(20,14,10,0.4)'; x.fillRect(X + bx + 1, yL + 3 + ((h >> 9) % Math.max(1, hL - 6)), 2, 3); }
+  }
+  x.fillStyle = '#3e2a1a'; x.fillRect(X, Y + t - 3, t, 3);
+  x.fillStyle = '#6a4a2e'; x.fillRect(X, Y + t - 3, t, 1);
+  if (r() < 0.1) { x.fillStyle = '#56703f'; x.fillRect(X + Math.floor(r() * (t - 3)), Y + t - 5, 3, 2); }
+}
+
+/** Mosiężna rura przez całe lico (łączy się z sąsiednią kratką), złączki co 2 kratki; przy dużym steampunku też manometry i zawory. */
+function ruryNaScianie(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, steampunk: number, seed: number) {
+  const ry = yL + Math.max(3, Math.round(hL * 0.32));
+  x.fillStyle = '#1e1a24'; x.fillRect(X, ry - 1, t, 5);
+  x.fillStyle = '#b8862e'; x.fillRect(X, ry, t, 3);
+  x.fillStyle = '#e8c070'; x.fillRect(X, ry, t, 1);
+  x.fillStyle = '#7a5a1e'; x.fillRect(X, ry + 2, t, 1);
+  if (tx % 2 === 0) { x.fillStyle = '#1e1a24'; x.fillRect(X + 6, ry - 2, 4, 7); x.fillStyle = '#d4a040'; x.fillRect(X + 7, ry - 1, 2, 5); }
+  if (steampunk < 2) return;
+  const h = ((tx * 2654435761) ^ (ty * 40503) ^ seed) >>> 0;
+  if (h % 5 === 0) {
+    // Manometr nad rurą.
+    const cx = X + 8, cy = ry - 5;
+    x.fillStyle = '#1e1a24'; x.beginPath(); x.arc(cx, cy, 4, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#e8e0cc'; x.beginPath(); x.arc(cx, cy, 3, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#b02020'; x.fillRect(cx, cy - 2, 1, 2);
+    x.fillStyle = '#b8862e'; x.fillRect(cx - 1, cy + 3, 2, 2);
+  } else if (h % 5 === 1) {
+    // Pionowa rura w dół z zaworem.
+    x.fillStyle = '#1e1a24'; x.fillRect(X + 2, ry, 5, Y + t - ry);
+    x.fillStyle = '#9a7028'; x.fillRect(X + 3, ry, 3, Y + t - ry);
+    x.fillStyle = '#c03030'; x.fillRect(X + 1, ry + 5, 7, 2);
+  }
+}
+
+/** Cegła (piwnica ciemniejsza), na piętrach jasna fuga. */
+function ceglaDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, seed: number, r: () => number) {
   const CEG = piwnica ? ['#5e3a2e', '#553428', '#64402f', '#4e3026'] : ['#9a523b', '#8c4a35', '#a45c42', '#7f4331', '#93503a'];
   x.fillStyle = piwnica ? '#3e322b' : '#c8b49a'; x.fillRect(X, yL, t, hL);
   const hc = 3;
@@ -985,7 +1056,9 @@ function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number,
   x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(X, Y + t - 2, t, 2);
   if (!piwnica && r() < 0.12) { x.fillStyle = 'rgba(20,14,12,0.35)'; x.fillRect(X + Math.floor(r() * (t - 4)), yL + Math.floor(r() * (hL - 4)), 3, 4); }
   if (piwnica && r() < 0.1) { x.fillStyle = '#56703f'; x.fillRect(X + Math.floor(r() * (t - 3)), yL, 2, 3); }
-  if (!okno) return;
+}
+
+function oknoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, tx: number, ty: number, seed: number) {
   const ow = Math.max(6, Math.round(t * 0.62)), oh = Math.max(7, Math.round(hL * 0.52));
   const ox = X + Math.round((t - ow) / 2), oy = yL + Math.max(2, Math.round(hL * 0.14));
   const ink = '#1e1a24';
@@ -1299,7 +1372,7 @@ export class LochWnetrze {
           // Okno tylko w ścianie zewnętrznej (nad nią nie ma podłogi – ściana działowa ma podłogę z obu stron), co 2 kratki.
           const zewn = !pod(tx, ty - 1) && !pod(tx, ty - 2);
           const okno = !piwnicaDomu && zewn && (tx + (p.seed % 2)) % 2 === 0 && pod(tx - 1, ty + 1) && pod(tx + 1, ty + 1);
-          licoDomu(x, X, yL, t, hL, Y, tx, ty, piwnicaDomu, okno, p.seed, r);
+          licoDomu(x, X, yL, t, hL, Y, tx, ty, piwnicaDomu, okno, p.seed, r, p.dom!.sciany, p.dom!.steampunk);
           if (okno) okna.push({ x: tx, y: ty });
           continue;
         }
@@ -1519,6 +1592,78 @@ export class LochWnetrze {
             x.fillStyle = '#c49a5e'; x.fillRect(X + dx + 1, Y + dy + 1, 2, 2);
           }
           break;
+        case 'rury': {
+          // Rury na podłodze: dwie mosiężne/miedziane, kolanko, złączki.
+          const pion = o.r < 0.5;
+          const kol = o.r < 0.3 || o.r > 0.8 ? ['#b87333', '#e09a60', '#7a4420'] : ['#b8862e', '#e8c070', '#7a5a1e'];
+          for (const d of [3, 9]) {
+            if (pion) { x.fillStyle = ink; x.fillRect(X + d - 1, Y, 5, t); x.fillStyle = kol[0]; x.fillRect(X + d, Y, 3, t); x.fillStyle = kol[1]; x.fillRect(X + d, Y, 1, t); }
+            else { x.fillStyle = ink; x.fillRect(X, Y + d - 1, t, 5); x.fillStyle = kol[0]; x.fillRect(X, Y + d, t, 3); x.fillStyle = kol[1]; x.fillRect(X, Y + d, t, 1); }
+          }
+          x.fillStyle = ink; if (pion) x.fillRect(X + 1, Y + 6, 14, 4); else x.fillRect(X + 6, Y + 1, 4, 14);
+          x.fillStyle = kol[2]; if (pion) x.fillRect(X + 2, Y + 7, 12, 2); else x.fillRect(X + 7, Y + 2, 2, 12);
+          if (o.r > 0.6) { x.fillStyle = '#c03030'; x.fillRect(X + 6, Y + 6, 4, 4); x.fillStyle = ink; x.fillRect(X + 7, Y + 7, 2, 2); }
+          break;
+        }
+        case 'kociol': {
+          // Mały kocioł parowy: miedziany walec, mosiężne obręcze, manometr, palenisko.
+          x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(X + 3, Y + 13, 12, 3);
+          x.fillStyle = ink; x.fillRect(X + 1, Y - 6, 14, 20);
+          x.fillStyle = '#b87333'; x.fillRect(X + 2, Y - 5, 12, 18);
+          x.fillStyle = '#e09a60'; x.fillRect(X + 3, Y - 5, 2, 18);
+          x.fillStyle = '#7a4420'; x.fillRect(X + 12, Y - 5, 2, 18);
+          x.fillStyle = '#d4a040'; x.fillRect(X + 2, Y - 2, 12, 2); x.fillRect(X + 2, Y + 7, 12, 2);
+          x.fillStyle = ink; x.fillRect(X + 5, Y + 9, 6, 4); x.fillStyle = o.r < 0.5 ? '#ff8a30' : '#3a1a10'; x.fillRect(X + 6, Y + 10, 4, 2);
+          x.fillStyle = '#e8e0cc'; x.fillRect(X + 6, Y + 1, 4, 4); x.fillStyle = '#b02020'; x.fillRect(X + 8, Y + 2, 1, 2);
+          x.fillStyle = ink; x.fillRect(X + 10, Y - 9, 3, 4); x.fillStyle = '#9a7028'; x.fillRect(X + 11, Y - 9, 1, 4);
+          break;
+        }
+        case 'krata':
+          // Żeliwna krata w podłodze (pod nią ciemność).
+          x.fillStyle = ink; x.fillRect(X + 1, Y + 2, 14, 12);
+          x.fillStyle = '#0c0a0e'; x.fillRect(X + 2, Y + 3, 12, 10);
+          x.fillStyle = '#4a4a52';
+          for (let i = 0; i < 5; i++) x.fillRect(X + 2 + i * 3, Y + 3, 1, 10);
+          x.fillRect(X + 2, Y + 3, 12, 1); x.fillRect(X + 2, Y + 12, 12, 1); x.fillRect(X + 2, Y + 7, 12, 1);
+          x.fillStyle = '#7a7a84'; x.fillRect(X + 2, Y + 3, 12, 1);
+          break;
+        case 'zebatka': {
+          // Leżąca zębatka (mosiądz).
+          const cx = X + 8, cy = Y + 8;
+          x.fillStyle = ink; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + o.r; x.fillRect(Math.round(cx + Math.cos(a) * 6) - 2, Math.round(cy + Math.sin(a) * 6) - 2, 4, 4); }
+          x.beginPath(); x.arc(cx, cy, 6, 0, Math.PI * 2); x.fill();
+          x.fillStyle = '#b8862e'; for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + o.r; x.fillRect(Math.round(cx + Math.cos(a) * 6) - 1, Math.round(cy + Math.sin(a) * 6) - 1, 2, 2); }
+          x.beginPath(); x.arc(cx, cy, 5, 0, Math.PI * 2); x.fill();
+          x.fillStyle = '#e8c070'; x.fillRect(cx - 4, cy - 3, 2, 2);
+          x.fillStyle = ink; x.beginPath(); x.arc(cx, cy, 2, 0, Math.PI * 2); x.fill();
+          break;
+        }
+        case 'stol':
+          // Stół z desek (czasem przewrócony – wtedy blat bokiem).
+          x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(X + 1, Y + 12, 16, 3);
+          x.fillStyle = ink; x.fillRect(X, Y + 3, 16, 10);
+          x.fillStyle = '#8a6440'; x.fillRect(X + 1, Y + 4, 14, 7);
+          x.fillStyle = '#a07a50'; x.fillRect(X + 1, Y + 4, 14, 1); x.fillStyle = '#6a4a2e'; x.fillRect(X + 1, Y + 7, 14, 1);
+          x.fillStyle = '#5a3a20'; x.fillRect(X + 1, Y + 11, 2, 2); x.fillRect(X + 13, Y + 11, 2, 2);
+          if (o.r < 0.4) { x.fillStyle = '#d8d0c0'; x.fillRect(X + 4, Y + 5, 3, 2); x.fillStyle = '#7a5a3a'; x.fillRect(X + 10, Y + 5, 2, 3); }
+          break;
+        case 'regal':
+          // Regał z półkami: słoiki, skrzynki, części.
+          x.fillStyle = ink; x.fillRect(X, Y - 6, 16, 20);
+          x.fillStyle = '#6a4a2e'; x.fillRect(X + 1, Y - 5, 14, 18);
+          x.fillStyle = '#2a1c12'; x.fillRect(X + 2, Y - 4, 12, 16);
+          x.fillStyle = '#8a6440'; x.fillRect(X + 1, Y + 1, 14, 1); x.fillRect(X + 1, Y + 7, 14, 1);
+          x.fillStyle = '#9fc0c8'; x.fillRect(X + 3, Y - 3, 2, 3); x.fillStyle = '#b8862e'; x.fillRect(X + 8, Y - 2, 3, 2);
+          x.fillStyle = '#a05a30'; x.fillRect(X + 4, Y + 3, 4, 3); x.fillStyle = '#c8c0b0'; x.fillRect(X + 10, Y + 4, 2, 2);
+          break;
+        case 'worki':
+          // Worki z łupem.
+          for (const [ox, oy] of [[2, 6], [8, 5], [5, 9]]) {
+            x.fillStyle = ink; x.fillRect(X + ox - 1, Y + oy - 1, 7, 7);
+            x.fillStyle = '#b8a070'; x.fillRect(X + ox, Y + oy, 5, 5);
+            x.fillStyle = '#8a7448'; x.fillRect(X + ox + 2, Y + oy - 1, 1, 2);
+          }
+          break;
         case 'kaluza':
           x.fillStyle = 'rgba(40,60,80,0.55)';
           x.fillRect(X + 2, Y + 6, 12, 5); x.fillRect(X + 4, Y + 4, 8, 9);
@@ -1590,17 +1735,17 @@ export class LochWnetrze {
     // Schody w górę, smuga światła dziennego z góry.
     const sch = this.px(p.schody.x, p.schody.y);
     // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
-    s.add.image(sch.x, sch.y - T * 0.5, dom && p.poziom > 1 ? 'loch-w-dol' : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+    s.add.image(sch.x, sch.y - T * 0.5, dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'loch-schody') : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!dom || p.poziom === 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(T * 5, T * 4).setDepth(1_041_200).setAlpha(0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
     if (p.piwnica) {
       const z = this.px(p.piwnica.x, p.piwnica.y);
-      s.add.image(z.x, z.y - T * 0.5, 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+      s.add.image(z.x, z.y - T * 0.5, 'dom-schody-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     }
     if (p.zejscie) {
       const z = this.px(p.zejscie.x, p.zejscie.y);
-      s.add.image(z.x, z.y - T * 0.5, dom ? 'loch-schody' : 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+      s.add.image(z.x, z.y - T * 0.5, dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     }
     if (p.ukryte) {
       const u = this.px(p.ukryte.x, p.ukryte.y);

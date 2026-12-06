@@ -139,8 +139,8 @@ export const DOM_FRAKCJE: Record<import('./przejete').Frakcja, { potwory: Rodzaj
 
 /** Zajęty dom: ile pięter najwyżej (OSM bywa po 10+), jaka trudność. WARTOŚCI DO TESTU. */
 export const DOM = {
-  /** Wnętrze = obrys z OSM powiększony tyle razy (właściciel: „powiększony 3 razy”). */
-  powiekszenie: 3,
+  /** Wnętrze = obrys z OSM powiększony tyle razy (właściciel: „powiększony 3 razy”; przy 3 pokoje wyszły malutkie – „powiększ je jednak”). */
+  powiekszenie: 4.5,
   /** Pięter (z parterem) najwyżej – wyższe budynki mają tyle. */
   maksPieter: 4,
   /** Parterowy dom ma piwnicę z taką szansą. */
@@ -151,14 +151,18 @@ export const DOM = {
   pietroPlus: 2,
   /** Wnętrze w kratkach: co najmniej / najwyżej (bok). */
   minBok: 8,
-  maksBok: 70,
+  maksBok: 90,
   /** Pokój dzielimy ścianą, gdy jest dłuższy niż tyle kratek. */
-  pokojDo: 12,
+  pokojDo: 16,
   /** Ciemność wnętrza (0..1, poza lampą): piętra mają okna – jasno, piwnica ciemna jak loch (właściciel: „jaśniejsze na piętrach niż w piwnicy”). */
   ciemnoscPietra: 0.14,
   ciemnoscPiwnicy: 0.58,
   /** Lokatorów w pokoju [min, max] (dom ma ciaśniej niż loch). */
   wPokoju: [1, 3] as [number, number],
+  /** Ściany z desek (udział domów), reszta ceglane. */
+  deski: 0.55,
+  /** Ile steampunku: [nic, rury, dużo – kotły/zębatki/manometry] (udziały). */
+  steampunk: [0.4, 0.35, 0.25] as [number, number, number],
 };
 
 export const LOCH = {

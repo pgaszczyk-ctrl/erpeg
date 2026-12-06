@@ -86,7 +86,10 @@ async function sesja(wylacz) {
     };
     const opis = () => page.evaluate(() => { const g = window.__game.scene.getScene('game'), p = g.loch.plan; return { id: g.city.id, poziom: p.poziom, klasa: p.klasa, w: p.w, h: p.h, pokoi: p.komnaty.length, potworow: g.enemies.filter((e) => e.active).length, nazwa: g.loch.nazwaPoziomu, skrzynia: p.maSkrzynie, hp: g.enemies.filter((e) => e.active).map((e) => e.hp) }; });
     // Dwa piętra: parter → piętro.
-    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 2; w.dom.piwnica = false; g.zejdzDoLochu(w); });
+    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 2; w.dom.piwnica = false;
+      // Do zrzutów: dom z desek z dużą ilością steampunku.
+      while (!(window.__przejete.wyglad(w.seed).sciany === 'deski' && window.__przejete.wyglad(w.seed).steampunk === 2)) w.seed = (w.seed + 1) >>> 0;
+      g.zejdzDoLochu(w); });
     await czekaj();
     let o = await opis(); console.log('parter', JSON.stringify(o));
     if (o.poziom !== 1) blad('nie parter', o.poziom);
@@ -107,8 +110,12 @@ async function sesja(wylacz) {
     await page.evaluate(() => window.__game.scene.getScene('game').wyjdzZLochu());
     await page.waitForFunction(() => { const g = window.__game.scene.getScene('game'); return g.scene.isActive() && !g.loch && !g.travelling && g.lochy; }, null, { timeout: 120000 });
     await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.dom), null, { timeout: 30000 });
-    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 1; w.dom.piwnica = true; g.zejdzDoLochu(w); });
+    await page.evaluate(() => { const g = window.__game.scene.getScene('game'), w = g.lochy.lista.find((q) => q.dom); w.dom.pieter = 1; w.dom.piwnica = true;
+      // A ten ceglany, bez steampunku (oba wyglądy na zrzutach).
+      while (!(window.__przejete.wyglad(w.seed).sciany === 'cegla' && window.__przejete.wyglad(w.seed).steampunk === 0)) w.seed = (w.seed + 1) >>> 0;
+      g.zejdzDoLochu(w); });
     await czekaj();
+    await page.screenshot({ path: `${OUT}/wnetrze-parter-cegla${sfx}.png` });
     const pw = await page.evaluate(() => !!window.__game.scene.getScene('game').loch.piwnica);
     if (!pw) blad('parter bez zejścia do piwnicy');
     await page.evaluate(() => window.__game.scene.getScene('game').przejdzPoziom(0));

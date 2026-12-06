@@ -49,7 +49,7 @@ export interface PlanLochu {
   /** Pochodnie na licu ściany (kratka ściany, nad którą jest podłoga od południa). */
   pochodnie: { x: number; y: number }[];
   /** Ozdoby na podłodze (kratki). */
-  ozdoby: { x: number; y: number; co: 'kosci' | 'czaszka' | 'trumna' | 'beczka' | 'skrzynka' | 'pajeczyna' | 'kaluza' | 'stalagmit' | 'krysztal' | 'grzybki' | 'gruz' | 'swiece' | 'urna' | 'posag' | 'lancuch' | 'wozek' | 'kilof' | 'stempel'; r: number }[];
+  ozdoby: { x: number; y: number; co: 'kosci' | 'czaszka' | 'trumna' | 'beczka' | 'skrzynka' | 'pajeczyna' | 'kaluza' | 'stalagmit' | 'krysztal' | 'grzybki' | 'gruz' | 'swiece' | 'urna' | 'posag' | 'lancuch' | 'wozek' | 'kilof' | 'stempel' | 'rury' | 'kociol' | 'krata' | 'zebatka' | 'stol' | 'regal' | 'worki'; r: number }[];
   /** Jaskinie i kopalnie: wielkość (content/kopalnie.ts). */
   skala: SkalaLochu;
   /** Żyły rudy w licu ściany (kratka podłogi pod licem) – kopie się je kilofem. */
@@ -57,7 +57,7 @@ export interface PlanLochu {
   /** Zajęty dom (src/loch/dom.ts): schody do piwnicy na parterze, klasa trudności piętra, kto go zajął. */
   piwnica?: { x: number; y: number } | null;
   klasa?: number;
-  dom?: { frakcja: Frakcja; pieter: number; maPiwnice: boolean };
+  dom?: { frakcja: Frakcja; pieter: number; maPiwnice: boolean; /** Ściany z desek albo z cegły, ile steampunku (0 – nic, 1 – rury, 2 – kotły, zębatki, manometry). */ sciany: 'deski' | 'cegla'; steampunk: 0 | 1 | 2 };
 }
 
 /** Jaskinie i kopalnie: wielkość i surowce z miejsca (content/kopalnie.ts). */

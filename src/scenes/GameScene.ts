@@ -135,7 +135,7 @@ import { LochyWejscia, LochWnetrze, lochSesja, type WejscieLochu, type Zyla } fr
 import { JASKINIE, ZYLY, ZYLY_TEKSTY, kopalniaStala, regionZloz } from '../content/kopalnie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
-import { zapamietajObrys } from '../loch/dom';
+import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
@@ -678,7 +678,7 @@ export class GameScene extends Phaser.Scene {
     this.mapView = new MapRenderer(this, this.city);
     // Zajęte budynki (src/przejete.ts): nigdy dom gracza ani hotel, w którym ma punkt wczytania.
     this.mapView.przejeteWyklucz = (b) => b === this.home || (!!session.at && session.at.m === this.city.id && (() => { const d = this.city.entranceOf(b); return Math.hypot(d.x - session.at!.x, d.y - session.at!.y) < 8; })());
-    if (TEST) (window as unknown as { __przejete?: unknown }).__przejete = { mapa: () => this.mapView.przejecia, dzien: dzienPrzejec };
+    if (TEST) (window as unknown as { __przejete?: unknown }).__przejete = { mapa: () => this.mapView.przejecia, dzien: dzienPrzejec, wyglad: wygladDomu };
     this.testRide = new TestRide(this);
     this.stworyChibi = stworyChibi() ? new StworyChibi(this) : undefined;
     if (this.stworyChibi) { const sc = this.stworyChibi; this.events.once('shutdown', () => { sc.destroy(); if (this.stworyChibi === sc) this.stworyChibi = undefined; }); }

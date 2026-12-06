@@ -53,7 +53,7 @@ for (const { b, f } of budynki) {
     if (n === 1 && !!p.piwnica !== c.piwnica) blad(b.id, 'parter bez zejścia do piwnicy');
     if (n >= 1 && (n < c.pieter) !== !!p.zejscie) blad(b.id, n, 'schody w górę nie tam');
     for (let i = 0; i < p.w * p.h; i++) if (p.siatka[i] && !ok({ x: i % p.w, y: Math.floor(i / p.w) })) { blad(b.id, n, 'odcięta podłoga'); break; }
-    if (p.w > 90 || p.h > 90) blad(b.id, n, 'za duże', p.w, p.h);
+    if (p.w > 110 || p.h > 110) blad(b.id, n, 'za duże', p.w, p.h);
     if (!p.komnaty.length) blad(b.id, n, 'bez pokoi');
   }
   // Klatka schodowa: schody w górę z piętra n są tam, gdzie schody w dół na piętrze n+1; do piwnicy – jak schody piwnicy.

@@ -40,6 +40,14 @@ export function cechyDomu(seed: number, poziomyOsm: number): { pieter: number; p
   return { pieter, piwnica, klasa };
 }
 
+/** Wygląd domu (ten sam na każdym piętrze): ściany z desek albo cegły, ile steampunku. */
+export function wygladDomu(seed: number): { sciany: 'deski' | 'cegla'; steampunk: 0 | 1 | 2 } {
+  const rs = rng(hashLochu(`dom:wyglad:${seed}`));
+  const sciany: 'deski' | 'cegla' = rs() < DOM.deski ? 'deski' : 'cegla';
+  const u = rs();
+  return { sciany, steampunk: u < DOM.steampunk[0] ? 0 : u < DOM.steampunk[0] + DOM.steampunk[1] ? 1 : 2 };
+}
+
 /** Klasa trudności piętra: parter = klasa domu, piwnica +1, każde piętro wyżej +2. */
 export function klasaPietra(klasa: number, poziom: number) {
   return poziom === 0 ? klasa + DOM.piwnicaPlus : klasa + DOM.pietroPlus * Math.max(0, poziom - 1);
@@ -238,19 +246,30 @@ export function planDomu(o: OpisDomu, seed: number, poziom: number): PlanLochu {
   const ozdoby: PlanLochu['ozdoby'] = [];
   const zajete = [schody, start, zejscie, piwnica, maSkrzynie ? skrzynia : null];
   const wolne = (x: number, y: number) => at(g, x, y) && !zajete.some((q) => q && Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 2) && !ozdoby.some((q) => Math.abs(q.x - x) < 2 && Math.abs(q.y - y) < 2);
-  const lista = o.frakcja === 'bandyci' ? (['beczka', 'skrzynka', 'beczka', 'gruz', 'swiece', 'kosci', 'lancuch'] as const) : (['gruz', 'swiece', 'skrzynka', 'kaluza', 'kosci', 'gruz'] as const);
+  // Wygląd domu (ten sam na każdym piętrze): ściany z desek albo cegły, ile steampunku.
+  const { sciany, steampunk } = wygladDomu(seed);
+  type Ozdoba = PlanLochu['ozdoby'][number]['co'];
+  const lista: Ozdoba[] = [
+    ...(o.frakcja === 'bandyci' ? ['beczka', 'skrzynka', 'beczka', 'worki', 'swiece', 'kosci', 'lancuch', 'stol'] as const : ['gruz', 'swiece', 'skrzynka', 'kaluza', 'kosci', 'gruz', 'worki'] as const),
+    'regal', 'stol', 'beczka', 'skrzynka', 'krata',
+    ...(steampunk >= 1 ? ['rury', 'rury', 'krata', 'beczka'] as const : []),
+    ...(steampunk >= 2 ? ['kociol', 'zebatka', 'rury', 'kociol', 'zebatka'] as const : []),
+  ];
   for (const k of komnaty) {
     if (r() < 0.5) ozdoby.push({ x: k.x0, y: k.y0, co: 'pajeczyna', r: r() });
-    const ile = losuj(1, Math.max(1, Math.min(5, Math.round((k.x1 - k.x0) * (k.y1 - k.y0) / 25))));
+    const ile = losuj(2, Math.max(2, Math.min(9, Math.round((k.x1 - k.x0) * (k.y1 - k.y0) / 14))));
     for (let i = 0; i < ile; i++) {
       const x = losuj(k.x0, k.x1 - 1), y = losuj(k.y0, k.y1 - 1);
-      if (wolne(x, y)) ozdoby.push({ x, y, co: lista[Math.floor(r() * lista.length)], r: r() });
+      const co = lista[Math.floor(r() * lista.length)];
+      // Regał i kocioł stoją pod ścianą (górny rząd pokoju), reszta gdziekolwiek.
+      const yy = co === 'regal' || co === 'kociol' ? k.y0 + 1 : y;
+      if (wolne(x, yy)) ozdoby.push({ x, y: yy, co, r: r() });
     }
   }
   const rodzaj: RodzajLochu = 'dom';
   return {
     rodzaj, seed, w, h, T, siatka: g, komnaty, schody, start, skrzynia, sciany: scianyPlanu(g, w, h, Sc), pochodnie, ozdoby,
     poziom, normalne: o.pieter, ukryty: false, ukrytyPoziom: false, maSkrzynie, zejscie, ukryte: null, skala: 'zwykly', zyly: [],
-    piwnica, klasa: klasaPietra(o.klasa, poziom), dom: { frakcja: o.frakcja, pieter: o.pieter, maPiwnice: o.piwnica },
+    piwnica, klasa: klasaPietra(o.klasa, poziom), dom: { frakcja: o.frakcja, pieter: o.pieter, maPiwnice: o.piwnica, sciany, steampunk },
   };
 }
