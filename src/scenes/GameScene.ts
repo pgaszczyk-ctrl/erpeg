@@ -521,7 +521,6 @@ export class GameScene extends Phaser.Scene {
   /** A point-blank bow attack is under way: the arrow's range (px), 0 = an ordinary shot. */
   private bliskiZasieg = 0;
   private bliskiLukRaz = 0;
-  private lukPodpowiedz = 0;
   /** Element for the shots fired right now by a special (Kula ognia = fire). */
   private zywiolStrzalu?: Zywiol;
   /** The next shot is Kula ognia: its burst radius (px). */
@@ -6970,24 +6969,19 @@ export class GameScene extends Phaser.Scene {
       }
     }
     const lukNowy = !!weapon && live() && weapon.rodzaj !== 'magia';
-    if (weapon && !lingering && live()) {
-      // Red crossed rings: who cannot be shot and why. A bow aims in a narrow fan (WALKA.wachlarzLuku), nearest first.
-      const sk = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-      const kier = aim ?? { x: this.player.facing.x, y: this.player.facing.y };
-      const stopnie = !aim ? WALKA.celAutoStopnie : lukNowy ? WALKA.wachlarzLuku / 2 : WALKA.celowanieStopnie;
-      const { cel } = this.rysujCel(now, kier, sk, false, stopnie, lukNowy && !!aim);
-      if (aim && lukNowy) {
-        // The fan's edges, faint, and the aim line bends to the creature the arrow will really fly at.
-        const range = this.shotRange('luk'), h = (WALKA.wachlarzLuku / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
-        this.aimLine.lineStyle(1, 0xffffff, 0.22);
-        for (const k of [-h, h]) this.aimLine.lineBetween(this.player.x + Math.cos(a0 + k) * 10, this.player.y + Math.sin(a0 + k) * 10, this.player.x + Math.cos(a0 + k) * range, this.player.y + Math.sin(a0 + k) * range);
-        const dx = cel ? cel.x - this.player.x : aim.x, dy = cel ? cel.y - this.player.y : aim.y, dl = Math.hypot(dx, dy) || 1;
-        const kres = cel ? dl : range;
-        this.aimLine.fillStyle(0xffffff, 0.9);
-        for (let d = 10; d < kres; d += 7) this.aimLine.fillRect(this.player.x + (dx / dl) * d - 1, this.player.y + (dy / dl) * d - 1, 2, 2);
-        this.player.facing.set(aim.x, aim.y);
-      }
-    } else this.celMarker?.setVisible(false);
+    if (aim && lukNowy && !lingering) {
+      // Only a faint cone (WALKA.wachlarzLuku): the arrow goes to the nearest enemy inside it.
+      const range = this.shotRange('luk'), h = (WALKA.wachlarzLuku / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
+      const px = this.player.x, py = this.player.y;
+      this.aimLine.fillStyle(0xffffff, 0.08).lineStyle(1, 0xffffff, 0.18);
+      this.aimLine.beginPath();
+      this.aimLine.moveTo(px, py);
+      this.aimLine.arc(px, py, range, a0 - h, a0 + h);
+      this.aimLine.closePath();
+      this.aimLine.fillPath();
+      this.aimLine.strokePath();
+      this.player.facing.set(aim.x, aim.y);
+    }
     if (aim && !lukNowy) {
       // Dotted aim line.
       const range = this.shotRange(weapon!.rodzaj === 'magia' ? 'magia' : 'luk', !live() && performance.now() - hold.start >= WALKA.mocnyPoMs);
@@ -7371,7 +7365,7 @@ export class GameScene extends Phaser.Scene {
   /**
    * A tap of ATTACK with a bow in the new controls (owner, 5 Dec 2026): a mouse click on an enemy still shoots at it;
    * otherwise it works only on an enemy right next to the hero (a short weapon's reach) – by turns a point-blank arrow
-   * and a blow with the bow, each at WALKA.bliskiMnoznik of an arrow's damage. Nothing that close: a hint to drag.
+   * and a blow with the bow, each at WALKA.bliskiMnoznik of an arrow's damage. Nothing that close: nothing happens.
    */
   private lukStukniecie(weapon: Przedmiot, now: number) {
     if (now - this.lastShot < cooldown('luk')) return;
@@ -7386,14 +7380,7 @@ export class GameScene extends Phaser.Scene {
     const zasieg = this.swingReach();
     const foe = this.enemies.filter((e) => !e.isDead && !e.peaceful && !e.inAir && e.visible && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= zasieg + e.size)
       .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
-    if (!foe) {
-      // A mouse press is also the start of a held aim (release = the shot), so only a key or a tap gets the hint.
-      if (!c && now - this.lukPodpowiedz > 2500) {
-        this.lukPodpowiedz = now;
-        this.toast(tx('🏹 Przesuń ATAK w stronę wroga, żeby strzelić. Stuknięcie działa tylko z bliska.', '🏹 Drag ATTACK towards an enemy to shoot. A tap works only up close.'), 1800);
-      }
-      return;
-    }
+    if (!foe) return;
     const d = Math.hypot(foe.x - this.player.x, foe.y - this.player.y) || 1;
     const dir = { x: (foe.x - this.player.x) / d, y: (foe.y - this.player.y) / d }, aim = Math.atan2(dir.y, dir.x);
     this.player.face(dir.x, dir.y);
@@ -7453,61 +7440,11 @@ export class GameScene extends Phaser.Scene {
     return { cel: best, kierunek: bestDir, odrzucone, range };
   }
 
-  /** A short word floating over a spot (what a shot did: wall, fell short). */
-  private napisPocisku(x: number, y: number, tekst: string) {
-    const t = this.add.text(x, y - 6, tekst, { fontFamily: 'monospace', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
-      .setOrigin(0.5, 1).setDepth(1_060_000);
-    this.tweens.add({ targets: t, y: y - 16, alpha: 0, duration: 800, onComplete: () => t.destroy() });
-  }
-
-  private celToast = 0;
-  private celMarker?: Phaser.GameObjects.Text;
-  private celCache?: { t: number; wynik: ReturnType<GameScene['analizaCelu']>; klucz: string };
-
-  /**
-   * Draws what a shot would do right now: a gold ring + corners on the target, red crossed rings on creatures that
-   * cannot be shot with the reason in words. Recomputed at most every 90 ms (wall checks are not free).
-   */
-  private rysujCel(now: number, dir: { x: number; y: number }, skill: 'luk' | 'magia', strong: boolean, stopnie: number, najblizszy = false) {
-    const g = this.aimLine;
-    const klucz = `${Math.round(dir.x * 20)}:${Math.round(dir.y * 20)}:${stopnie}:${strong}:${najblizszy}:${Math.round(this.player.x / 3)}:${Math.round(this.player.y / 3)}`;
-    if (!this.celCache || now - this.celCache.t > 90 || this.celCache.klucz !== klucz) this.celCache = { t: now, wynik: this.analizaCelu(dir, skill, strong, stopnie, najblizszy), klucz };
-    const { cel, odrzucone } = this.celCache.wynik;
-    // Creatures that cannot be shot: a red crossed ring; the nearest says why (when nothing can be shot).
-    odrzucone.sort((a, b) => a.d - b.d);
-    odrzucone.slice(0, 4).forEach((o, i) => {
-      g.lineStyle(2, 0x1e1a24, 0.6).strokeEllipse(o.x, o.y + 2, 18, 10.8);
-      g.lineStyle(1.2, 0xff6a5a, 0.7).strokeEllipse(o.x, o.y + 2, 18, 10.8);
-      g.lineStyle(1.2, 0xff6a5a, 0.8).lineBetween(o.x - 3, o.y - 1, o.x + 3, o.y + 5).lineBetween(o.x + 3, o.y - 1, o.x - 3, o.y + 5);
-      if (i === 0 && !cel) this.celNapis(o.x, o.y - 12, o.powod);
-    });
-    if (cel || !odrzucone.length) this.celMarker?.setVisible(false);
-    return { cel, odrzucone };
-  }
-
-  private celNapis(x: number, y: number, powod: 'zasieg' | 'sciana' | 'bok') {
-    const tekst = powod === 'zasieg' ? tx('za daleko', 'too far') : powod === 'sciana' ? tx('zasłonięty', 'blocked') : tx('z boku', 'off to the side');
-    if (!this.celMarker) this.celMarker = this.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: '7px', color: '#ffb0a6', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_060_000);
-    if (this.celMarker.text !== tekst) this.celMarker.setText(tekst);
-    this.celMarker.setPosition(x, y).setVisible(true);
-  }
-
   /** An arrow or a spell from the weapon in hand, flying in `dir` (or straight at a target near that way, aimAssist). */
   private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false) {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-    if (assist) {
-      const a = this.analizaCelu(dir, skill, strong, stopnie, najblizszy);
-      dir = a.kierunek;
-      // No target but something hostile is near: say why the shot has nothing to fly at (still goes the aimed way).
-      if (!a.cel && a.odrzucone.length && now - this.celToast > 1800) {
-        const o = a.odrzucone.sort((x, y) => x.d - y.d)[0];
-        this.celToast = now;
-        this.toast(o.powod === 'zasieg' ? tx('🎯 Cel jest za daleko – podejdź bliżej.', '🎯 Target is too far – move closer.')
-          : o.powod === 'sciana' ? tx('🎯 Cel jest za przeszkodą – strzał by ją trafił.', '🎯 Target is behind an obstacle – the shot would hit it.')
-          : tx('🎯 Cel jest z boku – obróć się w jego stronę.', '🎯 Target is off to the side – turn towards it.'), 1500);
-      }
-    }
+    if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy).kierunek;
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
     const ammo = ammoOf(weapon);
@@ -7636,10 +7573,6 @@ export class GameScene extends Phaser.Scene {
       // A shot spent without a creature: it hits the wall, or drops to the ground at the end of its range.
       if (!done && shot.left <= 1e-7) wTeren = true;
       done ||= shot.left <= 1e-7;
-      if (done && !trafiony && !shot.wybuch && live()) {
-        if (wTeren && shot.left > 1e-7) this.napisPocisku(shot.x, shot.y, tx('przeszkoda', 'obstacle'));
-        else if (wTeren) this.napisPocisku(shot.x, shot.y, tx('za daleko', 'fell short'));
-      }
       if (done && shot.smuga) efekty.smugaPrzebicia(this, shot.originX, shot.originY, shot.x, shot.y);
       if (done && shot.arkan && !trafiony) efekty.wybuchArkanu(this, shot.x, shot.y);
       if (done && shot.wybuch) this.wybuchKuli(shot, trafiony);

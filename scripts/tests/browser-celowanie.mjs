@@ -46,9 +46,9 @@ try{for(const mobile of [false,true]){
  // dummy as a target
  reset();s.training.targetsOf=()=>[{x:P().x+40,y:P().y+5}];r=s.analizaCelu(kier,'luk',false,pol,true);if(!(r.cel&&!r.cel.e))throw Error('dummy');
  s.training.targetsOf=()=>[];reset();
- // tap with no enemy close: no arrow, a hint
- spawn(60,0);s.lastShot=-1e9;s.lukPodpowiedz=0;s.clickWorld=null;s.lukStukniecie({id:'luk_rekruta',miejsce:'bron',rodzaj:'luk',moc:2},s.time.now);
- if(s.shots.length||!(s.lukPodpowiedz>0))throw Error('a far tap must not shoot but explain');
+ // tap with no enemy close: nothing
+ spawn(60,0);s.lastShot=-1e9;s.clickWorld=null;s.lukStukniecie({id:'luk_rekruta',miejsce:'bron',rodzaj:'luk',moc:2},s.time.now);
+ if(s.shots.length)throw Error('a far tap must not shoot');
  // tap with an enemy right next to the hero: point-blank arrow (half damage), then a blow with the bow
  reset();const z=spawn(8,0);s.bliskiLukRaz=0;s.lastShot=-1e9;const w={id:'luk_rekruta',miejsce:'bron',rodzaj:'luk',moc:2};
  s.lukStukniecie(w,s.time.now);const q=s.shots[0];if(!q)throw Error('point-blank arrow missing');
