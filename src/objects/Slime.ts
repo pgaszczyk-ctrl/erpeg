@@ -486,7 +486,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     }
 
     // One event for the presentation (walka/oprawa.ts: sparks, sound, hit stop, shake); the damage is already done.
-    if (applied > 0) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
+    if (applied > 0 && !fx.podpalenie) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
     if (applied > 0 && !this.isDead) this.odchyl(from, !!(fx.mocny || fx.krytyk));
     if (!this.isDead && fx.bohater && !fx.podpalenie && (zywiol === 'mroz' || zywiol === 'piorun' || zywiol === 'ogien'))
       this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile: applied, now });

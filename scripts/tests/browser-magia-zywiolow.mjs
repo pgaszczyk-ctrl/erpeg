@@ -101,6 +101,11 @@ try{for(const mobile of tryby){
  await page.screenshot({path:`work/magia/${mobile?'telefon':'komputer'}-przeskok.png`});
  await page.evaluate(async()=>{const T=window.__t,f=window.__fot;await T.wait(1100);T.hit(f.lodowy,'mroz',true);T.hit(f.iskrzy,'piorun',false);await T.wait(150);});
  await page.screenshot({path:`work/magia/${mobile?'telefon':'komputer'}-zywioly.png`});
+ // the same group in the dark (a stand-in for night / a dungeon: dark veil like LochWnetrze, light on)
+ await page.evaluate(async()=>{const T=window.__t,s=T.s,f=window.__fot;T.M.host.ciemno=()=>1;
+  const v=s.cameras.main.worldView;window.__noc=s.add.rectangle(v.centerX,v.centerY,v.width*2,v.height*2,0x0a0c1c,0.72).setDepth(999500);
+  T.hit(f.dr,'ogien',true);T.hit(f.b1,'ogien',false);T.hit(f.iskrzy,'piorun',false);await T.wait(150);});
+ await page.screenshot({path:`work/magia/${mobile?'telefon':'komputer'}-noc.png`});
  assert.deepEqual(errors,[]);
  await context.close();
 }}finally{await browser.close();server.httpServer.close();}

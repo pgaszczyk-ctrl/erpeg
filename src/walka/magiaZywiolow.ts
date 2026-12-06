@@ -20,6 +20,8 @@ const kw = (g: Phaser.GameObjects.Graphics, x: number, y: number, s = 1) =>
 
 export interface MagiaHost {
   wrogowie(): readonly Slime[];
+  /** 0 (bright day) … 1 (night, a dungeon): effect light shows only in the dark. */
+  ciemno?(): number;
   zabity(s: Slime): void;
 }
 
@@ -50,6 +52,10 @@ export class MagiaZywiolow {
     this.scene.events.off('efekt-zywiolu', this.onEfekt);
     this.g.destroy();
     this.gAdd.destroy();
+    this.gZiemia?.destroy();
+    for (const l of this.swiatla) l.destroy();
+    for (const n of this.nakladki.values()) { n.lod?.destroy(); n.brzeg?.destroy(); n.blask?.destroy(); }
+    this.nakladki.clear();
     this.plomienie.clear();
     this.skoki = [];
   }
@@ -145,108 +151,207 @@ export class MagiaZywiolow {
   }
 
   // ---------- pictures ----------
+  // Everything hugs the creature's own silhouette (tinted copies of its current frame), never a ring round it.
+  // Light is shown only when it's dark (night, a dungeon, heavy clouds), as a soft, uneven, flickering patch.
+  private nakladki = new Map<Slime, { lod?: Phaser.GameObjects.Image; brzeg?: Phaser.GameObjects.Image; blask?: Phaser.GameObjects.Image }>();
+  private swiatla: Phaser.GameObjects.Image[] = [];
+  private uzyteSwiatla = 0;
+  private gZiemia?: Phaser.GameObjects.Graphics;
+
+  /** Where the drawn body is: feet, visible width and height (the artist's frames leave empty space round it). */
+  private cialo(s: Slime) {
+    const o = obrysKlatki(s.frame);
+    if (!o) {
+      const feet = s.y + (s.frame.height * 0.97 - s.displayOriginY) * s.scaleY;
+      return { x: s.x, feet, w: Math.max(4, s.displayWidth * 0.5), h: Math.max(6, s.displayHeight * 0.8) };
+    }
+    const lx = (v: number) => (s.flipX ? s.frame.width - v : v) - s.displayOriginX;
+    const x0 = s.x + lx(o.x0) * s.scaleX, x1 = s.x + lx(o.x1) * s.scaleX;
+    const top = s.y + (o.y0 - s.displayOriginY) * s.scaleY, feet = s.y + (o.y1 - s.displayOriginY) * s.scaleY;
+    return { x: (x0 + x1) / 2, feet, w: Math.max(3, Math.abs(x1 - x0) * 0.8), h: Math.max(4, feet - top) };
+  }
+
+  /** A copy of the creature's current frame (k = slightly bigger round its feet), optionally only below `odDolu` of its body. */
+  private kopia(s: Slime, img: Phaser.GameObjects.Image | undefined, k: number, glebia: number, kolor: number, alfa: number, add: boolean, dolnaCzesc?: number) {
+    const c = this.cialo(s);
+    if (!img) img = this.scene.add.image(s.x, s.y, s.texture.key, s.frame.name).setTintMode(Phaser.TintModes.FILL);
+    img.setTexture(s.texture.key, s.frame.name).setOrigin(s.originX, s.originY).setFlipX(s.flipX)
+      .setScale(s.scaleX * k, s.scaleY * k).setPosition(s.x, s.y - (k - 1) * (c.feet - s.y))
+      .setDepth(s.depth + glebia).setTint(kolor).setAlpha(alfa).setVisible(s.visible)
+      .setBlendMode(add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    img.setScale(s.scaleX * k, s.scaleY * k);
+    if (dolnaCzesc != null) {
+      // Phaser 4 ignores setCrop here: cut a frame of only the lower part instead (cached on the texture).
+      const f = s.frame, fh = f.height, fy = s.originY * fh + (c.feet - s.y) / s.scaleY;
+      const od = Math.round(Math.max(0, Math.min(fh - 2, fy - (c.h * dolnaCzesc) / s.scaleY)));
+      const nazwa = `${f.name}|dol${od}`, tex = s.texture;
+      if (!tex.has(nazwa)) tex.add(nazwa, f.sourceIndex, f.cutX, f.cutY + od, f.cutWidth, f.cutHeight - od);
+      img.setFrame(nazwa);
+      img.setDisplayOrigin(s.displayOriginX, s.displayOriginY - od);
+    }
+    return img;
+  }
+
+  private zdejmij(s: Slime, co: 'lod' | 'brzeg' | 'blask') {
+    const n = this.nakladki.get(s);
+    if (!n?.[co]) return;
+    n[co]!.destroy();
+    n[co] = undefined;
+  }
+
+  /** Light where it's dark: several soft blobs of one texture at jittered spots and sizes – an uneven patch. */
+  private swiatlo(x: number, y: number, r: number, kolor: number, moc: number, now: number, seed: number) {
+    if (moc <= 0.01) return;
+    if (!this.scene.textures.exists('magia-swiatlo')) {
+      const t = this.scene.textures.createCanvas('magia-swiatlo', 64, 64)!, c = t.getContext();
+      const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gr; c.fillRect(0, 0, 64, 64); t.refresh();
+    }
+    for (let i = 0; i < 4; i++) {
+      let img = this.swiatla[this.uzyteSwiatla];
+      if (!img) { img = this.scene.add.image(0, 0, 'magia-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setDepth(GLEBIA - 1); this.swiatla.push(img); }
+      this.uzyteSwiatla++;
+      const f = seed * 3.7 + i * 2.1, mig = 0.75 + 0.25 * Math.sin(now / (90 + i * 37) + f) * Math.sin(now / 53 + f * 1.3);
+      const ox = Math.sin(now / 410 + f) * r * 0.35 + (i - 1.5) * r * 0.22, oy = Math.cos(now / 370 + f * 1.7) * r * 0.25;
+      const rr = r * (0.6 + 0.35 * ((i * 0.37 + 0.2) % 1)) * (0.92 + 0.08 * mig);
+      img.setPosition(x + ox, y + oy).setDisplaySize(rr * 2, rr * 1.5).setTint(kolor).setAlpha(moc * 0.32 * mig).setVisible(true);
+    }
+  }
+
   private rysuj(now: number) {
     const g = this.g, a = this.gAdd;
     g.clear(); a.clear();
+    const z = (this.gZiemia ??= this.scene.add.graphics().setDepth(-1e7 + 2));
+    z.clear();
+    this.uzyteSwiatla = 0;
+    const ciemno = Math.max(0, Math.min(1, this.host.ciemno?.() ?? 0));
+    const zywe = new Set<Slime>();
     for (const s of this.host.wrogowie()) {
-      if (s.isDead || !s.visible) continue;
-      const r = Math.max(3, s.size), cx = s.x, cy = s.y - r * 0.6;
-      if (now < s.unieruchomionyDo) this.lodowyBlok(g, cx, s.y + s.displayHeight * 0.18, Math.min(s.displayWidth * 0.42, 7), Math.min(s.displayHeight * 0.45, 9), now);
-      else if (now < s.ruchDo && s.ruchMnoz <= M.lod.zwolnienieRuch + 0.01 && !(now < s.atakDo)) this.szron(g, cx, cy, r, now, s);
-      const stun = now < (this.pradDo.get(s) ?? 0);
-      if (now < s.atakDo || stun) this.iskry(a, cx, cy, r, now, stun);
+      if (s.isDead || !s.active || !s.visible) continue;
+      const c = this.cialo(s), seed = (s.x * 0.37 + s.y * 0.61) | 0;
+      const lodNa = now < s.unieruchomionyDo, szronNa = !lodNa && now < s.ruchDo && s.ruchMnoz <= M.lod.zwolnienieRuch + 0.01 && !(now < s.atakDo);
+      const pali = this.plomienie.has(s), stun = now < (this.pradDo.get(s) ?? 0), iskrzy = now < s.atakDo || stun;
+      if (lodNa || szronNa || pali || iskrzy) zywe.add(s);
+      const n = this.nakladki.get(s) ?? {};
+      this.nakladki.set(s, n);
+      if (lodNa) {
+        n.brzeg = this.kopia(s, n.brzeg, 1.1, -0.02, 0xe6fbff, 0.9, false, 0.5);
+        n.lod = this.kopia(s, n.lod, 1, 0.01, 0x8fd8f6, 0.6, false, 0.5);
+        this.szronNaZiemi(z, c, 1, seed);
+        this.lodowyBlok(g, c, now, seed);
+      } else {
+        this.zdejmij(s, 'lod'); this.zdejmij(s, 'brzeg');
+        if (szronNa) { this.szron(g, c, now, seed); this.szronNaZiemi(z, c, 0.45, seed); }
+      }
+      if (pali) {
+        n.blask = this.kopia(s, n.blask, 1, 0.005, 0xff8a2e, 0.16 + 0.08 * Math.sin(now / 70 + seed), true);
+        const p = this.plomienie.get(s)!;
+        this.plomien(a, c, now, (p.do - now) / p.czas, seed);
+        this.swiatlo(c.x, c.feet - c.h * 0.3, 26, 0xff9a40, ciemno, now, seed);
+      } else this.zdejmij(s, 'blask');
+      if (iskrzy) {
+        this.iskry(a, c, now, stun);
+        if (Math.sin(now / 37 + seed) > (stun ? -0.2 : 0.4)) this.swiatlo(c.x, c.feet - c.h * 0.5, stun ? 22 : 15, 0xd8ecff, ciemno * (stun ? 1 : 0.6), now, seed + 5);
+      }
     }
-    for (const p of this.plomienie.values()) if (p.cel.visible) this.plomien(a, p.cel.x, p.cel.y + Math.max(3, p.cel.size) * 0.5, Math.max(3, p.cel.size), now, (p.do - now) / p.czas);
-    for (const k of this.skoki) this.lecacyPlomien(a, k, now);
+    for (const [s, n] of this.nakladki) if (!zywe.has(s)) { n.lod?.destroy(); n.brzeg?.destroy(); n.blask?.destroy(); this.nakladki.delete(s); }
+    for (let i = this.uzyteSwiatla; i < this.swiatla.length; i++) this.swiatla[i].setVisible(false);
+    for (const k of this.skoki) this.lecacyPlomien(a, k, now, ciemno);
     for (const d of this.dymy) this.dym(g, d, now);
   }
 
-  /** Frost: icy specks creeping up the body. */
-  private szron(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, now: number, s: Slime) {
-    const seed = (s.x * 13 + s.y * 7) | 0;
-    for (let i = 0; i < 9; i++) {
-      const a = i * 2.39 + seed, d = r * (0.4 + ((i * 37) % 10) / 16);
-      const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.9 + r * 0.3;
-      const blysk = Math.sin(now / 160 + i) > 0.6;
-      g.fillStyle(blysk ? 0xffffff : 0x9be7ff, 0.95);
+  /** Slowed by frost: a few icy glints on the legs, inside the body. */
+  private szron(g: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, seed: number) {
+    for (let i = 0; i < 6; i++) {
+      const x = c.x + (((i * 0.618 + seed * 0.1) % 1) - 0.5) * c.w * 0.9, y = c.feet - ((i * 0.37) % 1) * c.h * 0.45 - PX;
+      g.fillStyle(Math.sin(now / 160 + i) > 0.5 ? 0xffffff : 0xbfefff, 0.95);
       kw(g, x, y);
-      if (i % 3 === 0) { g.fillStyle(0xd8f6ff, 0.9); kw(g, x - PX, y); kw(g, x + PX, y); kw(g, x, y - PX); kw(g, x, y + PX); }
     }
   }
 
-  /** Held in ice: a pale ice block round the legs, ink edge, white glints. */
-  private lodowyBlok(g: Phaser.GameObjects.Graphics, cx: number, stopy: number, pol: number, h: number, now: number) {
-    const w = pol * 2, x0 = cx - w / 2, y0 = stopy - h;
-    const sx = Math.round(x0 / PX) * PX, sy = Math.round(y0 / PX) * PX, sw = Math.round(w / PX) * PX, sh = Math.round(h / PX) * PX;
-    g.lineStyle(PX, INK, 0.9).strokeRect(sx - PX / 2, sy - PX / 2, sw + PX, sh + PX);
-    g.fillStyle(0x7fcff0, 0.42).fillRect(sx, sy, sw, sh);
-    g.fillStyle(0xbff0ff, 0.7).fillRect(sx, sy, sw, PX * 2);
-    g.fillStyle(0x4a9ccc, 0.6).fillRect(sx, sy + sh - PX, sw, PX);
-    // jagged top: a few ice spikes
+  /** The ground under a frozen one turns frosty: a ragged patch of pale blue and white world pixels (no glow, no rim). */
+  private szronNaZiemi(z: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number }, sila: number, seed: number) {
+    const rx = c.w * (1.1 + 0.5 * sila), ry = rx * 0.5, krok = PX;
+    for (let y = -ry; y <= ry; y += krok) for (let x = -rx; x <= rx; x += krok) {
+      const wx = Math.round((c.x + x) / PX), wy = Math.round((c.feet + y) / PX);
+      const d = (x / rx) ** 2 + (y / ry) ** 2;
+      const h = Math.abs(Math.sin(wx * 12.9898 + wy * 78.233 + seed) * 43758.5453) % 1;
+      const plama = Math.sin(wx * 0.9 + seed) * Math.cos(wy * 1.3 - seed) * 0.25;
+      if (d > 0.55 + plama + h * 0.35) continue;
+      z.fillStyle(h > 0.82 ? 0xffffff : h > 0.4 ? 0xcfeeff : 0x9fd4ef, (0.35 + 0.35 * (1 - d)) * sila);
+      z.fillRect(wx * PX, wy * PX, PX, PX);
+    }
+  }
+
+  /** Held in ice: shards and glints on the lower half of the body (the tinted copies do the rest). */
+  private lodowyBlok(g: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, seed: number) {
+    const gora = c.feet - c.h * 0.5;
     for (let i = 0; i < 4; i++) {
-      const x = sx + (sw * (i + 0.5)) / 4, hh = PX * (2 + (i % 2) * 2);
-      g.fillStyle(INK, 0.9).fillRect(x - PX, sy - hh - PX, PX * 3, hh + PX);
-      g.fillStyle(0xbff0ff, 0.85).fillRect(x, sy - hh, PX, hh);
+      const x = c.x + (i / 3 - 0.5) * c.w * 0.95, hh = PX * (2 + ((i + seed) % 3));
+      g.fillStyle(INK, 0.7).fillRect(Math.round(x / PX) * PX - PX, Math.round((gora - hh) / PX) * PX - PX, PX * 3, hh + PX);
+      g.fillStyle(0xe6fbff, 0.95).fillRect(Math.round(x / PX) * PX, Math.round((gora - hh) / PX) * PX, PX, hh + PX);
     }
-    const t = (now / 90) % 12;
-    g.fillStyle(0xffffff, 0.95);
-    kw(g, sx + PX * 2, sy + PX * 2); kw(g, sx + PX * 3, sy + PX * 3);
-    kw(g, sx + (t / 12) * sw, sy + sh * 0.45);
+    const t = (now / 110 + seed) % 10;
+    g.fillStyle(0xffffff, 1);
+    kw(g, c.x - c.w * 0.3 + (t / 10) * c.w * 0.6, gora + c.h * 0.18);
+    kw(g, c.x + c.w * 0.25, c.feet - c.h * 0.12);
   }
 
-  /** Lightning on the body: little yellow zigzags flicking round it (bigger while stunned). */
-  private iskry(a: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, now: number, mocno: boolean) {
-    const n = mocno ? 5 : 3, faza = Math.floor(now / 70);
+  /** Lightning: short zigzags crawling over the body, poking just past its edge. */
+  private iskry(a: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, mocno: boolean) {
+    const n = mocno ? 4 : 2, faza = Math.floor(now / 60);
     for (let k = 0; k < n; k++) {
       let h = (faza * 31 + k * 97) >>> 0;
       const los = () => ((h = (h * 1103515245 + 12345) >>> 0) / 4294967296);
-      let x = cx + (los() - 0.5) * r * 2, y = cy + (los() - 0.5) * r * 1.6;
-      const kat = los() * Math.PI * 2, krok = mocno ? 5 : 4;
-      for (let i = 0; i < krok; i++) {
-        a.fillStyle(i === 0 ? 0xffffff : 0xfff06a, 1);
-        kw(a, x, y, 2);
-        x += Math.cos(kat + (i % 2 ? 0.9 : -0.9)) * PX * 2;
-        y += Math.sin(kat + (i % 2 ? 0.9 : -0.9)) * PX * 2;
+      let x = c.x + (los() - 0.5) * c.w * 1.1, y = c.feet - los() * c.h;
+      const kat = los() * Math.PI * 2;
+      for (let i = 0; i < 4; i++) {
+        a.fillStyle(i === 0 ? 0xffffff : 0xfff3a0, 1);
+        kw(a, x, y);
+        x += Math.cos(kat + (i % 2 ? 0.9 : -0.9)) * PX * 1.6;
+        y += Math.sin(kat + (i % 2 ? 0.9 : -0.9)) * PX * 1.6;
       }
     }
-    a.fillStyle(0xfff06a, mocno ? 0.22 : 0.1).fillEllipse(cx, cy, r * 2.6, r * 2.2);
   }
 
-  /** Burning: pixel flame tongues rising from the body. `zostalo` 1 → 0 makes them smaller towards the end. */
-  private plomien(a: Phaser.GameObjects.Graphics, cx: number, stopy: number, r: number, now: number, zostalo: number) {
-    const sila = 0.55 + 0.45 * Math.max(0, Math.min(1, zostalo));
-    a.fillStyle(0xff7a2e, 0.12).fillEllipse(cx, stopy - r * 0.9, r * 2.2, r * 2);
-    for (let i = 0; i < 4; i++) {
-      const x = cx + (i - 1.5) * r * 0.45;
-      const h = r * (1.3 + 0.5 * Math.sin(now / 85 + i * 1.9) + (i % 2 ? 0 : 0.5)) * sila;
-      const n = Math.max(3, Math.round(h / PX));
+  /** Burning: a dense, low fire hugging the lower body – broad flickering tongues, white-yellow at the base, red tips. */
+  private plomien(a: Phaser.GameObjects.Graphics, c: { x: number; feet: number; w: number; h: number }, now: number, zostalo: number, seed: number) {
+    const sila = 0.6 + 0.4 * Math.max(0, Math.min(1, zostalo));
+    const pol = c.w * 0.62, maks = c.h * 0.48 * sila;
+    for (let x = -pol; x <= pol; x += PX) {
+      const u = x / pol, brzeg = 1 - u * u;
+      const fal = 0.72 + 0.16 * Math.sin(x * 0.9 + now / 110 + seed) + 0.12 * Math.sin(x * 1.6 - now / 70);
+      const h = Math.max(PX * 2, maks * brzeg * fal);
+      const n = Math.round(h / PX);
+      const wx = Math.round((c.x + x) / PX) * PX;
       for (let j = 0; j < n; j++) {
-        const u = j / n, y = stopy - j * PX, dx = Math.sin(now / 65 + i * 2 + j * 0.45) * PX * u * 2.5;
-        const szer = u < 0.5 ? 3 : u < 0.8 ? 2 : 1;
-        a.fillStyle(u < 0.3 ? 0xfff1a0 : u < 0.6 ? 0xffa62e : 0xe0461c, 1 - u * 0.4);
-        a.fillRect(Math.round((x + dx - (szer * PX) / 2) / PX) * PX, Math.round(y / PX) * PX, szer * PX, PX);
+        const v = j / n;
+        const kolor = v < 0.25 ? 0xfff4b8 : v < 0.55 ? 0xffb43a : v < 0.85 ? 0xff6a1e : 0xc8321a;
+        a.fillStyle(kolor, v < 0.85 ? 0.95 : 0.7);
+        a.fillRect(wx, Math.round((c.feet - PX - j * PX) / PX) * PX, PX, PX);
       }
     }
-    // embers drifting up
-    for (let k = 0; k < 3; k++) {
-      const t = ((now / 700 + k / 3) % 1);
+    // a few sparks just above the flames
+    for (let k = 0; k < 2; k++) {
+      const t = (now / 600 + k * 0.5 + seed * 0.13) % 1;
       a.fillStyle(0xffd34a, 1 - t);
-      kw(a, cx + Math.sin(k * 2.3 + now / 300) * r * 0.6, stopy - r * 1.5 - t * r * 1.5);
+      kw(a, c.x + Math.sin(k * 2.3 + now / 250) * pol * 0.6, c.feet - maks - t * c.h * 0.3);
     }
   }
 
-  /** A fireball hopping from one enemy to the next along a low arc, sparks trailing. */
-  private lecacyPlomien(a: Phaser.GameObjects.Graphics, k: Skok, now: number) {
+  /** A small fire clot hopping to the next enemy along a low arc. */
+  private lecacyPlomien(a: Phaser.GameObjects.Graphics, k: Skok, now: number, ciemno: number) {
     const u = Math.min(1, (now - k.od) / k.ms);
-    const tx = k.cel.x, ty = k.cel.y - 6;
-    const pos = (v: number) => ({ x: k.zx + (tx - k.zx) * v, y: k.zy + (ty - k.zy) * v - Math.sin(Math.PI * v) * 8 });
-    for (let i = 6; i >= 0; i--) {
-      const v = Math.max(0, u - i * 0.06), p = pos(v);
-      a.fillStyle(i === 0 ? 0xffffff : i < 3 ? 0xffd34a : 0xff6a1e, 1 - i / 7);
-      kw(a, p.x, p.y, i === 0 ? 2 : 1);
+    const tx = k.cel.x, ty = k.cel.y - 4;
+    const pos = (v: number) => ({ x: k.zx + (tx - k.zx) * v, y: k.zy + (ty - k.zy) * v - Math.sin(Math.PI * v) * 6 });
+    for (let i = 5; i >= 0; i--) {
+      const v = Math.max(0, u - i * 0.05), p = pos(v);
+      a.fillStyle(i === 0 ? 0xfff4b8 : i < 3 ? 0xffb43a : 0xff6a1e, 1 - i / 6);
+      kw(a, p.x, p.y, i < 2 ? 2 : 1);
     }
     const p = pos(u);
-    a.fillStyle(0xff9a2e, 0.35).fillCircle(p.x, p.y, 2.2);
+    this.swiatlo(p.x, p.y, 14, 0xff9a40, ciemno, now, 7);
   }
 
   /** A grey puff where a flame went out (or hissed on bare bones). */
@@ -259,32 +364,60 @@ export class MagiaZywiolow {
     }
   }
 
+  /** Strong frost: ice shards burst off the legs. */
   private wybuchSzronu(s: Slime) {
-    const g = this.scene.add.graphics().setDepth(GLEBIA + 2);
-    const t = { u: 0 }, cx = s.x, cy = s.y - s.size * 0.4;
-    this.scene.tweens.add({ targets: t, u: 1, duration: 320, onUpdate: () => {
+    const g = this.scene.add.graphics().setDepth(GLEBIA + 2), c = this.cialo(s);
+    const t = { u: 0 };
+    this.scene.tweens.add({ targets: t, u: 1, duration: 280, onUpdate: () => {
       g.clear();
-      const rr = 2 + t.u * s.size * 2, al = 1 - t.u;
-      for (let i = 0; i < 8; i++) {
-        const ang = (i / 8) * Math.PI * 2;
-        g.fillStyle(i % 2 ? 0xffffff : 0x9be7ff, al);
-        kw(g, cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr * 0.72, 2);
+      for (let i = 0; i < 6; i++) {
+        const sx = (i / 5 - 0.5) * c.w, d = 1 + t.u * 2;
+        g.fillStyle(i % 2 ? 0xffffff : 0xbfefff, 1 - t.u);
+        kw(g, c.x + sx * d * 0.7, c.feet - c.h * 0.25 - t.u * 3 * ((i % 3) + 1) * PX);
       }
     }, onComplete: () => g.destroy() });
   }
 
+  /** Strong lightning: a bolt drops onto the creature. */
   private wyladowanie(s: Slime) {
-    const g = this.scene.add.graphics().setDepth(GLEBIA + 2).setBlendMode(Phaser.BlendModes.ADD);
-    const t = { u: 0 }, cx = s.x, cy = s.y - s.size * 0.5;
-    this.scene.tweens.add({ targets: t, u: 1, duration: 260, onUpdate: () => {
+    const g = this.scene.add.graphics().setDepth(GLEBIA + 2).setBlendMode(Phaser.BlendModes.ADD), c = this.cialo(s);
+    const t = { u: 0 };
+    this.scene.tweens.add({ targets: t, u: 1, duration: 240, onUpdate: () => {
       g.clear();
-      g.fillStyle(0xfff06a, 0.4 * (1 - t.u)).fillCircle(cx, cy, s.size * (1 + t.u));
-      let x = cx, y = cy - 14;
-      for (let i = 0; i < 7; i++) {
-        g.fillStyle(0xffffff, 1 - t.u);
-        kw(g, x, y, 2);
-        x += (i % 2 ? 1 : -1) * 1.5; y += 2;
+      let x = c.x, y = c.feet - c.h - 12;
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle(i % 3 ? 0xfff3a0 : 0xffffff, 1 - t.u);
+        kw(g, x, y);
+        x += (i % 2 ? 1 : -1) * PX * 2; y += PX * 3;
       }
     }, onComplete: () => g.destroy() });
   }
+}
+
+/** The opaque box of a frame (lowest row = the feet), read once per texture frame. */
+const OBRYSY = new Map<string, { x0: number; x1: number; y0: number; y1: number } | null>();
+let skan: CanvasRenderingContext2D | null = null;
+function obrysKlatki(f: Phaser.Textures.Frame) {
+  const klucz = `${f.texture.key}|${f.name}`;
+  if (OBRYSY.has(klucz)) return OBRYSY.get(klucz)!;
+  let wynik: { x0: number; x1: number; y0: number; y1: number } | null = null;
+  try {
+    const img = f.source.image as CanvasImageSource, w = f.cutWidth, h = f.cutHeight;
+    if (w > 0 && h > 0 && w <= 1024 && h <= 1024) {
+      const c = (skan ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true }));
+      if (c) {
+        c.canvas.width = w; c.canvas.height = h;
+        c.clearRect(0, 0, w, h);
+        c.drawImage(img, f.cutX, f.cutY, w, h, 0, 0, w, h);
+        const d = c.getImageData(0, 0, w, h).data;
+        let x0 = w, x1 = -1, y0 = h, y1 = -1;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 60) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y;
+        }
+        if (x1 >= 0) wynik = { x0, x1: x1 + 1, y0, y1: y1 + 1 };
+      }
+    }
+  } catch { wynik = null; }
+  OBRYSY.set(klucz, wynik);
+  return wynik;
 }
