@@ -178,6 +178,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
   modelHitAt = -Infinity;
   modelDeathAt = -Infinity;
   modelAttack?: { clip: string; start: number; contact: number; end: number; aim: number };
+  /** Own chibi outfit instead of the kind's (src/chibi/StworyChibi.ts), e.g. the Arena ghost in its owner's look. */
+  strojChibi?: { o: Record<string, unknown>; wys: number; bron?: boolean; czar?: boolean; czworonog?: boolean };
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: RodzajWroga = 'glut', public mnoznikHp = 1) {
     const k = ENEMY_KINDS[kind];

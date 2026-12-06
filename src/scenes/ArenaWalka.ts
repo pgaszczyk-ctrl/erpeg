@@ -273,7 +273,7 @@ export class ArenaWalka {
     const zabity = e.hit(new Phaser.Math.Vector2(p.x, p.y), now, dmg);
     this.h.napis(e.x, e.y - 22, `−${Math.round(dmg * 10) / 10}`, '#ffe3a0', 800);
     // A hit breaks its warning (like a stagger), unless it was a strong one of its own.
-    if (this.stan === 'zapowiedz' && !this.mocnyDucha && mocny) this.przerwa(now, Z.odpoczynekMs);
+    if (this.stan === 'zapowiedz' && !this.mocnyDucha && mocny) { e.modelAttack = undefined; this.przerwa(now, Z.odpoczynekMs); }
     if (zabity) {
       this.h.scene.time.delayedCall(700, () => this.zakoncz(true));
       this.skonczonaZaChwile();
@@ -380,6 +380,8 @@ export class ArenaWalka {
     this.mocnyDucha = !d.strzal && Math.random() < ARENA.duchMocny;
     this.until = now + (this.mocnyDucha ? Z.zapowiedzMocnyMs : d.strzal ? Z.zapowiedzStrzalMs : Z.zapowiedzMs);
     if (this.mocnyDucha) this.h.napis(e.x, e.y - 24, 'Mocny atak!', '#ffd34a', 700);
+    // The chibi's wind-up → strike pose (src/chibi/StworyChibi.ts reads it like a monster's).
+    e.modelAttack = { clip: 'cios', start: now, contact: this.until, end: this.until + 260, aim: this.kat };
     e.vel.set(0, 0);
     e.updateLook();
   }

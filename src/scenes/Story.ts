@@ -15,6 +15,7 @@ import { PROBY_MAGA, type Proba } from '../content/probyMaga';
 import { addFruit, totalFruit, eatFruit } from '../inventory';
 import { screech } from '../sfx';
 import type { Slime } from '../objects/Slime';
+import { SMOKI_WLACZONE } from '../content/smoki';
 import type { DialogRequest } from './GameScene';
 
 // The main story, "Cień smoka" (content/historia.ts): the dragon's shadow
@@ -292,6 +293,11 @@ export class Story {
       else this.host.dialog({ title: `🧙 ${m.imie}`, text: m.zaSlaby.replace('{poziom}', String(m.wymaganyPoziom)), buttons: ['Wrócę silniejszy'], onChoose: () => {} });
       return;
     }
+    // Smoki wyłączone na razie (content/smoki.ts SMOKI_WLACZONE): mag nie wysyła na smoka.
+    if (!SMOKI_WLACZONE) {
+      this.host.dialog({ title: `🧙 ${m.imie}`, text: tr({ pl: `Cień, który widziałeś, ucichł, ${session.name}. Coś zasnęło daleko stąd – na razie nie ma czego szukać. Wróć do mnie za jakiś czas.`, en: `The shadow you saw has gone quiet, ${session.name}. Something has fallen asleep far from here – there is nothing to look for yet. Come back to me in a while.` }), buttons: [tr({ pl: 'Dobrze', en: 'All right' })], onChoose: () => {} });
+      return;
+    }
     this.host.dialog({
       title: `🧙 ${m.imie}`,
       text: tr(m.tekst),
@@ -356,7 +362,7 @@ export class Story {
 
   private placeDragon() {
     const t = this.state.dragon;
-    if (!t) return;
+    if (!t || !SMOKI_WLACZONE) return;
     const k = PX_PER_M / (t.s || PX_PER_M);
     this.dragon = this.host.spawnDragon(t.x * k, t.y * k);
     this.dragon.peaceful = this.state.choice !== 'zabij';
@@ -816,6 +822,7 @@ export class Story {
       if (st.target.m !== this.city.id) return { text: `Wróć i idź do: ${st.target.name}`, pos: null };
       return { text: `Idź do: ${st.target.name}`, pos: { x: st.target.x * k(st.target.s), y: st.target.y * k(st.target.s) } };
     }
+    if (st.st === 'smok' && !SMOKI_WLACZONE) return null;
     if (st.st === 'smok' && st.dragon && st.dragon.m === this.city.id) {
       const d = this.dragon;
       const pos = d?.active ? { x: d.x, y: d.y } : { x: st.dragon.x * k(st.dragon.s), y: st.dragon.y * k(st.dragon.s) };

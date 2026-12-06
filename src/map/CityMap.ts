@@ -1437,6 +1437,24 @@ export class CityMap {
   }
 
   /** Nearest road line whose centre is within its own half-width of (x, y). */
+  /** The direction (unit map vector) and distance of the nearest road/rail/platform line within r; null = none. */
+  kierunekDrogi(x: number, y: number, r: number): { dx: number; dy: number; d: number; kind: string } | null {
+    let best: { dx: number; dy: number; d: number; kind: string } | null = null;
+    for (const l of this.lineGrid.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r })) {
+      if (!ROAD_KINDS.has(l.kind) && l.kind !== 'rail' && l.kind !== 'platform') continue;
+      for (let i = 0; i + 3 < l.pts.length; i += 2) {
+        const ax = l.pts[i], ay = l.pts[i + 1], bx = l.pts[i + 2], by = l.pts[i + 3];
+        const vx = bx - ax, vy = by - ay, ll = vx * vx + vy * vy;
+        if (!ll) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / ll));
+        // Streets and platforms win over footpaths (a team stands along the road it came by).
+        const d = Math.hypot(ax + vx * t - x, ay + vy * t - y) * (l.kind === 'path' || l.kind === 'steps' || l.kind === 'track' ? 1.8 : 1);
+        if (d <= r && (!best || d < best.d)) { const n = Math.sqrt(ll); best = { dx: vx / n, dy: vy / n, d, kind: l.kind }; }
+      }
+    }
+    return best;
+  }
+
   roadAt(x: number, y: number): Line | undefined {
     for (const l of this.lineGrid.at(x, y)) {
       if (!ROAD_KINDS.has(l.kind)) continue;

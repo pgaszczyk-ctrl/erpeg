@@ -447,9 +447,10 @@ function renderuj(o, yaw, faza, H) {
   const margines = !o.stwor && H > 20 ? 4 : 0;
   // A lowered blade and its glow can extend several pixels below the feet.
   const dol = margines ? 10 : 0;
-  const W = Math.ceil(H * 1.7) + 4 + 2 * margines, HH = Math.ceil(H * 1.4) + 4 + margines + dol;
-  const ox = W / 2, oy = HH - 3 - dol;
-  const m = o.stwor ? modelStwora(Object.assign({}, o), faza) : model(Object.assign({}, o), faza);
+  const zap = o.stwor === 'zaprzeg';
+  const W = zap ? Math.ceil(H * 3.6) + 4 : Math.ceil(H * 1.7) + 4 + 2 * margines, HH = zap ? Math.ceil(H * 3.0) + 4 : Math.ceil(H * 1.4) + 4 + margines + dol;
+  const ox = W / 2, oy = zap ? HH - Math.ceil(H * 1.0) - 3 : HH - 3 - dol;
+  const m = zap ? modelZaprzegu(Object.assign({}, o), faza) : o.stwor ? modelStwora(Object.assign({}, o), faza) : model(Object.assign({}, o), faza);
   const kol = Object.assign(KOLOR_MAT(m.k), m.kolory || {});
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const loc = (w) => [cy * w[0] - sy * w[2], w[1], sy * w[0] + cy * w[2]];
@@ -466,9 +467,10 @@ function renderuj(o, yaw, faza, H) {
   const N = 3; // próbki na piksel w osi
   const dw = [-B[0], -B[1], -B[2]];
   const promien = (X, Y) => {
-    const o0 = [X + Y * U[0] + 40 * B[0], Y * U[1] + 40 * B[1], Y * U[2] + 40 * B[2]];
+    const R0 = zap ? 80 : 40;
+    const o0 = [X + Y * U[0] + R0 * B[0], Y * U[1] + R0 * B[1], Y * U[2] + R0 * B[2]];
     let t = 0;
-    for (let i = 0; i < 90 && t < 80; i++) {
+    for (let i = 0; i < (zap ? 260 : 90) && t < R0 * 2; i++) {
       const q = loc([o0[0] + dw[0] * t, o0[1] + dw[1] * t, o0[2] + dw[2] * t]);
       const p = T(q);
       const [d, idx] = sdf(p);
@@ -604,6 +606,8 @@ function material(h, m) {
     if (p[1] > cz.ty + 2.1 && Math.abs(p[0]) < 1.6 && p[2] > 0.4) return 'mosiadz'; // stójka
     if (cz.kolczuga && Math.floor((p[1] - cz.ty) * 1.25 + 20) % 2) return 'eqZ2'; // rzędy kółek kolczugi
   }
+  if (cz.wzor === 'deski' && Math.abs(((p[1] + 20) % 1.0) - 0.5) < 0.1) return 'deskaCiemna';
+  if (cz.wzor === 'beczka' && (Math.abs(p[1] - cz.by - 1.1) < 0.22 || Math.abs(p[1] - cz.by + 1.1) < 0.22)) return 'zelazoCiemne';
   if (cz.wzor === 'czapka' && p[1] < cz.cy + 0.9 && p[1] > cz.cy - 0.1) return 'mosiadz';
   if (cz.wzor === 'brzuch' && p[1] < cz.by - 1.2) return 'futroJasne';
   if (cz.wzor === 'brzuchImp' && p[2] > 1.2 && Math.abs(p[0]) < 2.0) return 'brzuch';
@@ -784,5 +788,111 @@ function modelStwora(o, faza) {
   }
   return Object.assign({ czesci, k: {}, A: true, hy, hr, ty, bezRumiencow: g !== 'driada' && g !== 'chochlik' }, extra);
 }
+
+
+// ---------- zaprzęg: koń + wóz na obrotowej przedniej osi (właściciel 6.12.2026) ----------
+// Środek modelu (0,0,0) = sworzeń przedniej osi. Wóz leży wzdłuż −z, koń z hołoblami obraca się wokół sworznia
+// o kąt o.skret (radiany, + = w stronę +x), więc koń może stać prosto albo pod kątem do wozu.
+const obrocY = (sdf, piv, a) => { if (!a) return sdf; const c = Math.cos(a), s = Math.sin(a);
+  return p => { const x = p[0] - piv[0], z = p[2] - piv[2]; return sdf([piv[0] + c * x - s * z, p[1], piv[2] + s * x + c * z]); }; };
+const kolkoX = (add, c, R, mat, piasta) => {
+  add(torusX(c, R, 0.55), mat);
+  for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) add(kaps([c[0], c[1] + Math.sin(a) * R, c[2] + Math.cos(a) * R], [c[0], c[1] - Math.sin(a) * R, c[2] - Math.cos(a) * R], 0.28), 'drewno', { cienka: 1 });
+  add(sph([c[0] + Math.sign(c[0]) * 0.3, c[1], c[2]], 0.8), piasta);
+};
+const MASCI = {
+  brazowy: { siersc: '#7a4a2a', grzywa: '#2e1e16', chrapy: '#5a3420' },
+  czarny: { siersc: '#34303a', grzywa: '#16141a', chrapy: '#24202a' },
+  szary: { siersc: '#a29d94', grzywa: '#e2ded6', chrapy: '#7a7470' },
+  kasztan: { siersc: '#9a5428', grzywa: '#d8b07a', chrapy: '#6a3a1e' },
+};
+function modelZaprzegu(o, faza) {
+  const czesci = [];
+  const a = o.skret || 0, P = [0, 0, -3];
+  const add = (sdf, mat, ext) => czesci.push(Object.assign({ sdf, mat }, ext || {}));
+  const addK = (sdf, mat, ext) => add(obrocY(sdf, P, a), mat, ext); // część skręcająca z koniem
+  const sw = Math.sin(faza * Math.PI * 2);
+  // --- wóz ---
+  add(rbox([0, 5.9, -10.5], [4.0, 0.55, 10.2], 0.25), 'deska');
+  for (const sx of [-1, 1]) add(rbox([sx * 3.75, 7.5, -10.5], [0.35, 1.5, 10.2], 0.2), 'deska', { wzor: 'deski' });
+  add(rbox([0, 7.5, -20.4], [4.0, 1.5, 0.35], 0.2), 'deska', { wzor: 'deski' });
+  add(rbox([0, 7.3, -0.6], [4.0, 1.3, 0.35], 0.2), 'deska', { wzor: 'deski' });
+  add(rbox([0, 9.6, -2.6], [3.3, 0.5, 1.4], 0.25), 'deskaCiemna'); // kozioł woźnicy
+  add(rbox([0, 11.0, -3.8], [3.3, 1.2, 0.3], 0.2), 'deskaCiemna');
+  for (const sx of [-1, 1]) add(kaps([sx * 3.75, 9.1, -1.2], [sx * 3.75, 9.1, -19.8], 0.3), 'mosiadz');
+  for (const sx of [-1, 1]) kolkoX(add, [sx * 4.75, 3.7, -15.5], 3.4, 'zelazo', 'mosiadz');
+  add(kaps([-4.6, 3.7, -15.5], [4.6, 3.7, -15.5], 0.4), 'zelazoCiemne');
+  // ładunek
+  if (o.ladunek === 'beczki') {
+    for (const [x, z] of [[-1.7, -6.5], [1.7, -6.5], [-1.7, -11.5], [1.7, -11.5], [0, -16.5]]) {
+      add(cyl([x, 8.3, z], 1.5, 1.9), 'beczka', { wzor: 'beczka', by: 8.3 });
+      add(cyl([x, 10.25, z], 1.25, 0.08), 'beczkaCiemna');
+    }
+  } else if (o.ladunek === 'worki') {
+    for (const [x, z, y] of [[-1.8, -6, 7.6], [1.8, -6.5, 7.6], [-1.6, -11, 7.6], [1.8, -11.5, 7.6], [0, -8.8, 9.6], [-1.5, -16, 7.6], [1.6, -16.2, 7.6]])
+      add(elip([x, y, z], [1.8, 1.25, 2.3]), 'worek');
+  } else {
+    add(elip([0, 7.0, -12], [3.2, 1.2, 7.5]), 'siano');
+  }
+  // --- przednia oś, koła i hołoble (skręcają z koniem) ---
+  addK(kaps([-4.4, 3.1, -3], [4.4, 3.1, -3], 0.4), 'zelazoCiemne');
+  addK(cyl([0, 4.4, -3], 1.3, 1.0), 'zelazoCiemne');
+  for (const sx of [-1, 1]) {
+    const c = [sx * 4.45, 3.1, -3];
+    addK(torusX(c, 2.8, 0.5), 'zelazo');
+    for (const t of [0, Math.PI / 2]) addK(kaps([c[0], c[1] + Math.sin(t) * 2.8, c[2] + Math.cos(t) * 2.8], [c[0], c[1] - Math.sin(t) * 2.8, c[2] - Math.cos(t) * 2.8], 0.28), 'drewno', { cienka: 1 });
+    addK(sph([c[0] + sx * 0.3, c[1], c[2]], 0.7), 'mosiadz');
+    addK(kaps([sx * 3.5, 4.6, -1.5], [sx * 3.5, 10.6, 15.5], 0.42), 'drewno');  // hołobla
+  }
+  addK(kaps([-3.5, 4.8, -0.5], [3.5, 4.8, -0.5], 0.4), 'drewno');  // orczyk
+  // --- koń (lokalnie wzdłuż +z, środek tułowia w H) ---
+  const H = [0, 0, 11];
+  const k = (pp) => [H[0] + pp[0], pp[1], H[2] + pp[2]];
+  // Pose (owner, 6 Dec 2026: „życiowo”): o.leb 0 = head up … 1 = head down to the ground (negative = raised, snorting),
+  // o.noga 0–3 (front L/R, hind L/R) lifted by o.unies 0…1 (bent at the knee / hock), o.ogon −1…1 tail to a side.
+  const L = o.leb ?? (faza >= 0.5 ? 0.35 : 0);
+  const lerp = (u, d) => [u[0] + (d[0] - u[0]) * L, u[1] + (d[1] - u[1]) * L, u[2] + (d[2] - u[2]) * L];
+  addK(elip(k([0, 11.6, 0]), [2.9, 3.3, 7.2]), 'siersc');
+  addK(elip(k([0, 12.0, 4.6]), [2.8, 3.4, 3.0]), 'siersc');
+  addK(elip(k([0, 12.0, -4.8]), [3.0, 3.4, 3.2]), 'siersc');
+  const kark = k([0, 14.0, 6.0]);
+  const szyja = k(lerp([0, 18.6, 9.0], [0, 11.0, 12.4]));
+  addK(stozek(kark, szyja, 2.4, 1.6), 'siersc');
+  const HR = 2.35; // bigger head (owner: „trochę większą głowę”)
+  const hc = k(lerp([0, 19.8, 10.4], [0, 8.8, 14.0]));
+  const pysk = k(lerp([0, 17.6, 14.6], [0, 4.4, 15.2]));
+  addK(sph(hc, HR), 'siersc', { glowa: obrocWektor(hc, P, a), hr: HR });
+  addK(stozek(hc, pysk, 1.9, 1.35), 'siersc');
+  addK(sph(pysk, 1.4), 'chrapy');
+  const uchoA = lerp([1.0, 1.9, -0.6], [1.0, 0.8, -2.0]), uchoB = lerp([1.25, 3.9, -1.0], [1.3, 1.2, -4.0]);
+  for (const sx of [-1, 1]) addK(stozek([hc[0] + sx * uchoA[0], hc[1] + uchoA[1], hc[2] + uchoA[2]], [hc[0] + sx * uchoB[0], hc[1] + uchoB[1], hc[2] + uchoB[2]], 0.6, 0.18), 'siersc');
+  for (let i = 0; i < 7; i++) { const t = i / 6; addK(elip([kark[0], kark[1] + 1.2 + (hc[1] + 1.4 - kark[1] - 1.2) * t, kark[2] - 0.6 + (hc[2] - 1.8 - kark[2] + 0.6) * t], [0.75, 1.05, 1.15]), 'grzywa'); }
+  // Legs in two parts: front legs bend the knee forward, hind legs the hock back (a resting or stamping hoof).
+  [[-1, 4.6], [1, 4.6], [-1, -5.0], [1, -5.0]].forEach(([sx, sz], i) => {
+    const u = o.noga === i ? (o.unies ?? 0) : 0, przod = sz > 0, x = sx * 1.6;
+    const biodro = k([x, 9.6, sz]);
+    const kolano = przod ? k([x, 5.0 + 2.3 * u, sz + 0.1 + 2.6 * u]) : k([x, 5.4 + 1.6 * u, sz - 0.6 - 1.4 * u]);
+    const kopyto = przod ? k([x, 1.2 + 4.2 * u, sz + 0.3 + 0.4 * u]) : k([x, 1.2 + 4.0 * u, sz + 0.2 - 3.4 * u]);
+    addK(kaps(biodro, kolano, 0.95), 'siersc');
+    addK(kaps(kolano, kopyto, 0.75), 'siersc');
+    addK(rbox([kopyto[0], kopyto[1] - 0.65, kopyto[2] + 0.15], [0.85, 0.55, 0.95], 0.3), 'kopyto');
+  });
+  const ogon = o.ogon ?? sw * 1.2;
+  // A swish throws the tail to a side and up over the croup, so it reads from every direction.
+  const ou = Math.abs(ogon);
+  const ogonSr = k([ogon * 1.6, 11.2 + ou * 1.6, -9.4 - ou * 0.6]), ogonKon = k([ogon * 3.6, 7.0 + ou * 4.6, -10.0 - ou * 1.4]);
+  addK(stozek(k([0, 13.2, -7.6]), ogonSr, 1.05, 0.95), 'grzywa');
+  addK(stozek(ogonSr, ogonKon, 0.95, 0.5), 'grzywa');
+  // uprząż: chomąto z mosiężną gałką, popręg
+  addK(elip(k([0, 14.0, 6.2]), [2.7, 2.7, 0.8]), 'uprzaz');
+  addK(sph(k([0, 16.6, 6.0]), 0.6), 'mosiadz');
+  addK(elip(k([0, 11.6, 2.0]), [3.05, 3.45, 0.6]), 'uprzaz');
+  const m = MASCI[o.masc] || MASCI.brazowy;
+  return { czesci, k: {}, A: true, hy: hc[1], hr: HR, ty: 10, bezRumiencow: true,
+    kolory: { siersc: m.siersc, grzywa: m.grzywa, chrapy: m.chrapy, kopyto: '#2a2426', uprzaz: '#3e2618', deska: '#8a5a32', deskaCiemna: '#5e3a20', drewno: '#6e4628',
+      zelazo: '#4a4a54', zelazoCiemne: '#2e2c34', beczka: '#9a6a3a', beczkaCiemna: '#6a4424', worek: '#cdb98a', siano: '#d8b85a' },
+    kolorOczu: '#1e1a24', oczyX: 0.72, oczyY: 0.1, oczyWys: 1, oczySzer: 1, twarz: ['siersc'] };
+}
+const obrocWektor = (v, piv, a) => { const c = Math.cos(a), s = Math.sin(a), x = v[0] - piv[0], z = v[2] - piv[2]; return [piv[0] + c * x + s * z, v[1], piv[2] - s * x + c * z]; };
 
 export { renderuj, rampa, czubek, kula, E };

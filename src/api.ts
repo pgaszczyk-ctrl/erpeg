@@ -206,6 +206,10 @@ export interface DuchAreny {
   bron?: string | null;
   /** Ranged: damage of a shot (bow/wand in hand). */
   strzal?: number;
+  /** The look for the code-drawn ghost (6 Dec 2026): editor look, gender, worn equipment ids. Older ghosts lack them. */
+  wyg?: { f: string; w: number; s: number };
+  plec?: 'k' | 'm';
+  eq?: Record<string, string | null>;
 }
 export interface RywalAreny { bilet?: string; poziom?: number; zostalo_godz?: number; zostalo_dzis?: number; blad?: string; za_min?: number;
   rywal: { name: string; poziom: number; snap: DuchAreny; wygrane: number; punkty: number } | null }
