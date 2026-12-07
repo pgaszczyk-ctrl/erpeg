@@ -17,7 +17,6 @@ import { comicBurst } from '../ui/comicBurst';
 import { tx } from '../i18n';
 import { TEX, artScale } from '../art';
 import { serverNow } from '../journey';
-import { localRoutes } from '../prolog/planner';
 import { NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, drugiSlot, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
 import { planNaboru, planPosterunku, planPlacu, prosto, wolne } from '../nabor/miejsca';
 import { PROLOG_ID } from '../prolog/state';
@@ -174,7 +173,6 @@ export class NaborStrazy {
   private licznik?: HTMLDivElement;
   private wskazowkaMocny = false;
   private ostatniEtap = '';
-  private przewodnik?: { from: Pt; next: Pt; at: number; etap: string };
   private powitany = false;
   private sluchacz = (t: Trafienie) => this.trafienie(t);
   constructor(readonly h: NaborHost) {
@@ -1006,22 +1004,8 @@ export class NaborStrazy {
     if (!this.tutaj) return { id: NABOR_ID, main: true, title, text: `${text} — ${tx('kontynuuj w', 'continue in')} ${s.miasto}`, pos: null, color: '#ffd76a' };
     // Over the training field the arrow hides (the counter at the top tells what to do).
     const pos = this.runda ? null : gdzie === 'trener' ? (this.plac ? this.trenerMiejsce : null) : gdzie ? this.punkt(gdzie) : null;
-    return { id: NABOR_ID, main: true, title, text, pos, waypoint: pos ? this.nastepnyZakret(pos) : undefined, color: '#ffd76a' };
+    return { id: NABOR_ID, main: true, title, text, pos, color: '#ffd76a' };
   }
-  private nastepnyZakret(pos: Pt) {
-    const { x, y } = this.h.player;
-    const now = performance.now();
-    const p = this.przewodnik, etap = this.s!.etap;
-    if (p && p.etap === etap && (now - p.at < 700 || (Math.hypot(x - p.from.x, y - p.from.y) < 5 * M && now - p.at < 2000))) return p.next;
-    const from = { x, y };
-    const d = Math.hypot(x - pos.x, y - pos.y);
-    const next = d < 300 * M && !prosto(this.h.city, from, pos)
-      ? localRoutes(this.h.city, from, Math.min(320 * M, d + 45 * M)).route(pos)?.next() ?? pos
-      : pos;
-    this.przewodnik = { from, next, at: now, etap };
-    return next;
-  }
-
   destroy() {
     this.zniszczony = true;
     this.h.scene.events.off('trafienie', this.sluchacz);

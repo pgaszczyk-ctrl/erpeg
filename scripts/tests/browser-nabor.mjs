@@ -114,6 +114,10 @@ try {
   assert.deepEqual((await N()).miejsca, miejsca, 'places survive a reload');
   const q = await ev(() => window.__game.scene.getScene('game').activeQuests()[0]);
   assert.equal(q.id, 'nabor.straz.v2'); assert(q.pos, 'arrow to the post');
+  // Owner, 7 Dec 2026: hitches of ~300 ms every second after loading came from the arrow's street routing. Now the
+  // arrow just points at the goal, so building the quest list must stay cheap.
+  const msZadan = await ev(() => { const s = window.__game.scene.getScene('game'); s.player.x += 40; const t = performance.now(); for (let i = 0; i < 20; i++) { s.player.x += 3; s.activeQuests(); } s.player.x -= 100; return (performance.now() - t) / 20; });
+  console.log('activeQuests ms:', msZadan.toFixed(2)); assert(msZadan < 20, `quest list too slow: ${msZadan} ms`);
   d = await pogadaj('urzednik'); await choose(0);
   await czekajEtap('trener');
   d = await czekajDialog(/pierwsze zadanie|first task/); await choose(0);

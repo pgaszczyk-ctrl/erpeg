@@ -14,7 +14,7 @@ import { ensureModul, fitHd } from '../sprites';
 import { TEX, artScale } from '../art';
 import { PROLOG_ID, PROLOG_LEAD_ID, freshProlog, mayStart, advance, claimOnce, recordKill, type AnchorKind, type PrologState } from '../prolog/state';
 import { equipStoryItem } from '../prolog/rewards';
-import { clearWalk, localRoutes, planAnchors } from '../prolog/planner';
+import { clearWalk, planAnchors } from '../prolog/planner';
 import { idLochu } from '../loch/mapa';
 import { hashLochu } from '../loch/plan';
 import type { DialogRequest, QuestInfo } from './GameScene';
@@ -222,7 +222,7 @@ export class PrologRekruta {
       Object.assign(a, this.h.city.toLatLon(q.x, q.y));
       moved = true;
     }
-    if (moved) { this.rendered = ''; this.guide = undefined; }
+    if (moved) { this.rendered = ''; }
   }
 
   private label(k: AnchorKind, name: string, texture?: string) {
@@ -436,23 +436,6 @@ export class PrologRekruta {
     this.h.dialog({title:tx('Pierwsza służba','First duty'),text,wazne:true,buttons:[...steps.map(s=>s.label),tx('Sam wybiorę','I will decide myself')],onChoose:i=>this.h.guide(steps[i]??null)});
   }
 
-  private guide?: { stage: string; from: {x:number;y:number}; next: {x:number;y:number}; at: number };
-  private nextWaypoint(pos: {x:number;y:number}) {
-    const { x, y } = this.h.player;
-    const stage = this.state!.stage;
-    const previous = this.guide;
-    const now = performance.now();
-    if (previous?.stage === stage && (now - previous.at < 600 ||
-      (Math.hypot(x - previous.from.x, y - previous.from.y) < 5 * PX_PER_M && now - previous.at < 2000))) return previous.next;
-    const from = { x, y };
-    const distance = Math.hypot(x - pos.x, y - pos.y);
-    const next = distance < 240 * PX_PER_M && !clearWalk(this.h.city, from, pos)
-      ? localRoutes(this.h.city, from, Math.min(250 * PX_PER_M, distance + 45 * PX_PER_M)).route(pos)?.next() ?? pos
-      : pos;
-    this.guide = { stage, from, next, at: now };
-    return next;
-  }
-
   goal():QuestInfo|null{
     const p=this.state;
     if (mayStart(p, session.missions[PROLOG_ID]) && !this.h.city.loch) {
@@ -474,7 +457,7 @@ export class PrologRekruta {
     let pos=this.local?this.point(t[2])??null:null;
     if(this.underground){const d=this.h.dungeon();pos=d?(p.stage==='dungeon_return'?d.schody:['dungeon_first_group','magic_pickup'].includes(p.stage)?d.magicSpot:d.skrzynia):null;}
     const elsewhere=!this.local&&!this.underground;
-    return {id:PROLOG_ID,main:true,title:tx('Pierwsza służba','First duty'),text:tx(t[0],t[1])+(elsewhere?` — ${tx('kontynuuj w','continue in')} ${p.originName}`:''),pos, waypoint: pos && this.local && ['letter_deliver','letter_return','rescue_find','rescue_fight'].includes(p.stage) ? this.nextWaypoint(pos) : undefined, color:'#ffd76a'};
+    return {id:PROLOG_ID,main:true,title:tx('Pierwsza służba','First duty'),text:tx(t[0],t[1])+(elsewhere?` — ${tx('kontynuuj w','continue in')} ${p.originName}`:''),pos, color:'#ffd76a'};
   }
   private clearObjects(){for(const o of this.objects)o.destroy();this.objects=[];this.nameplates.clear();}
   destroy(){this.destroyed=true;this.clearObjects();}
