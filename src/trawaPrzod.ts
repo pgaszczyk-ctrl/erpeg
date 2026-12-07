@@ -6,7 +6,7 @@
 import Phaser from 'phaser';
 import type { CityMap } from './map/CityMap';
 import { GEN_DOTS } from './map/ziemia09';
-import { posiejRuno, runo, nowy, poraNaZiemi, osniezPodloze, type Rodzaj, type Obraz } from './gen';
+import { posiejRuno, runo, nowy, poraNaZiemi, osniezPodloze, oszronPodloze, type Rodzaj, type Obraz } from './gen';
 import type { PoraZiemi } from './gen/pory';
 import { SKALA_POSTACI } from './skala';
 
@@ -19,6 +19,7 @@ const W = BOK * 2 + 10, H = PRZOD + WYS + 2;
 export interface TrawaHost {
   pora(x: number, y: number): PoraZiemi | undefined;
   snieg(x: number, y: number): number;
+  szron(): number;
 }
 
 export class TrawaPrzod {
@@ -60,8 +61,8 @@ export class TrawaPrzod {
     if (this.zniszczony) return;
     if (!widac || this.city.loch) { this.img.setVisible(false); this.klucz = ''; return; }
     const fx = Math.round(hx * GEN_DOTS), fy = Math.round((hy + 8 * SKALA_POSTACI) * GEN_DOTS);
-    const pora = this.host.pora(hx, hy), sn = Math.round(this.host.snieg(hx, hy) * 20);
-    const klucz = `${fx},${fy},${pora},${sn}`;
+    const pora = this.host.pora(hx, hy), sn = Math.round(this.host.snieg(hx, hy) * 20), szron = this.host.szron();
+    const klucz = `${fx},${fy},${pora},${sn},${szron}`;
     this.img.setDepth(heroDepth + 0.05);
     if (klucz === this.klucz) return;
     this.klucz = klucz;
@@ -81,6 +82,7 @@ export class TrawaPrzod {
     if (!ile) { this.img.setVisible(false); return; }
     if (pora) poraNaZiemi(o, x0, y0, this.rodzajW, pora);
     if (sn > 0) osniezPodloze(o, x0, y0, this.rodzajW, (x, y) => this.host.snieg(x / GEN_DOTS, y / GEN_DOTS));
+    if (szron) oszronPodloze(o, x0, y0, this.rodzajW, szron);
     const ctx = this.tex.getContext();
     const id = ctx.createImageData(W, H);
     new Uint32Array(id.data.buffer).set(o.px);

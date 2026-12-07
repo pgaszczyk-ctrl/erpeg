@@ -117,7 +117,7 @@ import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, PLECAK, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
-  gear, item, addItem, addFruit, addPotion, takePotion, potionCount, potionFits, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
+  gear, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, groupValue, sellGroup, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
@@ -210,6 +210,8 @@ const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las:
 import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop } from '../sladyStop';
 import { TrawaPrzod } from '../trawaPrzod';
+import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
+import { Ptaki } from './Ptaki';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
 import { MagiaZywiolow } from '../walka/magiaZywiolow';
@@ -640,6 +642,10 @@ export class GameScene extends Phaser.Scene {
   private slady?: SladyStop;
   /** Tall grass in front of the hero's feet drawn over him (he stands in it, not on it). */
   private trawaPrzod?: TrawaPrzod;
+  /** Stones lying on ploughed fields, picked up with ACT by those who know (scenes/KamieniePolne.ts). */
+  private kamieniePolne?: KamieniePolne;
+  /** Crows on fields, pigeons on squares; they fly off from the hero and come back (scenes/Ptaki.ts). */
+  private ptaki?: Ptaki;
   private wilki = new Map<Enemy, StworAI>();
   private combatAudio!: CombatAudio;
   /** Boss's stomp: the hero walks slower until then (one at a time, never stacked). */
@@ -785,7 +791,14 @@ export class GameScene extends Phaser.Scene {
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
     this.slady = new SladyStop(this);
-    this.trawaPrzod = WYGLAD_09 && !this.city.loch ? new TrawaPrzod(this, this.city, { pora: (x, y) => this.mapView.poraW(x, y), snieg: (x, y) => this.mapView.sniegW(x, y) }) : undefined;
+    this.kamieniePolne = !this.city.loch && !demo.on ? new KamieniePolne(this, this.city) : undefined;
+    this.ptaki = !this.city.loch ? new Ptaki(this, this.city, () => (this.fogView?.daylight ?? 1) > 0.25) : undefined;
+    if (this.ptaki) {
+      const splosz = () => this.ptaki?.sploszWokol(this.player.x, this.player.y, 90);
+      this.events.on('trafienie', splosz);
+      this.events.once('shutdown', () => this.events.off('trafienie', splosz));
+    }
+    this.trawaPrzod = WYGLAD_09 && !this.city.loch ? new TrawaPrzod(this, this.city, { pora: (x, y) => this.mapView.poraW(x, y), snieg: (x, y) => this.mapView.sniegW(x, y), szron: () => this.mapView.szronTeraz() }) : undefined;
     this.ruch = new DynamikaRuchu(this, {
       kurz: (x, y, kat, sila) => this.oprawa?.kurz(x, y, kat, sila, KOLOR_KURZU[this.city.surfaceAt(x, y)]),
       kameraWolna: () => !this.loch && !artilleryTransit.active,
@@ -1747,6 +1760,8 @@ export class GameScene extends Phaser.Scene {
     this.oprawa?.update();
     this.magia?.update(now);
     this.slady?.update(this.player.x, this.player.y, this.player.depth);
+    this.kamieniePolne?.update(this.player.x, this.player.y);
+    this.ptaki?.update(this.player.x, this.player.y, now);
     this.trawaPrzod?.update(this.player.x, this.player.y, this.player.depth, !this.player.isDead);
     this.updateMythic(now);
     this.fixed.update(dt, this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y) && !this.streets.blocks(x, y));
@@ -2139,6 +2154,8 @@ export class GameScene extends Phaser.Scene {
     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
     if(live()&&!this.loch)out.push(...this.celeDrzew());
+    for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
+      out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
   }
 
@@ -2176,6 +2193,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if(!t){this.interactionSelection.clear();ustawInterakcjeHud(false);return;}
+    if(t.ukryty){ustawInterakcjeHud(true);return;}
     const k=skrotKamery(), a=.5+.16*Math.sin(this.time.now/420);
     // The object's own silhouette (a person, the stairs, a sign, a chest); a door without a picture gets a small glowing
     // ellipse on the ground – never a box (owner, 28 Nov 2026).
@@ -2683,6 +2701,16 @@ export class GameScene extends Phaser.Scene {
     this.czynnosc = null;
     c.bar.destroy();
     c.koniec();
+  }
+
+  /** ACT at a field stone (hidden target): bend down for KAMIENIE_POLNE.podniesMs, then it goes into the backpack. */
+  private podniesKamien(k: { id: string; x: number; y: number }) {
+    if (!fruitFits('kamien')) { this.toast(tx('🎒 Plecak pełny.', '🎒 Your backpack is full.'), 1400); return; }
+    this.startCzynnosc({ id: k.id, x: k.x, y: k.y, barY: k.y - 10, ms: KAMIENIE_POLNE.podniesMs, kolor: 0xb8b0a4,
+      koniec: () => {
+        if (!addFruit('kamien')) { this.toast(tx('🎒 Plecak pełny.', '🎒 Your backpack is full.'), 1400); return; }
+        this.kamieniePolne?.podnies(k.id);
+      } });
   }
 
   /** ACT at a generator fruit tree: a short shake, then every fruit left falls down. */

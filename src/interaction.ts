@@ -6,6 +6,8 @@ export interface InteractionTarget {
   priority?: boolean;
   /** Short verb for the ACT button itself (e.g. „Zbierz jabłka”, „Ścinaj”); none = the button just says ACT. */
   krotko?: string;
+  /** Secret target (field stones): E/ACT work, but no frame, no label and no verb give it away. */
+  ukryty?: boolean;
 }
 export class InteractionSelection {
   id: string | null = null;

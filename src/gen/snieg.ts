@@ -110,3 +110,53 @@ function osniezGalezie(kor: Obraz, pokrycie: number, ziarno: number) {
     if (pokrycie > 0.6) px[j * w + i] = SNIEG[3];
   }
 }
+
+// ---------------------------------------------------------------- szron (hoarfrost)
+// Owner, 7 Dec 2026: „szron na dachach i trawie, błocie, w różnych miejscach chodnika czy na piasku; w godzinach
+// wieczornych, nocnych i porannych (21–7), nawet jeśli nie ma śniegu, ale jest 0 lub mniej”. A thin rime, not a
+// cover: pixels are mixed towards a pale frost blue in crystalline speckles and patches, the texture stays.
+const SZRON = ['#b9c8d8', '#d3dfea', '#ecf3f9'].map(hex);
+/** How readily frost settles on each ground (grass most, wet mud and sand some, swept streets little, water none). */
+const SZRON_NA: Partial<Record<Rodzaj, number>> = {
+  trawa: 0.9, laka: 0.9, park: 0.85, cmentarz: 0.8, zarosla: 0.75, mokradlo: 0.7,
+  pole_orka: 0.6, pole_zboze: 0.65, bloto: 0.6, piasek: 0.5, klepisko: 0.5, skala: 0.5,
+  chodnik: 0.45, plac: 0.4, parking: 0.4, tory: 0.4, trakt: 0.4, droga: 0.25, bruk: 0.3,
+  las_lisciasty: 0.35, las_iglasty: 0.3, woda: 0, plycizna: 0,
+};
+
+function mieszajSzron(c: number, t: number, ton: number) {
+  const [r, g, b] = skladowe(c), [R, G, B] = skladowe(SZRON[ton]);
+  return ((c >>> 24) << 24) | (Math.round(b + (B - b) * t) << 16) | (Math.round(g + (G - g) * t) << 8) | Math.round(r + (R - r) * t);
+}
+
+/** Hoarfrost on a chunk's ground, `sila` 0..1 (how cold). After the ground and its undergrowth, before buildings. */
+export function oszronPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, sila: number) {
+  if (sila <= 0) return;
+  for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+    const k = j * o.w + i, c = o.px[k];
+    if (!(c >>> 24)) continue;
+    const x = x0 + i, y = y0 + j;
+    const r = rodzajW(x, y);
+    const a = (r ? SZRON_NA[r] ?? 0.5 : 0.5) * sila * 0.62;
+    if (a <= 0) continue;
+    // Patches (where the cold air lies) times fine crystals; on paving the patches matter more.
+    const n = szum(x / 14 + 5, y / 14 + 3) * 0.5 + hash(x, y, 5003) * 0.5;
+    if (n >= a) continue;
+    const L = jasnosc(c);
+    o.px[k] = mieszajSzron(c, 0.22 + 0.33 * Math.min(1, (a - n) * 3), L < 0.25 ? 0 : L < 0.45 ? 1 : 2);
+  }
+}
+
+/** Hoarfrost on a building's roof pixels (`kind === 1`): lit faces whiter, the roof's own texture kept. */
+export function oszronDach(o: Obraz, kind: Uint8Array, x0: number, y0: number, sila: number) {
+  if (sila <= 0) return;
+  for (let j = 0; j < o.h; j++) for (let i = 0; i < o.w; i++) {
+    const k = j * o.w + i, c = o.px[k];
+    if (kind[k] !== 1 || !(c >>> 24)) continue;
+    const x = x0 + i, y = y0 + j;
+    const n = szum(x / 11 + 9, y / 11 + 21) * 0.4 + hash(x, y, 5011) * 0.6;
+    if (n >= sila * 0.6) continue;
+    const L = jasnosc(c);
+    o.px[k] = mieszajSzron(c, 0.25 + 0.25 * L, L < 0.3 ? 0 : L < 0.5 ? 1 : 2);
+  }
+}
