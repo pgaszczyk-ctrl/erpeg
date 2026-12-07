@@ -38,7 +38,7 @@ Pochodzą z geody (kamienia, który gracz podnosi na mapie i „bada”). Sylwet
 | `kalcyt` | kalcyt | mleczny, półprzezroczysty **romboedr** (przechylona kostka), jasny, z lekką żółtą lub miodową żyłką |
 | `fluoryt` | fluoryt | sześcian lub ośmiościan w **zieleni morskiej przechodzącej w głęboki fiolet**, kilka ścianek z ostrym światłem |
 | `ametyst` | ametyst | **fioletowa szczotka** kryształów wyrastająca z szarej skały (podstawa skała, góra fioletowe kolce) |
-| `okruch_cieply` | szary, ciężki okruch o wyglądzie żelaza | nieregularna bryłka szarego, ciężkiego metalu, lekko rdzawe plamki, **ledwo ciepły**: dwie-trzy cienkie, jasne, faliste kreski unoszące się nad nią (jak drgające powietrze). Żadnej poświaty ani blasku. **Nie podpisuj ikony jako „arkion” i nie dodawaj żadnych napisów ani symboli, bo gracz ma nie wiedzieć, co to jest** |
+| `arkion` | arkion | nieregularna bryłka **szarego, ciężkiego metalu podobnego do żelaza**, lekko rdzawe plamki, **ledwo ciepła**: dwie-trzy cienkie, jasne, faliste kreski unoszące się nad nią (jak drgające powietrze). Bez poświaty i blasku poza obrysem; bez napisów i symboli |
 | `opal_ognisty` | opal ognisty | gładki, **półprzezroczysty** kamień o kształcie kropli lub fasolki (bez ścianek), pomarańcz → czerwień → żółty rdzeń, jakby w środku płonął ogień; gładki, bez krawędzi kryształu |
 | `aleksandryt` | aleksandryt (druza) | drobnokrystaliczny nalot na kawałku skały: **szmaragdowa zieleń z jednym czerwonym odbłyskiem** na części kryształków (efekt zmiany barwy); najcenniejsza ikona z zestawu, ma wyglądać na tak |
 
@@ -57,7 +57,7 @@ Gracz-łowca dostaje je dodatkowo, gdy dobrze trafi zwierzę.
 Trofea mają wyglądać jak przedmioty z tego samego świata co `kiel`, `luska` i `drewno` z zamówienia 45 (te same proporcje, obrys, ten sam poziom szczegółu). Minerały są „klejnotami świata”, więc mogą być odrobinę żywsze i mocniej nasycone niż reszta, ale bez poświat poza obrysem.
 
 ## Próba 1 (rysuj teraz tylko to)
-`geoda`, `ametyst`, `okruch_cieply`, `skora_wilka` – razem na jednej planszy obok `kiel` i `luska` (do porównania skali i stylu). Resztę po akceptacji przez właściciela.
+`geoda`, `ametyst`, `arkion`, `skora_wilka` – razem na jednej planszy obok `kiel` i `luska` (do porównania skali i stylu). Resztę po akceptacji przez właściciela.
 
 ## Co robi programista
 Wgrywa ikony 1:1 do `public/items` (64 px) i `public/items_hd` (256 px), rejestruje w `ITEM_PICTURES` i sprawdza w grze w rozmiarach z Kufra, sklepu i HUD. Do czasu dostawy gra pokazuje ikony zastępcze.
