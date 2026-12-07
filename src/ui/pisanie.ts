@@ -67,3 +67,9 @@ export function piszWTekscie(t: Phaser.GameObjects.Text, full: string): () => vo
   } });
   return () => { ev.remove(); if (t.active) t.setText(full); };
 }
+
+/**
+ * Marks where a dialog's task line starts (owner, 7 Dec 2026: „najpierw dialog, zadanie kursywą i miedzianą
+ * czcionką”): the paragraph after this invisible character is drawn in copper italics. Put it at the end of the text.
+ */
+export const ZNAK_ZADANIA = '\u2063';

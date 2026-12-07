@@ -5,7 +5,7 @@ import { rangedWeapon } from '../inventory';
 import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
 import { showShop, type ShopHandle } from '../ui/shop';
-import { grafemy, planPisania } from '../ui/pisanie';
+import { grafemy, planPisania, ZNAK_ZADANIA } from '../ui/pisanie';
 import { trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor, szybkoscTekstu, ustawSzybkoscTekstu, SZYBKOSCI_TEKSTU, ZNAKI_NA_S, type SzybkoscTekstu } from '../ustawieniaGracza';
 import { GATUNKI_SMOKOW, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
 import Phaser from 'phaser';
@@ -47,6 +47,7 @@ import { loadingMapVisible, loadingGame } from '../ui/loadingMap';
 
 /** Font of the dialogs (index.html loads it from Google Fonts; BootScene waits for it). */
 export const DIALOG_FONT = '"Alegreya Sans", "Trebuchet MS", sans-serif';
+const KOLOR_ZADANIA = '#e0935a';
 import { session } from '../quests';
 import { offline } from '../api';
 import { wygladGracza, portretPostaci, kluczWygladu, PORTRET_POSTACI_PX } from '../ui/postacEdytor';
@@ -128,6 +129,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   create() {
+    void document.fonts?.load("italic 19px 'Alegreya Sans'").catch(() => {});
     // Hitch log: each method and helper gets its own section (src/odcinki.ts).
     mierzScene(this, 'u');
     for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'u'));
@@ -737,7 +739,7 @@ export class UIScene extends Phaser.Scene {
     const text = document.createElement('p');
     text.id = 'accessible-dialog-text';
     text.style.whiteSpace = 'pre-line';
-    text.textContent = d.text;
+    text.textContent = d.text.split(ZNAK_ZADANIA).join('');
     const choose = (i: number) => {
       if (this.accessibleDialog !== overlay) return;
       this.closeDialog();
@@ -843,6 +845,12 @@ export class UIScene extends Phaser.Scene {
       strony.splice(strony.length - 1, 1, ost.slice(0, k), ost.slice(k));
       ost = strony[strony.length - 1];
     }
+    // A task paragraph cut between portions keeps its copper italics on the next one.
+    let wZadaniu = false;
+    for (const st of strony) {
+      if (wZadaniu && st.length && st[0].trim() && !st[0].includes(ZNAK_ZADANIA)) st[0] = ZNAK_ZADANIA + st[0];
+      for (const l of st) { if (l.includes(ZNAK_ZADANIA)) wZadaniu = true; else if (!l.trim()) wZadaniu = false; }
+    }
     const tekst = strony.map((s) => {
       while (s.length && !s[0].trim()) s = s.slice(1);
       while (s.length && !s[s.length - 1].trim()) s = s.slice(0, -1);
@@ -943,8 +951,14 @@ export class UIScene extends Phaser.Scene {
     const scrollItems: Phaser.GameObjects.GameObject[] = [];
     let cursorY = y0;
     const lineH = wrappedLines.length ? (bodyBlockH - (wrappedLines.length - 1) * 5) / wrappedLines.length : 0;
+    let zadanie = false;
     for (let i = 0; i < wrappedLines.length; i++) {
-      const t = this.add.text(x + 16, cursorY, wrappedLines[i], { fontFamily: DIALOG_FONT, fontSize: '19px', color: '#f6eedb' });
+      const linia = wrappedLines[i];
+      if (linia.includes(ZNAK_ZADANIA)) zadanie = true;
+      else if (!linia.trim()) zadanie = false;
+      const t = this.add.text(x + 16, cursorY, linia.split(ZNAK_ZADANIA).join(''), zadanie
+        ? { fontFamily: DIALOG_FONT, fontSize: '19px', fontStyle: 'italic', color: KOLOR_ZADANIA }
+        : { fontFamily: DIALOG_FONT, fontSize: '19px', color: '#f6eedb' });
       scrollRows.push({ y: cursorY, h: lineH, objs: [t], texts: [t] });
       scrollItems.push(t);
       cursorY += lineH;

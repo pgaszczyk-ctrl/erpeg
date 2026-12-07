@@ -13,7 +13,6 @@ import { STWORY_AI } from '../content/lowiska';
 import { NABOR } from '../content/nabor';
 import { PX_PER_M, type CityMap, type Place } from '../map/CityMap';
 import { loadingMapVisible } from '../ui/loadingMap';
-import { comicBurst } from '../ui/comicBurst';
 import { tx } from '../i18n';
 import { TEX, artScale } from '../art';
 import { serverNow } from '../journey';
@@ -21,10 +20,12 @@ import { NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, drugiSlot, dokument
 import { planNaboru, planPosterunku, planPlacu, prosto, wolne } from '../nabor/miejsca';
 import { PROLOG_ID } from '../prolog/state';
 import type { DialogRequest, QuestInfo } from './GameScene';
-import type { Player } from '../objects/Player';
+import { PLAYER, type Player } from '../objects/Player';
 import type { Slime, Trafienie } from '../objects/Slime';
 import type { LochyWejscia } from './Lochy';
-import { piszWTekscie } from '../ui/pisanie';
+import { piszWTekscie, ZNAK_ZADANIA } from '../ui/pisanie';
+import { dodajSiedlisko } from '../siedliska/rejestr';
+import type { Siedlisko } from '../siedliska/typy';
 
 const M = PX_PER_M;
 const CZERWONY = 0xff3b1f;
@@ -49,6 +50,8 @@ export interface NaborHost {
   spawn: (x: number, y: number) => Slime;
   usun: (s: Slime) => void;
   shotRange: () => number;
+  /** A real blow on the hero (a normal enemy blow × `mnoznik`, armour and difficulty applied); true = it landed. */
+  zran: (od: { x: number; y: number }, mnoznik: number) => boolean;
   /** The C dungeon's chest was opened (GameScene's mission dungeon path records it). */
   kryptaOtwarta: () => boolean;
 }
@@ -398,8 +401,9 @@ export class NaborStrazy {
     if ((s.status === 'oferta' || s.status === 'odmowa') && this.dowodcaMiejsce) {
       const d = this.dowodcaMiejsce;
       this.osoba(d, (s.status === 'oferta' ? '! ' : '') + naborNazwa, 'dowodca', s.status === 'oferta' ? tx('Hej, ty! Chodź no tu!', 'Hey, you! Over here!') : undefined);
-      this.osoba(this.obok(d, 7, -2), 'Tadeusz', 'rekrut_m');
-      this.osoba(this.obok(d, -7, -2), 'Julka', 'rekrut_k');
+      // A few steps apart, not shoulder to shoulder (owner, 7 Dec 2026).
+      this.osoba(this.obok(d, 20, -9), 'Tadeusz', 'rekrut_m');
+      this.osoba(this.obok(d, -18, 7), 'Julka', 'rekrut_k');
       return;
     }
     if (s.status !== 'aktywny') return;
@@ -412,6 +416,7 @@ export class NaborStrazy {
       if (s.miejsca.posterunek?.zastepczy) this.namiot(u);
     }
     if (!this.plac) return;
+    this.ustawPlac();
     const naPlacu = !['dostawa'].includes(e);
     if (!naPlacu) return;
     // The trainer stands by the dummy unless he is fighting (then he is a sparring partner).
@@ -420,15 +425,83 @@ export class NaborStrazy {
     if (!walczy) this.osoba(this.trenerMiejsce, (trenerCzeka && !this.runda ? '! ' : '') + tx('Trener', 'Trainer'), 'trener');
     if (!this.runda || this.runda.tryb !== 'obrona') {
       if (['kukla', 'sparing', 'dokument', 'b_krzepa'].includes(e) || (e === 'dwojka' && !this.runda)) {
-        this.osoba(this.miejsceNa(8, -5), 'Tadeusz', 'rekrut_m');
-        this.osoba(this.miejsceNa(9, 1), 'Julka', 'rekrut_k');
+        this.osoba(this.miejsceNa(7, -7), 'Tadeusz', 'rekrut_m');
+        this.osoba(this.miejsceNa(8, 5), 'Julka', 'rekrut_k');
       }
     }
     if (!this.kukla?.active) this.postawKukle();
   }
+  /**
+   * The training square looks like one (owner, 7 Dec 2026: „NPC w krzakach, nie widać co się dzieje… narysuj arenę
+   * treningową, słupki, linki”): trampled earth with no trees or tall grass (registered like a camp's ground, so the
+   * map is repainted under it) and a ring of wooden posts with sagging ropes, open towards the guard post.
+   */
+  private ustawPlac() {
+    const c = this.plac!, sc = this.h.scene;
+    const R = NABOR.placPromienM * M;
+    const id = `nabor-plac:${Math.round(c.x)}:${Math.round(c.y)}`;
+    if (!this.h.city.siedliska.some((q) => q.id === id)) {
+      const obrys: number[] = [];
+      for (let i = 0; i < 28; i++) { const a = (i / 28) * Math.PI * 2; obrys.push(c.x + Math.cos(a) * (R + 2 * M), c.y + Math.sin(a) * (R + 2 * M)); }
+      const sd: Siedlisko = {
+        id, typ: 'oboz', plac: true, wersja: 1, seed: 1, rozmiar: 'czujka', x: c.x, y: c.y, obrys,
+        ramka: { x0: c.x - R - 4 * M, y0: c.y - R - 4 * M, x1: c.x + R + 4 * M, y1: c.y + R + 4 * M },
+        bramy: [], pale: [], sciany: [], namioty: [], ognisko: { x: c.x, y: c.y }, ogniska: [], wieze: [], rekwizyty: [], sciezki: [], spawny: [],
+        stwory: { czlonkowie: [], berserk: [], moc: 1, szef: 'bandyta', obstawa: 'bandyta', ileObstawy: 0 }, jaskinia: null, trudnosc: 0,
+      };
+      dodajSiedlisko(this.h.city, sd);
+    }
+    if (!sc.textures.exists('nabor-slupek')) {
+      const cv = document.createElement('canvas');
+      cv.width = 6; cv.height = 16;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = '#1e1a24'; g.fillRect(0, 1, 6, 15);
+      g.fillStyle = '#8a5a32'; g.fillRect(1, 2, 4, 13);
+      g.fillStyle = '#b07a46'; g.fillRect(1, 2, 2, 13);
+      g.fillStyle = '#c99a5e'; g.fillRect(1, 2, 4, 2);
+      g.fillStyle = '#5e3a20'; g.fillRect(1, 7, 4, 1);
+      sc.textures.addCanvas('nabor-slupek', cv)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    // The way in faces the guard post (else south).
+    const u = this.urzednikMiejsce;
+    const wejscie = u ? Math.atan2(u.y - c.y, u.x - c.x) : Math.PI / 2;
+    const N = 16, wys = 5.5;
+    const pts: (Pt | null)[] = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const d = Math.abs(Math.atan2(Math.sin(a - wejscie), Math.cos(a - wejscie)));
+      const p = { x: c.x + Math.cos(a) * R, y: c.y + Math.sin(a) * R * 0.92 };
+      pts.push(d < 0.3 || !wolne(this.h.city, p.x, p.y) ? null : p);
+    }
+    for (const p of pts) {
+      if (!p) continue;
+      const sl = sc.add.image(p.x, p.y, 'nabor-slupek').setOrigin(0.5, 1).setScale(0.5).setDepth(p.y);
+      const cien = sc.add.ellipse(p.x + 1.5, p.y, 4, 1.6, 0x1e1a24, 0.35).setDepth(-1e7 + 1);
+      this.obiekty.push(sl, cien);
+    }
+    for (let i = 0; i < N; i++) {
+      const a = pts[i], b = pts[(i + 1) % N];
+      if (!a || !b) continue;
+      const g = sc.add.graphics().setDepth(Math.max(a.y, b.y) - 0.5);
+      for (const [h, kol] of [[wys, 0xd8c08a], [wys - 2.5, 0xc4a870]] as const) {
+        g.lineStyle(0.6, kol, 1);
+        g.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const t = k / 8, sag = Math.sin(t * Math.PI) * 1.2;
+          const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t - h + sag;
+          if (k) g.lineTo(x, y); else g.moveTo(x, y);
+        }
+        g.strokePath();
+      }
+      this.obiekty.push(g);
+    }
+  }
   private obok(p: Pt, dx: number, dy: number): Pt {
-    const q = { x: p.x + dx, y: p.y + dy };
-    return wolne(this.h.city, q.x, q.y) ? q : p;
+    for (const [fx, fy] of [[1, 1], [0.7, 0.7], [1, -1], [-1, 1], [0.5, 0.5]]) {
+      const q = { x: p.x + dx * fx, y: p.y + dy * fy };
+      if (wolne(this.h.city, q.x, q.y) && prosto(this.h.city, p, q)) return q;
+    }
+    return p;
   }
 
   /** The dummy: a Slime that never moves or dies, so the ordinary aim, hit and bow code treat it as a target. */
@@ -483,17 +556,32 @@ export class NaborStrazy {
   }
 
   /** A sparring blow on the hero: from the training pool only, never his real life. */
+  /**
+   * A partner's blow lands (owner, 7 Dec 2026: „nie zadali mi ani ryski – niech biją normalnie, ale walka ma się
+   * przerwać jak HP spadnie do połowy”): real damage like any enemy, and the round stops at half the hero's life.
+   */
   ranaCwiczebna(ile: number, od: Slime) {
     const r = this.runda;
-    if (!r) return;
-    r.pula = Math.max(0, r.pula - ile);
-    comicBurst(this.h.scene, this.h.player.x, this.h.player.y - 14, 'rana', Math.max(1, Math.round(ile)));
-    this.h.player.setTint(0xff8080);
-    this.h.scene.time.delayedCall(120, () => this.h.player.clearTint());
-    void od;
+    if (!r || !this.h.zran(od, ile)) return;
+    if (this.h.player.hp > PLAYER.maxHp * NABOR.przerwaPrzyZyciu) return;
     // Never destroy a partner inside its own brain/hit: the end comes on the next tick.
-    if (r.tryb === 'sparing' && r.pula <= 100 * (1 - NABOR.trenerKoniec)) this.h.scene.time.delayedCall(0, () => this.koniecSparingu());
-    if (r.tryb === 'dwojka' && r.pula <= 100 * NABOR.dwojkaPorazka) this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'dwojka') this.porazkaDwojki(); });
+    if (r.tryb === 'sparing') this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'sparing') this.porazkaSparingu(); });
+    if (r.tryb === 'dwojka') this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'dwojka') this.porazkaDwojki(); });
+  }
+  private hpPrzedRunda?: number;
+  /** A fighting round starts: the hero can't be knocked out on the square. */
+  private zacznijWalke() {
+    this.hpPrzedRunda = this.h.player.hp;
+    this.h.player.minHp = 1;
+  }
+  /** Any round ends: the trainer patches the hero up to how he came in. */
+  private konczWalke() {
+    if (this.hpPrzedRunda === undefined) return;
+    const p = this.h.player;
+    p.minHp = 0;
+    if (p.hp < this.hpPrzedRunda) { p.hp = Math.min(PLAYER.maxHp, this.hpPrzedRunda); this.h.toast(tx('🩹 Trener opatrzył ci siniaki.', '🩹 The trainer patched up your bruises.'), 3000); }
+    this.hpPrzedRunda = undefined;
+    this.h.hud();
   }
 
   // ---------------------------------------------------------------- rounds
@@ -513,10 +601,11 @@ export class NaborStrazy {
 
   private startSparing() {
     this.runda = { tryb: 'sparing', pula: 100 };
+    this.zacznijWalke();
     this.wyczysc(); this.narysowane = '';
     const hp = NABOR.trenerCiosow * this.D;
     this.spawnPartner(this.trenerMiejsce, 'trener', tx('Trener', 'Trainer'), 'sparing', {
-      hp, prog: Math.round(hp * (1 - NABOR.trenerKoniec)), cios: 100 * NABOR.ciosUdzial * NABOR.trenerObrazenia, odstepMs: 1500, predkosc: this.predkosc(0.5), zasieg: 3.2 * M,
+      hp, prog: Math.round(hp * (1 - NABOR.trenerKoniec)), cios: NABOR.trenerCios, odstepMs: 1500, predkosc: this.predkosc(0.5), zasieg: 3.2 * M,
     }, () => this.koniecSparingu());
     this.h.toast(tx('Czerwony łuk = zaraz uderzy. Zejdź z linii ataku i odpowiedz ciosem!', 'Red arc = a blow is coming. Step off the line of attack and strike back!'), 6000);
   }
@@ -525,14 +614,24 @@ export class NaborStrazy {
     if (this.runda?.tryb !== 'sparing') return;
     this.runda = null;
     this.zabierzAktorow();
+    this.konczWalke();
     void this.zmien(() => przejdz(s, 'sparing', 'dwojka'), () => this.mowTrener(tx('Nieźle! Tadeusz, Julka, do mnie! Spróbuj z dwójką naraz. Nikt tu nie zginie – kto straci połowę sił, odpada.', 'Not bad! Tadeusz, Julka, over here! Try two at once. Nobody dies here – whoever loses half their strength steps out.'), tx('Dawajcie', 'Bring it on'), () => this.startDwojka()));
+  }
+
+  private porazkaSparingu() {
+    this.runda = null;
+    this.zabierzAktorow();
+    this.konczWalke();
+    this.narysowane = '';
+    this.mowTrener(tx('Stop! Połowa sił poszła – na ulicy już byś się zataczał. Pilnuj czerwonego łuku i schodź z linii ciosu. Jeszcze raz?', 'Stop! Half your strength is gone – on the street you would be staggering. Watch the red arc and step off the line of the blow. Again?'), tx('Jeszcze raz', 'Once more'), () => this.startSparing(), tx('Za chwilę', 'In a moment'));
   }
 
   private startDwojka() {
     this.runda = { tryb: 'dwojka', pula: 100 };
+    this.zacznijWalke();
     this.wyczysc(); this.narysowane = '';
     const hp = NABOR.rekrutCiosow * this.D;
-    const o = { hp, prog: Math.round(hp * NABOR.dwojkaOdpada), cios: 100 * NABOR.ciosUdzial, odstepMs: 2300, predkosc: this.predkosc(0.45), zasieg: 3 * M };
+    const o = { hp, prog: Math.round(hp * NABOR.dwojkaOdpada), cios: NABOR.rekrutCios, odstepMs: 2300, predkosc: this.predkosc(0.45), zasieg: 3 * M };
     const odpada = (kto: string) => () => {
       const p = this.partnerzy.find((q) => q.stan === 'koniec' && !q.odpadl);
       if (p) { p.odpadl = true; p.s.setAlpha(0.5); }
@@ -546,6 +645,7 @@ export class NaborStrazy {
     const s = this.s!;
     this.runda = null;
     this.zabierzAktorow();
+    this.konczWalke();
     this.narysowane = '';
     if (!s.nagrody.includes('dwojka_wygrana')) s.nagrody.push('dwojka_wygrana');
     this.cichoZapisz();
@@ -554,6 +654,7 @@ export class NaborStrazy {
   private porazkaDwojki() {
     this.runda = null;
     this.zabierzAktorow();
+    this.konczWalke();
     this.narysowane = '';
     this.mowTrener(tx('Stop! Na prawdziwej ulicy już byś leżał. Ustawiamy się od nowa – spróbuj jeszcze raz.', 'Stop! On a real street you would be down by now. Back to your places – try again.'), tx('Jeszcze raz', 'Once more'), () => this.startDwojka(), tx('Za chwilę', 'In a moment'));
   }
@@ -617,6 +718,7 @@ export class NaborStrazy {
     if (Math.hypot(hero.x - c.x, hero.y - c.y) > NABOR.placWyjscieM * M) {
       this.runda = null;
       this.zabierzAktorow();
+      this.konczWalke();
       this.narysowane = '';
       this.h.toast(tx('Wyszedłeś z placu – próba przerwana. Wróć do trenera, gdy zechcesz.', 'You left the square – the try is off. Talk to the trainer when ready.'), 4500);
       return;
@@ -661,7 +763,7 @@ export class NaborStrazy {
   private tekstLicznika(): string | null {
     const s = this.s!;
     if (!this.blisko(this.plac, NABOR.placWyjscieM * M)) return null;
-    if (this.runda?.tryb === 'sparing' || this.runda?.tryb === 'dwojka') return `🛡 ${tx('Siły treningowe', 'Training strength')}: ${Math.round(this.runda.pula)}%`;
+    if (this.runda?.tryb === 'sparing' || this.runda?.tryb === 'dwojka') return `🛡 ${tx('Sparing – stop przy połowie życia', 'Sparring – stops at half your life')}`;
     if (this.runda?.tryb === 'tarcza') return `🎯 ${tx('Tarcza', 'Shield')} ${s.tarcza}/${NABOR.tarczaLuk} · ${tx('strzały ćwiczebne', 'practice arrows')}`;
     if (this.runda?.tryb === 'obrona') return `🏹 ${tx('Podejście', 'Try')} ${s.podejscia + 1}/${NABOR.obronaPodejsc} · ${tx('wyłączeni', 'out')} ${this.partnerzy.filter((p) => p.odpadl).length}/4`;
     if (s.etap === 'kukla') return `🗡 ${tx('Kukła', 'Dummy')} ${s.kuklaMiecz}/${NABOR.kuklaMiecz}`;
@@ -736,8 +838,8 @@ export class NaborStrazy {
     this.dlg({ title, text, buttons: drugi ? [przycisk, drugi] : [przycisk], zamknij: drugi ? 1 : 0, onChoose: (i) => { if (i === 0) potem(); } });
   }
   private mowTrener(text: string, przycisk: string, potem: () => void, drugi?: string) { this.mow(tx('Trener', 'Trainer'), text, przycisk, potem, drugi); }
-  /** The goal on top, the speech below (owner, 7 Dec 2026: „cel na górze, nagrody nie w opisie”). */
-  private zadanie(story: string, goal: string) { return `📜 ${tx('Zadanie', 'Task')}: ${goal}\n\n${story}`; }
+  /** The speech first, the goal last in copper italics (owner, 7 Dec 2026: „najpierw dialog, zadanie kursywą i miedzianą czcionką”). */
+  private zadanie(story: string, goal: string) { return `${story}\n\n${ZNAK_ZADANIA}📜 ${tx('Zadanie', 'Task')}: ${goal}`; }
 
   /** The commander's offer (also after a „no”: he keeps offering, and so does any police door). */
   private oferta() {
@@ -885,7 +987,7 @@ export class NaborStrazy {
     this.odbierzZalegle();
     const e = s.etap;
     if (e === 'trener') {
-      return void this.zmien(() => przejdz(s, 'trener', 'kukla'), () => this.mowTrener(this.zadanie(tx('Nowy? Dobrze. Najpierw kukła – ona nie odda.', 'New one? Good. The dummy first – it will not hit back.'), tx(`trafiaj kukłę mieczem: ${NABOR.kuklaMiecz} razy.`, `hit the dummy with your sword ${NABOR.kuklaMiecz} times.`)) + '\n\n' + (this.dotyk ? tx('Podejdź joystickiem i stukaj ATAK.', 'Walk up with the joystick and tap ATTACK.') : tx('Podejdź i naciśnij Spację albo kliknij kukłę.', 'Walk up and press Space or click the dummy.')), tx('Do roboty', 'To work'), () => {}));
+      return void this.zmien(() => przejdz(s, 'trener', 'kukla'), () => this.mowTrener(this.zadanie(tx('Nowy? Dobrze. Najpierw kukła – ona nie odda.', 'New one? Good. The dummy first – it will not hit back.'), tx(`trafiaj kukłę mieczem: ${NABOR.kuklaMiecz} razy. `, `hit the dummy with your sword ${NABOR.kuklaMiecz} times. `) + (this.dotyk ? tx('Podejdź joystickiem i stukaj ATAK.', 'Walk up with the joystick and tap ATTACK.') : tx('Podejdź i naciśnij Spację albo kliknij kukłę.', 'Walk up and press Space or click the dummy.'))), tx('Do roboty', 'To work'), () => {}));
     }
     if (e === 'kukla') {
       if (s.kuklaMiecz < NABOR.kuklaMiecz) return this.mowTrener(tx(`Jeszcze ${NABOR.kuklaMiecz - s.kuklaMiecz} trafień w kukłę.`, `${NABOR.kuklaMiecz - s.kuklaMiecz} more hits on the dummy.`), tx('Wracam do kukły', 'Back to the dummy'), () => {});
@@ -1010,6 +1112,7 @@ export class NaborStrazy {
     this.zniszczony = true;
     this.h.scene.events.off('trafienie', this.sluchacz);
     this.runda = null;
+    if (this.hpPrzedRunda !== undefined) { this.h.player.minHp = 0; this.hpPrzedRunda = undefined; }
     for (const o of this.obiekty) o.destroy();
     this.obiekty = [];
     for (const p of this.partnerzy) p.destroy();

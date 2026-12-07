@@ -1,3 +1,4 @@
+import { ZNAK_ZADANIA } from '../ui/pisanie';
 import Phaser from 'phaser';
 import { piszWTekscie } from '../ui/pisanie';
 import type { InteractionTarget } from '../interaction';
@@ -377,7 +378,7 @@ export class PrologRekruta {
     const title=tx('Starszy strażnik','Senior guard');
     const talk=(text:string,button:string,f:()=>void,humor=false,then?:()=>void)=>this.h.dialog({title,text,buttons:[button],localHumor:humor,onChoose:()=>void this.change(f,then)});
     // Short talks: who you are to him, what to do, and a plain „📜 Zadanie” line at the end (owner, 22 Nov 2026).
-    const task=(story:string,goal:string)=>`${story}\n\n📜 ${tx('Zadanie','Task')}: ${goal}`;
+    const task=(story:string,goal:string)=>`${story}\n\n${ZNAK_ZADANIA}📜 ${tx('Zadanie','Task')}: ${goal}`;
     switch(p.stage){
       case 'intro': return talk(task(tx('Nowy rekrut straży? To ty. Jestem twoim przełożonym. Masz tu miecz – na wszelki wypadek.\n\nZaniesiesz list dyżurnemu na posterunku i wrócisz do mnie z potwierdzeniem.','A new guard recruit? That is you. I am your superior. Here is a sword, just in case.\n\nTake this letter to the duty officer at the guard post and bring me back a receipt.'),tx('zanieś list dyżurnemu. Złota strzałka pokaże drogę.','deliver the letter to the duty officer. The gold arrow shows the way.')),tx('Ruszam','On my way'),()=>{claimOnce(p,'starter_sword',()=>this.equipSafely('miecz_rekruta'));p.storyItems=['letter'];advance(p,'intro','letter_deliver');},true);
       case 'letter_return': return talk(task(tx('Jest potwierdzenie. Dobra robota.\n\nNa trakcie łucznika zaczepiają chochliki. Sprawdź, czy potrzebuje pomocy.','The receipt is here. Good work.\n\nImps are bothering an archer on the road. See if he needs help.'),tx('odszukaj łucznika (strzałka).','find the archer (follow the arrow).')),tx('Sprawdzę','I will check'),()=>{claimOnce(p,'letter_done',()=>{session.exp+=20;});p.storyItems=[];advance(p,'letter_return','rescue_find');},true);

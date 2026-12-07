@@ -99,6 +99,8 @@ export interface Siedlisko {
   /** Zejście do jaskini (src/loch, rodzaj 'jaskinia'), gdy obóz ją ma. */
   jaskinia: { x: number; y: number } | null;
   trudnosc: number;
+  /** Not a camp: the guard recruits' training square (src/scenes/NaborStrazy.ts) – trampled earth only. */
+  plac?: boolean;
 }
 
 /** Pytania planera o teren – w grze odpowiada CityMap, w testach sztuczna mapa. */

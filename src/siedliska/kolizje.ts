@@ -99,8 +99,10 @@ export function obrysPlamy(e: number[], i: number, n = 28) {
 }
 
 /** Podłoże siedliska w punkcie (bagno: błoto / bród w płyciźnie; suche wyspy i grobla – zwykłe). */
-export function podlozeW(s: Siedlisko, x: number, y: number): 'bloto' | 'brod' | null {
+export function podlozeW(s: Siedlisko, x: number, y: number): 'bloto' | 'brod' | 'sciezka' | null {
   const R = s.ramka;
+  // A training square (src/scenes/NaborStrazy.ts): trampled earth, walked like a dirt path, no tall grass.
+  if (s.plac) return x > R.x0 && x < R.x1 && y > R.y0 && y < R.y1 && wWielokacie(s.obrys, x, y) ? 'sciezka' : null;
   if (s.typ !== 'bagno' || x < R.x0 || x > R.x1 || y < R.y0 || y > R.y1) return null;
   if (s.wyspy && wElipsach(s.wyspy, x, y)) return null;
   if (s.plycizny && wElipsach(s.plycizny, x, y)) return 'brod';

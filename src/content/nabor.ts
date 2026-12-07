@@ -22,14 +22,15 @@ export const NABOR = {
   tarczaLuk: 5,
   /** Extra shield hits when the bow skill can't grow any more (max level). */
   tarczaZaPoziom: 5,
-  /** Trainer's sparring: his blows deal this share of a normal blow; it ends when anyone has lost this share. */
-  trenerObrazenia: 0.1,
+  /** Trainer's sparring: it ends (passed) once he has lost this share of his life. */
   trenerKoniec: 1 / 3,
-  /** The pair (Tadeusz, Julka): each leaves at this share of their life; the hero fails at this share of his pool. */
+  /** Partners hit like ordinary enemies (owner, 7 Dec 2026): a normal enemy blow × this. */
+  trenerCios: 1,
+  rekrutCios: 1,
+  /** Every fighting round on the square stops when the hero's life falls to this share (owner, 7 Dec 2026). */
+  przerwaPrzyZyciu: 0.5,
+  /** The pair (Tadeusz, Julka): each leaves at this share of their life. */
   dwojkaOdpada: 0.5,
-  dwojkaPorazka: 0.25,
-  /** A normal sparring blow takes this share of the hero's training pool (before the trainer's 10 %). */
-  ciosUdzial: 1 / 6,
   /** Partners' life in the hero's own blows (so the length doesn't depend on the weapon). */
   trenerCiosow: 18,
   rekrutCiosow: 6,

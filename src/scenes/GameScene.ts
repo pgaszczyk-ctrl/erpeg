@@ -1262,6 +1262,14 @@ export class GameScene extends Phaser.Scene {
       spawn: (x, y) => this.spawnEnemy(x, y, undefined, 'wojownik'),
       usun: (e) => { this.wilki.get(e)?.destroy(); this.wilki.delete(e); this.enemies = this.enemies.filter((q) => q !== e); e.destroy(); },
       shotRange: () => this.shotRange('luk'),
+      zran: (od, mn) => {
+        const pending = this.damageCarry + poPancerzu(mn * session.level.obrazenia, defense(), true);
+        const dmg = Math.floor(pending);
+        if (!this.player.hurt(new Phaser.Math.Vector2(od.x, od.y), this.time.now, dmg)) return false;
+        this.damageCarry = pending - dmg;
+        this.emitHud();
+        return true;
+      },
       kryptaOtwarta: () => !!session.questResults[NABOR_KRYPTA]?.choices?.[lochKlucz(0)],
     }) : undefined;
     { const nb = this.nabor; this.events.once('shutdown', () => nb?.destroy()); }

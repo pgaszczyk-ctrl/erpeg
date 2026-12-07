@@ -71,7 +71,20 @@ const STALI: Record<string, Stroj> = {
 const KIERUNKI = 8, KROK_K = CHIBI.katy / KIERUNKI;
 const hashS = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
-type Slot = { img: Phaser.GameObjects.Image; stroj: Stroj; yaw: number; px: number; py: number; droga: number; stoi: number; ostatnia?: Klatka };
+type Slot = {
+  img: Phaser.GameObjects.Image; stroj: Stroj; yaw: number; px: number; py: number; droga: number; stoi: number; ostatnia?: Klatka;
+  /** Idle life: own breathing phase offset, a glance aside (direction steps) until `zerkDo`, the next glance. */
+  ziarno: number; zerk: number; zerkDo: number; nastZerk: number;
+};
+/**
+ * People standing still breathe and fidget (owner, 7 Dec 2026: „NPC muszą mieć choć trochę życia – sapać, lekko
+ * się wiercić, a nie stać jak kołki”, like the menu figure): the menu's breathing pose (rysownik `oddechMenu`, chest
+ * up, mouth a little open) in 4 phases, and now and then a glance one direction aside. Frames come on demand.
+ */
+const ODDECH_MS = 2600;
+const ZERK = { coMs: [3500, 9000] as [number, number], trwaMs: [700, 1600] as [number, number] };
+const oddechy = new WeakMap<Record<string, unknown>, Record<string, unknown>>();
+const zOddechem = (o: Record<string, unknown>) => { let r = oddechy.get(o); if (!r) { r = Object.assign({}, o, { oddechMenu: true }); oddechy.set(o, r); } return r; };
 
 /**
  * Front-facing standing townsfolk drawn by code, as canvases (the Ballway hall's passengers in the other lanes):
@@ -182,7 +195,8 @@ export class LudzieChibi {
         const stroj = this.strojDla(a);
         if (!stroj) continue;
         const img = sc.add.image(a.x, a.y, '__DEFAULT').setVisible(false).setData('chibiObraz', 1);
-        s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now };
+        const z = Math.random();
+        s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
         this.sloty.set(a, s);
         a.setCrop(0, 0, 0, 0);
       }
@@ -195,10 +209,24 @@ export class LudzieChibi {
       if (!widac) continue;
       this.zamow(s.stroj);
       const idzie = now - s.stoi < 160;
-      const k = this.katIdx(s.yaw);
+      let k = this.katIdx(s.yaw);
+      let kl: Klatka | undefined;
+      if (!idzie && !s.stroj.o.stwor && a.getData?.('chibiBezOddechu') !== true) {
+        // A glance aside now and then, after standing a moment.
+        if (now >= s.nastZerk && now - s.stoi > 1500) {
+          s.zerk = Math.random() < 0.5 ? -1 : 1;
+          s.zerkDo = now + ZERK.trwaMs[0] + Math.random() * (ZERK.trwaMs[1] - ZERK.trwaMs[0]);
+          s.nastZerk = s.zerkDo + ZERK.coMs[0] + Math.random() * (ZERK.coMs[1] - ZERK.coMs[0]);
+        }
+        if (now < s.zerkDo && this.p.ma(s.stroj.o, (k + s.zerk * KROK_K + CHIBI.katy) % CHIBI.katy, 0, s.stroj.H, 'N')) k = (k + s.zerk * KROK_K + CHIBI.katy) % CHIBI.katy;
+        const ob = zOddechem(s.stroj.o);
+        const fz = Math.floor((((now + s.ziarno) / ODDECH_MS) % 1) * 4) / 4;
+        kl = this.p.klatka(ob, k, fz, 0.2, s.stroj.H, 'N');
+        if (kl) for (const f of [0, 0.25, 0.5, 0.75]) if (f !== fz) this.p.klatka(ob, k, f, 0.15, s.stroj.H, 'N');
+      }
       const faza = idzie ? Math.floor((s.droga * CHIBI.cyklNaPx) % 1 * 4) / 4 : 0;
       const o = idzie ? Object.assign({}, s.stroj.o, { chod: 1 }) : s.stroj.o;
-      const kl = this.p.klatka(o, k, faza, 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
+      kl ??= this.p.klatka(o, k, faza, 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
         ?? this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
       if (!kl) { s.img.setVisible(false); continue; }
       s.ostatnia = kl;

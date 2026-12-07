@@ -131,7 +131,13 @@ try {
   // The dummy stands on grass/earth, at least 15 m from any street's edge (owner, 6 Dec 2026).
   const grunt = await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla, c = s.city, PX = 1.92, R = 15 * PX; let ulica = Infinity; for (const l of c.query({ x0: k.x - 80, y0: k.y - 80, x1: k.x + 80, y1: k.y + 80 }).lines) if (['major', 'medium', 'minor', 'service', 'pedestrian'].includes(l.kind)) { let m = Infinity; for (let i = 0; i + 3 < l.pts.length; i += 2) { const ax = l.pts[i], ay = l.pts[i + 1], bx = l.pts[i + 2], by = l.pts[i + 3], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((k.x - ax) * dx + (k.y - ay) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(ax + dx * t - k.x, ay + dy * t - k.y)); } ulica = Math.min(ulica, (m - l.width / 2) / PX); } return { pod: c.surfaceAt(k.x, k.y), ulicaM: Math.round(ulica) }; });
   console.log('kukła', JSON.stringify(grunt));
-  assert(['trawa', 'piasek', 'pole', 'bloto'].includes(grunt.pod), 'dummy on grass/earth: ' + grunt.pod);
+  // The square is trampled earth now (owner, 7 Dec 2026): walked like a dirt path, no trees or tall grass on it.
+  assert(['trawa', 'piasek', 'pole', 'bloto', 'sciezka'].includes(grunt.pod), 'dummy on grass/earth: ' + grunt.pod);
+  const placOk = await ev(() => { const s = window.__game.scene.getScene('game'), sd = s.city.siedliska.find((q) => q.plac); return sd && { srodek: s.city.surfaceAt(sd.x, sd.y), slupki: s.children.list.filter((o) => o.texture?.key === 'nabor-slupek').length }; });
+  console.log('plac', JSON.stringify(placOk));
+  assert(placOk && placOk.srodek === 'sciezka' && placOk.slupki >= 8, 'training square: trampled ground + posts');
+  // Task line last, marked for copper italics.
+  { const t = (await ostatni()).text; assert(/\u2063📜/.test(t) && t.trim().endsWith(t.split('\u2063')[1].trim()), 'task line last'); }
   assert(grunt.ulicaM >= 15, 'dummy ≥ 15 m from a street: ' + grunt.ulicaM);
   const poCiosie = (await N()).kuklaMiecz;
   console.log('kukła po prawdziwym ciosie:', poCiosie);
@@ -143,6 +149,21 @@ try {
   await page.waitForTimeout(2500);
   await zrzut('3-sparing');
   assert.equal(await ev(() => window.__game.scene.getScene('game').player.hp > 0), true);
+  // Real blows (owner, 7 Dec 2026): the trainer hits like an enemy and the round stops at half the hero's life,
+  // then he patches the hero up.
+  const bicie = await ev(() => {
+    const s = window.__game.scene.getScene('game'), nb = s.nabor, p = nb.partnerzy[0], hp0 = s.player.hp;
+    let n = 0, min = hp0;
+    while (s.player.hp > hp0 / 2 && n++ < 400) { s.player.invulnerableUntil = 0; nb.ranaCwiczebna(1, p.s); min = Math.min(min, s.player.hp); }
+    return { hp0, min, max: window.__game.scene.getScene('game').player.hp, n };
+  });
+  await page.waitForTimeout(300);
+  const poBiciu = await ev(() => ({ hp: window.__game.scene.getScene('game').player.hp, runda: !!window.__game.scene.getScene('game').nabor.runda }));
+  console.log('sparing bicie', JSON.stringify(bicie), JSON.stringify(poBiciu));
+  assert(bicie.min < bicie.hp0 && bicie.min > 0, 'blows hurt for real, never knock out');
+  assert(!poBiciu.runda && poBiciu.hp === bicie.hp0, 'stops at half, patched up after');
+  d = await czekajDialog(/Stop!/); await choose(0);
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'sparing');
   await traf('sparing', 'ostrze', 30);
   await czekajEtap('dwojka');
   d = await czekajDialog(/Tadeusz, Julka/); await choose(0);
