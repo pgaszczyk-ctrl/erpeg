@@ -8,8 +8,8 @@
 
 type RGB = [number, number, number];
 const INK: RGB = [0x1e, 0x1a, 0x24];
-const SKALA: RGB[] = [[0x3a, 0x32, 0x2b], [0x55, 0x4a, 0x3d], [0x72, 0x63, 0x50], [0x92, 0x80, 0x66], [0xb0, 0x9d, 0x80]];
-const MECH: RGB[] = [[0x4a, 0x63, 0x34], [0x66, 0x83, 0x46]];
+const SKALA: RGB[] = [[0x3e, 0x37, 0x30], [0x56, 0x4c, 0x41], [0x6c, 0x5f, 0x50], [0x84, 0x75, 0x61], [0x98, 0x89, 0x72]];
+const MECH: RGB[] = [[0x4e, 0x5e, 0x3a], [0x62, 0x74, 0x48]];
 const GLAB: RGB[] = [[0x2a, 0x23, 0x1e], [0x1b, 0x17, 0x14], [0x10, 0x0d, 0x0b], [0x07, 0x06, 0x05]];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const SKOS = 0.35;
@@ -24,13 +24,18 @@ export interface ObrazJaskini { canvas: HTMLCanvasElement; w: number; h: number;
 /** Skała: podstawa (środek, półosie), wysokość, zwężenie ku górze, kształt obrysu. */
 interface Skala { x: number; y: number; rx: number; ry: number; h: number; zw: number; f: number; otwor?: boolean }
 
-export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
-  const r = rng(seed), s = skala;
-  const W = Math.round(80 * s), H = Math.round(70 * s);
-  const cx = Math.round(W / 2 + 4 * s), podl = H - Math.round(9 * s); // próg otworu
+/** Kierunki otworu (obrót układu skał na ziemi, rad): na południe, ukośnie i mocniej w bok (właściciel: „różne kąty”). */
+export const KIERUNKI_JASKINI = [0, 0.4, -0.4, 0.7, -0.7];
+
+export function obrazJaskini(seed: number, skala = 1, kier = 0): ObrazJaskini {
+  const r = rng(seed), s = skala, th = KIERUNKI_JASKINI[((kier % 5) + 5) % 5];
+  const ct = Math.cos(th), st = Math.sin(th);
+  const W = Math.round(88 * s), H = Math.round(78 * s);
+  const cx = Math.round(W / 2 + 4 * s), podl = H - Math.round(17 * s); // próg otworu
   const sk: Skala[] = [];
+  // Układ w kierunku „otwór na południe”, obrócony wokół progu o th.
   const dodaj = (x: number, y: number, rx: number, ry: number, h: number, otwor = false) =>
-    sk.push({ x: cx + x * s, y: podl + y * s, rx: rx * s * (0.92 + r() * 0.16), ry: ry * s * (0.92 + r() * 0.16), h: h * s * (0.9 + r() * 0.2), zw: 0.55 + r() * 0.2, f: r() * 6, otwor });
+    sk.push({ x: cx + (x * ct - y * st) * s, y: podl + (x * st + y * ct) * s, rx: rx * s * (0.92 + r() * 0.16), ry: ry * s * (0.92 + r() * 0.16), h: h * s * (0.9 + r() * 0.2), zw: 0.55 + r() * 0.2, f: r() * 6, otwor });
   dodaj(0, -7, 15, 8, 20, true);   // główna skała z otworem w czole
   dodaj(-6, -14, 10, 5, 26);       // wyższa tylna turnia
   dodaj(-17, -4, 9, 6, 13);
@@ -49,24 +54,29 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
   /** Czy punkt na ziemi (gx, gy) jest w przekroju skały na wysokości z; zwraca kąt i odległość od środka (0..1). */
   const wPrzekroju = (k: Skala, gx: number, gy: number, z: number) => {
     const t = z / k.h, sc = 1 - (1 - k.zw) * t * t;
-    const dx = (gx - k.x) / (k.rx * sc), dy = (gy - k.y) / (k.ry * sc);
+    // Do układu skały (obrót o −th), tam elipsa; `ang` = kąt w układzie skały, `wa` = kierunek normalnej w świecie.
+    const ex = gx - k.x, ey = gy - k.y;
+    const lx = ex * ct + ey * st, ly = -ex * st + ey * ct;
+    const dx = lx / (k.rx * sc), dy = ly / (k.ry * sc);
     const ang = Math.atan2(dy, dx), q = Math.hypot(dx, dy) / obrys(k, ang);
-    return q <= 1 ? { ang, q } : null;
+    return q <= 1 ? { ang, q, wa: ang + th } : null;
   };
-  const OW = 8 * s, OH = 12 * s; // otwór w czole głównej skały (półszerokość, wysokość)
-  const wOtworze = (x: number, y: number, k = 1) => {
-    const dx = (x - cx) / (OW * k), top = podl - OH * k, ry = OW * k * 0.9;
-    if (y > podl || Math.abs(dx) > 1) return false;
-    return y >= top + ry * (1 - Math.sqrt(1 - dx * dx));
+  const OW = 7.5 * s, OH = 12 * s; // otwór w czole głównej skały (półszerokość, wysokość) – na jej ścianie
+  /** Łuk w ścianie: `wzd` = odległość wzdłuż ściany od środka czoła, `z` = wysokość na ścianie. */
+  const wLuku = (wzd: number, z: number, k = 1) => {
+    const u = wzd / (OW * k), ry = OW * k * 0.9;
+    if (Math.abs(u) > 1 || z < 0) return false;
+    return z <= OH * k - ry + ry * Math.sqrt(1 - u * u);
   };
   const kol: (RGB | null)[] = new Array(W * H).fill(null);
   const kto = new Int16Array(W * H).fill(-1);
+  const scWzd = new Float32Array(W * H).fill(1e9), scZ = new Float32Array(W * H);
   sk.forEach((k, ki) => {
     const x0 = Math.floor(k.x - k.rx * 1.25 - SKOS * k.h - 1), x1 = Math.ceil(k.x + k.rx * 1.25 + 1);
     const y0 = Math.floor(k.y - k.ry * 1.25 - k.h - 1), y1 = Math.ceil(k.y + k.ry * 1.25 + 1);
     for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
       // Od góry w dół: pierwszy przekrój, który zawiera punkt ziemi „pod” tym pikselem na danej wysokości.
-      let hit = -1, info: { ang: number; q: number } | null = null;
+      let hit = -1, info: { ang: number; q: number; wa: number } | null = null;
       for (let z = k.h; z >= 0; z -= 0.5) {
         const g = wPrzekroju(k, x + 0.5 + SKOS * z, y + 0.5 + z, z);
         if (g) { hit = z; info = g; break; }
@@ -81,7 +91,7 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
         if (k.rx > 5 * s && info.q < 0.75 && Math.sin(x * 0.5 + seed) * Math.cos(y * 0.7 + ki) > 0.45) c = MECH[szum < 4 ? 1 : 0];
       } else {
         // Ściana: ton z kierunku normalnej (zachód jaśniej, wschód ciemno, południe średnio), poziome warstwy skały.
-        const nx = Math.cos(info.ang), ny = Math.sin(info.ang);
+        const nx = Math.cos(info.wa), ny = Math.sin(info.wa);
         const sw = -0.75 * nx + 0.25 * ny;
         let t = Math.round(1.6 + sw * 1.6);
         if (Math.floor((hit + (x % 7 === 0 ? 1 : 0)) / (3 * s)) % 2 === 1 && szum < 3) t -= 1;
@@ -92,6 +102,7 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
       }
       kol[y * W + x] = c;
       kto[y * W + x] = ki;
+      if (k.otwor && hit < k.h - 0.6) { scWzd[y * W + x] = (info.ang - Math.PI / 2) * k.rx; scZ[y * W + x] = hit; }
     }
   });
   // Otwór w czole głównej skały: tylko tam, gdzie widać jej ścianę; pierścienie w głąb i szachownica między nimi.
@@ -99,10 +110,12 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
   const KR = [0.78, 0.58, 0.4];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x;
-    if (kto[i] !== glowna || !wOtworze(x + 0.5, y + 0.5)) continue;
+    if (kto[i] !== glowna || scWzd[i] > 1e8) continue;
+    const wzd = scWzd[i], z = scZ[i];
+    if (!wLuku(wzd, z)) continue;
     let poz = 0;
-    KR.forEach((k, p) => { if (wOtworze(x + 0.5, y + 0.5 + (1 - k) * 4 * s, k)) poz = p + 1; });
-    if (poz < 3 && wOtworze(x + 0.5, y + 0.5 + 1.4 * s + (1 - KR[poz]) * 4 * s, KR[poz]) && BAYER[(y & 3) * 4 + (x & 3)] < 7) poz++;
+    KR.forEach((k, p) => { if (wLuku(wzd, z + (1 - k) * 3 * s, k)) poz = p + 1; });
+    if (poz < 3 && wLuku(wzd, z + 1.2 * s + (1 - KR[poz]) * 3 * s, KR[poz]) && BAYER[(y & 3) * 4 + (x & 3)] < 7) poz++;
     kol[i] = GLAB[poz];
     kto[i] = -2;
   }
@@ -122,7 +135,8 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
   }
   // Żwir przed progiem i na boki (na ziemi, bez obrysu).
   for (let n = 0; n < 34 * s * s; n++) {
-    const x = Math.round(cx + (r() - 0.5) * 52 * s), y = Math.round(podl + 1 + r() * 7 * s);
+    const a = (r() - 0.5) * 52, b = 2 + r() * 7;
+    const x = Math.round(cx + (a * ct - b * st) * s), y = Math.round(podl + (a * st + b * ct) * s);
     if (x >= 0 && x + 1 < W && y < H && !kol[y * W + x]) { const t = r() < 0.5 ? 2 : 3; put(y * W + x, SKALA[t]); put(y * W + x + 1, SKALA[t - 1]); }
   }
   const sasiad = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? -9 : y * W + x);
@@ -136,7 +150,7 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
         if (j < 0 || !kol[j]) continue;
         obok = Math.max(obok, male(kto[j]) ? 1 : 2);
       }
-      if (obok === 2) put(i, INK);
+      if (obok === 2) put(i, INK, 150);
       else if (obok === 1) put(i, SKALA[0]);
       continue;
     }
@@ -147,7 +161,7 @@ export function obrazJaskini(seed: number, skala = 1): ObrazJaskini {
       if (kto[i] === -2 || kto[j] === -2) return kto[i] !== -2 && kto[j] === -2;
       return kto[j] > kto[i] && !male(kto[j]);
     });
-    put(i, krawedz ? INK : c);
+    put(i, krawedz ? [Math.round(c[0] * 0.4 + INK[0] * 0.6), Math.round(c[1] * 0.4 + INK[1] * 0.6), Math.round(c[2] * 0.4 + INK[2] * 0.6)] : c);
   }
   ctx.putImageData(img, 0, 0);
   return { canvas, w: W, h: H, ox: cx, oy: podl };

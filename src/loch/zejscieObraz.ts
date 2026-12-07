@@ -36,11 +36,13 @@ export interface ObrazZejscia {
 }
 
 const hex = (s: string) => parseInt(s.slice(1), 16);
+/** Kolor a przesunięty ku b o udział t (obrys jak u budynków: miękki, nie czarny). */
+const mieszaj = (a: number, b: number, t: number) => [16, 8, 0].reduce((c, sh) => c | (Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t) << sh), 0);
 const KAMIEN = {
-  krypta: ['#38383e', '#68686e', '#949098', '#b4aea8', '#c6c2c6'].map(hex),
-  podziemia: ['#4a4650', '#9c968e', '#c4beb4', '#ddd6ca', '#efeae0'].map(hex),
+  krypta: ['#3e3d42', '#625f63', '#7e7a7c', '#96918e', '#a8a29c'].map(hex),
+  podziemia: ['#4a4650', '#857e74', '#a0988b', '#b4ab9c', '#c4baa9'].map(hex),
 };
-const MOSIADZ = ['#4a3216', '#9a6420', '#c8963e', '#e9c56a', '#f2d888'].map(hex);
+const MOSIADZ = ['#4a3a26', '#7a6440', '#93794c', '#a88c58', '#b89c66'].map(hex);
 const SCHODY = ['#141216', '#1f2130', '#2c2f42', '#3c4256', '#525a70'].map(hex);
 /** Światło z północnego zachodu i z góry. */
 const SWIATLO: V = (() => { const v: V = [-0.5, -0.6, 0.75]; const d = Math.hypot(...v); return [v[0] / d, v[1] / d, v[2] / d]; })();
@@ -101,7 +103,7 @@ export function obrazZejscia(rodzaj: RodzajLochu, kat: number, przod: 1 | -1): O
       const x = -SZ + s, y = -GL + t;
       if (Math.abs(x) < OS && y > OT && y < OP) return null;
       const brzeg = (Math.abs(x) >= OS && Math.abs(x) < OS + 1) || (y <= OT && y > OT - 1) || (y >= OP && y < OP + 1);
-      if (!krypta && brzeg) return MOSIADZ[Math.min(4, k)];
+      if (!krypta && brzeg) return MOSIADZ[Math.min(2, k)];
       return brzeg ? K[4] : kamien(3)(s, t, k);
     };
   });
@@ -211,7 +213,7 @@ function maluj(img: ImageData, x0: number, w: number, h: number, ox: number, oy:
         if (kolor[j] < 0) { tusz = true; break; }
         if (id[j] !== id[i] && glebia[j] > glebia[i] + 2.5) { tusz = true; break; }
       }
-      put(i, tusz ? INK : kolor[i], 255);
+      put(i, tusz ? mieszaj(kolor[i], INK, 0.6) : kolor[i], 255);
     } else {
       // Obrys o piksel na zewnątrz sylwetki.
       let obok = false;
@@ -219,7 +221,7 @@ function maluj(img: ImageData, x0: number, w: number, h: number, ox: number, oy:
         const xx = x + ddx, yy = y + ddy;
         if (xx >= 0 && yy >= 0 && xx < w && yy < h && kolor[yy * w + xx] >= 0) { obok = true; break; }
       }
-      if (obok) put(i, INK, 255);
+      if (obok) put(i, INK, 150);
       else if (cien[i]) put(i, 0x14121a, 82);
     }
   }

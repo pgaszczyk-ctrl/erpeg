@@ -602,9 +602,9 @@ export class LochyWejscia {
       if (kop) img = s.add.image(w.x, w.y, 'loch-wej-kopalnia').setOrigin(0.5, 0.82).setScale(0.75 * wielka).setDepth(w.y + 2);
       else {
         // Rumowisko głazów z cieniowanym otworem w głąb (src/loch/jaskiniaObraz.ts), w pikselach świata.
-        const key = `loch-jaskinia-${w.seed % 6}-${wielka}`;
+        const kier = Math.floor(w.seed / 7) % 5, key = `loch-jaskinia-${w.seed % 6}-${kier}-${wielka}`;
         let o = OBRAZY_JASKIN.get(key);
-        if (!o) { o = obrazJaskini(w.seed % 6 + 1, wielka); OBRAZY_JASKIN.set(key, o); }
+        if (!o) { o = obrazJaskini(w.seed % 6 + 1, wielka, kier); OBRAZY_JASKIN.set(key, o); }
         if (!s.textures.exists(key)) s.textures.addCanvas(key, o.canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
         img = s.add.image(w.x, w.y, key).setOrigin(o.ox / o.w, o.oy / o.h).setScale(SKALA_ZEJSCIA).setDepth(w.y + 2);
       }
