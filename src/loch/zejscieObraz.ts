@@ -68,7 +68,7 @@ export function obrazZejscia(rodzaj: RodzajLochu, kat: number, przod: 1 | -1): O
 
   // Wymiary (piksele świata). Właściciel, 7 Dec 2026: „wejścia do katakumb zbyt duże; klapa albo marmurowe zejście
   // pasujące do budynków, a nie placki; ruszają się kilka pikseli” – teraz niskie schody w ziemi, bez ścianki i klapy.
-  const SZ = 11, GL = 9, HK = 2;        // obramowanie: pół szerokości, pół głębokości, wysokość krawężnika
+  const SZ = 11, GL = 9, HK = 4;        // obramowanie: pół szerokości, pół głębokości, wysokość krawężnika
   const OS = 7, OP = 6, OT = -7;        // otwór: pół szerokości, krawędź przednia i tylna (gł.)
   const STOPNI = 5, PODNOS = 2.4;       // schody w dół od przodu ku tyłowi
 
