@@ -85,6 +85,9 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
   }
 }
 
+/** Deep-grass threshold of the patch noise for built-up share m (0 = open country, 1 = town). */
+export const progWysokiej = (m: number) => 0.439 + (0.592 - 0.439) * m;
+
 export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
 
 /**
@@ -102,11 +105,11 @@ export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW
     const wys = szum(x / 60 + 2, y / 60 + 7); // plamy wysokiej trawy
     let r: Runo | null = null;
     if (k === 'trawa' || k === 'park') {
-      // Outside towns (meadows, verges) about 40 % of the grass is deep (owner, 29 Nov 2026); town lawns keep a quarter
-      // in small patches. szum > 0.561 covers 40 % of the land, > 0.6 a quarter (the old 0.66 ≈ 25 % too).
+      // Outside towns (meadows, verges) about 60 % of the grass is deep (owner, 7 Dec 2026: „rób taką częściej, jest
+      // bardzo ładna”; was 40 % since 29 Nov), town lawns about 35 % (was a quarter). szum > 0.439 covers 60 % of the
+      // land, > 0.592 about 35 %. Must stay identical to trawaWysoka() below (the hero sinks into it, trawaPrzod.ts).
       const m = k === 'trawa' && miasto ? miasto(x, y) : 1;
-      const prog = 0.561 + (0.66 - 0.561) * m;
-      if (wys > prog && k === 'trawa') r = hh < 0.16 + 0.14 * (1 - m) ? 'trawa_wysoka' : hh < 0.2 + 0.14 * (1 - m) ? 'trawa_niska' : null;
+      if (wys > progWysokiej(m) && k === 'trawa') r = hh < 0.16 + 0.2 * (1 - m) ? 'trawa_wysoka' : hh < 0.2 + 0.2 * (1 - m) ? 'trawa_niska' : null;
       else r = hh < 0.075 ? 'trawa_niska' : hh < 0.079 ? 'kwiaty' : hh < 0.081 ? 'kamyk' : null;
     } else if (k === 'laka') r = hh < 0.2 ? 'trawa_wysoka' : hh < 0.27 ? 'trawa_niska' : hh < 0.295 ? 'kwiaty' : null;
     else if (k === 'zarosla' || k === 'mokradlo') r = hh < 0.14 ? (k === 'mokradlo' && hh < 0.06 ? 'trzcina' : 'trawa_wysoka') : null;

@@ -209,6 +209,7 @@ const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'kr
 const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0, pole: 0x7a6044 } as const;
 import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop } from '../sladyStop';
+import { TrawaPrzod } from '../trawaPrzod';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
 import { MagiaZywiolow } from '../walka/magiaZywiolow';
@@ -637,6 +638,8 @@ export class GameScene extends Phaser.Scene {
   private loch?: LochWnetrze;
   /** Footprints in mud/sand/snow and grass blades bending under the boots (src/sladyStop.ts). */
   private slady?: SladyStop;
+  /** Tall grass in front of the hero's feet drawn over him (he stands in it, not on it). */
+  private trawaPrzod?: TrawaPrzod;
   private wilki = new Map<Enemy, StworAI>();
   private combatAudio!: CombatAudio;
   /** Boss's stomp: the hero walks slower until then (one at a time, never stacked). */
@@ -782,6 +785,7 @@ export class GameScene extends Phaser.Scene {
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
     this.slady = new SladyStop(this);
+    this.trawaPrzod = WYGLAD_09 && !this.city.loch ? new TrawaPrzod(this, this.city, { pora: (x, y) => this.mapView.poraW(x, y), snieg: (x, y) => this.mapView.sniegW(x, y) }) : undefined;
     this.ruch = new DynamikaRuchu(this, {
       kurz: (x, y, kat, sila) => this.oprawa?.kurz(x, y, kat, sila, KOLOR_KURZU[this.city.surfaceAt(x, y)]),
       kameraWolna: () => !this.loch && !artilleryTransit.active,
@@ -1743,6 +1747,7 @@ export class GameScene extends Phaser.Scene {
     this.oprawa?.update();
     this.magia?.update(now);
     this.slady?.update(this.player.x, this.player.y, this.player.depth);
+    this.trawaPrzod?.update(this.player.x, this.player.y, this.player.depth, !this.player.isDead);
     this.updateMythic(now);
     this.fixed.update(dt, this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y) && !this.streets.blocks(x, y));
     this.elzet?.update(now);
