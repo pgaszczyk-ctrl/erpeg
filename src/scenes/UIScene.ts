@@ -329,16 +329,13 @@ export class UIScene extends Phaser.Scene {
     this.skillBar.setAlpha(1);
     this.skillHide?.remove();
     this.skillHide = this.time.delayedCall(2500, () => this.tweens.add({ targets: this.skillBar, alpha: 0, duration: 500 }));
-    // At higher levels one hit moves the bar by a fraction of a pixel (bug report 23: "the bar stands still"):
-    // a small "+1" rises from the bar's end so every bit of practice shows.
+    // At higher levels one hit moves the bar by a fraction of a pixel (bug report 23): a white-gold pixel
+    // flashes at the bar's end instead of a „+1” (owner, 7 Dec 2026).
     if (p.max || !p.gain) return;
     const b = this.skillBar;
-    const t = this.add
-      .text(b.x + this.skillW / 2 + 4, b.y, `+${p.gain}`, { fontFamily: 'monospace', fontSize: `${8 * this.ui}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 3 })
-      .setOrigin(0, 0.5)
-      .setDepth(6)
-      .setResolution(OSTROSC);
-    this.tweens.add({ targets: t, y: t.y - 10 * this.ui, alpha: 0, duration: 900, onComplete: () => t.destroy() });
+    const kx = b.x - this.skillW / 2 + this.skillFill.width;
+    const t = this.add.rectangle(kx, b.y + this.skillFill.height / 2, 2 * this.ui, 2 * this.ui, 0xffffff).setDepth(6).setStrokeStyle(0.5 * this.ui, 0xf7c531);
+    this.tweens.add({ targets: t, alpha: 0, duration: 600, ease: 'Stepped', easeParams: [4], onComplete: () => t.destroy() });
   }
 
   private layout() {

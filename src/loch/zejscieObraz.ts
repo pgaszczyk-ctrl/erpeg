@@ -18,7 +18,7 @@ const INK = 0x1e1a24;
 type V = [number, number, number];
 /** Wzór ściany: (s, t) w pikselach wzdłuż krawędzi ściany, ton 0..4 ze światła → kolor albo null (dziura). */
 type Wzor = (s: number, t: number, ton: number) => number | null;
-interface Sciana { p: V; e1: V; e2: V; n: V; wzor: Wzor }
+interface Sciana { p: V; e1: V; e2: V; n: V; wzor: Wzor; dziura?: boolean }
 
 export interface ObrazZejscia {
   canvas: HTMLCanvasElement;
@@ -38,11 +38,9 @@ export interface ObrazZejscia {
 const hex = (s: string) => parseInt(s.slice(1), 16);
 const KAMIEN = {
   krypta: ['#38383e', '#68686e', '#949098', '#b4aea8', '#c6c2c6'].map(hex),
-  podziemia: ['#3a3440', '#7c756d', '#9a9490', '#b5a286', '#cdbd9c'].map(hex),
+  podziemia: ['#4a4650', '#9c968e', '#c4beb4', '#ddd6ca', '#efeae0'].map(hex),
 };
 const MOSIADZ = ['#4a3216', '#9a6420', '#c8963e', '#e9c56a', '#f2d888'].map(hex);
-const DREWNO = ['#3e2a1c', '#563724', '#6a4426', '#8a613f', '#a57a52'].map(hex);
-const ZELAZO = ['#1e1b20', '#2a2a2e', '#46464c', '#68686e', '#949098'].map(hex);
 const SCHODY = ['#141216', '#1f2130', '#2c2f42', '#3c4256', '#525a70'].map(hex);
 /** Światło z północnego zachodu i z góry. */
 const SWIATLO: V = (() => { const v: V = [-0.5, -0.6, 0.75]; const d = Math.hypot(...v); return [v[0] / d, v[1] / d, v[2] / d]; })();
@@ -68,10 +66,11 @@ export function obrazZejscia(rodzaj: RodzajLochu, kat: number, przod: 1 | -1): O
   const krypta = rodzaj === 'krypta';
   const K = KAMIEN[krypta ? 'krypta' : 'podziemia'];
 
-  // Wymiary (piksele świata).
-  const SZ = 20, GL = 12, HK = 4;       // obudowa: pół szerokości, pół głębokości, wysokość krawężnika
-  const OS = 14, OP = 7, OT = -7;       // otwór: pół szerokości, krawędź przednia i tylna (gł.)
-  const DOL = 7;                         // głębokość otworu pod krawężnikiem
+  // Wymiary (piksele świata). Właściciel, 7 Dec 2026: „wejścia do katakumb zbyt duże; klapa albo marmurowe zejście
+  // pasujące do budynków, a nie placki; ruszają się kilka pikseli” – teraz niskie schody w ziemi, bez ścianki i klapy.
+  const SZ = 11, GL = 9, HK = 2;        // obramowanie: pół szerokości, pół głębokości, wysokość krawężnika
+  const OS = 7, OP = 6, OT = -7;        // otwór: pół szerokości, krawędź przednia i tylna (gł.)
+  const STOPNI = 5, PODNOS = 2.4;       // schody w dół od przodu ku tyłowi
 
   const sciany: Sciana[] = [];
   const dodaj = (p: V, e1: V, e2: V, nn: V, wzor: Wzor) => sciany.push({ p, e1, e2, n: nn, wzor });
@@ -84,101 +83,57 @@ export function obrazZejscia(rodzaj: RodzajLochu, kat: number, przod: 1 | -1): O
     dodaj(P(x0, y0, z0), W(0, dy, 0), W(0, 0, dz), neg(u), wz('l'));
     dodaj(P(x1, y0, z0), W(0, dy, 0), W(0, 0, dz), u, wz('r'));
   };
+  // Krypta: ciosany granit z przesuniętymi spoinami. Katakumby: jasny marmur z szarymi żyłkami i mosiężną listwą.
   const kamien = (spoinaCo = 4): Wzor => (s, t, k) => {
-    // Kamienne bloki z przesuniętymi spoinami (rzędy co `spoinaCo`, bloki co 8).
+    if (!krypta) {
+      const zyla = Math.abs(Math.sin(s * 0.55 + t * 0.9) + Math.sin(s * 0.21 - t * 0.37)) < 0.09;
+      return K[Math.max(1, k - (zyla ? 1 : 0))];
+    }
     const rz = Math.floor(t / spoinaCo);
     const spoina = t % spoinaCo < 1 || (s + (rz % 2) * 4) % 8 < 1;
     return K[Math.max(0, k - (spoina ? 1 : 0))];
   };
 
-  // 1. Krawężnik obudowy: góra z dziurą na otwór, boki.
+  // 1. Obramowanie: góra z dziurą na otwór, boki.
   bryla(-SZ, SZ, -GL, GL, 0, HK, (bok) => {
     if (bok !== 'g') return kamien(2);
     return (s, t, k) => {
       const x = -SZ + s, y = -GL + t;
       if (Math.abs(x) < OS && y > OT && y < OP) return null;
-      const brzeg = Math.abs(x) >= OS && Math.abs(x) < OS + 1 || (y <= OT && y > OT - 1) || (y >= OP && y < OP + 1);
-      return K[brzeg ? 4 : k] ;
+      const brzeg = (Math.abs(x) >= OS && Math.abs(x) < OS + 1) || (y <= OT && y > OT - 1) || (y >= OP && y < OP + 1);
+      if (!krypta && brzeg) return MOSIADZ[Math.min(4, k)];
+      return brzeg ? K[4] : kamien(3)(s, t, k);
     };
   });
-  // 2. Otwór: ścianki w głąb i schody (im dalej, tym głębiej i ciemniej).
-  const schody: Wzor = (s, t) => {
-    const i = Math.min(4, Math.max(0, Math.floor(((t) / (OP - OT)) * 5)));
-    const krok = (t % ((OP - OT) / 5)) < 1 && i > 0;
-    return krok ? SCHODY[Math.min(4, i + 1)] : SCHODY[i];
-  };
-  dodaj(P(-OS, OT, HK - DOL), W(2 * OS, 0, 0), W(0, OP - OT, 0), Z, schody);
-  dodaj(P(-OS, OT, HK - DOL), W(2 * OS, 0, 0), W(0, 0, DOL), n, (s, t) => SCHODY[t > DOL - 2 ? 2 : 0]);
-  dodaj(P(-OS, OT, HK - DOL), W(0, OP - OT, 0), W(0, 0, DOL), u, () => SCHODY[1]);
-  dodaj(P(OS, OT, HK - DOL), W(0, OP - OT, 0), W(0, 0, DOL), neg(u), () => SCHODY[0]);
-  dodaj(P(-OS, OP, HK - DOL), W(2 * OS, 0, 0), W(0, 0, DOL), neg(n), () => SCHODY[0]);
-
-  // 3. Tylna ścianka (stoi na krawężniku za otworem).
-  const SW = 16, ST0 = -GL, ST1 = -GL + 3, SH = 13;
-  bryla(-SW, SW, ST0, ST1, HK, HK + SH, (bok) => {
-    if (bok === 'g') return (_s, _t, k) => K[Math.min(4, k + 1)];
-    if (bok !== 'p' || krypta) return kamien();
-    // Katakumby: łuk nad przejściem (jaśniejszy kamień) z mosiężnym zwornikiem.
-    return (s, t, k) => {
-      const x = s - SW, y = SH - t;
-      const r = Math.hypot(x, (y - 2) * 1.3);
-      if (r < 1.5 && y > 1) return MOSIADZ[3];
-      if (r >= 6 && r < 8 && y > 1) return K[4];
-      if (r < 6 && y > 1) return K[1];
-      return kamien()(s, t, k);
-    };
-  });
-  if (krypta) {
-    // Kamienny cokół z mosiężną latarnią gazową (zamiast krzyża – bez symboli religijnych).
-    bryla(-2, 2, -GL, -GL + 3, HK + SH, HK + SH + 3, () => (_s, _t, k) => K[k]);
-    bryla(-0.6, 0.6, -GL + 1, -GL + 2, HK + SH + 3, HK + SH + 6, () => (_s, _t, k) => ZELAZO[k]);
-    bryla(-2, 2, -GL + 0.5, -GL + 2.5, HK + SH + 6, HK + SH + 10, (bok) =>
-      bok === 'g' ? (_s, _t, k) => MOSIADZ[k] : (s, t) => (s < 0.8 || s > 3.2 || t < 0.8 || t > 3.2 ? MOSIADZ[2] : hex(t > 2 ? '#fff6c8' : '#f2d888')));
-    bryla(-2.5, 2.5, -GL, -GL + 3, HK + SH + 10, HK + SH + 11, () => (_s, _t, k) => MOSIADZ[k]);
-  } else {
-    // Mosiężny wywietrznik przy prawym końcu ścianki, z kołnierzem.
-    bryla(SW - 6, SW - 3, -GL + 0.5, -GL + 2.5, HK + SH, HK + SH + 7, () => (s, _t, k) => MOSIADZ[Math.min(4, k + (s < 1 ? 1 : 0))]);
-    bryla(SW - 7, SW - 2, -GL, -GL + 3, HK + SH + 7, HK + SH + 8, () => (_s, _t, k) => MOSIADZ[k]);
+  const bezDziury = sciany.length;
+  // 2. Schody w głąb od tylnej krawędzi ku przodowi (widać stopnie i ich czoła); każdy niżej i ciemniej.
+  const dl = (OP - OT) / STOPNI;
+  for (let i = 0; i < STOPNI; i++) {
+    const y0 = OT + i * dl, y1 = y0 + dl, z = HK - (i + 1) * PODNOS;
+    // Górne stopnie w kamieniu obramowania, niższe coraz ciemniejsze; jaśniejszy nosek na krawędzi.
+    const gora = [K[3], K[1], SCHODY[3], SCHODY[2], SCHODY[1]][i], nos = [K[4], K[2], SCHODY[4], SCHODY[3], SCHODY[2]][i];
+    bryla(-OS, OS, y0, y1, z - PODNOS, z, (bok) => bok === 'g' ? (_s, tt) => (tt > dl - 1 ? nos : gora) : () => [K[2], K[0], SCHODY[2], SCHODY[1], SCHODY[0]][i]);
   }
+  // Ścianki otworu (w głąb, ciemne) i tył.
+  const GLEB = STOPNI * PODNOS + 1;
+  dodaj(P(-OS, OT, HK - GLEB), W(2 * OS, 0, 0), W(0, 0, GLEB), n, (_s, t) => SCHODY[t > GLEB - 2 ? 1 : 0]);
+  dodaj(P(-OS, OT, HK - GLEB), W(0, OP - OT, 0), W(0, 0, GLEB), u, (s, t) => SCHODY[Math.min(3, Math.max(0, Math.round((t / GLEB) * 2 + (s / (OP - OT)))))]);
+  dodaj(P(OS, OT, HK - GLEB), W(0, OP - OT, 0), W(0, 0, GLEB), neg(u), (_s, t) => SCHODY[t > GLEB - 2 ? 1 : 0]);
 
-  // 4. Klapa: dwa skrzydła na zawiasach przy bokach otworu, obracają się w górę (kąt φ).
-  const skrzydla = (phi: number, blysk: boolean): Sciana[] => {
-    const out: Sciana[] = [];
-    const L = OS, gl = OP - OT;
-    for (const strona of [-1, 1] as const) {
-      // Zawias na x = strona·OS; skrzydło sięga do środka (x = 0) przy φ = 0.
-      const kier: V = W(-strona * L * Math.cos(phi), 0, L * Math.sin(phi));
-      const p0 = P(strona * OS, OT, HK + 0.2);
-      const e2 = W(0, gl, 0);
-      // Normalna lica (góra przy φ = 0).
-      const nx = strona * Math.sin(phi), nz = Math.cos(phi);
-      const nl: V = [nx * u[0], nx * u[1], nz];
-      const lico: Wzor = (s, t, k) => {
-        const doSrodka = L - s; // 0 przy szczelinie
-        if (blysk && doSrodka < 1) return hex(t > gl / 2 - 1 && t < gl / 2 + 1 ? '#ece6d6' : '#aaaab8');
-        if (blysk && doSrodka < 2 && t > 2 && t < gl - 2) return hex('#6a8aa0');
-        if (krypta) {
-          // Żelazna krata: pręty co 3 px, poprzeczki przy końcach, mosiężny rygiel przy szczelinie.
-          if (doSrodka < 2 && Math.abs(t - gl / 2) < 1) return MOSIADZ[3];
-          const pret = s % 3 < 1 || t < 1.2 || t > gl - 1.2 || Math.abs(t - gl / 2) < 0.6;
-          return pret ? ZELAZO[Math.min(4, k + 1)] : ZELAZO[0];
-        }
-        // Deski z mosiężnymi okuciami i żelaznym kółkiem.
-        if (doSrodka < 3 && Math.abs(t - gl / 2) < 1.5) return doSrodka < 1.5 ? ZELAZO[3] : INK;
-        if (t > 2 && t < 3 || t > gl - 3 && t < gl - 2) return MOSIADZ[Math.min(4, k + (s % 6 < 1 ? 1 : 0))];
-        return s % 4 < 1 ? DREWNO[Math.max(0, k - 2)] : DREWNO[k];
-      };
-      out.push({ p: p0, e1: kier, e2, n: nl, wzor: lico });
-      out.push({ p: p0, e1: kier, e2, n: neg(nl), wzor: (s, _t, k) => krypta ? (s % 3 < 1 ? ZELAZO[Math.min(4, k + 1)] : ZELAZO[1]) : DREWNO[Math.max(1, k - 1)] });
-    }
-    return out;
-  };
+  dodaj(P(-OS, OP, HK - GLEB), W(2 * OS, 0, 0), W(0, 0, GLEB), neg(n), (_s, t) => SCHODY[t > GLEB - 2 ? 1 : 0]);
+  dodaj(P(-OS, OT, HK - GLEB), W(2 * OS, 0, 0), W(0, OP - OT, 0), Z, () => SCHODY[0]);
+  for (let i = bezDziury; i < sciany.length; i++) sciany[i].dziura = true;
+  // Widać je tylko przez otwór (to, co pod ziemią poza nim, zasłania grunt).
+  const otwor = (gx: number, gy: number) => { const lx = gx * u[0] + gy * u[1], ly = gx * n[0] + gy * n[1]; return Math.abs(lx) < OS && ly > OT && ly < OP; };
+
+  // 4. Bez klapy: wszystkie klatki takie same (zejście już nie skacze przy pukaniu).
+  const skrzydla = (_phi: number, _blysk: boolean): Sciana[] => [];
 
   // Rzut: x − 0,35 z, y − z. Rozmiar płótna z najdalszych punktów wszystkich klatek.
   const klatki = [skrzydla(0, false), skrzydla(0, true), skrzydla(0.75, false), skrzydla(1.62, false)];
   const rzut = (v: V): [number, number] => [v[0] - SKOS * v[2], v[1] - v[2]];
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const f of [...sciany, ...klatki.flat()]) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+  for (const f of [...sciany, ...klatki.flat()]) if (!f.dziura) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
     const [sx, sy] = rzut([f.p[0] + i * f.e1[0] + j * f.e2[0], f.p[1] + i * f.e1[1] + j * f.e2[1], f.p[2] + i * f.e1[2] + j * f.e2[2]]);
     x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
   }
@@ -191,15 +146,15 @@ export function obrazZejscia(rodzaj: RodzajLochu, kat: number, przod: 1 | -1): O
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(canvas.width, h);
 
-  klatki.forEach((sk, k) => maluj(img, k * w, w, h, ox, oy, [...sciany, ...sk], P(-SZ, -GL, 0), W(2 * SZ, 0, 0), W(0, 2 * GL, 0)));
+  klatki.forEach((sk, k) => maluj(img, k * w, w, h, ox, oy, [...sciany, ...sk], P(-SZ, -GL, 0), W(2 * SZ, 0, 0), W(0, 2 * GL, 0), otwor, HK));
   ctx.putImageData(img, 0, 0);
   const [px, py] = rzut(P(0, GL + 2, 0));
-  const [cx, cy] = rzut(P(0, (OP + OT) / 2, HK));
+  const [cx, cy] = rzut(P(0, (OP + OT) / 2, HK - 3));
   return { canvas, w, h, progX: px - ox, progY: py - oy, szczX: cx - ox, szczY: cy - oy, srX: -ox, srY: -oy };
 }
 
 /** Maluje jedną klatkę: ściany z buforem głębi, cień obudowy na ziemi, obrys sylwetki i krawędzi zasłaniania. */
-function maluj(img: ImageData, x0: number, w: number, h: number, ox: number, oy: number, sciany: Sciana[], cp: V, ce1: V, ce2: V) {
+function maluj(img: ImageData, x0: number, w: number, h: number, ox: number, oy: number, sciany: Sciana[], cp: V, ce1: V, ce2: V, otwor?: (x: number, y: number) => boolean, poziom = 0) {
   const kolor = new Int32Array(w * h).fill(-1);
   const glebia = new Float32Array(w * h).fill(-1e9);
   const id = new Int16Array(w * h).fill(-1);
@@ -219,6 +174,8 @@ function maluj(img: ImageData, x0: number, w: number, h: number, ox: number, oy:
         const s = (dx * b[1] - dy * b[0]) / det, t = (a[0] * dy - a[1] * dx) / det;
         if (s < 0 || s > 1 || t < 0 || t > 1) continue;
         const X = f.p[0] + s * f.e1[0] + t * f.e2[0], Y = f.p[1] + s * f.e1[1] + t * f.e2[1], Zz = f.p[2] + s * f.e1[2] + t * f.e2[2];
+        // A point inside the hole shows only where its line of sight crosses the kerb level within the opening.
+        if (f.dziura && otwor && !otwor(X - SKOS * (Zz - poziom), Y - (Zz - poziom))) continue;
         const d = dot([X, Y, Zz], OKO);
         const i = y * w + x;
         if (d <= glebia[i]) continue;

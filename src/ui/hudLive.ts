@@ -66,6 +66,9 @@ const CSS = `
 #hud-ster .hs-miernik path{fill:none;stroke-linecap:round}
 #hud-ster .hs-miernik .tlo{stroke:rgba(30,26,36,.85);stroke-width:7}
 #hud-ster .hs-miernik .wypelnienie{stroke:#f7c531;stroke-width:4}
+#hud-ster .hs-miernik .iskra{fill:#fffbe6;stroke:#f7c531;stroke-width:1;opacity:0;shape-rendering:crispEdges}
+#hud-ster .hs-miernik .iskra.blysk{animation:hs-iskra .6s steps(4) both}
+@keyframes hs-iskra{0%{opacity:1;fill:#ffffff}50%{opacity:1;fill:#fff1a8}100%{opacity:0}}
 #hud-ster .hs-miernik text{font:800 11px 'Alegreya Sans',sans-serif;fill:#f7c531;stroke:#1e1a24;stroke-width:3;paint-order:stroke}
 #hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
@@ -176,7 +179,9 @@ export function zamontujHudLive() {
   miernikWyp = document.createElementNS(SVG, 'path'); miernikWyp.setAttribute('class', 'wypelnienie'); miernikWyp.setAttribute('d', luk);
   miernikWyp.setAttribute('pathLength', '100'); miernikWyp.setAttribute('stroke-dasharray', '0 100');
   miernikTxt = document.createElementNS(SVG, 'text'); miernikTxt.setAttribute('x', '14'); miernikTxt.setAttribute('y', '24');
-  miernik.append(tlo, miernikWyp, miernikTxt);
+  miernikIskra = document.createElementNS(SVG, 'rect'); miernikIskra.setAttribute('class', 'iskra');
+  miernikIskra.setAttribute('width', '4'); miernikIskra.setAttribute('height', '4');
+  miernik.append(tlo, miernikWyp, miernikIskra, miernikTxt);
   atak.append(miernik);
   let start: { x: number; y: number; id: number } | null = null;
   atak.addEventListener('pointerdown', (e) => {
@@ -265,13 +270,25 @@ export function zamontujHudLive() {
 
 let miernik: SVGElement | null = null, miernikWyp: SVGPathElement | null = null, miernikTxt: SVGTextElement | null = null;
 let miernikCzas = 0;
+let miernikIskra: SVGRectElement | null = null;
 
 /** Training progress shown as a quarter-circle gauge round the attack button; fades after 2.5 s. */
 export function pokazMiernikTreningu(udzial: number, ikona: string, zysk?: number) {
   if (!miernik || !miernikWyp || !miernikTxt) return false;
   const u = Math.max(0.02, Math.min(1, udzial));
   miernikWyp.setAttribute('stroke-dasharray', `${(u * 100).toFixed(1)} 100`);
-  miernikTxt.textContent = zysk ? `${ikona} +${zysk}` : ikona;
+  // No „+1” (owner, 7 Dec 2026): a white-gold pixel flashes at the end of the arc when practice is gained.
+  miernikTxt.textContent = ikona;
+  if (zysk && miernikIskra) {
+    try {
+      const pt = miernikWyp.getPointAtLength(miernikWyp.getTotalLength() * u);
+      miernikIskra.setAttribute('x', (Math.round(pt.x) - 2).toString());
+      miernikIskra.setAttribute('y', (Math.round(pt.y) - 2).toString());
+      miernikIskra.classList.remove('blysk');
+      void miernikIskra.getBoundingClientRect();
+      miernikIskra.classList.add('blysk');
+    } catch { /* a path not laid out yet */ }
+  }
   miernik.classList.add('on');
   clearTimeout(miernikCzas);
   miernikCzas = window.setTimeout(() => miernik?.classList.remove('on'), 2500);
@@ -280,6 +297,7 @@ export function pokazMiernikTreningu(udzial: number, ikona: string, zysk?: numbe
 
 export function odmontujHudLive() {
   miernik = miernikWyp = miernikTxt = null;
+  miernikIskra = null;
   document.body.classList.remove('hud-comic-a');
   ostatnieZasoby = null;
   ster?.remove();

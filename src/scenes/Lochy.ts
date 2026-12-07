@@ -18,6 +18,7 @@ import { pasekWyjsciaZLochu } from '../ui/lochWyjscie';
 import type { Frakcja } from '../content/przejete';
 import { FRAKCJE } from '../content/przejete';
 import { cechyDomu } from '../loch/dom';
+import { obrazJaskini } from '../loch/jaskiniaObraz';
 import type { Building } from '../map/CityMap';
 
 const M = PX_PER_M;
@@ -27,6 +28,7 @@ const D = 2;
 /** Zejścia rysowane kodem w pikselach świata (src/loch/zejscieObraz.ts): skala 1/2, zaczepione na progu. */
 const SKALA_ZEJSCIA = 1 / D;
 const OBRAZY_ZEJSC = new Map<string, ObrazZejscia>();
+const OBRAZY_JASKIN = new Map<string, ReturnType<typeof obrazJaskini>>();
 /** Texture of one entrance look (kind × one of the 8 pixel angles × which side is the front), made once per page. */
 function teksturaZejscia(scene: Phaser.Scene, rodzaj: RodzajLochu, kat: number, przod: 1 | -1): { key: string; o: ObrazZejscia } {
   const key = `loch-zejscie-${rodzaj}-${kat}-${przod > 0 ? 'p' : 'l'}`;
@@ -580,6 +582,10 @@ export class LochyWejscia {
 
   private pokaz(w: WejscieLochu) {
     const s = this.scene;
+    // On the world pixel grid (½ map px), like the ground: an off-grid spot rounds differently from the ground while
+    // the camera moves, so the entrance seemed to swim a pixel back and forth (owner, 7 Dec 2026).
+    w.x = Math.round(w.x * D) / D;
+    w.y = Math.round(w.y * D) / D;
     if (w.dom) {
       // Drzwi namalował już generator budynku: tylko przyćmiony blask w progu (żar chochlików / dym bandytów).
       const kol = w.dom.frakcja === 'chochliki' ? 0xff8a3a : FRAKCJE[w.dom.frakcja].dym;
@@ -591,10 +597,19 @@ export class LochyWejscia {
     if (jaskiniowy(w.rodzaj)) {
       // Skalny otwór jaskini / sztolnia kopalni – bez klapy i bez pukania.
       const kop = w.rodzaj === 'kopalnia';
-      const sc = (kop ? 0.75 : 0.75) * (w.skala === 'wielki' || w.skala === 'duzy' ? 1.25 : w.skala === 'maly' ? 0.85 : 1);
-      const img = s.add.image(w.x, w.y, kop ? 'loch-wej-kopalnia' : 'loch-wej-jaskinia').setOrigin(0.5, 0.82).setScale(sc).setDepth(w.y + 2);
-      const blask = s.add.image(w.x, w.y - 1, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0x8ab8ff).setDisplaySize(40, 30).setDepth(w.y - 7).setAlpha(0.25);
-      s.tweens.add({ targets: blask, alpha: { from: 0.12, to: 0.32 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const wielka = w.skala === 'wielki' || w.skala === 'duzy' ? 1.25 : w.skala === 'maly' ? 0.85 : 1;
+      let img: Phaser.GameObjects.Image;
+      if (kop) img = s.add.image(w.x, w.y, 'loch-wej-kopalnia').setOrigin(0.5, 0.82).setScale(0.75 * wielka).setDepth(w.y + 2);
+      else {
+        // Rumowisko głazów z cieniowanym otworem w głąb (src/loch/jaskiniaObraz.ts), w pikselach świata.
+        const key = `loch-jaskinia-${w.seed % 6}-${wielka}`;
+        let o = OBRAZY_JASKIN.get(key);
+        if (!o) { o = obrazJaskini(w.seed % 6 + 1, wielka); OBRAZY_JASKIN.set(key, o); }
+        if (!s.textures.exists(key)) s.textures.addCanvas(key, o.canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+        img = s.add.image(w.x, w.y, key).setOrigin(o.ox / o.w, o.oy / o.h).setScale(SKALA_ZEJSCIA).setDepth(w.y + 2);
+      }
+      const blask = s.add.image(w.x, w.y - 3, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0x8ab8ff).setDisplaySize(16, 12).setDepth(w.y + 2.5).setAlpha(0.12);
+      s.tweens.add({ targets: blask, alpha: { from: 0.06, to: 0.18 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.obrazki.set(w.id, [img, blask]);
       return;
     }
@@ -603,9 +618,9 @@ export class LochyWejscia {
     const img = s.add.image(w.x, w.y, key, 0).setOrigin(o.srX / o.w, o.srY / o.h).setScale(SKALA_ZEJSCIA).setDepth(w.y);
     // Zimna poświata w pikselach (twarde pasma) nad szczeliną klapy – oddycha powoli.
     const [sx, sy] = this.szczelina(w);
-    const blask = s.add.image(sx, sy, 'loch-poswiata').setScale(SKALA_ZEJSCIA).setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x8ab8ff).setDepth(w.y + 0.5).setAlpha(0.25);
-    s.tweens.add({ targets: blask, alpha: { from: 0.14, to: 0.36 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const blask = s.add.image(sx, sy, 'loch-poswiata').setScale(SKALA_ZEJSCIA * 0.4).setBlendMode(Phaser.BlendModes.ADD)
+      .setTint(0x8ab8ff).setDepth(w.y + 0.5).setAlpha(0.12);
+    s.tweens.add({ targets: blask, alpha: { from: 0.06, to: 0.18 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.obrazki.set(w.id, [img, blask]);
     // Pierwsze pukanie wkrótce po pojawieniu się, potem każde zejście w swoim rytmie.
     this.stan.set(w.id, { nast: s.time.now + 1500 + (w.seed % 2500), puk: -1e9, otw: 0, zmiana: 0 });
@@ -670,14 +685,11 @@ export class LochyWejscia {
       if (cel !== st.otw) { st.otw = cel; st.zmiana = now; }
       const przejscie = now - st.zmiana < 130;
       let klatka = st.otw ? (przejscie ? 2 : 3) : (przejscie && st.zmiana ? 2 : 0);
-      let dy = 0;
       const t = now - st.puk;
-      if (!st.otw && t >= 0 && t < 320) {
-        klatka = 1;
-        if (t < 70 || (t >= 170 && t < 240)) dy = -SKALA_ZEJSCIA;
-      }
+      // No jump any more (owner, 7 Dec 2026: „ruszają się kilka pikseli, wydają się pływać”) – only sound and dust.
+      if (!st.otw && t >= 0 && t < 320) klatka = 1;
       if (String(img.frame.name) !== String(klatka)) img.setFrame(klatka);
-      img.y = w.y + dy;
+      img.y = w.y;
       if (st.otw || now < st.nast) continue;
       st.nast = now + (PUKANIE.coOdS + Math.random() * (PUKANIE.coDoS - PUKANIE.coOdS)) * 1000;
       const naEkranie = w.x > cam.x - 20 && w.x < cam.right + 20 && w.y > cam.y - 20 && w.y < cam.bottom + 30;

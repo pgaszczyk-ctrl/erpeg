@@ -94,12 +94,12 @@ class Partner {
   trafienia = 0;
   odpadl = false;
   readonly maxHp: number;
-  private pas?: { c: Pt; n: Pt; faza: number; skok: number };
-  constructor(private n: NaborStrazy, readonly s: Aktor, readonly tryb: Tryb, private o: { hp: number; prog?: number; cios: number; odstepMs: number; predkosc: number; zasieg: number; pas?: { c: Pt; n: Pt } }, onProg?: () => void) {
+  private pas?: { c: Pt; n: Pt; r?: number; faza: number; skok: number; kier: number; t0: number };
+  constructor(private n: NaborStrazy, readonly s: Aktor, readonly tryb: Tryb, private o: { hp: number; prog?: number; cios: number; odstepMs: number; predkosc: number; zasieg: number; pas?: { c: Pt; n: Pt; r?: number } }, onProg?: () => void) {
     this.maxHp = o.hp;
     s.hp = o.hp;
     if (o.prog !== undefined) s.prog = { hp: o.prog, fn: () => { this.stan = 'koniec'; s.vel.set(0, 0); this.gfx.clear(); n.h.scene.time.delayedCall(0, () => onProg?.()); } };
-    if (o.pas) this.pas = { ...o.pas, faza: Math.random() * 6, skok: 0 };
+    if (o.pas) this.pas = { ...o.pas, faza: Math.atan2(s.y - o.pas.c.y, s.x - o.pas.c.x), skok: 0, kier: 1, t0: 0 };
     s.brain = (now) => this.mysl(now);
     this.gfx = n.h.scene.add.graphics().setDepth(1_000_000);
   }
@@ -114,14 +114,16 @@ class Partner {
     const s = this.s, p = this.n.h.player;
     if (this.stan === 'koniec' || this.odpadl) { s.vel.set(0, 0); this.gfx.clear(); return; }
     if (this.tryb === 'tarcza') {
-      // Dodges sideways in a marked band, a short jump now and then.
-      const P = this.pas!, t = now / 1000;
-      if (now > P.skok) { P.faza += (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random()); P.skok = now + 1400 + Math.random() * 1600; }
-      const off = Math.sin(t * 1.3 + P.faza) * 4.5 * M;
-      this.idz(P.c.x + P.n.x * off, P.c.y + P.n.y * off, this.o.predkosc);
+      // Runs round the square (owner, 7 Dec 2026: „trener musi biegać dookoła areny”), now and then turning back.
+      const P = this.pas!, R = P.r ?? 6 * M;
+      const dt = P.t0 ? Math.min(0.1, (now - P.t0) / 1000) : 0;
+      P.t0 = now;
+      if (now > P.skok) { if (P.skok && Math.random() < 0.45) P.kier = -P.kier; P.skok = now + 1800 + Math.random() * 2200; }
+      P.faza += (P.kier * this.o.predkosc * dt) / R;
+      this.idz(P.c.x + Math.cos(P.faza) * R, P.c.y + Math.sin(P.faza) * R, this.o.predkosc * 1.6);
       this.gfx.clear();
-      this.gfx.lineStyle(1, 0xf4d27a, 0.45);
-      this.gfx.lineBetween(P.c.x - P.n.x * 5 * M, P.c.y - P.n.y * 5 * M + 6, P.c.x + P.n.x * 5 * M, P.c.y + P.n.y * 5 * M + 6);
+      this.gfx.lineStyle(1, 0xf4d27a, 0.35);
+      this.gfx.strokeEllipse(P.c.x, P.c.y + 6, R * 2, R * 2);
       return;
     }
     if (this.tryb === 'obrona') { this.idz(p.x, p.y); return; }
@@ -483,7 +485,7 @@ export class NaborStrazy {
     // Tadeusz and Julka spar each other from the start, away from the dummy (owner, 7 Dec 2026),
     // unless they are the hero's opponents right now.
     if (!this.runda || (this.runda.tryb !== 'obrona' && this.runda.tryb !== 'dwojka')) this.paraSparingowa();
-    if (!this.kukla?.active) this.postawKukle();
+    if (!this.kukla?.active && this.runda?.tryb !== 'tarcza') this.postawKukle();
   }
   /**
    * The training square looks like one (owner, 7 Dec 2026: „NPC w krzakach, nie widać co się dzieje… narysuj arenę
@@ -715,19 +717,20 @@ export class NaborStrazy {
 
   private startTarcza() {
     const s = this.s!;
-    const hero = { x: this.h.player.x, y: this.h.player.y };
     const c = this.plac!;
-    // The band: across the hero's line to the square's middle, well inside the weak bow's range.
-    let dx = c.x - hero.x, dy = c.y - hero.y;
-    const d0 = Math.hypot(dx, dy) || 1;
-    dx /= d0; dy /= d0;
-    const D = Phaser.Math.Clamp(this.h.shotRange() * 0.6, 8 * M, 14 * M);
-    let srodek = { x: hero.x + dx * D, y: hero.y + dy * D };
-    if (!wolne(this.h.city, srodek.x, srodek.y)) srodek = this.miejsceNa(0, -6);
+    // The trainer runs a circle round the square's middle, inside the weak bow's range from there; the dummy is
+    // taken away for the round so aiming (and taps on a phone) catch only him (owner, 7 Dec 2026).
+    const R = Math.min(NABOR.placPromienM * 0.75 * M, Math.max(4 * M, this.h.shotRange() * 0.55));
     this.runda = { tryb: 'tarcza', pula: 100 };
     s.tarcza = Math.min(s.tarcza, NABOR.tarczaLuk - 1);
     this.wyczysc(); this.narysowane = '';
-    this.spawnPartner(srodek, 'trener', tx('Tarcza trenera', "Trainer's shield"), 'tarcza', { hp: 1e9, cios: 0, odstepMs: 0, predkosc: this.predkosc(0.35), zasieg: 0, pas: { c: srodek, n: { x: -dy, y: dx } } });
+    if (this.kukla?.active) this.h.usun(this.kukla);
+    this.kukla = undefined;
+    const hero = { x: this.h.player.x, y: this.h.player.y };
+    const a0 = Math.atan2(hero.y - c.y, hero.x - c.x) + Math.PI;
+    const start = { x: c.x + Math.cos(a0) * R, y: c.y + Math.sin(a0) * R };
+    this.spawnPartner(wolne(this.h.city, start.x, start.y) ? start : this.miejsceNa(0, -6), 'trener', tx('Tarcza trenera', "Trainer's shield"), 'tarcza', { hp: 1e9, cios: 0, odstepMs: 0, predkosc: this.predkosc(0.45), zasieg: 0, pas: { c, n: { x: 0, y: 1 }, r: R } });
+    this.h.toast(tx('🎯 Stań w środku placu – trener biega dookoła.', '🎯 Stand in the middle of the square – the trainer runs round it.'), 5000);
   }
   private koniecTarczy() {
     const s = this.s!;

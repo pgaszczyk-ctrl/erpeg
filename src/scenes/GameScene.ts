@@ -3948,12 +3948,13 @@ export class GameScene extends Phaser.Scene {
   private placeCarts(stations: CityPlace[]) {
     const W = WOZY;
     const hashS = (t: string) => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-    const signs = stations.map((p) => this.add.image(p.door.x, p.door.y - 10, TEX.coach).setDepth(900_000));
     const pr = pracowniaChibi(this.textures);
-    stations.forEach((p, i) => {
+    stations.forEach((p) => {
       const h = hashS(p.id);
-      const plan = this.planZaprzegu(p, h);
-      if (!plan) return;
+      // No old pixel cart as a stand-in any more (owner, 7 Dec 2026: „konie wciąż chujowe”) – it stayed for good
+      // wherever the team found no room. A second, looser search first; still nothing = only the coachman.
+      const plan = this.planZaprzegu(p, h) ?? this.planZaprzegu(p, h, true);
+      if (!plan) { const at = this.city.freeNear(p.door.x, p.door.y); this.coachmanAt(at.x, at.y, false); return; }
       const o = { stwor: 'zaprzeg', skret: plan.skret, ladunek: W.ladunki[h % W.ladunki.length], masc: W.masci[(h >>> 4) % W.masci.length] };
       const k = plan.k;
       const H = W.wysokoscModelu;
@@ -3981,7 +3982,6 @@ export class GameScene extends Phaser.Scene {
         if (!this.sys.isActive() && !this.sys.isPaused()) return;
         const kl = pr.klatka(o, k, 0, 4, H, 'Z');
         if (!kl) { this.time.delayedCall(250, start); return; }
-        signs[i].destroy();
         img = this.add.image(plan.x, plan.y, kl.klucz).setScale(0.5).setOrigin(kl.ox / kl.w, kl.oy / kl.h).setDepth(plan.glebia);
         this.wozy = this.wozy.filter((w) => w.img.active);
         const driver = this.coachmanAt(plan.woznica.x, plan.woznica.y, true);
@@ -4039,7 +4039,7 @@ export class GameScene extends Phaser.Scene {
    * the horse at one of WOZY.skrety to the wagon; every ground point of wagon and horse must be free and off car roads.
    * Model units → map px: x/z ground offsets × (H/20 px per unit × ½ map px), depth foreshortened by the chibi camera.
    */
-  private planZaprzegu(p: CityPlace, h: number) {
+  private planZaprzegu(p: CityPlace, h: number, luzno = false) {
     const W = WOZY, u = (W.wysokoscModelu / 20) * 0.5, skrot = Math.sin((32 * Math.PI) / 180); // chibi camera 32° (rysownik.ts E)
     const kandydaci: number[] = [];
     for (let i = 0; i < W.skrety.length; i++) kandydaci.push(W.skrety[(h + i * 3) % W.skrety.length] * (((h >>> 9) + i) % 2 ? 1 : -1));
@@ -4054,11 +4054,11 @@ export class GameScene extends Phaser.Scene {
     const wolne = (x: number, y: number) => {
       if (!this.city.isFree(x, y, 2, 2)) return false;
       const road = this.city.roadAt(x, y);
-      if (road && !['service', 'path', 'pedestrian', 'track', 'steps'].includes(road.kind)) return false;
-      if (this.city.places.some(q => Math.abs(q.door.x - x) < 10 && Math.abs(q.door.y - y) < 8)) return false;
+      if (road && !['service', 'path', 'pedestrian', 'track', 'steps', ...(luzno ? ['minor'] : [])].includes(road.kind)) return false;
+      if (!luzno && this.city.places.some(q => Math.abs(q.door.x - x) < 10 && Math.abs(q.door.y - y) < 8)) return false;
       return !this.wozy.some(w => w.img.active && Math.abs(w.img.x - x) < 30 && Math.abs(w.img.y - y) < 20);
     };
-    for (let r = 20; r <= 90; r += 10) {
+    for (let r = 20; r <= (luzno ? 180 : 90); r += 10) {
       for (const [ddx, ddy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 0.6], [-1, 0.6], [1, -0.6], [-1, -0.6]]) {
         const x = p.door.x + ddx * r, y = p.door.y + ddy * r;
         if (!wolne(x, y)) continue;

@@ -226,6 +226,12 @@ try {
   d = await czekajDialog(/ruchomym|moving one/); await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'tarcza');
   await page.waitForTimeout(1500); await zrzut('6-tarcza');
+  // The trainer runs round the square and the dummy is gone, so aiming catches only him (owner, 7 Dec 2026).
+  const biegA = await page.evaluate(() => { const n = window.__game.scene.getScene('game').nabor; const t = n.partnerzy[0].s; return { kukla: !!n.kukla?.active, x: t.x, y: t.y }; });
+  await page.waitForTimeout(1200);
+  const biegB = await page.evaluate(() => { const t = window.__game.scene.getScene('game').nabor.partnerzy[0].s; return { x: t.x, y: t.y }; });
+  assert.equal(biegA.kukla, false, 'no dummy during the shield round');
+  assert.ok(Math.hypot(biegB.x - biegA.x, biegB.y - biegA.y) > 4, 'the trainer runs');
   await traf('tarcza', 'strzala', 5);
   await czekajEtap('luk_cwicz'); await czekajDialog(/tarcza musi|shield has to/); await choose(0);
   await ev(() => { window.__gear.skills.luk += 5000; });
