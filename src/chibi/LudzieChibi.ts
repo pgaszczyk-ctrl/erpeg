@@ -209,9 +209,15 @@ export class LudzieChibi {
       if (!widac) continue;
       this.zamow(s.stroj);
       const idzie = now - s.stoi < 160;
+      // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
+      const patrz = a.getData?.('chibiPatrz') as { x: number; y: number } | undefined;
+      if (patrz) s.yaw = Math.atan2(patrz.x - a.x, patrz.y - a.y);
       let k = this.katIdx(s.yaw);
       let kl: Klatka | undefined;
-      if (!idzie && !s.stroj.o.stwor && a.getData?.('chibiBezOddechu') !== true) {
+      // Data 'chibiPoza' {typ, a} = a weapon pose (swing) while it is set; the plain frame until it is computed.
+      const poza = a.getData?.('chibiPoza') as { typ: string; a: number } | undefined;
+      if (poza) kl = this.p.klatka(Object.assign({}, s.stroj.o, { poza }), k, 0, 4, s.stroj.H, 'N');
+      if (!kl && !poza && !idzie && !s.stroj.o.stwor && a.getData?.('chibiBezOddechu') !== true) {
         // A glance aside now and then, after standing a moment.
         if (now >= s.nastZerk && now - s.stoi > 1500) {
           s.zerk = Math.random() < 0.5 ? -1 : 1;

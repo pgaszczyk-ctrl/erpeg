@@ -28,7 +28,6 @@ import { dodajSiedlisko } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
 
 const M = PX_PER_M;
-const CZERWONY = 0xff3b1f;
 /** The mission id the C dungeon's chest is recorded under (GameScene's mission-dungeon path). */
 export const NABOR_KRYPTA = 'nabor.c';
 
@@ -137,13 +136,9 @@ class Partner {
         return;
       case 'zapowiedz': {
         s.vel.set(0, 0);
-        const g = this.gfx, a = this.kat, puls = 0.55 + 0.35 * Math.sin(now / 70), dl = this.o.zasieg + s.size;
-        g.clear();
-        g.fillStyle(CZERWONY, 0.14 + 0.14 * puls);
-        g.beginPath(); g.moveTo(s.x, s.y); g.arc(s.x, s.y, dl, a - 0.8, a + 0.8, false); g.closePath(); g.fillPath();
-        g.lineStyle(1, CZERWONY, 0.6 + 0.3 * puls); g.strokePath();
+        // No red cone any more (owner, 7 Dec 2026: „usuń czerwony widok ataku”) – the pause before the blow stays.
+        const dl = this.o.zasieg + s.size;
         if (now < this.until) return;
-        g.clear();
         const d = Math.hypot(p.x - s.x, p.y - s.y), ka = Math.atan2(p.y - s.y, p.x - s.x);
         if (d <= dl + 4 && (d < s.size + 3 || Math.abs(Phaser.Math.Angle.Wrap(ka - this.kat)) <= 0.92)) this.n.ranaCwiczebna(this.o.cios, s);
         this.stan = 'odpoczynek';
@@ -178,6 +173,8 @@ export class NaborStrazy {
   private ostatniEtap = '';
   private powitany = false;
   private sluchacz = (t: Trafienie) => this.trafienie(t);
+  private para?: { c: Pt; a: { sp: Phaser.GameObjects.Sprite; t: Phaser.GameObjects.Text }; b: { sp: Phaser.GameObjects.Sprite; t: Phaser.GameObjects.Text }; kat: number; kier: number; dist: number; wymiana: number; nast: number; kto: number; iskra?: boolean };
+  private ostatniCzas = 0;
   constructor(readonly h: NaborHost) {
     h.scene.events.on('trafienie', this.sluchacz);
   }
@@ -204,7 +201,19 @@ export class NaborStrazy {
     }
     return c;
   }
-  private get trenerMiejsce() { return this.miejsceNa(-7, 3); }
+  /** The trainer waits outside the fence, beside the way in (owner, 7 Dec 2026: „wysuń trenera poza arenę”). */
+  private get trenerMiejsce(): Pt {
+    const c = this.plac!, u = this.urzednikMiejsce;
+    const wejscie = u ? Math.atan2(u.y - c.y, u.x - c.x) : Math.PI / 2;
+    for (const r of [NABOR.placOgrodzenieM + 3, NABOR.placOgrodzenieM + 5, NABOR.placOgrodzenieM + 1.5])
+      for (const da of [0.5, -0.5, 0.8, -0.8, 0.25, -0.25, 1.2, -1.2]) {
+        const p = { x: c.x + Math.cos(wejscie + da) * r * M, y: c.y + Math.sin(wejscie + da) * r * M };
+        if (wolne(this.h.city, p.x, p.y)) return p;
+      }
+    return this.miejsceNa(-7, 3);
+  }
+  /** Where the trainer fights the hero (inside the ring). */
+  private get trenerArena() { return this.miejsceNa(-7, 3); }
   private get kuklaMiejsce() { return this.plac!; }
   private get urzednikMiejsce() { return this.punkt('posterunek'); }
   private get dowodcaMiejsce() { return this.punkt('nabor'); }
@@ -331,6 +340,7 @@ export class NaborStrazy {
     const klucz = `${s.status}:${s.etap}:${!!this.runda}:${s.oczekujace.length}`;
     if (klucz !== this.narysowane) { this.wyczysc(); this.narysowane = klucz; this.rysuj(); }
     if (s.etap === 'c_krypta') this.wejscieKrypty();
+    { const dt = Math.min(0.1, Math.max(0, (now - (this.ostatniCzas || now)) / 1000)); this.ostatniCzas = now; this.animujPare(now, dt); }
     if (!this.powitany && s.status === 'oferta' && this.h.ready() && !loadingMapVisible()) {
       this.powitany = true;
       this.h.scene.time.delayedCall(1800, () => {
@@ -361,6 +371,51 @@ export class NaborStrazy {
 
   // ---------------------------------------------------------------- people and things
 
+  /** Tadeusz and Julka sparring each other on the square (pure show: no collision, no damage). */
+  private paraSparingowa() {
+    const c = this.miejsceNa(10, -8);
+    const a = this.osoba({ x: c.x - 2 * M, y: c.y }, 'Tadeusz', 'rekrut_m');
+    const b = this.osoba({ x: c.x + 2 * M, y: c.y }, 'Julka', 'rekrut_k');
+    this.para = { c, a, b, kat: 0, kier: 1, dist: 4 * M, wymiana: 0, nast: this.h.scene.time.now + 1200, kto: 0 };
+  }
+  private animujPare(now: number, dt: number) {
+    const P = this.para;
+    if (!P || !P.a.sp.active || !P.b.sp.active) return;
+    // They circle a little, mostly side by side, so their name plates don't stack.
+    if (Math.random() < dt * 0.15 || Math.abs(P.kat) > 0.6) P.kier = -Math.sign(P.kat || P.kier) || 1;
+    P.kat += P.kier * dt * 0.35;
+    // An exchange: wind up, lunge, strike, step back.
+    let wypad = 0;
+    if (!P.wymiana && now >= P.nast) { P.wymiana = now; P.kto = Math.random() < 0.5 ? 0 : 1; }
+    const atak = P.kto ? P.b : P.a, obr = P.kto ? P.a : P.b;
+    if (P.wymiana) {
+      const t = now - P.wymiana;
+      if (t < 260) atak.sp.setData('chibiPoza', { typ: 'zamach', a: -0.9 });
+      else if (t < 520) { atak.sp.setData('chibiPoza', { typ: 'zamach', a: 1.5 }); wypad = Math.sin(((t - 260) / 260) * Math.PI) * 1.3 * M; }
+      else { atak.sp.setData('chibiPoza', undefined); }
+      if (t >= 380 && !P.iskra) { P.iskra = true; this.iskraPary(atak.sp, obr.sp); }
+      if (t > 700) { P.wymiana = 0; P.iskra = false; P.nast = now + 1300 + Math.random() * 1700; }
+    }
+    const zbliz = 0.6 * M * Math.sin(now / 900);
+    const r = (P.dist - zbliz) / 2, ux = Math.cos(P.kat), uy = Math.sin(P.kat) * 0.8;
+    const ra = P.kto ? r + (P.wymiana ? 0.3 * wypad : 0) : r - wypad, rb = P.kto ? r - wypad : r + (P.wymiana ? 0.3 * wypad : 0);
+    const ustaw = (o: { sp: Phaser.GameObjects.Sprite; t: Phaser.GameObjects.Text }, x: number, y: number, cel: Phaser.GameObjects.Sprite) => {
+      o.sp.setPosition(x, y).setDepth(y);
+      o.sp.setData('chibiPatrz', { x: cel.x, y: cel.y });
+      o.t.setPosition(x, y - (o === P.b ? 24 : 17)).setDepth(y + 100);
+    };
+    ustaw(P.a, P.c.x - ux * ra, P.c.y - uy * ra, P.b.sp);
+    ustaw(P.b, P.c.x + ux * rb, P.c.y + uy * rb, P.a.sp);
+  }
+  private iskraPary(a: Phaser.GameObjects.Sprite, b: Phaser.GameObjects.Sprite) {
+    const sc = this.h.scene, x = (a.x + b.x) / 2, y = (a.y + b.y) / 2 - 7;
+    const g = sc.add.graphics().setDepth(Math.max(a.y, b.y) + 1);
+    g.fillStyle(0xfff2c0, 1);
+    for (let i = 0; i < 5; i++) { const k = Math.random() * Math.PI * 2, d = 1 + Math.random() * 2.5; g.fillRect(x + Math.cos(k) * d, y + Math.sin(k) * d, 1, 1); }
+    g.fillStyle(0xffffff, 1); g.fillRect(x - 0.5, y - 0.5, 1.5, 1.5);
+    sc.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+  }
+
   private osoba(at: Pt, nazwa: string, stroj: string, wolanie?: string) {
     const sc = this.h.scene;
     const sp = sc.add.sprite(at.x, at.y, TEX.hero, 'down-0').setDepth(at.y).setTint(0x8899cc);
@@ -375,6 +430,7 @@ export class NaborStrazy {
       sc.tweens.add({ targets: w, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.obiekty.push(w);
     }
+    return { sp, t };
   }
   private namiot(at: Pt) {
     const sc = this.h.scene;
@@ -383,6 +439,7 @@ export class NaborStrazy {
     this.obiekty.push(n);
   }
   private wyczysc() {
+    this.para = undefined;
     for (const o of this.obiekty) o.destroy();
     this.obiekty = [];
     this.podpisy = [];
@@ -423,12 +480,9 @@ export class NaborStrazy {
     const walczy = this.runda && (this.runda.tryb === 'sparing' || this.runda.tryb === 'tarcza');
     const trenerCzeka = ['trener', 'kukla', 'sparing', 'dwojka', 'dokument', 'b_krzepa', 'luk_sprzet', 'luk_tarcza', 'luk_cwicz', 'luk_obrona'].includes(e);
     if (!walczy) this.osoba(this.trenerMiejsce, (trenerCzeka && !this.runda ? '! ' : '') + tx('Trener', 'Trainer'), 'trener');
-    if (!this.runda || this.runda.tryb !== 'obrona') {
-      if (['kukla', 'sparing', 'dokument', 'b_krzepa'].includes(e) || (e === 'dwojka' && !this.runda)) {
-        this.osoba(this.miejsceNa(7, -7), 'Tadeusz', 'rekrut_m');
-        this.osoba(this.miejsceNa(8, 5), 'Julka', 'rekrut_k');
-      }
-    }
+    // Tadeusz and Julka spar each other from the start, away from the dummy (owner, 7 Dec 2026),
+    // unless they are the hero's opponents right now.
+    if (!this.runda || (this.runda.tryb !== 'obrona' && this.runda.tryb !== 'dwojka')) this.paraSparingowa();
     if (!this.kukla?.active) this.postawKukle();
   }
   /**
@@ -604,7 +658,7 @@ export class NaborStrazy {
     this.zacznijWalke();
     this.wyczysc(); this.narysowane = '';
     const hp = NABOR.trenerCiosow * this.D;
-    this.spawnPartner(this.trenerMiejsce, 'trener', tx('Trener', 'Trainer'), 'sparing', {
+    this.spawnPartner(this.trenerArena, 'trener', tx('Trener', 'Trainer'), 'sparing', {
       hp, prog: Math.round(hp * (1 - NABOR.trenerKoniec)), cios: NABOR.trenerCios, odstepMs: 1500, predkosc: this.predkosc(0.5), zasieg: 3.2 * M,
     }, () => this.koniecSparingu());
     this.h.toast(tx('Czerwony łuk = zaraz uderzy. Zejdź z linii ataku i odpowiedz ciosem!', 'Red arc = a blow is coming. Step off the line of attack and strike back!'), 6000);
@@ -1115,6 +1169,7 @@ export class NaborStrazy {
   }
   destroy() {
     this.zniszczony = true;
+    this.para = undefined;
     this.h.scene.events.off('trafienie', this.sluchacz);
     this.runda = null;
     if (this.hpPrzedRunda !== undefined) { this.h.player.minHp = 0; this.hpPrzedRunda = undefined; }
