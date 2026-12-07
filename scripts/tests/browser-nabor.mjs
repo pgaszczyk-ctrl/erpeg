@@ -191,6 +191,9 @@ try {
   await choose(1); await czekajEtap('c_krypta'); d = await czekajDialog(/piwnicach|cellars/);
   assert.match(d.text, /alchemika|alchemist/, 'where to buy potions');
   assert.equal(await ev(() => window.__game.scene.getScene('game').potions()), miksturyPrzed + 4, 'four potions with the cellar task');
+  await page.waitForTimeout(12000); await zrzut('9-zadanie');
+  await ev(() => { const u = window.__game.scene.getScene('ui'); u.pisanie && u.dopiszDoKonca(); u.dialogChoose?.(0); });
+  await page.waitForTimeout(4000); await zrzut('9b-zadanie');
   await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.id === 'misja:nabor.c:0'), null, { timeout: 20000 });
   console.log('krypta', JSON.stringify(saved.story.nabor.miejsca.krypta));

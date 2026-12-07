@@ -438,7 +438,7 @@ export class NaborStrazy {
    */
   private ustawPlac() {
     const c = this.plac!, sc = this.h.scene;
-    const R = NABOR.placPromienM * M;
+    const R = NABOR.placOgrodzenieM * M;
     const id = `nabor-plac:${Math.round(c.x)}:${Math.round(c.y)}`;
     if (!this.h.city.siedliska.some((q) => q.id === id)) {
       const obrys: number[] = [];
@@ -465,7 +465,7 @@ export class NaborStrazy {
     // The way in faces the guard post (else south).
     const u = this.urzednikMiejsce;
     const wejscie = u ? Math.atan2(u.y - c.y, u.x - c.x) : Math.PI / 2;
-    const N = 16, wys = 5.5;
+    const N = 22, wys = 5.5;
     const pts: (Pt | null)[] = [];
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
