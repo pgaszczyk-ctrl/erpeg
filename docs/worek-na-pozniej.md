@@ -59,6 +59,19 @@ na obraz.
 
 ---
 
+## 11. Profesje: bonusy, „Oko” (geody, trofea), HP i stosy (pomysł 07.12.2026, czeka na kamienie z drugiego czatu)
+
+Pełny prompt dla programisty: `docs/notatki/2026-12-07_profesje_bonusy_prompt.md`. Zamówienie ikon dla grafika: `docs/poczta/do-grafika/2026-12-07_53-P001_mineraly_trofea.md` (status: nowe, jeszcze niewysłane do grafika).
+
+- **Zasada:** każda profesja daje inny rodzaj zysku, miękkie blokowanie (wszyscy mogą wszystko, specjalista lepiej i szybciej), bez nowych umiejętności.
+- **Mag (skupienie):** rozpoznaje kamienie; szansa na geodę z tabeli właściciela (poziom skupienia × liczba kamieni od ostatniego trafienia, licznik pecha), potem losowanie minerału z geody (9 minerałów, 60/30/10 %).
+- **Łowca (celność):** trochę szybszy (+5 % do +10 %, z limitem łącznego bonusu) i trofea ze zwierząt (skóry, kły, pazury, róg Kozła), podwójna szansa przy zabiciu strzałą.
+- **Rycerz:** HP rosnące z krzepą (ok. +1 % na poziom, do 15–20 %, zaokrąglane do pół serca) oraz większe stosy (+25 %, mikstury 99 → 124, towary 200 → 250); bez dodawania slotów plecaka.
+- **Czeka na:** kamienie do podnoszenia (osobny czat) i plik arkusza z tabelą szansy; decyzje właściciela: czy „akrion” w geodzie to „Ciepły szary okruch” (lore), czy geodę otwiera się osobną czynnością, czy rycerz i łowca też mogą badać kamienie.
+- **Później (poza tym pomysłem):** zastosowania rzemieślnicze minerałów (soczewki, krzesiwa, imbuing ametystem, aleksandryt zależny od pory dnia) – dziś nie ma rzemiosła, więc minerały to tylko towar na sprzedaż.
+
+---
+
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
