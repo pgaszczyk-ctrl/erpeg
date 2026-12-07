@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { piszWTekscie } from '../ui/pisanie';
 import type { InteractionTarget } from '../interaction';
 import { session } from '../quests';
 import { gear, item, addItem, equipFromBag, meleeDamage } from '../inventory';
@@ -268,6 +269,7 @@ export class PrologRekruta {
     const at = this.point('mentor'); if (!at) return;
     const t = this.h.scene.add.text(at.x, at.y - 27, text, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4,
       color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(.5, 1).setDepth(at.y + 101);
+    piszWTekscie(t, text);
     this.h.scene.tweens.add({ targets: t, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     this.objects.push(t);
   }

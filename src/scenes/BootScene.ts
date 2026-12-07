@@ -1,4 +1,5 @@
 import { startSession, trescSerwera } from '../quests';
+import { ponawiajZasoby } from '../ladowanieZasobow';
 import Phaser from 'phaser';
 import { createArt, useArtistArt, useCropIcons, CROP_ICONS } from '../art';
 import { createHeroAnims } from '../objects/Player';
@@ -37,6 +38,7 @@ export class BootScene extends Phaser.Scene {
   private loadingText!: Phaser.GameObjects.Text;
 
   preload() {
+    ponawiajZasoby(this);
     const { width, height } = this.scale;
     this.loadingText = this.add
       .text(width / 2, height / 2, LADOWANIE[0], { fontFamily: 'monospace', fontSize: `${18 * OSTROSC}px`, color: '#ffffff', align: 'center', wordWrap: { width: width - 40 * OSTROSC } })

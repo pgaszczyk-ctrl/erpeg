@@ -95,7 +95,7 @@ try {
   await zrzut('1-nabor');
   // The offer: no, no → refusal; then yes.
   let d = await pogadaj('dowodca');
-  assert.match(d.text, lang === 'pl' ? /kolejny zainteresowany/ : /another one interested/);
+  assert.match(d.text, lang === 'pl' ? /Straż szuka rekrutów/ : /looking for recruits/);
   await choose(1); d = await czekajDialog(/Na pewno|Are you sure/); await choose(1);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.status === 'odmowa' && !window.__game.scene.getScene('game').nabor.zajety);
   await choose(0);

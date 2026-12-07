@@ -219,6 +219,20 @@ export class LudzieChibi {
     }
   }
 
+  /**
+   * Everyone in `view` has a picture (the loading cover waits for it; GameScene.postacieGotowe). False until the
+   * first scan has looked at the scene.
+   */
+  gotowe(view: Phaser.Geom.Rectangle) {
+    if (!this.nastepnySkan) return false;
+    for (const [a, s] of this.sloty) {
+      if (!a.active || !a.visible || a.alpha <= 0) continue;
+      if (a.x < view.x || a.x > view.right || a.y < view.y || a.y > view.bottom) continue;
+      if (!s.ostatnia) return false;
+    }
+    return true;
+  }
+
   destroy() {
     for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active) a.setCrop(); }
     this.sloty.clear();

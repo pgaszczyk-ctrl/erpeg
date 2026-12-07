@@ -37,3 +37,30 @@ export function ustawTrzesienie(on: boolean) {
     /* bez zapamiętania */
   }
 }
+
+// Szybkość pisania tekstu w dialogach (właściciel, 7 XII 2026): wolno / normalnie / szybko / od razu.
+const KLUCZ_TEKSTU = 'exp-szybkosc-tekstu';
+export type SzybkoscTekstu = 'wolno' | 'normalnie' | 'szybko' | 'od_razu';
+export const SZYBKOSCI_TEKSTU: SzybkoscTekstu[] = ['wolno', 'normalnie', 'szybko', 'od_razu'];
+/** Znaki na sekundę dla każdej szybkości (0 = od razu). */
+export const ZNAKI_NA_S: Record<SzybkoscTekstu, number> = { wolno: 22, normalnie: 36, szybko: 65, od_razu: 0 };
+
+/** Wybrana szybkość; bez wyboru „normalnie”, a przy prefers-reduced-motion „od razu”. */
+export function szybkoscTekstu(): SzybkoscTekstu {
+  try {
+    const v = localStorage.getItem(KLUCZ_TEKSTU) as SzybkoscTekstu | null;
+    if (v && SZYBKOSCI_TEKSTU.includes(v)) return v;
+  } catch { /* domyślna */ }
+  try {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 'od_razu';
+  } catch { /* brak matchMedia */ }
+  return 'normalnie';
+}
+
+export function ustawSzybkoscTekstu(v: SzybkoscTekstu) {
+  try {
+    localStorage.setItem(KLUCZ_TEKSTU, v);
+  } catch {
+    /* bez zapamiętania */
+  }
+}

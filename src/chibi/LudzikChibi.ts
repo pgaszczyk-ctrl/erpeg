@@ -221,6 +221,8 @@ export class LudzikChibi {
   }
 
   get widoczny() { return this.pokazany; }
+  /** A computed frame is on screen (the loading cover waits for it; GameScene.postacieGotowe). */
+  get gotowy() { return !!this.image?.visible; }
   get atakuje() { return !!this.cios; }
   get attackEventMs(): number | undefined { return this.pokazany ? 0.55 * CHIBI.kontakt * 1000 : undefined; }
 

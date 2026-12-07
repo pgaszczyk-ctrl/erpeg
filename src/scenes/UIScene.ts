@@ -4,7 +4,8 @@ import { rangedWeapon } from '../inventory';
 import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
 import { showShop, type ShopHandle } from '../ui/shop';
-import { trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor } from '../ustawieniaGracza';
+import { grafemy, planPisania } from '../ui/pisanie';
+import { trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor, szybkoscTekstu, ustawSzybkoscTekstu, SZYBKOSCI_TEKSTU, ZNAKI_NA_S, type SzybkoscTekstu } from '../ustawieniaGracza';
 import { GATUNKI_SMOKOW, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
 import Phaser from 'phaser';
 import { askBug } from '../ui/bug';
@@ -105,7 +106,7 @@ export class UIScene extends Phaser.Scene {
   /** The request drawn in the open Phaser dialog, so a resize (phone turned) can lay it out again. */
   private dialogAktualny?: DialogRequest;
   private dialogPrzerys?: Phaser.Time.TimerEvent;
-  private pisanie?: { linie: { t: Phaser.GameObjects.Text; full: string }[]; ukryte: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible)[]; start: number; razem: number };
+  private pisanie?: Pisanie;
   private dialogScroll?: Phaser.GameObjects.Container;
   private scrollRows: ScrollRow[] = [];
   // The row cut by the window's bottom edge peeks out (owner, 27 Oct 2026: „utnij fragment guzika, żeby
@@ -240,7 +241,7 @@ export class UIScene extends Phaser.Scene {
       if (e.key === 'Escape' && !document.getElementById('menu')) {
         if (isCharacterOpen()) closeCharacter();
         else if (isMinimapOpen()) closeMinimap();
-        else if (this.pisanie) this.dopiszDoKonca();
+        else if (this.pisanie) this.skoczDoAkapitu();
         else if (this.dialogBox && this.strony && this.strony.i < this.strony.strony.length - 1) {
           // A paged talk: Escape skips to the last portion with the real buttons.
           const p = this.strony;
@@ -635,9 +636,12 @@ export class UIScene extends Phaser.Scene {
     const out: Phaser.GameObjects.GameObject[] = [g];
     if (key && this.textures.exists(key)) out.push(this.add.image(mx + P / 2, my + P / 2, key).setDisplaySize(P - 10, P - 10));
     else {
-      // Placeholder: a head-and-shoulders silhouette.
-      g.fillStyle(0x6d5a3e, 1).fillCircle(mx + P / 2, my + P * 0.4, P * 0.17);
-      g.fillRoundedRect(mx + P * 0.24, my + P * 0.6, P * 0.52, P * 0.3, { tl: P * 0.2, tr: P * 0.2, bl: 2, br: 2 });
+      // Placeholder until the artist's portrait arrives (owner, 7 Dec 2026): a head-and-shoulders silhouette
+      // on a darker inset, so the slot reads as „a picture of who speaks goes here”.
+      g.fillStyle(0x1b140d, 1).fillRoundedRect(mx + 5, my + 5, P - 10, P - 10, 4);
+      g.fillStyle(0x6d5a3e, 1).fillCircle(mx + P / 2, my + P * 0.42, P * 0.17);
+      g.fillRoundedRect(mx + P * 0.24, my + P * 0.62, P * 0.52, P * 0.28, { tl: P * 0.2, tr: P * 0.2, bl: 2, br: 2 });
+      g.fillStyle(0x8a7350, 1).fillCircle(mx + P / 2 - P * 0.05, my + P * 0.38, P * 0.04);
     }
     return out;
   }
@@ -664,7 +668,7 @@ export class UIScene extends Phaser.Scene {
   private portretRozmowcy(k: Rozmowca, gotowy?: () => void): string | null {
     if (k.obraz && this.textures.exists(k.obraz)) return k.obraz;
     // The artist's portrait for this sheet (content/portrety.ts), loaded on first use.
-    const id = k.tex?.replace(/^hd-/, '').replace(/-s\d+$/, '').replace(/-red$/, '');
+    const id = k.portret ?? k.tex?.replace(/^hd-/, '').replace(/-s\d+$/, '').replace(/-red$/, '');
     const plik = id && PORTRETY_POSTACI.find((p) => p === id || p === WYGLAD_PLIK[id]);
     if (plik) {
       const key = `portret-${plik}`;
@@ -704,7 +708,9 @@ export class UIScene extends Phaser.Scene {
     // Long talks come in portions with „Dalej ▶” (owner, 1 Nov 2026: „inaczej wypracowania nikt nie będzie
     // czytał”); the real buttons only on the last portion. Letters appear one by one (`pisz`).
     const strony = d.kto ? this.podzielNaStrony(d) : [d.text];
-    const pisz = !d.natychmiast && !!d.kto && d.text.trim().length > 140;
+    // Letter by letter everywhere (owner, 7 Dec 2026: talks, quests and messages), unless the window is a menu
+    // (`natychmiast`) or the player picked „od razu” (also the default with reduced motion).
+    const pisz = !d.natychmiast && ZNAKI_NA_S[szybkoscTekstu()] > 0 && d.text.trim().length > 0;
     if (strony.length < 2) { this.rysujDialog(d, pisz); return; }
     this.pokazStrone({ d, strony, i: 0, pisz });
   }
@@ -775,7 +781,7 @@ export class UIScene extends Phaser.Scene {
           odpowiedzi: false, zamknij: 0, grozny: undefined,
           onChoose: () => { p.i++; this.pokazStrone(p); },
         };
-    this.rysujDialog(strona, p.pisz && tekst.trim().length > 140);
+    this.rysujDialog(strona, p.pisz && tekst.trim().length > 0);
     this.strony = p;
   }
 
@@ -1003,13 +1009,13 @@ export class UIScene extends Phaser.Scene {
     this.dialogOpenedAt = this.time.now;
     // Letters one by one; the buttons come once the text is written. A tap/Space first finishes the text.
     if (pisz && !needsScroll) {
-      const linie = scrollRows.filter((r) => !r.btns).flatMap((r) => r.texts ?? []).map((t) => ({ t, full: t.text }));
+      const linie = scrollRows.filter((r) => !r.btns).flatMap((r) => r.texts ?? []).map((t) => ({ t, full: t.text, g: grafemy(t.text) }));
       const ukryte = scrollRows.filter((r) => r.btns).flatMap((r) => r.objs);
-      const razem = linie.reduce((n, l) => n + l.full.length, 0);
-      if (razem > 0) {
+      const plan = planPisania(linie.map((l) => l.g), ZNAKI_NA_S[szybkoscTekstu()]);
+      if (plan.razem > 0) {
         for (const l of linie) l.t.setText('');
         for (const o of ukryte) o.setVisible(false);
-        this.pisanie = { linie, ukryte, start: this.time.now, razem };
+        this.pisanie = { linie, ukryte, start: this.time.now, ...plan, widac: 0 };
       }
     }
   }
@@ -1033,18 +1039,42 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
-  /** Writes the dialog text letter by letter; returns false once everything is written. */
+  /** Writes the dialog text letter by letter (graphemes, with pauses after punctuation); false once all is written. */
   private piszDalej(time: number) {
     const p = this.pisanie;
     if (!p) return false;
-    let n = Math.floor(((time - p.start) / 1000) * PISANIE_ZNAKOW_NA_S);
+    const t = time - p.start;
+    let n = p.widac;
+    while (n < p.razem && p.czasy[n] <= t) n++;
     if (n >= p.razem) { this.dopiszDoKonca(); return false; }
-    for (const l of p.linie) {
-      const k = Math.max(0, Math.min(l.full.length, n));
-      if (l.t.text.length !== k) l.t.setText(l.full.slice(0, k));
-      n -= l.full.length;
-    }
+    if (n !== p.widac) this.pokazGrafemy(p, n);
     return true;
+  }
+
+  /** Shows the first `n` graphemes of the dialog text. */
+  private pokazGrafemy(p: Pisanie, n: number) {
+    p.widac = n;
+    let zostalo = n;
+    for (const l of p.linie) {
+      const k = Math.max(0, Math.min(l.g.length, zostalo));
+      const tekst = k >= l.g.length ? l.full : l.g.slice(0, k).join('');
+      if (l.t.text !== tekst) l.t.setText(tekst);
+      zostalo -= l.g.length;
+    }
+  }
+
+  /**
+   * A tap/Space/Escape while text is being written (owner, 7 Dec 2026): jump to the end of the current paragraph;
+   * the next one goes on writing. Past the last paragraph the whole text is out and the buttons show.
+   */
+  private skoczDoAkapitu() {
+    const p = this.pisanie;
+    if (!p) return;
+    const koniec = p.akapity.find((k) => k > p.widac) ?? p.razem;
+    if (koniec >= p.razem) { this.dopiszDoKonca(); return; }
+    this.pokazGrafemy(p, koniec);
+    // A short breath before the next paragraph starts writing (the reader takes in the one just shown).
+    p.start = this.time.now - p.czasy[koniec - 1] + PO_SKOKU_MS;
   }
 
   private dopiszDoKonca() {
@@ -1144,7 +1174,7 @@ export class UIScene extends Phaser.Scene {
     // KLAWISZ_PO_MS (longer for important windows – defeat, rewards; report #5) before a key may pick a button.
     if (x < 0 && this.time.now - this.dialogOpenedAt < (this.dialogWazne ? 900 : 550)) return;
     // Text still being written: the tap writes it all (and shows the buttons).
-    if (this.pisanie) { this.dopiszDoKonca(); return; }
+    if (this.pisanie) { this.skoczDoAkapitu(); return; }
     // Tabs have negative indexes (-1 - tab), so "nothing hit" is null.
     let choice: number | null = null;
     const real = this.dialogButtons.filter((b) => b.index >= 0);
@@ -1243,6 +1273,7 @@ export class UIScene extends Phaser.Scene {
       buttons: guziki,
       zamknij: 0,
       grozny: 4,
+      natychmiast: true,
       onChoose: (i) => {
         if (i === 1) { showCodeOverlay(session.name, session.idik); return; }
         if (i === 2) {
@@ -1273,11 +1304,13 @@ export class UIScene extends Phaser.Scene {
     const MUZYKA = tx('♫ Muzyka', '♫ Music');
     const SMOK = '🐉 Smok (test)';
     const WSTECZ = '⬅ Wstecz';
+    const TEKST = `💬 ${tx('Szybkość tekstu', 'Text speed')}: ${nazwaSzybkosci(szybkoscTekstu())}`;
     const guziki = [
       `📳 Trzęsienie ekranu: ${trzesienieWlaczone() ? 'wł.' : 'wył.'}`,
       `⛰ Efekt gór: ${efektGorWlaczony() ? 'wł.' : 'wył.'}`,
       `⚖ Wariant przygody: ${session.level.nazwa}`,
       MUZYKA,
+      TEKST,
       ...(TEST && SMOKI_WLACZONE ? [SMOK] : []),
       ...(jakoAplikacja() || offline.demo ? [] : [INSTALUJ]),
       WSTECZ,
@@ -1286,8 +1319,16 @@ export class UIScene extends Phaser.Scene {
       title: '⚙ Ustawienia',
       text: '',
       buttons: guziki,
+      natychmiast: true,
       onChoose: (k) => {
         const label = guziki[k];
+        if (label === TEKST) {
+          // The next speed in turn; the menu opens again with the new value, a sample line written at that speed.
+          const nowa = SZYBKOSCI_TEKSTU[(SZYBKOSCI_TEKSTU.indexOf(szybkoscTekstu()) + 1) % SZYBKOSCI_TEKSTU.length];
+          ustawSzybkoscTekstu(nowa);
+          this.openSettingsMenu();
+          return;
+        }
         if (label === MUZYKA) {
           game.scene.pause();
           void openMusic().finally(() => { game.scene.resume(); this.openSettingsMenu(); });
@@ -1306,6 +1347,7 @@ export class UIScene extends Phaser.Scene {
           const ids = Object.keys(GATUNKI_SMOKOW) as GatunekId[];
           this.showDialog({
             title: '🐉 Przywołaj smoka',
+            natychmiast: true,
             text: 'Smok stanie obok i zaatakuje, gdy podejdziesz.',
             buttons: [...ids.map((g) => GATUNKI_SMOKOW[g].nazwa), 'Anuluj'],
             onChoose: (k2) => {
@@ -1453,10 +1495,24 @@ export class UIScene extends Phaser.Scene {
  */
 /** Space between a scrolling dialog's window and its frame, through which a cut row still peeks. */
 const PEEK_PAD = 12;
-/** Letters per second in a talk; a tap writes the rest at once. */
-const PISANIE_ZNAKOW_NA_S = 55;
+function nazwaSzybkosci(v: SzybkoscTekstu) {
+  return { wolno: tx('wolno', 'slow'), normalnie: tx('normalnie', 'normal'), szybko: tx('szybko', 'fast'), od_razu: tx('od razu', 'instant') }[v];
+}
+interface Pisanie {
+  linie: { t: Phaser.GameObjects.Text; full: string; g: string[] }[];
+  ukryte: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible)[];
+  start: number;
+  /** czasy[k] = ms after the start at which grapheme k (counted over all lines) appears. */
+  czasy: number[];
+  /** Grapheme counts at which a paragraph ends (a tap jumps to the next of these). */
+  akapity: number[];
+  razem: number;
+  widac: number;
+}
 /** At most this many lines in one portion of a talk, even on a big screen. */
 const STRONA_MAKS_LINII = 6;
+/** After a tap jumps to a paragraph's end, the next one waits this long before writing. */
+const PO_SKOKU_MS = 450;
 interface Stronicowanie { d: DialogRequest; strony: string[]; i: number; pisz: boolean }
 
 type ScrollRow = {

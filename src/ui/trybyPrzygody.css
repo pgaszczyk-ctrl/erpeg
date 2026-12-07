@@ -1,6 +1,7 @@
 #menu .m-box:has(.m-warianty) {
   gap: 7px;
   padding: 14px;
+  max-width: 494px;
 }
 #menu .m-box:has(.m-warianty) .m-logo-tekst {
   max-width: 115px;
@@ -18,32 +19,53 @@
 }
 .m-rekrut {
   display: block;
-  width: 174px;
-  height: 108px;
+  /* Size set by rekrutMenu.ts: figure px × a whole number (crisp pixels). */
+  min-height: 96px;
   align-self: center;
   image-rendering: pixelated;
   background: radial-gradient(ellipse 27px 5px at 50% 94%, #100c08c0, transparent);
 }
+.m-warianty {
+  outline: none;
+}
+/* Carousel (owner, 7 Dec 2026): the middle card ×2 smaller than the 288 px picture (crisp),
+   the side cards 75 % and dimmed, the ones beyond hidden. */
 .m-warianty-rzad {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
+  --karta: 144px;
+  --bok: .75;
+  position: relative;
+  height: calc(var(--karta) * 202 / 288 + 52px);
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .m-wariant {
-  position: relative;
-  min-width: 0;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--karta);
   min-height: 44px;
   padding: 0 0 3px;
   display: grid;
-  gap: 4px;
+  gap: 2px;
   border: 0;
   background: transparent;
   color: #f8e7c7;
   font: inherit;
-  font-size: clamp(11px, 3.4vw, 14px);
+  font-size: 15px;
   text-align: center;
   cursor: pointer;
+  transform-origin: 50% 0;
+  transition: transform .2s ease, opacity .2s ease, filter .2s ease;
+  transform: translateX(-50%);
 }
+.m-wariant[data-poz='lewo'] { transform: translateX(calc(-150% - 6px)) translateX(calc(var(--karta) * (1 - var(--bok)) / 2)) scale(var(--bok)); opacity: .62; filter: saturate(.6) brightness(.75); }
+.m-wariant[data-poz='prawo'] { transform: translateX(calc(50% + 6px)) translateX(calc(var(--karta) * (var(--bok) - 1) / 2)) scale(var(--bok)); opacity: .62; filter: saturate(.6) brightness(.75); }
+.m-wariant[data-poz='poza-lewo'] { transform: translateX(-260%) scale(var(--bok)); opacity: 0; pointer-events: none; }
+.m-wariant[data-poz='poza-prawo'] { transform: translateX(160%) scale(var(--bok)); opacity: 0; pointer-events: none; }
+.m-wariant-nazwa { font-weight: bold; line-height: 1.2; }
+.m-wariant-podpis { font-size: 11px; color: #c9b896; line-height: 1.2; }
 .m-wariant img {
   display: block;
   width: 100%;
@@ -53,6 +75,8 @@
   box-sizing: border-box;
   border: 2px solid #786045;
   border-radius: 4px;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 .m-wariant[aria-pressed='true'] img,
 .m-wariant:focus-visible img {
@@ -61,6 +85,9 @@
 .m-wariant:focus-visible {
   outline: 2px solid #ffd15a;
   outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-wariant { transition: none; }
 }
 .m-wariant-znaczek {
   display: none;

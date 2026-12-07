@@ -59,9 +59,10 @@ try {
   }
   await page.screenshot({ path: `work/dialog-strony-pisze${TEL ? '-tel' : ''}.png` });
   const tap = async () => { const c = await page.$('canvas'); const b = await c.boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + 40); await page.waitForTimeout(350); };
-  await tap();
+  // Each tap writes up to the end of the current paragraph (owner, 7 Dec 2026); the buttons come with the last one.
+  for (let k = 0; k < 6 && (await stan()).pisze; k++) await tap();
   s = await stan();
-  assert(!s.pisze && s.przyciski.every(Boolean), 'tap writes the rest and shows the buttons');
+  assert(!s.pisze && s.przyciski.every(Boolean), 'taps write the rest and show the buttons');
   let n = 0;
   while (s.strona && s.strona[0] < s.strona[1] - 1) {
     console.log('strona', s.strona, s.etykiety, 'dół', Math.round(s.dol), '/', s.h);
@@ -73,7 +74,7 @@ try {
     const xy = await page.evaluate(() => { const ui = window.__game.scene.getScene('ui'); const r = ui.dialogButtons.find((b) => b.index === 0).rect.getBounds(); const c = document.querySelector('canvas').getBoundingClientRect(); const k = c.width / ui.view.width; return [c.left + (r.centerX) * k, c.top + r.centerY * k]; });
     await page.mouse.click(xy[0], xy[1]); await page.waitForTimeout(350);
     s = await stan();
-    if (s.pisze) { await tap(); s = await stan(); }
+    for (let k = 0; k < 6 && s.pisze; k++) { await tap(); s = await stan(); }
     n++;
     assert(n < 8);
   }
@@ -88,22 +89,20 @@ try {
   // Escape on the first portion skips to the last.
   await page.evaluate((t) => window.__game.scene.getScene('game').dialog({ title: 'Test', text: t, buttons: ['OK', 'Nie'], kto: { tex: 'hd-babcia' }, onChoose: (i) => window.__wybor.push(i) }), tekst);
   await page.waitForTimeout(400);
-  await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  // Escape while writing jumps paragraph by paragraph; once the portion is out, Escape skips to the last one.
+  for (let k = 0; k < 6 && (await stan()).pisze; k++) { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
   s = await stan();
   assert.deepEqual(s.etykiety, ['OK', 'Nie'], 'Escape skips to the last portion');
-  // A short menu text is shown at once.
+  // Owner, 7 Dec 2026: every talk is written letter by letter, short ones too; the answers wait for the text.
   await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.evaluate(() => window.__game.scene.getScene('game').dialog({ title: 'Krótko', text: 'Gra zapisana.', buttons: ['OK'], kto: null, onChoose: () => {} }));
-  await page.waitForTimeout(300);
-  s = await stan();
-  assert(!s.pisze && !s.strona, 'short system text at once');
-  // Short NPC speech must also be immediate, despite having a speaker portrait.
   await page.evaluate(() => window.__game.scene.getScene('ui').showDialog({ title: 'Pani Zosia', text: 'Dzień dobry! Uważaj na chochliki.', buttons: ['Dzień dobry!'], kto: { tex: 'hd-babcia' }, onChoose: () => {} }));
   s = await stan();
-  assert(!s.pisze && !s.strona && s.przyciski.every(Boolean), 'short NPC speech and answers at once');
-  // Menu text length must never enable typing or page the controls away.
-  await page.evaluate(() => window.__game.scene.getScene('ui').showDialog({ title: 'Menu', text: 'Ustawienia i informacje o grze. '.repeat(20), buttons: ['Graj dalej', 'Ustawienia', 'Wstecz'], onChoose: () => {} }));
+  assert(s.pisze && s.przyciski.every((v) => !v), 'short NPC speech is written too, answers wait');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  // Menus (`natychmiast`) never type and are never paged away.
+  await page.evaluate(() => window.__game.scene.getScene('ui').showDialog({ title: 'Menu', text: 'Ustawienia i informacje o grze. '.repeat(20), buttons: ['Graj dalej', 'Ustawienia', 'Wstecz'], natychmiast: true, onChoose: () => {} }));
   s = await stan();
   assert(!s.pisze && !s.strona, 'long system menu is immediate and unpaged');
   assert.deepEqual(s.etykiety, ['Graj dalej', 'Ustawienia', 'Wstecz'], 'menu controls remain in the same window');

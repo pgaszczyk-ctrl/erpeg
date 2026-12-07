@@ -1,4 +1,5 @@
 import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
+import { ponawiajZasoby } from '../ladowanieZasobow';
 import { dzienPrzejec } from '../przejete';
 import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
 import { MakietaWzgorz, makietaWzgorz } from '../makieta/wzgorza';
@@ -362,7 +363,15 @@ const questColors = new Map<string, string>();
 let droga: Hub | null = null;
 
 /** The one the hero talks to: a character's walking sheet (its head is shown) or a picture (a place's sign). */
-export interface Rozmowca { tex?: string; obraz?: string; imie?: string }
+/**
+ * Who speaks in a dialog: `tex` = their walking sheet, `obraz` = a ready texture (a place's sign), `portret` =
+ * the id of an artist portrait public/portrety/<id>.webp (owner, 7 Dec 2026: a placeholder silhouette shows in
+ * the medallion until the file arrives and its id is listed in content/portrety.ts).
+ */
+/** At most this long after the scene starts the loading cover waits for the characters' pictures. */
+const POSTACIE_CZEKAJ_MS = 9000;
+
+export interface Rozmowca { tex?: string; obraz?: string; imie?: string; portret?: string }
 
 export interface DialogRequest {
   /** An important window (defeat, reward): keys answer it only after a longer pause (report #5). */
@@ -645,6 +654,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    ponawiajZasoby(this);
     for (const { id } of PRZEDMIOTY) {
       const image = obrazKatalogu(id);
       if (image?.obraz && !this.textures.exists(`item-${id}`)) this.textures.addBase64(`item-${id}`, image.obraz);
@@ -706,6 +716,7 @@ export class GameScene extends Phaser.Scene {
     this.ludzieChibi = ludzieChibi() ? new LudzieChibi(this, () => [this.player, ...((this.ludzik3d as { obrazy?: () => Phaser.GameObjects.GameObject[] } | undefined)?.obrazy?.() ?? [])]) : undefined;
     if (this.ludzieChibi) { const lc = this.ludzieChibi; this.events.once('shutdown', () => { lc.destroy(); if (this.ludzieChibi === lc) this.ludzieChibi = undefined; }); }
     this.ludzik3d = nowyBohater(this);
+    this.utworzonoO = performance.now();
     if (this.ludzik3d) {
       const l = this.ludzik3d;
       this.events.once('shutdown', () => { l.destroy(); if (this.ludzik3d === l) this.ludzik3d = undefined; });
@@ -1402,7 +1413,20 @@ export class GameScene extends Phaser.Scene {
 
   /** Called by the login transition; workers keep drawing while gameplay waits. */
   firstViewReady() {
-    return this.mapView.firstViewReady(this.cameras.main) && !this.load.isLoading();
+    return this.mapView.firstViewReady(this.cameras.main) && !this.load.isLoading() && this.postacieGotowe();
+  }
+
+  /** Scene start, for the characters' readiness cap below. */
+  private utworzonoO = 0;
+  /**
+   * The hero and the people in view have their pictures (owner, 7 Dec 2026). Never holds the reveal longer than
+   * POSTACIE_CZEKAJ_MS after the scene started (a worker that never answers must not keep the cover on).
+   */
+  private postacieGotowe() {
+    if (performance.now() - this.utworzonoO > POSTACIE_CZEKAJ_MS) return true;
+    const b = this.ludzik3d as { gotowy?: boolean } | undefined;
+    if (b && b.gotowy === false) return false;
+    return this.ludzieChibi?.gotowe(this.cameras.main.worldView) ?? true;
   }
 
   update(now: number, delta: number) {
@@ -1432,7 +1456,10 @@ export class GameScene extends Phaser.Scene {
       load.catch((e: Error) => report('tiles', e.message));
     }
     if (intro) {
-      if(artilleryTransit.active)this.ludzik3d?.update(this.player,dt);
+      // The hero's and people's frames are computed under the loading cover too (owner, 7 Dec 2026: after loading
+      // nobody was visible – the frames only started once the cover was gone); firstViewReady waits for them.
+      this.ludzik3d?.update(this.player, dt);
+      this.ludzieChibi?.update();
       // The cannon keeps turning/firing while the trip is held.
       if(artilleryTransit.active)this.artillery?.animate(now);
       this.introSince ??= now;

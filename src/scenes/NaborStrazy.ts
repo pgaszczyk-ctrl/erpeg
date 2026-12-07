@@ -25,6 +25,7 @@ import type { DialogRequest, QuestInfo } from './GameScene';
 import type { Player } from '../objects/Player';
 import type { Slime, Trafienie } from '../objects/Slime';
 import type { LochyWejscia } from './Lochy';
+import { piszWTekscie } from '../ui/pisanie';
 
 const M = PX_PER_M;
 const CZERWONY = 0xff3b1f;
@@ -225,7 +226,7 @@ export class NaborStrazy {
         potem?.();
       } catch {
         if (this.zniszczony) return;
-        this.h.dialog({ title: tx('Zapis', 'Save'), text: tx('Nie udało się potwierdzić zapisu. Postęp i przedmioty czekają tutaj. Spróbuj ponownie.', 'The save could not be confirmed. Your progress and items are held here. Please retry.'),
+        this.dlg({ title: tx('Zapis', 'Save'), text: tx('Nie udało się potwierdzić zapisu. Postęp i przedmioty czekają tutaj. Spróbuj ponownie.', 'The save could not be confirmed. Your progress and items are held here. Please retry.'),
           buttons: [tx('Ponów zapis', 'Retry save')], onChoose: () => void zapisz() });
       }
     };
@@ -287,7 +288,7 @@ export class NaborStrazy {
       console.warn('Nabór: plan', e);
       this.planNieudany = true;
       sc.scene.resume();
-      this.h.dialog({ title: tx('Nabór do straży', 'Guard recruitment'), text: tx('Nie udało się przygotować miejsc naboru. Spróbuj ponownie, gdy mapa się doczyta.', 'The recruitment places could not be prepared. Retry once the map has loaded.'),
+      this.dlg({ title: tx('Nabór do straży', 'Guard recruitment'), text: tx('Nie udało się przygotować miejsc naboru. Spróbuj ponownie, gdy mapa się doczyta.', 'The recruitment places could not be prepared. Retry once the map has loaded.'),
         buttons: [tx('Spróbuj ponownie', 'Retry')], onChoose: () => { this.planNieudany = false; } });
     } finally { this.planuje = false; }
   }
@@ -369,6 +370,7 @@ export class NaborStrazy {
     this.podpisy.push(t);
     if (wolanie) {
       const w = sc.add.text(at.x, at.y - 27, wolanie, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4, color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(0.5, 1).setDepth(at.y + 101);
+      piszWTekscie(w, wolanie);
       sc.tweens.add({ targets: w, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.obiekty.push(w);
     }
@@ -403,6 +405,8 @@ export class NaborStrazy {
       return;
     }
     if (s.status !== 'aktywny') return;
+    // The commander stays at his spot after the offer is taken (owner, 7 Dec 2026: he used to vanish at once).
+    if (this.dowodcaMiejsce) this.osoba(this.dowodcaMiejsce, naborNazwa, 'dowodca');
     const u = this.urzednikMiejsce;
     if (u) {
       const czeka = ['dostawa', 'decyzja', 'c_luk', 'luk_dokument'].includes(e);
@@ -692,6 +696,10 @@ export class NaborStrazy {
     if (s.status === 'oferta' || s.status === 'odmowa') add('dowodca', this.dowodcaMiejsce, tx('Dowódca naboru', 'Recruitment commander'), s.status === 'oferta', () => this.oferta());
     if (s.status !== 'aktywny') return out;
     const e = s.etap;
+    add('dowodca', this.dowodcaMiejsce, tx('Dowódca naboru', 'Recruitment commander'), false, () => {
+      const g = this.goal();
+      this.dlg({ title: tx('Dowódca naboru', 'Recruitment commander'), text: tx(`Do roboty, rekrucie! ${g?.text ?? ''}`, `Get to it, recruit! ${g?.text ?? ''}`), buttons: [tx('Już idę', 'On my way')], onChoose: () => {} });
+    });
     add('urzednik', this.urzednikMiejsce, tx('Urzędnik straży', 'Guard clerk'), ['dostawa', 'decyzja', 'c_luk', 'luk_dokument'].includes(e), () => this.urzednik());
     if (this.plac && e !== 'dostawa') add('trener', this.trenerMiejsce, tx('Trener', 'Trainer'), e !== 'decyzja' && e !== 'c_krypta' && e !== 'c_luk' && e !== 'luk_dokument', () => this.trener());
     return out;
@@ -712,23 +720,38 @@ export class NaborStrazy {
     return true;
   }
 
+  /**
+   * A dialog with the speaker's medallion (owner, 7 Dec 2026): the people of the recruitment get their portrait
+   * slot – a placeholder silhouette until public/portrety/nabor_<who>.webp arrives (docs: order 52, list of pictures).
+   */
+  private dlg(req: DialogRequest) {
+    const kto: Record<string, string> = {
+      [tx('Dowódca naboru', 'Recruitment commander')]: 'nabor_dowodca',
+      [tx('Urzędnik straży', 'Guard clerk')]: 'nabor_urzednik',
+      [tx('Trener', 'Trainer')]: 'nabor_trener',
+      [tx('Posterunek straży', 'Guard post')]: 'nabor_urzednik',
+    };
+    const portret = kto[req.title];
+    this.h.dialog(portret && req.kto === undefined ? { ...req, kto: { portret, imie: req.title } } : req);
+  }
   private mow(title: string, text: string, przycisk: string, potem: () => void, drugi?: string) {
-    this.h.dialog({ title, text, buttons: drugi ? [przycisk, drugi] : [przycisk], zamknij: drugi ? 1 : 0, onChoose: (i) => { if (i === 0) potem(); } });
+    this.dlg({ title, text, buttons: drugi ? [przycisk, drugi] : [przycisk], zamknij: drugi ? 1 : 0, onChoose: (i) => { if (i === 0) potem(); } });
   }
   private mowTrener(text: string, przycisk: string, potem: () => void, drugi?: string) { this.mow(tx('Trener', 'Trainer'), text, przycisk, potem, drugi); }
-  private zadanie(story: string, goal: string) { return `${story}\n\n📜 ${tx('Zadanie', 'Task')}: ${goal}`; }
+  /** The goal on top, the speech below (owner, 7 Dec 2026: „cel na górze, nagrody nie w opisie”). */
+  private zadanie(story: string, goal: string) { return `📜 ${tx('Zadanie', 'Task')}: ${goal}\n\n${story}`; }
 
   /** The commander's offer (also after a „no”: he keeps offering, and so does any police door). */
   private oferta() {
     const s = this.s!;
     const title = tx('Dowódca naboru', 'Recruitment commander');
-    this.h.dialog({ title, text: tx('O proszę, kolejny zainteresowany? W obecnych czasach nie wiadomo, ilu rekrutów będziemy potrzebować. Chcesz się sprawdzić w straży?', 'Well, another one interested? These days nobody knows how many recruits we will need. Do you want to try yourself in the guard?'),
+    this.dlg({ title, text: tx('Straż szuka rekrutów. Chcesz się sprawdzić?', 'The guard is looking for recruits. Want to try yourself?'),
       buttons: [tx('Tak, chcę', 'Yes, I do'), tx('Nie', 'No')], zamknij: 1, onChoose: (i) => {
         if (i === 0) return this.przyjmij();
-        this.h.dialog({ title, text: tx('Na pewno? Nauczyłbym cię podstaw. Oooj, szybko. Zresztą co lepszego masz do roboty?', 'Are you sure? I would teach you the basics. Oh, quickly. Besides, what better have you got to do?'),
+        this.dlg({ title, text: tx('Na pewno? Nauczyłbym cię podstaw. Oooj, szybko. Zresztą co lepszego masz do roboty?', 'Are you sure? I would teach you the basics. Oh, quickly. Besides, what better have you got to do?'),
           buttons: [tx('No dobrze, wchodzę', 'All right, I am in'), tx('Nie, dziękuję', 'No, thank you')], zamknij: 1, onChoose: (j) => {
             if (j === 0) return this.przyjmij();
-            void this.zmien(() => { s.status = 'odmowa'; }, () => this.h.dialog({ title, text: tx('Jakbyś zmienił zdanie, porozmawiaj z kimś na posterunku. Albo ze mną – stoję tu jeszcze.', 'If you change your mind, talk to someone at the guard post. Or to me – I am still standing here.'), buttons: [tx('Do zobaczenia', 'See you')], onChoose: () => {} }));
+            void this.zmien(() => { s.status = 'odmowa'; }, () => this.dlg({ title, text: tx('Jakbyś zmienił zdanie, porozmawiaj z kimś na posterunku. Albo ze mną – stoję tu jeszcze.', 'If you change your mind, talk to someone at the guard post. Or to me – I am still standing here.'), buttons: [tx('Do zobaczenia', 'See you')], onChoose: () => {} }));
           } });
       } });
   }
@@ -741,17 +764,28 @@ export class NaborStrazy {
       s.papiery.push('zgloszenie');
     });
   }
+  /**
+   * The kit, told only when it is handed over and briefly (owner, 7 Dec 2026). How to change gear in the backpack
+   * comes later, once, when it is first needed (`podpowiedzPlecaka`).
+   */
   private pokazZestaw() {
     const s = this.s!;
-    const nazwy = s.pozyczone.map((id) => item(id)?.nazwa ?? id).join(', ');
-    this.h.dialog({ title: tx('🎒 Wyposażenie straży', '🎒 Guard kit'), text: tx(`Dostajesz: ${nazwy}. To sprzęt pożyczony – nie da się go sprzedać ani wyrzucić, dopóki trwa szkolenie.\n\nCo zmieścisz, zakładasz od razu. Resztę zmienisz w plecaku (portret → Plecak).`, `You receive: ${nazwy}. It is lent kit – it can't be sold or dropped while the training lasts.\n\nWhat fits goes on at once. Change the rest in your backpack (portrait → Backpack).`) + (s.oczekujace.length ? tx('\n\nPlecak jest pełny – część rzeczy odbierzesz u straży.', '\n\nYour backpack is full – collect the rest from the guard.') : ''),
+    const nazwy = s.pozyczone.map((id) => item(id)?.nazwa ?? id);
+    const lista = nazwy.length > 1 ? `${nazwy.slice(0, -1).join(', ')} ${tx('i', 'and')} ${nazwy[nazwy.length - 1]}` : nazwy[0] ?? '';
+    this.dlg({ title: tx('🎒 Sprzęt straży', '🎒 Guard kit'), text: tx(`Dostajesz: ${lista}. To sprzęt straży, oddasz go po szkoleniu.`, `You receive: ${lista}. It is guard kit – you return it after training.`) + (s.oczekujace.length ? tx('\n\nPlecak jest pełny – resztę odbierzesz u straży.', '\n\nYour backpack is full – collect the rest from the guard.') : ''),
       buttons: [tx('Rozumiem', 'Understood')], onChoose: () => this.h.toast(this.dotyk ? tx('Chodzisz lewym joystickiem. Przy rozmówcy naciśnij AKCJA.', 'Walk with the left joystick. Near a person, press ACT.') : tx('Chodzisz WASD lub strzałkami. Przy rozmówcy naciśnij E albo go kliknij.', 'Walk with WASD or arrow keys. Near a person, press E or click them.'), 6500) });
+  }
+  /** Once per device, when gear first has to be changed: where the backpack is. */
+  private podpowiedzPlecaka() {
+    const KLUCZ = 'exp-podpowiedz-plecak';
+    try { if (localStorage.getItem(KLUCZ)) return; localStorage.setItem(KLUCZ, '1'); } catch { /* show it anyway */ }
+    this.h.toast(tx('🎒 Ekwipunek zmienisz w plecaku: stuknij swój portret → Plecak.', '🎒 Change your gear in the backpack: tap your portrait → Backpack.'), 7000);
   }
   private przyjmij() {
     const s = this.s!;
-    void this.zmien(() => { s.status = 'aktywny'; s.etap = 'dostawa'; this.wydajZestaw(); }, () => this.h.dialog({
+    void this.zmien(() => { s.status = 'aktywny'; s.etap = 'dostawa'; this.wydajZestaw(); }, () => this.dlg({
       title: tx('Dowódca naboru', 'Recruitment commander'),
-      text: this.zadanie(tx('Świetnie! Masz tu zgłoszenie i podstawowy sprzęt. Zanieś papier na posterunek – tam cię przyjmą na szkolenie.', 'Great! Here is your application and basic kit. Take the paper to the guard post – they will admit you to training there.'), tx(`zanieś zgłoszenie urzędnikowi (${s.miejsca.posterunek?.nazwa ?? ''}). Złota strzałka pokaże drogę.`, `take the application to the clerk (${s.miejsca.posterunek?.nazwa ?? ''}). The gold arrow shows the way.`)),
+      text: this.zadanie(tx('Świetnie! Złota strzałka pokaże ci drogę.', 'Great! The gold arrow will show you the way.'), tx(`zanieś zgłoszenie urzędnikowi na posterunku (${s.miejsca.posterunek?.nazwa ?? ''}).`, `take the application to the clerk at the guard post (${s.miejsca.posterunek?.nazwa ?? ''}).`)),
       buttons: [tx('Ruszam', 'On my way')], onChoose: () => this.pokazZestaw() }));
   }
 
@@ -761,7 +795,7 @@ export class NaborStrazy {
     if (s?.status === 'aktywny' && this.tutaj && s.miejsca.posterunek?.placeId === p.id && ['dostawa', 'decyzja', 'c_luk', 'luk_dokument'].includes(s.etap)) { this.urzednik(); return true; }
     if (!naborWlaczony() || this.h.city.loch) return false;
     if (s?.status === 'aktywny' || !mozeZaczac(s, session.story.prolog, session.missions[PROLOG_ID])) return false;
-    this.h.dialog({ title: tx('Posterunek straży', 'Guard post'), text: tx('Szukamy rekrutów. Chcesz przejść szkolenie straży? Dostaniesz sprzęt i trochę praktyki z mieczem i łukiem.', 'We are looking for recruits. Would you like to take the guard training? You get kit and some practice with sword and bow.'),
+    this.dlg({ title: tx('Posterunek straży', 'Guard post'), text: tx('Szukamy rekrutów. Chcesz przejść szkolenie straży?', 'We are looking for recruits. Would you like to take the guard training?'),
       buttons: [tx('Zapisuję się', 'Sign me up'), tx('Pozostałe sprawy', 'Other business')], zamknij: 1, onChoose: (i) => {
         if (i !== 0) return potem();
         if (s?.status === 'odmowa' && s.mapa) {
@@ -780,22 +814,22 @@ export class NaborStrazy {
     switch (s.etap) {
       case 'dostawa':
         return void this.zmien(() => { s.papiery = s.papiery.filter((q) => q !== 'zgloszenie'); przejdz(s, 'dostawa', 'trener'); },
-          () => this.h.dialog({ title, text: this.zadanie(tx(`No to co, rekrucie ${session.name}. Pora na pierwsze zadanie. Spokojnie, będzie łatwo.`, `Well then, recruit ${session.name}. Time for your first task. Relax, it will be easy.`), tx('zgłoś się do trenera na placu ćwiczeń.', 'report to the trainer at the training square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+          () => this.dlg({ title, text: this.zadanie(tx(`No to co, rekrucie ${session.name}. Pora na pierwsze zadanie. Spokojnie, będzie łatwo.`, `Well then, recruit ${session.name}. Time for your first task. Relax, it will be easy.`), tx('zgłoś się do trenera na placu ćwiczeń.', 'report to the trainer at the training square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
       case 'decyzja': return this.decyzja();
       case 'c_luk':
         return void this.zmien(() => {
           przejdz(s, 'c_luk', 'luk_sprzet');
           s.luk = 'luk_marcina';
           razem(s, 'kolczan', () => { this.daj('kolczan_lowcy'); gear.ammo.strzaly = Math.min(STRZALY.kolczan, gear.ammo.strzaly + NABOR.strzaly); });
-        }, () => this.h.dialog({ title, text: this.zadanie(tx('Oho, łuk Marcina. Nie było go w pobliżu? Może mu ukradli… Dobrze wiedzieć, wyślę patrol. A ty weź ten łuk i zanieś do trenera. Kołczan i strzały masz ode mnie.', "Oh, Marcin's bow. He wasn't around? Maybe it was stolen… Good to know, I'll send a patrol. You take the bow to the trainer. The quiver and arrows are on me."), tx('pokaż łuk trenerowi na placu.', 'show the bow to the trainer at the square.')), buttons: [tx('Dobrze', 'All right')], onChoose: () => {} }));
+        }, () => this.dlg({ title, text: this.zadanie(tx('Oho, łuk Marcina. Nie było go w pobliżu? Może mu ukradli… Dobrze wiedzieć, wyślę patrol. A ty weź ten łuk i zanieś do trenera. Kołczan i strzały masz ode mnie.', "Oh, Marcin's bow. He wasn't around? Maybe it was stolen… Good to know, I'll send a patrol. You take the bow to the trainer. The quiver and arrows are on me."), tx('pokaż łuk trenerowi na placu.', 'show the bow to the trainer at the square.')), buttons: [tx('Dobrze', 'All right')], onChoose: () => {} }));
       case 'luk_dokument':
         return void this.zmien(() => {
           s.papiery = s.papiery.filter((q) => q !== 'dokument_luk');
           przejdz(s, 'luk_dokument', 'koniec');
           razem(s, 'koniec', () => { session.exp += 100; session.missions[NABOR_ID] = 'done'; session.flagi.samouczek = 1; s.pozyczone = []; });
-        }, () => this.h.dialog({ title, text: tx(`Zapisane: ${session.name}, strażnik. Szkolenie ukończone – sprzęt jest teraz twój. Na tablicach w mieście i u gazeciarzy znajdziesz pierwsze zlecenia.`, `Recorded: ${session.name}, guard. Training complete – the kit is yours now. City boards and newsboys have your first jobs.`), buttons: [tx('Dziękuję', 'Thank you')], wazne: true, onChoose: () => {} }));
+        }, () => this.dlg({ title, text: tx(`Zapisane: ${session.name}, strażnik. Szkolenie ukończone – sprzęt jest teraz twój. Na tablicach w mieście i u gazeciarzy znajdziesz pierwsze zlecenia.`, `Recorded: ${session.name}, guard. Training complete – the kit is yours now. City boards and newsboys have your first jobs.`), buttons: [tx('Dziękuję', 'Thank you')], wazne: true, onChoose: () => {} }));
       default:
-        this.h.dialog({ title, text: tx('Masz swoje zadanie. Strzałka i dziennik pokazują następny krok.', 'You have your task. The arrow and the journal show the next step.'), buttons: [tx('Wracam do zadania', 'Back to it')], onChoose: () => {} });
+        this.dlg({ title, text: tx('Masz swoje zadanie. Strzałka i dziennik pokazują następny krok.', 'You have your task. The arrow and the journal show the next step.'), buttons: [tx('Wracam do zadania', 'Back to it')], onChoose: () => {} });
     }
   }
 
@@ -810,7 +844,7 @@ export class NaborStrazy {
     if (!s.galezie.includes('C')) opcje.push({ t: tx('C · „Walkę mam we krwi, po co mi trening?”', 'C · "Fighting is in my blood, why train?"'), f: () => this.galazC() });
     opcje.push({ t: tx('D · „Ta cała straż to strata czasu, wypisuję się”', 'D · "This whole guard is a waste of time, I quit"'), f: () => this.galazD() });
     const tekst = s.galezie.length ? tx('Wróciłeś. To co teraz?', 'You are back. What now?') : tx('No proszę, szybko poszło. Podobało się?', 'Well, that was quick. Did you enjoy it?');
-    this.h.dialog({ title, text: tekst, buttons: opcje.map((o) => o.t), odpowiedzi: true, onChoose: (i) => opcje[i]?.f() });
+    this.dlg({ title, text: tekst, buttons: opcje.map((o) => o.t), odpowiedzi: true, onChoose: (i) => opcje[i]?.f() });
   }
   private galazA() {
     const s = this.s!;
@@ -820,21 +854,21 @@ export class NaborStrazy {
       s.etap = 'luk_sprzet';
       s.luk = 'luk';
       razem(s, 'luk_A', () => { this.daj('luk'); this.daj('kolczan_lowcy'); gear.ammo.strzaly = Math.min(STRZALY.kolczan, gear.ammo.strzaly + NABOR.strzaly); });
-    }, () => this.h.dialog({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Dobrze. Masz tu łuk, kołczan i 99 strzał. Trener na placu pokaże ci resztę.', 'Good. Here are a bow, a quiver and 99 arrows. The trainer at the square will show you the rest.'), tx('idź do trenera łuku na placu.', 'go to the bow trainer at the square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+    }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Dobrze. Masz tu łuk, kołczan i 99 strzał. Trener na placu pokaże ci resztę.', 'Good. Here are a bow, a quiver and 99 arrows. The trainer at the square will show you the rest.'), tx('idź do trenera łuku na placu.', 'go to the bow trainer at the square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private galazB() {
     const s = this.s!;
-    void this.zmien(() => { s.galezie.push('B'); s.etap = 'b_krzepa'; }, () => this.h.dialog({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Porządny trening? Proszę bardzo. Trener już na ciebie czeka.', 'Proper training? Be my guest. The trainer is waiting for you.'), tx(`wróć do trenera – chce, żebyś miał krzepę ${NABOR.bKrzepa}.`, `go back to the trainer – he wants your strength at ${NABOR.bKrzepa}.`)), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+    void this.zmien(() => { s.galezie.push('B'); s.etap = 'b_krzepa'; }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Porządny trening? Proszę bardzo. Trener już na ciebie czeka.', 'Proper training? Be my guest. The trainer is waiting for you.'), tx(`wróć do trenera – chce, żebyś miał krzepę ${NABOR.bKrzepa}.`, `go back to the trainer – he wants your strength at ${NABOR.bKrzepa}.`)), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private galazC() {
     const s = this.s!;
     void this.zmien(() => { s.galezie.push('C'); s.etap = 'c_krypta'; s.miejsca.krypta = this.planKrypty(); },
-      () => this.h.dialog({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find."), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+      () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find."), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private galazD() {
     const s = this.s!;
     const title = tx('Urzędnik straży', 'Guard clerk');
-    this.h.dialog({ title, text: tx('Na pewno? Siłą cię nie zatrzymamy.', 'Are you sure? We will not keep you by force.'), buttons: [tx('Zostaję', 'I stay'), tx('Odchodzę', 'I leave')], zamknij: 0, grozny: 1, onChoose: (i) => {
+    this.dlg({ title, text: tx('Na pewno? Siłą cię nie zatrzymamy.', 'Are you sure? We will not keep you by force.'), buttons: [tx('Zostaję', 'I stay'), tx('Odchodzę', 'I leave')], zamknij: 0, grozny: 1, onChoose: (i) => {
       if (i !== 1) return this.decyzja();
       void this.zmien(() => {
         for (const id of s.pozyczone) if (!s.oczekujace.includes(id)) takeItem(id);
@@ -844,7 +878,7 @@ export class NaborStrazy {
         s.status = 'rezygnacja';
         session.missions[NABOR_ID] = 'done';
         session.flagi.samouczek = 1;
-      }, () => this.h.dialog({ title, text: tx('Sprzęt oddany. Powodzenia na własną rękę.', 'Kit returned. Good luck on your own.'), buttons: [tx('Do widzenia', 'Goodbye')], onChoose: () => {} }));
+      }, () => this.dlg({ title, text: tx('Sprzęt oddany. Powodzenia na własną rękę.', 'Kit returned. Good luck on your own.'), buttons: [tx('Do widzenia', 'Goodbye')], onChoose: () => {} }));
     } });
   }
 
@@ -884,7 +918,7 @@ export class NaborStrazy {
       return this.mowTrener(tx(`Krzepa ${NABOR.bKrzepa}, nie mniej. Masz ${skillLevel('miecz')}. Kukła czeka.`, `Strength ${NABOR.bKrzepa}, no less. You have ${skillLevel('miecz')}. The dummy is waiting.`), tx('Ćwiczę', 'Practising'), () => {});
     }
     if (e === 'luk_sprzet') {
-      return this.mowTrener(this.zadanie(tx('Łuk trzymasz tak. Naciągasz i puszczasz. Proste, nie? Zdejmij miecz i tarczę, załóż łuk i kołczan i pokaż, co potrafisz.', 'You hold the bow like this. Draw and release. Simple, right? Take off the sword and shield, put on the bow and quiver and show me what you can do.'), tx('załóż łuk i kołczan (portret → Plecak).', 'equip the bow and quiver (portrait → Backpack).')), tx('Zakładam', 'Putting it on'), () => {});
+      return this.mowTrener(this.zadanie(tx('Łuk trzymasz tak. Naciągasz i puszczasz. Proste, nie? Zdejmij miecz i tarczę, załóż łuk i kołczan i pokaż, co potrafisz.', 'You hold the bow like this. Draw and release. Simple, right? Take off the sword and shield, put on the bow and quiver and show me what you can do.'), tx('załóż łuk i kołczan.', 'equip the bow and quiver.')), tx('Zakładam', 'Putting it on'), () => this.podpowiedzPlecaka());
     }
     if (e === 'luk_kukla') return this.mowTrener(this.wskazowkaLuku(), tx('Dobrze', 'All right'), () => {});
     if (e === 'luk_tarcza') return this.mowTrener(tx('Celuj w moją tarczę – będę robił uniki.', 'Aim at my shield – I will dodge.'), tx('Zaczynamy', "Let's go"), () => this.startTarcza(), tx('Za chwilę', 'In a moment'));
@@ -947,7 +981,7 @@ export class NaborStrazy {
     if (!s.mapa) return { id: NABOR_ID, main: true, title, text: tx('Ktoś cię woła…', 'Someone is calling you…'), pos: null, color: '#ffd76a' };
     if (this.h.city.loch) return { id: NABOR_ID, main: true, title, text: tx('Przeszukaj piwnice i otwórz skrzynię.', 'Search the cellars and open the chest.'), pos: null, color: '#ffd76a' };
     const T: Record<EtapNaboru, [string, string, MiejsceNaboru | 'trener' | null]> = {
-      oferta: ['Porozmawiaj z dowódcą naboru.', 'Talk to the recruitment commander.', 'nabor'],
+      oferta: ['Dowódca naboru czeka na ciebie. Porozmawiaj z nim.', 'The recruitment commander is waiting for you. Talk to him.', 'nabor'],
       dostawa: ['Zanieś zgłoszenie na posterunek.', 'Take the application to the guard post.', 'posterunek'],
       trener: ['Zgłoś się do trenera na placu ćwiczeń.', 'Report to the trainer at the training square.', 'trener'],
       kukla: [s.kuklaMiecz >= NABOR.kuklaMiecz ? 'Wróć do trenera.' : `Trafiaj kukłę mieczem (${s.kuklaMiecz}/${NABOR.kuklaMiecz}).`, s.kuklaMiecz >= NABOR.kuklaMiecz ? 'Go back to the trainer.' : `Hit the dummy with your sword (${s.kuklaMiecz}/${NABOR.kuklaMiecz}).`, s.kuklaMiecz >= NABOR.kuklaMiecz ? 'trener' : 'plac'],

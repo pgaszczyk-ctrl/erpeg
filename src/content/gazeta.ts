@@ -246,6 +246,10 @@ export interface Wiesc {
 /** „Co nowego” – newest first. Written for players, short and without jargon. Update with each release. */
 export const NOWOSCI: Wiesc[] = [
   {
+    data: '07.12.2026', tytul: { pl: 'Rozmowy pisane na żywo', en: 'Talks written as you watch' },
+    tresc: { pl: 'Rozmowy i zadania pojawiają się litera po literze. Dotknięcie pokazuje od razu cały akapit, a odpowiedzi czekają, aż przeczytasz wszystko. Tempo zmienisz w Ustawieniach (wolno, normalnie, szybko, od razu). Przy tworzeniu postaci wariant przygody wybierasz z dużych kart – przesuń palcem albo użyj strzałek.', en: 'Talks and quests now appear letter by letter. A tap shows the whole paragraph at once, and the answers wait until you have read it all. Change the pace in Settings (slow, normal, fast, instant). When you create a character, pick the adventure mode from big cards – swipe or use the arrow keys.' },
+  },
+  {
     data: '29.11.2026', tytul: { pl: 'Więcej miejsca na telefonie', en: 'More room on phones' },
     tresc: { pl: 'Na małych telefonach trzymanych poziomo przyciski zajmują dużo mniej miejsca. Atak stoi w prawym dolnym rogu, a reszta ciasno wokół niego. „Akcja” pojawia się tylko obok kogoś lub czegoś, „Lecz” tylko gdy jesteś ranny. Nazwa miasta i pogoda wysuwają się na chwilę, gdy się zmienią, a zadanie to kółko z liczbą – dotknij, żeby otworzyć dziennik. Widok startuje trochę bliżej.', en: 'On small phones held sideways the buttons take far less room. Attack sits in the bottom-right corner with the rest close around it. “Act” appears only next to someone or something, “Heal” only when you are hurt. The town and weather slide out for a moment when they change, and the quest is a numbered dot – tap it to open the journal. The view starts a little closer.' },
   },
