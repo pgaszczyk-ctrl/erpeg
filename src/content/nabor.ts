@@ -38,6 +38,8 @@ export const NABOR = {
   dokumentS: 60,
   dokumentKrzepa: 2,
   dokumentMaksS: 300,
+  /** Branch C: healing potions handed over with the cellar task (owner, 7 Dec 2026). */
+  miksturyKrypta: 4,
   /** Branch B: the trainer wants this krzepa. */
   bKrzepa: 3,
   /** Bow defence: four recruits at this share of the reference imp's speed; two hits each; five tries in a row. */

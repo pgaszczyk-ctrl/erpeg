@@ -187,7 +187,11 @@ try {
   d = await pogadaj('trener'); await choose(0); await czekajEtap('decyzja');
   assert(saved.bag.some((s) => s.item === 'zelazny_jakosc2'), 'B: better sword');
   d = await pogadaj('urzednik'); assert.equal(d.buttons.length, 3, 'B not again');
-  await choose(1); await czekajEtap('c_krypta'); await czekajDialog(/piwnicach|cellars/); await choose(0);
+  const miksturyPrzed = await ev(() => window.__game.scene.getScene('game').potions());
+  await choose(1); await czekajEtap('c_krypta'); d = await czekajDialog(/piwnicach|cellars/);
+  assert.match(d.text, /alchemika|alchemist/, 'where to buy potions');
+  assert.equal(await ev(() => window.__game.scene.getScene('game').potions()), miksturyPrzed + 4, 'four potions with the cellar task');
+  await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').lochy?.lista.some((w) => w.id === 'misja:nabor.c:0'), null, { timeout: 20000 });
   console.log('krypta', JSON.stringify(saved.story.nabor.miejsca.krypta));
   // The dungeon's chest (GameScene records the mission dungeon's chest like this).

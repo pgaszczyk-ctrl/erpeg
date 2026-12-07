@@ -962,8 +962,13 @@ export class NaborStrazy {
   }
   private galazC() {
     const s = this.s!;
-    void this.zmien(() => { s.galezie.push('C'); s.etap = 'c_krypta'; s.miejsca.krypta = this.planKrypty(); },
-      () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find."), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+    // Four healing potions just in case, and where to buy more (owner, 7 Dec 2026).
+    let dostal = 0;
+    void this.zmien(() => {
+      s.galezie.push('C'); s.etap = 'c_krypta'; s.miejsca.krypta = this.planKrypty();
+      razem(s, 'c_mikstury', () => { for (let i = 0; i < NABOR.miksturyKrypta; i++) if (addPotion() !== false) dostal++; });
+    }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find.")
+        + (dostal ? '\n\n' + tx(`Masz tu ${dostal} ${dostal === 1 ? 'miksturę' : 'mikstury'} leczenia, na wszelki wypadek. Więcej kupisz u alchemika – ma pracownię przy każdej stacji benzynowej.`, `Here, ${dostal} healing potion${dostal === 1 ? '' : 's'}, just in case. You can buy more from an alchemist – there is a workshop at every petrol station.`) : ''), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private galazD() {
     const s = this.s!;
