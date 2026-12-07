@@ -331,7 +331,10 @@ class ZiemiaWTle {
 
   constructor() {
     try {
-      const ile = Math.max(1, Math.min(2, (navigator.hardwareConcurrency || 2) - 1));
+      // Owner, 7 Dec 2026 („bardzo długo wisi” the loading cover): the first view waits for 4–6 chunks of 2–5 s each,
+      // two workers did them two at a time. Up to 4 where there are cores and memory (each worker keeps its own caches).
+      const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+      const ile = Math.max(1, Math.min(mem <= 4 ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1));
       for (let i = 0; i < ile; i++) {
         const w = new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' });
         w.onmessage = (e: MessageEvent<{ nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number }>) => {

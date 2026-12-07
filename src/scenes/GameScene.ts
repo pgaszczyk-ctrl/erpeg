@@ -1,4 +1,4 @@
-import { dodaj, odcinek } from '../odcinki';
+import { dodaj, odcinek, mierzScene } from '../odcinki';
 import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
 import { ponawiajZasoby } from '../ladowanieZasobow';
 import { dzienPrzejec } from '../przejete';
@@ -655,6 +655,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    // Hitch log: each method and helper gets its own section (src/odcinki.ts).
+    mierzScene(this, 'g');
+    for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'g'));
     ponawiajZasoby(this);
     for (const { id } of PRZEDMIOTY) {
       const image = obrazKatalogu(id);

@@ -170,7 +170,7 @@ function kontekst(game: Gra, pomiar: Record<string, number>) {
     obiekty_ui: ui?.children?.list.length ?? 0,
     tekstury: game.textures.getTextureKeys().length,
     // The last long frames and where their time went (src/odcinki.ts).
-    zaciecia: ostatnieZaciecia().slice(-6).map((z) => ({ ms: z.ms, ...z.s })),
+    zaciecia: ostatnieZaciecia().slice(-8).map((z) => ({ ms: z.ms, t: z.t, ...z.s })),
     kawalki_ms: (w.__czasyKawalkow ?? []).slice(-6),
     kawalki_calosc_ms: (w.__czasyCalosci ?? []).slice(-6),
     mapa: s?.mapView?.diagnostics(),

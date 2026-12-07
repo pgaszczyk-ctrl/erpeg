@@ -1,4 +1,5 @@
 import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
+import { mierzScene } from '../odcinki';
 import type { RysunekKamienia } from '../kamienie/rysunek';
 import { rangedWeapon } from '../inventory';
 import { openMusic } from '../ui/music';
@@ -127,6 +128,9 @@ export class UIScene extends Phaser.Scene {
   }
 
   create() {
+    // Hitch log: each method and helper gets its own section (src/odcinki.ts).
+    mierzScene(this, 'u');
+    for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'u'));
     this.scene.setVisible(!loadingGame());
     // Lay everything out in CSS pixels; the camera enlarges it to the sharper canvas.
     // (centred, not with origin 0: Graphics were drawn off their place that way)
