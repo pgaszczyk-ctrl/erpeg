@@ -12,6 +12,8 @@ import { SKALA_POSTACI } from './skala';
 
 /** Tufts whose base is this many world px in front of the feet can reach the hero; blades are ≤ 16 px tall. */
 const PRZOD = 14, BOK = 14, WYS = 18;
+/** Grass over the hero reaches only this many world px above his soles (legs; the body and weapon stay readable). */
+const DO_KOLAN = 9;
 const W = BOK * 2 + 10, H = PRZOD + WYS + 2;
 
 export interface TrawaHost {
@@ -74,6 +76,8 @@ export class TrawaPrzod {
       runo(o, k.x - x0, k.y - y0, k.rodzaj, k.seed, 0);
       ile++;
     }
+    // Only up to the hero's knees/hips: tall blades above that would hide his whole body.
+    o.px.fill(0, 0, Math.max(0, WYS - DO_KOLAN) * W);
     if (!ile) { this.img.setVisible(false); return; }
     if (pora) poraNaZiemi(o, x0, y0, this.rodzajW, pora);
     if (sn > 0) osniezPodloze(o, x0, y0, this.rodzajW, (x, y) => this.host.snieg(x / GEN_DOTS, y / GEN_DOTS));
