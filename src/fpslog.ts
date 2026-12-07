@@ -4,6 +4,7 @@ import { note } from './log';
 import { OSTROSC, NA_BATERII } from './screen';
 import { WERSJA, WERSJA_TEST, TEST, BUILD } from './version';
 import { loadingGame } from './ui/loadingMap';
+import { dodaj, nowaKlatka, ostatnieZaciecia } from './odcinki';
 
 // Slow-frame log (owner, 27 Oct 2026: „gra zaczęła żabkować – licz fps i wysyłaj log poniżej 40”).
 // Counts real frames with requestAnimationFrame while the hero is actually playing (game scene
@@ -51,9 +52,19 @@ export function installFpsLog(game: Gra) {
     return !game.scene.isPaused('game');
   };
 
-  game.events.on('prestep', () => (poczatekKroku = performance.now()));
+  let poczatekRysowania = 0;
+  game.events.on('prestep', () => {
+    poczatekKroku = performance.now();
+    nowaKlatka(poczatekKroku);
+  });
+  game.events.on('prerender', () => {
+    poczatekRysowania = performance.now();
+    if (poczatekKroku) dodaj('logika', poczatekRysowania - poczatekKroku);
+  });
   game.events.on('postrender', () => {
-    if (poczatekKroku && gra()) cpu.push(performance.now() - poczatekKroku);
+    const t = performance.now();
+    if (poczatekRysowania) dodaj('rysowanie', t - poczatekRysowania);
+    if (poczatekKroku && gra()) cpu.push(t - poczatekKroku);
   });
 
   const reset = () => {
@@ -158,6 +169,8 @@ function kontekst(game: Gra, pomiar: Record<string, number>) {
     widoczne: lista.filter((o) => o.visible !== false).length,
     obiekty_ui: ui?.children?.list.length ?? 0,
     tekstury: game.textures.getTextureKeys().length,
+    // The last long frames and where their time went (src/odcinki.ts).
+    zaciecia: ostatnieZaciecia().slice(-6).map((z) => ({ ms: z.ms, ...z.s })),
     kawalki_ms: (w.__czasyKawalkow ?? []).slice(-6),
     kawalki_calosc_ms: (w.__czasyCalosci ?? []).slice(-6),
     mapa: s?.mapView?.diagnostics(),

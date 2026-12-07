@@ -1,3 +1,4 @@
+import { odcinek } from '../odcinki';
 import { makieta, PUNKT_MAKIETY, rysowanaMakieta, tablicaMakiety } from '../ui/makieta';
 import { stylRegionu } from '../content/styleRegionow';
 import { krajWPunkcie } from '../kraj';
@@ -944,7 +945,7 @@ export class MapRenderer {
         if (z.stary || ZAPAS!.klucz !== this.sniegKlucz) this.stale.add(k); // repainted in the background, this picture stays until then
         return;
       }
-      const order = this.groundOrder(x0, y0);
+      const order = odcinek('kawalek-zlecenie', () => this.groundOrder(x0, y0));
       const zywe = () => c.key === k && c.ver === ver && this.chunks.get(k) === c && this.scene.textures.exists(c.tex.key);
       const waga = () => (cx - (this.lastMid.x / CHUNK - 0.5)) ** 2 + (cy - (this.lastMid.y / CHUNK - 0.5)) ** 2;
       przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order, { zywe, waga })).then((ready) => {
@@ -954,7 +955,7 @@ export class MapRenderer {
           czasyWorker.push(Math.round(ready.computeMs));
           if (czasyWorker.length > 20) czasyWorker.shift();
         }
-        this.paint(ctx, x0, y0, ready.ziemia);
+        odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia));
         this.wykoncz(c, x0, y0, ver, { drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
@@ -988,13 +989,13 @@ export class MapRenderer {
     this.dropCrowns(c);
     c.wysokie = wysokieNowe;
     c.dane = d;
-    c.crowns = d.drzewa.map((t) => this.korony.make(t));
+    c.crowns = odcinek('kawalek-korony', () => d.drzewa.map((t) => this.korony.make(t)));
     c.steam = [...d.para.map(([px, py]) => this.korony.steam(px, py)), ...d.fale.map(([px, py]) => this.korony.fala(px, py)), ...d.wyrzuty.map((z) => this.korony.wyrzut(z))];
     c.zbior = d.zbior.map((q) => ({ id: idRosliny(q.x, q.y), x: q.x / GEN_DOTS, y: q.y / GEN_DOTS, veg: q.przedmiot, k: q.k }));
     c.ripe = this.onRipe ? c.zbior.filter((q) => !STAN.zebrane.has(q.id)).map((q) => this.onRipe!(q)).filter((im): im is Phaser.GameObjects.Image => !!im) : undefined;
     (czasyKawalkow.push(Math.round(performance.now() - t1)), czasyKawalkow.length > 20 && czasyKawalkow.shift());
     (czasyCalosci.push(Math.round(performance.now() - t0)), czasyCalosci.length > 20 && czasyCalosci.shift());
-    c.tex.refresh();
+    odcinek('kawalek-wysylka', () => c.tex.refresh());
     c.img.setPosition(x0, y0).setVisible(true);
     c.paintedVer = ver;
   }

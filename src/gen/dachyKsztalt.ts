@@ -119,15 +119,63 @@ export function ksztaltNaDachu(obraz: Obraz, pierscien: number[], forma: FormaKs
   let ymin = Infinity, ymax = -Infinity;
   for (let i = 1; i < r.length; i += 2) { ymin = Math.min(ymin, r[i]); ymax = Math.max(ymax, r[i]); }
   // Distance to the outline (mansard) and the along-wall coordinate of the nearest wall (dormers).
-  const odl = (x: number, y: number): [number, number] => {
+  // Speed (owner, 7 Dec 2026: chunks took 4–16 s, 70 % of it here): edges sit in a grid of KR px cells and the search
+  // walks rings of cells outwards, stopping once no farther cell can hold a nearer edge. Same edges, same arithmetic and
+  // the same tie rule (the earlier edge in outline order wins), so the picture is identical to testing every edge.
+  // Speed (owner, 7 Dec 2026: chunks took 4–16 s, 70 % of it in this distance): the outline's box is cut into KR px cells
+  // and each cell keeps only the edges that can be nearest to some point inside it (lower bound ≤ the best upper bound).
+  // Same edges, same arithmetic, same tie rule (the earlier edge in outline order wins) → the same picture as testing
+  // every edge. Points outside the box test every edge.
+  const KR = 4, POL = (KR * Math.SQRT2) / 2;
+  let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+  for (let i = 0; i < r.length; i += 2) { gx0 = Math.min(gx0, r[i]); gx1 = Math.max(gx1, r[i]); gy0 = Math.min(gy0, r[i + 1]); gy1 = Math.max(gy1, r[i + 1]); }
+  const GW = Math.floor((gx1 - gx0) / KR) + 1, GH = Math.floor((gy1 - gy0) / KR) + 1;
+  // Edge e = from vertex e−1 (the last one for e = 0) to vertex e, in the old loop's order.
+  const EA = new Float64Array(n * 6);
+  for (let e = 0; e < n; e++) {
+    const i = e * 2, j = e === 0 ? r.length - 2 : i - 2;
+    const ax = r[j], ay = r[j + 1], ex = r[i] - ax, ey = r[i + 1] - ay, L2 = ex * ex + ey * ey || 1;
+    EA[e * 6] = ax; EA[e * 6 + 1] = ay; EA[e * 6 + 2] = ex; EA[e * 6 + 3] = ey; EA[e * 6 + 4] = L2; EA[e * 6 + 5] = Math.sqrt(L2);
+  }
+  const doOdcinka = (e: number, x: number, y: number) => {
+    const o = e * 6, ax = EA[o], ay = EA[o + 1], ex = EA[o + 2], ey = EA[o + 3];
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / EA[o + 4]));
+    return Math.hypot(ax + ex * t - x, ay + ey * t - y);
+  };
+  // Candidates of cell c: KAND[START[c] … START[c + 1]), in edge order.
+  const START = new Int32Array(GW * GH + 1);
+  const kand: number[] = [];
+  const dc = new Float64Array(n);
+  for (let cy = 0; cy < GH; cy++) for (let cx = 0; cx < GW; cx++) {
+    const sx = gx0 + (cx + 0.5) * KR, sy = gy0 + (cy + 0.5) * KR;
+    let gorna = Infinity;
+    for (let e = 0; e < n; e++) { dc[e] = doOdcinka(e, sx, sy); gorna = Math.min(gorna, dc[e] + POL); }
+    for (let e = 0; e < n; e++) if (dc[e] - POL <= gorna + 1e-6) kand.push(e);
+    START[cy * GW + cx + 1] = kand.length;
+  }
+  const KAND = Int32Array.from(kand);
+  let ostX = NaN, ostY = NaN, ostD = 0, ostW = 0;
+  /** Along-wall coordinate of the nearest wall found by the last `odl` call. */
+  let odlWz = 0;
+  /** Distance from (x, y) to the outline (and `odlWz`). */
+  const odl = (x: number, y: number): number => {
+    if (x === ostX && y === ostY) { odlWz = ostW; return ostD; } // the same point asked twice in a row (height, then dormers)
+    const cx = Math.floor((x - gx0) / KR), cy = Math.floor((y - gy0) / KR);
     let d = Infinity, wz = 0;
-    for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
-      const ax = r[j], ay = r[j + 1], ex = r[i] - ax, ey = r[i + 1] - ay, L2 = ex * ex + ey * ey || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / L2));
+    const test = (e: number) => {
+      const o = e * 6, ax = EA[o], ay = EA[o + 1], ex = EA[o + 2], ey = EA[o + 3];
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / EA[o + 4]));
       const dd = Math.hypot(ax + ex * t - x, ay + ey * t - y);
-      if (dd < d) { d = dd; wz = t * Math.sqrt(L2); }
-    }
-    return [d, wz];
+      if (dd < d) { d = dd; wz = t * EA[o + 5]; }
+    };
+    // Cell edges go to the lower cell, so a point exactly on gx1/gy1 still has a cell; outside the box: every edge.
+    if (cx >= 0 && cy >= 0 && cx < GW && cy < GH && x - (gx0 + cx * KR) <= KR && y - (gy0 + cy * KR) <= KR) {
+      const c = cy * GW + cx;
+      for (let q = START[c]; q < START[c + 1]; q++) test(KAND[q]);
+    } else for (let e = 0; e < n; e++) test(e);
+    ostX = x; ostY = y; ostD = d; ostW = wz;
+    odlWz = wz;
+    return d;
   };
   const spadek = forma === 'stromy' ? 1.35 : 0.72;
   const mansA = Math.min(polW * 0.4, 8), mansMax = mansA * 2.1 + Math.max(0, polW - mansA) * 0.3;
@@ -149,8 +197,8 @@ export function ksztaltNaDachu(obraz: Obraz, pierscien: number[], forma: FormaKs
   const wys = (x: number, y: number): number => {
     switch (forma) {
       case 'dworzec': { const v = (V(x, y) - vc) / polW; return hHali * Math.sqrt(Math.max(0, 1 - v * v)); }
-      case 'ogrod': return odl(x, y)[0] < 2.2 ? 0 : krzak(x, y);
-      case 'mansarda': { const d = odl(x, y)[0]; return d < mansA ? d * 2.1 : mansA * 2.1 + (d - mansA) * 0.3; }
+      case 'ogrod': return odl(x, y) < 2.2 ? 0 : krzak(x, y);
+      case 'mansarda': { const d = odl(x, y); return d < mansA ? d * 2.1 : mansA * 2.1 + (d - mansA) * 0.3; }
       case 'szed': { const f = ((y - ymin) / okres) % 1; return hSzed * f; }
       default: return Math.max(0, spadek * (polW - Math.abs(V(x, y) - vc)));
     }
@@ -193,7 +241,7 @@ export function ksztaltNaDachu(obraz: Obraz, pierscien: number[], forma: FormaKs
       let lum = nx * L[0] + ny * L[1] + nz * L[2];
       let c: number, sc = 1;
       if (forma === 'mansarda') {
-        const [d, wz] = odl(x, y);
+        const d = odl(x, y), wz = odlWz;
         if (d < mansA) {
           sc = 1;
           if (Math.floor(d * 1.5) % 2 === 1) lum -= 0.12;
@@ -216,7 +264,7 @@ export function ksztaltNaDachu(obraz: Obraz, pierscien: number[], forma: FormaKs
         c = mos ? MOSIADZ_K[lum > 0.3 ? 3 : lum > 0 ? 2 : 1] : zebro || platew ? (lum > 0.3 ? hex('#4a4e58') : hex('#2c2e36')) : SZKLO[Math.max(0, Math.min(3, Math.round(1.2 + lum * 2.2 + (hash(Math.floor(u / 6), Math.floor(luk / 4), seed) < 0.15 ? 1 : 0))))];
         if (Math.abs(v) > polW - 0.6) c = hex('#2c2e36');
       } else if (forma === 'ogrod') {
-        const d = odl(x, y)[0];
+        const d = odl(x, y);
         if (d < 2.2) { sc = 2; c = ton(MATERIALY.kamien.tony, d < 0.8 ? 0.6 : 0.1); }
         else if (h > 0.05) c = ton(ZIELEN_KRZAK, lum);
         else if (Math.abs(U(x, y) - (A.u0 + A.u1) / 2) < 1.2 || Math.abs(V(x, y) - vc) < 1.2) c = ton(ZWIR, 0.2 + (hash(Math.floor(x), Math.floor(y), seed) - 0.5) * 0.4);

@@ -1,3 +1,4 @@
+import { dodaj, odcinek } from '../odcinki';
 import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
 import { dzienPrzejec } from '../przejete';
 import { formatCzasKm, formatCzasPodrozy } from '../czasPodrozy';
@@ -1849,7 +1850,9 @@ export class GameScene extends Phaser.Scene {
     if (!this.vision.length || (ruszyl && teraz - this.wzrokAt >= FOG_ODSTEP_MS)) {
       this.wzrokAt = teraz;
       this.seenNow = new Set();
+      const t0 = performance.now();
       this.vision = visionPolygon(this.city, this.explored, p.x, p.y + 2, a, efektBroni('swiatlo') ? SWIATLO : 1, this.seenNow, session.level.tyl, this.viewCone());
+      dodaj('wzrok', performance.now() - t0);
       for (const b of this.seenNow) {
         if (this.seenEver.has(b)) continue;
         this.seenEver.add(b);
@@ -1860,7 +1863,7 @@ export class GameScene extends Phaser.Scene {
     const fv = this.mglaWidok;
     const armaty = this.artillery?.odkryteWMgle() ?? [];
     if (this.wzrokAt === teraz || Math.abs(cam.x - fv.x) > 24 || Math.abs(cam.y - fv.y) > 24 || cam.width !== fv.w || teraz - fv.at > 1000 || teraz < fv.at || armaty.length !== fv.armaty) {
-      this.fogView.update(this.cameras.main, this.vision, this.seenNow, armaty);
+      odcinek('mgla', () => this.fogView.update(this.cameras.main, this.vision, this.seenNow, armaty));
       this.mglaWidok = { x: cam.x, y: cam.y, w: cam.width, at: teraz, armaty: armaty.length };
     }
     for (const e of this.enemies) if (!e.isDead) e.setVisible(!e.inAir && pointInPolygon(this.vision, e.x, e.y));

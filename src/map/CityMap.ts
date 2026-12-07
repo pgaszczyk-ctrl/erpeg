@@ -949,7 +949,12 @@ export class CityMap {
                   return res.json() as Promise<RawTile>;
                 });
           job = retry(get, 3)
-            .then((t) => this.addTile(cx, cy, t))
+            .then((t) => {
+              // Timed for the hitch log (src/odcinki.ts registers the hook; CityMap keeps type-only imports for Node).
+              const t0 = performance.now();
+              this.addTile(cx, cy, t);
+              (globalThis as { __dodajOdcinek?: (n: string, ms: number) => void }).__dodajOdcinek?.('kafel', performance.now() - t0);
+            })
             .finally(() => this.pendingTiles.delete(k));
           this.pendingTiles.set(k, job);
         }
