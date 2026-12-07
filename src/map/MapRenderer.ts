@@ -33,7 +33,6 @@ import { STAN } from './drzewa09';
 import { POLA, miesiacUpraw } from '../content/pola';
 import { idRosliny, ksztaltBudynku, pokrycieZCm, stylMostu, type WielkoscMiasta, type Most } from '../gen';
 import { weather } from '../weather';
-import { TEST } from '../version';
 import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca } from '../content/slonce';
 import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
@@ -303,11 +302,11 @@ function pointIn(r: number[], x: number, y: number) {
 /** In the mountains the snow depth doubles every this many metres above where it was measured (and thins below). */
 const SNIEG_WYSOKOSC_M = 650;
 
-/** Sun shadows on (content/slonce.ts): TEST by default, `?slonce=0|1` remembered on the device. */
+/** Sun shadows on (content/slonce.ts): on by default (since 1.091), `?slonce=0|1` remembered on the device. */
 let slonceFlaga: boolean | null = null;
 export function slonceWlaczone() {
   if (slonceFlaga !== null) return slonceFlaga;
-  let v = CIEN_SLONCA.wlaczone && TEST;
+  let v = CIEN_SLONCA.wlaczone;
   try {
     const q = new URLSearchParams(location.search).get('slonce');
     if (q === '0' || q === '1') localStorage.setItem('exp-slonce', q);

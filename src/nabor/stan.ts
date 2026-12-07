@@ -116,12 +116,12 @@ export function lukCwiczenieZaliczone(baza: number | undefined, teraz: number, m
   return teraz >= baza + 1;
 }
 
-/** On on the TEST build (owner, 6 Dec 2026); `?nabor=0|1` overrides it. */
+/** On everywhere since 1.106 (owner, 6 Dec 2026: „wszystkie na test i prod”); `?nabor=0|1` overrides it. */
 export function naborWlaczony(): boolean {
   try {
     const q = new URLSearchParams(location.search).get('nabor');
     if (q === '0') return false;
     if (q === '1') return true;
   } catch { /* Node / no page */ }
-  return (import.meta as { env?: { VITE_TEST?: string } }).env?.VITE_TEST === '1';
+  return true;
 }
