@@ -19,7 +19,7 @@ import type { Siedlisko } from '../siedliska/typy';
 import { stylPoId } from '../content/styleRegionow';
 import { brudWokol, type Zaniedbanie } from '../gen/przejete';
 import { PRZEJETE } from '../content/przejete';
-import { GATUNKI, osniezPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
+import { GATUNKI, osniezPodloze, oszronPodloze, poraNaZiemi, malujPodloze, malujWode, posiejRuno, runo, nowy, hash, hex, ciemniej, mieszaj, budynek, cienBudynku, tonyZKoloru, MATERIALY, poziomSteampunku, poleM2, type WielkoscMiasta, type ZrodloPary, type Rodzaj, type Obraz } from '../gen';
 
 // Ziemia i budynki kawałka z generatora (overhaul 09) – bez DOM-u, więc liczy się też w Web Workerze (ziemia09.worker.ts).
 
@@ -64,6 +64,8 @@ export interface Budynek09 {
   forma?: FormaObrotowa | FormaKsztaltu;
   /** Snow on the roof, 0..1 coverage (src/gen/snieg.ts), quantized so pictures can be cached. */
   snieg?: number;
+  /** Hoarfrost on the roof 0..1 (cold nights), quantized. */
+  szron?: number;
   /** Zajęty dziś przez chochliki/bandytów (src/przejete.ts): mroczniejszy, brud dookoła, dym. */
   przejety?: Zaniedbanie;
 }
@@ -104,6 +106,8 @@ export interface Zlecenie {
   szlaki?: { linie: { p: number[]; pol: number }[]; wolne: number; rzadziej: number; zostaje: number };
   /** Snow on the ground: constant coverage `p` (0..1), or a grid of coverage every `b` gen px (w × w corners from the kind map's corner; mountains: more snow higher up). */
   snieg?: { p: number } | { b: number; w: number; g: Float32Array };
+  /** Hoarfrost 0..1 on the ground (21–7 at ≤ 0 °C, owner 7 Dec 2026). */
+  szron?: number;
   /** Pora roku w kawałku (content/poryRoku.ts): kolor trawy i łąk, zimą gołe liściaste rzucają rzadki cień. */
   pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
@@ -252,11 +256,11 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   // Steampunk wg wielkości miasta i budynku (właściciel 5.10.2026, GENERATOR_SWIATA 0.10): rury, kotły, lunety, para.
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
   const Z = b.przejety;
-  const klucz = `${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
+  const klucz = `${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
   let gotowy = pamiec.get(klucz);
   if (gotowy) { pamiec.delete(klucz); pamiec.set(klucz, gotowy); }
   else {
-    const op = { wysokosc: b.h, poziom: b.poziom, dach, sciana, seed: b.seed, noc, snieg: b.snieg, drzwi: b.drzwi, dziury: b.dziury, komin: !plaski && !R.drewnianeLaczniki && hash(b.seed, 7, 3) < 0.4, plaski, dachPlaski: plaski ? R.dachPlaski : undefined, okap: plaski ? 0 : R.okap, azja: !plaski && !!R.drewnianeLaczniki, rura: hash(b.seed, 9, 5) < 0.25, steampunk,
+    const op = { wysokosc: b.h, poziom: b.poziom, dach, sciana, seed: b.seed, noc, snieg: b.snieg, szron: b.szron, drzwi: b.drzwi, dziury: b.dziury, komin: !plaski && !R.drewnianeLaczniki && hash(b.seed, 7, 3) < 0.4, plaski, dachPlaski: plaski ? R.dachPlaski : undefined, okap: plaski ? 0 : R.okap, azja: !plaski && !!R.drewnianeLaczniki, rura: hash(b.seed, 9, 5) < 0.25, steampunk,
       // Ivy on old walls (owner, 20 Nov 2026: „może bluszcz”): some houses in temperate regions, most libraries/town halls.
       ...(Z ? { przejety: Z, steampunk: 0 as const, rura: false } : {}),
       bluszcz: Z ? 0.4 : (b.forma === 'biblioteka' || b.forma === 'ratusz' || b.forma === 'obserwatorium') ? 0.55 : (R.id === 'umiarkowany' || R.id === 'polnoc' || R.id === 'balkany') && hash(b.seed, 21, 5) < 0.13 ? 0.45 : 0 };
@@ -431,6 +435,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     };
     osniezPodloze(obraz, X0, Y0, rodzajW, pokr);
   }
+  if (z.szron) oszronPodloze(obraz, X0, Y0, rodzajW, z.szron);
   const para: [number, number][] = [];
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);

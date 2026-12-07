@@ -19,8 +19,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 // w sklepie. W plecaku liczy się grupa (owoce, warzywa, grzyby, drewno): jedna
 // grupa = jedno miejsce, a to, ile jest czego, gra pamięta tylko do sprzedaży
 // (różne ceny). W innych krajach mogą dojść inne owoce i warzywa.
-export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura';
-export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury';
+export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien';
+export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
 /** `wielu` = dopełniacz liczby mnogiej („+5 jabłek” w powiadomieniach HUD-u). */
@@ -51,7 +51,13 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },
+  // Stone lumps picked off ploughed fields (owner, 7 Dec 2026): mostly granite or a river pebble, sometimes something
+  // more – what a stone really is is told only by analysing it (rules come from another session). Not sold in bulk.
+  kamien: { nazwa: 'nieznany kamień', mnoga: 'nieznane kamienie', wielu: 'nieznanych kamieni', cena: 1, jadalne: false, grupa: 'kamienie' },
 };
+
+/** Stone lumps per backpack slot (owner, 7 Dec 2026: „w stackach po 100”); any number of slots. */
+export const KAMIENIE_MAKS = 100;
 
 /** Siekiera (przedmioty.ts `siekiera`): w każdym sklepie budowlanym i w co `coKtorySklep`-tym zwykłym (wg id sklepu, czyli stale te same). */
 export const SIEKIERA = {
@@ -74,6 +80,7 @@ export const GRUPY: Record<Grupa, { nazwa: string; ikona: string }> = {
   drewno: { nazwa: 'Drewno', ikona: '🪵' },
   surowce: { nazwa: 'Surowce', ikona: '🐉' },
   mikstury: { nazwa: 'Mikstury', ikona: '🧪' },
+  kamienie: { nazwa: 'Kamienie', ikona: '🪨' },
 };
 
 /**

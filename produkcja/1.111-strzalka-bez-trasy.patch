@@ -98,15 +98,15 @@ index 09e147d..b42bfe5 100644
    private clearObjects(){for(const o of this.objects)o.destroy();this.objects=[];this.nameplates.clear();}
    destroy(){this.destroyed=true;this.clearObjects();}
 diff --git a/src/version.ts b/src/version.ts
-index 05b3ebb..95aa8af 100644
+index 95aa8af..46cb3bd 100644
 --- a/src/version.ts
 +++ b/src/version.ts
 @@ -5,7 +5,7 @@ import { tx } from './i18n';
  // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
  // code with VITE_TEST=1 and says so on screen.
  
--export const WERSJA = '1.109';
-+export const WERSJA = '1.110';
+-export const WERSJA = '1.110';
++export const WERSJA = '1.111';
  
  /** Built for the test server? */
  export const TEST = import.meta.env.VITE_TEST === '1';

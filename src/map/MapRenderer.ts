@@ -496,6 +496,12 @@ type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty'
  * restarts underground and its chunk textures go, so their finished pictures are kept here (one surface map) and
  * shown at once when the same chunks are wanted again with the same look (snow/season/sun key).
  */
+/** `?szron=0..1` forces the hoarfrost strength. */
+const SZRON_WYMUS: number | null = (() => {
+  const v = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('szron');
+  return v === null || !Number.isFinite(+v) ? null : Math.max(0, Math.min(1, +v));
+})();
+
 let ZAPAS: { mapa: string; klucz: string; at: number; kawalki: Map<string, { obraz: HTMLCanvasElement; dane: DaneKawalka; stary: boolean }> } | null = null;
 
 /** A ripe vegetable on a field (src/gen/pola.ts): where (map px), what goes into the backpack, its id (generator px). */
@@ -751,6 +757,20 @@ export class MapRenderer {
     return pokrycieZCm(cm * Math.max(0, Math.min(4, 1 + (h - e) / SNIEG_WYSOKOSC_M)));
   }
 
+  /**
+   * Hoarfrost strength 0..1 (owner, 7 Dec 2026): from 21:00 to 7:00 (device clock) when it is 0 °C or colder, also
+   * without snow; colder = more (0 °C → 0.5, −4 °C and below → 1), in quarter steps (a change repaints the chunks).
+   * `?szron=0..1` forces it (tests).
+   */
+  szronTeraz(): number {
+    if (this.map.loch) return 0;
+    const q = SZRON_WYMUS;
+    if (q !== null) return q;
+    const t = weather.temp, h = new Date().getHours();
+    if (t === null || t > 0 || (h >= 7 && h < 21)) return 0;
+    return Math.round(Math.min(1, 0.5 + (-t / 4) * 0.5) * 4) / 4;
+  }
+
   /** Latitude of a map point (the north as default where it is unknown, e.g. underground). */
   private latW(x: number, y: number) {
     if (this.map.loch) return 52;
@@ -781,7 +801,7 @@ export class MapRenderer {
     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
     // Snow changed (the weather came in, it fell or melted): every chunk is repainted, the old picture stays until then.
     this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
-    const sk = `${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
+    const sk = `${this.szronTeraz()}|${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
     if (sk !== this.sniegKlucz) {
       const bylo = this.sniegKlucz;
       this.sniegKlucz = sk;
@@ -1121,6 +1141,7 @@ export class MapRenderer {
   /** What the background painter needs for a chunk's ground: the kinds of ground around it (overhaul 09). */
   private groundOrder(x0: number, y0: number) {
     const m = this.map;
+    const szron = this.szronTeraz();
     const wide = m.query({ x0: x0 - 24, y0: y0 - 24, x1: x0 + CHUNK + 24, y1: y0 + CHUNK + 24 });
     wide.areas.sort((a, b) => a.id - b.id);
     const outside = !m.insideCity(x0, y0) || !m.insideCity(x0 + CHUNK, y0) || !m.insideCity(x0, y0 + CHUNK) || !m.insideCity(x0 + CHUNK, y0 + CHUNK) || !m.insideCity(x0 + CHUNK / 2, y0 + CHUNK / 2);
@@ -1173,6 +1194,7 @@ export class MapRenderer {
         swiatynia: this.swiatyniaBudynku(b),
         forma: przejety ? undefined : this.formaBudynku(b, k.poziomy),
         snieg: this.sniegDachu(b),
+        szron: szron || undefined,
       };
     });
     const G2 = GEN_DOTS;
@@ -1225,7 +1247,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.

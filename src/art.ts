@@ -1037,6 +1037,8 @@ export const GOODS_TEX = {
   chrust: 'item-chrust',
   // From dragons (content/smoki.ts): a code-drawn scale until the artist's icon.
   luska: 'goods-luska', ruda_zelaza: 'item-ruda_zelaza', miedz: 'item-miedz', wegiel: 'item-wegiel', kiel: 'goods-kiel', mikstura: 'item-mikstura',
+  // Field stones (owner, 7 Dec 2026): a code-drawn grey lump (scenes/KamieniePolne.ts) until the artist's icon.
+  kamien: 'goods-kamien',
 } as const;
 
 /** A wolf fang (placeholder): a curved ivory tooth with the outline. */

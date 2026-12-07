@@ -6,7 +6,7 @@ import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
   PODKOWA, TALIZMANY, SZYBKOSC_TALIZMANU, ZYCIE_PRZEDMIOTU, CELNOSC_PRZEDMIOTU, type Miejsce, type Przedmiot, type Umiejetnosc,
 } from './content/przedmioty';
-import { OWOCE, GRUPY, MIKSTURY_MAKS, type Grupa, type Owoc } from './content/sklepy';
+import { OWOCE, GRUPY, MIKSTURY_MAKS, KAMIENIE_MAKS, type Grupa, type Owoc } from './content/sklepy';
 import { esencja } from './content/esencje';
 import type { Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
@@ -24,7 +24,7 @@ export type Slot = { item: string } | Goods | Flask;
 
 /** How many things of one group fit in one backpack/chest slot (potions: MIKSTURY_MAKS, the rest PLECAK.owocowNaMiejsce). */
 export function stosGrupy(g: Grupa) {
-  return g === 'mikstury' ? MIKSTURY_MAKS : PLECAK.owocowNaMiejsce;
+  return g === 'mikstury' ? MIKSTURY_MAKS : g === 'kamienie' ? KAMIENIE_MAKS : PLECAK.owocowNaMiejsce;
 }
 
 /** How many things are in a goods slot. */
@@ -647,6 +647,12 @@ export function addFruit(f: Owoc): boolean {
   return true;
 }
 
+/** Would one more of `f` fit in the backpack? */
+export function fruitFits(f: Owoc) {
+  const g = OWOCE[f].grupa;
+  return goodsSlots().some((s) => s.goods === g && goodsN(s) < stosGrupy(g)) || gear.bag.length < PLECAK.miejsc;
+}
+
 export function fruitCount(f: Owoc) {
   return goodsSlots().reduce((n, s) => n + (s.counts[f] ?? 0), 0);
 }
@@ -670,8 +676,10 @@ export function fruitValue() {
 /** Removes all goods from the backpack; returns their value in coins. */
 export function sellAllFruit() {
   // Potions are kept: „Sprzedaj wszystko” is for harvests, a supply of potions is sold only on purpose.
-  const v = goodsSlots().reduce((a, s) => a + (s.goods === 'mikstury' ? 0 : groupSlotValue(s)), 0);
-  gear.bag = gear.bag.filter((s) => !('goods' in s) || s.goods === 'mikstury');
+  // Unknown stones too: they wait to be analysed.
+  const keep = (g: Grupa) => g === 'mikstury' || g === 'kamienie';
+  const v = goodsSlots().reduce((a, s) => a + (keep(s.goods) ? 0 : groupSlotValue(s)), 0);
+  gear.bag = gear.bag.filter((s) => !('goods' in s) || keep(s.goods));
   return v;
 }
 const groupSlotValue = (s: Goods) => (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0);
