@@ -16,7 +16,7 @@ import { loadingMapVisible } from '../ui/loadingMap';
 import { tx } from '../i18n';
 import { TEX, artScale } from '../art';
 import { serverNow } from '../journey';
-import { NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, drugiSlot, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
+import { NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
 import { planNaboru, planPosterunku, planPlacu, prosto, wolne } from '../nabor/miejsca';
 import { PROLOG_ID } from '../prolog/state';
 import type { DialogRequest, QuestInfo } from './GameScene';
@@ -32,7 +32,7 @@ const M = PX_PER_M;
 export const NABOR_KRYPTA = 'nabor.c';
 
 type Pt = { x: number; y: number };
-type Aktor = Slime & { cwiczebny?: boolean; peaceful?: boolean };
+type Aktor = Slime & { cwiczebny?: boolean; peaceful?: boolean; kukla?: boolean };
 
 export interface NaborHost {
   scene: Phaser.Scene;
@@ -565,6 +565,7 @@ export class NaborStrazy {
     const at = this.kuklaMiejsce;
     const k = this.h.spawn(at.x, at.y) as Aktor;
     k.cwiczebny = true;
+    k.kukla = true;
     k.ownLook = true;
     k.heavy = true;
     k.roam = 0;
@@ -788,7 +789,7 @@ export class NaborStrazy {
       if (s.podejscia >= NABOR.obronaPodejsc) {
         this.runda = null;
         this.zabierzAktorow();
-        void this.zmien(() => { s.blokadaDo = drugiSlot(serverNow()); }, () => this.mowTrener(tx(`Odpocznij, wróć za jakiś czas i spróbujemy znowu. Najwcześniej o ${this.godzina(s.blokadaDo!)}.`, `Rest, come back in a while and we will try again. At ${this.godzina(s.blokadaDo!)} at the earliest.`), tx('Dobrze', 'All right'), () => {}));
+        void this.zmien(() => { s.blokadaDo = serverNow() + NABOR.obronaPrzerwaMin * 60_000; }, () => this.mowTrener(tx(`Odpocznij, wróć za jakiś czas i spróbujemy znowu. Najwcześniej o ${this.godzina(s.blokadaDo!)}.`, `Rest, come back in a while and we will try again. At ${this.godzina(s.blokadaDo!)} at the earliest.`), tx('Dobrze', 'All right'), () => {}));
         return;
       }
       this.cichoZapisz();

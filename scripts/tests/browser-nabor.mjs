@@ -239,7 +239,20 @@ try {
   d = await pogadaj('trener'); await czekajEtap('luk_obrona'); d = await czekajDialog(/Kamila|Kamil/); await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona');
   await page.waitForTimeout(800); await zrzut('7-obrona');
-  // Five contacts → the lock until the second future half hour.
+  // Aim priority (owner, 8 Dec 2026): with the dummy nearer, the arrow still goes at the nearest recruit.
+  const celObrony = await ev(() => {
+    const s = window.__game.scene.getScene('game'), n = s.nabor, k = n.kukla, ps = n.partnerzy.map((p) => p.s);
+    if (!k?.active) return { brakKukly: true };
+    s.player.setPosition(k.x - 12, k.y);
+    const daleki = ps[0], bliski = ps[1];
+    daleki.setPosition(s.player.x - 60, s.player.y); bliski.setPosition(s.player.x - 40, s.player.y + 4);
+    for (const p of ps.slice(2)) p.setPosition(s.player.x - 70, s.player.y - 30);
+    const a = s.analizaCelu({ x: 1, y: 0 }, 'luk', false, 180, true);
+    return { brakKukly: false, kukla: a.cel?.e === k, bliski: a.cel?.e === bliski };
+  });
+  if (!celObrony.brakKukly) { assert.equal(celObrony.kukla, false, 'the dummy is not the target while a recruit is in range'); assert.equal(celObrony.bliski, true, 'the nearest recruit is the target'); }
+  console.log('aim in defence round', celObrony);
+  // Five contacts → the lock for 5 minutes.
   for (let i = 0; i < 5; i++) {
     await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona' && window.__game.scene.getScene('game').nabor.partnerzy.length === 4, null, { timeout: 15000 });
     await ev(() => { const s = window.__game.scene.getScene('game'), p = s.nabor.partnerzy[0].s; p.setPosition(s.player.x + 2, s.player.y); });
@@ -247,7 +260,7 @@ try {
   }
   d = await czekajDialog(/Odpocznij|Rest/); await choose(0);
   const blok = (await N()).blokadaDo;
-  assert(blok > Date.now() + 30 * 60_000 && blok <= Date.now() + 60 * 60_000 + 5000, 'lock = second future slot');
+  assert(blok > Date.now() + 4 * 60_000 && blok <= Date.now() + 5 * 60_000 + 5000, 'lock = 5 minutes');
   d = await pogadaj('trener'); assert.match(d.text, /Spróbujemy znowu|try again/); await choose(0);
   await ev(() => { window.__game.scene.getScene('game').nabor.s.blokadaDo = Date.now() - 1000; });
   d = await pogadaj('trener'); await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.podejscia === 0 && !window.__game.scene.getScene('game').nabor.zajety);

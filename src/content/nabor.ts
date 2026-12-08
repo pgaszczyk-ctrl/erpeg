@@ -48,6 +48,8 @@ export const NABOR = {
   obronaPredkosc: 0.5,
   obronaTrafien: 2,
   obronaPodejsc: 5,
+  /** After the last failed defence try the trainer is ready again after this many minutes (owner, 8 Dec 2026: 5, not an hour). */
+  obronaPrzerwaMin: 5,
   /** …but never so fast that the hero can't shoot them all in time (seconds of reserve per needed shot). */
   obronaZapas: 1.6,
   /** Arrows given with the bow (A) and Łuk Strażnika Marcina (C). */

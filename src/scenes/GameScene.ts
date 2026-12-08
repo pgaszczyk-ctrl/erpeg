@@ -461,6 +461,8 @@ type Enemy = Slime & {
   elzet?: boolean;
   /** A training partner or dummy of „Nabór do straży” (never touch damage, never cleared from the home area). */
   cwiczebny?: boolean;
+  /** The Nabór training dummy: aim and auto-targeting take it only when no real opponent is available (owner, 8 Dec 2026). */
+  kukla?: boolean;
 };
 
 /** Permanent mission rewards, as named in the reward line. */
@@ -2053,7 +2055,9 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.enemies) {
       if (e.isDead || e.peaceful || !e.visible) continue;
       const d = Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) - e.size;
-      if (d < range && d < bd) [best, bd] = [e, d];
+      if (d >= range) continue;
+      // A real opponent beats the training dummy whatever the distance.
+      if (!best || (best.kukla && !e.kukla) || (!!best.kukla === !!e.kukla && d < bd)) [best, bd] = [e, d];
     }
     return best;
   }
@@ -7676,7 +7680,7 @@ export class GameScene extends Phaser.Scene {
     }
     const zasieg = this.swingReach();
     const foe = this.enemies.filter((e) => !e.isDead && !e.peaceful && !e.inAir && e.visible && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= zasieg + e.size)
-      .sort((a, b) => Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
+      .sort((a, b) => Number(!!a.kukla) - Number(!!b.kukla) || Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
     if (!foe) return;
     const d = Math.hypot(foe.x - this.player.x, foe.y - this.player.y) || 1;
     const dir = { x: (foe.x - this.player.x) / d, y: (foe.y - this.player.y) / d }, aim = Math.atan2(dir.y, dir.x);
@@ -7712,7 +7716,10 @@ export class GameScene extends Phaser.Scene {
     const points: Pkt[] = [];
     for (const e of this.enemies) if (!e.isDead && !e.peaceful && e.visible && !e.inAir) points.push({ x: e.x, y: e.y, e });
     for (const st of this.training.targetsOf(skill)) points.push({ x: st.x, y: st.y - 7 * SKALA_POSTACI });
-    let best: Pkt | null = null, bestScore = Infinity, bestDir = dir;
+    // A real opponent always wins over a dummy or a training station, and among opponents the nearest one
+    // (owner, 8 Dec 2026: in the bow defence round the arrows kept going at the dummy).
+    const cwiczebnyCel = (t: Pkt) => !t.e || !!(t.e as Enemy).kukla;
+    let best: Pkt | null = null, bestScore = Infinity, bestDir = dir, bestTier = 2;
     const odrzucone: { x: number; y: number; powod: 'zasieg' | 'sciana' | 'bok'; d: number }[] = [];
     for (const t of points) {
       const dx = t.x - px, dy = t.y - py, d = Math.hypot(dx, dy);
@@ -7723,8 +7730,9 @@ export class GameScene extends Phaser.Scene {
       if (!clear) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'sciana', d }); continue; }
       const cos = (dx * dir.x + dy * dir.y) / d;
       if (cos < maxCos) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'bok', d }); continue; }
-      const score = najblizszy ? d : d * (2 - cos);
-      if (score < bestScore) { bestScore = score; best = t; bestDir = { x: dx / d, y: dy / d }; }
+      const tier = cwiczebnyCel(t) ? 1 : 0;
+      const score = najblizszy || tier === 0 ? d : d * (2 - cos);
+      if (tier < bestTier || (tier === bestTier && score < bestScore)) { bestTier = tier; bestScore = score; best = t; bestDir = { x: dx / d, y: dy / d }; }
     }
     // Another creature on the line before the target takes the arrow.
     if (best) {
