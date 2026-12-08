@@ -1048,9 +1048,12 @@ export class UIScene extends Phaser.Scene {
       if (!d || !this.dialogBox || this.shop) return;
       const strony = this.strony;
       const otwarty = this.dialogOpenedAt;
+      const przewiniete = this.scrollY;
       this.rysujDialog(d, false);
       this.strony = strony;
       this.dialogOpenedAt = otwarty;
+      // Keep the scrolled place (a first touch may go full screen and resize, 8 Dec 2026).
+      if (przewiniete > 0) this.setDialogScroll(przewiniete);
     });
   }
 

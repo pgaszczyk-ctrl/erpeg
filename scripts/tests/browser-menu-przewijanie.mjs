@@ -32,17 +32,19 @@ try {
   });
   await page.waitForTimeout(600);
   const st = () => page.evaluate(() => { const ui = window.__game.scene.getScene('ui'); return { otwarte: ui.hasDialog, scrollY: ui.scrollY, scrollMax: ui.scrollMax, wybor: window.__wybor }; });
-  const btnXY = (i) => page.evaluate((i) => { const ui = window.__game.scene.getScene('ui'); const r = ui.dialogButtons.find((b) => b.index === i).rect.getBounds(); const c = document.querySelector('canvas').getBoundingClientRect(); const k = c.width / ui.view.width; return [c.left + r.centerX * k, c.top + (r.centerY - ui.scrollY) * k]; }, i);
+  const btnXY = (i) => page.evaluate((i) => { const ui = window.__game.scene.getScene('ui'); const r = ui.dialogButtons.find((b) => b.index === i).rect.getBounds(); const c = document.querySelector('canvas').getBoundingClientRect(); const k = c.width / ui.view.width; return [c.left + r.centerX * k, c.top + r.centerY * k]; }, i);
   let s = await st();
   assert(s.scrollMax > 0, 'dialog scrolls');
   const [x, y] = await btnXY(2);
+  await page.evaluate(() => { window.__ev = []; for (const t of ['touchstart','touchmove','touchend']) window.addEventListener(t, (e) => window.__ev.push(t + ':' + e.touches.length), true); const ui = window.__game.scene.getScene('ui'); const o = ui.setDialogScroll.bind(ui); ui.setDialogScroll = (y) => { window.__ev.push('scroll ' + y); o(y); }; });
   await touch('touchStart', x, y);
   for (let k = 1; k <= 8; k++) { await touch('touchMove', x, y - k * 15); await page.waitForTimeout(30); }
   await touch('touchEnd');
   await page.waitForTimeout(300);
   s = await st();
-  console.log('po przeciągnięciu', s);
+  console.log('po przeciągnięciu', s, await page.evaluate(([x,y]) => document.elementFromPoint(x,y)?.outerHTML.slice(0,120), [x,y]));
   assert(s.otwarte && s.wybor.length === 0, 'dragging picks nothing');
+  console.log(await page.evaluate(() => window.__ev.join(' ')));
   assert(s.scrollY > 50, 'dragging scrolled');
   const [x2, y2] = await btnXY(6);
   await touch('touchStart', x2, y2);
