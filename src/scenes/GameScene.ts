@@ -84,7 +84,7 @@ import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, expNaPozi
 import { HOTEL_CENA, HOTEL_PREMIA, NAMIOT } from '../content/hotele';
 import { WIDOK, TRUDNOSCI, trudnoscZWieku, WYBOR_TRUDNOSCI } from '../content/trudnosc';
 import { DIAMENT, DIAMENT_WSPIERAJACY, GRUPY, POJAZDY, type Grupa } from '../content/sklepy';
-import { STRZALY, AMUNICJA, type Amunicja } from '../content/zuzycie';
+import { STRZALY, AMUNICJA, cenaAmunicji, type Amunicja } from '../content/zuzycie';
 import { WOZNICA } from '../content/pociagi';
 import { Zabytki } from '../map/Zabytki';
 import { WOZY, SLUPY_SZYLDOW, SNOP_SZYLDU, POSWIATA_SZYLDU } from '../content/swiat';
@@ -409,6 +409,8 @@ export interface DialogRequest {
 
 interface Shot {
   sprite: Phaser.GameObjects.Image;
+  /** Ammunition this shot carries (it sticks in the first creature it hits and may come back as loot). */
+  strzala?: Amunicja;
   /** Ground trajectory is separate from the drawn arc (the arc cannot hit beyond range). */
   x: number;
   y: number;
@@ -2044,8 +2046,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shotRange(skill: 'luk' | 'magia', strong = false) {
-    return live() ? zasiegDystansu(skillLevel(skill), this.swingReach(), strong)
-      : skill === 'magia' ? MAGIC_RANGE : ARROW_RANGE;
+    return (live() ? zasiegDystansu(skillLevel(skill), this.swingReach(), strong)
+      : skill === 'magia' ? MAGIC_RANGE : ARROW_RANGE) * (skill === 'luk' ? WALKA.luk.zasiegMnoznik : 1);
   }
 
   /** The nearest seen, living, hostile enemy within `range` of the hero (null: none). */
@@ -3142,7 +3144,36 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.flash(Math.min(250, ms), 255, 250, 235);
   }
 
+  /** An arrow (bolt, bullet) stuck in a creature: counted on it, returned on its death (WALKA.luk.zwrotStrzal). */
+  private wbijStrzale(e: Enemy, k: Amunicja) {
+    const w = (e.getData('wbite') as Partial<Record<Amunicja, number>> | undefined) ?? {};
+    w[k] = (w[k] ?? 0) + 1;
+    e.setData('wbite', w);
+  }
+
+  /** Owner, 8 Dec 2026: 80% of the arrows shot into a monster come back as loot when it dies (each rolled alone). */
+  private zwrocStrzaly(e: Enemy) {
+    const w = e.getData('wbite') as Partial<Record<Amunicja, number>> | undefined;
+    if (!w) return;
+    e.setData('wbite', undefined);
+    for (const k of Object.keys(w) as Amunicja[]) {
+      let n = 0;
+      for (let i = 0; i < (w[k] ?? 0); i++) if (Math.random() < WALKA.luk.zwrotStrzal) n++;
+      if (n) this.upuscAmunicje(e.x + (Math.random() - 0.5) * 6, e.y + (Math.random() - 0.5) * 4, k, n, { x: e.x, y: e.y });
+    }
+  }
+
+  /** A bundle of ammunition on the ground (picked up by walking over it, like coins). */
+  private upuscAmunicje(x: number, y: number, k: Amunicja, n: number, od?: { x: number; y: number }) {
+    przygotujLup(this);
+    const key = this.textures.exists(`item-${k}`) ? `item-${k}` : TEX.questItem;
+    const item = this.add.image(x, y, key).setDepth(y).setDisplaySize(9, 9).setOrigin(0.5, 0.8);
+    item.setData('kind', `ammo:${k}`).setData('n', n).setData('bob', true);
+    this.wyrzucLup(item, od ?? { x, y }, 120, false);
+  }
+
   private onEnemyKilled(s: Enemy) {
+    if (!s.duel) this.zwrocStrzaly(s);
     if (s.minions && WODNIK.blobyZnikajaZNim) for (const m of s.minions) this.dissolve(m);
     this.dragons.get(s)?.destroy();
     this.dragons.delete(s);
@@ -4407,6 +4438,22 @@ export class GameScene extends Phaser.Scene {
       this.gearChanged();
       this.emitHud();
       if (this.loch) this.zapiszLupWkrotce();
+      return;
+    }
+    if (kind.startsWith('ammo:')) {
+      const k = kind.slice(5) as Amunicja, n = (item.getData('n') as number | undefined) ?? 1;
+      const ile = Math.min(n, ammoRoom(k));
+      if (!ile) {
+        if (!item.getData('warned')) this.toast(tx(`${AMUNICJA[k].ikona} Kołczan pełny!`, `${AMUNICJA[k].ikona} Quiver full!`), 1400);
+        item.setData('warned', true);
+        return;
+      }
+      addAmmo(k, ile);
+      this.toast(`${AMUNICJA[k].ikona} +${ile} ${AMUNICJA[k].wielu} (${gear.ammo[k]})`, 1300);
+      pipe(880, 70);
+      if (ile < n) { item.setData('n', n - ile); this.emitHud(); return; }
+      this.removePickup(item);
+      this.emitHud();
       return;
     }
     if (kind === 'diament') { session.diamenty += 1; this.toast('💎 +1', 1200); brzdek(20); }
@@ -7807,7 +7854,8 @@ export class GameScene extends Phaser.Scene {
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
       vx: dir.x * speed, vy: dir.y * speed, left: range, damage: shotDamage(weapon, Math.random) * (strong ? strongFactor(skill) : 1) * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
-      smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined });
+      smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined,
+      strzala: ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne) ? ammo : undefined });
     if (belt) this.shots[this.shots.length - 1].damage = shotDamage(weapon, Math.random) * WALKA_SPECJALNE.belt.mnoznik * sila;
     if (this.bliskiZasieg) { const q = this.shots[this.shots.length - 1]; q.damage *= WALKA.bliskiMnoznik; q.arc = 0; }
   }
@@ -7855,6 +7903,8 @@ export class GameScene extends Phaser.Scene {
           if (shot.przebija) { shot.przebija--; shot.missed.add(foe); efekty.iskraPrzebicia(this, foe.x, foe.y - 6); } else done = true;
           trafiony = foe;
           this.practiced(shot.skill);
+          // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
+          if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
           const instant = shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
           const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol };
@@ -7944,7 +7994,7 @@ export class GameScene extends Phaser.Scene {
 
   private buyArrows(k: Amunicja, n: number) {
     const a = AMUNICJA[k];
-    const cost = n * a.cena;
+    const cost = cenaAmunicji(k, n);
     if (session.coins < cost) return this.toast(`Za mało monet – ${n} ${a.wielu} kosztuje ${cost}.`, 2200);
     spend(cost);
     addAmmo(k, n);
@@ -8088,7 +8138,7 @@ export class GameScene extends Phaser.Scene {
         const c = condition(id)!;
         return [`🔧 Napraw: ${item(id)!.nazwa} (${Math.round((100 * c.left) / c.max)}%) – ${repairCost(id)} monet`, () => this.repairItem(id)];
       }),
-      ...packs.map(({ k, n, full }): [string, () => void] => [`${AMUNICJA[k].nazwa} +${n}${full ? ' (do pełna)' : ''} – ${n * AMUNICJA[k].cena} monet`, () => this.buyArrows(k, n)]),
+      ...packs.map(({ k, n, full }): [string, () => void] => [`${AMUNICJA[k].nazwa} +${n}${full ? ' (do pełna)' : ''} – ${cenaAmunicji(k, n)} monet`, () => this.buyArrows(k, n)]),
     ];
     const quiver = ownedAmmo().map((k) => `\n${AMUNICJA[k].ikona} ${AMUNICJA[k].nazwa}: ${gear.ammo[k]}/${STRZALY.kolczan}`).join('');
     const entries: ShopEntry[] = [
@@ -8101,7 +8151,7 @@ export class GameScene extends Phaser.Scene {
         name: `${AMUNICJA[k].nazwa} +${n}`, category: 'ammo', picture: itemAssetUrl(k),
         description: 'Uzupełnij zapas amunicji.', stats: [['Masz', `${gear.ammo[k]}/${STRZALY.kolczan}`],
           ['W zestawie', String(n)], ['Po zakupie', `${gear.ammo[k] + n}/${STRZALY.kolczan}`]],
-        price: n * AMUNICJA[k].cena, action: 'KUP' })),
+        price: cenaAmunicji(k, n), action: 'KUP' })),
       ...offers.map((o, i) => shopItem(o, tools.length + extra.length + i, this.cenaDla(o))),
     ];
     this.shopDialog(p, {

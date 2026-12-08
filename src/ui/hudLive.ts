@@ -21,7 +21,7 @@ export interface LiveHudView {
   potions: number;
   fruit: number;
   noHeal: boolean;
-  bron: { pic: string | null; label: string; warn: boolean; title: string };
+  bron: { pic: string | null; label: string; warn: boolean; title: string; amunicja?: number; ikonaAmunicji?: string };
 }
 
 export interface LiveZasoby {
@@ -70,6 +70,11 @@ const CSS = `
 #hud-ster .hs-miernik .iskra.blysk{animation:hs-iskra .6s steps(4) both}
 @keyframes hs-iskra{0%{opacity:1;fill:#ffffff}50%{opacity:1;fill:#fff1a8}100%{opacity:0}}
 #hud-ster .hs-miernik text{font:800 11px 'Alegreya Sans',sans-serif;fill:#f7c531;stroke:#1e1a24;stroke-width:3;paint-order:stroke}
+#hud-ster .hs-amm{position:absolute;left:50%;transform:translateX(-50%);bottom:-34px;padding:1px 7px;border-radius:9px;background:#24170b;border:1px solid #c9973f;
+  color:#ffe6a8;font:800 12px/16px 'Alegreya Sans',sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 0 #1e1a24}
+#hud-ster .hs-amm.malo{color:#ff8a7a;border-color:#d9534f}
+@media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-amm{bottom:-27px}}
+html body.hud-kompakt #hud-ster .hs-amm{bottom:2px;font-size:11px;line-height:14px}
 #hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
 #hud-ster .hs-spec{right:calc(${154 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));bottom:calc(50px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:26px;
@@ -125,7 +130,7 @@ html body.hud-kompakt #hud-ster .hs-koszt.czeka{background:#302b28;color:#fff1c9
 
 let ster: HTMLDivElement | null = null;
 let el: {
-  atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement;
+  atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement; atakAmm: HTMLElement;
   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
   picker: HTMLDivElement; slider: HTMLInputElement;
   akcja: HTMLButtonElement; akcjaNapis: HTMLElement;
@@ -167,7 +172,11 @@ export function zamontujHudLive() {
   nub.append(atakImg, atakTxt);
   const atakSmall = document.createElement('small');
   atakSmall.textContent = tx('ATAK', 'ATTACK');
-  atak.append(nub, atakSmall);
+  // Arrows (bolts, bullets) left, under the button (owner, 8 Dec 2026).
+  const atakAmm = document.createElement('span');
+  atakAmm.className = 'hs-amm';
+  atakAmm.hidden = true;
+  atak.append(nub, atakSmall, atakAmm);
   // Training gauge: a quarter circle hugging the attack button (owner, 5 Dec 2026), from 9 o'clock up to 12 o'clock.
   const SVG = 'http://www.w3.org/2000/svg';
   miernik = document.createElementNS(SVG, 'svg');
@@ -265,7 +274,7 @@ export function zamontujHudLive() {
   });
   ster.append(picker, spec, lecz, akcja, atak);
   document.body.append(ster);
-  el = { atak, nub, atakImg, atakTxt, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
+  el = { atak, nub, atakImg, atakTxt, atakAmm, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
 }
 
 let miernik: SVGElement | null = null, miernikWyp: SVGPathElement | null = null, miernikTxt: SVGTextElement | null = null;
@@ -321,6 +330,14 @@ export function ustawHudLive(v: LiveHudView) {
   } else {
     el.atakImg.hidden = true;
     el.atakTxt.hidden = false;
+  }
+  const amm = v.bron.amunicja;
+  el.atakAmm.hidden = amm === undefined;
+  if (amm !== undefined) {
+    const t = `${v.bron.ikonaAmunicji ?? '🏹'} ${amm}`;
+    if (el.atakAmm.textContent !== t) el.atakAmm.textContent = t;
+    el.atakAmm.classList.toggle('malo', v.bron.warn);
+    el.atakAmm.title = v.bron.title;
   }
   const heal = v.potions > 0 ? 'heal' : 'fruit';
   if (comicHud) {

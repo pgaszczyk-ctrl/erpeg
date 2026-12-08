@@ -46,7 +46,7 @@ export const POKRETLA: Pokretlo[] = [
   { k: 'pola_dojrzale', grupa: 'Zbieranie', nazwa: 'Dojrzałe warzywa na polach (udział, 0,035 = 3,5 %)', domyslnie: 0.035, min: 0, max: 0.5 },
   { k: 'wytrzymalosc_mnoznik', grupa: 'Zużycie broni', nazwa: 'Wytrzymałość broni (× mnożnik; szklany miecz bez zmian)', domyslnie: 1, min: 0.1, max: 20, krok: 0.1 },
   { k: 'naprawa_czesc_ceny', grupa: 'Zużycie broni', nazwa: 'Pełna naprawa kosztuje tyle ceny broni (0.3 = 30%)', domyslnie: 0.3, min: 0, max: 2, krok: 0.05 },
-  { k: 'strzala_cena', grupa: 'Zużycie broni', nazwa: 'Strzała kosztuje (monet)', domyslnie: 3, min: 0, max: 1000 },
+  { k: 'strzala_cena', grupa: 'Zużycie broni', nazwa: 'Strzała kosztuje (monet)', domyslnie: 1.5, min: 0, max: 1000 },
   { k: 'gory_granica_lasu', grupa: 'Góry (wygląd)', nazwa: 'Granica lasu na 46° szer. (Alpy), wyżej bez drzew i ławek (m n.p.m.)', domyslnie: 2000, min: 0, max: 5000, krok: 50 },
   { k: 'gory_granica_lasu_stopien', grupa: 'Góry (wygląd)', nazwa: 'Granica lasu niżej o tyle m na każdy stopień na północ', domyslnie: 150, min: 0, max: 400, krok: 10 },
   { k: 'gory_skaly_nad_lasem', grupa: 'Góry (wygląd)', nazwa: 'Sama skała tyle m nad granicą lasu', domyslnie: 400, min: 0, max: 3000, krok: 50 },

@@ -419,7 +419,7 @@ export class UIScene extends Phaser.Scene {
     const k = ammoOf(it);
     if (k) {
       const n = gear.ammo[k];
-      return { pic, label: String(n), warn: n < STRZALY.malo || isBroken(id), title: `${name}: ${n} ${AMUNICJA[k].wielu}` };
+      return { pic, label: String(n), warn: n < STRZALY.malo || isBroken(id), title: `${name}: ${n} ${AMUNICJA[k].wielu}`, amunicja: n, ikonaAmunicji: AMUNICJA[k].ikona };
     }
     if (it?.rodzaj === 'magia') return { pic, label: '∞', warn: false, title: `${name}: czary bez ograniczeń` };
     const c = condition(id);

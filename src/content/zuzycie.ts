@@ -26,7 +26,7 @@ export const ZUZYCIE = {
 export type Amunicja = 'strzaly' | 'belty' | 'naboje';
 
 export const AMUNICJA: Record<Amunicja, { nazwa: string; wielu: string; ikona: string; cena: number }> = {
-  strzaly: { nazwa: 'Strzały', wielu: 'strzał', ikona: '🏹', cena: 3 },
+  strzaly: { nazwa: 'Strzały', wielu: 'strzał', ikona: '🏹', cena: 1.5 },
   belty: { nazwa: 'Bełty', wielu: 'bełtów', ikona: '🎯', cena: 5 },
   naboje: { nazwa: 'Naboje', wielu: 'nabojów', ikona: '🔩', cena: 8 },
 };
@@ -39,3 +39,8 @@ export const STRZALY = {
   /** Licznik przy broni robi się czerwony poniżej tylu. */
   malo: 10,
 };
+
+/** Cena n sztuk amunicji (cena sztuki może być ułamkiem – strzała 1,5 monety; właściciel 8.12.2026: −50%). */
+export function cenaAmunicji(k: Amunicja, n: number) {
+  return Math.ceil(n * AMUNICJA[k].cena);
+}

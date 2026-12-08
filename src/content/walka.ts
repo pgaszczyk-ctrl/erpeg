@@ -53,6 +53,11 @@ export const WALKA = {
     mocnyTrafienie: [[1, 80], [2, 83], [3, 86], [5, 92], [10, 97], [15, 99], [20, 100]] as Tabela,
     mocnyMnoznik: 1.8,
     natychmiast: [[1, 5], [20, 15]] as Tabela,
+    /** Właściciel 8.12.2026 („łuk musi mieć 10% lepszy zasięg i obrażenia”): mnożniki tylko dla łuku/kuszy/pistoletu. */
+    zasiegMnoznik: 1.1,
+    obrazeniaMnoznik: 1.1,
+    /** Tyle strzał wbitych w potwora wraca jako łup, gdy zginie (każda osobno, właściciel 8.12.2026: 80%). */
+    zwrotStrzal: 0.8,
   },
   /** Na nich jeden strzał nigdy nie zabija. */
   bezNatychmiast: ['herszt', 'wielki_herszt', 'koziol', 'upior', 'smok', 'wojownik'] as string[],

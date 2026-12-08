@@ -410,12 +410,12 @@ function strzalJednej(weapon: Przedmiot, los?: () => number) {
   const skill: Umiejetnosc = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
   if (!isBroken(weapon.id)) {
     const damage = obrazeniaBroni(weapon, poziomBroni(), skillLevel(skill) - 1, los);
-    if (damage !== null) return damage;
+    if (damage !== null) return damage * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
   }
   const off = item(gear.equip.dystans);
   // A magic item adds to spells, a quiver (second hand, rodzaj 'luk') to bow shots.
   const extra = off?.miejsce === 'dystans' && off.rodzaj === skill ? off.moc : 0;
-  return skillLevel(skill) + WALKA.zaMoc * ((isBroken(weapon.id) ? 1 : weapon.moc) + extra);
+  return (skillLevel(skill) + WALKA.zaMoc * ((isBroken(weapon.id) ? 1 : weapon.moc) + extra)) * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
 }
 
 // ---------------------------------------------------------------- wear and arrows

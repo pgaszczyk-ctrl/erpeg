@@ -50,7 +50,7 @@ const USTAW: Record<string, (v: number) => void> = {
     if (base && !p.szklany) p.wytrzymalosc = Math.max(1, Math.round(base * v));
   }),
   naprawa_czesc_ceny: (v) => (ZUZYCIE.naprawaCzescCeny = v),
-  strzala_cena: (v) => (AMUNICJA.strzaly.cena = Math.round(v)),
+  strzala_cena: (v) => (AMUNICJA.strzaly.cena = Math.round(v * 2) / 2),
   kolczan: (v) => (STRZALY.kolczan = Math.round(v)),
   gory_paralaksa: (v) => (GORY.paralaksa = v),
   gory_granica_lasu: (v) => (GORY.granicaLasu = v),

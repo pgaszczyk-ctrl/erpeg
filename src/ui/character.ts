@@ -21,7 +21,7 @@ import {
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
-import { AMUNICJA } from '../content/zuzycie';
+import { AMUNICJA, STRZALY } from '../content/zuzycie';
 import { NOWE_POSTACIE } from '../content/wyglad';
 import { heroSkin, BOHATER_MODUL } from '../sprites';
 import { modulGracza, modulArkuszUrl } from './modulPostac';
@@ -886,6 +886,7 @@ function statRows(id: string): [string, string][] {
     const d = it.moc - worn.moc;
     out.push(['Masz założone', `${what === 'Pancerz' ? '' : '+'}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : ', tyle samo'}`]);
   }
+  if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
   return out;
 }
 

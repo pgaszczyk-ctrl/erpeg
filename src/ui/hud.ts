@@ -57,7 +57,7 @@ export interface HudView {
   coins: number;
   diamonds: number;
   /** The weapon in hand for the window left of the heal button: picture, worn % or shots left, red when it needs care. */
-  bron: { pic: string | null; label: string; warn: boolean; title: string };
+  bron: { pic: string | null; label: string; warn: boolean; title: string; amunicja?: number; ikonaAmunicji?: string };
   /** Character level (the telescopic HUD's plate). */
   poziom?: number;
 }

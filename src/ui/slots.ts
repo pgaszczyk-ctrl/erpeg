@@ -1,7 +1,7 @@
 import { itemIcon, goodsPicture, rzeczUrl } from './itemIcon';
 import { palecPrzewija, ustawTrzymanie } from './przewijanie';
 import { naEkranie } from '../obrot';
-import { item, goodsN, goodsLabel, imbueOf, type Slot, type Place } from '../inventory';
+import { item, goodsN, goodsLabel, imbueOf, gear, type Slot, type Place } from '../inventory';
 import { JAKOSCI_BRONI, JAKOSCI_PANCERZA, MIEJSCA, type Miejsce } from '../content/przedmioty';
 import { GRUPY } from '../content/sklepy';
 import { esencja } from '../content/esencje';
@@ -94,6 +94,13 @@ export function slotCell(s: Slot | null, place: Place, extra = '') {
       // Better than common glows in its rarity's colour (uncommon green, rare blue, epic purple, unique orange).
       const rz = rzadkoscPrzedmiotu(s.item);
       if (RZADKOSCI[rz].poziom > 0) { c.classList.add('rz', `rz-${rz}`); c.style.setProperty('--rz', RZADKOSCI[rz].css); }
+      // A quiver shows the arrows left (owner, 8 Dec 2026).
+      const kol = item(s.item);
+      if (kol?.miejsce === 'dystans' && kol.rodzaj === 'luk') {
+        const n = el('span', 'sl-n sl-strzaly', `🏹${gear.ammo.strzaly}`);
+        n.title = `Strzały: ${gear.ammo.strzaly}`;
+        c.append(n);
+      }
       const imb = imbueOf(s.item);
       if (imb) {
         const b = el('span', 'sl-imb', `${imb.e.ikona}${imb.minutes}′`);
