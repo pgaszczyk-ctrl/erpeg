@@ -42,12 +42,13 @@ try{
  const wTrakcie=await page.evaluate(()=>({strzaly:window.__gear.ammo.strzaly}));
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await page.waitForTimeout(1200);
- const po=await page.evaluate(()=>{const s=window.__game.scene.getScene('game');const e=window.__cel,hp=e.hp;e.hit(s.player.facing.clone().set(e.x-20,e.y),s.time.now,5,{rodzaj:'strzala',bohater:true});return{strzaly:window.__gear.ammo.strzaly,obrazenia:10000-hp,bezposrednio:hp-e.hp,cel:{x:e.x-s.player.x,y:e.y-s.player.y,zywy:!e.isDead},strzalyLecace:s.shots.length};});
+ const po=await page.evaluate(()=>{const s=window.__game.scene.getScene('game');const e=window.__cel,hp=e.hp;e.hit(s.player.facing.clone().set(e.x-20,e.y),s.time.now,5,{rodzaj:'strzala',bohater:true});return{strzaly:window.__gear.ammo.strzaly,obrazenia:10000-hp,bezposrednio:hp-e.hp,wyzszy:(()=>{e.huntStars=2;const h=e.hp;e.hit(s.player.facing.clone().set(e.x-20,e.y),s.time.now,5,{rodzaj:'strzala',bohater:true});e.huntStars=0;return h-e.hp;})(),cel:{x:e.x-s.player.x,y:e.y-s.player.y,zywy:!e.isDead},strzalyLecace:s.shots.length};});
  await page.screenshot({path:'work/strzal-w-ruchu/telefon.png'});
  console.log({ust,wTrakcie,po});
  assert.equal(wTrakcie.strzaly,500,'no shot before ATTACK is released');
  assert(po.strzaly<500,'an arrow flew while the joystick was held and moving');
- assert(po.obrazenia>0,'a level-1 arrow hurts the skeleton (no immunity below level 5)');
+ assert(po.obrazenia>0,'arrows hurt a level-1 skeleton (no immunity on level-1 enemies)');
+ assert.equal(po.wyzszy,0,'a level-2 skeleton stays immune to arrows');
  assert.deepEqual(errors,[]);
  console.log('browser-strzal-w-ruchu: OK');
 }finally{await browser.close();await new Promise(r=>server.httpServer.close(r));}

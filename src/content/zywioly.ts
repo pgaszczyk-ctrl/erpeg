@@ -57,10 +57,11 @@ export const ODPORNOSCI_SMOKOW: Record<GatunekId, Odpornosci> = {
 };
 
 /**
- * Początkujący nie trafia na niewrażliwych wrogów (owner, 8 Dec 2026: „na poziomie 1 nie mogłem łukiem zabić
- * szkieleta”): poniżej tego poziomu postaci całkowita niewrażliwość (×0) działa jak zwykła odporność.
+ * Stworki na poziomie NIEWRAZLIWOSC_DO_POZIOMU (gwiazdki łowiska / piętro lochu; bez gwiazdek = poziom 1) nie są
+ * całkiem niewrażliwe (właściciel, 8 XII 2026: „zdejmij niewrażliwości ze stworów na poziomie 1… poziomie wrogów, a nie
+ * człowieka”): ×0 działa wtedy jak zwykła odporność ×0.5.
  */
-export const NIEWRAZLIWOSC_OD_POZIOMU = 5;
+export const NIEWRAZLIWOSC_DO_POZIOMU = 1;
 export const ODPORNOSC_POCZATKUJACEGO = 0.5;
 
 export function mnoznikZywiolu(o: Odpornosci | undefined, z: Zywiol) {

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { tx } from '../i18n';
 import { comicHud } from '../ui/comicHud';
 import { comicBurst } from '../ui/comicBurst';
-import { ODPORNOSCI, NIEWRAZLIWOSC_OD_POZIOMU, ODPORNOSC_POCZATKUJACEGO, mnoznikZywiolu, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from '../content/zywioly';
+import { ODPORNOSCI, NIEWRAZLIWOSC_DO_POZIOMU, ODPORNOSC_POCZATKUJACEGO, mnoznikZywiolu, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from '../content/zywioly';
 
 /** How a hit looks and sounds (never its damage). */
 export interface TrafienieFx {
@@ -19,7 +19,6 @@ export interface TrafienieFx {
 }
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
 import { live } from '../walka/live';
-import { poziomTeraz } from '../inventory';
 import { TEX, HERO_DIRS } from '../art';
 import type { RodzajWroga } from '../content/fabula';
 import { hdOn, fitHd, enemyTexture } from '../sprites';
@@ -114,6 +113,9 @@ export class Slime extends Phaser.GameObjects.Sprite {
   skokBandytow = false;
   rolaKrypty?: 'tarczownik' | 'lucznik';
   private kierunekTarczy = Math.PI / 2;
+
+  /** Enemy level: hunting-ground stars or dungeon floor; none = 1. */
+  get poziomWroga() { return Math.max(1, this.poziomLochu || this.huntStars); }
 
   get nazwaWalki() {
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
@@ -459,7 +461,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const kat = this.modelAttack?.aim ?? this.kierunekTarczy;
     if (kosci && this.rolaKrypty === 'tarczownik' && !fx.mocny &&
         Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - kat) > 0.5) mnoznik *= 0.25;
-    if (fx.bohater && mnoznik <= 0 && poziomTeraz() < NIEWRAZLIWOSC_OD_POZIOMU) mnoznik = ODPORNOSC_POCZATKUJACEGO;
+    if (fx.bohater && mnoznik <= 0 && this.poziomWroga <= NIEWRAZLIWOSC_DO_POZIOMU) mnoznik = ODPORNOSC_POCZATKUJACEGO;
     damage *= mnoznik;
     const prog = this.prog;
     if (prog) damage = Math.min(damage, Math.max(0, this.hp - prog.hp));
