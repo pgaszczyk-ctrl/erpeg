@@ -5,7 +5,7 @@ import { tx } from './i18n';
 // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
 // code with VITE_TEST=1 and says so on screen.
 
-export const WERSJA = '1.113';
+export const WERSJA = '1.114';
 
 /** Built for the test server? */
 export const TEST = import.meta.env.VITE_TEST === '1';
