@@ -203,6 +203,12 @@ try {
   assert(saved.bag.some((s) => s.item === 'luk_marcina') || saved.equip.bron === 'luk_marcina', 'Marcin bow given');
   d = await pogadaj('urzednik'); assert.match(d.text, /Marcina|Marcin's/); await choose(0); await czekajEtap('luk_sprzet');
   assert.equal(saved.story.nabor.luk, 'luk_marcina');
+  // The trainer first explains arrows and aiming in three short windows, then how to hold the bow.
+  d = await pogadaj('trener'); assert.match(d.text, /strzały|arrows/); await choose(0);
+  d = await czekajDialog(/celowanie|aiming/); await choose(0);
+  d = await czekajDialog(/kijem|stick/); await choose(0);
+  d = await czekajDialog(/Naciągasz|Draw and release/); await choose(0);
+  d = await pogadaj('trener'); assert.match(d.text, /Naciągasz|Draw and release/, 'intro only once'); await choose(0);
   // Bow path: put the bow and quiver on.
   await ev(() => { const g = window.__gear; for (const id of ['luk_marcina', 'kolczan_lowcy']) { const i = g.bag.findIndex((s) => s.item === id); const it = g.bag[i]; g.bag.splice(i, 1); const m = id.startsWith('kolczan') ? 'dystans' : 'bron'; if (g.equip[m] && g.equip[m] !== 'kijek') g.bag.push({ item: g.equip[m] }); g.equip[m] = it.item; } });
   await czekajEtap('luk_kukla');

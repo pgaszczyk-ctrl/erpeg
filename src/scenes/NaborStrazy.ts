@@ -1081,7 +1081,13 @@ export class NaborStrazy {
       return this.mowTrener(tx(`Krzepa ${NABOR.bKrzepa}, nie mniej. Masz ${skillLevel('miecz')}. Kukła czeka.`, `Strength ${NABOR.bKrzepa}, no less. You have ${skillLevel('miecz')}. The dummy is waiting.`), tx('Ćwiczę', 'Practising'), () => {});
     }
     if (e === 'luk_sprzet') {
-      return this.mowTrener(this.zadanie(tx('Łuk trzymasz tak. Naciągasz i puszczasz. Proste, nie? Zdejmij miecz i tarczę, załóż łuk i kołczan i pokaż, co potrafisz.', 'You hold the bow like this. Draw and release. Simple, right? Take off the sword and shield, put on the bow and quiver and show me what you can do.'), tx('załóż łuk i kołczan.', 'equip the bow and quiver.')), tx('Zakładam', 'Putting it on'), () => this.podpowiedzPlecaka());
+      const pokaz = () => this.mowTrener(this.zadanie(tx('Łuk trzymasz tak. Naciągasz i puszczasz. Proste, nie? Zdejmij miecz i tarczę, załóż łuk i kołczan i pokaż, co potrafisz.', 'You hold the bow like this. Draw and release. Simple, right? Take off the sword and shield, put on the bow and quiver and show me what you can do.'), tx('załóż łuk i kołczan.', 'equip the bow and quiver.')), tx('Zakładam', 'Putting it on'), () => this.podpowiedzPlecaka());
+      if (s.nagrody.includes('luk_wstep')) return pokaz();
+      // Owner, 8 Dec 2026: the trainer first explains arrows and aiming, one short window each.
+      s.nagrody.push('luk_wstep');
+      return this.mowTrener(tx('Z łukiem jest inaczej niż z mieczem.\n\nPo pierwsze – strzały. Musisz mieć strzały. Kupisz, zrobisz czy dostaniesz – twoja sprawa.', 'A bow is different from a sword.\n\nFirst – arrows. You need arrows. Buy them, make them or get them – your business.'), tx('Dalej', 'Next'),
+        () => this.mowTrener(tx('Po drugie – celowanie. Stoisz dalej, naciągasz, celujesz i puszczasz.', 'Second – aiming. You stand further back, draw, aim and release.'), tx('Dalej', 'Next'),
+          () => this.mowTrener(tx('Z bliska możesz nim wymachiwać jak kijem, ale po co ci wtedy łuk?\n\nNo, do dzieła, trenujemy.', 'Up close you can swing it like a stick, but then why have a bow?\n\nRight, to work – we train.'), tx('Trenujemy', "Let's train"), pokaz)));
     }
     if (e === 'luk_kukla') return this.mowTrener(this.wskazowkaLuku(), tx('Dobrze', 'All right'), () => {});
     if (e === 'luk_tarcza') return this.mowTrener(tx('Celuj w moją tarczę – będę robił uniki.', 'Aim at my shield – I will dodge.'), tx('Zaczynamy', "Let's go"), () => this.startTarcza(), tx('Za chwilę', 'In a moment'));
