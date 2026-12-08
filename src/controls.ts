@@ -142,6 +142,12 @@ export const dialogRail: {
   wheel: ((dy: number) => void) | null;
 } = { hit: null, set: null, wheel: null };
 let railTouchId: number | null = null;
+/**
+ * A finger on a scrollable dialog (owner, 8 Dec 2026: „przesuwać po guzikach w dół, a od razu klika”): it
+ * scrolls while it moves, and only a touch that barely moved picks a button – on release, not on press.
+ */
+let dialogTouch: { id: number; y0: number; last: number; moved: boolean } | null = null;
+const DIALOG_DRAG_PX = 10;
 let railMouseDown = false;
 /** Set when a hold ends; the game reads and clears it. */
 export let release: { mode: 'touch' | 'mouse' | 'key'; dx: number; dy: number; dragged: boolean; held: number } | null = null;
@@ -254,6 +260,7 @@ export function resetTouch() {
   joyId = null;
   attackIds = new Set();
   railTouchId = null;
+  dialogTouch = null;
   railMouseDown = false;
   touchInput.x = touchInput.y = 0;
   touchInput.attack = false;
@@ -310,6 +317,11 @@ export function installTouchControls(el: HTMLElement) {
         dialogRail.set?.(p.y);
         continue;
       }
+      if (dialogRail.wheel) {
+        // Taps wait for the finger to lift (see dialogTouch); other fingers do nothing meanwhile.
+        if (!dialogTouch) dialogTouch = { id: t.identifier, y0: p.y, last: p.y, moved: false };
+        continue;
+      }
       if (live()) {
         // Fixed joystick bottom-left: a thumb anywhere near it steers from its centre.
         if (joyId === null && p.y > 70 && Math.hypot(p.x - joyHome.x, p.y - joyHome.y) < JOY_RADIUS * 2.4) {
@@ -359,6 +371,13 @@ export function installTouchControls(el: HTMLElement) {
         dialogRail.set?.(local(t).y);
         continue;
       }
+      if (dialogTouch && t.identifier === dialogTouch.id) {
+        const y = local(t).y;
+        if (!dialogTouch.moved && Math.abs(y - dialogTouch.y0) > DIALOG_DRAG_PX) dialogTouch.moved = true;
+        if (dialogTouch.moved) dialogRail.wheel?.(dialogTouch.last - y);
+        dialogTouch.last = y;
+        continue;
+      }
       if (hold.active && hold.mode === 'touch' && t.identifier === hold.id) {
         const p = local(t);
         hold.dx = p.x - holdOrigin.x;
@@ -373,6 +392,13 @@ export function installTouchControls(el: HTMLElement) {
     // Only swallow touches on the game itself, so taps on HTML menus still click.
     if (e.cancelable && el.contains(e.target as Node)) e.preventDefault();
     for (const t of Array.from(e.changedTouches)) {
+      if (dialogTouch && t.identifier === dialogTouch.id) {
+        const d = dialogTouch;
+        dialogTouch = null;
+        const p = local(t);
+        if (e.type === 'touchend' && !d.moved && dialogRail.wheel) tapListeners.forEach((fn) => fn(p.x, p.y));
+        continue;
+      }
       const tap = tapStarts.get(t.identifier);
       if (tap) {
         tapStarts.delete(t.identifier);

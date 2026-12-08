@@ -4977,7 +4977,7 @@ export class GameScene extends Phaser.Scene {
    * come back to this very spot after the reload. Returns why not, or null.
    */
   async reloadForUpdate(): Promise<string | null> {
-    if (this.inCombat()) return 'Najpierw skończ walkę!';
+    // Refreshing in a fight is allowed (owner, 8 Dec 2026).
     if (this.player.isDead || this.leaving || demo.on) return null;
     this.leaving = true;
     this.keepFog();

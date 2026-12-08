@@ -1302,10 +1302,7 @@ export class UIScene extends Phaser.Scene {
         }
         if (i === 3) { this.openSettingsMenu(); return; }
         if (i !== 4) return; // "Graj dalej": nothing to do, the dialog already closed
-        if (game.inCombat()) {
-          this.toast('Nie możesz wyjść w trakcie walki!');
-          return;
-        }
+        // Quitting in a fight is allowed (owner, 8 Dec 2026).
         game.leave();
       },
     });

@@ -53,21 +53,15 @@ export function pilnujPowrotu(game: Phaser.Game) {
     box.className = 'm-screen';
     box.style.zIndex = '90';
     box.style.background = 'rgba(8,6,12,.72)';
-    box.innerHTML = `<div class="m-box" style="max-width:360px;text-align:center"><h2></h2><p></p><p class="powrot-uwaga" style="color:#f0a0a0;display:none"></p><button class="m-btn m-primary" type="button" data-a="graj"></button><button class="m-btn" type="button" data-a="wyjdz"></button></div>`;
+    box.innerHTML = `<div class="m-box" style="max-width:360px;text-align:center"><h2></h2><p></p><button class="m-btn m-primary" type="button" data-a="graj"></button><button class="m-btn" type="button" data-a="wyjdz"></button></div>`;
     box.querySelector('h2')!.textContent = tx('Gra wstrzymana', 'Game paused');
     box.querySelector('p')!.textContent = tx('Wróciłeś do gry. Grasz dalej?', 'Welcome back. Carry on playing?');
     const [graBtn, wyjdzBtn] = box.querySelectorAll('button');
     graBtn.textContent = tx('▶ Gram dalej', '▶ Keep playing');
     wyjdzBtn.textContent = tx('🚪 Wyłącz grę', '🚪 Quit the game');
-    const uwaga = box.querySelector('.powrot-uwaga') as HTMLElement;
     graBtn.onclick = () => { zdejmij(); graj(); };
     wyjdzBtn.onclick = () => {
       const s = game.scene.getScene('game') as GraScena | null;
-      if (s?.inCombat?.()) {
-        uwaga.textContent = tx('Nie możesz wyjść w trakcie walki!', "You can't quit during a fight!");
-        uwaga.style.display = '';
-        return;
-      }
       zdejmij();
       graj();
       void s?.leave?.();
