@@ -56,6 +56,13 @@ export const ODPORNOSCI_SMOKOW: Record<GatunekId, Odpornosci> = {
   cien: { swiatlo: 1.75, magia: 0.5 },
 };
 
+/**
+ * Początkujący nie trafia na niewrażliwych wrogów (owner, 8 Dec 2026: „na poziomie 1 nie mogłem łukiem zabić
+ * szkieleta”): poniżej tego poziomu postaci całkowita niewrażliwość (×0) działa jak zwykła odporność.
+ */
+export const NIEWRAZLIWOSC_OD_POZIOMU = 5;
+export const ODPORNOSC_POCZATKUJACEGO = 0.5;
+
 export function mnoznikZywiolu(o: Odpornosci | undefined, z: Zywiol) {
   return o?.[z] ?? 1;
 }

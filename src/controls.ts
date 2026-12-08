@@ -301,7 +301,9 @@ export function installTouchControls(el: HTMLElement) {
       if (!live() && performance.now() - joyTap.start < JOY_TAP_MS && joyTap.maxDrag < JOY_TAP_DRAG) touchInput.attack = true;
     }
     for (const id of attackIds) if (!alive.has(id)) attackIds.delete(id);
-    if (hold.active && hold.mode === 'touch' && !alive.has(hold.id)) endHold();
+    // The HTML attack stick (id -9) is not a canvas touch: a moving joystick thumb must not end its aim (owner, 8 Dec 2026:
+    // „nie da się strzelać chodząc”) – it ends on its own pointerup (releaseAttack).
+    if (hold.active && hold.mode === 'touch' && hold.id !== -9 && !alive.has(hold.id)) endHold();
     touchInput.joyActive = joyId !== null;
     touchInput.attackHeld = attackIds.size > 0;
   };
