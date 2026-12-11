@@ -59,6 +59,18 @@ na obraz.
 
 ---
 
+## 11. Atlas łowisk i bestiariusza — opinia i plan wdrożenia (11.12.2026)
+
+**Dla programisty.** Przeczytaj [Atlas łowisk i bestiariusza EXP-LORE](EXP-LORE_atlas_lowisk_i_bestiariusza.pdf). Obejmuje krótkie akcje w mieście i poza nim, piwnice i wielopoziomowe lochy, regionalny bestiariusz z wpływem pogody i pory dnia oraz forty jako całe osady (strony 29–35).
+
+1. **Zaopiniuj pomysły w odniesieniu do obecnego kodu.** Wskaż, co można oprzeć na istniejącym generatorze łowisk, siedlisk i lochów, co wymaga rozbudowy, a co Twoim zdaniem warto uprościć, odłożyć lub odrzucić. Uwzględnij jakość danych OSM poza Polską oraz wydajność na telefonie.
+2. **Przygotuj plan wdrożenia etapami.** Zaproponuj najmniejszy grywalny pilotaż, kolejność prac, zależności, orientacyjną pracochłonność i decyzje potrzebne od właściciela. Oszacuj osobno krótkie aktywności, bestiariusz i forty wielobudynkowe.
+3. **Zaproponuj testy odbioru.** Sprawdź, jak mierzyć dostęp do pierwszej akcji w ciągu minuty w mieście i w dziczy, jak dać początkującemu bezpieczny odwrót przed elitą oraz jak zachować przejazd główną drogą obok fortu. Dwa schematy Miłocina z atlasu potraktuj jako kandydatów do weryfikacji na mapie.
+
+Na tym etapie oddaj opinię i plan do decyzji właściciela. Wdrożenie zmian w grze jest kolejnym zadaniem.
+
+---
+
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.

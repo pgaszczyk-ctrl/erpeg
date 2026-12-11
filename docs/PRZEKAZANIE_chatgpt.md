@@ -1,3 +1,8 @@
+## 11.12.2026 — atlas łowisk i bestiariusza
+
+- W `docs/EXP-LORE_atlas_lowisk_i_bestiariusza.pdf` jest 35-stronicowy atlas z makietami. Punkt 11 w `docs/worek-na-pozniej.md` kieruje programistę do dokumentu i prosi o opinię oraz plan etapami.
+- Sprawdzono komplet stron, zgodność PDF-u z wersją przekazaną właścicielowi i odsyłacz w backlogu. Build i podgląd HTTP przeszły. Test przeglądarkowy zatrzymał się na braku lokalnego Chromium. Zmiana dotyczy dokumentacji. Do wykonania pozostaje opinia i plan, potem decyzja właściciela.
+
 ## 04.12.2026 — Quizy UML beta
 
 - Dodano załączony edytor do panelu admina, zapis i odczyt wersji roboczych JSON w osobnej tabeli Supabase. Szczegóły w `docs/QUIZY_UML_BETA.md`. Produkcja ma wąską łatkę 1.102 na obecny zestaw, bez przekierowania pinu produkcji i bez podłączenia questów do gry.
