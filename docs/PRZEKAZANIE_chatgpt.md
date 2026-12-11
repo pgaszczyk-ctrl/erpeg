@@ -1,3 +1,8 @@
+## 11.12.2026 — wyraźna noc na powierzchni
+
+- Dodano punkt 12 do `docs/worek-na-pozniej.md` z audytem kodu oświetlenia, mgły, mieszkańców i spotkań, planem w czterech etapach oraz promptem dla programisty. Punkt łączy nocne spotkania z atlasem z punktu 11.
+- Zakres commita obejmuje dokumentację. Przed wdrożeniem pozostaje pilotaż w Lublinie, pomiar płynności na telefonie i dobór zasięgów, progów oraz miejsc dla nocnych spotkań.
+
 ## 11.12.2026 — atlas łowisk i bestiariusza
 
 - W `docs/EXP-LORE_atlas_lowisk_i_bestiariusza.pdf` jest 35-stronicowy atlas z makietami. Punkt 11 w `docs/worek-na-pozniej.md` kieruje programistę do dokumentu i prosi o opinię oraz plan etapami.
