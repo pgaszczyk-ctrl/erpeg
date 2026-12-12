@@ -12,6 +12,7 @@ const step = Math.PI / 2;
 export class KameraTerenu {
   readonly relief?:Rzezba;
   readonly cam:Camera;
+  private pending=0;
   get quarter(){return this.cam.quarter ?? 0;}
 
   constructor(scene:Phaser.Scene,terrain:Terrain,hero:()=>{x:number;y:number}|undefined,initial=0){
@@ -29,35 +30,72 @@ export class KameraTerenu {
       const p=hero();
       if(p)this.relief?.update(this.quarter,p.x,p.y);
     };
-    const upright:Pivot[]=[];
+    const upright:Pivot[]=[], angles:number[]=[];
+    const transparent=new Phaser.Display.Color(0,0,0,0);
+    let drawing=false,clear=false,background=cam.backgroundColor;
     manager.getVisibleChildren=(children,camera)=>{
       const list=visible.call(manager,children,camera);
       const q=this.quarter;
-      if(!q||camera!==cam)return list;
+      if(camera!==cam)return list;
       // Build screen-depth keys without touching Phaser's persistent display list.
       const keys=new Map<Phaser.GameObjects.GameObject,number>();
-      for(const obj of list){
+      if(q)for(const obj of list){
         const o=obj as Pivot & {plaski?:boolean};
         let d=o.depth;
         if(d> -1e7 && (d<999000 || o.type==='Text')){
           const building=o.texture?.key.startsWith('bud09-');
-          if(building)d=q===1?o.x+o.displayWidth:q===2?-o.y:-o.x;
-          else if(d<900000 && Math.abs(d-o.y)<120)d=(q===1?o.x:q===2?-o.y:-o.x)+(d-o.y);
-          if(!building && !o.plaski && (o.originX || o.originY) && !o.rotation &&
+          if(!building && d<900000 && Math.abs(d-o.y)<120)d=(q===1?o.x:q===2?-o.y:-o.x)+(d-o.y);
+          if(!building && !o.plaski && (o.originX || o.originY) && (!o.rotation || o.texture?.key.startsWith('drz09-')) &&
             (o.type==='Sprite'||o.type==='Image'||o.type==='Text')){
-            o.rotation=-q*step;
+            angles.push(o.rotation);
+            o.rotation-=q*step;
             upright.push(o);
           }
         }
         keys.set(obj,d);
       }
-      return list.sort((a,b)=>keys.get(a)!-keys.get(b)!);
+      if(q)list.sort((a,b)=>keys.get(a)!-keys.get(b)!);
+      // Warp terrain and masks, but lift upright objects by their contact point only.
+      const relief=this.relief;
+      if(!drawing || !relief?.active)return list;
+      const ground:Phaser.GameObjects.GameObject[]=[], objects:Pivot[]=[], masks:Phaser.GameObjects.GameObject[]=[];
+      const renderer=scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer;
+      for(const obj of list){
+        const o=obj as Pivot;
+        if(o.depth< -1e7)ground.push(obj);
+        else if(o.depth>=999000)masks.push(obj);
+        else objects.push(o);
+      }
+      renderer.render(scene,ground,cam);
+      background=cam.backgroundColor;cam.backgroundColor=transparent;clear=true;
+      const moved:Pivot[]=[],orig:number[]=[];
+      const v=cam.worldView, dx=cam.width/cam.zoomX,dy=cam.height/cam.zoomY;
+      try{
+        for(const o of objects){
+          const {x,y}=o.texture?.key.startsWith('bud09-') ? o.getData('podstawa')??o : o;
+          const p=rotate(x-v.centerX,y-v.centerY,q);
+          const u=p.x/dx+.5,t=p.y/dy+.5;
+          if(u<0 || u>1 || t<0 || t>1)continue;
+          const delta=(relief.destination(u,t)-t)*dy;
+          if(Math.abs(delta)<.08)continue;
+          moved.push(o);orig.push(o.x,o.y);
+          const off=rotate(0,delta,-q);
+          o.x+=off.x;o.y+=off.y;
+        }
+        relief.withoutRelief(()=>renderer.render(scene,objects,cam));
+      }finally{
+        for(let i=0;i<moved.length;i++){moved[i].x=orig[i*2];moved[i].y=orig[i*2+1];}
+      }
+      return masks;
     };
     manager.render=(renderer,list)=>{
+      drawing=true;
       try{render.call(manager,renderer,list);}
       finally{
-        for(const o of upright)o.rotation=0;
-        upright.length=0;
+        drawing=false;
+        if(clear){cam.backgroundColor=background;clear=false;}
+        for(let i=0;i<upright.length;i++)upright[i].rotation=angles[i];
+        angles.length=upright.length=0;
       }
     };
     scene.events.once('shutdown',()=>{
@@ -65,12 +103,21 @@ export class KameraTerenu {
       manager.getVisibleChildren=visible;
       manager.render=render;
     });
-    this.turn(initial);
+    // Apply at the frame boundary so culling, facades and controls see the same angle.
+    this.pending=initial&3;
+    const apply=()=>{
+      if(cam.quarter===this.pending)return;
+      const v=cam.worldView;
+      if((this.quarter^this.pending)&1)v.setTo(v.centerX-v.height/2,v.centerY-v.width/2,v.height,v.width);
+      cam.quarter=this.pending;
+      cam.setRotation(this.quarter*step);
+    };
+    apply();
+    scene.events.on('preupdate',apply);
+    scene.events.once('shutdown',()=>scene.events.off('preupdate',apply));
   }
   turn(n=1){
-    this.cam.quarter=(this.quarter+n)&3;
-    this.cam.setRotation(this.quarter*step);
-    return this.quarter;
+    return this.pending=(this.pending+n)&3;
   }
   screenToWorld(sx:number,sy:number){
     const c=this.cam,u=sx*OSTROSC/c.width,v=sy*OSTROSC/c.height;

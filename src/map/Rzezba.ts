@@ -71,6 +71,12 @@ export class Rzezba {
     });
   }
 
+  get active(){return this.ctl.active;}
+  withoutRelief(draw:()=>void){
+    const active=this.ctl.active;
+    this.ctl.active=false;
+    try{draw();} finally{this.ctl.active=active;}
+  }
   private at(i:number,j:number){
     const key=i*1e7+j;
     let h=this.field.get(key);
@@ -100,7 +106,7 @@ export class Rzezba {
     const hp=this.z(hx,hy);
     if(!Number.isFinite(hp)){this.ctl.active=false;return;}
     const pos=rotate(hx-cx,hy-cy,q);
-    const step=h/(H-1),max=Math.min(h*.21,80),gain=hp>1000?2.45:3.75;
+    const step=h/(H-1),max=Math.min(h*.21,80),gain=hp>1000?2.45:6.5;
     const d=this.pixels.data,col=this.column,z=this.heights;
     const ex=rotate(1,0,-q),ey=rotate(0,1,-q);
     let extent=0;
@@ -113,16 +119,16 @@ export class Rzezba {
         z[j]=dv;
         // Flat around the feet, never distort the player or health bar.
         const radius=Math.hypot(x-pos.x,y-pos.y);
-        const near=smooth((radius-24)/46);
-        const edge=smooth(Math.min(j,H-1-j)/17);
-        const limit=Math.max(0,(radius-24)*.46);
+        const near=smooth((radius-14)/27);
+        const edge=smooth(Math.min(j,H-1-j)/15);
+        const limit=Math.max(0,(radius-14)*.59);
         const lift=Math.max(-limit,Math.min(limit,max*Math.tanh(gain*dv/max)*edge*near));
         const dest=j-lift/step;
         // Pin both ends. Limit slope in both directions so the inverse is single-valued.
-        col[j]=j===0?0:Math.min(col[j-1]+1.85,Math.max(col[j-1]+.57,dest));
+        col[j]=j===0?0:Math.min(col[j-1]+2.25,Math.max(col[j-1]+.45,dest));
       }
       col[H-1]=H-1;
-      for(let j=H-2;j>=0;j--)col[j]=Math.min(col[j+1]-.57,Math.max(col[j+1]-1.85,col[j]));
+      for(let j=H-2;j>=0;j--)col[j]=Math.min(col[j+1]-.45,Math.max(col[j+1]-2.25,col[j]));
       let k=1;
       for(let j=0;j<H;j++){
         while(k<H-1 && col[k]<j)k++;

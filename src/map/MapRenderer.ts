@@ -458,7 +458,9 @@ const czasyWorker: number[] = [];
 Object.assign(window, { __czasyKawalkow: czasyKawalkow, __czasyCalosci: czasyCalosci });
 
 export interface Latarnia { x: number; y: number; szczytX: number; szczyt: number }
+type Stojacy={x:number;y:number;name:string;frame:number};
 interface Chunk {
+  dodatki?:Phaser.GameObjects.Image[];
   key: string;
   tex: Phaser.Textures.CanvasTexture;
   img: Phaser.GameObjects.Image;
@@ -481,7 +483,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { reliefReady?: boolean; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { stojace?:Stojacy[]; reliefReady?: boolean; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -641,6 +643,23 @@ export class MapRenderer {
 
   /** Chunks drawn before a map tile arrived: redrawn in place (kept visible meanwhile). */
   private direction = 0;
+  private rotatable=false;
+  private collecting?: {x0:number;y0:number;list:Stojacy[]};
+  private capture(name:string, art:HTMLCanvasElement, frames:number, frame:number, x:number,y:number) {
+    const dst=this.collecting;
+    if(!dst)return false;
+    if(x>=dst.x0 && x<dst.x0+CHUNK && y>=dst.y0 && y<dst.y0+CHUNK){
+      const key='stojacy-'+name+'-'+DOTS;
+      if(!this.scene.textures.exists(key)){
+        const tex=this.scene.textures.addCanvas(key,art)!;
+        const w=art.width/frames;
+        for(let i=0;i<frames;i++)tex.add('f'+i,0,i*w,0,w,art.height);
+        tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+      dst.list.push({name:key,frame,x:snap(x),y:snap(y)});
+    }
+    return true;
+  }
   private relief = false;
   private terrainRev = -1;
   private stale = new Set<string>();
@@ -723,7 +742,10 @@ export class MapRenderer {
     yield* this.wysokie.okna();
   }
   *latarnie(): Generator<Latarnia> {
-    for (const c of this.chunks.values()) if (c.img.visible && c.dane) yield* c.dane.latarnie;
+    for (const c of this.chunks.values()) if (c.img.visible && c.dane) for(const l of c.dane.latarnie){
+      const off=rotate(0,l.szczyt-l.y,-this.direction);
+      yield {...l,szczytX:l.x+off.x,szczyt:l.y+off.y};
+    }
   }
   private slonceAt = -Infinity;
   private slonceChmury = -1;
@@ -804,14 +826,19 @@ export class MapRenderer {
     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
     // Snow changed (the weather came in, it fell or melted): every chunk is repainted, the old picture stays until then.
     this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
-    this.direction = (cam as typeof cam & {quarter?:number}).quarter ?? 0;
+    const q=(cam as typeof cam & {quarter?:number}).quarter;
+    this.rotatable=this.korony.osobnePnie=q!==undefined && !this.architectureOnly;
+    if(this.direction!==(q??0)){
+      this.direction=q??0;
+      this.wysokie.obroc(this.direction,cam.worldView);
+    }
     this.relief = import.meta.env.VITE_TEST === '1' && !!this.map.terrain && !MAKIETA_WZGORZ && !this.architectureOnly && efektGorWlaczony();
     const rev = this.map.terrain?.revision ?? 0;
     if(this.relief && rev!==this.terrainRev){
       this.terrainRev=rev;
       for(const [k,c] of this.chunks)if(c.img.visible && !c.dane?.reliefReady)this.stale.add(k);
     }
-    const sk = `${this.direction}|${+this.relief}|${this.szronTeraz()}|${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
+    const sk = `${+this.rotatable}|${+this.relief}|${this.szronTeraz()}|${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
     if (sk !== this.sniegKlucz) {
       const bylo = this.sniegKlucz;
       this.sniegKlucz = sk;
@@ -825,6 +852,9 @@ export class MapRenderer {
     }
     const v = cam.worldView;
     const want: [number, number, number][] = [];
+    // Include the side strips needed after a quarter turn within the existing chunk cap.
+    const extra=this.rotatable && prefetch ? Math.abs(v.width-v.height)/2 : 0;
+    const extraX=v.width<v.height?extra:0,extraY=v.height<v.width?extra:0;
     const M = prefetch ? CHUNK / 4 : 0;
     // More room ahead in the direction the view moves (owner, 27 Oct 2026: on a phone a chunk takes ~3 s in the
     // background, about as long as walking a quarter chunk – the ground popped in at the screen's edge).
@@ -835,8 +865,8 @@ export class MapRenderer {
     }
     this.lastMid = { x: v.centerX, y: v.centerY };
     const A = prefetch ? CHUNK / 2 : 0;
-    const cx0 = Math.floor((v.x - (this.ruchX < 0 ? A : M)) / CHUNK), cx1 = Math.floor((v.right + (this.ruchX > 0 ? A : M)) / CHUNK);
-    const cy0 = Math.floor((v.y - (this.ruchY < 0 ? A : M)) / CHUNK), cy1 = Math.floor((v.bottom + (this.ruchY > 0 ? A : M)) / CHUNK);
+    const cx0 = Math.floor((v.x-extraX - (this.ruchX < 0 ? A : M)) / CHUNK), cx1 = Math.floor((v.right+extraX + (this.ruchX > 0 ? A : M)) / CHUNK);
+    const cy0 = Math.floor((v.y-extraY - (this.ruchY < 0 ? A : M)) / CHUNK), cy1 = Math.floor((v.bottom+extraY + (this.ruchY > 0 ? A : M)) / CHUNK);
     const mx = v.centerX / CHUNK - 0.5, my = v.centerY / CHUNK - 0.5;
     const vx0 = Math.floor(v.x / CHUNK), vx1 = Math.floor(v.right / CHUNK), vy0 = Math.floor(v.y / CHUNK), vy1 = Math.floor(v.bottom / CHUNK);
     for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
@@ -986,8 +1016,11 @@ export class MapRenderer {
           if (czasyWorker.length > 20) czasyWorker.shift();
         }
         const latarnie: Latarnia[] = [];
-        odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));
-        this.wykoncz(c, x0, y0, ver, { reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        const stojace:Stojacy[]=[];
+        if(this.rotatable)this.collecting={x0,y0,list:stojace};
+        try{odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));}
+        finally{this.collecting=undefined;}
+        this.wykoncz(c, x0, y0, ver, { stojace, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
@@ -1020,6 +1053,7 @@ export class MapRenderer {
     this.dropCrowns(c);
     c.wysokie = wysokieNowe;
     c.dane = d;
+    c.dodatki=d.stojace?.map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
     c.crowns = odcinek('kawalek-korony', () => d.drzewa.map((t) => this.korony.make(t)));
     c.steam = [...d.para.map(([px, py]) => this.korony.steam(px, py)), ...d.fale.map(([px, py]) => this.korony.fala(px, py)), ...d.wyrzuty.map((z) => this.korony.wyrzut(z))];
     c.zbior = d.zbior.map((q) => ({ id: idRosliny(q.x, q.y), x: q.x / GEN_DOTS, y: q.y / GEN_DOTS, veg: q.przedmiot, k: q.k }));
@@ -1035,6 +1069,8 @@ export class MapRenderer {
   private dropCrowns(c: Chunk) {
     if (c.wysokie) this.wysokie.pusc(c, c.wysokie);
     c.wysokie = undefined;
+    for(const im of c.dodatki??[])im.destroy();
+    c.dodatki=undefined;
     c.zbior = undefined;
     if (c.ripe) for (const im of c.ripe) this.onRipeGone?.(im);
     c.ripe = undefined;
@@ -1181,7 +1217,7 @@ export class MapRenderer {
     // Buildings whose roof, walls or shadow reach the chunk (roofs jut out north of the outline), north to south.
     // Long low-sun shadows reach farther, so buildings farther up-left count too.
     const dalej = Math.ceil(36 * Math.max(0, this.slonce.dl - 1));
-    const pad=this.direction?64:24;
+    const pad=this.rotatable?64:24;
     const { buildings } = m.query({ x0: x0 - pad - dalej, y0: y0 - pad - Math.ceil(dalej / 2), x1: x0 + CHUNK + pad, y1: y0 + CHUNK + Math.max(48,pad) });
     buildings.sort((a, b) => a.y1 - b.y1);
     const G = GEN_DOTS;
@@ -1191,14 +1227,14 @@ export class MapRenderer {
       const zabytek = this.zabytekCovers(b);
       const przejety = !hl && !zabytek ? this.zaniedbanie(b) : undefined;
       return {
-        widok:this.direction,
+        widok:this.rotatable?this.direction:undefined,
         przejety,
         zabytek,
         r: b.rings[0].map((v) => v * G),
         dziury: b.rings.slice(1).map((r) => r.map((v) => v * G)),
         h: k.poziomy * k.poziom,
         poziom: k.poziom,
-        osobno: !this.architectureOnly && !zabytek && k.poziomy >= POZIOMY.osobnoOd,
+        osobno: !this.architectureOnly && !zabytek && (this.rotatable || k.poziomy >= POZIOMY.osobnoOd),
         id: b.id,
         seed: b.seed,
         drzwi: b.door ? [b.door.x * G, b.door.y * G] as [number, number] : undefined,
@@ -1260,7 +1296,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
@@ -1931,12 +1967,7 @@ export class MapRenderer {
     if (!c) return;
     const n = ('klatki' in DEKORACJE[key] ? (DEKORACJE[key] as { klatki: number }).klatki : 1);
     const fw = c.width / n;
-    if(this.direction){
-      ctx.save();ctx.translate(snap(x),snap(y));ctx.rotate(-this.direction*Math.PI/2);
-      ctx.drawImage(c,(frame%n)*fw,0,fw,c.height,-fw/2/DOTS,-c.height/DOTS,fw/DOTS,c.height/DOTS);
-      ctx.restore();
-      return;
-    }
+    if(this.capture(key,c,n,frame%n,x,y))return;
     ctx.drawImage(c, (frame % n) * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
   }
 
@@ -2076,12 +2107,9 @@ export class MapRenderer {
           if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
             const h = c.height / DOTS, left = snap(x - fw / 2 / DOTS), top = snap(y - h);
             const bx=left+fw/2/DOTS, by=top+h;
-            ctx.save();ctx.translate(bx,by);ctx.rotate(-this.direction*Math.PI/2);
-            ctx.drawImage(c,0,0,fw,c.height,-fw/2/DOTS,-h,fw/DOTS,h);
-            ctx.restore();
+            if(!this.capture('lampa',c,LATARNIE.klatki,0,bx,by))ctx.drawImage(c,0,0,fw,c.height,left,top,fw/DOTS,h);
             if (x >= x0 && x < x0 + CHUNK && y >= y0 && y < y0 + CHUNK){
-              const off=rotate(0,-h*.8,-this.direction);
-              latarnie?.push({x:bx,y:by,szczytX:bx+off.x,szczyt:by+off.y});
+              latarnie?.push({x:bx,y:by,szczytX:bx,szczyt:by-h*.8});
             }
           }
           side = -side;

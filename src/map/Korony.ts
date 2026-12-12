@@ -1,3 +1,4 @@
+import { rotate } from './obrot';
 import Phaser from 'phaser';
 import { klatkiWiatru, osniezKorone, GATUNKI, para, klatkaPary, type Obraz, type ZrodloPary, type PoraDrzewa } from '../gen';
 import { drzewoZ, idDrzewa, OWOCOWE, STAN, type Drzewo09 } from './drzewa09';
@@ -42,6 +43,7 @@ export interface Korona {
 let licznik = 0;
 
 export class Korony {
+  osobnePnie=false;
   private wszystkie = new Set<Korona>();
   private arkusze = new Map<string, Arkusz>();
 
@@ -66,10 +68,10 @@ export class Korony {
   }
 
   /** Tekstura z 5 klatkami wiatru dla gatunku i wariantu (owoce kołyszą się razem z koroną). */
-  private arkusz(g: string, w: number, bezOwocow = false, sn = 0, pora: PoraDrzewa = 'lato'): Arkusz {
+  private arkusz(g: string, w: number, bezOwocow = false, sn = 0, pora: PoraDrzewa = 'lato', zacios=false): Arkusz {
     // Pora tylko dla liściastych (iglaste wyglądają tak samo przez cały rok – jedna tekstura).
     if (!GATUNKI[g].lisciaste) pora = 'lato';
-    const key = `drz09-${g}-${w}${bezOwocow ? '-p' : ''}${sn ? `-s${sn}` : ''}${pora !== 'lato' ? `-${pora}` : ''}`;
+    const key = `drz09-${this.osobnePnie?(zacios?'z-':'pien-'):''}${g}-${w}${bezOwocow ? '-p' : ''}${sn ? `-s${sn}` : ''}${pora !== 'lato' ? `-${pora}` : ''}`;
     let a = this.arkusze.get(key);
     if (a) return a;
     const d = drzewoZ(g, w, pora);
@@ -77,6 +79,14 @@ export class Korony {
     if (d.owoce && !bezOwocow) for (let i = 0; i < kor.px.length; i++) if (d.owoce.px[i] >>> 24) kor.px[i] = d.owoce.px[i];
     if (sn) osniezKorone(kor, sn / 4, w, pora === 'zima' && !!GATUNKI[g].lisciaste);
     const klatki = klatkiWiatru(kor, d.koronaGora, d.koronaDol, GATUNKI[g].sztywnosc, MARGINES);
+    // Compose the still trunk behind each wind frame. Both turn around the roots.
+    if(this.osobnePnie){
+      const base=zacios && d.pienZacios?d.pienZacios:d.pien;
+      for(const frame of klatki)for(let y=0;y<base.h;y++)for(let x=0;x<base.w;x++){
+        const pos=y*frame.w+x+MARGINES;
+        if (!(frame.px[pos]>>>24)) frame.px[pos]=base.px[y*base.w+x];
+      }
+    }
     const W = klatki[0].w, H = klatki[0].h;
     if (!this.scene.textures.exists(key)) {
       const c = document.createElement('canvas');
@@ -88,7 +98,7 @@ export class Korony {
       KLATKI.forEach((k, i) => tex.add(`w${k}`, 0, i * W, 0, W, H));
       tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
-    a = { key, klatki, w: W, h: H, kx: d.kotwica[0] + MARGINES, ky: d.kotwica[1] + 1 };
+    a = { key, klatki, w: W, h: H, kx: d.kotwica[0] + MARGINES, ky: d.kotwica[1] + (this.osobnePnie?0:1) };
     this.arkusze.set(key, a);
     return a;
   }
@@ -97,7 +107,7 @@ export class Korony {
     const pusta = OWOCOWE.has(t.g) && this.owoce(t) === 0;
     const x = t.x / GEN_DOTS, y = t.y / GEN_DOTS;
     const wy = this.wyglad(t);
-    const a = this.arkusz(t.g, t.w, pusta, wy.sn, wy.pora);
+    const a = this.arkusz(t.g, t.w, pusta, wy.sn, wy.pora, !!t.c);
     const im = this.scene.add.image(x, y, a.key, 'w0').setOrigin(a.kx / a.w, a.ky / a.h).setScale(1 / GEN_DOTS).setDepth(y);
     const k: Korona = { t, im, a, k: 2, r: 0, szelest: 0, ziarno: (t.x * 7919 + t.y * 104729) % 1000, pusta };
     this.wszystkie.add(k);
@@ -301,7 +311,7 @@ export class Korony {
     if (n - 1 === 0) {
       // Bez owoców: ten sam kształt, inna tekstura (też w klatkach wiatru).
       const wy = this.wyglad(k.t);
-      k.a = this.arkusz(k.t.g, k.t.w, true, wy.sn, wy.pora);
+      k.a = this.arkusz(k.t.g, k.t.w, true, wy.sn, wy.pora, !!k.t.c);
       k.pusta = true;
       this.zdejmijDziure(k);
       k.im.setTexture(k.a.key, `w${KLATKI[k.k]}`);
@@ -338,14 +348,15 @@ export class Korony {
     if (this.fale.size) this.updateFale(T, cam);
     const S = Math.max(0.1, Math.min(2.2, weather.wind / 7));
     // Każdy punkt w px generatora, jak „stopy postaci” (środek nad stopami o tę samą wysokość).
-    const pktGen = punkty.map((p) => ({ my: p.y, px: p.x * GEN_DOTS, py: (p.y - KORONY.srodekPostaci) * GEN_DOTS }));
-    const m = 40;
+    const angle=(this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
+    const pktGen=punkty.map(p=>({px:p.x*GEN_DOTS,py:p.y*GEN_DOTS}));
+    const m=80;
     for (const k of this.wszystkie) {
       const im = k.im;
       // A felled crown only plays its falling tween and is destroyed after it (setTexture on it threw).
       if (k.pada || !im.active) continue;
       // Off-screen crowns are not drawn at all (report 56: 5000 crowns alive, ~500 on screen, phone at 21 fps).
-      if (im.x < cam.x - m || im.x > cam.right + m || im.y < cam.y - m || im.y > cam.bottom + 2 * m) {
+      if (im.x < cam.x - m || im.x > cam.right + m || im.y < cam.y - m || im.y > cam.bottom + m) {
         if (im.visible && !k.pada) im.setVisible(false);
         continue;
       }
@@ -353,11 +364,12 @@ export class Korony {
       // Prześwit: pierwszy punkt (postać, potem pobliski wróg), nad którym ta korona stoi (podstawa niżej niż on).
       let px = 0, py = 0, pod = false;
       for (const q of pktGen) {
-        if (k.t.y <= q.my * GEN_DOTS) continue;
-        const lx = Math.round(q.px - (k.t.x - k.a.kx)), ly = Math.round(q.py - (k.t.y - k.a.ky));
+        const local=rotate(q.px-k.t.x,q.py-k.t.y,angle);
+        if(local.y>=0)continue;
+        const lx=Math.round(local.x+k.a.kx), ly=Math.round(local.y-KORONY.srodekPostaci*GEN_DOTS+k.a.ky);
         if (lx < 0 || ly < 0 || lx >= k.a.w || ly >= k.a.h || !zaslania(k.a.klatki[2], lx, ly)) continue;
-        px = q.px;
-        py = q.py;
+        px = k.t.x+local.x;
+        py = k.t.y+local.y-KORONY.srodekPostaci*GEN_DOTS;
         pod = true;
         break;
       }

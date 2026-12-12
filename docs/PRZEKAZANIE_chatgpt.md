@@ -1,3 +1,10 @@
+## 12.12.2026 — TEST, czytelność wąwozu i obrót kamery
+
+- Na Rurach wzmocniono przesunięcie wysokościowe, cień we wklęsłościach i krawędzie na stromych zboczach. `skarpy` i `Rzezba` nadal korzystają z tych samych wysokości. Ścieżki pozostają czytelne. Prędkość ruchu i stan gry pozostają bez zmian.
+- `KameraTerenu` ustala obrót przed aktualizacją sceny. Filtr wysokości przesuwa stopy obiektów bez rozciągania ich grafiki. `Korony`, `ziemia09` i `MapRenderer` składają pnie i korony razem, zostawiają cienie na ziemi i wydzielają także ławki oraz latarnie.
+- `Wysokie` na obracanej mapie wyświetla również niskie domy. Przygotowuje kolejny widok w tle. Gdy nie jest gotowy, od razu pokazuje uproszczoną bryłę z prawidłowym obrysem, kierunkiem i wysokością. Pełne detale mogą dojść po chwili. Wynik starszego obrotu nie może zastąpić nowszego.
+- Kontrola po kompilacji VITE_TEST=1 w Chromium przez `scripts/tests/browser-wysokosci.mjs`. Cztery obroty na Rurach w rozmiarze desktopowym i telefonicznym, orientacja drzew podczas rysowania, wymiana elewacji w pierwszej klatce, różnica wysokości, zwolnienie pod górę oraz odwrotność współrzędnych. Bez zmian w produkcji i bazie.
+
 ## 12.12.2026 — wysokości i obrót na TEST
 
 - Na powierzchni w TEST obrót co 90° obsługuje przycisk obok lupy lub R. `map/KameraTerenu.ts` zmienia widok kamery Phaser i kolejność rysowania, bez zmiany mapy, osi symulacji i zapisu. `GameScene`, `UIScene`, `ui/hud`, `chibi/LudzikChibi` przeliczają ruch, celowanie, kliknięcia i kierunek postaci. Po zmianie mapy widok wraca do standardowego. W lochach i starym demie bez obrotu.

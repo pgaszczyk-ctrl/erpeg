@@ -1,6 +1,7 @@
+import { rotate } from './obrot';
 import Phaser from 'phaser';
 import { ziemiaWTle, przygotujRysunkiUpraw, type ObrazBudynku } from './Podloze09';
-import { GEN_DOTS, type Budynek09 } from './ziemia09';
+import { GEN_DOTS, barwyBryly, przesuniecieDachu, type Budynek09 } from './ziemia09';
 import type { WielkoscMiasta } from '../gen';
 import { PRZESWIT_BUDYNKU, POZIOMY } from '../content/budynki';
 import { SKALA_POSTACI } from '../skala';
@@ -18,6 +19,10 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 
 interface Wysoki {
   b: Budynek09;
+  bounds:{x0:number;y0:number;x1:number;y1:number};
+  next?:{q:number;g:ObrazBudynku};
+  warming?:{q:number;b:Budynek09;noc:boolean;promise:Promise<ObrazBudynku>};
+  ticket?:number;
   noc: boolean;
   /** Kawałki mapy, które go trzymają (obiekty Chunk z MapRenderer). */
   refs: Set<object>;
@@ -43,6 +48,38 @@ interface Wysoki {
   wyrzuty?: ObrazBudynku['wyrzuty'];
 }
 
+// Project the real footprint and courtyards immediately on a cold turn.
+// Fine facade detail always comes from the full renderer in a worker.
+function bryla(b:Budynek09):ObrazBudynku {
+  const q=b.widok??0, tilt=przesuniecieDachu(b.h), d=rotate(tilt.x,tilt.y,-q);
+  const xs=b.r.filter((_,i)=>!(i&1)), ys=b.r.filter((_,i)=>i&1);
+  const x0=Math.floor(Math.min(...xs)+Math.min(0,d.x))-2;
+  const y0=Math.floor(Math.min(...ys)+Math.min(0,d.y))-2;
+  const obraz=document.createElement('canvas');
+  obraz.width=Math.ceil(Math.max(...xs)+Math.max(0,d.x))-x0+2;
+  obraz.height=Math.ceil(Math.max(...ys)+Math.max(0,d.y))-y0+2;
+  const c=obraz.getContext('2d',{willReadFrequently:true})!;
+  const colors=barwyBryly(b), roof=new Path2D();
+  c.translate(-x0,-y0);
+  c.strokeStyle='#1e1a24';
+  c.lineJoin='round';
+  for(const r of [b.r,...b.dziury]){
+    if(r.length<6)continue;
+    roof.moveTo(r[0]+d.x,r[1]+d.y);
+    for(let i=0;i<r.length;i+=2){
+      const j=(i+2)%r.length, x=r[i], y=r[i+1], u=r[j], v=r[j+1];
+      roof.lineTo(u+d.x,v+d.y);
+      const side=rotate(u-x,v-y,q);
+      c.fillStyle=Math.abs(side.y)>Math.abs(side.x)?colors.shade:colors.wall;
+      c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineTo(u+d.x,v+d.y);c.lineTo(x+d.x,y+d.y);
+      c.closePath();c.fill();c.stroke();
+    }
+    roof.closePath();
+  }
+  c.fillStyle=colors.roof;c.fill(roof,'evenodd');c.stroke(roof);
+  return {obraz,x0,y0,okna:[],wyrzuty:[]};
+}
+
 let licznik = 0;
 
 /** Tall-building pictures kept over a dungeon visit (like MapRenderer's ZAPAS): one surface map, used once. */
@@ -62,6 +99,77 @@ export class Wysokie {
     }
   }
   private wszystkie = new Map<number, Wysoki>();
+  private direction=0;
+  private running=0;
+
+  private blisko(w:Wysoki,v:Phaser.Geom.Rectangle,margin:number,swap=false){
+    const b=w.bounds;
+    const dx=(swap?v.height:v.width)/2+margin,dy=(swap?v.width:v.height)/2+margin;
+    return b.x1>=v.centerX-dx && b.x0<=v.centerX+dx && b.y1>=v.centerY-dy && b.y0<=v.centerY+dy;
+  }
+
+  private dol(b:Budynek09) {
+    let edge=-Infinity;
+    for(let i=0;i<b.r.length;i+=2)edge=Math.max(edge,rotate(b.r[i],b.r[i+1],b.widok??0).y);
+    return edge;
+  }
+
+  // At most four speculative jobs. Keep only the next facade near the rotated viewport.
+  private przygotuj(w:Wysoki) {
+    if(w.next || w.warming || this.running>=4)return;
+    const q=(this.direction+1)&3,b=w.b,noc=w.noc;
+    this.running++;
+    const promise=ziemiaWTle().budynek({...b,widok:q},noc,w.miasto);
+    w.warming={q,b,noc,promise};
+    void promise.then(g=>{
+      if(w.b===b && noc===w.noc && w.refs.size)w.next={q,g};
+    }).catch(()=>{/* Recompute on demand. */}).finally(()=>{
+      w.warming=undefined;this.running--;
+    });
+  }
+
+  obroc(q:number,v:Phaser.Geom.Rectangle){
+    this.direction=q;
+    for(const [id,w] of this.wszystkie){
+      if(w.b.widok===undefined)continue;
+      w.ticket=(w.ticket??0)+1;
+      w.czeka=false;w.error=undefined;
+      const job=w.warming;
+      const pending=job?.q===q && job.b===w.b && job.noc===w.noc ? job.promise : undefined;
+      w.b={...w.b,widok:q};
+      w.dol=this.dol(w.b);
+      const ready=w.next?.q===q?w.next.g:undefined;
+      w.next=undefined;
+      if(!this.blisko(w,v,3)){
+        this.zdejmij(w);w.orig=undefined;
+        continue;
+      }
+      if(ready)this.pokaz(w,ready);
+      else {
+        this.pokaz(w,bryla(w.b));
+        this.licz(id,w,w.miasto,pending);
+      }
+    }
+  }
+
+  private pokaz(w:Wysoki,g:ObrazBudynku) {
+      this.zdejmij(w);
+      const key = `bud09-${licznik++}`;
+      const tex = this.scene.textures.addCanvas(key, g.obraz);
+      if (!tex) throw new Error('Nie udało się narysować budynku');
+      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const ctx = tex.getContext();
+      const dane = ctx.getImageData(0, 0, g.obraz.width, g.obraz.height);
+      Object.assign(w, {
+        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, okna: g.okna, wyrzuty: g.wyrzuty,
+        orig: new Uint32Array(dane.data.buffer.slice(0)), wyciete: undefined, znak: undefined,
+      });
+      w.im = this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);
+      w.im.setData('podstawa',{x:(w.bounds.x0+w.bounds.x1)/2,y:(w.bounds.y0+w.bounds.y1)/2});
+      w.para = g.wyrzuty.map((z) => this.korony.wyrzut(z));
+      for (const p of w.para) p.setDepth(Math.max(p.depth, w.dol / GEN_DOTS + 0.5));
+  }
+
   diagnostics() {
     let count = 0, pending = 0, rgbaBytes = 0;
     for (const w of this.wszystkie.values()) {
@@ -81,21 +189,24 @@ export class Wysokie {
 
   /** Kawałek mapy `c` pokazuje te budynki (w kolejnym kawałku ten sam budynek liczy się tylko raz). */
   trzymaj(c: object, lista: Budynek09[], noc: boolean, miasto: WielkoscMiasta) {
-    for (const b of lista) {
+    for (const src of lista) {
+      const b=src.widok!==undefined && src.widok!==this.direction ? {...src,widok:this.direction}:src;
       const id = b.id ?? b.seed;
       let w = this.wszystkie.get(id);
       if (!w) {
-        let dol = -Infinity;
-        for (let i = 1; i < b.r.length; i += 2) dol = Math.max(dol, b.r[i]);
-        w = { b, noc, refs: new Set(), czeka: false, x0: 0, y0: 0, w: 0, h: 0, dol, para: [], miasto };
+        const dol=this.dol(b);
+        const xs=b.r.filter((_,i)=>!(i&1)),ys=b.r.filter((_,i)=>i&1);
+        const m=b.h+36,G=GEN_DOTS;
+        const bounds={x0:(Math.min(...xs)-m)/G,y0:(Math.min(...ys)-m)/G,x1:(Math.max(...xs)+m)/G,y1:(Math.max(...ys)+m)/G};
+        w = { b, bounds, noc, refs: new Set(), czeka: false, x0: 0, y0: 0, w: 0, h: 0, dol, para: [], miasto };
         this.wszystkie.set(id, w);
-        this.licz(id, w, miasto);
+        if(b.widok===undefined || this.blisko(w,this.scene.cameras.main.worldView,36))this.licz(id, w, miasto);
       } else if (w.b.widok !== b.widok || w.b.forma !== b.forma || w.b.swiatynia !== b.swiatynia || w.b.snieg !== b.snieg || w.b.szron !== b.szron || w.b.przejety?.frakcja !== b.przejety?.frakcja) {
         // Its roof form became known later (its place's building arrives with the tile): drawn again.
-        w.b = b;
+        w.b = b;w.next=undefined;
         if (!w.czeka) this.licz(id, w, miasto);
       } else if (w.noc !== noc && !w.czeka) {
-        w.noc = noc;
+        w.noc = noc;w.next=undefined;
         this.licz(id, w, miasto);
       }
       w.refs.add(c);
@@ -136,6 +247,7 @@ export class Wysokie {
   firstViewReady(view: Phaser.Geom.Rectangle) {
     const G = GEN_DOTS;
     for (const w of this.wszystkie.values()) {
+      if(w.b.widok!==undefined&&!this.blisko(w,view,0))continue;
       const xs = w.b.r.filter((_, i) => i % 2 === 0), ys = w.b.r.filter((_, i) => i % 2 === 1);
       // While its image is being drawn, use the footprint plus walls and roof decorations.
       const x0 = w.im ? w.x0 / G : (Math.min(...xs) - w.b.h * 0.35 - 40) / G;
@@ -164,35 +276,24 @@ export class Wysokie {
     w.para = [];
   }
 
-  private licz(id: number, w: Wysoki, miasto: WielkoscMiasta) {
+  private licz(id: number, w: Wysoki, miasto: WielkoscMiasta, pending?:Promise<ObrazBudynku>) {
+    const ticket=w.ticket=(w.ticket??0)+1;
     w.czeka = true;
     w.error = undefined;
     const noc = w.noc, b0 = w.b;
     const z = ZAPAS_BUD?.mapa === this.mapa ? ZAPAS_BUD.m.get(id) : undefined;
     if (z) ZAPAS_BUD!.m.delete(id);
-    const obraz = z && z.noc === noc && tenSam(z.b, b0) ? Promise.resolve(z.g) : przygotujRysunkiUpraw().then(() => ziemiaWTle().budynek(b0, noc, miasto));
+    const obraz = pending ?? (z && z.noc === noc && tenSam(z.b, b0) ? Promise.resolve(z.g) : przygotujRysunkiUpraw().then(() => ziemiaWTle().budynek(b0, noc, miasto)));
     void obraz.then((g) => {
+      if(ticket!==w.ticket)return;
       w.czeka = false;
       // A paused scene (a dialog is open) still takes the picture: dropping it left an invisible building whose
       // shadow and walls stayed on the map (owner, 11 Oct 2026, demo). Only a scene that is gone skips it.
       if (this.wszystkie.get(id) !== w || !this.zyje()) return;
       if (w.noc !== noc || w.b !== b0) return this.licz(id, w, miasto);
-      this.zdejmij(w);
-      const key = `bud09-${licznik++}`;
-      const tex = this.scene.textures.addCanvas(key, g.obraz);
-      if (!tex) throw new Error('Nie udało się narysować budynku');
-      tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const ctx = tex.getContext();
-      const dane = ctx.getImageData(0, 0, g.obraz.width, g.obraz.height);
-      Object.assign(w, {
-        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, okna: g.okna, wyrzuty: g.wyrzuty,
-        orig: new Uint32Array(dane.data.buffer.slice(0)), wyciete: undefined, znak: undefined,
-      });
-      w.im = this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);
-      w.para = g.wyrzuty.map((z) => this.korony.wyrzut(z));
-      for (const p of w.para) p.setDepth(Math.max(p.depth, w.dol / GEN_DOTS + 0.5));
+      this.pokaz(w,g);
     }).catch((error: unknown) => {
-      if (this.wszystkie.get(id) !== w) return;
+      if (this.wszystkie.get(id) !== w || ticket!==w.ticket) return;
       w.czeka = false;
       w.error = error instanceof Error ? error : new Error(String(error));
     });
@@ -202,9 +303,20 @@ export class Wysokie {
   update(cam: Phaser.Geom.Rectangle, hx: number, hy: number) {
     const G = GEN_DOTS, m = 20;
     const P = PRZESWIT_BUDYNKU;
-    const sx = hx * G, sy = hy * G - P.srodekNadStopami * K;
+    const q=this.direction;
+    const head=rotate(0,-P.srodekNadStopami*K,-q),feet=rotate(0,-2,-q);
+    const sx=hx*G+head.x,sy=hy*G+head.y;
+    const depth=rotate(hx*G,hy*G,q).y;
     for (const [id, w] of this.wszystkie) {
       const im = w.im;
+      if(w.b.widok!==undefined){
+        if(this.blisko(w,cam,12,true))this.przygotuj(w);
+        else w.next=undefined;
+        if(!this.blisko(w,cam,48)){
+          if(im){this.zdejmij(w);w.orig=undefined;}
+          continue;
+        }
+      }
       // Safety net: a building with no picture, not being drawn and no error gets drawn again.
       if (!im && !w.czeka && !w.error) this.licz(id, w, w.miasto);
       if (!im || !w.orig) continue;
@@ -213,7 +325,7 @@ export class Wysokie {
       if (im.visible !== widac) im.setVisible(widac);
       if (!widac) continue;
       // Za budynkiem: stopy na północ od podstawy, a budynek zakrywa ciało postaci (środek, głowa albo stopy).
-      const za = hy * G < w.dol && [[sx, sy], [sx, hy * G - 2], [sx, sy - P.srodekNadStopami * K * 0.8]].some(([px, py]) => this.pelny(w, Math.round(px - w.x0), Math.round(py - w.y0)));
+      const za = depth < w.dol && [[sx,sy], [hx*G+feet.x,hy*G+feet.y], [sx+head.x*.8,sy+head.y*.8]].some(([px, py]) => this.pelny(w, Math.round(px - w.x0), Math.round(py - w.y0)));
       if (za) this.wytnij(w, sx, sy);
       else if (w.wyciete) this.przywroc(w);
     }

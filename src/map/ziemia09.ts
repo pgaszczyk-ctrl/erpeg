@@ -75,6 +75,7 @@ export interface Budynek09 {
 }
 
 export interface Zlecenie {
+  osobnePnie?: boolean;
   profil?: ReturnType<typeof profil>;
   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
   klimat?: string;
@@ -175,7 +176,7 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
 }
 
 /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], okna: Okno[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }) {
+function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], okna: Okno[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }, osobnePnie=false) {
   // Cienie od słońca: dłuższe przy niskim słońcu, krótsze w południe, słabsze o zmierzchu i pod chmurami, w nocy żadne.
   if (slonce.sila > 0) {
     const cien = new Uint8Array(o.w * o.h);
@@ -193,6 +194,7 @@ function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], dr
   for (const [, rzecz] of lista) {
     if ('osobno' in rzecz && (rzecz.osobno || rzecz.zabytek)) continue;
     if ('g' in rzecz) {
+      if(osobnePnie && !sciete.has(idDrzewa(rzecz)))continue;
       const d = drzewoZ(rzecz.g, rzecz.w);
       const pien = sciete.has(idDrzewa(rzecz)) ? d.pieniek : rzecz.c && d.pienZacios ? d.pienZacios : d.pien;
       naloz(o, pien, rzecz.x - d.kotwica[0] - X0, rzecz.y - d.kotwica[1] - Y0);
@@ -272,13 +274,26 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   return {obraz,x0,y0,okna,para};
 }
 
-function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
+function materialy(b:Budynek09) {
   const u = hash(b.seed, 3, 91), v = hash(b.seed, 5, 17);
   // Dach i ściana z listy regionu (Polska, północ, Śródziemnomorze, kraje suche, Azja, Afryka, Ameryka Łacińska).
   const R = stylPoId(b.region);
   const dach = b.hl ? materialZKoloru(b.hl[0], 'dachowka') : losuj(R.dachy, u);
   const sciana = b.hl ? materialZKoloru(b.hl[1], 'gladki') : losuj(R.sciany, v);
   const plaski = !b.hl && hash(b.seed, 11, 7) < R.plaskie ? true : undefined;
+  return {R,dach,sciana,plaski};
+}
+
+export function barwyBryly(b:Budynek09) {
+  const {R,dach,sciana,plaski}=materialy(b);
+  const css=(c:number)=>`rgb(${c&255},${c>>8&255},${c>>16&255})`;
+  const flat=plaski || Math.round(b.h/Math.max(10,b.poziom??b.h))>=3;
+  const roof=flat ? (plaski&&R.dachPlaski ? css(MATERIALY[R.dachPlaski].tony[2]) : ['#8f8c90','#46464c','#4c6e3c','#727c88'][b.seed&3]) : css(MATERIALY[dach].tony[2]);
+  return {roof,wall:css(MATERIALY[sciana].tony[2]),shade:css(MATERIALY[sciana].tony[1])};
+}
+
+function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
+  const {R,dach,sciana,plaski}=materialy(b);
   // Steampunk wg wielkości miasta i budynku (właściciel 5.10.2026, GENERATOR_SWIATA 0.10): rury, kotły, lunety, para.
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
   const Z = b.przejety;
@@ -318,7 +333,7 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
   }
   // Ściany stoją na obrysie (wygląd 09 z poziomami): obraz w górę o wysokość ściany i w lewo o jej przechył,
   // więc podstawa ściany leży na krawędzi obrysu, a dach wystaje na północ (za nim można stanąć).
-  const dx = -Math.round(b.h * SKOS), dy = -b.h;
+  const {x:dx,y:dy}=przesuniecieDachu(b.h);
   const okna = gotowy.okna.map(q => ({ ...q, x: q.x + dx, y: q.y + dy, szklo: q.szklo.map((v, i) => v + (i % 2 ? dy : dx)) }));
   return { okna, obraz: gotowy.obraz, x0: gotowy.x0 + dx, y0: gotowy.y0 + dy, para: gotowy.para.map((z) => ({ ...z, x: z.x + dx, y: z.y + dy })) };
 }
@@ -327,6 +342,7 @@ const OBROTOWE = new Set(['biblioteka', 'obserwatorium', 'ratusz', 'antena', 'dz
 
 /** Przechył ścian w generatorze (domyślny `skos` budynku, WALL_SKEW). */
 const SKOS = 0.35;
+export const przesuniecieDachu=(h:number)=>({x:-Math.round(h*SKOS),y:-h});
 
 const KRAWEDZ_PERONU = [hex('#e6dfcd'), hex('#d4ccb8')], LINIA_PERONU = hex('#e2b53c');
 
@@ -513,7 +529,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce);
+  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce, z.osobnePnie);
   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
   const fale: [number, number][] = [];
