@@ -36,6 +36,7 @@ export const STWORY_ZNAKU: Partial<Record<RodzajWroga, { pl: string; en: string;
   wilk: { pl: 'wilków', en: 'wolves', rys: 'wilk' },
   warg: { pl: 'wargów', en: 'wargs', rys: 'wilk' },
   szkielet: { pl: 'szkieletów', en: 'skeletons', rys: 'czaszka' },
+  duch: { pl: 'duchów', en: 'ghosts', rys: 'czaszka' },
   upior: { pl: 'upiorów', en: 'wraiths', rys: 'czaszka' },
   zombie: { pl: 'topielców', en: 'drowners', rys: 'topielec' },
   driada: { pl: 'driad', en: 'dryads', rys: 'driada' },

@@ -1,3 +1,4 @@
+import type { Okno } from '../gen/budynki';
 import { swiatyniaNaDachu, opcjeSwiatyni, type Swiatynia, brylaNaDachu, opcjeObrotowe, type FormaObrotowa } from '../gen/swiatynie';
 import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
@@ -170,7 +171,7 @@ function zapamietaj(klucz: string, b: ReturnType<typeof budynek>) {
 }
 
 /** Budynki i pnie drzew: cienie na ziemi, potem wszystko od północy na południe (dach kopertowy z kalenicami, ściany, okna; pień). */
-function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }) {
+function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], drzewa: Drzewo09[], noc: boolean, sciete: Set<string>, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], okna: Okno[], hideArchitecture = false, zima = false, slonce = { dl: 1, sila: 1 }) {
   // Cienie od słońca: dłuższe przy niskim słońcu, krótsze w południe, słabsze o zmierzchu i pod chmurami, w nocy żadne.
   if (slonce.sila > 0) {
     const cien = new Uint8Array(o.w * o.h);
@@ -193,7 +194,7 @@ function malujBudynki(o: Obraz, X0: number, Y0: number, budynki: Budynek09[], dr
       naloz(o, pien, rzecz.x - d.kotwica[0] - X0, rzecz.y - d.kotwica[1] - Y0);
       continue;
     }
-    if (!hideArchitecture) malujBudynek(o, X0, Y0, rzecz, noc, miasto, wyrzuty);
+    if (!hideArchitecture) malujBudynek(o, X0, Y0, rzecz, noc, miasto, wyrzuty, okna);
   }
 }
 
@@ -238,8 +239,9 @@ function naloz(o: Obraz, src: Obraz, x: number, y: number) {
   }
 }
 
-function malujBudynek(o: Obraz, X0: number, Y0: number, b: Budynek09, noc: boolean, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[]) {
-  const { obraz, x0, y0, para } = obrazBudynku(b, noc, miasto);
+function malujBudynek(o: Obraz, X0: number, Y0: number, b: Budynek09, noc: boolean, miasto: WielkoscMiasta, wyrzuty: ZrodloPary[], okna: Okno[]) {
+  const { obraz, x0, y0, para, okna: szyby } = obrazBudynku(b, noc, miasto);
+  for (const q of szyby) if (q.x >= X0 && q.y >= Y0 && q.x < X0 + o.w && q.y < Y0 + o.h) okna.push(q);
   naloz(o, obraz, x0 - X0, y0 - Y0);
   // Para z tego budynku: tylko wyloty w tym kawałku (budynek na kilku kawałkach nie da jej dwa razy).
   for (const z of para) if (z.okres && z.x >= X0 && z.y >= Y0 && z.x < X0 + o.w && z.y < Y0 + o.h) wyrzuty.push(z);
@@ -293,7 +295,8 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   // Ściany stoją na obrysie (wygląd 09 z poziomami): obraz w górę o wysokość ściany i w lewo o jej przechył,
   // więc podstawa ściany leży na krawędzi obrysu, a dach wystaje na północ (za nim można stanąć).
   const dx = -Math.round(b.h * SKOS), dy = -b.h;
-  return { obraz: gotowy.obraz, x0: gotowy.x0 + dx, y0: gotowy.y0 + dy, para: gotowy.para.map((z) => ({ ...z, x: z.x + dx, y: z.y + dy })) };
+  const okna = gotowy.okna.map(q => ({ ...q, x: q.x + dx, y: q.y + dy, szklo: q.szklo.map((v, i) => v + (i % 2 ? dy : dx)) }));
+  return { okna, obraz: gotowy.obraz, x0: gotowy.x0 + dx, y0: gotowy.y0 + dy, para: gotowy.para.map((z) => ({ ...z, x: z.x + dx, y: z.y + dy })) };
 }
 
 const OBROTOWE = new Set(['biblioteka', 'obserwatorium', 'ratusz', 'antena', 'dzwonnica', 'wiezyczka']);
@@ -331,7 +334,7 @@ function malujPerony(o: Obraz, ids: Uint8Array, S: number, X0: number, Y0: numbe
  * `ids`: mapa rodzajów S×S (indeksy RODZAJE), lewy-górny róg = (X0 − MARGINES, Y0 − MARGINES) w px generatora.
  * Zwraca piksele N×N (RGBA w kolejności bajtów ImageData).
  */
-export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[] } {
+export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; okna: Okno[] } {
   const { ids, S, X0, Y0, N } = z;
   // Built-up land: streets outside towns become cart roads ('trakt'), grass there grows tall (owner, 29 Nov 2026).
   const zb = z.zabudowa;
@@ -484,8 +487,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const drzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
   const sciete = new Set(z.sciete);
-  const wyrzuty: ZrodloPary[] = [];
-  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, z.hideArchitecture, z.pora === 'zima', z.slonce);
+  const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
+  if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce);
   const swoje = drzewa.filter((t) => t.x >= X0 && t.y >= Y0 && t.x < X0 + N && t.y < Y0 + N && !sciete.has(idDrzewa(t)));
   // Zmarszczki na wodzie (gra je animuje): kratka 14 px, z dala od brzegu, co trzecia–czwarta.
   const fale: [number, number][] = [];
@@ -495,7 +498,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     if (hash(x, y, 903) > 0.32 || fx >= X0 + N || fy >= Y0 + N) continue;
     if ([[0, 0], [7, 0], [-7, 0], [0, 6], [0, -6]].every(([dx, dy]) => rodzajW(fx + dx, fy + dy) === 'woda')) fale.push([fx, fy]);
   }
-  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty };
+  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna };
 }
 
 /**

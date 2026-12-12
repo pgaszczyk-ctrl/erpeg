@@ -14,7 +14,7 @@ import { PODLOZE_PLIKI, DACHY_PLIKI, SKALA_PLIKOW, SCIANY, LATARNIE, KOMINY, ZIE
 import { DZIELENIE, POZIOMY } from '../content/budynki';
 import { SKALA_POSTACI } from '../skala';
 import { Wysokie } from './Wysokie';
-import { MIESZKANCY } from '../content/mieszkancy';
+import type { Okno } from '../gen/budynki';
 import { plazaFurniture } from './landmarks';
 import { OSTROSC } from '../screen';
 import { pixelate } from '../art';
@@ -317,18 +317,6 @@ export function slonceWlaczone() {
   return (slonceFlaga = v);
 }
 
-/** `?wysokoscSlonca=<deg>` forces the sun's height (tests, screenshots). */
-function wymuszoneSlonce(): number | null {
-  try { const q = new URLSearchParams(location.search).get('wysokoscSlonca'); return q !== null && Number.isFinite(+q) ? +q : null; } catch { return null; }
-}
-
-export function night() {
-  if (makieta) return false;
-  const h = new Date().getHours();
-  const n = MIESZKANCY.noc;
-  return n.od > n.do ? h >= n.od || h < n.do : h >= n.od && h < n.do;
-}
-
 /** Signed area of a ring (> 0: its outward normal of edge (dx, dy) is (dy, −dx) in screen coordinates). */
 function ringArea(r: number[]) {
   let a = 0;
@@ -466,6 +454,7 @@ const czasyCalosci: number[] = [];
 const czasyWorker: number[] = [];
 Object.assign(window, { __czasyKawalkow: czasyKawalkow, __czasyCalosci: czasyCalosci });
 
+export interface Latarnia { x: number; y: number; szczyt: number }
 interface Chunk {
   key: string;
   tex: Phaser.Textures.CanvasTexture;
@@ -489,7 +478,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty'> & { budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -722,6 +711,14 @@ export class MapRenderer {
 
   /** Shadow length/strength the chunks are painted with (content/slonce.ts), recomputed every CIEN_SLONCA.coMs. */
   slonce: CienSlonca = CIEN_STALY;
+  wysokosc?: number;
+  *okna(): Generator<Okno> {
+    for (const c of this.chunks.values()) if (c.img.visible && c.dane) yield* c.dane.okna;
+    yield* this.wysokie.okna();
+  }
+  *latarnie(): Generator<Latarnia> {
+    for (const c of this.chunks.values()) if (c.img.visible && c.dane) yield* c.dane.latarnie;
+  }
   private slonceAt = -Infinity;
   private slonceChmury = -1;
 
@@ -735,7 +732,7 @@ export class MapRenderer {
     const ll = this.map.toLatLon(x, y);
     if (!Number.isFinite(ll?.lat) || !Number.isFinite(ll?.lon)) return;
     this.slonceAt = now;
-    const wym = wymuszoneSlonce();
+    const wym = this.wysokosc;
     this.slonce = cienZeSlonca(wym ?? wysokoscSlonca(ll.lat, ll.lon), weather.cloud);
   }
 
@@ -975,8 +972,9 @@ export class MapRenderer {
           czasyWorker.push(Math.round(ready.computeMs));
           if (czasyWorker.length > 20) czasyWorker.shift();
         }
-        odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia));
-        this.wykoncz(c, x0, y0, ver, { drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        const latarnie: Latarnia[] = [];
+        odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));
+        this.wykoncz(c, x0, y0, ver, { latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
@@ -1247,7 +1245,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: night(), miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.
@@ -1322,7 +1320,7 @@ export class MapRenderer {
     return { linie, wolne: GORY.szlakBezDrzewM * m, rzadziej: GORY.szlakRzadziejM * m, zostaje: GORY.szlakRzadziejZostaje };
   }
 
-  private paint(ctx: CanvasRenderingContext2D, x0: number, y0: number, ground?: HTMLCanvasElement) {
+  private paint(ctx: CanvasRenderingContext2D, x0: number, y0: number, ground?: HTMLCanvasElement, latarnie?: Latarnia[]) {
     const P = this.patterns!;
     const m = this.map;
     ctx.setTransform(DOTS, 0, 0, DOTS, -x0 * DOTS, -y0 * DOTS);
@@ -1345,7 +1343,7 @@ export class MapRenderer {
         this.paintTrailMarks(ctx, lines);
       }
       if (Object.keys(this.deco).length) this.paintDecorations(ctx, lines, areas, x0, y0);
-      if (this.lampArt) this.paintLamps(ctx, lines);
+      if (this.lampArt) this.paintLamps(ctx, lines, x0, y0, latarnie);
       clip = null;
       return;
     }
@@ -1426,7 +1424,7 @@ export class MapRenderer {
     for (const b of buildings) this.paintBuilding(ctx, b);
     if (this.treeArt || this.bushArt) this.paintGreenery(ctx, x0, y0);
     if (Object.keys(this.deco).length) this.paintDecorations(ctx, lines, areas, x0, y0);
-    if (this.lampArt) this.paintLamps(ctx, lines);
+    if (this.lampArt) this.paintLamps(ctx, lines, x0, y0, latarnie);
     clip = null;
   }
 
@@ -2027,10 +2025,10 @@ export class MapRenderer {
   }
 
   /** Gas lamps along the town streets, every LATARNIE.coM metres, alternating sides, lit at night. */
-  private paintLamps(ctx: CanvasRenderingContext2D, lines: Line[]) {
+  private paintLamps(ctx: CanvasRenderingContext2D, lines: Line[], x0: number, y0: number, latarnie?: Latarnia[]) {
     const c = this.lampArt!;
     const fw = c.width / LATARNIE.klatki;
-    const f = night() && LATARNIE.klatki > 1 ? 1 : 0;
+    // Stała oprawa, żar i światło na bruku rysuje Noc w trakcie gry.
     const step = LATARNIE.coM * PX_PER_M;
     const m = this.map;
     for (const l of lines) {
@@ -2055,7 +2053,12 @@ export class MapRenderer {
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
           // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
-          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) ctx.drawImage(c, f * fw, 0, fw, c.height, snap(x - fw / 2 / DOTS), snap(y - c.height / DOTS), fw / DOTS, c.height / DOTS);
+          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
+            const h = c.height / DOTS, left = snap(x - fw / 2 / DOTS), top = snap(y - h);
+            ctx.drawImage(c, 0, 0, fw, c.height, left, top, fw / DOTS, h);
+            if (x >= x0 && x < x0 + CHUNK && y >= y0 && y < y0 + CHUNK)
+              latarnie?.push({ x: left + fw / 2 / DOTS, y: top + h, szczyt: top + h * 0.20 });
+          }
           side = -side;
           t += step;
         }

@@ -77,7 +77,10 @@ import { Elzet } from './Elzet';
 import { Story } from './Story';
 import { Landmarks } from './Landmarks';
 import { note } from '../log';
-import { Townsfolk, isNight, type Folk } from './Townsfolk';
+import { SpotkaniaNocne } from './SpotkaniaNocne';
+import { Noc } from '../map/Noc';
+import { wysokoscSlonca } from '../content/slonce';
+import { Townsfolk, type Folk } from './Townsfolk';
 import { PROSBY, MIESZKANCY } from '../content/mieszkancy';
 import { PODLOZE } from '../content/podloze';
 import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, expNaPoziom, MAKS_POZIOM_POSTACI, KARA_OD_POZIOMU, MELODIA, HISTORIA } from '../content/historia';
@@ -458,7 +461,7 @@ type Enemy = Slime & {
   /** A wodnik's conjured blobs, and a blob's wodnik. */
   minions?: Set<Enemy>; owner?: Enemy; nextSummon?: number;
   /** Łowiska test pilot (scenes/Lowiska.ts): a wolf-pack member; its territory (centre + radius, world px). */
-  lowisko?: boolean; lowiskoHome?: { x: number; y: number; r: number; krazy?: number };
+  lowisko?: boolean; lowiskoHome?: { x: number; y: number; r: number; krazy?: number; patrol?: {x:number;y:number} };
   /** Elzet 10 (scenes/Elzet.ts): fights by its own brain, never by touching the hero. */
   elzet?: boolean;
   /** A training partner or dummy of „Nabór do straży” (never touch damage, never cleared from the home area). */
@@ -593,6 +596,26 @@ export class GameScene extends Phaser.Scene {
   private streets!: StreetEnemies;
   explored = new Explored();
   private fogView!: FogView;
+  private noc?: Noc;
+  private spotkania?: SpotkaniaNocne;
+  private slonceAt = 0;
+  private nocId = 0;
+
+  private poraDnia() {
+    if (!this.noc) return;
+    const now = serverNow();
+    if (Math.abs(now - this.slonceAt) < 5000) return;
+    const ll = this.city.toLatLon(this.player.x, this.player.y);
+    if (!Number.isFinite(ll.lat) || !Number.isFinite(ll.lon)) return;
+    this.slonceAt = now;
+    // Lokalna doba słoneczna od południa – północ nie losuje kolejnego ducha.
+    this.nocId = Math.floor(now / 86400000 + ll.lon / 360 - 0.5);
+    const q = TEST ? new URLSearchParams(location.search).get('wysokoscSlonca') : null;
+    const h = q !== null && Number.isFinite(+q) ? +q : wysokoscSlonca(ll.lat, ll.lon, new Date(now));
+    this.mapView.wysokosc = h;
+    this.fogView.setSun(h);
+    this.folk.noc = h <= -0.833;
+  }
   /** What the hero sees right now (world polygon). */
   vision: number[] = [];
   private lastVision = { x: NaN, y: NaN, a: NaN };
@@ -898,6 +921,9 @@ export class GameScene extends Phaser.Scene {
     { const ez = this.elzet; this.events.once('shutdown', () => ez?.destroy()); }
 
     this.folk = new Townsfolk(this, this.city);
+    this.slonceAt = 0;
+    this.noc = this.city.loch || makieta || demo.on ? undefined : new Noc(this, this.city, this.mapView);
+    this.poraDnia();
     this.folk.wet = isWet;
     // A newsboy always stands on the square in front of Targi Lublin, where new characters start after the demo
     // (owner, 12 Oct 2026). The demo places its own there after waking up.
@@ -1116,13 +1142,12 @@ export class GameScene extends Phaser.Scene {
         e.destroy();
         return true;
       },
-      // At night more monsters come out.
-      session.level.potwory * (isNight() ? MIESZKANCY.noc.potworow : 1),
+      session.level.potwory,
       session.nonce,
       {
         stan: (_g, text) => this.toast(`⚔ ${text}`, 2500),
         heroLevel: () => poziomPostaci(session.exp),
-        pora: () => ({ noc: isNight(), mokro: isWet() }),
+        pora: () => ({ mokro: isWet() }),
         bossOut: (g) => this.toast(`⚠ Cały gang pokonany – wychodzi ${ENEMY_KINDS[g.kind.herszt].name.toLowerCase()}!`, 3000),
         cleared: (g) => {
           const coins = luckyCoins(g.kind.nagroda.monety);
@@ -1136,6 +1161,27 @@ export class GameScene extends Phaser.Scene {
     );
 
     this.streets.slabe = live();
+    this.spotkania = !this.noc ? undefined : new SpotkaniaNocne({
+      city: this.city,
+      bezpieczne: (x,y) => Math.hypot(x-this.safeAt.x,y-this.safeAt.y) < (HOME_SAFE_M+10)*PX_PER_M
+        || this.city.places.some(p => Math.abs(p.door.x-x)<80 && Math.hypot(p.door.x-x,p.door.y-y)<(p.kind==='hospital'?36:7)*PX_PER_M)
+        || this.mapView.korony.blocked(x,y),
+      stworz: ({ x,y,kind,patrol }) => {
+        const e = this.spawnEnemy(x,y,undefined,kind,true);
+        const r = (kind === 'duch' ? 28 : 55)*PX_PER_M;
+        e.lowiskoHome = {x,y,r,patrol};
+        e.leash = {x,y,r};
+        e.roam = 18;
+        return e;
+      },
+      walczy: e => e.chasing || !!this.wilki.get(e)?.inCombat || e.pursuitUntil > this.time.now,
+      usun: e => {
+        this.wilki.get(e)?.destroy();
+        this.wilki.delete(e);
+        this.enemies = this.enemies.filter(q=>q!==e);
+        e.destroy();
+      },
+    });
 
     // Łowiska test pilot (?lowiska=1): isolated from everything above – its own class.
     this.wilki.forEach((ai) => ai.destroy());
@@ -1469,6 +1515,7 @@ export class GameScene extends Phaser.Scene {
     const intro = loadingGame() || artilleryTransit.active;
     // A hidden scene does not run the render pass that normally updates worldView.
     if (intro) this.cameras.main.preRender();
+    this.poraDnia();
     this.mapView.update(this.cameras.main, 2, !intro);
     if (this.player) {
       // Łowiska (owner, 25 Oct 2026): a nearby wolf/warg also opens a hole in the crown over it, so it
@@ -1677,6 +1724,9 @@ export class GameScene extends Phaser.Scene {
       this.lowiska.update(this.player.x, this.player.y);
     }
     this.streets.update(this.player.x, this.player.y, now);
+    const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
+    this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
+      () => [...this.streets.grupy, ...(this.lowiska?.pakiety ?? [])], this.cameras.main.worldView);
     this.widokSiedlisk?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.drogowskazy?.update(this.player.x, this.player.y, now);
     this.kamienie?.update(this.player.x, this.player.y, now);
@@ -1922,6 +1972,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.lastVision = { x: p.x, y: p.y, a };
     }
+    if (this.noc) odcinek('noc', () => this.noc!.update(teraz, this.cameras.main, p, 1 - this.fogView.daylight));
     const fv = this.mglaWidok;
     const armaty = this.artillery?.odkryteWMgle() ?? [];
     if (this.wzrokAt === teraz || Math.abs(cam.x - fv.x) > 24 || Math.abs(cam.y - fv.y) > 24 || cam.width !== fv.w || teraz - fv.at > 1000 || teraz < fv.at || armaty.length !== fv.armaty) {
@@ -3218,6 +3269,7 @@ export class GameScene extends Phaser.Scene {
     session.exp += expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
     session.stats.kills[s.kindId] = (session.stats.kills[s.kindId] ?? 0) + 1;
     this.emitHud();
+    if (this.spotkania?.killed(s)) return;
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
     if (this.elzet?.zabity(s)) return;
@@ -3814,7 +3866,7 @@ export class GameScene extends Phaser.Scene {
   private updatePosts(now: number) {
     if (now - this.postsNightAt > 2000 || this.postsNight === null) {
       this.postsNightAt = now;
-      const night = isNight();
+      const night = this.folk.noc;
       if (night !== this.postsNight) {
         this.postsNight = night;
         for (const q of this.posts) q.post.setFrame(night ? 1 : 0);
@@ -9391,7 +9443,7 @@ export class GameScene extends Phaser.Scene {
       dead: this.player.isDead && !session.immortal && !!this.demoRun,
       lingering: this.lingerUntil ? Math.max(0, Math.ceil((this.lingerUntil - this.time.now) / 1000)) : null,
       street: this.city.streetNear(this.player.x, this.player.y),
-      pogoda: weatherLabel(isNight()),
+      pogoda: weatherLabel(this.folk.noc),
       quests: quests.map(({ id, text, pos, waypoint, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : waypoint ?? pos, color, main })),
       potions: this.potions(),
       fruit: totalFruit(),

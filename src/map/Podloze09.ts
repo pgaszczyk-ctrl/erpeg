@@ -1,3 +1,4 @@
+import type { Okno } from '../gen/budynki';
 import type { Rodzaj } from '../gen';
 import type { Area, Line } from './CityMap';
 import { nawierzchniaDrogi } from './nawierzchnia';
@@ -5,7 +6,7 @@ import { GEN_DOTS, MARGINES, RODZAJE, ziemia, ustawRysunkiUpraw, obrazBudynku, t
 import type { Sprite, DoZebrania, ZrodloPary, WielkoscMiasta } from '../gen';
 
 /** Obraz wysokiego budynku z Web Workera (px generatora) i jego wyloty pary. */
-export interface ObrazBudynku { obraz: HTMLCanvasElement; x0: number; y0: number; wyrzuty: ZrodloPary[] }
+export interface ObrazBudynku { obraz: HTMLCanvasElement; x0: number; y0: number; okna: Okno[]; wyrzuty: ZrodloPary[] }
 import type { Drzewo09 } from './drzewa09';
 import type { Siedlisko } from '../siedliska/typy';
 import { obrysPlamy } from '../siedliska/kolizje';
@@ -255,7 +256,7 @@ function naPlotno(px: Uint32Array, N: number, H = px.length / N) {
  * Ziemia liczona w tle: dwa Web Workery (po kolei zlecenia), a gdy przeglądarka ich nie da – od razu w grze.
  */
 /** Gotowy kawałek: ziemia z budynkami i pniami oraz drzewa, którym gra stawia korony. */
-export interface Gotowe { ziemia: HTMLCanvasElement; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; computeMs?: number }
+export interface Gotowe { ziemia: HTMLCanvasElement; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; computeMs?: number }
 
 /** Warzywa z rysunkami od grafika (zamówienie 12, public/uprawy/uprawa_<warzywo>_<faza>.png). */
 export const WARZYWA_RYSUNKI = ['marchewka', 'dynia', 'kapusta', 'brokul', 'salata', 'ziemniak', 'burak'];
@@ -337,11 +338,11 @@ class ZiemiaWTle {
       const ile = Math.max(1, Math.min(mem <= 4 ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1));
       for (let i = 0; i < ile; i++) {
         const w = new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' });
-        w.onmessage = (e: MessageEvent<{ nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number }>) => {
+        w.onmessage = (e: MessageEvent<{ nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number }>) => {
           if (e.data.bud) {
             const ok = this.budynki.get(e.data.nr);
             this.budynki.delete(e.data.nr);
-            ok?.({ obraz: naPlotno(e.data.px, e.data.S!), x0: e.data.x0!, y0: e.data.y0!, wyrzuty: e.data.wyrzuty });
+            ok?.({ obraz: naPlotno(e.data.px, e.data.S!), x0: e.data.x0!, y0: e.data.y0!, okna: e.data.okna, wyrzuty: e.data.wyrzuty });
             return;
           }
           if (e.data.cien) {
@@ -358,7 +359,7 @@ class ZiemiaWTle {
           this.workerZlecenia.delete(e.data.nr);
           if (idx !== undefined) this.zajete[idx] = Math.max(0, this.zajete[idx] - 1);
           queueMicrotask(() => this.pompuj());
-          gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, wyrzuty: e.data.wyrzuty, computeMs: e.data.computeMs });
+          gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, okna: e.data.okna, wyrzuty: e.data.wyrzuty, computeMs: e.data.computeMs });
         };
         this.workery.push(w);
       }
@@ -374,7 +375,7 @@ class ZiemiaWTle {
   budynek(b: Budynek09, noc: boolean, miasto: WielkoscMiasta): Promise<ObrazBudynku> {
     if (!this.workery.length) {
       const g = obrazBudynku(b, noc, miasto);
-      return Promise.resolve({ obraz: naPlotno(g.obraz.px.slice(), g.obraz.w), x0: g.x0, y0: g.y0, wyrzuty: g.para.filter((z) => z.okres) });
+      return Promise.resolve({ obraz: naPlotno(g.obraz.px.slice(), g.obraz.w), x0: g.x0, y0: g.y0, okna: g.okna, wyrzuty: g.para.filter((z) => z.okres) });
     }
     const nr = ++this.nr;
     const w = this.workery[this.kolej++ % this.workery.length];
@@ -443,8 +444,8 @@ class ZiemiaWTle {
   policz(z: Zlecenie, opcje: OpcjeZlecenia = {}): Promise<Gotowe> {
     if (!this.workery.length) {
       const start = performance.now();
-      const { px, drzewa, para, fale, zbior, wyrzuty } = ziemia(z);
-      return Promise.resolve({ ziemia: naPlotno(px, z.N), drzewa, para, fale, zbior, wyrzuty, computeMs: performance.now() - start });
+      const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(z);
+      return Promise.resolve({ ziemia: naPlotno(px, z.N), drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now() - start });
     }
     return new Promise((ok, nie) => {
       this.kolejka.push({ z, ok, nie, opcje });

@@ -3,7 +3,6 @@ import { EFEKTY_POGODY, POSWIATA_BOHATERA as LAMPA, CIENIE_CHMUR as CHMURY } fro
 import { weather } from '../weather';
 import { nowePoleChmur, liczPoleChmur, stopnieChmur, type PoleChmur } from '../gen';
 import { WYGLAD_09 } from '../map/Podloze09';
-import { night } from '../map/MapRenderer';
 
 // What the weather looks like on screen (content/pogoda.ts EFEKTY_POGODY): rain streaks, snowflakes,
 // a darker sky, a mist that thins out around the hero, lightning flashes in a storm. All drawn by code
@@ -133,12 +132,12 @@ export class WeatherFx {
     if (list.length > n) list.length = n;
   }
 
-  private updateClouds(dt: number, v: Phaser.Geom.Rectangle) {
+  private updateClouds(dt: number, v: Phaser.Geom.Rectangle, light: number) {
     // Rounded to tenths, so a texture is made again only when the cover really changes.
     const cover = Math.round(weather.cloud * 10) / 10;
     // Owner (30 Nov 2026): only with light/moderate cover; a heavy overcast is grey and casts no separate patches.
     const fade = cover < CHMURY.pokazOd ? 0 : 1 - Math.max(0, Math.min(1, (cover - CHMURY.znikaOd) / (CHMURY.znikaDo - CHMURY.znikaOd)));
-    if (night() || fade <= 0) {
+    if (light < 0.5 || fade <= 0) {
       for (const w of this.chmury) w.sprite?.setVisible(false);
       return;
     }
@@ -172,7 +171,8 @@ export class WeatherFx {
   }
 
   update(dt: number, cam: Phaser.Cameras.Scene2D.Camera, hero: { x: number; y: number; facing?: { x: number; y: number } }, now: number, light = 1) {
-    this.updateLamp(dt, hero, now, light);
+    if (this.podZiemia) this.updateLamp(dt, hero, now, light);
+    else this.lamp.setVisible(false);
     if (this.podZiemia) {
       // Underground (src/loch/): only the lamp – no rain, snow, mist, storm or cloud shadows.
       this.g.clear();
@@ -181,7 +181,7 @@ export class WeatherFx {
       for (const w of this.chmury) w.sprite?.setVisible(false);
       return;
     }
-    if (WYGLAD_09) this.updateClouds(dt, cam.worldView);
+    if (WYGLAD_09) this.updateClouds(dt, cam.worldView, light);
     const E = EFEKTY_POGODY[weather.kind];
     const v = cam.worldView;
     const area = (v.width * v.height) / 10_000;

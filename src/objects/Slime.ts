@@ -70,6 +70,7 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   // The crypt's guardian (lochy, owner 27 Oct 2026): the skeleton's sheet, big and pale; fights like a boss (StworAI).
   // Elzet 10 (content/elzet.ts): life and damage are set from the hero at the fight's start (scenes/Elzet.ts).
   elzet: { name: 'Elzet 10', hp: 100, wanderSpeed: 0, chaseSpeed: 40, sightRange: 0, loseRange: 9999, scale: 1.25, damage: 1, exp: 0 },
+  duch: { name: 'Duch cmentarny', hp: 14, wanderSpeed: 14, chaseSpeed: 36, sightRange: 86, loseRange: 145, scale: 1, damage: 1, exp: 15, tint: 0x9fe5ff },
   upior: { name: 'Upiór krypty', hp: 90, wanderSpeed: 10, chaseSpeed: 34, sightRange: 150, loseRange: 320, scale: 1.9, damage: 2, exp: 90, tint: 0xb8e8ff },
   warg: { name: 'Warg', hp: 32, wanderSpeed: 11, chaseSpeed: 40, sightRange: 190, loseRange: 300, scale: 1.3, damage: 4, exp: 45, tint: 0x5a3a2a },
 };
@@ -85,7 +86,7 @@ export const PREDKOSC_WROGOW = PLAYER.speed / 60;
 
 
 /** Pictures of the little creatures (all but the bandit). */
-const CRITTER_TEX: Partial<Record<RodzajWroga, string>> = { glut: TEX.slime, wielki_glut: TEX.slime, herszt: TEX.slime, wielki_herszt: TEX.slime, koziol: TEX.slime, driada: TEX.dryad, zombie: TEX.zombie, szkielet: TEX.skeleton, upior: TEX.skeleton, smok: TEX.dragon, blob: TEX.blob, wodnik: TEX.zombie };
+const CRITTER_TEX: Partial<Record<RodzajWroga, string>> = { glut: TEX.slime, wielki_glut: TEX.slime, herszt: TEX.slime, wielki_herszt: TEX.slime, koziol: TEX.slime, driada: TEX.dryad, zombie: TEX.zombie, szkielet: TEX.skeleton, duch: TEX.skeleton, upior: TEX.skeleton, smok: TEX.dragon, blob: TEX.blob, wodnik: TEX.zombie };
 
 export function createSlimeAnims(scene: Phaser.Scene) {
   for (const key of [TEX.slime, TEX.dryad, TEX.zombie, TEX.skeleton, TEX.blob]) {
@@ -195,6 +196,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const detailedBlob = kind === 'blob' && scene.textures.exists('szlam-szczegolowy');
     super(scene, x, y, detailedBlob ? 'szlam-szczegolowy' : hd ? hdTex! : person ? TEX.bandit : CRITTER_TEX[kind] ?? TEX.slime, detailedBlob ? 'body' : person || hd ? 'down-0' : 'f0');
     scene.add.existing(this);
+    if (kind === 'duch') this.setAlpha(0.78);
     this.kind = k;
     this.kindId = kind;
     this.odpornosc = ODPORNOSCI[kind];

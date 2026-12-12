@@ -24,18 +24,27 @@ export const CIEN_SLONCA = {
   coMs: 30_000,
 };
 
-/** Wysokość słońca nad horyzontem w stopniach (deklinacja z dnia roku, godzina słoneczna z długości i strefy czasowej urządzenia). */
+/** Czas UTC i długość geograficzna bohatera. Przybliżenie NOAA z równaniem czasu.
+ * Wschód/zachód przy −0,833° (górna krawędź tarczy i typowa refrakcja). */
 export function wysokoscSlonca(lat: number, lon: number, d = new Date()): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  const doy = Math.floor((d.getTime() - start.getTime()) / 86400000);
-  const decl = (-23.44 * Math.PI / 180) * Math.cos((2 * Math.PI / 365) * (doy + 10));
-  const phi = (lat * Math.PI) / 180;
-  const tz = -d.getTimezoneOffset() / 60;
-  const noon = 12 + tz - lon / 15;
-  const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
-  const H = ((h - noon) * 15 * Math.PI) / 180;
-  const s = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H);
-  return (Math.asin(Math.max(-1, Math.min(1, s))) * 180) / Math.PI;
+  const rad = Math.PI / 180;
+  const dni = d.getTime() / 86400000 - 10957.5; // od J2000
+  const L = (280.46 + 0.9856474 * dni) * rad;
+  const M = (357.528 + 0.9856003 * dni) * rad;
+  const lambda = L + rad * (1.915 * Math.sin(M) + 0.02 * Math.sin(2 * M));
+  const e = (23.439 - 0.0000004 * dni) * rad;
+  const dec = Math.asin(Math.sin(e) * Math.sin(lambda));
+  const ra = Math.atan2(Math.cos(e) * Math.sin(lambda), Math.cos(lambda));
+  const H = (dni % 1) * 2 * Math.PI + lon * rad + L - ra;
+  const phi = lat * rad;
+  const s = Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H);
+  return Math.asin(Math.max(-1, Math.min(1, s))) / rad;
+}
+
+/** Jasność nieba 0..1. Płynny zmierzch od +4,33° do końca zmierzchu cywilnego (−6°). */
+export function jasnosc(stopnie: number) {
+  const t = Math.min(1, Math.max(0, (stopnie + 6) / 10.334));
+  return t * t * (3 - 2 * t);
 }
 
 export interface CienSlonca { /** długość względem dzisiejszej */ dl: number; /** 0 brak … 1 pełny */ sila: number }

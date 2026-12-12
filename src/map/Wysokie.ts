@@ -39,6 +39,7 @@ interface Wysoki {
   znak?: string;
   para: Phaser.GameObjects.Image[];
   miasto: WielkoscMiasta;
+  okna?: ObrazBudynku['okna'];
   wyrzuty?: ObrazBudynku['wyrzuty'];
 }
 
@@ -49,6 +50,17 @@ let ZAPAS_BUD: { mapa: string; m: Map<number, { b: Budynek09; noc: boolean; g: O
 const tenSam = (a: Budynek09, b: Budynek09) => a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.szron === b.szron && a.h === b.h && a.r.length === b.r.length;
 
 export class Wysokie {
+  *okna() {
+    for (const w of this.wszystkie.values()) if (w.im?.visible && w.okna) {
+      for (const q of w.okna) {
+        if (w.wyciete) {
+          const [a,b,c,d] = w.wyciete, x = q.x - w.x0, y = q.y - w.y0;
+          if (x >= a && x < c && y >= b && y < d) continue;
+        }
+        yield q;
+      }
+    }
+  }
   private wszystkie = new Map<number, Wysoki>();
   diagnostics() {
     let count = 0, pending = 0, rgbaBytes = 0;
@@ -113,7 +125,7 @@ export class Wysokie {
         const d = ctx.createImageData(w.w, w.h);
         new Uint32Array(d.data.buffer).set(w.orig);
         ctx.putImageData(d, 0, 0);
-        m.set(id, { b: w.b, noc: w.noc, g: { obraz, x0: w.x0, y0: w.y0, wyrzuty: w.wyrzuty } });
+        m.set(id, { b: w.b, noc: w.noc, g: { obraz, x0: w.x0, y0: w.y0, okna: w.okna ?? [], wyrzuty: w.wyrzuty } });
       }
       ZAPAS_BUD = m.size ? { mapa: this.mapa, m } : null;
     }
@@ -173,7 +185,7 @@ export class Wysokie {
       const ctx = tex.getContext();
       const dane = ctx.getImageData(0, 0, g.obraz.width, g.obraz.height);
       Object.assign(w, {
-        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, wyrzuty: g.wyrzuty,
+        tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, okna: g.okna, wyrzuty: g.wyrzuty,
         orig: new Uint32Array(dane.data.buffer.slice(0)), wyciete: undefined, znak: undefined,
       });
       w.im = this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);

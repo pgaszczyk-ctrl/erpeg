@@ -173,6 +173,8 @@ const MOSIADZ = ['#6b4a22', '#9a6420', '#c8963e', '#e9c56a'].map(hex);
 const BLUSZCZ = ['#1c3a1e', '#2a5228', '#3a6c32', '#548a40'].map(hex);
 const SZYBA = ['#2a3450', '#56709a'].map(hex), SWIATLO = ['#d9a84a', '#f2d888'].map(hex);
 
+/** Współrzędne w pikselach generatora. Zapisujemy tylko szyby, nigdy ramy czy drzwi. */
+export interface Okno { x: number; y: number; szklo: number[]; parter: boolean }
 export interface OpcjeBudynku {
   wysokosc: number;            // wysokość ścian w px (8 / 12 / 16)
   dach: string; sciana: string; // klucze MATERIALY
@@ -253,7 +255,7 @@ export function klatkaPary(z: ZrodloPary, tSek: number): number {
 }
 /** `pierscien` = [x0, y0, x1, y1, …] w px obrazu (świat). Zwraca obraz budynku i jego lewy-górny róg w świecie. */
 /** Zwraca też `para`: źródła pary (patrz `ZrodloPary`, `klatkaPary`) – gra stawia tam animowane obłoczki `para()` tylko w chwili wyrzutu. */
-export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; x0: number; y0: number; para: ZrodloPary[] } {
+export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; x0: number; y0: number; para: ZrodloPary[]; okna: Okno[] } {
   const H = op.wysokosc, sk = op.skos ?? 0.35;
   const PLASKI = op.plaski ?? Math.round(H / Math.max(10, op.poziom ?? H)) >= 3; // dach płaski tylko na najwyższych (3 poziomy gry)
   // Obrys z podwórkami (dziury): maska ścian i dachu bierze wszystkie pierścienie (parzysto-nieparzyście).
@@ -386,6 +388,14 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
   }
   const K = (i: number, j: number) => (i < 0 || j < 0 || i >= W || j >= Hh ? 0 : kind[j * W + i]);
   const kalenica: number[] = [];
+  const szyby = new Map<string, number[]>();
+  // Stały wybór ~30% okien, niezależny od pory generowania i granic kawałków.
+  const zanotuj = (sc: number, nr: number, f: number, i: number) => {
+    if (op.przejety || hash(nr, sc * 101 + f, op.seed + 157) >= 0.30) return;
+    const id = f + ':' + sc + ':' + nr;
+    const lista = szyby.get(id);
+    if (lista) lista.push(i); else szyby.set(id, [i]);
+  };
   let maxD = 0; const dd = new Float32Array(W * Hh);
   const qI1 = new Int32Array(W * Hh), qI2 = new Int32Array(W * Hh), qD1 = new Float64Array(W * Hh), qD2 = new Float64Array(W * Hh);
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1) { najblizsze(x0 + i + 0.5, y0 + j + 0.5); const k = j * W + i; qI1[k] = i1; qI2[k] = i2; qD1[k] = d1; qD2[k] = d2; const d = d1; dd[j * W + i] = d; maxD = Math.max(maxD, d); }
@@ -455,7 +465,8 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         for (let f = 0; f < pietra; f++) {
           const lo = 3 + f * 7, m = Math.floor(along + (op.seed % 5)) % 7;
           if (hh >= lo && hh <= lo + 3 && m >= 2 && m <= 4 && along > 3 && along < e.L - 3) {
-            const id = Math.floor((along + (op.seed % 5)) / 7) * 3 + f, swieci = !!op.noc && hash(id, f, op.seed) < 0.45;
+            const id = Math.floor((along + (op.seed % 5)) / 7) * 3 + f, swieci = !!op.noc && hash(id, q.i1 * 101 + f, op.seed + 157) < 0.30;
+            zanotuj(q.i1, id, f, j * W + i);
             c = op.przejety ? oknoPrzejete(m - 2, lo + 3 - hh, 3, 4, id, f, op.seed, op.przejety, !!op.noc) : swieci ? (hh === lo + 3 || m === 2 ? SWIATLO[1] : SWIATLO[0]) : (hh === lo + 3 && m === 2 ? SZYBA[1] : SZYBA[0]);
             okno = true;
           }
@@ -498,10 +509,11 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         if (okCale && !(przyDrzwiach && f === 0)) {
           if (u >= 0 && u < ww && v >= 0 && v < wh) { okno = true;
             const bul = SP >= 2 && f >= 1 && hash(nr, f, op.seed + 5) < 0.3;
+            zanotuj(q.i1, nr, f, j * W + i);
             if (bul) { const d = Math.hypot(u - (ww - 1) / 2, v - (wh - 1) / 2), r = Math.min(ww, wh) / 2; c = d > r ? c : d > r - 1.3 ? MOSIADZ[u + v < ww ? 3 : 1] : op.noc ? SWIATLO[0] : SZYBA[d < r * 0.5 && u < ww / 2 ? 1 : 0]; if (d > r) okno = false; }
             else if (op.przejety) c = u === 0 || u === ww - 1 || v === 0 || v === wh - 1 ? (hash(u + nr, v + f, op.seed + 77) < 0.2 ? hex('#1a1418') : hex('#3a2c22')) : oknoPrzejete(u, wh - 1 - v, ww, wh, nr, f, op.seed, op.przejety, !!op.noc);
             else if (u === 0 || u === ww - 1 || v === 0 || v === wh - 1 || u === ww >> 1 || v === Math.floor(wh * 0.55)) c = RAMA;
-            else { const swieci = !!op.noc && hash(nr, f, op.seed) < 0.45; c = swieci ? (u + (wh - v) < 5 ? SWIATLO[1] : SWIATLO[0]) : (u - 1 + (wh - 2 - v) < 3 ? SZYBA[1] : SZYBA[0]); }
+            else { const swieci = !!op.noc && hash(nr, q.i1 * 101 + f, op.seed + 157) < 0.30; c = swieci ? (u + (wh - v) < 5 ? SWIATLO[1] : SWIATLO[0]) : (u - 1 + (wh - 2 - v) < 3 ? SZYBA[1] : SZYBA[0]); }
           } else if (v === -1 && u >= -1 && u <= ww) c = S.tony[4]; // parapet
           else if (v === -2 && u >= 0 && u < ww) c = S.tony[0];
           else if (v === wh && u >= -1 && u <= ww) c = ciemnaSciana ? S.tony[0] : S.tony[1]; // nadproże
@@ -573,7 +585,20 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
     for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1 && dd[j * W + i] > bd + hash(i, j, op.seed + 120) * 2) { bd = dd[j * W + i]; bi = i; bj = j; }
     if (bi >= 0) for (let n = 0; n < 2; n++) zrodla.push({ x: x0 + bi + n * 3, y: y0 + bj - 2 - n * 2, rozmiar: n ? 24 : 32, okres: 2.6 + n * 0.7, faza: n * 1.3 + hash(op.seed, n, 121) * 2, czas: 2.3 + n * 0.5, dym: true });
   }
-  return { obraz: o, x0, y0, para: zrodla };
+  const okna: Okno[] = [];
+  for (const [id, lista] of szyby) {
+    const szklo: number[] = [];
+    let sx = 0, sy = 0;
+    for (const i of lista) {
+      // Po bluszczu, rurach i ozdobach część okna może już być zasłonięta.
+      if (!SZYBA.includes(o.px[i])) continue;
+      const x = x0 + i % W, y = y0 + Math.floor(i / W);
+      szklo.push(x, y); sx += x; sy += y;
+    }
+    const n = szklo.length / 2;
+    if (n >= 3) okna.push({ x: sx / n, y: sy / n, szklo, parter: id.startsWith('0:') });
+  }
+  return { obraz: o, x0, y0, para: zrodla, okna };
 
   /**
    * Katalog ozdób steampunku (decyzja właściciela 5.10: „nie ograniczaj się do rur”). Losowany zestaw wg poziomu:

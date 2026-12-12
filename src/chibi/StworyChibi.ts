@@ -23,6 +23,7 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   wielki_glut: { o: C({ stwor: 'chochlik' }), wys: 0.7 },
   szkielet: { o: C({ stwor: 'szkielet', bron: 1 }), wys: 1 },
   driada: { o: C({ stwor: 'driada' }), wys: 1, czar: true },
+  duch: { o: C({ stwor: 'upior' }), wys: 0.9 },
   upior: { o: C({ stwor: 'upior' }), wys: 1 },
   blob: { o: C({ stwor: 'blob' }), wys: 0.6 },
   koziol: { o: C({ stwor: 'koziol' }), wys: 1.05 },

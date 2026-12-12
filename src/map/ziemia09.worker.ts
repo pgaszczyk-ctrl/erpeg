@@ -16,9 +16,9 @@ self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; po
   }
   if ('budynek' in d) {
     // Wysoki budynek jako osobny obrazek (gra go sortuje z postaciami i robi w nim prześwit).
-    const { obraz, x0, y0, para } = obrazBudynku(d.budynek, d.noc, d.miasto);
+    const { obraz, x0, y0, para, okna } = obrazBudynku(d.budynek, d.noc, d.miasto);
     const px = obraz.px.slice();
-    (self as unknown as Worker).postMessage({ nr: d.nr, px, S: obraz.w, x0, y0, wyrzuty: para.filter((z) => z.okres), bud: true }, [px.buffer]);
+    (self as unknown as Worker).postMessage({ nr: d.nr, px, S: obraz.w, x0, y0, okna, wyrzuty: para.filter((z) => z.okres), bud: true }, [px.buffer]);
     return;
   }
   if ('pojazd' in d) {
@@ -28,6 +28,6 @@ self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; po
     return;
   }
   const start = performance.now();
-  const { px, drzewa, para, fale, zbior, wyrzuty } = ziemia(d);
-  (self as unknown as Worker).postMessage({ nr: d.nr, px, drzewa, para, fale, zbior, wyrzuty, computeMs: performance.now() - start }, [px.buffer]);
+  const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(d);
+  (self as unknown as Worker).postMessage({ nr: d.nr, px, drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now() - start }, [px.buffer]);
 };

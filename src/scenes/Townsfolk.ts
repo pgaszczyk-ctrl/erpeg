@@ -48,13 +48,6 @@ export interface Folk {
   sign?: Phaser.GameObjects.Image;
 }
 
-/** Night by the phone's clock (fewer people, more monsters). */
-export function isNight(d = new Date()) {
-  const h = d.getHours();
-  const n = MIESZKANCY.noc;
-  return n.od > n.do ? h >= n.od || h < n.do : h >= n.od && h < n.do;
-}
-
 const PAVED = new Set(['major', 'medium', 'minor']);
 const LOOKS = 10;
 /** With the new characters: every hero in every clothes colour. */
@@ -129,7 +122,7 @@ export class Townsfolk {
     const houses = this.city.addressed().filter((b) => b.x0 >= box.x0 && b.x0 < box.x1 && b.y0 >= box.y0 && b.y0 < box.y1).length;
     const village = MIESZKANCY.wsie.find((d) => houses >= d.domow)?.mnoznik ?? 0;
     const district = Math.max(village, MIESZKANCY.dzielnice.find((d) => places >= d.miejsc)?.mnoznik ?? 0.25);
-    const share = district * (isNight() ? MIESZKANCY.noc.ludzi : 1);
+    const share = district;
     const q = this.city.query(box);
     const tory = q.lines.filter((t) => t.kind === 'tram' || t.kind === 'rail');
     for (const l of q.lines) {
@@ -244,6 +237,8 @@ export class Townsfolk {
   }
 
   /** Is it raining now (set by GameScene from the weather). */
+  noc = false;
+  private byloCiemno = false;
   wet: () => boolean = () => false;
 
   /** A simple open umbrella seen a little from above (placeholder until the artist's picture). */
@@ -263,6 +258,10 @@ export class Townsfolk {
   }
 
   update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean) {
+    if (this.noc !== this.byloCiemno) {
+      this.byloCiemno = this.noc;
+      this.rethink();
+    }
     if (now >= this.next) {
       this.next = now + 500;
       for (const f of [...this.active]) {
@@ -283,6 +282,8 @@ export class Townsfolk {
         for (let cx = c0x; cx <= c1x; cx++) {
           for (const f of this.folkOf(cx, cy)) {
             if (this.active.has(f) || Math.abs(f.x - px) > NEAR || Math.abs(f.y - py) > NEAR) continue;
+            if (this.noc && !f.waiting && !f.route && f.role !== 'gazeciarz' &&
+                hash(f.id + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000) continue;
             // In the rain fewer people are out (always the same ones stay at home).
             const wet = this.wet();
             if (wet && f.role !== 'gazeciarz' && (hash(`${f.id}:deszcz`) % 1000) / 1000 >= LUDZIE_W_DESZCZU.ilu && !f.waiting) continue;
@@ -334,7 +335,7 @@ export class Townsfolk {
       } else if (!f.waiting) {
         if (f.role === 'wita' && now >= (f.pauseCheckAt ?? 0)) {
           f.pauseCheckAt = now + 12_000 + hash(f.id) % 7000;
-          if (!isNight() && this.city.areaKindsAt(f.x, f.y).includes('plaza')) f.restingUntil = now + 2400;
+          if (!this.noc && this.city.areaKindsAt(f.x, f.y).includes('plaza')) f.restingUntil = now + 2400;
         }
         if (now >= (f.restingUntil ?? 0)) {
           f.walker.step(dt);

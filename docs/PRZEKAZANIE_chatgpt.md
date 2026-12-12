@@ -1,3 +1,10 @@
+## 12.12.2026 — noc i spotkania na powierzchni, wersja do TEST
+
+- Maksymalny mrok wynosi 85% po korekcie właściciela. Gra śledzi wysokość Słońca dla współrzędnych postaci co pięć sekund. Spójne oświetlenie, mgła, cienie dzienne i przechodnie w `content/slonce.ts`, `map/Fog.ts`, `scenes/GameScene.ts`, `WeatherFx.ts` i `Townsfolk.ts`. W wersji TEST dodaj do adresu `?wysokoscSlonca=-10`, `-0.833` albo `40` i odśwież. Bez parametru gra używa czasu rzeczywistego.
+- `gen/budynki.ts`, `map/ziemia09*`, `Podloze09.ts`, `Wysokie.ts` i `MapRenderer.ts` przekazują widoczne piksele szyb i położenia opraw. `map/Noc.ts` rysuje granatową maskę pod mgłą i HUD-em. Promień bazowy to 122 × 0,9 / 2 = 54,9 px mapy. Przygotowano parametr premii, same talizmany są na przyszłość. Latarnie uliczne mają stałą poświatę. Cienie od postaci liczy 720 promieni do ścian i stojących pni.
+- `scenes/SpotkaniaNocne.ts`, `Ambient.ts`, `objects/StworAI.ts`, `Slime.ts` i katalogi stworów. Dodatkowe miejsca z szansą 70% dla wilków i wargów oraz 20% dla bandytów. Limity terenu i aktywnych stworów mogą obniżyć rzeczywistą liczbę. W okolicy bez dziennych bandytów do jednego patrolu na km². Wyłączone w trakcie Naboru, w lochach i demo. Zwykły duch ma 14 PŻ przed skalowaniem, 15 EXP, losowy łup i własny wpis w panelu. Miejsca pamięci pominięte. Pokonanie ducha jest zapisywane w istniejącym `daily`.
+- Przeszły `VITE_TEST=1 npm run build`, ponowna kompilacja Vite, podgląd i `scripts/tests/browser-noc.cjs` przy 1180×760 i 390×844 na pełnej mapie Lublina z atrapami RPC. Scenariusz wybiera noc z duchem, sprawdza ciosy, świt w walce, 15 EXP i brak powtórki. Próbka 10 tys. miejsc dała 7001 dodatkowych dla wilków i 2054 dla bandytów przed filtrami terenu. Pozostaje pomiar płynności na fizycznym telefonie i dłuższy test balansu. Bez zmian w bazie, PRODUKCJA i numerze wydania.
+
 ## 11.12.2026 — wyraźna noc na powierzchni
 
 - Dodano punkt 12 do `docs/worek-na-pozniej.md` z audytem kodu oświetlenia, mgły, mieszkańców i spotkań, planem w czterech etapach oraz promptem dla programisty. Punkt łączy nocne spotkania z atlasem z punktu 11.

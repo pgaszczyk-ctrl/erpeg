@@ -486,6 +486,7 @@ export class StreetEnemies {
    */
   slabe = false;
   private gangs: Gang[] = [];
+  get grupy() { return this.gangs; }
   private planned = new Set<string>();
   private next = 0;
 
@@ -500,7 +501,7 @@ export class StreetEnemies {
     private density = 1,
     /** Per-login seed: new gangs every time. */
     private seed = 0,
-    private events: { bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { noc: boolean; mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
+    private events: { bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
   ) {
     // Mist taken off the display list isn't destroyed by the scene's shutdown: do it here.
     scene.events.once('shutdown', () => { for (const g of this.gangs) if (g.fog?.zdjeta) this.dropMist(g); });
@@ -606,15 +607,15 @@ export class StreetEnemies {
   }
 
   /**
-   * Who stands on an imp's spot right now (content/pogoda.ts SKLAD_GANGOW): at night mostly bandits;
+   * Who stands on an imp's spot right now (content/pogoda.ts SKLAD_GANGOW): bandits;
    * in the rain water blobs, and every few of them their master, a wodnik. Fixed per spot (no reshuffling on every respawn).
    */
   private forNow(s: StreetSpawn, i: number, g: Gang): StreetSpawn {
     if (s.kind !== 'glut' || this.slabe) return s;
-    const pora = this.events.pora?.() ?? { noc: false, mokro: false };
+    const pora = this.events.pora?.() ?? { mokro: false };
     const h = hashStr2(`${g.id}:${i}:kto`) / 4294967296;
     const S = SKLAD_GANGOW;
-    if (h < (pora.noc ? S.bandyciNoc : S.bandyciDzien)) return { ...s, kind: 'bandyta' };
+    if (h < S.bandyciDzien) return { ...s, kind: 'bandyta' };
     if (pora.mokro) return { ...s, kind: i % S.blobowNaWodnika === 0 ? 'wodnik' : 'blob' };
     return s;
   }

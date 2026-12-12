@@ -42,6 +42,7 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'zombie', nazwa: 'Zombie', exp: 10, gdzie: 'misje przy wodzie' },
   { id: 'szkielet', nazwa: 'Szkielet', exp: 10, gdzie: 'misje przy cmentarzu' },
   { id: 'herszt', nazwa: 'Herszt', exp: 60, gdzie: 'misje' },
+  { id: 'duch', nazwa: 'Duch cmentarny', exp: 15, gdzie: 'nocą na cmentarzach' },
   { id: 'upior', nazwa: 'Upiór krypty (boss lochu)', exp: 90, gdzie: 'lochy pod cmentarzami' },
 ];
 
@@ -89,6 +90,7 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   zombie: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 3 }, { co: 'los_skorzane_buty', ile: 1, szansa: 2 }],
   szkielet: [{ co: 'zloto', ile: 6, szansa: 85 }, { co: 'zloto', ile: 4, szansa: 40 }, { co: 'strzaly', ile: 6, szansa: 20 }, { co: 'los_zelazny_helm', ile: 1, szansa: 1.5 }, { co: 'los_kijek', ile: 1, szansa: 3 }],
   herszt: [{ co: 'zloto', ile: 40, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'los_zelazny', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 1 }],
+  duch: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 8 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],
 };
 

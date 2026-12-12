@@ -62,8 +62,6 @@ export const WPLYW_NA_POTWORY: Partial<Record<string, Partial<Record<Pogoda, { s
 export const SKLAD_GANGOW = {
   /** Zwykle: tyle bandytów (rzezimieszków) zamiast chochlików. */
   bandyciDzien: 0.1,
-  /** W nocy więcej rzezimieszków niż chochlików. */
-  bandyciNoc: 0.6,
   /** W deszczu chochliki zamieniają się w wodne bloby, a co `blobowNaWodnika` blobów stoi wodnik (ich pan). */
   blobowNaWodnika: 3,
 };

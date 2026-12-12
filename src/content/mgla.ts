@@ -10,9 +10,7 @@ export const MGLA = {
   /** Kolor pergaminu w pełnym dniu (R, G, B). */
   dzien: [206, 200, 178],
   /** Jak bardzo przyciemnić pergamin nocą (0 = wcale, 1 = czarno). */
-  nocCiemnosc: 0.78,
-  /** Ile godzin przed wschodem / po zachodzie trwa szarówka. */
-  szarowkaGodzin: 1,
+  nocCiemnosc: 0.85,
   /** Poznane, ale teraz niewidoczne miejsca: jak mocno je przykryć lekką mgiełką (0–255), bez pergaminu. */
   poznaneKrycie: 150,
   /** Kolor tej mgiełki (R, G, B). */

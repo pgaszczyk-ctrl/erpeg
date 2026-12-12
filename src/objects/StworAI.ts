@@ -83,6 +83,7 @@ export class StworAI {
   private skokGotowyOd = 0;
   private taranGotowyOd = 0;
   private seenProvocation = -Infinity;
+  private patrolSign = 1;
   private krazenie = Math.random() < 0.5 ? 1 : -1;
   private readonly P: ProfilStwora;
   private soundStops: (() => void)[] = [];
@@ -94,7 +95,7 @@ export class StworAI {
     private h: StworHost,
     private s: Slime,
     /** Środek i promień terytorium (px) – za nim przerywa i wraca. */
-    private home: { x: number; y: number; r: number; krazy?: number },
+    private home: { x: number; y: number; r: number; krazy?: number; patrol?: {x:number;y:number} },
     profil: ProfilStwora,
   ) {
     this.P = profil;
@@ -179,7 +180,12 @@ export class StworAI {
       case 'patrol':
         s.vel.set(0, 0);
         // Running round something they guard (Elzet 10's cog by the Lidl): a slow circle about home.
-        if (this.home.krazy) {
+        if (this.home.patrol) {
+          const p = this.home.patrol;
+          const tx = this.home.x + p.x * this.patrolSign, ty = this.home.y + p.y * this.patrolSign;
+          if (Math.hypot(s.x-tx, s.y-ty) < 2) this.patrolSign *= -1;
+          else this.idz(tx, ty, P.predkosc * 0.56);
+        } else if (this.home.krazy) {
           const dx = s.x - this.home.x, dy = s.y - this.home.y, d = Math.hypot(dx, dy) || 1;
           const v = P.predkosc * M * 0.55, radial = Phaser.Math.Clamp((this.home.krazy - d) / (3 * M), -1, 1);
           s.vel.set((-dy / d + (dx / d) * radial) * v, (dx / d + (dy / d) * radial) * v);

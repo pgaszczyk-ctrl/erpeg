@@ -1,3 +1,4 @@
+import { jasnosc, wysokoscSlonca } from '../content/slonce';
 import Phaser from 'phaser';
 import type { CityMap, Building } from './CityMap';
 import { wallHeight, WALL_SKEW, WALLS_UP } from './MapRenderer';
@@ -164,27 +165,8 @@ export function pointInPolygon(pts: number[], x: number, y: number) {
   return inside;
 }
 
-/**
- * Daylight 0 (night) … 1 (day) now at latitude/longitude, from the real
- * sunrise and sunset (sun declination; solar noon from the longitude and the
- * device's time zone), with MGLA.szarowkaGodzin of twilight on each side.
- */
 export function daylight(lat: number, lon: number, d = new Date()): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  const doy = Math.floor((d.getTime() - start.getTime()) / 86400000);
-  const decl = (-23.44 * Math.PI / 180) * Math.cos((2 * Math.PI / 365) * (doy + 10));
-  const phi = (lat * Math.PI) / 180;
-  const c = -Math.tan(phi) * Math.tan(decl);
-  if (c <= -1) return 1; // midnight sun
-  if (c >= 1) return 0; // polar night
-  const half = (Math.acos(c) * 180) / Math.PI / 15; // hours from noon to sunset
-  const tz = -d.getTimezoneOffset() / 60;
-  const noon = 12 + tz - lon / 15;
-  const h = d.getHours() + d.getMinutes() / 60;
-  const fromNoon = Math.abs(((h - noon + 36) % 24) - 12);
-  const edge = half - fromNoon; // hours of sun left (< 0: after sunset)
-  const t = MGLA.szarowkaGodzin;
-  return Math.max(0, Math.min(1, (edge + t) / (2 * t)));
+  return jasnosc(wysokoscSlonca(lat, lon, d));
 }
 
 /** The parchment the unknown lands are drawn with: the artist's file, else a made-up one (soft stains, fibres, faint ink marks). */
@@ -257,17 +239,14 @@ export class FogView {
   private static counter = 0;
 
   private paper: CanvasPattern | null = null;
-  /** Where the map lies on Earth, for the sunrise and sunset. */
-  private where = { lat: 51.25, lon: 22.57 };
-  private lightAt = 0;
   private light = 1;
-  /** Daylight 0 (night) … 1 (day) here, refreshed once a minute (the hero's lamp uses it). */
+  setSun(degrees: number) { this.light = jasnosc(degrees); }
   get daylight() { return this.podZiemia ? 0 : this.light; }
   /** Underground (src/loch/): unknown ground is plain black, known-but-unseen a dark veil, no parchment, no skew. */
   podZiemia = false;
 
   constructor(private scene: Phaser.Scene, private explored: Explored, where?: { lat: number; lon: number }) {
-    if (where) this.where = where;
+    if (where) this.light = daylight(where.lat, where.lon);
     const key = `fog-${FogView.counter++}`;
     this.tex = scene.textures.createCanvas(key, 64, 64)!;
     this.tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -340,13 +319,8 @@ export class FogView {
       ctx.restore();
     };
     miekko(this.cells);
-    // The fog's shape painted as old parchment, darker at night (daylight checked once a minute).
+    // The fog's shape painted as old parchment, darker at night (same sun as the surface).
     this.paper ??= ctx.createPattern(parchment(this.scene), 'repeat');
-    const now = Date.now();
-    if (now - this.lightAt > 60_000) {
-      this.lightAt = now;
-      this.light = daylight(this.where.lat, this.where.lon);
-    }
     ctx.globalCompositeOperation = 'source-atop';
     if (this.paper && !this.podZiemia) {
       // Pinned to the map, but drifting along with the hero at MGLA.paralaksa of his walk (a layer above the land).
