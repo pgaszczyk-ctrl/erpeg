@@ -23,12 +23,14 @@ function limit(v:Float32Array,w:number,h:number,step:number){
 }
 
 const smooth=(t:number)=>t<=0?0:t>=1?1:t*t*(3-2*t);
-// Phaser MULTIPLY_ADD mixes the existing colour with cool grey in the
+// Phaser MULTIPLY_TWO mixes the existing colour with cool grey in the
 // normal quad batch. No extra pass, noise animation or full-screen blur.
 const multiply=new Uint32Array(256),grey=new Uint32Array(256);
 for(let f=0;f<=255;f++){
-  multiply[f]=(255-f)*0x010101;
   grey[f]=(Math.round(f*.67)<<16)|(Math.round(f*.69)<<8)|Math.round(f*.71);
+  // Phaser 4.2 blends two endpoints by the source channel. Both contain
+  // fog, and the difference between them is exactly the retained contrast.
+  multiply[f]=grey[f]+(255-f)*0x010101;
 }
 
 // A first frame or a turn can precede the neighbouring chunk. Limit only the
@@ -64,7 +66,7 @@ export class Rzezba {
   private rise=new Float32Array(0);
   private readonly faded:Image[]=[];
   private readonly tint={
-    tintEffect:Phaser.TintModes.MULTIPLY_ADD,
+    tintEffect:Phaser.TintModes.MULTIPLY_TWO,
     tintTopLeft:0,tintTopRight:0,tintBottomLeft:0,tintBottomRight:0,
     tint2TopLeft:0,tint2TopRight:0,tint2BottomLeft:0,tint2BottomRight:0
   };
@@ -180,7 +182,7 @@ export class Rzezba {
   }
   scenery(im:Image,fog:number){
     if(im.isTinted)return;
-    im.setTint(multiply[fog]).setTint2(grey[fog]).setTintMode(Phaser.TintModes.MULTIPLY_ADD);
+    im.setTint(multiply[fog]).setTint2(grey[fog]).setTintMode(Phaser.TintModes.MULTIPLY_TWO);
     this.faded.push(im);
   }
   restore(){
