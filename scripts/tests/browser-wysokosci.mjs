@@ -138,6 +138,36 @@ try {
     console.log('valley',viewport.width,valley);
     assert.equal(valley.displaced,0);
     assert.ok(mobile ? valley.peakFog===0 : valley.below>0 && valley.peakFog>30 && valley.peakFog<=115);
+    if(!mobile){
+      // Check the actual WebGL output too. A nonzero vertex tint can be
+      // ignored by the GPU. Keep sight fog out of this comparison.
+      const pixels=await page.evaluate(async()=>{
+        const s=window.__game.scene.getScene('game'),{x,y}=s.player,k=s.kameraTerenu;
+        s.player.setPosition(x+90,y);
+        s.cameras.main.stopFollow().centerOn(x+90,y);
+        s.fogView.setVisible(false);
+        const frame=()=>new Promise(done=>requestAnimationFrame(done));
+        for(let i=0;i<20;i++)await frame();
+        async function sample(enabled){
+          k.relief.preview=enabled;
+          await frame();await frame();
+          const point=k.worldToScreen(x,y);
+          const canvas=document.createElement('canvas');
+          canvas.width=canvas.height=64;
+          const ctx=canvas.getContext('2d');
+          const snap=await new Promise(resolve=>s.game.renderer.snapshotArea(
+            Math.round(point.x)-32,Math.round(point.y)-32,64,64,resolve));
+          ctx.drawImage(snap,0,0);
+          const data=ctx.getImageData(0,0,64,64).data;
+          let total=0;
+          for(let i=0;i<data.length;i+=4)total+=data[i]+data[i+1]+data[i+2];
+          return total/(64*64*3);
+        }
+        return {plain:await sample(false),mist:await sample(true)};
+      });
+      console.log('valley pixels',pixels);
+      assert.ok(pixels.mist>pixels.plain+6);
+    }
     assert.ok(count > 0);
     assert.deepEqual(errors, []);
     await page.close();

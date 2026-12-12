@@ -23,14 +23,11 @@ function limit(v:Float32Array,w:number,h:number,step:number){
 }
 
 const smooth=(t:number)=>t<=0?0:t>=1?1:t*t*(3-2*t);
-// Phaser MULTIPLY_TWO mixes the existing colour with cool grey in the
-// normal quad batch. No extra pass, noise animation or full-screen blur.
-const multiply=new Uint32Array(256),grey=new Uint32Array(256);
+// SCREEN uses one cool-grey tint in the existing quad batch. Mode 7 in
+// Phaser 4.2 can lose the tint on some GPUs (exact float test in GLSL).
+const grey=new Uint32Array(256);
 for(let f=0;f<=255;f++){
   grey[f]=(Math.round(f*.67)<<16)|(Math.round(f*.69)<<8)|Math.round(f*.71);
-  // Phaser 4.2 blends two endpoints by the source channel. Both contain
-  // fog, and the difference between them is exactly the retained contrast.
-  multiply[f]=grey[f]+(255-f)*0x010101;
 }
 
 // A first frame or a turn can precede the neighbouring chunk. Limit only the
@@ -66,9 +63,8 @@ export class Rzezba {
   private rise=new Float32Array(0);
   private readonly faded:Image[]=[];
   private readonly tint={
-    tintEffect:Phaser.TintModes.MULTIPLY_TWO,
-    tintTopLeft:0,tintTopRight:0,tintBottomLeft:0,tintBottomRight:0,
-    tint2TopLeft:0,tint2TopRight:0,tint2BottomLeft:0,tint2BottomRight:0
+    tintEffect:Phaser.TintModes.SCREEN,
+    tintTopLeft:0,tintTopRight:0,tintBottomLeft:0,tintBottomRight:0
   };
   private field=new Map<number,number>();
   private revision=-1;
@@ -182,7 +178,7 @@ export class Rzezba {
   }
   scenery(im:Image,fog:number){
     if(im.isTinted)return;
-    im.setTint(multiply[fog]).setTint2(grey[fog]).setTintMode(Phaser.TintModes.MULTIPLY_TWO);
+    im.setTint(grey[fog]).setTintMode(Phaser.TintModes.SCREEN);
     this.faded.push(im);
   }
   restore(){
@@ -231,12 +227,12 @@ export class Rzezba {
         vertex(k,x,y,0);vertex(k+w,x,y+step,2);
         vertex(k+w+1,x+step,y+step,4);vertex(k+1,x+step,y,6);
         if(tile && (haze[k]|haze[k+1]|haze[k+w]|haze[k+w+1])){
-          // SubmitterQuad expects packed primary alpha and plain secondary RGB.
+          // SubmitterQuad expects a packed alpha on the primary tint.
           const a=haze[k],b=haze[k+1],c=haze[k+w],d=haze[k+w+1];
-          tint.tintTopLeft=0xff000000|multiply[a];tint.tint2TopLeft=grey[a];
-          tint.tintTopRight=0xff000000|multiply[b];tint.tint2TopRight=grey[b];
-          tint.tintBottomLeft=0xff000000|multiply[c];tint.tint2BottomLeft=grey[c];
-          tint.tintBottomRight=0xff000000|multiply[d];tint.tint2BottomRight=grey[d];
+          tint.tintTopLeft=0xff000000|grey[a];
+          tint.tintTopRight=0xff000000|grey[b];
+          tint.tintBottomLeft=0xff000000|grey[c];
+          tint.tintBottomRight=0xff000000|grey[d];
           submit.run(ctx,im,null,0,texture,patch,tint);
         }else submit.run(ctx,im,null,0,texture,patch);
       }
