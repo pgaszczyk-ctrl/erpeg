@@ -927,8 +927,10 @@ export class CityMap {
 
   /** Loads the tiles within `r` px of (x, y) (nothing to do for maps without tiles). */
   ensure(x: number, y: number, r: number): Promise<void> {
-    if (!this.tileSet) return Promise.resolve();
-    const jobs: Promise<void>[] = [];
+    // Prepared maps share the same height source. World tiles already schedule it in world.ts.
+    const extra = !this.world && this.terrain?.load({x0:x-r,y0:y-r,x1:x+r,y1:y+r});
+    if (!this.tileSet) return extra || Promise.resolve();
+    const jobs: Promise<void>[] = extra ? [extra] : [];
     for (let cx = Math.floor((x - r) / this.tilePx); cx <= Math.floor((x + r) / this.tilePx); cx++)
       for (let cy = Math.floor((y - r) / this.tilePx); cy <= Math.floor((y + r) / this.tilePx); cy++) {
         const k = cx * 100000 + cy;

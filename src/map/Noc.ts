@@ -106,7 +106,7 @@ export class Noc {
     g.globalCompositeOperation = 'destination-out';
     for (const l of lamps) {
       blask(g,l.x,l.y,32,'0,0,0',0.71,0.66);
-      blask(g,l.x,l.szczyt,19,'0,0,0',0.72);
+      blask(g,l.szczytX,l.szczyt,19,'0,0,0',0.72);
     }
     for (const q of windows) blask(g,q.x/G,q.y/G,12,'0,0,0',0.48);
     const r = zasiegLampy();
@@ -131,13 +131,13 @@ export class Noc {
         g.fillRect(q.szklo[i]/G,q.szklo[i+1]/G,1/G,1/G);
       }
     }
-    for (const { x:a, y:b, szczyt } of lamps) {
+    for (const { x:a, y:b, szczytX, szczyt } of lamps) {
       const f = 0.95 + 0.05*Math.sin(now*0.004+a);
       blask(g,a,b,34,'255,147,44',0.3*f,0.65);
-      blask(g,a,szczyt,19,'255,136,35',0.58*f);
-      blask(g,a,szczyt,8,'255,184,70',0.86);
-      blask(g,a,szczyt,4,'255,236,163',1);
-      g.fillStyle='#fff9d1'; g.fillRect(a-1,szczyt-1.5,2,3);
+      blask(g,szczytX,szczyt,19,'255,136,35',0.58*f);
+      blask(g,szczytX,szczyt,8,'255,184,70',0.86);
+      blask(g,szczytX,szczyt,4,'255,236,163',1);
+      g.fillStyle='#fff9d1'; g.fillRect(szczytX-1,szczyt-1.5,2,3);
     }
     // Twarz i sylwetka zachowują własne barwy nawet w zasięgu kilku latarni.
     g.globalCompositeOperation = 'destination-out';

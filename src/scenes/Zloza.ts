@@ -3,7 +3,7 @@ import { CityMap } from '../map/CityMap';
 import { rng } from '../rng';
 import { session } from '../quests';
 import { today } from './Npcs';
-import { blyskRudyMakiety, makieta, MAKIETA_TEXEL, rudaMakiety, rysowanaMakieta, snapMakieta } from '../ui/makieta';
+import { blyskRudyMakiety, terenMakiety, makieta, MAKIETA_TEXEL, rudaMakiety, rysowanaMakieta, snapMakieta } from '../ui/makieta';
 import { GORNICTWO } from '../content/sklepy';
 
 export interface Zloze { id: string; x: number; y: number; obraz: Phaser.GameObjects.Image; blask?: Phaser.GameObjects.Image }
@@ -64,7 +64,7 @@ export class Zloza {
       z.blask?.destroy();
     }
     this.lista = this.lista.filter(z => z.obraz.active);
-    if (makieta && !this.lista.some(z => z.id === 'makieta')) {
+    if (makieta && !terenMakiety && !this.lista.some(z => z.id === 'makieta')) {
       if (!this.probka) {
         for (const d of [20, 30, 42, 58, 76]) {
           const candidates = Array.from({ length: 16 }, (_, i) => {

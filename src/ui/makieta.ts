@@ -2,7 +2,10 @@ import { TEST } from '../version';
 import { GEN_DOTS } from '../map/ziemia09';
 
 const search = new URLSearchParams(location.search);
-export const makieta = TEST && ['oryginal', 'rysowana'].includes(search.get('makieta') ?? '');
+const preview = TEST && search.get('makieta');
+export const terenMakiety = preview === 'rury' ? {lat:51.2327718428929, lon:22.53314328938309, q:3}
+  : preview === 'kasprowy' ? {lat:49.23522627780557, lon:19.979414673301633, q:1} : null;
+export const makieta = !!terenMakiety || TEST && ['oryginal', 'rysowana'].includes(search.get('makieta') ?? '');
 export const PUNKT_MAKIETY = { lat: 51.25091, lon: 22.57249 };
 export const rysowanaMakieta = makieta && search.get('makieta') === 'rysowana';
 

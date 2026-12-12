@@ -400,7 +400,8 @@ export class LudzikChibi {
         : r === 'luk' ? this.z({ poza: { typ: 'luk', a: 0 }, unos: HOP[i][0], sy: HOP[i][1] })
           : this.z({ poza: { typ: 'gotow' }, unos: HOP[i][0], sy: HOP[i][1] });
     } else o = this.strojO;
-    const k = this.katIdx(yaw);
+    const q = (this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
+    const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
     let kl: Klatka | undefined;
     if (cc && idzie) {
@@ -420,8 +421,8 @@ export class LudzikChibi {
     const sc = 0.5 * this.skala;
     if (!this.image || !this.image.scene) this.image = this.scene.add.image(player.x, player.y, kl.klucz);
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
-    this.image.setTexture(kl.klucz).setScale(sc).setOrigin(kl.ox / kl.w, kl.oy / kl.h)
-      .setPosition(player.x, stopy).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
+    this.image.setTexture(kl.klucz).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI) / kl.h)
+      .setPosition(player.x, player.y).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
     if (player.isTinted) this.image.setTint(player.tintTopLeft); else this.image.clearTint();
     player.setVisible(false);
     this.pokazany = true;

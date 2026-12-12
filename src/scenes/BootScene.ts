@@ -6,7 +6,7 @@ import { createHeroAnims } from '../objects/Player';
 import { createSlimeAnims } from '../objects/Slime';
 import { CityMap } from '../map/CityMap';
 import { showMenu } from '../ui/menu';
-import { enterWorld, getMap, loadWorld, rememberMap } from '../travel';
+import { enterWorld, getMap, getSurfaceMap, loadWorld, rememberMap } from '../travel';
 import { ITEM_PICTURES, ITEM_VARIANTS, phaserItemUrl } from '../ui/itemIcon';
 import { WARZYWA_RYSUNKI, WYGLAD_09, przygotujRysunkiUpraw } from '../map/Podloze09';
 import { demoFromLink, startDemo } from '../demo';
@@ -24,7 +24,7 @@ import { letGo } from '../guard';
 import { offline } from '../api';
 import { DEFAULT_LOOK } from '../look';
 import { freshGear } from '../inventory';
-import { makieta, PUNKT_MAKIETY, pokazPorownanie } from '../ui/makieta';
+import { terenMakiety, makieta, PUNKT_MAKIETY, pokazPorownanie } from '../ui/makieta';
 import { przedWejsciem } from '../ui/poziomo';
 
 // Builds textures and animations, loads the map of Lublin, then starts the game.
@@ -134,21 +134,23 @@ export class BootScene extends Phaser.Scene {
     showLoginMap();
     przedWejsciem();
     beginMapIntro();
-    const at = city.fromLatLon(PUNKT_MAKIETY.lat, PUNKT_MAKIETY.lon);
+    const {lat,lon} = terenMakiety ?? PUNKT_MAKIETY;
+    if (terenMakiety) city = await getSurfaceMap(lat,lon);
+    const at = city.fromLatLon(lat,lon);
     await city.ensure(at.x, at.y, 250 * PX_PER_M);
     const start = city.reachableNear(at.x, at.y);
     const building = city.buildingAt(at.x - 43, at.y + 2);
-    city.places.push({ id: 'makieta-sklep', kind: 'shop', name: 'Sklep pod Zamkiem',
+    if (!terenMakiety) city.places.push({ id: 'makieta-sklep', kind: 'shop', name: 'Sklep pod Zamkiem',
       building: building ?? null, door: { x: at.x - 12, y: at.y - 5 } });
     startSession({ player: {
       name: 'Makieta', idik: '', start_place: 'Lublin', start_x: start.x, start_y: start.y,
       map_scale: PX_PER_M, exp: 0, dead: false, died_at: null, age: 12, immortal: true, konto: true,
-      save: { story: { st: 'koniec', walked: 0 }, flagi: { samouczek: 1 },
+      save: { ...(terenMakiety ? {tu:{m:city.id,x:start.x,y:start.y,s:PX_PER_M}} : {}), story: { st: 'koniec', walked: 0 }, flagi: { samouczek: 1 },
         missions: { 'prolog.recruit.v1': 'done' }, equip: { ...freshGear().equip, bron: 'miecz_rekruta' },
         look: { ...DEFAULT_LOOK, guard3d: 'm', modul: { g: '16', c: '16', p: 'm', s: 0, w: 2, u: 2, u2: 1 } } },
     } }, false);
     await enterWorld(this.game);
-    pokazPorownanie();
+    if (!terenMakiety) pokazPorownanie();
   }
 
   /** The QR demo: the logo opening over the world map runs while the dream's map is prepared, then the game shows. */

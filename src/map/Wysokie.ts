@@ -47,7 +47,7 @@ let licznik = 0;
 
 /** Tall-building pictures kept over a dungeon visit (like MapRenderer's ZAPAS): one surface map, used once. */
 let ZAPAS_BUD: { mapa: string; m: Map<number, { b: Budynek09; noc: boolean; g: ObrazBudynku }> } | null = null;
-const tenSam = (a: Budynek09, b: Budynek09) => a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.szron === b.szron && a.h === b.h && a.r.length === b.r.length;
+const tenSam = (a: Budynek09, b: Budynek09) => a.widok === b.widok && a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.szron === b.szron && a.h === b.h && a.r.length === b.r.length;
 
 export class Wysokie {
   *okna() {
@@ -90,7 +90,7 @@ export class Wysokie {
         w = { b, noc, refs: new Set(), czeka: false, x0: 0, y0: 0, w: 0, h: 0, dol, para: [], miasto };
         this.wszystkie.set(id, w);
         this.licz(id, w, miasto);
-      } else if (w.b.forma !== b.forma || w.b.swiatynia !== b.swiatynia || w.b.snieg !== b.snieg || w.b.szron !== b.szron || w.b.przejety?.frakcja !== b.przejety?.frakcja) {
+      } else if (w.b.widok !== b.widok || w.b.forma !== b.forma || w.b.swiatynia !== b.swiatynia || w.b.snieg !== b.snieg || w.b.szron !== b.szron || w.b.przejety?.frakcja !== b.przejety?.frakcja) {
         // Its roof form became known later (its place's building arrives with the tile): drawn again.
         w.b = b;
         if (!w.czeka) this.licz(id, w, miasto);

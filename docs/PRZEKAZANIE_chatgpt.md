@@ -1,3 +1,11 @@
+## 12.12.2026 — wysokości i obrót na TEST
+
+- Na powierzchni w TEST obrót co 90° obsługuje przycisk obok lupy lub R. `map/KameraTerenu.ts` zmienia widok kamery Phaser i kolejność rysowania, bez zmiany mapy, osi symulacji i zapisu. `GameScene`, `UIScene`, `ui/hud`, `chibi/LudzikChibi` przeliczają ruch, celowanie, kliknięcia i kierunek postaci. Po zmianie mapy widok wraca do standardowego. W lochach i starym demie bez obrotu.
+- `travel`, `CityMap`, `map/terrain` i `map/nmt` obsługują wysokości również na przygotowanych mapach. Bazą jest Terrarium z13. `public/teren/{rury,kasp}.bin` zawierają po ok. 800 × 800 m NMT GUGiK (Geoportal, PL-EVRF2007-NH, siatka źródłowa 1 m). Po wygładzeniu i przeliczeniu do WGS84 krok ok. 2,2 m. Format i zasięgi w `nmt.ts`. Poza próbkami działa zwykła rozdzielczość. Przy braku danych teren płaski. Zachowane mnożniki prędkości `GORY` i wyjątki dla szlaków.
+- `Rzezba` wylicza odwracalne przesunięcie obrazu w WebGL. `skarpy` cieniuje i rysuje skały w workerze pod budynkami. `MapRenderer`, `ziemia09`, `Wysokie`, `Noc` obracają elewacje, małą architekturę i punkty światła. Po obrocie nowe elewacje dochodzą asynchronicznie. To efekt 2,5D, na stromym zboczu grafika może się rozciągać. Ustawienie efektu gór wyłącza deformację.
+- Wejścia bez konta `/test/?makieta=rury` i `/test/?makieta=kasprowy` w `BootScene`, `ui/makieta`, `screen`, `Zloza`. Tymczasowa postać i szeroki kadr, bez nadpisywania przybliżenia gracza. Bez zmian bazy ani wskaźnika produkcji.
+- Kontrole lokalne na kompilacji VITE_TEST=1 z Lublinem i wycinkami PMTiles. npm run build, vite build, Playwright w Chromium 1500 × 940 i 390 × 844. Sprawdzono cztery kierunki, tożsamość miejsca, ruch, wysokości i przeliczenie ekran → mapa → ekran. Do dalszej oceny płynność na fizycznych telefonach i drobne elementy na bardzo stromych zboczach.
+
 ## 12.12.2026 — noc i spotkania na powierzchni, wersja do TEST
 
 - Maksymalny mrok wynosi 85% po korekcie właściciela. Gra śledzi wysokość Słońca dla współrzędnych postaci co pięć sekund. Spójne oświetlenie, mgła, cienie dzienne i przechodnie w `content/slonce.ts`, `map/Fog.ts`, `scenes/GameScene.ts`, `WeatherFx.ts` i `Townsfolk.ts`. W wersji TEST dodaj do adresu `?wysokoscSlonca=-10`, `-0.833` albo `40` i odśwież. Bez parametru gra używa czasu rzeczywistego.

@@ -70,6 +70,7 @@ export interface HudHandlers {
   quests: () => void;
   /** Bigger picture for children (+~30 %); returns whether it is on now. */
   zoom: () => boolean;
+  obrot?: {label:string; turn:()=>number; quarter:number};
   /** Whether the bigger picture is on (the button's look at start). */
   zoomOn: boolean;
   vehicle?: (vehicle: 'rower' | 'hulajnoga') => void;
@@ -426,6 +427,17 @@ export function mountHud(on: HudHandlers) {
   detail.className = 'hud-l2';
   lines.append(l1, detail);
   plate.append(compass, lupa, lines);
+  if(on.obrot){
+    const o=on.obrot;
+    const b=btn('hud-compass hud-rotate',o.label,()=>drawCompass(o.turn()));
+    const drawCompass=(q:number)=>{
+      b.innerHTML=`<svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M25 10a11 11 0 1 0 1.5 10M26 4v7h-7" fill="none" stroke="#f1ca7c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <g transform="rotate(${90*q} 16 16)"><path fill="#fff1cb" d="M16 7l4 9h-8z"/><path fill="#c86b37" d="M16 25l4-9h-8z"/></g></svg>`;
+    };
+    drawCompass(o.quarter);
+    plate.insertBefore(b,lines);
+  }
   // The purse and the diamonds under the plaque.
   const money = document.createElement('div');
   money.className = 'hud-money';

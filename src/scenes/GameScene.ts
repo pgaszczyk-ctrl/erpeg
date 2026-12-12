@@ -165,7 +165,9 @@ import { zdobyteOdznaki } from '../content/osiagniecia';
 import { TEST, WERSJA, WERSJA_TEST } from '../version';
 import { showMenu } from '../ui/menu';
 import { demo, powitanie, blackout } from '../demo';
-import { makieta, MAKIETA_TEXEL, rysowanaMakieta, snapMakieta, szyldSklepuMakiety } from '../ui/makieta';
+import { KameraTerenu } from '../map/KameraTerenu';
+import { rotate as obrotOsi } from '../map/obrot';
+import { makieta, terenMakiety, MAKIETA_TEXEL, rysowanaMakieta, snapMakieta, szyldSklepuMakiety } from '../ui/makieta';
 import { teleskop } from '../ui/hud';
 import { pokazGdzieKliknac } from '../ui/samouczek';
 import { PROM } from '../content/porty';
@@ -763,7 +765,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.zabytki = new Zabytki(this, this.city, this.mapView);
     // Góry v2 (world maps with terrain): blur, fog, shrinking and parallax of what lies below, on the graphics card.
-    this.gory = GoryFiltr.make(this, this.city);
+    this.kameraTerenu = TEST && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
+      ? new KameraTerenu(this, this.city.terrain, () => this.player, terenMakiety?.q) : undefined;
+    this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);
     this.mapView.onRipeGone = (im) => this.removePickup(im);
     this.explored = new Explored();
@@ -1464,13 +1468,22 @@ export class GameScene extends Phaser.Scene {
    * (HUD magnifier / Z, `przyblizenie`) is ~30 % closer: the next whole number of canvas px per map px
    * at or above ×1.3 (phones with 2 canvas px per CSS px: 4 → 5, i.e. +25 %).
    */
+  kameraTerenu?: KameraTerenu;
+
+  private punktMapy(sx:number,sy:number) {
+    const cam=this.cameras.main;
+    return this.kameraTerenu?.screenToWorld(sx,sy) ?? {
+      x:sx*OSTROSC/cam.zoomX+cam.worldView.x,y:sy*OSTROSC/cam.zoomY+cam.worldView.y,
+    };
+  }
+
   private fitZoom() {
     // Phone orientation cleanup can emit resize after Phaser has removed this scene's camera.
     const camera = this.cameras.main;
     if (!camera) return;
     const short = Math.min(this.scale.width, this.scale.height) / OSTROSC;
     const z = Math.max(2, Math.floor(short / 176)) * OSTROSC;
-    const zz = zoomZPrzyblizeniem(z, WYGLAD_09 ? GEN_DOTS : 1);
+    const zz = zoomZPrzyblizeniem(terenMakiety ? 2 * OSTROSC : z, WYGLAD_09 ? GEN_DOTS : 1);
     // The tilted camera (walka/live.ts): the map squashed vertically, sprites stretched back when drawn (main.ts).
     const k = skrotKamery();
     camera.setZoom(zz, zz * k);
@@ -1573,6 +1586,7 @@ export class GameScene extends Phaser.Scene {
       // Screen directions → map directions: on the tilted camera (walka/live.ts) a push "up the screen" covers
       // more map ground vertically; the push's strength (joystick distance) stays.
       let ix = moving ? kd.x : touchInput.x, iy = moving ? kd.y : touchInput.y;
+      if (this.kameraTerenu) ({x:ix,y:iy} = obrotOsi(ix,iy,-this.kameraTerenu.quarter));
       const k = skrotKamery();
       if (k !== 1 && (ix || iy)) {
         const len = Math.min(1, Math.hypot(ix, iy)), ny = iy / k, l2 = Math.hypot(ix, ny);
@@ -1657,8 +1671,7 @@ export class GameScene extends Phaser.Scene {
       // A mouse click swings towards where it clicked (the hero turns there).
       this.clickWorld = null;
       if (attackAim) {
-        const cam = this.cameras.main;
-        this.clickWorld = { x: (attackAim.x * OSTROSC) / cam.zoomX + cam.worldView.x, y: (attackAim.y * OSTROSC) / cam.zoomY + cam.worldView.y };
+        this.clickWorld = this.punktMapy(attackAim.x, attackAim.y);
         this.player.face(this.clickWorld.x - this.player.x, this.clickWorld.y - (this.player.y + 2));
       }
       // An enemy near the hero wins over a tree, a bush or the mouse's aim (owner, 6 Oct 2026: fighting in the forest).
@@ -2146,11 +2159,10 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.story.busy || this.demoRun?.busy || this.witam || this.time.now < this.lingerUntil) return;
-    const cam = this.cameras.main;
     const near = sx < 0;
     const w = near
       ? this.player.hitPoint()
-      : new Phaser.Math.Vector2((sx * OSTROSC) / cam.zoomX + cam.worldView.x, (sy * OSTROSC) / cam.zoomY + cam.worldView.y);
+      : new Phaser.Math.Vector2(this.punktMapy(sx,sy));
     this.clickWorld = near ? null : { x: w.x, y: w.y };
     const far = Math.hypot(w.x - this.player.x, w.y - this.player.y) > INTERAKCJA_PX;
     this.rozmowca = null;
@@ -2270,13 +2282,14 @@ export class GameScene extends Phaser.Scene {
     const bounds = sign?.board.getBounds();
     const label = sign?.place.kind === 'shop' || sign?.place.kind === 'gear' ? tx('Otwórz sklep', 'Open shop') : t.label;
     // Short and small: a long church name used to cover the hero (report #14).
+    const offset=obrotOsi((bounds?.centerX ?? t.x)-t.x,t.id.startsWith('znak:') ? 9 : (bounds?.top ?? head ?? t.y-h)-3-t.y,-(this.kameraTerenu?.quarter ?? 0));
     this.interactionLabel.setText(label.length > 26 ? `${label.slice(0, 25).trimEnd()}…` : label)
-      .setPosition(bounds?.centerX ?? t.x, t.id.startsWith('znak:') ? t.y + 9 : (bounds?.top ?? head ?? t.y-h)-3).setVisible(true); // a signpost's painting stays readable
+      .setPosition(t.x+offset.x, t.y+offset.y).setVisible(true); // a signpost's painting stays readable
     ustawInterakcjeHud(true, label, t.krotko);
   }
   private worldTargetAt(sx:number,sy:number, outOfReach = false):WorldInteraction|null {
     if(this.interactionBlocked())return null;
-    const cam=this.cameras.main,x=sx*OSTROSC/cam.zoomX+cam.worldView.x,y=sy*OSTROSC/cam.zoomY+cam.worldView.y,k=skrotKamery();
+    const {x,y}=this.punktMapy(sx,sy),k=skrotKamery();
     if (rysowanaMakieta && !outOfReach) {
       for (const { place, board } of this.placeSigns.values()) {
         if (!board.active || !board.visible || !board.getBounds().contains(x, y) ||
@@ -2291,7 +2304,10 @@ export class GameScene extends Phaser.Scene {
     const targets = outOfReach
       ? (this.prolog?.interactionTargets() ?? []).filter(t => Math.hypot(t.x-this.player.x,t.y-this.player.y) > (t.range ?? 36) && pointInPolygon(this.vision,t.x,t.y))
       : this.interactionCandidates().filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<=(t.range??36));
-    const score=(t:InteractionTarget)=>Math.hypot((t.x-x)/15,((t.y-(t.kind==='talk'?12/k:3))-y)*k/(t.kind==='talk'?20:14));
+    const score=(t:InteractionTarget)=>{
+      const p=obrotOsi(t.x-x,t.y-y,this.kameraTerenu?.quarter ?? 0);
+      return Math.hypot(p.x/15,(p.y-(t.kind==='talk'?12/k:3))*k/(t.kind==='talk'?20:14));
+    };
     const t=targets.filter(t=>score(t)<1).sort((a,b)=>score(a)-score(b)||b.y-a.y)[0];
     if(!t)return null;
     if (outOfReach) return { kind: t.kind, run: () => this.toast(tx('Podejdź bliżej.', 'Move closer.'), 1200) };
@@ -2348,15 +2364,16 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     const k = skrotKamery();
     // Sprites are stretched back by 1/k when drawn (main.ts), so the head is that much higher on the map.
-    const top = p.y - (p.displayHeight * p.originY) / k - 3;
-    const w = 16, h = 2.5, x = p.x - w / 2;
+    g.setPosition(p.x,p.y).setRotation(-(this.kameraTerenu?.quarter ?? 0)*Math.PI/2);
+    const top = -(p.displayHeight * p.originY) / k - 3;
+    const w = 16, h = 2.5, x = -w / 2;
     const max = Math.max(1, PLAYER.maxHp);
     const f = Math.max(0, Math.min(1, p.hp / max));
     const e = Math.max(0, Math.min(1 - f, p.extra / max));
     g.fillStyle(0x1e1a24, 0.85).fillRect(x - 0.6, top - 0.6, w + 1.2, h + 1.2);
     g.fillStyle(f > 0.5 ? 0x5fd35a : f > 0.25 ? 0xf0b429 : 0xe43b44, 1).fillRect(x, top, w * f, h);
     if (e) g.fillStyle(0x4aa3ff, 1).fillRect(x + w * f, top, w * e, h);
-    g.setDepth(p.depth + 2);
+    g.setDepth(this.kameraTerenu ? 980_000 : p.depth + 2);
   }
 
   /** Is the hero outside every red mist (new controls test: life and stamina come back there)? */
@@ -7324,10 +7341,10 @@ export class GameScene extends Phaser.Scene {
 
   private dirFor(mode: 'touch' | 'mouse' | 'key', dx: number, dy: number, dragged: boolean) {
     let v = { x: this.player.facing.x, y: this.player.facing.y };
-    if (mode === 'touch' && dragged) v = { x: dx, y: dy / skrotKamery() };
+    if (mode === 'touch' && dragged) v = obrotOsi(dx,dy/skrotKamery(),-(this.kameraTerenu?.quarter ?? 0));
     if (mode === 'mouse') {
-      const cam = this.cameras.main;
-      v = { x: (mouse.x * OSTROSC) / cam.zoomX + cam.worldView.x - this.player.x, y: (mouse.y * OSTROSC) / cam.zoomY + cam.worldView.y - this.player.y };
+      const p = this.punktMapy(mouse.x,mouse.y);
+      v = { x:p.x-this.player.x,y:p.y-this.player.y };
     }
     const l = Math.hypot(v.x, v.y) || 1;
     return { x: v.x / l, y: v.y / l };

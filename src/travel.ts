@@ -4,6 +4,7 @@ import { CityMap, PX_PER_M } from './map/CityMap';
 import { PIES, MARTIN } from './content/postacie';
 import { addVillageCamps, pickHotels } from './hotels';
 import { session } from './quests';
+import { Terrain } from './map/terrain';
 import { worldMap, worldOrigin } from './map/world';
 import { worldMapId, surfaceBindingMatches, registerSurfaceRegion } from './map/worldRules';
 import { DUZE_MIASTA, POWROT, WOZNICA, POCIAG } from './content/pociagi';
@@ -101,7 +102,11 @@ export async function getMap(id: string) {
   let pending = loadingMaps.get(id);
   if (!pending) {
     pending = CityMap.load(id === 'lublin' ? 'map/lublin.json' : `map/towns/${id}.json`, id)
-      .then(city => { rememberMap(city); return city; }).finally(() => loadingMaps.delete(id));
+      .then(city => {
+        if (Terrain.prepared && !location.search.includes('wzgorza='))
+          city.terrain = new Terrain((x,y)=>city.toLatLon(x,y),PX_PER_M);
+        rememberMap(city); return city;
+      }).finally(() => loadingMaps.delete(id));
     loadingMaps.set(id, pending);
   }
   return pending;

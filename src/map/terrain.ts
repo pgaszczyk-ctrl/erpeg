@@ -5,6 +5,7 @@
 // can only be climbed along paths (CityMap.isBlocked) and slower walking
 // uphill (GameScene). Tunables in content/gory.ts.
 
+import { LocalTerrain } from './nmt';
 import { GORY } from '../content/gory';
 
 export const TERRAIN_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
@@ -15,9 +16,13 @@ const SIZE = 256;
 type LatLon = (x: number, y: number) => { lat: number; lon: number };
 
 export class Terrain {
+  static readonly prepared = import.meta.env?.VITE_TEST === '1';
   private tiles = new Map<number, Float32Array | null>();
   private pending = new Map<number, Promise<void>>();
   private base: string;
+  private detail = new LocalTerrain();
+  revision = 0;
+  private failed = new Map<number, number>();
   /** Steeper than this (m per m) only along paths; rock and ice too, if set (content/gory.ts). */
   readonly maxSlope = GORY.urwisko;
   /** Steep off a path (slowed, CityMap.steepFactor): from this slope, speed naStromym → naStromymMin at maxSlope. */
@@ -41,30 +46,37 @@ export class Terrain {
   load(box: { x0: number; y0: number; x1: number; y1: number }): Promise<void> {
     const a = this.gpx(box.x0 - 40, box.y0 - 40), b = this.gpx(box.x1 + 40, box.y1 + 40);
     const jobs: Promise<void>[] = [];
-    for (let tx = Math.floor(a.gx / SIZE); tx <= Math.floor(b.gx / SIZE); tx++)
-      for (let ty = Math.floor(a.gy / SIZE); ty <= Math.floor(b.gy / SIZE); ty++) {
+    const p=this.toLatLon(box.x0-80,box.y0-80),q=this.toLatLon(box.x1+80,box.y1+80);
+    if(Terrain.prepared) jobs.push(this.detail.load(Math.max(p.lat,q.lat),Math.min(p.lon,q.lon),Math.min(p.lat,q.lat),Math.max(p.lon,q.lon)));
+
+    for (let tx = Math.floor(Math.min(a.gx,b.gx) / SIZE); tx <= Math.floor(Math.max(a.gx,b.gx) / SIZE); tx++)
+      for (let ty = Math.floor(Math.min(a.gy,b.gy) / SIZE); ty <= Math.floor(Math.max(a.gy,b.gy) / SIZE); ty++) {
         const k = tx * N + ty;
-        if (this.tiles.has(k)) continue;
+        if (this.tiles.has(k) || (this.failed.get(k) ?? 0) > Date.now()) continue;
         let job = this.pending.get(k);
         if (!job) {
           job = this.fetchTile(tx, ty)
-            .then((h) => void this.tiles.set(k, h))
-            .catch(() => void this.tiles.set(k, null)) // no heights there: flat
+            .then((h) => {this.tiles.set(k,h);this.failed.delete(k);})
+            .catch(() => {this.failed.set(k,Date.now()+60_000);}) // no heights there: flat
             .finally(() => this.pending.delete(k));
           this.pending.set(k, job);
         }
         jobs.push(job);
       }
-    return Promise.all(jobs).then(() => undefined);
+    const before=this.tiles.size,detail=this.detail.active;
+    return Promise.all(jobs).then(() => {
+      if(before!==this.tiles.size||detail!==this.detail.active){this.revision++;this.slopes.clear();}
+    });
   }
 
   private async fetchTile(tx: number, ty: number) {
-    const res = await fetch(`${this.base}/${TZ}/${tx}/${ty}.png`);
+    const res = await fetch(`${this.base}/${TZ}/${tx}/${ty}.png`,{signal:AbortSignal.timeout(4500)});
     if (!res.ok) throw new Error(`terrain ${res.status}`);
     const bmp = await createImageBitmap(await res.blob());
     const c = new OffscreenCanvas(SIZE, SIZE);
     const ctx = c.getContext('2d')!;
     ctx.drawImage(bmp, 0, 0);
+    bmp.close();
     const d = ctx.getImageData(0, 0, SIZE, SIZE).data;
     const h = new Float32Array(SIZE * SIZE);
     for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
@@ -86,7 +98,10 @@ export class Terrain {
     const fx = gx - 0.5, fy = gy - 0.5;
     const x0 = Math.floor(fx), y0 = Math.floor(fy), ax = fx - x0, ay = fy - y0;
     const h00 = this.sample(x0, y0), h10 = this.sample(x0 + 1, y0), h01 = this.sample(x0, y0 + 1), h11 = this.sample(x0 + 1, y0 + 1);
-    return (h00 * (1 - ax) + h10 * ax) * (1 - ay) + (h01 * (1 - ax) + h11 * ax) * ay;
+    const base = (h00 * (1 - ax) + h10 * ax) * (1 - ay) + (h01 * (1 - ax) + h11 * ax) * ay;
+    if(!this.detail.active)return base;
+    const ll=this.toLatLon(x,y);
+    return this.detail.height(ll.lat,ll.lon,base);
   }
 
   private slopes = new Map<number, number>();

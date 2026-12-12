@@ -68,11 +68,14 @@ export const PRZYBLIZENIE = 1.3;
 /** Third step (owner, 27 Oct 2026: „dodaj jeszcze jeden poziom zooma, 2x bliżej niż obecny default”). */
 export const PRZYBLIZENIE_MOCNE = 2;
 const ZOOM_KEY = 'exp-przyblizenie';
+// Show the entire slope initially, and keep preview zoom choices out of normal play.
+const previewZoom = import.meta.env?.VITE_TEST === '1' && ['rury','kasprowy'].includes(new URLSearchParams(location.search).get('makieta') ?? '');
 // Touch screens (compact HUD) start one step closer (owner, 29 Nov 2026: the hero was tiny next to the HUD); a choice made
 // with the magnifier is remembered as before.
 /** 0 = the usual picture, 1 = ~30 % closer, 2 = twice as close (remembered on this device). */
 let zoomPoziom = (() => {
   try {
+    if(previewZoom)return 0;
     const zapis = localStorage.getItem(ZOOM_KEY);
     const v = Number(zapis);
     if (zapis === null && hudKompakt()) return 1;
@@ -101,7 +104,7 @@ export function zoomZPrzyblizeniem(z: number, krok = 1) {
 export function nastepnePrzyblizenie() {
   zoomPoziom = (zoomPoziom + 1) % 3;
   try {
-    localStorage.setItem(ZOOM_KEY, String(zoomPoziom));
+    if(!previewZoom)localStorage.setItem(ZOOM_KEY, String(zoomPoziom));
   } catch {
     /* no storage: only for this visit */
   }

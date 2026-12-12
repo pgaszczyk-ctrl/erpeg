@@ -1,3 +1,5 @@
+import { skarpy, type profil } from './skarpy';
+import { rotate, ring } from './obrot';
 import type { Okno } from '../gen/budynki';
 import { swiatyniaNaDachu, opcjeSwiatyni, type Swiatynia, brylaNaDachu, opcjeObrotowe, type FormaObrotowa } from '../gen/swiatynie';
 import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
@@ -42,6 +44,7 @@ const PERON_ID = RODZAJE.indexOf('peron'), TORY_ID = RODZAJE.indexOf('tory'), TA
 
 /** Budynek do namalowania (współrzędne w px generatora = px mapy × GEN_DOTS). */
 export interface Budynek09 {
+  widok?:number;
   r: number[];
   dziury: number[][];
   h: number;
@@ -72,6 +75,7 @@ export interface Budynek09 {
 }
 
 export interface Zlecenie {
+  profil?: ReturnType<typeof profil>;
   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
   klimat?: string;
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
@@ -249,6 +253,26 @@ function malujBudynek(o: Obraz, X0: number, Y0: number, b: Budynek09, noc: boole
 
 /** Obraz jednego budynku (z pamięci, jeśli już był liczony): też dla wysokich budynków stawianych przez grę osobno. */
 export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
+  const q=b.widok || 0;
+  if(!q)return fasada(b,noc,miasto);
+  // Build from the rotated footprint, then put the painted pixels and light sources
+  // back in map space. The regular camera will turn them upright at display time.
+  const g=fasada({...b,r:ring(b.r,q),dziury:b.dziury.map(a=>ring(a,q)),
+    drzwi:b.drzwi?ring(b.drzwi,q) as [number,number]:undefined},noc,miasto);
+  const a=rotate(g.x0,g.y0,-q),d=rotate(g.x0+g.obraz.w,g.y0+g.obraz.h,-q);
+  const x0=Math.min(a.x,d.x), y0=Math.min(a.y,d.y);
+  const obraz=nowy(Math.abs(d.x-a.x),Math.abs(d.y-a.y));
+  const {w,h,px}=g.obraz;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const k=q===1?(w-1-x)*h+y:q===2?(h-1-y)*w+w-1-x:x*h+h-1-y;
+    obraz.px[k]=px[y*w+x];
+  }
+  const okna=g.okna.map(o=>({...o,...rotate(o.x,o.y,-q),szklo:ring(o.szklo,-q)}));
+  const para=g.para.map(o=>({...o,...rotate(o.x,o.y,-q)}));
+  return {obraz,x0,y0,okna,para};
+}
+
+function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
   const u = hash(b.seed, 3, 91), v = hash(b.seed, 5, 17);
   // Dach i ściana z listy regionu (Polska, północ, Śródziemnomorze, kraje suche, Azja, Afryka, Ameryka Łacińska).
   const R = stylPoId(b.region);
@@ -258,7 +282,7 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   // Steampunk wg wielkości miasta i budynku (właściciel 5.10.2026, GENERATOR_SWIATA 0.10): rury, kotły, lunety, para.
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
   const Z = b.przejety;
-  const klucz = `${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
+  const klucz = `${b.widok??0}|${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
   let gotowy = pamiec.get(klucz);
   if (gotowy) { pamiec.delete(klucz); pamiec.set(klucz, gotowy); }
   else {
@@ -377,6 +401,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   malujGroby(obraz, X0, Y0, N, rodzajW);
   // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
   if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
+  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
   const zbior: DoZebrania[] = [];
   const wycinek = { x0: X0 - 2, y0: Y0 - 2, x1: X0 + N + 2, y1: Y0 + N + 2 };
