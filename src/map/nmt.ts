@@ -19,6 +19,7 @@ const regions = [
   }
 ];
 
+const retryAfter = new Map<string,number>();
 const loads = new Map<string,Promise<Uint16Array | undefined>>();
 type Region = typeof regions[number];
 export class LocalTerrain {
@@ -26,19 +27,25 @@ export class LocalTerrain {
   async load(north:number, west:number, south:number, east:number) {
     for(const r of regions) {
       if(this.patches.has(r) || south>r.lat || north<r.lat-r.dy*r.n || east<r.lon || west>r.lon+r.dx*r.n) continue;
+      if((retryAfter.get(r.name)??0)>Date.now())continue;
       let job=loads.get(r.name);
       if(!job) {
         job=fetch('teren/'+r.name+'.bin',{signal:AbortSignal.timeout(4500)}).then(async res=>{
           if (!res.ok) return;
           const buffer=await res.arrayBuffer();
           if(buffer.byteLength===r.n*r.n*2) return new Uint16Array(buffer);
-        }).catch(()=>undefined);
+        }).catch(()=>undefined).then(data=>{
+          // A timeout on mobile must not leave the map coarse for the rest of the session.
+          if(!data){loads.delete(r.name);retryAfter.set(r.name,Date.now()+15000);}
+          return data;
+        });
         loads.set(r.name,job);
       }
       const z=await job;
       if(z)this.patches.set(r,z);
     }
   }
+  get count(){return this.patches.size;}
   get active() { return this.patches.size>0; }
   height(lat:number,lon:number,base:number) {
     for(const [r,z] of this.patches) {

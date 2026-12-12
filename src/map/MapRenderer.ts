@@ -1,6 +1,5 @@
 import { rotate } from './obrot';
 import { profil } from './skarpy';
-import { efektGorWlaczony } from '../ustawieniaGracza';
 import { odcinek } from '../odcinki';
 import { makieta, PUNKT_MAKIETY, rysowanaMakieta, tablicaMakiety } from '../ui/makieta';
 import { stylRegionu } from '../content/styleRegionow';
@@ -483,7 +482,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { stojace?:Stojacy[]; reliefReady?: boolean; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -832,11 +831,13 @@ export class MapRenderer {
       this.direction=q??0;
       this.wysokie.obroc(this.direction,cam.worldView);
     }
-    this.relief = import.meta.env.VITE_TEST === '1' && !!this.map.terrain && !MAKIETA_WZGORZ && !this.architectureOnly && efektGorWlaczony();
+    // The preference controls the moving filter only. Snow, cliff faces and terrain
+    // lighting must also work on devices with the filter disabled.
+    this.relief = import.meta.env.VITE_TEST === '1' && !!this.map.terrain && !MAKIETA_WZGORZ && !this.architectureOnly;
     const rev = this.map.terrain?.revision ?? 0;
     if(this.relief && rev!==this.terrainRev){
       this.terrainRev=rev;
-      for(const [k,c] of this.chunks)if(c.img.visible && !c.dane?.reliefReady)this.stale.add(k);
+      for(const [k,c] of this.chunks)if(c.img.visible && (!c.dane?.reliefReady || c.dane.detail!==this.map.terrain?.detailCount))this.stale.add(k);
     }
     const sk = `${+this.rotatable}|${+this.relief}|${this.szronTeraz()}|${Math.round(pokrycieZCm(weather.snowCm) * 10)}|${weather.snowElev ?? ''}|${this.poraW(cam.worldView.centerX, cam.worldView.centerY)}|${this.slonce.dl}|${this.slonce.sila}`;
     if (sk !== this.sniegKlucz) {
@@ -1002,14 +1003,17 @@ export class MapRenderer {
         ctx.drawImage(z.obraz, 0, 0);
         ctx.restore();
         this.wykoncz(c, x0, y0, ver, z.dane, t0);
-        if (z.stary || ZAPAS!.klucz !== this.sniegKlucz) this.stale.add(k); // repainted in the background, this picture stays until then
+        if (z.stary || ZAPAS!.klucz !== this.sniegKlucz || (this.relief && (!z.dane.reliefReady || z.dane.detail!==this.map.terrain?.detailCount))) this.stale.add(k); // repainted in the background, this picture stays until then
         return;
       }
+      const revision=this.map.terrain?.revision;
       const order = odcinek('kawalek-zlecenie', () => this.groundOrder(x0, y0));
       const zywe = () => c.key === k && c.ver === ver && this.chunks.get(k) === c && this.scene.textures.exists(c.tex.key);
       const waga = () => (cx - (this.lastMid.x / CHUNK - 0.5)) ** 2 + (cy - (this.lastMid.y / CHUNK - 0.5)) ** 2;
       przygotujRysunkiUpraw().then(() => ziemiaWTle().policz(order, { zywe, waga })).then((ready) => {
         if (c.key !== k || c.ver !== ver || !this.scene.textures.exists(c.tex.key)) return;
+        // A tile can finish while the worker is painting an empty height grid.
+        if(this.relief && revision!==this.map.terrain?.revision)this.stale.add(k);
         const t1 = performance.now();
         if (ready.computeMs !== undefined) {
           czasyWorker.push(Math.round(ready.computeMs));
@@ -1020,7 +1024,7 @@ export class MapRenderer {
         if(this.rotatable)this.collecting={x0,y0,list:stojace};
         try{odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));}
         finally{this.collecting=undefined;}
-        this.wykoncz(c, x0, y0, ver, { stojace, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        this.wykoncz(c, x0, y0, ver, { stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
@@ -1500,6 +1504,19 @@ export class MapRenderer {
         const r = cell * (big ? 0.6 + 0.15 * h(cx, cy, 1) : 0.22 + 0.22 * h(cx, cy, 1));
         const px = x + (h(cx, cy, 2) - 0.5) * cell * 0.4, py = y + (h(cx, cy, 3) - 0.5) * cell * 0.4;
         const tone = h(cx, cy, 4) < 0.5 ? ['#6e6a66', '#8c8782', '#b3ada6'] : ['#66625f', '#7f7a75', '#a49e97'];
+        if(this.relief){
+          // The legacy canvas renderer has no worker terrain. Use angular scree here too.
+          const poly=(fill:string,points:number[])=>{
+            ctx.fillStyle=fill;ctx.beginPath();
+            for(let i=0;i<points.length;i+=2)ctx.lineTo(px+r*points[i],py+r*points[i+1]);
+            ctx.closePath();ctx.fill();
+          };
+          const tip=h(cx,cy,9)-.65;
+          poly('#353644',[-1,.3,tip,-.91,.73,-.54,1,.29,.45,.76,-.8,.57]);
+          poly(tone[1],[-1,.3,tip,-.91,.26,-.1,-.38,.54]);
+          poly(tone[2],[-1,.3,tip,-.91,.73,-.54,.26,-.1]);
+          continue;
+        }
         ctx.fillStyle = 'rgba(30,26,36,0.35)'; // shadow to the lower right
         ctx.beginPath(); ctx.ellipse(px + r * 0.35, py + r * 0.3, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = tone[0];
@@ -1669,6 +1686,7 @@ export class MapRenderer {
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.reliefShade, x0 - S / 2, y0 - S / 2, m * S, m * S);
+    if(this.relief){ ctx.restore(); return; }
     // Contour lines, crisp, on a 2 px grid (heights in between interpolated).
     const L = CHUNK / 2;
     this.reliefLines ??= Object.assign(document.createElement('canvas'), { width: L, height: L });

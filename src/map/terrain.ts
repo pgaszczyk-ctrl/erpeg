@@ -21,6 +21,7 @@ export class Terrain {
   private pending = new Map<number, Promise<void>>();
   private base: string;
   private detail = new LocalTerrain();
+  get detailCount(){return this.detail.count;}
   revision = 0;
   private failed = new Map<number, number>();
   /** Steeper than this (m per m) only along paths; rock and ice too, if set (content/gory.ts). */
@@ -63,9 +64,9 @@ export class Terrain {
         }
         jobs.push(job);
       }
-    const before=this.tiles.size,detail=this.detail.active;
+    const before=this.tiles.size,detail=this.detail.count;
     return Promise.all(jobs).then(() => {
-      if(before!==this.tiles.size||detail!==this.detail.active){this.revision++;this.slopes.clear();}
+      if(before!==this.tiles.size||detail!==this.detail.count){this.revision++;this.slopes.clear();}
     });
   }
 

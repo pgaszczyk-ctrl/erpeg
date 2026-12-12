@@ -16,11 +16,23 @@ try {
     page.on('pageerror', e => errors.push(e.message));
     await page.clock.setFixedTime(new Date('2026-12-12T10:00:00Z'));
     await page.route('**/*', r => new URL(r.request().url()).origin === base ? r.continue() : r.fulfill({ status: 404 }));
-    await page.goto(base + '/?makieta=rury&pogoda=czysto&lang=pl&ostrosc=1');
-    await page.waitForFunction(() => {
+    // Reproduce the phone's reduced-effects mode. Static terrain is independent of parallax.
+    if(mobile)await page.addInitScript(()=>localStorage.setItem('exp-efekt-gor','0'));
+    await page.goto(base + '/?makieta=rury&pogoda=czysto&lang=pl&ostrosc=1&snieg='+(mobile?35:0));
+    await page.waitForFunction(snow => {
       const s = window.__game?.scene.getScene('game');
-      return s?.player && s.firstViewReady() && s.kameraTerenu?.relief?.active && document.querySelector('.hud-rotate');
-    }, null, { timeout: 90000 });
+      return s?.player && s.firstViewReady() && s.kameraTerenu?.relief?.active===!snow &&
+        (!snow || s.mapView.sniegW(s.player.x,s.player.y)>.9) && document.querySelector('.hud-rotate');
+    }, mobile, { timeout: 90000 });
+    await page.evaluate(() => {
+      const s=window.__game.scene.getScene('game'), {x,y}=s.player;
+      window.testMob=s.spawnEnemy(x+33,y+21,undefined,'glut');
+      const mob=window.testMob;
+      mob.brain=()=>{};
+      mob.huntStars=2;
+      mob.walkaDo=s.time.now+60000;
+    });
+    await page.waitForFunction(()=>window.testMob?.podpis?.visible);
     let count = 0;
     for (let turn = 0; turn < 4; turn++) {
       const frame = await page.evaluate(() => new Promise(resolve => {
@@ -50,13 +62,19 @@ try {
             const p = k.screenToWorld(u,v), a = k.worldToScreen(p.x,p.y);
             error = Math.max(error, Math.hypot(u-a.x,v-a.y));
           }
-          resolve({ q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
+          const mob=window.testMob, label=mob.podpis;
+          const aligned=label.visible && Math.cos(c.rotation+label.rotation)>.9999 &&
+            Math.hypot(label.x-mob.x,label.y-mob.y)<.01 && label.list.includes(mob.pasek) &&
+            label.list.includes(mob.napis) && mob.napis.y < -8 && mob.napis.x===0 &&
+            mob.napis.text.includes('★★');
+          resolve({ aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
             rise: t.heightAt(x+80,y)-t.heightAt(x,y), uphill: t.speedFactor(x,y,1,0),
             relief: [...m.chunks.values()].some(z => z.img.visible && z.dane?.reliefReady) });
         });
       }));
       console.log(viewport.width, JSON.stringify(frame));
       assert.equal(frame.q, turn);
+      assert.ok(frame.aligned);
       assert.equal(frame.wrong, 0);
       assert.equal(frame.sideways, 0);
       assert.ok(frame.trees > 0 && frame.relief && frame.rise > 6 && frame.uphill < 1 && frame.error < .1);

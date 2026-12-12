@@ -67,10 +67,13 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
       const w = rodzaj === 'kamyk' ? 2 + Math.floor(r(0) * 3) : 8 + Math.floor(r(0) * 8), h = Math.max(2, Math.round(w * 0.65));
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const dx = (i + 0.5 - w / 2) / (w / 2), dy = (j + 0.5 - h / 2) / (h / 2);
-        if (dx * dx + dy * dy > 1.05) continue;
-        const v = -(dx * 0.6 + dy * 0.8) + (hash(i, j, seed) - 0.5) * 0.4;
-        const edge = dx * dx + dy * dy > 0.7 && (dy > 0 || dx > 0);
-        ustaw(o, x - (w >> 1) + i, y - h + 1 + j, edge && rodzaj === 'glaz' ? OBRYS : C.kamien[v > 0.4 ? 3 : v > 0 ? 2 : v > -0.4 ? 1 : 0]);
+        // A chipped wedge, with a lit upper facet and a broken edge at the base.
+        const side = r(1)<.5 ? dx : -dx;
+        const cut = Math.max(-dy-.34*side,dy+.13*side,1.35*side-.66*dy-.32,-side+.62*dy-.23);
+        if(cut>1)continue;
+        const edge = rodzaj==='glaz' && (cut>.83 || j===h-1);
+        const tone = dy<-.25+.30*side ? 3 : dx+.32*dy<-.26 ? 2 : dy>.53 || side>.53 ? 0 : 1;
+        ustaw(o, x - (w >> 1) + i, y - h + 1 + j, edge ? OBRYS : C.kamien[tone]);
       }
       break;
     }

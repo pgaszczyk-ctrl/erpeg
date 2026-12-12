@@ -31,12 +31,19 @@ export class KameraTerenu {
       if(p)this.relief?.update(this.quarter,p.x,p.y);
     };
     const upright:Pivot[]=[], angles:number[]=[];
+    const labels: Phaser.GameObjects.Container[]=[];
     const transparent=new Phaser.Display.Color(0,0,0,0);
     let drawing=false,clear=false,background=cam.backgroundColor;
     manager.getVisibleChildren=(children,camera)=>{
       const list=visible.call(manager,children,camera);
       const q=this.quarter;
       if(camera!==cam)return list;
+      // Slime preUpdate happens before movement. Pin the whole label to the final sprite position.
+      for(const obj of list){
+        if(obj.type!=='Container' || !obj.data)continue;
+        const owner=obj.getData('nadGlowa') as Pivot | undefined;
+        if(owner)(obj as Phaser.GameObjects.Container).setPosition(owner.x,owner.y).setRotation(-q*step);
+      }
       // Build screen-depth keys without touching Phaser's persistent display list.
       const keys=new Map<Phaser.GameObjects.GameObject,number>();
       if(q)for(const obj of list){
@@ -63,16 +70,18 @@ export class KameraTerenu {
       for(const obj of list){
         const o=obj as Pivot;
         if(o.depth< -1e7)ground.push(obj);
+        else if(obj.type==='Container' && obj.data && obj.getData('nadGlowa'))labels.push(obj as Phaser.GameObjects.Container);
         else if(o.depth>=999000)masks.push(obj);
         else objects.push(o);
       }
       renderer.render(scene,ground,cam);
       background=cam.backgroundColor;cam.backgroundColor=transparent;clear=true;
-      const moved:Pivot[]=[],orig:number[]=[];
+      const moved:(Pivot|Phaser.GameObjects.Container)[]=[],orig:number[]=[];
       const v=cam.worldView, dx=cam.width/cam.zoomX,dy=cam.height/cam.zoomY;
       try{
-        for(const o of objects){
-          const {x,y}=o.texture?.key.startsWith('bud09-') ? o.getData('podstawa')??o : o;
+        for(let i=0;i<objects.length+labels.length;i++){
+          const o=i<objects.length ? objects[i] : labels[i-objects.length];
+          const {x,y}='texture' in o && o.texture?.key.startsWith('bud09-') ? o.getData('podstawa')??o : o;
           const p=rotate(x-v.centerX,y-v.centerY,q);
           const u=p.x/dx+.5,t=p.y/dy+.5;
           if(u<0 || u>1 || t<0 || t>1)continue;
@@ -83,6 +92,12 @@ export class KameraTerenu {
           o.x+=off.x;o.y+=off.y;
         }
         relief.withoutRelief(()=>renderer.render(scene,objects,cam));
+        // Labels share the same lift as their owner and are rendered over fog/night.
+        if(labels.length){
+          renderer.render(scene,masks,cam);
+          relief.withoutRelief(()=>renderer.render(scene,labels,cam));
+          return [];
+        }
       }finally{
         for(let i=0;i<moved.length;i++){moved[i].x=orig[i*2];moved[i].y=orig[i*2+1];}
       }
@@ -92,6 +107,7 @@ export class KameraTerenu {
       drawing=true;
       try{render.call(manager,renderer,list);}
       finally{
+        labels.length=0;
         drawing=false;
         if(clear){cam.backgroundColor=background;clear=false;}
         for(let i=0;i<upright.length;i++)upright[i].rotation=angles[i];

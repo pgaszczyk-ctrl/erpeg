@@ -1,3 +1,4 @@
+import { rotate } from '../map/obrot';
 import Phaser from 'phaser';
 import { tx } from '../i18n';
 import { comicHud } from '../ui/comicHud';
@@ -308,24 +309,29 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private hpMax = 0;
   private trafiony = false;
   walkaDo = 0;
+  private podpis?: Phaser.GameObjects.Container;
   private pasek?: Phaser.GameObjects.Graphics;
   private napis?: Phaser.GameObjects.Text;
   private updatePasek(time: number) {
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
     const show = time < this.walkaDo && !this.isDead && this.visible && !this.inAir && this.alpha > 0.3;
-    if (!show) { this.pasek?.setVisible(false); this.napis?.setVisible(false); return; }
+    if (!show) { this.podpis?.setVisible(false); return; }
     if (!this.pasek) {
       this.pasek = this.scene.add.graphics();
       this.napis = this.scene.add.text(0, 0, this.nazwaWalki, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '6px', align: 'center', resolution: 4, color: '#fff2d0', stroke: '#1e1a24', strokeThickness: 2 }).setOrigin(0.5, 1);
-      this.once(Phaser.GameObjects.Events.DESTROY, () => { this.pasek?.destroy(); this.napis?.destroy(); });
+      // Both parts share a local, screen-up axis around the enemy, including stars.
+      this.podpis = this.scene.add.container(this.x, this.y, [this.pasek, this.napis]).setDepth(1_000_100);
+      this.podpis.setData('nadGlowa', this);
+      this.once(Phaser.GameObjects.Events.DESTROY, () => this.podpis?.destroy());
     }
-    const top = this.y - Math.max(10, this.displayHeight * (this.model3d ? 0.62 * POWIEKSZENIE_3D : this.hd ? 0.62 : 0.7));
+    this.podpis!.setPosition(this.x, this.y).setVisible(true);
+    const top = -Math.max(10, this.displayHeight * (this.model3d ? 0.62 * POWIEKSZENIE_3D : this.hd ? 0.62 : 0.7));
     const w = Math.max(14, Math.min(40, this.displayWidth * 0.8)), h = 2;
     const share = Math.max(0, Math.min(1, this.hp / this.hpMax));
-    const g = this.pasek.setVisible(true).setDepth(1_000_100).clear(); // over tree crowns and roofs: a fight is never hidden
-    g.fillStyle(0x1e1a24, 0.85).fillRect(Math.round(this.x - w / 2) - 1, Math.round(top) - 1, w + 2, h + 2);
-    g.fillStyle(share > 0.5 ? 0x6fd36b : share > 0.25 ? 0xf0c040 : 0xe0483e, 1).fillRect(Math.round(this.x - w / 2), Math.round(top), Math.max(1, Math.round(w * share)), h);
-    this.napis!.setVisible(true).setPosition(Math.round(this.x), Math.round(top) - 1).setDepth(1_000_100);
+    const g = this.pasek.clear(); // over tree crowns and roofs: a fight is never hidden
+    g.fillStyle(0x1e1a24, 0.85).fillRect(-w / 2 - 1, Math.round(top) - 1, w + 2, h + 2);
+    g.fillStyle(share > 0.5 ? 0x6fd36b : share > 0.25 ? 0xf0c040 : 0xe0483e, 1).fillRect(-w / 2, Math.round(top), Math.max(1, Math.round(w * share)), h);
+    this.napis!.setPosition(0, Math.round(top) - 1);
   }
 
   private updateShadow() {
@@ -336,10 +342,12 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const sh = this.shadow;
     // Width from the drawn body: the artist's sheets leave a lot of empty frame around the figure.
     const w = Math.max(8, this.displayWidth * (this.model3d ? 0.45 : this.depthOff ? 0.6 : this.hd ? 0.95 : 1));
-    const feet = this.y + (this.depthOff || (this.model3d || this.hd ? 8 * SKALA_POSTACI : 0));
+    const feet = (this.depthOff || (this.model3d || this.hd ? 8 * SKALA_POSTACI : 0));
     const h = Math.max(3, Math.round(w * 0.36));
     // Light from the north-west like the trees and buildings: the shadow falls a little right and down from the feet.
-    sh.setPosition(Math.round(this.x + w * 0.12), Math.round(feet + (this.depthOff ? -h * 0.2 : h * 0.1))).setDisplaySize(Math.round(w), h);
+    const q=(this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter??0;
+    const d=rotate(w*.12,feet+(this.depthOff ? -h*.2 : h*.1),-q);
+    sh.setPosition(Math.round(this.x+d.x), Math.round(this.y+d.y)).setDisplaySize(Math.round(w), h);
     sh.setVisible(this.visible && !this.inAir).setAlpha(CIEN_ALFA * Math.min(1, this.alpha * 1.2));
   }
 

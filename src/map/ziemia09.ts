@@ -1,4 +1,4 @@
-import { skarpy, type profil } from './skarpy';
+import { skarpy, zachowajDrzewo, type profil } from './skarpy';
 import { rotate, ring } from './obrot';
 import type { Okno } from '../gen/budynki';
 import { swiatyniaNaDachu, opcjeSwiatyni, type Swiatynia, brylaNaDachu, opcjeObrotowe, type FormaObrotowa } from '../gen/swiatynie';
@@ -417,7 +417,6 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   malujGroby(obraz, X0, Y0, N, rodzajW);
   // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
   if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
-  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
   const zbior: DoZebrania[] = [];
   const wycinek = { x0: X0 - 2, y0: Y0 - 2, x1: X0 + N + 2, y1: Y0 + N + 2 };
@@ -480,6 +479,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     osniezPodloze(obraz, X0, Y0, rodzajW, pokr);
   }
   if (z.szron) oszronPodloze(obraz, X0, Y0, rodzajW, z.szron);
+  // Light the snow too. On steep faces snow stays on shelves and in cracks.
+  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
   const para: [number, number][] = [];
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
@@ -525,8 +526,10 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Wielkie obozy (placki): w środku zostaje co trzecie drzewo między wydeptanymi plackami (klepisko i tak go nie ma).
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
-  const drzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
+  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
+  const profile=z.profil;
+  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,t.x,t.y)) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
   if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce, z.osobnePnie);
