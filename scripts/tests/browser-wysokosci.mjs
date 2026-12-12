@@ -33,6 +33,16 @@ try {
       mob.walkaDo=s.time.now+60000;
     });
     await page.waitForFunction(()=>window.testMob?.podpis?.visible);
+    // Step on a snow-covered grass cell even with a locally clear forecast.
+    if(mobile){
+      const snow=await page.evaluate(()=>{
+        const s=window.__game.scene.getScene('game'),{x,y}=s.player;
+        const sl=s.slady, q=s.kameraTerenu.quarter;
+        sl.krok(x,y,1,0,'trawa',s.mapView.sniegW(x,y),q);
+        return sl.odciski.at(-1)?.kolor===0x7d93ab && !sl.zdzbla.length && !s.trawaPrzod?.img.visible;
+      });
+      assert.ok(snow);
+    }
     let count = 0;
     for (let turn = 0; turn < 4; turn++) {
       const frame = await page.evaluate(() => new Promise(resolve => {
@@ -50,6 +60,12 @@ try {
           }
         };
         renderer.on('render', inspect);
+        // Trigger the actual combat code before turning, while both bubbles are alive.
+        const enemy=window.testMob;
+        enemy.hp=100;
+        s.missText(enemy.x,enemy.y);
+        enemy.hit(s.player,s.time.now,12,{krytyk:true});
+        const bubbles=s.children.list.filter(o=>o.data && o.getData('dymek')).slice(-2);
         document.querySelector('.hud-rotate').click();
         s.events.once('render', () => {
           renderer.off('render', inspect);
@@ -67,14 +83,21 @@ try {
             Math.hypot(label.x-mob.x,label.y-mob.y)<.01 && label.list.includes(mob.pasek) &&
             label.list.includes(mob.napis) && mob.napis.y < -8 && mob.napis.x===0 &&
             mob.napis.text.includes('★★');
-          resolve({ aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
+          const combat=bubbles.length===2 && bubbles.some(b=>b.name.startsWith('comic-miss')) &&
+            bubbles.some(b=>b.name.startsWith('comic-hit')) &&
+            bubbles.every(b=>b.active && Math.cos(c.rotation+b.rotation)>.9999 && b.first.y<0);
+          const d=k.relief.delta(x,y);
+          const focus=Math.hypot(d.x,d.y)<.001 && Math.abs(d.scale-1)<.001;
+          const uphillScale=k.relief.delta(x+80,y).scale;
+          resolve({ combat, focus, uphillScale, aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
             rise: t.heightAt(x+80,y)-t.heightAt(x,y), uphill: t.speedFactor(x,y,1,0),
             relief: [...m.chunks.values()].some(z => z.img.visible && z.dane?.reliefReady) });
         });
       }));
       console.log(viewport.width, JSON.stringify(frame));
       assert.equal(frame.q, turn);
-      assert.ok(frame.aligned);
+      assert.ok(frame.aligned && frame.combat && frame.focus);
+      assert.ok(mobile ? frame.uphillScale===1 : frame.uphillScale>1.03);
       assert.equal(frame.wrong, 0);
       assert.equal(frame.sideways, 0);
       assert.ok(frame.trees > 0 && frame.relief && frame.rise > 6 && frame.uphill < 1 && frame.error < .1);

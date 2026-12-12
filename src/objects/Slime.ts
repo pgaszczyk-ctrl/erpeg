@@ -488,8 +488,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
       prog.fn();
     }
     const dopisek = fx.bohater ? opisMnoznika(mnoznik) : null;
-    if (comicHud && live() && applied > 0) comicBurst(this.scene, this.x, this.y - 14, 'hit', applied, { mocny: fx.mocny, krytyk: fx.krytyk, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor, slaby: mnoznik > 1.05 });
-    else if (comicHud && live() && dopisek && mnoznik <= 0) comicBurst(this.scene, this.x, this.y - 14, 'miss', 0, { dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor });
+    if (comicHud && live() && applied > 0) comicBurst(this.scene, this.x, this.y, 'hit', applied, { nad: 14, mocny: fx.mocny, krytyk: fx.krytyk, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor, slaby: mnoznik > 1.05 });
+    else if (comicHud && live() && dopisek && mnoznik <= 0) comicBurst(this.scene, this.x, this.y, 'miss', 0, { nad: 14, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor });
     if (fx.bohater && dopisek && !kosci) this.scene.events.emit('zywiol', { cel: this, zywiol, mnoznik });
     if (applied <= 0) return false;
     this.modelHitAt = now;

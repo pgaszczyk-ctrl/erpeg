@@ -213,7 +213,7 @@ import { DynamikaRuchu } from '../ruch';
 const DZWIEK_KROKU = { asfalt: 'krok-twardy', sciezka: 'krok-miekki', trawa: 'krok-trawa', las: 'krok-trawa', piasek: 'krok-piasek', bloto: 'krok-bloto', brod: 'krok-bloto', pole: 'krok-ziemia' } as const;
 const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las: 0x9c8a66, piasek: 0xe0cc98, bloto: 0x6e5a3c, brod: 0x8fa8b0, pole: 0x7a6044 } as const;
 import type { CombatSound } from '../audio/combatCatalog';
-import { SladyStop } from '../sladyStop';
+import { SladyStop, PELNY_SNIEG } from '../sladyStop';
 import { TrawaPrzod } from '../trawaPrzod';
 import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
 import { Ptaki } from './Ptaki';
@@ -821,7 +821,7 @@ export class GameScene extends Phaser.Scene {
       ciemno: () => this.city.loch ? 1 : Math.max(1 - (this.fogView?.daylight ?? 1), weather.kind === 'czysto' ? 0 : weather.cloud * 0.55),
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
-    this.slady = new SladyStop(this);
+    this.slady = new SladyStop(this, (x,y) => this.kameraTerenu?.relief?.delta(x,y));
     this.kamieniePolne = !this.city.loch && !demo.on ? new KamieniePolne(this, this.city) : undefined;
     this.ptaki = !this.city.loch ? new Ptaki(this, this.city, () => (this.fogView?.daylight ?? 1) > 0.25) : undefined;
     if (this.ptaki) {
@@ -831,7 +831,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.trawaPrzod = WYGLAD_09 && !this.city.loch ? new TrawaPrzod(this, this.city, { pora: (x, y) => this.mapView.poraW(x, y), snieg: (x, y) => this.mapView.sniegW(x, y), szron: () => this.mapView.szronTeraz() }) : undefined;
     this.ruch = new DynamikaRuchu(this, {
-      kurz: (x, y, kat, sila) => this.oprawa?.kurz(x, y, kat, sila, KOLOR_KURZU[this.city.surfaceAt(x, y)]),
+      kurz: (x, y, kat, sila) => { if (this.mapView.sniegW(x,y) < PELNY_SNIEG) this.oprawa?.kurz(x, y, kat, sila, KOLOR_KURZU[this.city.surfaceAt(x, y)]); },
       kameraWolna: () => !this.loch && !artilleryTransit.active,
     });
     if (this.ludzik3d) this.ludzik3d.onKrok = () => {
@@ -839,9 +839,10 @@ export class GameScene extends Phaser.Scene {
       if (v < p.speed * 0.3) return;
       const pod = this.city.surfaceAt(p.x, p.y);
       this.combatAudio.at(DZWIEK_KROKU[pod], 0, () => !this.leaving && !p.isDead);
-      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod);
+      const snow = this.mapView.sniegW(p.x, p.y);
+      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod, snow, this.kameraTerenu?.quarter ?? 0);
       // A running step kicks up a little dust on soft ground.
-      if (pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
+      if (snow < PELNY_SNIEG && pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
     };
     this.player.hp = session.hp;
     Slime.tempo = session.level.tempo;
@@ -1834,10 +1835,11 @@ export class GameScene extends Phaser.Scene {
     this.ludzik3d?.update(this.player, dt);
     this.oprawa?.update();
     this.magia?.update(now);
-    this.slady?.update(this.player.x, this.player.y, this.player.depth);
+    const covered = this.mapView.sniegW(this.player.x, this.player.y) >= PELNY_SNIEG;
+    this.slady?.update(this.player.x, this.player.y, this.player.depth, covered);
     this.kamieniePolne?.update(this.player.x, this.player.y);
     this.ptaki?.update(this.player.x, this.player.y, now);
-    this.trawaPrzod?.update(this.player.x, this.player.y, this.player.depth, !this.player.isDead);
+    this.trawaPrzod?.update(this.player.x, this.player.y, this.player.depth, !this.player.isDead && !covered);
     this.updateMythic(now);
     this.fixed.update(dt, this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y) && !this.streets.blocks(x, y));
     this.elzet?.update(now);
@@ -2094,13 +2096,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** "pudło!" floating up over an enemy that was missed. */
-  private missText(x: number, y: number) {
-    if (comicHud && live()) { comicBurst(this, x, y - 12, 'miss'); return; }
+  private missText(x: number, y: number, scale=1) {
+    const offset=12+4*scale;
+    if (comicHud && live()) { comicBurst(this, x, y, 'miss', 0, { nad: offset }); return; }
     const t = this.add
-      .text(x, y - 12, 'pudło!', { fontFamily: 'monospace', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
+      .text(0, -offset, 'pudło!', { fontFamily: 'monospace', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
       .setOrigin(0.5, 1)
       .setDepth(1_060_000);
-    this.tweens.add({ targets: t, y: y - 22, alpha: 0, duration: 650, onComplete: () => t.destroy() });
+    const group = this.add.container(x,y,[t]).setDepth(1_060_000).setData('dymek', true);
+    this.tweens.add({ targets: t, y: -offset-10, alpha: 0, duration: 650, onComplete: () => group.destroy() });
   }
 
   /** `strong`: a strong attack (held WALKA.mocnyPoMs): harder, further, sure to land, and never a talk or a door. */
@@ -2531,7 +2535,7 @@ export class GameScene extends Phaser.Scene {
       if (!single && Phaser.Math.Distance.Between(hit.x, hit.y, s.x, s.y) > PLAYER.attackRadius * this.player.reach * (strong ? WALKA.zasiegMiecz : 1) + s.size && !inArc(s) && !onHero(s)) continue;
       hits++;
       if (Math.random() >= chance) {
-        this.missText(s.x, s.y - 4 * s.kind.scale);
+        this.missText(s.x, s.y, s.kind.scale);
         continue;
       }
       const imb = imbueOf(gear.equip.bron)?.e;
@@ -7813,7 +7817,7 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(aim, false);
     if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, false);
     this.practiced(skill);
-    if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y - 4 * foe.kind.scale); return; }
+    if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y, foe.kind.scale); return; }
     const dmg = shotDamage(weapon, Math.random) * WALKA.bliskiMnoznik;
     if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
   }
@@ -7966,7 +7970,7 @@ export class GameScene extends Phaser.Scene {
         if (foe && !shot.wybuch && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - (shot.celnoscMinus ?? 0))) {
           shot.missed.add(foe);
           this.practiced(shot.skill);
-          this.missText(foe.x, foe.y - 4 * foe.kind.scale);
+          this.missText(foe.x, foe.y, foe.kind.scale);
         } else if (foe) {
           // A piercing shot flies on through the next enemies (each hit only once).
           if (shot.przebija) { shot.przebija--; shot.missed.add(foe); efekty.iskraPrzebicia(this, foe.x, foe.y - 6); } else done = true;

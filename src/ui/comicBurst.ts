@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { rotate } from '../map/obrot';
 import { tx } from '../i18n';
 
 // Bounded, short-lived world effects. Screen size stays readable at every map zoom.
@@ -7,6 +8,7 @@ import { tx } from '../i18n';
 // so the two can never be mistaken for each other (owner, 20 Nov 2026).
 const bursts = new WeakMap<Phaser.Scene, Phaser.GameObjects.Container[]>();
 export interface BurstOpcje {
+  nad?: number;
   mocny?: boolean; krytyk?: boolean;
   /** A small word under the number (content/zywioly.ts: SŁABOŚĆ! / odporny / ODPORNY) in the element's colour. */
   dopisek?: string | null; kolorDopisku?: number; slaby?: boolean;
@@ -50,12 +52,19 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
     g.lineStyle(2.5, 0x19171b).strokePoints(points, true);
   }
   // Keep adjacent hits/misses legible instead of painting one number over another: try above, then to the sides.
-  let top = y, left = x;
-  const zajete = (bx: number, by: number) => list!.some(b => Math.abs((b.x - bx) * zoom) < ((b.getData('comicWidth') ?? w) + w * size) / 2 + 4
-    && Math.abs((b.y - by) * zoom) < ((b.getData('comicHeight') ?? h) + h * size) / 2 + 4);
+  // The anchor is in world coordinates. Offsets and animation live in screen axes,
+  // so even a turn during a critical hit preserves its wobble and upward motion.
+  const q = (scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
+  let top = -(o.nad ?? 0), left = 0;
+  const zajete = (bx: number, by: number) => list!.some(anchor => {
+    const p = rotate(anchor.x - x, anchor.y - y, q);
+    const b = anchor.first as Phaser.GameObjects.Container;
+    return Math.abs((p.x + b.x - bx) * zoom) < (b.getData('comicWidth') + w * size) / 2 + 4
+      && Math.abs((p.y + b.y - by) * zoom) < (b.getData('comicHeight') + h * size) / 2 + 4;
+  });
   for (let i = 0; i < 6 && zajete(left, top); i++) {
     if (i % 2 === 0) top -= (h * size + 6) / zoom;
-    else left = x + (i % 4 === 1 ? 1 : -1) * (w * size * .6) / zoom;
+    else left = (i % 4 === 1 ? 1 : -1) * (w * size * .6) / zoom;
   }
   const parts: Phaser.GameObjects.GameObject[] = [g, label];
   if (o.dopisek && kind === 'hit') {
@@ -65,10 +74,11 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
       color: o.slaby ? kolor : '#c9c4ba', stroke: '#19171b', strokeThickness: 3, resolution: 2,
     }).setOrigin(.5, 0));
   }
-  const b = scene.add.container(left, top, parts).setDepth(1_060_000 + (krytyk ? 2 : mocny ? 1 : 0)).setScale(.82 * size / zoom);
+  const b = scene.add.container(left, top, parts).setScale(.82 * size / zoom);
+  const anchor = scene.add.container(x, y, [b]).setDepth(1_060_000 + (krytyk ? 2 : mocny ? 1 : 0)).setData('dymek', true);
   b.setData({ comicWidth: w * size, comicHeight: h * size });
-  b.setName(`comic-${kind}:${text}`); list.push(b);
-  b.once('destroy', () => { const i = list!.indexOf(b); if (i >= 0) list!.splice(i, 1); });
+  anchor.setName(`comic-${kind}:${text}`); list.push(anchor);
+  anchor.once('destroy', () => { scene.tweens.killTweensOf(b); const i = list!.indexOf(anchor); if (i >= 0) list!.splice(i, 1); });
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced) b.setScale(size / zoom);
   else if (krytyk || mocny) {
@@ -81,5 +91,5 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
   // The hero's wounds sink and drift aside; the hero's blows rise.
   const dy = reduced ? 0 : (kind === 'rana' ? 16 : -(krytyk ? 32 : 25)) / zoom;
   const dx = reduced || kind !== 'rana' ? 0 : 6 / zoom;
-  scene.tweens.add({ targets: b, y: b.y + dy, x: b.x + dx, alpha: 0, delay: krytyk ? 420 : mocny ? 340 : 280, duration: 460, ease: 'Sine.In', onComplete: () => b.destroy() });
+  scene.tweens.add({ targets: b, y: b.y + dy, x: b.x + dx, alpha: 0, delay: krytyk ? 420 : mocny ? 340 : 280, duration: 460, ease: 'Sine.In', onComplete: () => anchor.destroy() });
 }

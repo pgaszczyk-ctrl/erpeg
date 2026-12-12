@@ -124,7 +124,7 @@ export class Player extends Phaser.GameObjects.Sprite {
     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (damage - fromExtra));
     // The hero's wounds: red numbers sinking from him, never the star of his own blows (ui/comicBurst.ts).
     const rana = przed - this.hp - this.extra;
-    if (comicHud && live() && rana > 0) comicBurst(this.scene, this.x, this.y - 18, 'rana', rana);
+    if (comicHud && live() && rana > 0) comicBurst(this.scene, this.x, this.y, 'rana', rana, { nad: 18 });
     this.invulnerableUntil = now + PLAYER.hurtInvulnerable;
     this.stunnedUntil = now + 180;
 

@@ -1385,7 +1385,7 @@ export class UIScene extends Phaser.Scene {
         }
         if (k === 1) {
           ustawEfektGor(!efektGorWlaczony());
-          this.toast(efektGorWlaczony() ? '⛰ Efekt gór włączony' : '⛰ Efekt gór wyłączony – bez rozmycia i mgły w dole', 2000);
+          this.toast(efektGorWlaczony() ? '⛰ Efekt gór włączony' : '⛰ Efekt gór wyłączony', 2000);
           return;
         }
         if (k === 2) {

@@ -10,6 +10,7 @@ import Phaser from 'phaser';
 import type { Surface } from './map/CityMap';
 import { PX_PER_M } from './map/CityMap';
 import { SKALA_POSTACI } from './skala';
+import { rotate } from './map/obrot';
 import { weather, isWet } from './weather';
 
 export const SLADY = {
@@ -40,10 +41,12 @@ interface Odcisk { x: number; y: number; kat: number; od: number; kolor: number;
 interface Zdzblo { x: number; y: number; kat: number; dl: number; od: number; kolor: [number, number]; faza: number }
 
 /** What ground leaves a print right now (null = none). */
-export function sladNa(pod: Surface): string | null {
+export const PELNY_SNIEG = 0.65;
+export function sladNa(pod: Surface, snieg = weather.snowLevel > 0 ? 1 : 0): string | null {
+  if (snieg >= PELNY_SNIEG && pod !== 'brod' && pod !== 'asfalt') return 'snieg';
   if (pod === 'bloto') return 'bloto';
   if (pod === 'brod' || pod === 'asfalt') return null; // water closes over a print; streets are swept
-  if (weather.snowLevel > 0) return 'snieg';
+  if (snieg > 0) return 'snieg';
   if (pod === 'piasek') return 'piasek';
   if (pod === 'pole') return isWet() ? 'bloto' : 'pole';
   if (pod === 'sciezka' && isWet()) return 'sciezka';
@@ -61,7 +64,7 @@ export class SladyStop {
   private zniszczony = false;
   private readonly cichy: boolean;
 
-  constructor(private scene: Phaser.Scene) {
+  constructor(private scene: Phaser.Scene, private project?:(x:number,y:number)=>{x:number;y:number}|undefined) {
     this.ziemia = scene.add.graphics().setDepth(DEPTH_ZIEMIA);
     this.tyl = scene.add.graphics();
     this.przod = scene.add.graphics();
@@ -70,21 +73,21 @@ export class SladyStop {
   }
 
   /** One footfall at the hero's position, walking along (vx, vy). */
-  krok(x: number, y: number, vx: number, vy: number, pod: Surface) {
+  krok(x: number, y: number, vx: number, vy: number, pod: Surface, snieg: number, q: number) {
     if (this.zniszczony) return;
     const now = this.scene.time.now;
     const kat = Math.atan2(vy, vx);
     this.lewa = !this.lewa;
-    const stopy = y + 8 * SKALA_POSTACI;
+    const foot = rotate(0, 8 * SKALA_POSTACI, -q);
     // The foot sits a little to its side of the walking line.
     const bok = this.lewa ? -1 : 1, nx = -Math.sin(kat), ny = Math.cos(kat);
-    const fx = x + nx * bok * 1.1, fy = stopy + ny * bok * 0.8;
-    const s = sladNa(pod);
+    const fx = x + foot.x + nx * bok, fy = y + foot.y + ny * bok;
+    const s = sladNa(pod, snieg);
     if (s) {
       this.odciski.push({ x: fx, y: fy, kat, od: now, kolor: SLADY.kolor[s], rant: SLADY.rant[s], alfa: SLADY.alfa[s] });
       if (this.odciski.length > SLADY.maks) this.odciski.splice(0, this.odciski.length - SLADY.maks);
     }
-    if (pod === 'trawa' && !this.cichy) {
+    if (pod === 'trawa' && snieg < PELNY_SNIEG && !this.cichy) {
       for (let i = 0; i < SLADY.zdzbla; i++) {
         // Around the foot, each blade pushed away from it.
         const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 1.6;
@@ -98,12 +101,12 @@ export class SladyStop {
     }
   }
 
-  update(hx: number, hy: number, heroDepth: number) {
+  update(hx: number, hy: number, heroDepth: number, covered: boolean) {
     if (this.zniszczony) return;
     const now = this.scene.time.now;
     const daleko = SLADY.znikaM * PX_PER_M, odM = SLADY.znikaOdM * PX_PER_M;
     this.odciski = this.odciski.filter(o => now - o.od < SLADY.zyjeMs && Math.hypot(o.x - hx, o.y - hy) < daleko);
-    this.zdzbla = this.zdzbla.filter(z => now - z.od < SLADY.zdzbloMs);
+    this.zdzbla = covered ? [] : this.zdzbla.filter(z => now - z.od < SLADY.zdzbloMs);
     if (!this.odciski.length && !this.zdzbla.length) {
       if (!this.czysto) { this.ziemia.clear(); this.tyl.clear(); this.przod.clear(); this.czysto = true; }
       return;
@@ -133,9 +136,11 @@ export class SladyStop {
    * lighter rim of pushed-up ground in front of the toe. */
   private odcisk(g: Phaser.GameObjects.Graphics, o: Odcisk, a: number) {
     const c = Math.cos(o.kat), s = Math.sin(o.kat);
+    const offset=this.project?.(o.x,o.y);
+    const x=o.x+(offset?.x??0),y=o.y+(offset?.y??0);
     const zajete = new Set<string>();
     const kropka = (u: number, v: number) => {
-      const px = Math.round((o.x + c * u - s * v) / PIKSEL) * PIKSEL, py = Math.round((o.y + s * u + c * v) / PIKSEL) * PIKSEL;
+      const px = Math.round((x + c * u - s * v) / PIKSEL) * PIKSEL, py = Math.round((y + s * u + c * v) / PIKSEL) * PIKSEL;
       const k = px + ',' + py;
       if (zajete.has(k)) return;
       zajete.add(k);
