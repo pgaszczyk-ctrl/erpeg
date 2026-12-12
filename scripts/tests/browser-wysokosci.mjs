@@ -78,6 +78,15 @@ try {
             const p = k.screenToWorld(u,v), a = k.worldToScreen(p.x,p.y);
             error = Math.max(error, Math.hypot(u-a.x,v-a.y));
           }
+          // An unloaded neighbour must not show through the mesh on the first frame.
+          const grid=k.relief, view=c.worldView;
+          let exposed=0;
+          if(grid.active)for(let j=0;j<grid.h;j++)for(let i=0;i<grid.w;i++){
+            const gx=grid.x0+i*grid.step,gy=grid.y0+j*grid.step,n=j*grid.w+i;
+            const tx=gx+grid.dx[n],ty=gy+grid.dy[n];
+            if((gx<=view.x && tx>view.x) || (gx>=view.right && tx<view.right) ||
+               (gy<=view.y && ty>view.y) || (gy>=view.bottom && ty<view.bottom))exposed++;
+          }
           const mob=window.testMob, label=mob.podpis;
           const aligned=label.visible && Math.cos(c.rotation+label.rotation)>.9999 &&
             Math.hypot(label.x-mob.x,label.y-mob.y)<.01 && label.list.includes(mob.pasek) &&
@@ -89,13 +98,14 @@ try {
           const d=k.relief.delta(x,y);
           const focus=Math.hypot(d.x,d.y)<.001 && Math.abs(d.scale-1)<.001;
           const uphillScale=k.relief.delta(x+80,y).scale;
-          resolve({ combat, focus, uphillScale, aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
+          resolve({ exposed, combat, focus, uphillScale, aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
             rise: t.heightAt(x+80,y)-t.heightAt(x,y), uphill: t.speedFactor(x,y,1,0),
             relief: [...m.chunks.values()].some(z => z.img.visible && z.dane?.reliefReady) });
         });
       }));
       console.log(viewport.width, JSON.stringify(frame));
       assert.equal(frame.q, turn);
+      assert.equal(frame.exposed,0);
       assert.ok(frame.aligned && frame.combat && frame.focus);
       assert.ok(mobile ? frame.uphillScale===1 : frame.uphillScale>1.03);
       assert.equal(frame.wrong, 0);

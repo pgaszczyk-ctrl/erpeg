@@ -18,6 +18,15 @@ function limit(v:Float32Array,w:number,h:number,step:number){
     v[i]=Math.max(v[i-w]-max,Math.min(v[i-w]+max,v[i]));
 }
 
+// A first frame or a turn can precede the neighbouring chunk. Limit only the
+// displacement that would pull its pixels into view. This smooth bound is a
+// function of distance, independent of tile readiness, with no change on load.
+// Its two partial derivatives sum to at most one, preserving the slope limit.
+function contained(d:number,position:number,low:number,high:number){
+  const room=.39*(d>0?position-low:high-position);
+  return room>0 ? d*room/Math.sqrt(room*room+d*d) : 0;
+}
+
 /** A continuous terrain mesh shared by the visible chunks. The game still draws
  * the original textures in Phaser's ordinary quad batch, with no camera filter,
  * offscreen color buffer, per-pixel height lookup or per-frame texture upload. */
@@ -58,7 +67,7 @@ export class Rzezba {
     const step=v.width*v.height>330000?32:16;
     const x0=Math.floor((v.x-PAD)/step)*step,y0=Math.floor((v.y-PAD)/step)*step;
     const w=2+Math.ceil((v.width+2*PAD)/step),h=2+Math.ceil((v.height+2*PAD)/step);
-    const key=[q,hx,hy,x0,y0,w,h,step,this.t.revision].join(',');
+    const key=[q,hx,hy,v.x,v.y,v.width,v.height,step,this.t.revision].join(',');
     if(key===this.last)return;
     this.last=key;
     if(this.revision!==this.t.revision || this.field.size>24000){
@@ -96,8 +105,10 @@ export class Rzezba {
     limit(dx,w,h,step);limit(dy,w,h,step);
     // Remove the interpolated sub-cell drift at the player's feet.
     const focus=this.delta(hx,hy);
-    for(let i=0;i<w*h;i++){
-      dx[i]-=focus.x;dy[i]-=focus.y;scale[i]-=focus.scale-1;
+    for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k++){
+      dx[k]=contained(dx[k]-focus.x,x0+i*step,v.x,v.right);
+      dy[k]=contained(dy[k]-focus.y,y0+j*step,v.y,v.bottom);
+      scale[k]-=focus.scale-1;
     }
   }
 
