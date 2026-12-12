@@ -114,6 +114,30 @@ try {
       count += frame.houses;
       await page.screenshot({path: out + '/' + viewport.width + '-' + turn + '.png'});
     }
+    // Walk the elevation reference up the Rury bank. No change of scale
+    // or position is allowed below it, even while the reference is moving.
+    const valley=await page.evaluate(()=>{
+      const s=window.__game.scene.getScene('game'),{x,y}=s.player;
+      const camera=s.kameraTerenu,grid=camera.relief;
+      let displaced=0, below=0, peakFog=0;
+      for(let q=0;q<4;q++)for(let dx=0;dx<=96;dx+=4){
+        grid.update(q,x+dx,y);
+        const point=grid.delta(x,y);
+        peakFog=Math.max(peakFog,point.fog);
+        if(point.x!==0 || point.y!==0 || point.scale!==1)displaced++;
+        if(!grid.active)continue;
+        for(let i=0;i<grid.w*grid.h;i++){
+          if(grid.rise[i]>0)continue;
+          below++;
+          if(grid.dx[i]!==0 || grid.dy[i]!==0 || grid.scale[i]!==1)displaced++;
+        }
+      }
+      grid.update(camera.quarter,x,y);
+      return {below,displaced,peakFog};
+    });
+    console.log('valley',viewport.width,valley);
+    assert.equal(valley.displaced,0);
+    assert.ok(mobile ? valley.peakFog===0 : valley.below>0 && valley.peakFog>30 && valley.peakFog<=115);
     assert.ok(count > 0);
     assert.deepEqual(errors, []);
     await page.close();

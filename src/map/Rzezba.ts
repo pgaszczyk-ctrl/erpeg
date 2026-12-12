@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import Phaser from 'phaser';
 import type { Terrain } from './terrain';
 import { rotate } from './obrot';
 import { efektGorWlaczony } from '../ustawieniaGracza';
@@ -8,14 +8,27 @@ type Context = Phaser.Renderer.WebGL.DrawingContext;
 type Point = {x:number;y:number};
 const PAD=64;
 
-// Adjacent displacements may differ by at most 39% of one cell per component.
-// Thus both triangles have a positive determinant, even on a cliff or near missing data.
+// Reduce steep gradients towards zero on both sides. A one-way clamp carries
+// the previous point's displacement downhill and makes paths look elastic.
 function limit(v:Float32Array,w:number,h:number,step:number){
-  const max=.39*step;
-  for(let y=0;y<h;y++)for(let i=y*w+1;i<(y+1)*w;i++)
-    v[i]=Math.max(v[i-1]-max,Math.min(v[i-1]+max,v[i]));
-  for(let i=w;i<w*h;i++)
-    v[i]=Math.max(v[i-w]-max,Math.min(v[i-w]+max,v[i]));
+  const max=.105*step;
+  const bound=(a:number,b:number)=>a>0?Math.min(a,Math.max(0,b)+max):Math.max(a,Math.min(0,b)-max);
+  for(let y=0;y<h;y++){
+    const start=y*w,end=start+w;
+    for(let i=start+1;i<end;i++)v[i]=bound(v[i],v[i-1]);
+    for(let i=end-2;i>=start;i--)v[i]=bound(v[i],v[i+1]);
+  }
+  for(let i=w;i<w*h;i++)v[i]=bound(v[i],v[i-w]);
+  for(let i=w*h-w-1;i>=0;i--)v[i]=bound(v[i],v[i+w]);
+}
+
+const smooth=(t:number)=>t<=0?0:t>=1?1:t*t*(3-2*t);
+// Phaser MULTIPLY_ADD mixes the existing colour with cool grey in the
+// normal quad batch. No extra pass, noise animation or full-screen blur.
+const multiply=new Uint32Array(256),grey=new Uint32Array(256);
+for(let f=0;f<=255;f++){
+  multiply[f]=(255-f)*0x010101;
+  grey[f]=(Math.round(f*.67)<<16)|(Math.round(f*.69)<<8)|Math.round(f*.71);
 }
 
 // A first frame or a turn can precede the neighbouring chunk. Limit only the
@@ -47,12 +60,20 @@ export class Rzezba {
   private dx=new Float32Array(0);
   private dy=new Float32Array(0);
   private scale=new Float32Array(0);
+  private haze=new Uint8Array(0);
+  private rise=new Float32Array(0);
+  private readonly faded:Image[]=[];
+  private readonly tint={
+    tintEffect:Phaser.TintModes.MULTIPLY_ADD,
+    tintTopLeft:0,tintTopRight:0,tintBottomLeft:0,tintBottomRight:0,
+    tint2TopLeft:0,tint2TopRight:0,tint2BottomLeft:0,tint2BottomRight:0
+  };
   private field=new Map<number,number>();
   private revision=-1;
   private last='';
   private readonly uv={u0:0,v0:0,u1:1,v1:1};
   private readonly patch={quad:new Float32Array(8)};
-  private readonly offset={x:0,y:0,scale:1};
+  private readonly offset={x:0,y:0,scale:1,fog:0};
   private readonly original=new Map<Image,unknown>();
 
   constructor(private scene:Phaser.Scene,private t:Terrain){}
@@ -78,38 +99,48 @@ export class Rzezba {
     this.step=step;this.x0=x0;this.y0=y0;this.w=w;this.h=h;
     if(this.dx.length<w*h){
       this.dx=new Float32Array(w*h);this.dy=new Float32Array(w*h);this.scale=new Float32Array(w*h);
+      this.haze=new Uint8Array(w*h);this.rise=new Float32Array(w*h);
     }
-    const {dx,dy,scale}=this;
+    const {dx,dy,scale,haze,rise}=this;
     const up=rotate(0,-1,-q);
     // A broad transition from lowland banks to the much steeper mountain profile.
     const alpine=Math.max(0,Math.min(1,(hp-500)/500)),range=12+26*alpine;
+    const fogRange=8+18*alpine;
     let extent=0;
     for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k++){
       const x=x0+i*step,y=y0+j*step,id=x*1e7+y;
       let a=this.field.get(id);
       if(a===undefined){a=this.t.heightAt(x,y);this.field.set(id,a);}
-      const z=Number.isFinite(a)?a-hp:0;
-      const rx=x-hx,ry=y-hy;
+      rise[k]=Number.isFinite(a)?a-hp:0;
+    }
+    for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k++){
+      const rx=x0+i*step-hx,ry=y0+j*step-hy,z=rise[k];
       const r2=rx*rx+ry*ry;
-      const factor=Math.tanh(z/range)*r2/(r2+450);
-      const zoom=.125*factor, lift=(19+8*alpine)*factor;
-      // Softly bound movement at long range, without a screen-space cutoff.
-      const shift=zoom/Math.sqrt(1+r2/55000);
-      dx[k]=rx*shift+up.x*lift;
-      dy[k]=ry*shift+up.y*lift;
+      // All corners of the cell under the player stay neutral. This also
+      // avoids moving the whole valley to compensate for sub-cell drift.
+      const near=smooth((Math.sqrt(r2)-step*1.42)/(step+16));
+      const drop=Math.max(0,-z-1.5);
+      haze[k]=Math.round(115*near*drop*drop/(drop*drop+fogRange*fogRange));
+      dx[k]=dy[k]=0;scale[k]=1;
+      extent=Math.max(extent,haze[k]/8);
+      if(z<=0 || !near)continue;
+      // Keep every triangle that touches lower ground flat, including the
+      // shared diagonal. Ease into the uphill effect over the first metres.
+      const left=i?1:0,right=i<w-1?1:0,top=j?w:0,bottom=j<h-1?w:0;
+      const low=Math.min(z,rise[k-left],rise[k+right],rise[k-top],rise[k+bottom],
+        rise[k-top-left],rise[k+bottom+right]);
+      if(low<=0)continue;
+      const factor=Math.tanh(z/range)*near*smooth(low/3);
+      const zoom=.078*factor,lift=(8+4*alpine)*factor;
+      const shift=zoom/Math.sqrt(1+r2/18000);
+      dx[k]=contained(rx*shift+up.x*lift,rx+hx,v.x,v.right);
+      dy[k]=contained(ry*shift+up.y*lift,ry+hy,v.y,v.bottom);
       scale[k]=1+zoom;
       extent=Math.max(extent,Math.abs(dx[k]),Math.abs(dy[k]));
     }
-    this.active=extent>.45;
+    this.active=extent>.1;
     if(!this.active)return;
     limit(dx,w,h,step);limit(dy,w,h,step);
-    // Remove the interpolated sub-cell drift at the player's feet.
-    const focus=this.delta(hx,hy);
-    for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k++){
-      dx[k]=contained(dx[k]-focus.x,x0+i*step,v.x,v.right);
-      dy[k]=contained(dy[k]-focus.y,y0+j*step,v.y,v.bottom);
-      scale[k]-=focus.scale-1;
-    }
   }
 
   // Phaser's triangle strip joins top left to bottom right. Use the same
@@ -118,13 +149,14 @@ export class Rzezba {
     const out=this.offset;
     const u=(x-this.x0)/this.step,v=(y-this.y0)/this.step,i=Math.floor(u),j=Math.floor(v);
     if(!this.active || i<0 || j<0 || i>=this.w-1 || j>=this.h-1){
-      out.x=out.y=0;out.scale=1;return out;
+      out.x=out.y=0;out.scale=1;out.fog=0;return out;
     }
     const a=u-i,b=v-j,l=j*this.w+i,r=l+this.w+1,m=l+(a>b?1:this.w);
     const A=1-Math.max(a,b),B=Math.abs(a-b),C=Math.min(a,b);
     out.x=A*this.dx[l]+B*this.dx[m]+C*this.dx[r];
     out.y=A*this.dy[l]+B*this.dy[m]+C*this.dy[r];
     out.scale=A*this.scale[l]+B*this.scale[m]+C*this.scale[r];
+    out.fog=Math.round(A*this.haze[l]+B*this.haze[m]+C*this.haze[r]);
     return out;
   }
 
@@ -146,7 +178,14 @@ export class Rzezba {
     this.original.set(im,nodes.Submitter);
     nodes.Submitter=this;
   }
+  scenery(im:Image,fog:number){
+    if(im.isTinted)return;
+    im.setTint(multiply[fog]).setTint2(grey[fog]).setTintMode(Phaser.TintModes.MULTIPLY_ADD);
+    this.faded.push(im);
+  }
   restore(){
+    for(const im of this.faded)im.clearTint();
+    this.faded.length=0;
     for(const [im,old] of this.original){
       const nodes=im.customRenderNodes as Record<string,unknown>;
       if(old)nodes.Submitter=old;else delete nodes.Submitter;
@@ -155,10 +194,10 @@ export class Rzezba {
   }
 
   run(ctx:Context,im:Image){
-    const {x0,y0,step,w,h,dx,dy,uv,patch}=this;
+    const {x0,y0,step,w,h,dx,dy,uv,patch,tint,haze}=this;
     const m=ctx.camera!.getViewMatrix(!ctx.useCanvas);
     const submit=(im.defaultRenderNodes as Record<string,unknown>).Submitter as {
-      run(ctx:Context,im:Image,parent:null,element:number,texture:object,transform:object):void;
+      run(ctx:Context,im:Image,parent:null,element:number,texture:object,transform:object,tinter?:object):void;
     };
     const texture={frame:im.frame,uvSource:uv};
     const width=im.displayWidth,height=im.displayHeight;
@@ -189,7 +228,15 @@ export class Rzezba {
         uv.u1=u0+(u1-u0)*Math.max(0,Math.min(1,(x+step-im.x)/width));
         vertex(k,x,y,0);vertex(k+w,x,y+step,2);
         vertex(k+w+1,x+step,y+step,4);vertex(k+1,x+step,y,6);
-        submit.run(ctx,im,null,0,texture,patch);
+        if(tile && (haze[k]|haze[k+1]|haze[k+w]|haze[k+w+1])){
+          // SubmitterQuad expects packed primary alpha and plain secondary RGB.
+          const a=haze[k],b=haze[k+1],c=haze[k+w],d=haze[k+w+1];
+          tint.tintTopLeft=0xff000000|multiply[a];tint.tint2TopLeft=grey[a];
+          tint.tintTopRight=0xff000000|multiply[b];tint.tint2TopRight=grey[b];
+          tint.tintBottomLeft=0xff000000|multiply[c];tint.tint2BottomLeft=grey[c];
+          tint.tintBottomRight=0xff000000|multiply[d];tint.tint2BottomRight=grey[d];
+          submit.run(ctx,im,null,0,texture,patch,tint);
+        }else submit.run(ctx,im,null,0,texture,patch);
       }
     }
   }

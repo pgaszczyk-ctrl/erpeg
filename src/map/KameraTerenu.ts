@@ -75,6 +75,11 @@ export class KameraTerenu {
         if(o.type==='Graphics' && o.x===0 && o.y===0)continue;
         const base='texture' in o && o.texture?.key.startsWith('bud09-') ? o.getData('podstawa')??o : o;
         const d=relief.delta(base.x,base.y);
+        // Only scenery shares the ground haze. Characters, HP and combat text stay clear.
+        if(d.fog && o.type==='Image' && 'texture' in o &&
+           (o.texture.key.startsWith('drz09-') || o.texture.key.startsWith('bud09-'))){
+          relief.scenery(o as Phaser.GameObjects.Image,d.fog);
+        }
         if(!d.x && !d.y && d.scale===1)continue;
         moved.push(o);orig.push(o.x,o.y,o.scaleX,o.scaleY);
         // Keep lettering at a fixed screen size. Grow scenery around its ground contact.
