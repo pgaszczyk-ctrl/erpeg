@@ -412,6 +412,8 @@ export class Lowiska {
     // Atlas, etap 3a: biom grupy – region świata i teren wokół (miejsca/profil.ts).
     const biom = this.biom(p);
     let gawra = false;
+    let slad: 'skora' | 'szczypce' | null = null;
+    const park = p.id.includes(':park:');
     if (p.warstwa === 'rdzen' && biom.suche) {
       kinds.push('duzy_szczypiec', 'piaskowy_szczypiec', 'piaskowy_szczypiec');
     } else if (p.warstwa === 'rdzen' && biom.las && biom.niedzwiedz && r() < B.gawra) {
@@ -421,7 +423,20 @@ export class Lowiska {
     } else if (p.warstwa === 'rdzen') {
       kinds.push(E.rdzen.boss as RodzajWroga);
       for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push('warg');
-    } else if (biom.suche && !p.id.includes(':park:')) {
+    } else if (biom.morze && !park && r() < B.krabyNaBrzegu) {
+      // Fala C (etap 3c): morskie wybrzeże – kraby (w głębi czasem sęp nad nimi); śródlądowa woda ich nie ma.
+      for (let i = ile(B.krabow); i > 0; i--) kinds.push('krab_brzegowy');
+      if (p.warstwa === 'glebia' && r() < B.sepNadKrabami) kinds.push('sep');
+      slad = 'szczypce';
+    } else if (biom.cieple && biom.woda && !park && r() < B.lowcyPrzyWodzie) {
+      // Ciepłe mokradła i brzegi: trzcinowy łowca w wodzie, wokół bloby.
+      kinds.push('trzcinowy_lowca');
+      for (let i = ile(B.blobowZLowca); i > 0; i--) kinds.push('blob');
+    } else if (biom.cieple && biom.las && !park && r() < B.wezeWLesie) {
+      // Wilgotny ciepły las: węże pnączowe; zrzucona skóra zdradza miejsce.
+      for (let i = ile(B.wezy); i > 0; i--) kinds.push('waz_pnaczowy');
+      slad = 'skora';
+    } else if (biom.suche && !park) {
       // Fala B (etap 3b): na suchym obrzeżu gekony zza kamieni, w głębi szpony stepowe z sępami albo jeżozwierze.
       const los = r();
       if (p.warstwa === 'obrzeze' && los < B.gekonyNaSuchym) {
@@ -506,6 +521,36 @@ export class Lowiska {
     p.alive = new Set(spots.map((_, i) => i));
     p.members = new Map();
     if (gawra) this.gawra(p);
+    if (slad) this.slad(p, slad);
+  }
+
+  /** Fala C: ślad przy grupie – zrzucona wężowa skóra w krzakach albo dwa ślady szczypiec na piasku (rysowane kodem). */
+  private slad(p: Pakiet, co: 'skora' | 'szczypce') {
+    if (p.deko?.length) return;
+    const sc = this.scene;
+    if (!sc.textures.exists('waz-skora')) {
+      const c = document.createElement('canvas'); c.width = 22; c.height = 8;
+      const g = c.getContext('2d')!;
+      for (let x = 0; x < 22; x++) {
+        const y = Math.round(3 + Math.sin(x / 2.6) * 2);
+        g.fillStyle = '#1e1a24'; g.fillRect(x, y - 1, 1, 3);
+        g.fillStyle = x % 3 ? '#d8cfa0' : '#b8ae80'; g.fillRect(x, y, 1, 1);
+      }
+      sc.textures.addCanvas('waz-skora', c)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const d = document.createElement('canvas'); d.width = 7; d.height = 5;
+      const h = d.getContext('2d')!; h.fillStyle = '#6a5a3a';
+      h.fillRect(0, 0, 1, 3); h.fillRect(1, 3, 2, 1); h.fillRect(3, 2, 1, 2); h.fillRect(4, 0, 1, 2); h.fillRect(6, 0, 1, 3); h.fillRect(5, 3, 1, 1);
+      sc.textures.addCanvas('krab-slad', d)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    const deko: Phaser.GameObjects.Image[] = [];
+    const a = (hashSeed(p.id) % 628) / 100, x = p.x + Math.cos(a) * p.r * 0.8, y = p.y + Math.sin(a) * p.r * 0.8;
+    if (co === 'skora') deko.push(sc.add.image(x, y, 'waz-skora').setScale(0.5).setAlpha(0.9).setDepth(GROUND_DEPTH + 2));
+    else for (let i = 0; i < 5; i++) {
+      const sx = x + i * 2.2 * M, sy = y + Math.sin(i) * M;
+      deko.push(sc.add.image(sx, sy - 0.8 * M, 'krab-slad').setScale(0.5).setAlpha(0.75).setDepth(GROUND_DEPTH + 2));
+      deko.push(sc.add.image(sx + 0.4 * M, sy + 0.8 * M, 'krab-slad').setScale(0.5).setAlpha(0.75).setDepth(GROUND_DEPTH + 2));
+    }
+    p.deko = deko;
   }
 
   /** Biom grupy (atlas s. 13): las/pole wokół, suchy teren, czy region zna niedźwiedzie. */
@@ -517,17 +562,20 @@ export class Lowiska {
     return {
       las: pr.blisko.las, pole: pr.blisko.pole,
       suche: B.sucheRegiony.includes(region) || pr.grunt === 'piasek',
-      niedzwiedz: B.niedzwiedzRegiony.includes(region),
+      niedzwiedz: B.niedzwiedzRegiony.includes(region) && !(ll && Number.isFinite(ll.lat) && Math.abs(ll.lat) < B.tropikiDo),
       gory: this.gorzyste(p.x, p.y),
       woda: pr.blisko.woda,
       region,
+      // Fala C (etap 3c): ciepły wilgotny region i morskie wybrzeże (tylko mapy świata znają „ocean”).
+      cieple: B.cieplRegiony.includes(region) || (!!ll && Number.isFinite(ll.lat) && Math.abs(ll.lat) < B.tropikiDo && region !== 'suchy'),
+      morze: this.city.seaNear(p.x, p.y, B.morzeM * M),
     };
   }
 
   /** Trop okazowy (etap 3b): jaki stwór jest „największą sztuką” tego łowiska – wg biomu, jak zwykłe grupy. */
   okazDla(l: { x: number; y: number }): RodzajWroga {
     const b = this.biom(l);
-    return b.suche ? 'szpon_stepowy' : b.gory ? 'kozica' : b.las && b.niedzwiedz ? 'niedzwiedz' : b.pole ? 'dzik' : 'warg';
+    return b.morze ? 'krab_brzegowy' : b.cieple && b.woda ? 'trzcinowy_lowca' : b.suche ? 'szpon_stepowy' : b.gory ? 'kozica' : b.las && b.niedzwiedz ? 'niedzwiedz' : b.pole ? 'dzik' : 'warg';
   }
 
   /** Góry (etap 3b): rozrzut wysokości terenu wokół punktu ≥ OBSADA.lowiska.gory.rozrzutM. Bez danych terenu – nie. */

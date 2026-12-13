@@ -230,6 +230,40 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     rodzaj: 'doskok', wzrokM: 46, gubiM: 80, predkosc: 11, odpoczynekMs: 1000,
     doskok: { zasiegM: 7, trafienieM: 0.9, predkosc: 34, zapowiedzMs: 650, ms: 320, obrazenie: 2 },
   },
+
+  // ---- Fala C (etap 3c): ciepłe zarośla, brzegi, morze, zimne ruiny, ciepłe szczeliny ----
+  // SZ: wąż pnączowy kołysze łbem jak gałęzią (zapowiedź na nim), potem bije wzdłuż wąskiej linii.
+  waz_pnaczowy: {
+    rodzaj: 'szarza', wzrokM: 40, gubiM: 72, predkosc: 9, odpoczynekMs: 1300,
+    szarza: { odM: 3, zasiegM: 9, dlugoscM: 9, szerM: 0.9, predkosc: 30, zapowiedzMs: 950, obrazenie: 3, coMs: 3600 },
+    ugryz: { zasiegM: 2.5, polKata: 0.5, zapowiedzMs: 650, obrazenie: 2 },
+    odslonietyMs: 1500,
+  },
+  // WY(woda) + Odrzut: trzcinowy łowca czeka w wodzie (zdradzają go fale), wychodzi na ląd i bije ogonem.
+  trzcinowy_lowca: {
+    rodzaj: 'wynurzenie', teren: 'woda', wzrokM: 40, gubiM: 70, predkosc: 7, odpoczynekMs: 1700,
+    kopanie: { odM: 6, predkoscPod: 9, maksPodMs: 2800, zakopMs: 500, grudkiMs: 1150, promienM: 3, obrazenie: 4, coMs: 5200 },
+    klin: { zasiegM: 5, polKata: 1.0, zapowiedzMs: 950, obrazenie: 5 },
+    sztuczki: { odrzut: { mocM: 6, ms: 350 } },
+  },
+  // DO + Pancerz: krab brzegowy idzie bokiem, przystaje przed chwytem; zamknięty w skorupie odbija ciosy od przodu.
+  krab_brzegowy: {
+    rodzaj: 'doskok', wzrokM: 36, gubiM: 65, predkosc: 9, odpoczynekMs: 1200,
+    doskok: { zasiegM: 4, trafienieM: 0.9, predkosc: 22, zapowiedzMs: 800, ms: 240, obrazenie: 3 },
+    sztuczki: { pancerz: { odM: 6, zapowiedzMs: 450, trwaMs: 2200, coMs: 7000, kolce: 0 } },
+  },
+  // TA + szron: szronowy upiór powoli unosi ręce i dmucha wąskim stożkiem szronu; zostaje szadź, która spowalnia.
+  szronowy_upior: {
+    rodzaj: 'taran', wzrokM: 40, gubiM: 70, predkosc: 5, odpoczynekMs: 1800,
+    zamach: { zasiegM: 6, polKata: 0.55, zapowiedzMs: 1500, obrazenie: 4 },
+    odslonietyMs: 1500,
+    sztuczki: { kaluza: { typ: 'szron', promienM: 2.4, trwaMs: 4500, spowolnienie: 0.6 } },
+  },
+  // DY: gorącznik – kula ciepła rośnie mu w łapach (zapowiedź), potem leci w twoje miejsce.
+  goracznik: {
+    rodzaj: 'dystans', wzrokM: 44, gubiM: 80, predkosc: 8, odpoczynekMs: 1500, trzymaM: [7, 11], uciekaOdM: 4,
+    rzut: { zasiegM: 13, predkosc: 13, promienM: 1.6, zapowiedzMs: 1500, obrazenie: 4 },
+  },
 };
 
 /**
@@ -271,6 +305,15 @@ export const OBSADA = {
     gory: { rozrzutM: 120, promienM: 300, kozyNaObrzezu: 0.6, kozic: [2, 4] as [number, number], kamiennikWGlebi: 0.5 },
     /** Nagroda rośnie z odległością od zabudowy: bez domów w promieniu `promienM` ×bezDomow EXP (i trochę złota), do `maloDomow` ×malo. */
     nagroda: { promienM: 400, bezDomow: 1.3, maloDomow: 3, malo: 1.15, zlotaZaExp: 0.5 },
+    // ---- Fala C (etap 3c) ----
+    /** Ciepłe, wilgotne regiony (atlas: „las wilgotny i ciepły”): węże w lesie, trzcinowi łowcy przy wodzie. */
+    cieplRegiony: ['azja', 'afryka', 'ameryka_lacinska'] as string[],
+    /** …i cały pas tropików (|szer. geogr.| poniżej tej wartości), poza suchym regionem. */
+    tropikiDo: 23.5,
+    wezeWLesie: 0.45, wezy: [2, 3] as [number, number],
+    lowcyPrzyWodzie: 0.45, blobowZLowca: [1, 2] as [number, number],
+    /** Morskie wybrzeże (woda „ocean” w promieniu `morzeM`): kraby, w głębi czasem z sępem. Śródlądowa woda – bez krabów. */
+    morzeM: 60, krabyNaBrzegu: 0.6, krabow: [3, 4] as [number, number], sepNadKrabami: 0.4,
   },
   dom: {
     /** Piwnica zajętego domu: szczury i kopacze; pierwsza grupa z elitą (Król albo stary kopacz). */
@@ -291,7 +334,13 @@ export const OBSADA = {
     skrzyniak: 0.3,
   },
   /** Lochy: od tego poziomu w dół czasem skrzyniak (`skrzyniakLochu` szansa na poziom). */
-  loch: { skrzyniakOdPoziomu: 2, skrzyniakLochu: 0.25 },
+  loch: {
+    skrzyniakOdPoziomu: 2, skrzyniakLochu: 0.25,
+    /** Fala C: szronowy upiór w kryptach i jaskiniach na północy albo zimą – zamiast jednego członka grupy w komnacie. */
+    szronRegiony: ['polnoc'] as string[], szronowyUpior: 0.35,
+    /** Fala C: gorącznik w ciepłych szczelinach jaskiń i kopalń od poziomu `goracznikOdPoziomu`. */
+    goracznikOdPoziomu: 3, goracznik: 0.35,
+  },
 };
 
 /** Napisy sztuczek (komunikaty w grze). */
@@ -320,6 +369,8 @@ export const SZTUCZKI_TEKSTY = {
   get wKorzeniach() { return tx('🌿 Korzenie oplotły ci nogi! Tnij, żeby się wyrwać', '🌿 Roots grip your legs! Strike to break free'); },
   get korzenieSplonely() { return tx('🔥 Korzenie spłonęły od twojej broni', '🔥 Your weapon burnt the roots'); },
   get odrzut() { return tx('Odrzuciło cię!', 'Knocked back!'); },
+  get szadz() { return tx('❄ Szadź! Nogi ślizgają się – wyjdź z niej', '❄ Hoarfrost! Your feet slip – step out of it'); },
+  get szadzStopniala() { return tx('🔥 Szadź stopniała od twojej broni', '🔥 Your weapon melted the hoarfrost'); },
 };
 
 /** Rola walki – krótki opis do Księgi. */
@@ -357,6 +408,11 @@ const SZTUCZKA = {
   piasek: { pl: 'Spod piasku – linia pod powierzchnią prowadzi do ciebie, a szczypce wystają tam, gdzie wyjdzie. Odsuń się; lód rani go mocniej.', en: 'From the sand – a line under the surface heads for you, and pincers poke out where it comes up. Step away; frost hurts it more.' },
   gekon: { pl: 'Zza kamienia – krótki wyskok z boku; przed skokiem kolce na grzbiecie stają dęba. Patrz, gdzie błyśnie, i odsuń się.', en: 'From behind a stone – a short leap from the side; its back spines stand up before it jumps. Watch for the flash and step away.' },
   kolce: { pl: 'Kolce – stroszy je przed atakiem (aura na grzbiecie); kolce kłują też tego, kto bije od przodu. Zajdź z boku albo poczekaj, aż odsłoni bok.', en: 'Quills – it raises them before attacking; quills also prick whoever strikes from the front. Go round its side or wait until it exposes its flank.' },
+  pnacze: { pl: 'Wzdłuż linii – kołysze łbem jak gałęzią, a potem bije prosto przed siebie, wąsko i daleko. Zejdź z linii w bok; po chybieniu odsłania bok. Zrzucona skóra w krzakach zdradza, że jest blisko.', en: 'Along a line – sways its head like a branch, then strikes straight ahead, narrow and long. Step off the line; after a miss it is exposed. A shed skin in the bushes tells you it is near.' },
+  trzcina: { pl: 'Z wody – fale na płyciźnie pokazują, gdzie wyjdzie; na brzegu bije ogonem szeroko i odrzuca. Zejdź z fal, po ciosie bij.', en: 'From the water – ripples in the shallows show where it comes out; on the bank its tail swings wide and knocks you back. Step off the ripples, strike after the blow.' },
+  krab: { pl: 'Skorupa – idzie bokiem i przystaje przed chwytem. Zamknięty w skorupie odbija ciosy od przodu; zajdź z boku, strzelaj albo uderz lodem. Dwa ślady szczypiec na piasku zdradzają, którędy szedł.', en: 'Shell – walks sideways and stops before it grabs. Shut in its shell it bounces blows from the front; go round, shoot or use frost. Two pincer marks in the sand show where it walked.' },
+  szron: { pl: 'Stożek szronu – powoli unosi ręce (biała mgiełka na nim), potem dmucha wąsko przed siebie. Gdzie dmuchnie, zostaje szadź, która spowalnia; broń ognia ją topi. Szron wokół szczeliny zdradza wejście.', en: 'Frost cone – slowly raises its arms (a white haze on it), then breathes narrowly ahead. Hoarfrost stays where it breathes and slows you; a fire weapon melts it. Frost round a crack betrays the way in.' },
+  goraco: { pl: 'Kula ciepła – rośnie mu w łapach, zanim rzuci. Gdy urośnie, zejdź z miejsca; lód rani go mocniej.', en: 'Heat ball – grows in its paws before it throws. When it is big, move; frost hurts it more.' },
   glaz: { pl: 'Mimikra – stoi jak omszały głaz; zdradza go jedna jasna szczelina. Kto uderzy pierwszy, trafia krytycznie; kto podejdzie za blisko, dostaje kamienną pięścią.', en: 'Mimicry – stands still as a mossy boulder; one glowing crack gives it away. Strike first for a critical hit; walk too close and you meet a stone fist.' },
   tupniecie: { pl: 'Tupnięcie – kozica tupie przednią nogą, potem krótko szarżuje między skałami. Uskocz w bok.', en: 'Stamp – the chamois stamps a forefoot, then makes a short charge between rocks. Sidestep.' },
   luk: { pl: 'Atak po łuku – biegnie łukiem i wpada z boku; poruszenie trawy zdradza stronę natarcia. Obróć się w jej stronę.', en: 'Arc attack – runs in an arc and strikes from the side; moving grass gives away the side. Turn to face it.' },
@@ -504,6 +560,26 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'chłodne lasy, gdy leży śnieg', en: 'cold forests when snow lies' },
     trop: { pl: 'ślady łap na śniegu i ciemne łaty mignięte między drzewami', en: 'paw prints in snow and dark patches glimpsed between trees' },
     lup: () => tx('śnieżne futro, kły', 'snow pelt, fangs') },
+  { rodzaje: ['waz_pnaczowy'], elity: [], nazwa: () => tx('Wąż pnączowy', 'Vine snake'), rola: 'SZ', sztuczka: () => t(SZTUCZKA.pnacze), nowy: true,
+    region: { pl: 'wilgotne, ciepłe lasy i zarośla', en: 'warm, humid forests and thickets' },
+    trop: { pl: 'zrzucona skóra w krzakach', en: 'a shed skin in the bushes' },
+    lup: () => tx('wężowa skóra', 'snake skin') },
+  { rodzaje: ['trzcinowy_lowca'], elity: [], nazwa: () => tx('Trzcinowy łowca', 'Reed stalker'), rola: 'WY', sztuczka: () => t(SZTUCZKA.trzcina), nowy: true,
+    region: { pl: 'brzegi rzek i ciepłe mokradła', en: 'river banks and warm wetlands' },
+    trop: { pl: 'fale na spokojnej wodzie i połamana trzcina', en: 'ripples on still water and broken reeds' },
+    lup: () => tx('łuska trzcinowa', 'reed scale') },
+  { rodzaje: ['krab_brzegowy'], elity: [], nazwa: () => tx('Krab brzegowy', 'Shore crab'), rola: 'DO', sztuczka: () => t(SZTUCZKA.krab), nowy: true,
+    region: { pl: 'morskie wybrzeże', en: 'sea coasts' },
+    trop: { pl: 'dwa ślady szczypiec na piasku', en: 'two pincer marks in the sand' },
+    lup: () => tx('skorupa kraba', 'crab shell') },
+  { rodzaje: ['szronowy_upior'], elity: [], nazwa: () => tx('Szronowy upiór', 'Frost wraith'), rola: 'TA', sztuczka: () => t(SZTUCZKA.szron), nowy: true,
+    region: { pl: 'zimne ruiny i krypty – na północy albo zimą', en: 'cold ruins and crypts – in the north or in winter' },
+    trop: { pl: 'szron wokół szczeliny', en: 'frost round a crack' },
+    lup: () => tx('szronowy kryształ', 'frost crystal') },
+  { rodzaje: ['goracznik'], elity: [], nazwa: () => tx('Gorącznik', 'Heatling'), rola: 'DY', sztuczka: () => t(SZTUCZKA.goraco), nowy: true,
+    region: { pl: 'ciepłe szczeliny głęboko w jaskiniach i kopalniach', en: 'warm cracks deep in caves and mines' },
+    trop: { pl: 'drżące powietrze nad szczeliną', en: 'shimmering air above a crack' },
+    lup: () => tx('żarzący się węgielek', 'glowing ember') },
   { rodzaje: ['glut'], elity: ['wielki_glut'], nazwa: () => tx('Chochlik', 'Imp'), rola: 'DY',
     region: { pl: 'miasta, parki i zajęte domy', en: 'towns, parks and taken houses' },
     trop: { pl: 'chichot i brzęk kradzionego metalu', en: 'giggling and the clink of stolen metal' },

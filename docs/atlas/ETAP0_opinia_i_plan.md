@@ -67,6 +67,8 @@ S = do 1 dnia, M = 2–4 dni, L = tydzień, XL = ponad tydzień (orientacyjnie, 
 - 3b: fale B i C; pora dnia i pogoda (bez nakładania mnożników nocy – pytanie 3).
   - **Zrobione 13.12.2026 (TEST):** fala B (gekon cierniowy, jeżozwierz, kamiennik, kozica, szpon stepowy, sęp) + śnieżny wilk; pora dnia i pogoda zmieniają skład nowych grup łowisk (bez mnożnika liczby); trop okazowy przeniesiony z 3a. Fala C (wąż pnączowy, trzcinowy łowca, krab brzegowy, szronowy upiór, gorącznik) przesunięta do **3c** – to inne siedliska (ciepłe zarośla, brzegi, zimne ruiny, gorące źródła).
 
+  - **Zrobione 13.12.2026 (TEST), etap 3c:** fala C – wąż pnączowy i trzcinowy łowca w ciepłym wilgotnym pasie (tropiki + Azja/Afryka/Ameryka Łacińska), krab brzegowy tylko nad morzem (mapy świata rozpoznają „ocean”), szronowy upiór w zimnych kryptach i jaskiniach (północ albo zima), gorącznik głęboko w jaskiniach i kopalniach; szadź po stożku szronu.
+
 ### Etap 4 – legendy (M–L)
 Wspólna „próba znaków” (rozszerzony etap `badanie`), Borowy, Baba Wodna, Południca (temperatura z prognozy > 25 °C), Licho; sztuczka **Klątwa** z ikoną stanu przy portrecie. Reszta legend jako lista.
 

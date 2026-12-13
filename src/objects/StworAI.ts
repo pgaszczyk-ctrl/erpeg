@@ -77,6 +77,8 @@ export interface StworHost {
   rodzinny?: () => boolean;
   /** Etap 3a: Odrzut – bohater odlatuje od `from` o `metry` (krótkie ogłuszenie `ms`). */
   odrzuc?: (from: { x: number; y: number }, metry: number, ms: number) => void;
+  /** Etap 4: Klątwa legendy – stan bohatera z ikoną przy portrecie (nie kumuluje się, odnawia czas). */
+  klatwa?: (typ: 'udar' | 'pech', ms: number, sila: number) => void;
 }
 
 type Stan = 'patrol' | 'podejscie' | 'czeka' | 'zapowiedz' | 'atak' | 'odpoczynek' | 'powrot' | 'podziemia' | 'kradnie' | 'ucieka';
@@ -84,7 +86,7 @@ type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi'
 /** Sztuczki zapowiadane NA stworze (poza, energia, czerwona mgiełka), nigdy znakiem na ziemi (decyzja właściciela 13.12.2026). */
 const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie', 'zaslona', 'pancerz', 'wezwanie'];
 
-interface Strefa { korzenie?: boolean; typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
+interface Strefa { szron?: boolean; korzenie?: boolean; typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
 
 interface Pocisk {
   x: number; y: number; vx: number; vy: number; zostalo: number; obrazenie: number; r: number;
@@ -124,6 +126,7 @@ export class StworAI {
   /** Chmury Zasłony – nad stworami (zasłaniają je do cienia). */
   private gfxChmury: Phaser.GameObjects.Graphics;
   private rdzaGotowaOd = 0;
+  private szadzPowiedziana = false;
   private syczal = false;
   private strefy: Strefa[] = [];
   private gotoweOd: Partial<Record<Atak, number>> = {};
@@ -701,12 +704,12 @@ export class StworAI {
         s.vel.set(dir.x * P.taran.predkosc * M, dir.y * P.taran.predkosc * M);
         return;
       case 'klin':
-        if (P.rodzaj === 'doskok' && P.klin && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie);
+        if (P.rodzaj === 'doskok' && P.klin && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.poTrafieniu(false); }
         if (P.rodzaj === 'wynurzenie' && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.odrzuc(); }
         this.blysk(0xffc0a0);
         break;
       case 'ugryz':
-        if (P.rodzaj === 'szarza' && this.wKlinie(P.ugryz.zasiegM * M, P.ugryz.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.ugryz.obrazenie);
+        if (P.rodzaj === 'szarza' && this.wKlinie(P.ugryz.zasiegM * M, P.ugryz.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.ugryz.obrazenie); this.poTrafieniu(false); }
         this.blysk(0xffc0a0);
         break;
       case 'szarza':
@@ -818,8 +821,14 @@ export class StworAI {
       this.s.odslonietyDo = now + P.odslonietyMs;
       this.s.daze(now, P.odslonietyMs, '💫');
     }
+    const k0 = P.sztuczki?.kaluza;
     // TA: po zamachu długie okno na kontrę – ciosy ×1,5.
     if (P.rodzaj === 'taran' && this.atak === 'zamach') { this.s.odslonietyDo = now + P.odslonietyMs; this.until = Math.max(this.until, now + P.odslonietyMs); }
+    // Szadź (fala C): po stożku szronu zostaje przed stworem spowalniająca szadź; broń ognia ją topi.
+    if (k0?.typ === 'szron' && this.atak === 'zamach' && P.rodzaj === 'taran') {
+      const d = P.zamach.zasiegM * M * 0.55;
+      this.strefy.push({ typ: 'kaluza', szron: true, x: this.s.x + Math.cos(this.kat) * d, y: this.s.y + Math.sin(this.kat) * d + 2, r: k0.promienM * M, od: now, do: now + k0.trwaMs, spowolnienie: k0.spowolnienie });
+    }
     // Rdza: po doskoku rdzawca zostaje plama rdzy (co `coMs`).
     const k = P.sztuczki?.kaluza;
     if (k?.typ === 'rdza' && this.atak === 'doskok' && now >= this.rdzaGotowaOd) {
@@ -837,6 +846,7 @@ export class StworAI {
     if (!this.trafil && dist <= tr + s.size + 2) {
       this.trafil = true;
       this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), ob);
+      this.poTrafieniu(false);
     }
     // Uderzył w ścianę (moveActor go zatrzymał): koniec szarży.
     const o = this.ostatnio;
@@ -1039,6 +1049,14 @@ export class StworAI {
   private odrzuc() {
     const o = this.P.sztuczki?.odrzut;
     if (o) this.h.odrzuc?.(this.s, o.mocM, o.ms);
+    this.poTrafieniu(false);
+  }
+
+  /** Po trafieniu bohatera (etap 4): Klątwa – stan z ikoną przy portrecie (udar: wolniej; pech: rzadziej trafiasz). */
+  private poTrafieniu(_odrzut: boolean) {
+    const k = this.P.sztuczki?.klatwa;
+    if (k) this.h.klatwa?.(k.typ, k.ms, k.sila);
+    return true;
   }
 
   /** Kolory roli WY wg terenu: ziemia (grudki), woda (bąble), piasek. [ciemny, jasny, garb] */
@@ -1146,11 +1164,22 @@ export class StworAI {
         return true;
       }
       if (z.typ === 'kaluza') {
-        if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
+        if (z.szron) {
+          if (w && zyw === 'ogien') { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
+          if (w && !this.szadzPowiedziana) { this.szadzPowiedziana = true; this.h.toast?.(SZTUCZKI_TEKSTY.szadz, 1800); }
+        } else if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
         if (w) this.h.spowolnij(z.spowolnienie, 250);
         if (w && z.rdza) this.h.rdza?.(300);
       } else if (w && z.trzymala) this.h.spowolnij(z.spowolnienie, 250);
-      if (z.typ === 'kaluza' && z.rdza) {
+      if (z.typ === 'kaluza' && z.szron) {
+        // Szadź: jasnobłękitna plama z białymi igiełkami lodu.
+        g.fillStyle(0xbfe0f0, 0.45 * zostalo);
+        g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
+        g.fillStyle(0xeaf6fc, 0.6 * zostalo);
+        for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.4; g.fillEllipse(z.x + Math.cos(a) * z.r * 0.5, z.y + Math.sin(a) * z.r * 0.35, z.r * 0.4, z.r * 0.22); }
+        g.fillStyle(0xffffff, 0.8 * zostalo);
+        for (let i = 0; i < 7; i++) g.fillRect(Math.round(z.x + Math.cos(i * 2.3) * z.r * 0.7), Math.round(z.y + Math.sin(i * 2.3) * z.r * 0.5), 1, 2);
+      } else if (z.typ === 'kaluza' && z.rdza) {
         g.fillStyle(0x7a3a1a, 0.5 * zostalo);
         g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
         g.fillStyle(0xb8602a, 0.55 * zostalo);
@@ -1258,6 +1287,7 @@ export class StworAI {
         if (Phaser.Math.Distance.Between(q.x, q.y, p.x, p.y - 4) <= q.r + 3) {
           if (this.s.kindId === 'glut' || this.s.kindId === 'wielki_glut') this.h.sounds?.at('chestnut-hit', 0, this.audible);
           this.h.hurt(new Phaser.Math.Vector2(q.x - q.vx * 0.05, q.y - q.vy * 0.05), q.obrazenie, this.s.kindId !== 'wodnik');
+          if (q.obrazenie > 0) this.poTrafieniu(false);
           return false; // trafia najwyżej raz
         }
       }

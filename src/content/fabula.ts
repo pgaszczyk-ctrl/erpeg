@@ -20,7 +20,9 @@ export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada'
   | 'szczur' | 'szczurzy_krol' | 'kopacz' | 'stary_kopacz' | 'pajak' | 'tkaczka'
   | 'kominiarz' | 'rdzawiec' | 'zebatkowy_zuk' | 'nakrecany_taran' | 'gacek' | 'dachowiec' | 'rurowy_golem' | 'skrzyniak'
   | 'starsza_driada' | 'debowiec' | 'stary_debowiec' | 'niedzwiedz' | 'stary_niedzwiedz' | 'bagniak' | 'szeroki_bagniak' | 'dzik' | 'piaskowy_szczypiec' | 'duzy_szczypiec' | 'pniak'
-  | 'gekon_cierniowy' | 'jezozwierz' | 'kamiennik' | 'kozica' | 'szpon_stepowy' | 'sep' | 'sniezny_wilk';
+  | 'gekon_cierniowy' | 'jezozwierz' | 'kamiennik' | 'kozica' | 'szpon_stepowy' | 'sep' | 'sniezny_wilk'
+  | 'waz_pnaczowy' | 'trzcinowy_lowca' | 'krab_brzegowy' | 'szronowy_upior' | 'goracznik'
+  | 'borowy' | 'baba_wodna' | 'poludnica' | 'licho';
 
 /**
  * Rodzaj zadania (albo etapu misji wieloetapowej):

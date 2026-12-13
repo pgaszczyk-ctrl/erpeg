@@ -76,6 +76,22 @@ Te same zasady i to samo miejsce oddania. Trofea nowych stworów:
 | pioro_sepa | pióro sępa | długie szaro-brązowe pióro z jaśniejszą stosiną |
 | futro_sniezne | śnieżne futro | zwinięty biały płat futra z szarymi łatami |
 
+## Dopisek – etap 3c i 4 (13.12.2026)
+
+Fala C i legendy dodały kolejne trofea (w grze na razie małe ikonki 8×8 rysowane kodem):
+
+| id | nazwa | co narysować |
+|---|---|---|
+| skora_weza | wężowa skóra | zwinięta zielona skóra węża z jasnym brzuchem, wzór jak pnącze |
+| luska_trzcinowa | łuska trzcinowa | gruba ciemnozielona łuska z jaśniejszym grzbietem (jak u krokodyla) |
+| skorupa_kraba | skorupa kraba | czerwono-pomarańczowa skorupa kraba z dwoma odnóżami |
+| szronowy_krysztal | szronowy kryształ | bladobłękitny kryształ szronu z białym połyskiem |
+| zarzacy_wegielek | żarzący się węgielek | ciemny kamyk z pomarańczowo żarzącym się pęknięciem |
+| galazka_borowego | gałązka Borowego | gałązka z kilkoma liśćmi i drobną szyszką, przewiązana łykiem (trofeum legendy) |
+| plotno_baby_wodnej | płótno Baby Wodnej | mokry, lekko podarty kawałek lnianego płótna z niebieskawymi plamami wody (trofeum legendy) |
+| sierp_poludnicy | sierp Południcy | stary sierp z drewnianą rączką, ostrze lśni w słońcu (trofeum legendy) |
+| oko_licha | oko Licha | jedno duże oko w kamiennej oprawce, czerwonawa tęczówka (trofeum legendy) |
+
 ## Gdzie oddać pliki (dla całego zamówienia 53)
 
 1. **Odpowiedź (opis paczki):** plik `docs/poczta/od-grafika/2026-12-XX_53-G001_ikony_trofeow.md`

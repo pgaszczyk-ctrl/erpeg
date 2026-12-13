@@ -1048,6 +1048,7 @@ export const GOODS_TEX = {
   pazur_niedzwiedzia: 'goods-pazur_niedzwiedzia', kiel_niedzwiedzia: 'goods-kiel_niedzwiedzia', skora_bagniaka: 'goods-skora_bagniaka', perla_bagna: 'goods-perla_bagna',
   kiel_dzika: 'goods-kiel_dzika', karapaks: 'goods-karapaks', szczypce: 'goods-szczypce',
   kolec: 'goods-kolec', rdzen_kamiennika: 'goods-rdzen_kamiennika', rog_kozicy: 'goods-rog_kozicy', pazur_szpona: 'goods-pazur_szpona', pioro_sepa: 'goods-pioro_sepa', futro_sniezne: 'goods-futro_sniezne',
+  skora_weza: 'goods-skora_weza', luska_trzcinowa: 'goods-luska_trzcinowa', skorupa_kraba: 'goods-skorupa_kraba', szronowy_krysztal: 'goods-szronowy_krysztal', zarzacy_wegielek: 'goods-zarzacy_wegielek', galazka_borowego: 'goods-galazka_borowego', plotno_baby_wodnej: 'goods-plotno_baby_wodnej', sierp_poludnicy: 'goods-sierp_poludnicy', oko_licha: 'goods-oko_licha',
 } as const;
 
 /** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
@@ -1084,6 +1085,15 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   pazur_szpona: { rys: ['....kk..', '...kok..', '..koo...', '.koo....', '.koo....', '.kook...', '..kkk...', '........'], pal: { o: '#d8c8a0' } },
   pioro_sepa: { rys: ['......kk', '.....kok', '....koo.', '...kos..', '..kos...', '.kos....', 'ks......', 'k.......'], pal: { o: '#8a8078', s: '#5a5048' } },
   futro_sniezne: { rys: ['.kkkkkk.', 'kooooook', 'kossooo.', 'koooooo.', 'kooosso.', 'koooooo.', '.kkkkkk.', '........'], pal: { o: '#eef2f8', s: '#a8b4c8' } },
+  skora_weza: { rys: ['.kk.....', 'kosk....', '.koskk..', '..kooosk', '...kssok', '....kook', '.....kk.', '........'], pal: { o: '#7a9a3a', s: '#c8b060' } },
+  luska_trzcinowa: { rys: ['..kkkk..', '.kooook.', 'kossooo.', 'koooosok', 'kosooook', '.kooook.', '..kkkk..', '........'], pal: { o: '#5a7040', s: '#a8b870' } },
+  skorupa_kraba: { rys: ['.k....k.', 'kok..kok', '.kkkkkk.', 'kooooook', 'kossooso', '.kooook.', 'k.k..k.k', '........'], pal: { o: '#c8502a', s: '#f08a5a' } },
+  szronowy_krysztal: { rys: ['...kk...', '..kook..', '.kosook.', '.koosok.', '.kosook.', '..kook..', '...kk...', '........'], pal: { o: '#a8d8f0', s: '#ffffff' } },
+  zarzacy_wegielek: { rys: ['........', '..kkkk..', '.kossok.', 'ksyysook', 'kosyyosk', '.kossok.', '..kkkk..', '........'], pal: { o: '#2a2226', s: '#e05a20', y: '#ffd060' } },
+  galazka_borowego: { rys: ['.....kk.', '....kssk', '.kk.kook', 'kssk.ko.', 'koook.k.', '.kkook..', '...kok..', '..kk....'], pal: { o: '#6a4a2a', s: '#5a9a3a' } },
+  plotno_baby_wodnej: { rys: ['kkkkkkkk', 'koooooko', 'kossoook', 'kooossok', 'kosoooso', 'koooooko', '.k.k.k.k', '........'], pal: { o: '#d8e4e8', s: '#6a9ab0' } },
+  sierp_poludnicy: { rys: ['..kkkk..', '.kooook.', 'ko....ok', 'k......k', '.......k', '......kk', '.....ks.', '....ks..'], pal: { o: '#d8d8d0', s: '#8a6a3a' } },
+  oko_licha: { rys: ['........', '..kkkk..', '.kooook.', 'koossook', 'kosyysok', '.kooook.', '..kkkk..', '........'], pal: { o: '#f0e8d8', s: '#6a2a2a', y: '#101010' } },
   szczypce: { rys: ['kk...kk.', 'kok.kok.', 'kook.ook', '.kook.ok', '..kooook', '...kook.', '...kok..', '....k...'], pal: { o: '#c8803a' } },
 };
 

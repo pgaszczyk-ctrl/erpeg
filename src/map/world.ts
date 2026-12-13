@@ -418,7 +418,11 @@ function worldLoader(map: CityMap): WorldLoader {
       polygons(f).forEach((poly, j) => out.a.push([idOf(0, i * 8 + (j & 7)), kind, ...poly.map((r) => flat(r.map(pr)))]));
     });
     each('water', (f, i, pr) => {
-      if (f.type === 3) polygons(f).forEach((poly, j) => out.a.push([idOf(1, i * 8 + (j & 7)), 'water', ...poly.map((r) => flat(r.map(pr)))]));
+      if (f.type === 3) polygons(f).forEach((poly, j) => {
+        const id = idOf(1, i * 8 + (j & 7));
+        out.a.push([id, 'water', ...poly.map((r) => flat(r.map(pr)))]);
+        if (f.properties.kind === 'ocean') (out.m ??= []).push(id);
+      });
       else if (f.type === 2) {
         const kind = WATER_LINE[String(f.properties.kind)];
         if (kind) f.loadGeometry().forEach((g, j) => out.l.push([idOf(1, i * 8 + (j & 7)), kind, 0, flat(g.map(pr)), (f.properties.name as string) || 0]));
@@ -585,6 +589,7 @@ function worldLoader(map: CityMap): WorldLoader {
       p: all.flatMap((t) => t.p!.filter(([, , x, y]) => inBox(x, y))),
       k: all.flatMap((t) => t.k!),
       q: all.flatMap((t) => t.q!.filter(([x, y]) => inBox(x, y))),
+      m: all.flatMap((t) => t.m ?? []),
     };
   };
 }

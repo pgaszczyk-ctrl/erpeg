@@ -76,6 +76,15 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'szpon_stepowy', nazwa: 'Szpon stepowy', exp: 24, gdzie: 'trawy i zarośla w suchych regionach' },
   { id: 'sep', nazwa: 'Sęp szaropióry', exp: 16, gdzie: 'otwarte suche tereny' },
   { id: 'sniezny_wilk', nazwa: 'Śnieżny wilk', exp: 12, gdzie: 'chłodne lasy, gdy leży śnieg' },
+  { id: 'waz_pnaczowy', nazwa: 'Wąż pnączowy', exp: 20, gdzie: 'wilgotne ciepłe lasy (Azja, Afryka, Ameryka Łacińska)' },
+  { id: 'trzcinowy_lowca', nazwa: 'Trzcinowy łowca', exp: 36, gdzie: 'brzegi rzek w ciepłych regionach' },
+  { id: 'krab_brzegowy', nazwa: 'Krab brzegowy', exp: 18, gdzie: 'morskie wybrzeże' },
+  { id: 'szronowy_upior', nazwa: 'Szronowy upiór', exp: 48, gdzie: 'krypty i jaskinie na północy albo zimą' },
+  { id: 'goracznik', nazwa: 'Gorącznik', exp: 34, gdzie: 'głębokie poziomy jaskiń i kopalń' },
+  { id: 'borowy', nazwa: 'Borowy (legenda)', exp: 320, gdzie: 'matecznik w dużym lesie (Polska)' },
+  { id: 'baba_wodna', nazwa: 'Baba Wodna (legenda)', exp: 280, gdzie: 'brzeg rzeki lub jeziora (Polska)' },
+  { id: 'poludnica', nazwa: 'Południca (legenda)', exp: 280, gdzie: 'pole w upalne południe (Polska)' },
+  { id: 'licho', nazwa: 'Licho (legenda)', exp: 200, gdzie: 'zarośla i stare chaty nocą (Polska)' },
 ];
 
 /** Wszystko, co może wypaść (lista do wyboru w panelu). */
@@ -156,13 +165,22 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   szpon_stepowy: [{ co: 'pazur_szpona', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 5 }],
   sep: [{ co: 'pioro_sepa', ile: 2, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   sniezny_wilk: [{ co: 'futro_sniezne', ile: 1, szansa: 55 }, { co: 'kiel', ile: 1, szansa: 30 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  waz_pnaczowy: [{ co: 'skora_weza', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  trzcinowy_lowca: [{ co: 'luska_trzcinowa', ile: 1, szansa: 65 }, { co: 'mikstura', ile: 1, szansa: 6 }],
+  krab_brzegowy: [{ co: 'skorupa_kraba', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  szronowy_upior: [{ co: 'szronowy_krysztal', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 10 }],
+  goracznik: [{ co: 'zarzacy_wegielek', ile: 1, szansa: 60 }, { co: 'wegiel', ile: 1, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 6 }],
+  borowy: [{ co: 'galazka_borowego', ile: 1, szansa: 100 }, { co: 'zywica', ile: 3, szansa: 100 }, { co: 'mikstura', ile: 1, szansa: 100 }],
+  baba_wodna: [{ co: 'plotno_baby_wodnej', ile: 1, szansa: 100 }, { co: 'perla_bagna', ile: 1, szansa: 50 }, { co: 'mikstura', ile: 1, szansa: 100 }],
+  poludnica: [{ co: 'sierp_poludnicy', ile: 1, szansa: 100 }, { co: 'mikstura', ile: 1, szansa: 100 }],
+  licho: [{ co: 'oko_licha', ile: 1, szansa: 100 }, { co: 'mikstura', ile: 1, szansa: 100 }],
   skrzyniak: [{ co: 'zab_skrzyniaka', ile: 1, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 100 }, { co: 'zloto', ile: 25, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'los_zelazny_helm', ile: 1, szansa: 8 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 2 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],
 };
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak', 'gekon_cierniowy', 'jezozwierz', 'kamiennik', 'kozica', 'szpon_stepowy', 'sep', 'sniezny_wilk']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak', 'gekon_cierniowy', 'jezozwierz', 'kamiennik', 'kozica', 'szpon_stepowy', 'sep', 'sniezny_wilk', 'waz_pnaczowy', 'trzcinowy_lowca', 'krab_brzegowy']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {

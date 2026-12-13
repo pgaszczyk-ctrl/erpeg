@@ -72,6 +72,11 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   szpon_stepowy: { o: C({ stwor: 'szpon' }), wys: 0.85 },
   sep: { o: C({ stwor: 'sep' }), wys: 0.7 },
   sniezny_wilk: { o: C({ stwor: 'wilk', snieg: 1 }), wys: 0.75, czworonog: true },
+  waz_pnaczowy: { o: C({ stwor: 'waz' }), wys: 0.6, czworonog: true },
+  trzcinowy_lowca: { o: C({ stwor: 'gekon', lowca: 1 }), wys: 0.55, czworonog: true },
+  krab_brzegowy: { o: C({ stwor: 'szczypiec', krab: 1 }), wys: 0.45, czworonog: true },
+  szronowy_upior: { o: C({ stwor: 'upior', szron: 1 }), wys: 1 },
+  goracznik: { o: C({ stwor: 'goracznik' }), wys: 0.6 },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

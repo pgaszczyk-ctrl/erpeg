@@ -178,7 +178,7 @@ export interface Sztuczki {
   podzial?: { progi: number[]; rodzaj: import('./fabula').RodzajWroga };
   /** Kałuża: przy wynurzeniu (WY) albo po ataku zostaje strefa – błoto spowalnia, rdza tępi broń szybciej (tryby ze zużyciem);
    *  ogień i lód (żywioł broni bohatera) je osuszają/utwardzają. */
-  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number; typ?: 'bloto' | 'rdza'; coMs?: number };
+  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number; typ?: 'bloto' | 'rdza' | 'szron'; coMs?: number };
   /** Zasłona (etap 2b): chmura sadzy/pary/kurzu w miejscu bohatera (albo wokół stwora – `naSobie`) – w środku ekran ciemnieje
    *  na `trwaMs`; wyjdź z chmury. Broń piorunu ją rozprasza. Zapowiedź: stwór nabiera powietrza / trzepie skrzydłami. */
   zaslona?: { odM: number; zasiegM: number; zapowiedzMs: number; promienM: number; trwaMs: number; coMs: number; kolor: 'sadza' | 'para' | 'kurz'; naSobie?: boolean };
@@ -194,6 +194,9 @@ export interface Sztuczki {
   /** Wezwanie (etap 3a, elity): po zapowiedzi na stworze (uniesione ręce, mgiełka) obok pojawia się `ile` pomocników rodzaju `rodzaj`;
    *  najwyżej `maks` razy w życiu stwora, co `coMs`, tylko gdy bohater jest bliżej niż `odM`. */
   wezwanie?: { odM: number; zapowiedzMs: number; ile: number; rodzaj: import('./fabula').RodzajWroga; coMs: number; maks: number };
+  /** Klątwa (etap 4, legendy): trafiony bohater dostaje stan z ikoną przy portrecie na `ms` – udar (wolniej o `sila`)
+   *  albo pech (trafiasz rzadziej o `sila`). Nie kumuluje się; mija z czasem, po miksturze albo gdy rzucający padnie. */
+  klatwa?: { typ: 'udar' | 'pech'; ms: number; sila: number };
 }
 
 /** SZ – szarża liniowa: zapowiedź, bieg po pasie; po chybieniu odsłonięty bok (dłuższy odpoczynek, ciosy ×1,5). */

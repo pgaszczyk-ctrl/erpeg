@@ -176,6 +176,8 @@ export type RawTile = {
   q?: [number, number][];
   /** World maps: odd places (ruins, towers, shrines…) [kind, name, x, y] (px). */
   o?: [string, string, number, number][];
+  /** World maps: ids of the `a` areas that are open sea (Protomaps water kind 'ocean') – atlas 3c, coastal creatures. */
+  m?: number[];
 };
 
 /** Loads the features of one tile of a world map (see map/world.ts). */
@@ -581,6 +583,8 @@ export class CityMap {
   readonly lines: Line[];
   readonly buildings: Building[];
   private areaGrid: Grid<Area>;
+  /** Ids of open-sea areas (world maps). */
+  readonly morze = new Set<number>();
   private lineGrid: Grid<Line>;
   private buildingGrid: Grid<Building>;
   private boundaryCells = new Map<number, 0 | 1 | 2>(); // 0 out, 1 in, 2 edge
@@ -968,6 +972,7 @@ export class CityMap {
   private addTile(cx: number, cy: number, t: RawTile) {
     if (t.townM !== undefined) this.townDistance.set(cx * 100000 + cy, t.townM);
     for (const [aid, kind, ...rings] of t.a) this.addArea(aid, kind, rings);
+    for (const id of t.m ?? []) this.morze.add(id);
     for (const [lid, kind, flags, pts, name] of t.l) this.addLine(lid, kind, flags, pts, name);
     for (const [bid, rings, addr, name, levels, open, architecture] of t.b) {
       const b = this.addBuilding(bid, rings, addr, name, levels, open, architecture);
@@ -1295,6 +1300,18 @@ export class CityMap {
       const px = i < 0 ? x : x + Math.cos(a) * r;
       const py = i < 0 ? y : y + Math.sin(a) * r;
       if (this.areaKindsAt(px, py).includes(kind)) return true;
+    }
+    return false;
+  }
+
+  /** Open sea within `r` px (world maps only: Protomaps 'ocean' polygons). Atlas 3c: crabs live by the sea, not lakes. */
+  seaNear(x: number, y: number, r: number) {
+    if (!this.morze.size) return false;
+    for (let i = -1; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const px = i < 0 ? x : x + Math.cos(a) * r, py = i < 0 ? y : y + Math.sin(a) * r;
+      for (const ar of this.areaGrid.at(px, py))
+        if (this.morze.has(ar.id) && px >= ar.x0 && px <= ar.x1 && py >= ar.y0 && py <= ar.y1 && pointInRings(ar.rings, px, py)) return true;
     }
     return false;
   }

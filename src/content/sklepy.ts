@@ -23,7 +23,9 @@ export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 
   | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek'
   | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka'
   | 'zywica' | 'twarda_kora' | 'serce_debu' | 'skora_niedzwiedzia' | 'pazur_niedzwiedzia' | 'kiel_niedzwiedzia' | 'skora_bagniaka' | 'perla_bagna' | 'kiel_dzika' | 'karapaks' | 'szczypce'
-  | 'kolec' | 'rdzen_kamiennika' | 'rog_kozicy' | 'pazur_szpona' | 'pioro_sepa' | 'futro_sniezne';
+  | 'kolec' | 'rdzen_kamiennika' | 'rog_kozicy' | 'pazur_szpona' | 'pioro_sepa' | 'futro_sniezne'
+  | 'skora_weza' | 'luska_trzcinowa' | 'skorupa_kraba' | 'szronowy_krysztal' | 'zarzacy_wegielek'
+  | 'galazka_borowego' | 'plotno_baby_wodnej' | 'sierp_poludnicy' | 'oko_licha';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
@@ -88,6 +90,15 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   pazur_szpona: { nazwa: 'pazur szpona', mnoga: 'pazury szpona', wielu: 'pazurów szpona', cena: 18, jadalne: false, grupa: 'surowce' },
   pioro_sepa: { nazwa: 'pióro sępa', mnoga: 'pióra sępa', wielu: 'piór sępa', cena: 9, jadalne: false, grupa: 'surowce' },
   futro_sniezne: { nazwa: 'śnieżne futro', mnoga: 'śnieżne futra', wielu: 'śnieżnych futer', cena: 20, jadalne: false, grupa: 'surowce' },
+  skora_weza: { nazwa: 'wężowa skóra', mnoga: 'wężowe skóry', wielu: 'wężowych skór', cena: 10, jadalne: false, grupa: 'surowce' },
+  luska_trzcinowa: { nazwa: 'łuska trzcinowa', mnoga: 'łuski trzcinowe', wielu: 'łusek trzcinowych', cena: 24, jadalne: false, grupa: 'surowce' },
+  skorupa_kraba: { nazwa: 'skorupa kraba', mnoga: 'skorupy kraba', wielu: 'skorup kraba', cena: 12, jadalne: false, grupa: 'surowce' },
+  szronowy_krysztal: { nazwa: 'szronowy kryształ', mnoga: 'szronowe kryształy', wielu: 'szronowych kryształów', cena: 40, jadalne: false, grupa: 'surowce' },
+  zarzacy_wegielek: { nazwa: 'żarzący się węgielek', mnoga: 'żarzące się węgielki', wielu: 'żarzących się węgielków', cena: 30, jadalne: false, grupa: 'surowce' },
+  galazka_borowego: { nazwa: 'gałązka Borowego', mnoga: 'gałązki Borowego', wielu: 'gałązek Borowego', cena: 250, jadalne: false, grupa: 'surowce' },
+  plotno_baby_wodnej: { nazwa: 'płótno Baby Wodnej', mnoga: 'płótna Baby Wodnej', wielu: 'płócien Baby Wodnej', cena: 220, jadalne: false, grupa: 'surowce' },
+  sierp_poludnicy: { nazwa: 'sierp Południcy', mnoga: 'sierpy Południcy', wielu: 'sierpów Południcy', cena: 240, jadalne: false, grupa: 'surowce' },
+  oko_licha: { nazwa: 'oko Licha', mnoga: 'oczy Licha', wielu: 'oczu Licha', cena: 200, jadalne: false, grupa: 'surowce' },
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },

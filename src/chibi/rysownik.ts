@@ -776,7 +776,10 @@ function modelStwora(o, faza) {
       const rp = zam ? [sx * 5.6, hy - 1.2, 0.2] : cios ? [sx * 3.4, hy - 3.6, 4.2] : [sx * 5.6, hy - 4.6 + (sx * Math.sin(faza * Math.PI * 2)) * 0.6, 0.4];
       add(elip(rp, [1.5, 1.1, 1.1]), 'szata');
     }
-    extra = { kolory: { szata: '#f2f0f8', szataCiemna: '#c9c4dc', usta: '#1e1a24' }, kolorOczu: '#1e1a24', oczyX: 0.32, oczyY: 0.06, oczySzer: 2, oczyWys: 4,
+    // Szronowy upiór (fala C): ten sam duszek w lodowobłękitnej szacie, sople przy rękach, jasne oczy.
+    if (o.szron) for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) add(stozek([sx * (4.6 + i * 0.6), hy - 5.8 + (zam ? 4.4 : 0), 0.4], [sx * (4.6 + i * 0.6), hy - 7.8 + (zam ? 4.4 : 0) - i * 0.3, 0.4], 0.35, 0.04), 'sopel');
+    extra = { kolory: o.szron ? { szata: '#d4eaf8', szataCiemna: '#7ea4c4', usta: '#1e2a40', sopel: '#ffffff' } : { szata: '#f2f0f8', szataCiemna: '#c9c4dc', usta: '#1e1a24' },
+      kolorOczu: o.szron ? '#2a6a9a' : '#1e1a24', oczyX: 0.32, oczyY: 0.06, oczySzer: 2, oczyWys: 4,
       twarz: ['szata'], usta: { y: -0.4, w: 0.13 } };
   } else if (g === 'blob') {
     const sq = chod ? Math.abs(sw) : 0;
@@ -1276,7 +1279,8 @@ function modelStwora(o, faza) {
       add(kaps([cl[0] + sx * 0.5, cl[1] + 0.5, cl[2] + 0.8 * k], [cl[0] + sx * 0.2, cl[1] + (cios ? 1.6 : 0.7), cl[2] + 2.2 * k], 0.35 * k), 'szczypce');
     }
     if (du) for (let i = 0; i < 4; i++) add(stozek([((i % 2) ? 1 : -1) * 1.2 * k, by + 1.4 * k, (0.8 - i * 1.0) * k], [((i % 2) ? 1 : -1) * 1.4 * k, by + 3.0 * k, (0.6 - i * 1.0) * k], 0.5, 0.05), 'kolec');
-    extra = { kolory: { pancerz: '#c89a5a', pancerzCiemny: '#8a6234', szczypce: '#d8803a', noga: '#a87844', oko: '#1e1a24', kolec: '#6a4a2a' },
+    extra = { kolory: o.krab ? { pancerz: '#c8502a', pancerzCiemny: '#8a2a1a', szczypce: '#e86a3a', noga: '#a8442a', oko: '#1e1a24', kolec: '#6a2a1a' }
+        : { pancerz: '#c89a5a', pancerzCiemny: '#8a6234', szczypce: '#d8803a', noga: '#a87844', oko: '#1e1a24', kolec: '#6a4a2a' },
       kolorOczu: '#1e1a24', oczyX: 0.3, oczyY: 0.1, twarz: ['pancerz'], oczyWys: 1, oczySzer: 1 };
   } else if (g === 'gekon') {
     // Gekon cierniowy (fala B): niski jaszczur w kolorze ciepłego kamienia, rząd kolców na grzbiecie, długi ogon.
@@ -1299,8 +1303,14 @@ function modelStwora(o, faza) {
     }
     const t = chod ? sw * 1.4 : zam ? 1.8 : 0.4;
     lancuch(add, [[0, by, -4.2], [t * 0.6, by - 0.4, -6.4], [t, 0.8, -8.4], [t * 1.3, 0.5, -10.0]], 0.9, 0.25, 'luska', {});
-    extra = { kolory: { luska: '#b08a5a', luskaJasna: '#d8b884', plamka: '#7a5a3a', kolec: '#e8dcb8', kolecJasny: '#fff0c0' },
-      kolorOczu: '#ff8a2a', oczyX: 0.44, oczyY: 0.15, twarz: ['luska'], oczyWys: 1, oczySzer: 1 };
+    // Trzcinowy łowca (fala C) = ten sam niski jaszczur, ale ciemnozielony, z długim płaskim pyskiem (szczęka otwiera się przy ciosie).
+    if (o.lowca) {
+      add(elip([0, hy - 0.6, hc[2] + 2.6], [1.2, 0.55, 2.2]), 'luska');
+      if (cios || zam) add(elip([0, hy - 1.3, hc[2] + 2.4], [1.1, 0.35, 2.0]), 'paszcza');
+    }
+    extra = { kolory: o.lowca ? { luska: '#4e6a3a', luskaJasna: '#8aa262', plamka: '#2e4426', kolec: '#3e5430', kolecJasny: '#7a9a50', paszcza: '#e8c8a8' }
+        : { luska: '#b08a5a', luskaJasna: '#d8b884', plamka: '#7a5a3a', kolec: '#e8dcb8', kolecJasny: '#fff0c0' },
+      kolorOczu: o.lowca ? '#e8c040' : '#ff8a2a', oczyX: 0.44, oczyY: 0.15, twarz: ['luska'], oczyWys: 1, oczySzer: 1 };
   } else if (g === 'jezozwierz') {
     // Jeżozwierz kolczasty (fala B): okrągłe ciało pod płaszczem długich kolców w czarno-białe pasy, mały pyszczek.
     // Zamach = kolce stroszą się (dłuższe, rozchylone), cios = szarża z łbem nisko.
@@ -1431,6 +1441,49 @@ function modelStwora(o, faza) {
     add(elip([0, 0.3, 0], [2.2, 0.25, 1.8]), 'cien');
     extra = { kolory: { piora: '#5a5654', pioraJasne: '#a8a4a0', pioraCiemne: '#2a2626', kryza: '#f2eee6', glowaSepa: '#d89a8a', dziob: '#e8d8b0', cien: '#1e1a24' },
       kolorOczu: '#2a1a14', oczyX: 0.4, oczyY: 0.1, twarz: ['glowaSepa'], oczyWys: 1, oczySzer: 1 };
+  }
+  if (g === 'waz') {
+    // Wąż pnączowy (fala C): długie zielone ciało w splotach na ziemi, łeb uniesiony; jasny brzuch, wzór jak pnącze.
+    // Zamach = łeb wysoko, kołysze się jak gałąź; cios = rzut łbem prosto przed siebie.
+    const fale = (z) => Math.sin(z * 0.9 + faza * Math.PI * 2 * (chod ? 1 : 0.3)) * 1.6;
+    const pts = [];
+    for (let i = 0; i < 8; i++) { const z = -7 + i * 1.3; pts.push([fale(z), 0.9, z]); }
+    lancuch(add, pts, 0.55, 1.15, 'luska', { wzor: 'plamki' });
+    const szyja = pts[pts.length - 1];
+    const kol = zam ? Math.sin(faza * Math.PI * 4) * 1.4 : 0;
+    const hc = cios ? [0, 2.4, 6.2] : zam ? [kol, 6.2, 2.4] : [szyja[0] * 0.5, 3.6, 3.4];
+    lancuch(add, [szyja, [hc[0] * 0.7, (szyja[1] + hc[1]) / 2 + 0.6, (szyja[2] + hc[2]) / 2], hc], 1.1, 0.9, 'luska', {});
+    hy = hc[1]; hr = 1.5;
+    add(elip(hc, [1.4, 1.1, 1.7]), 'luska', { glowa: hc, hr });
+    add(elip([hc[0], hc[1] - 0.3, hc[2] + 1.2], [1.0, 0.6, 1.0]), 'luskaJasna');
+    if (cios) add(kaps([hc[0], hc[1] - 0.4, hc[2] + 2.0], [hc[0], hc[1] - 0.4, hc[2] + 3.0], 0.12), 'jezyk', { cienka: 1 });
+    // liść na ogonie – „pnącze”
+    add(elip([pts[0][0], 1.2, -7.8], [1.0, 0.3, 0.7]), 'lisc');
+    extra = { kolory: { luska: '#4a8a3a', luskaJasna: '#c8d890', plamka: '#2a5a26', jezyk: '#d8304a', lisc: '#6ab04a' },
+      kolorOczu: '#f0d040', oczyX: 0.38, oczyY: 0.2, twarz: ['luska'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'goracznik') {
+    // Gorącznik (fala C): mały krępy stworek z ciemnego, popękanego kamienia, z pęknięć bije pomarańczowe ciepło.
+    // Zamach = unosi łapy, a między nimi rośnie kula ciepła; cios = pchnięcie łap do przodu.
+    const bob = chod ? Math.abs(cw) * 0.5 : 0;
+    ty = 4.6 + bob; hy = 9.2 + bob; hr = 3.8;
+    add(elip([0, ty, 0], [3.6, 3.4, 3.2]), 'kamien', { wzor: 'plamki' });
+    const hc = [0, hy, 0.6];
+    add(sph(hc, hr), 'kamien', { glowa: hc, hr, wzor: 'plamki' });
+    // Pęknięcia z żarem dookoła (widać je z każdej strony).
+    for (let i = 0; i < 9; i++) {
+      const k = i * 0.7 + 0.3, yy = i < 5 ? ty - 1.6 + (i % 3) * 1.4 : hy - 1.2 + (i % 2) * 2.0, R = i < 5 ? 3.5 : hr * 0.95;
+      add(elip([Math.cos(k) * R, yy, Math.sin(k) * R], [0.9, 0.3, 0.9]), 'zar', { swieci: '#ff9a30' });
+    }
+    for (const sx of [-1, 1]) {
+      const krok = chod ? sw * sx * 1.2 : 0;
+      add(kaps([sx * 1.6, ty - 2.2, 0], [sx * 1.8, 0.8, krok], 0.95), 'kamienCiemny');
+      const rp = zam ? [sx * 1.4, hy + 1.2, 3.4] : cios ? [sx * 1.6, ty + 1.2, 5.0] : [sx * 3.6, ty - 0.8, 0.8];
+      add(kaps([sx * 2.8, ty + 1.2, 0], rp, 0.8), 'kamien');
+      add(sph(rp, 0.9), 'kamienCiemny');
+    }
+    if (zam || cios) { const R = zam ? 1.6 + (0.5 + 0.5 * Math.sin(faza * Math.PI * 2)) * 1.0 : 1.2; add(sph([0, zam ? hy + 1.4 : ty + 1.4, zam ? 4.2 : 6.4], R), 'kula', { swieci: '#ffb040' }); }
+    extra = { kolory: { kamien: '#6a5a52', kamienCiemny: '#3e3430', plamka: '#4e423c', zar: '#ffa040', kula: '#ffc850' },
+      kolorOczu: '#ffd060', oczyX: 0.34, oczyY: 0.08, twarz: ['kamien'], oczyWys: 2, oczySzer: 1 };
   }
   return Object.assign({ czesci, k: {}, A: true, hy, hr, ty, bezRumiencow: g !== 'driada' && g !== 'chochlik' && g !== 'przedziuch' }, extra);
 }

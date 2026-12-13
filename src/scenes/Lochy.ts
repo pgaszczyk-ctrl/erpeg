@@ -11,6 +11,8 @@ import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_P
 import { JASKINIE, KOPALNIE_STALE, SKALE, ZYLY, ZYLY_TEKSTY, regionZloz, type SkalaLochu, type Surowiec } from '../content/kopalnie';
 import { tr } from '../i18n';
 import { BERSERKER } from '../content/gangi';
+import { stylRegionu } from '../content/styleRegionow';
+import { poraRoku } from '../content/poryRoku';
 import { KLATEK_ZEJSCIA, obrazZejscia, plotnoKurzu, plotnoPoswiaty, type ObrazZejscia } from '../loch/zejscieObraz';
 import { KATY_PIKSELOWE } from '../gen/budynki';
 import { kapniecie, pukanie } from '../sfx';
@@ -1107,6 +1109,17 @@ function oknoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number,
   x.fillStyle = '#d8c8b0'; x.fillRect(ox - 1, oy + oh + 1, ow + 2, 1);
 }
 
+/** Szerokość i długość geograficzna lochu z id mapy (`loch:<rodzaj>:<seed>:<lat>:<lon>[:…]`) – pierwsza para liczb w zakresie. */
+export function geoLochu(id: string): { lat: number; lon: number } | null {
+  const t = id.split(':');
+  for (let i = 1; i + 1 < t.length; i++) {
+    if (!/^-?\d+\.\d+$/.test(t[i]) || !/^-?\d+\.\d+$/.test(t[i + 1])) continue;
+    const lat = +t[i], lon = +t[i + 1];
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon };
+  }
+  return null;
+}
+
 export class LochWnetrze {
   readonly plan: PlanLochu;
   private img: Phaser.GameObjects.Image[] = [];
@@ -1124,8 +1137,10 @@ export class LochWnetrze {
   private key: string;
   private wyjscie: ReturnType<typeof pasekWyjsciaZLochu>;
 
+  private cityId: string;
   constructor(private h: LochHost, city: CityMap) {
     this.plan = city.loch!;
+    this.cityId = city.id;
     this.key = `${h.nonce}|${city.id}`;
     this.stan = h.progress ? { zabici: new Set(h.progress.killed), skrzynia: h.progress.chest, ogloszony: false, sciana: 0, odkryte: false } : stany.get(this.key) ?? { zabici: new Set(), skrzynia: false, ogloszony: false, sciana: 0, odkryte: false };
     stany.set(this.key, this.stan);
@@ -1851,6 +1866,10 @@ export class LochWnetrze {
       : strych && r() < B.tkaczkaNaStrychu ? 'tkaczka' : null;
     // Skrzyniak (etap 2b): jeden w piwnicy domu albo na głębszym poziomie lochu, w losowym pokoju bez wejścia.
     const skrzyniakTu = !p.tutorial && (piwnica ? r() < B.skrzyniak : !p.dom && p.poziom >= OBSADA.loch.skrzyniakOdPoziomu && r() < OBSADA.loch.skrzyniakLochu);
+    const geo = geoLochu(this.cityId);
+    const zimno = !!geo && (OBSADA.loch.szronRegiony.includes(stylRegionu(geo.lat, geo.lon).id) || poraRoku(geo.lat) === 'zima');
+    const szronTu = zimno && (p.rodzaj === 'krypta' || p.rodzaj === 'jaskinia');
+    const goracoTu = (p.rodzaj === 'jaskinia' || p.rodzaj === 'kopalnia') && p.poziom >= OBSADA.loch.goracznikOdPoziomu;
     const pokojeSkrz = p.komnaty.map((k, i) => (k.duza && !k.wejscie && !k.skarb ? i : -1)).filter((i) => i >= 0);
     const pokojSkrzyniaka = skrzyniakTu && pokojeSkrz.length ? pokojeSkrz[Math.floor(r() * pokojeSkrz.length)] : -1;
     p.komnaty.forEach((k, i) => {
@@ -1878,6 +1897,9 @@ export class LochWnetrze {
         const ile = Math.max(i === pierwszaGrupa ? 2 : 1,
           Math.round(a + (b - a) * (0.25 + 0.75 * k.glebokosc) * (0.6 + 0.4 * r())));
         for (let j = 0; j < ile; j++) kinds.push({ kind: pula(), straznik: false });
+        // Fala C (etap 3c): zimne krypty i jaskinie – szronowy upiór; głęboko w jaskiniach i kopalniach – gorącznik.
+        if (!p.dom && szronTu && r() < OBSADA.loch.szronowyUpior) kinds[kinds.length - 1] = { kind: 'szronowy_upior', straznik: false };
+        else if (!p.dom && goracoTu && r() < OBSADA.loch.goracznik) kinds[kinds.length - 1] = { kind: 'goracznik', straznik: false };
         // Atlas bestiariusza: pierwsza grupa piwnicy/strychu z elitą (Szczurzy Król, stary kopacz, duża tkaczka).
         if (i === pierwszaGrupa && elita) kinds[0] = { kind: elita, straznik: false };
       }
