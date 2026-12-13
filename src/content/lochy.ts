@@ -363,3 +363,53 @@ export const LOCH_TEKSTY = {
   get uciekaszNapis() { return tx('Uciekasz na powierzchnię…', 'Running back to the surface…'); },
   get misyjna() { return tx('Na dnie skrzyni, pod złotem, leży to, po co tu przyszedłeś:', 'At the bottom of the chest, under the gold, lies what you came for:'); },
 };
+
+/**
+ * Wielopoziomowe podziemia (atlas bestiariusza, etap 5): w piwnicy części zajętych domów jest wyrwa w podłodze –
+ * zejście do naturalnej jaskini pod domem (−2 … −5; piwnica to −1). Jaskinia jest liczona z numeru domu
+ * (ten sam dom tego dnia = ta sama jaskinia). Na poziomie `skrotNa` stoi stary szyb z drabiną: użyty od środka
+ * odblokowuje skrót na ten dzień – od domu można zejść szybem od razu na ten poziom (bez zapisu pozycji pod ziemią).
+ * WARTOŚCI DO TESTU.
+ */
+export const GLEBIA = {
+  /** Szansa, że piwnica zajętego domu ma wyrwę. */
+  szansa: 0.6,
+  /** Poziomów jaskini pod piwnicą [od, do] (losowo z numeru domu). */
+  poziomy: [2, 4] as [number, number],
+  /** Klasa trudności: piwnica + tyle na każdy poziom jaskini (BALANS_PIETER kończy się na 6). */
+  naPoziom: 1,
+  /** Na którym poziomie jaskini stoi szyb ze skrótem (jeśli jaskinia jest płytsza – na ostatnim). */
+  skrotNa: 2,
+  /** Pierwsza grupa każdego poziomu ma elitę z tej listy. */
+  elity: ['tkaczka', 'stary_kopacz', 'szczurzy_krol'] as RodzajWroga[],
+  /** Udział pająków („świeże sieci”) i kopaczy w zwykłych grupach jaskini pod domem. */
+  pajaki: 0.3,
+  kopacze: 0.2,
+};
+
+/** Klasa trudności poziomu jaskini pod domem (g = 1 … poziomy). */
+export function klasaGlebi(klasaDomu: number, g: number) {
+  return klasaDomu + DOM.piwnicaPlus + GLEBIA.naPoziom * g;
+}
+
+export const GLEBIA_TEKSTY = {
+  get wyrwa() { return tx('🕳 Wyrwa w podłodze', '🕳 A breach in the floor'); },
+  get wyrwaPytanie() { return tx('Podłoga się tu zapadła. W dole ciemno, ciągnie chłodem i wilgocią, coś szeleści w pajęczynach. To już nie piwnica – to jaskinia.\n\nTam będzie trudniej.', 'The floor has caved in here. Below it is dark, cold and damp, something rustles in the webs. This is no cellar any more – it is a cave.\n\nIt will be harder down there.'); },
+  get schodzeWyrwa() { return tx('🕳 Schodzę w wyrwę', '🕳 Climb down'); },
+  get wyrwaWidac() { return tx('W kącie piwnicy podłoga się osuwa… Spod spodu ciągnie chłodem.', 'In a corner of the cellar the floor is crumbling… Cold air rises from below.'); },
+  get domZWyrwa() { return tx('\n\nZ piwnicy czuć wilgoć i chłód, jakby coś się tam osuwało.', '\n\nThe cellar smells damp and cold, as if something down there were caving in.'); },
+  get jaskiniaPodDomem() { return tx('Jaskinia pod domem', 'Cave under the house'); },
+  glebokosc: (g: number) => `−${g + 1}`,
+  get doPiwnicy() { return tx('⬆ Do piwnicy', '⬆ Up to the cellar'); },
+  get doPiwnicyPytanie() { return tx('Wspinasz się po osypisku z powrotem do piwnicy domu.', 'You climb the rubble back up into the house\'s cellar.'); },
+  get wspinamSie() { return tx('⬆ Wspinam się', '⬆ Climb up'); },
+  zejdzGlebiej: (g: number) => tx(`Korytarz opada dalej w dół, na ${GLEBIA_TEKSTY.glebokosc(g)}. Głębiej jest groźniej.`, `The passage slopes further down, to ${GLEBIA_TEKSTY.glebokosc(g)}. Deeper is more dangerous.`),
+  wyzejJaskini: (g: number) => tx(`Wracasz wyżej, na ${GLEBIA_TEKSTY.glebokosc(g)}.`, `You go back up to ${GLEBIA_TEKSTY.glebokosc(g)}.`),
+  get szyb() { return tx('🪜 Stary szyb', '🪜 Old shaft'); },
+  get szybOdkryty() { return tx('Stara drabina w szybie prowadzi prosto na powierzchnię, pod sam dom. Ktoś ją kiedyś tu postawił i zapomniał.\n\nSkrót jest odblokowany: dziś możesz zejść tym szybem od razu na ten poziom.', 'An old ladder in the shaft goes straight up to the surface, right by the house. Someone left it here long ago.\n\nShortcut unlocked: today you can climb down this shaft straight to this level.'); },
+  get szybZnany() { return tx('Drabina w szybie prowadzi prosto na powierzchnię, pod dom.', 'The ladder in the shaft goes straight up to the surface, by the house.'); },
+  get wychodzeSzybem() { return tx('🪜 Wychodzę szybem', '🪜 Climb out'); },
+  get skrotOdblokowany() { return tx('🪜 Skrót odblokowany – dziś zejdziesz tu prosto z domu.', '🪜 Shortcut unlocked – today you can come straight here from the house.'); },
+  szybemNa: (g: number) => tx(`🪜 Szybem na ${GLEBIA_TEKSTY.glebokosc(g)}`, `🪜 Shaft to ${GLEBIA_TEKSTY.glebokosc(g)}`),
+  get domZeSkrotem() { return tx('\n\nZa domem widać wylot starego szybu, który sam odkopałeś.', '\n\nBehind the house you can see the mouth of the old shaft you uncovered.'); },
+};

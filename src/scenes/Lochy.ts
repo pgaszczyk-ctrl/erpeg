@@ -7,7 +7,7 @@ import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
-import { DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, DOM, DOM_FRAKCJE, type RodzajLochu } from '../content/lochy';
+import { GLEBIA, GLEBIA_TEKSTY, DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, DOM, DOM_FRAKCJE, type RodzajLochu } from '../content/lochy';
 import { JASKINIE, KOPALNIE_STALE, SKALE, ZYLY, ZYLY_TEKSTY, regionZloz, type SkalaLochu, type Surowiec } from '../content/kopalnie';
 import { tr } from '../i18n';
 import { BERSERKER } from '../content/gangi';
@@ -232,6 +232,60 @@ function tekstury(scene: Phaser.Scene) {
     c.fillStyle = '#d8b25a'; c.fillRect(11, 5, 1, 1);
     c.fillStyle = '#4a3a2a'; c.fillRect(3, 11, 10, 3);
     c.fillStyle = '#5c4a36'; c.fillRect(4, 12, 8, 1);
+  });
+  // Etap 5: wyrwa w podłodze piwnicy – postrzępiona czeluść, połamane deski i kamienie, pęknięcia, osypany gruz.
+  plotno('loch-wyrwa', 52, 44, (c) => {
+    const cx = 26, cy = 23;
+    const brzeg = (rx: number, ry: number, szum: number, kolor: string) => {
+      c.fillStyle = kolor; c.beginPath();
+      for (let i = 0; i <= 28; i++) {
+        const a = (i / 28) * Math.PI * 2, w = 1 + szum * Math.sin(i * 2.7 + 1.3) * Math.cos(i * 1.1);
+        const x = cx + Math.cos(a) * rx * w, y = cy + Math.sin(a) * ry * w;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.closePath(); c.fill();
+    };
+    // Pęknięcia od brzegu.
+    c.fillStyle = ink;
+    for (const [a, l] of [[0.3, 8], [1.9, 7], [2.8, 9], [4.1, 6], [5.3, 8]] as [number, number][]) {
+      for (let t = 0; t < l; t++) c.fillRect(Math.round(cx + Math.cos(a) * (16 + t) + Math.sin(t) * 1.2), Math.round(cy + Math.sin(a) * (12 + t * 0.7)), 1, 1);
+    }
+    brzeg(22, 17, 0.12, '#3a3128');
+    brzeg(19, 15, 0.14, '#6b5c48');
+    brzeg(17, 13, 0.16, ink);
+    brzeg(15, 11, 0.12, '#0b0a0d');
+    brzeg(10, 7, 0.1, '#030305');
+    // Połamane deski wiszące nad krawędzią.
+    c.fillStyle = '#7a5434'; c.fillRect(8, 15, 11, 3); c.fillRect(33, 27, 10, 3);
+    c.fillStyle = '#9a6e44'; c.fillRect(8, 15, 11, 1); c.fillRect(33, 27, 10, 1);
+    c.fillStyle = ink; c.fillRect(19, 15, 1, 3); c.fillRect(32, 27, 1, 3);
+    // Osypany gruz na brzegu.
+    for (const [x, y, w] of [[12, 32, 3], [38, 13, 2], [24, 6, 3], [42, 20, 2], [6, 25, 2], [28, 38, 3]] as [number, number, number][]) {
+      c.fillStyle = ink; c.fillRect(x - 1, y - 1, w + 2, w + 1);
+      c.fillStyle = '#8d8274'; c.fillRect(x, y - 1, w, w);
+      c.fillStyle = '#b1a796'; c.fillRect(x, y - 1, w, 1);
+    }
+    // Korzenie zwisające w czeluść.
+    c.fillStyle = '#5a4630'; c.fillRect(22, 12, 1, 6); c.fillRect(23, 17, 1, 3); c.fillRect(31, 13, 1, 4);
+  });
+  // Etap 5: szyb ze skrótem – drewniana drabina w kamiennym kręgu, prowadząca w górę ku światłu.
+  plotno('loch-szyb', 28, 56, (c) => {
+    c.fillStyle = ink; c.beginPath(); c.ellipse(14, 46, 13, 8, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#6f6658'; c.beginPath(); c.ellipse(14, 46, 12, 7, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3a342c'; c.beginPath(); c.ellipse(14, 46, 9, 5, 0, 0, Math.PI * 2); c.fill();
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; c.fillStyle = i % 2 ? '#8a8172' : '#7a7163'; c.fillRect(Math.round(14 + Math.cos(a) * 10.5) - 1, Math.round(46 + Math.sin(a) * 6) - 1, 3, 2); }
+    // Drabina: dwie belki i szczeble, wyżej rozjaśniona.
+    for (let y = 1; y < 48; y++) {
+      const jasno = Math.max(0, 1 - y / 48);
+      const r = Math.round(110 + 90 * jasno), g = Math.round(78 + 70 * jasno), b = Math.round(46 + 50 * jasno);
+      c.fillStyle = ink; c.fillRect(7, y, 4, 1); c.fillRect(17, y, 4, 1);
+      c.fillStyle = `rgb(${r},${g},${b})`; c.fillRect(8, y, 2, 1); c.fillRect(18, y, 2, 1);
+    }
+    for (let y = 4; y < 46; y += 6) {
+      c.fillStyle = ink; c.fillRect(9, y - 1, 10, 3);
+      const jasno = Math.max(0, 1 - y / 48);
+      c.fillStyle = `rgb(${Math.round(130 + 90 * jasno)},${Math.round(92 + 70 * jasno)},${Math.round(56 + 50 * jasno)})`; c.fillRect(10, y, 8, 1);
+    }
   });
   // Schody w dół: stopnie ciemniejące w głąb (czarna czeluść u góry).
   plotno('loch-w-dol', 48, 40, (c) => {
@@ -753,7 +807,7 @@ export const lochSesja = {
 interface Lokator { kind: RodzajWroga; x: number; y: number; komnata: number; straznik: boolean }
 
 /** Co zostało pokonane w lochu w tej sesji logowania (id lochu → numery potworów, skrzynia). */
-interface StanLochu { zabici: Set<number>; skrzynia: boolean; ogloszony: boolean; /** Ciosy w luźną ścianę i czy już runęła. */ sciana: number; odkryte: boolean; /** Żyły rudy: ciosy do grudki i wykopane grudki (numer żyły). */ zyly?: Map<number, { a: number; n: number }> }
+interface StanLochu { zabici: Set<number>; skrzynia: boolean; ogloszony: boolean; /** Etap 5: wyrwa/jaskinia już zapowiedziana. */ glebiaOgloszona?: boolean; /** Ciosy w luźną ścianę i czy już runęła. */ sciana: number; odkryte: boolean; /** Żyły rudy: ciosy do grudki i wykopane grudki (numer żyły). */ zyly?: Map<number, { a: number; n: number }> }
 
 /** Żyła rudy w ścianie jaskini/kopalni (px mapy), jej obraz i ile grudek daje. */
 export interface Zyla { i: number; x: number; y: number; s: Surowiec; grudek: number; obraz: Phaser.GameObjects.Image; blask: Phaser.GameObjects.Image }
@@ -1158,6 +1212,10 @@ export class LochWnetrze {
     if (this.plan.tutorial) this.wyjscie.ustawOczyszczony(this.zostalo === 0);
     else h.scene.time.delayedCall(POZIOMY_LOCHU.przyciskPoS * 1000, () => this.wyjscie.ustawOczyszczony(true));
     if (this.plan.ukrytyPoziom) h.scene.time.delayedCall(1800, () => h.toast(LOCH_TEKSTY.marmur, 3600));
+    if ((this.plan.wyrwa || this.plan.podDomem) && !this.stan.glebiaOgloszona) {
+      this.stan.glebiaOgloszona = true;
+      h.scene.time.delayedCall(1600, () => h.toast(this.plan.wyrwa ? GLEBIA_TEKSTY.wyrwaWidac : `🕳 ${this.nazwaPoziomu}`, 3600));
+    }
     h.scene.events.once('shutdown', () => this.destroy());
   }
 
@@ -1175,6 +1233,7 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
+    if (this.plan.podDomem) return `${GLEBIA_TEKSTY.jaskiniaPodDomem} · ${GLEBIA_TEKSTY.glebokosc(this.plan.podDomem.g)}`;
     if (this.plan.dom) return `${this.opis.nazwa} · ${LOCH_TEKSTY.pietroDomu(this.plan.poziom)}`;
     return this.plan.poziom > 1 ? `${this.opis.nazwa} · ${LOCH_TEKSTY.poziom(this.plan.poziom)}` : this.opis.nazwa;
   }
@@ -1246,6 +1305,20 @@ export class LochWnetrze {
     if (!q) return null;
     const p = this.px(q.x, q.y);
     return { x: p.x, y: p.y + this.plan.T * 0.5 };
+  }
+
+  /** Etap 5: wyrwa w podłodze piwnicy (do jaskini pod domem). */
+  get wyrwa() {
+    const q = this.plan.wyrwa;
+    return q ? this.px(q.x, q.y) : null;
+  }
+
+  /** Etap 5: szyb z drabiną (skrót na powierzchnię) – podstawa drabiny. */
+  get szyb() {
+    const q = this.plan.szyb;
+    if (!q) return null;
+    const p = this.px(q.x, q.y);
+    return { x: p.x, y: p.y + this.plan.T * 0.4 };
   }
 
   /** Gdzie staje bohater po zejściu. */
@@ -1790,6 +1863,26 @@ export class LochWnetrze {
       const z = this.px(p.zejscie.x, p.zejscie.y);
       s.add.image(z.x, z.y - T * 0.5, dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     }
+    // Etap 5: wyrwa w piwnicy (chłodny powiew z dołu, sypiący się gruz) i szyb z drabiną w jaskini pod domem.
+    if (p.wyrwa) {
+      const w = this.px(p.wyrwa.x, p.wyrwa.y);
+      s.add.image(w.x, w.y, 'loch-wyrwa').setScale(1 / D).setDepth(-1e8 + 1);
+      const chlod = s.add.image(w.x, w.y, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0x6f8fb0).setDisplaySize(T * 3.4, T * 2.6).setDepth(1_041_200).setAlpha(0.12);
+      s.tweens.add({ targets: chlod, alpha: { from: 0.06, to: 0.16 }, duration: 3200, yoyo: true, repeat: -1 });
+      s.time.addEvent({ delay: 2600, loop: true, callback: () => {
+        for (let i = 0; i < 2; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const g = s.add.rectangle(w.x + Math.cos(a) * T * 1.1, w.y + Math.sin(a) * T * 0.8, 1, 1, 0x8d8274).setDepth(w.y + 2);
+          s.tweens.add({ targets: g, x: w.x + (Math.random() - 0.5) * 3, y: w.y + 2, alpha: 0, duration: 700 + Math.random() * 400, ease: 'Quad.In', onComplete: () => g.destroy() });
+        }
+      } });
+    }
+    if (p.szyb) {
+      const q = this.px(p.szyb.x, p.szyb.y);
+      s.add.image(q.x, q.y + T * 0.9, 'loch-szyb').setOrigin(0.5, 1).setScale(1 / D).setDepth(q.y + T * 0.9);
+      const swiatlo = s.add.image(q.x, q.y - T * 0.6, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(T * 3, T * 4.2).setDepth(1_041_200).setAlpha(0.34);
+      s.tweens.add({ targets: swiatlo, alpha: { from: 0.26, to: 0.4 }, duration: 2400, yoyo: true, repeat: -1 });
+    }
     if (p.ukryte) {
       const u = this.px(p.ukryte.x, p.ukryte.y);
       const top = p.ukryte.y * T - T * 0.6;
@@ -1834,7 +1927,7 @@ export class LochWnetrze {
     const p = this.plan, O = this.opis, T = p.T;
     const r = rng(p.seed ^ 0x2545f491);
     let pierwszaGrupa = -1;
-    if (!p.tutorial && (p.dom || p.poziom > 1) && !p.ukrytyPoziom) {
+    if (!p.tutorial && (p.dom || p.podDomem || p.poziom > 1) && !p.ukrytyPoziom) {
       p.komnaty.forEach((k, i) => {
         if (!k.duza || k.wejscie || (k.skarb && p.maSkrzynie)) return;
         if (pierwszaGrupa < 0 || k.glebokosc < p.komnaty[pierwszaGrupa].glebokosc) pierwszaGrupa = i;
@@ -1847,7 +1940,14 @@ export class LochWnetrze {
     const strych = !!p.dom && p.dom.pieter >= 2 && p.poziom === p.dom.pieter;
     const parter = !!p.dom && p.poziom === 1;
     const chochliki = p.dom?.frakcja === 'chochliki', kotly = p.dom?.steampunk ?? 0;
+    const podDomem = !!p.podDomem;
     const pula = (): RodzajWroga => {
+      if (podDomem) {
+        // Jaskinia pod domem (etap 5): wilgoć, świeże sieci, kopacze z piwnic.
+        const x = r();
+        if (x < GLEBIA.pajaki) return 'pajak';
+        if (x < GLEBIA.pajaki + GLEBIA.kopacze) return 'kopacz';
+      }
       if (piwnica) return B.piwnica[Math.floor(r() * B.piwnica.length)];
       const x = r();
       if (strych) {
@@ -1861,7 +1961,7 @@ export class LochWnetrze {
       }
       return O.potwory[Math.floor(r() * O.potwory.length)];
     };
-    const elita: RodzajWroga | null = piwnica && r() < B.elitaPiwnicy
+    const elita: RodzajWroga | null = podDomem ? GLEBIA.elity[Math.floor(r() * GLEBIA.elity.length)] : piwnica && r() < B.elitaPiwnicy
       ? (kotly >= 2 && r() < B.golemWKotlach ? 'rurowy_golem' : chochliki && r() < B.taranChochlikow ? 'nakrecany_taran' : r() < B.krolCzyKopacz ? 'szczurzy_krol' : 'stary_kopacz')
       : strych && r() < B.tkaczkaNaStrychu ? 'tkaczka' : null;
     // Skrzyniak (etap 2b): jeden w piwnicy domu albo na głębszym poziomie lochu, w losowym pokoju bez wejścia.
@@ -1872,8 +1972,11 @@ export class LochWnetrze {
     const goracoTu = (p.rodzaj === 'jaskinia' || p.rodzaj === 'kopalnia') && p.poziom >= OBSADA.loch.goracznikOdPoziomu;
     const pokojeSkrz = p.komnaty.map((k, i) => (k.duza && !k.wejscie && !k.skarb ? i : -1)).filter((i) => i >= 0);
     const pokojSkrzyniaka = skrzyniakTu && pokojeSkrz.length ? pokojeSkrz[Math.floor(r() * pokojeSkrz.length)] : -1;
+    // Etap 5: pokój szybu zostaje pusty – skrót nie wrzuca bohatera prosto w grupę.
+    const sz = p.szyb;
     p.komnaty.forEach((k, i) => {
       if (!k.duza || k.wejscie) return;
+      if (sz && sz.x >= k.x0 - 1 && sz.x <= k.x1 && sz.y >= k.y0 - 1 && sz.y <= k.y1) return;
       const kinds: { kind: RodzajWroga; straznik: boolean }[] = [];
       if (p.tutorial) {
         kinds.push({ kind: 'glut', straznik: false });
@@ -2033,13 +2136,15 @@ export class LochWnetrze {
   private ostrzegl = false;
 
   /** Co jest w zasięgu ręki: schody w górę, zejście w głąb albo skrzynia. */
-  przy(x: number, y: number): 'schody' | 'zejscie' | 'piwnica' | 'skrzynia' | null {
+  przy(x: number, y: number): 'schody' | 'zejscie' | 'piwnica' | 'wyrwa' | 'szyb' | 'skrzynia' | null {
     const r = LOCH.dotykM * M * (this.plan.dom ? 0.6 : 1);
-    const s = this.schody, k = this.skrzynia, z = this.zejscie, pw = this.piwnica;
+    const s = this.schody, k = this.skrzynia, z = this.zejscie, pw = this.piwnica, wy = this.wyrwa, sz = this.szyb;
     // Najbliższe z wejść (w domu schody stoją blisko siebie).
-    const kand: ['schody' | 'zejscie' | 'piwnica', number][] = [['schody', Math.hypot(s.x - x, s.y - y)]];
+    const kand: ['schody' | 'zejscie' | 'piwnica' | 'wyrwa' | 'szyb', number][] = [['schody', Math.hypot(s.x - x, s.y - y)]];
     if (z) kand.push(['zejscie', Math.hypot(z.x - x, z.y - y)]);
     if (pw) kand.push(['piwnica', Math.hypot(pw.x - x, pw.y - y)]);
+    if (wy) kand.push(['wyrwa', Math.hypot(wy.x - x, wy.y - y) * 0.8]);
+    if (sz) kand.push(['szyb', Math.hypot(sz.x - x, sz.y - y)]);
     kand.sort((a, b) => a[1] - b[1]);
     if (kand[0][1] < r) return kand[0][0];
     if (this.plan.maSkrzynie && Math.hypot(k.x - x, k.y - y) < r) return 'skrzynia';

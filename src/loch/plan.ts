@@ -57,6 +57,12 @@ export interface PlanLochu {
   /** Zajęty dom (src/loch/dom.ts): schody do piwnicy na parterze, klasa trudności piętra, kto go zajął. */
   piwnica?: { x: number; y: number } | null;
   klasa?: number;
+  /** Piwnica zajętego domu: wyrwa w podłodze do jaskini pod domem (etap 5). */
+  wyrwa?: { x: number; y: number } | null;
+  /** Jaskinia pod domem: stary szyb z drabiną (skrót na powierzchnię). */
+  szyb?: { x: number; y: number } | null;
+  /** Jaskinia pod domem: który poziom (1 = −2), ile ich jest, klasa domu. */
+  podDomem?: { g: number; poziomy: number; klasaDomu: number };
   dom?: { frakcja: Frakcja; pieter: number; maPiwnice: boolean; /** Ściany z desek albo z cegły, ile steampunku (0 – nic, 1 – rury, 2 – kotły, zębatki, manometry). */ sciany: 'deski' | 'cegla'; steampunk: 0 | 1 | 2 };
 }
 

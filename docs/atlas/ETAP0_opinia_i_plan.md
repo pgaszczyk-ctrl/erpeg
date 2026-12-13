@@ -77,6 +77,8 @@ Wspólna „próba znaków” (rozszerzony etap `badanie`), Borowy, Baba Wodna, 
 ### Etap 5 – wielopoziomowe podziemia (L)
 Wyrwa w piwnicy domu → jaskinia −1…−5 (id jaskini z id wejścia), skrót od środka, powrót z pełnym kadrem (test wyjścia jak po błędzie z katakumbami 05.12). „Zapis na −3” – patrz pytanie 6.
 
+  - **Zrobione 13.12.2026 (TEST), etap 5:** w piwnicy części zajętych domów (60 %) wyrwa w podłodze → jaskinia pod domem na 2–4 poziomy (−2…−5), ta sama dla tego domu tego dnia, trudność rośnie z głębokością, na najgłębszym skrzynia ze strażnikiem; na −3 stary szyb z drabiną – użyty od środka odblokowuje skrót na ten dzień (od drzwi domu „Szybem na −3”), pozycja pod ziemią się nie zapisuje (wejście zostaje na powierzchni). Wyjście szybem sprawdzone pełnym kadrem powierzchni.
+
 ### Etap 6 – forty (XL)
 Generator skupisk (domy ≥ 50 m², grupowanie po odległości i drogach lokalnych), obwód poza domami, bramy na styku ulic, odrzucenie gdy w obwodzie jest szkoła/szpital/miejsce pamięci/wojsko lub gdy mur tnie drogę tranzytową/tory; świątynia neutralna; brak fortu w promieniu od domu; wyzwolenie na cykl. Wieża/hala jako wnętrza, mur bez chodzenia (patrz wyżej). Pilotaż: oba fragmenty Miłocina.
 
