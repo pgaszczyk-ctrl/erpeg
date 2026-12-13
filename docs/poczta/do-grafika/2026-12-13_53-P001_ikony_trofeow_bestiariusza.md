@@ -44,3 +44,34 @@ Te same zasady (64×64, siatka 32×32 ×2, twarde krawędzie). Dziś rysowane ko
 | zab_skrzyniaka | ząb skrzyniaka | biały kieł w drewnianej drzazdze z okuciem |
 
 Talizmany z trofeów (ikony przedmiotów, 64×64 jak zamówienie 45): latarenka_blon (latarenka z błon gacka na drucie, w środku żarząca się sadza), szczurzy_naszyjnik, kocie_oko (szkiełko owinięte wąsami), zebaty_bieg (mały mechanizm z 5 zębatek), rdzawy_napiersnik, zawor_golema.
+
+## Dopisek – etap 3 (dzicz i woda, 13.12.2026)
+
+Te same zasady. Trofea nowych stworów z lasu, gawry, bagna, wsi i suchego łowiska:
+
+| id | nazwa | opis |
+|---|---|---|
+| zywica | żywica | bursztynowa kropla żywicy na kawałku kory, z listkiem w środku |
+| twarda_kora | twarda kora | gruby, spękany płat dębowej kory z mchem |
+| serce_debu | serce dębu (elita) | wypolerowany sęk dębu w kształcie serca, lekko złoty słój |
+| skora_niedzwiedzia | skóra niedźwiedzia | zwinięta brązowa skóra przewiązana rzemieniem |
+| pazur_niedzwiedzia | pazur niedźwiedzia | trzy ciemne zakrzywione pazury na rzemyku |
+| kiel_niedzwiedzia | kieł starego niedźwiedzia (elita) | duży żółtawy kieł z siwym kłakiem futra |
+| skora_bagniaka | skóra bagniaka | zielono-oliwkowy płat śliskiej skóry z plamkami |
+| perla_bagna | perła bagna (elita) | mętna zielonkawa perła w grudce mułu |
+| kiel_dzika | kieł dzika | biały zakrzywiony kieł z brązową szczeciną |
+| karapaks | karapaks szczypca | piaskowy, karbowany kawałek pancerza |
+| szczypce | szczypce (elita) | jedna duża piaskowo-ruda szczypce, otwarte |
+
+## Gdzie oddać pliki (dla całego zamówienia 53)
+
+1. **Odpowiedź (opis paczki):** plik `docs/poczta/od-grafika/2026-12-XX_53-G001_ikony_trofeow.md`
+   z nagłówkiem jak w README poczty (ID 53-G001, Odpowiedź na: 53-P001) i tabelą: id → co narysowano, uwagi.
+2. **Rysunki:** jedna paczka zip `53_trofea.zip`, którą właściciel wrzuca do `docs/poczta/od-grafika/53_trofea/`:
+   - `64/<id>.png` – gotowe ikony 64×64 (siatka 32×32 ×2, alfa 0/255, margines 4 px, ≤ 48 kolorów);
+   - `oryginaly/<id>.png` – wersje 1254 px (albo `256/<id>.png`, jeśli od razu zmniejszysz gładko do 256×256);
+   - nazwy plików **dokładnie** jak w kolumnie `id` (małe litery, bez polskich znaków).
+3. **Do gry wstawia programista** (grafik niczego nie przenosi):
+   `64/<id>.png` → `public/items/<id>.png` (plecak, sklep, okna Phasera),
+   256 px → `public/items_hd/<id>.png` (duża karta w Kufrze), i podpina je w `src/ui/itemIcon.ts`.
+4. Najpierw próba: **3 ikony** (sadza, skora_niedzwiedzia, latarenka_blon) – po akceptacji właściciela reszta.
