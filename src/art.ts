@@ -1042,6 +1042,8 @@ export const GOODS_TEX = {
   // Trophies of the bestiary (atlas stage 2a): code-drawn 8×8 until the artist's icons.
   szczurzy_zab: 'goods-szczurzy_zab', pazur_kopacza: 'goods-pazur_kopacza', nic_pajecza: 'goods-nic_pajecza', wloczka: 'goods-wloczka',
   ogon_krola: 'goods-ogon_krola', zloty_pazur: 'goods-zloty_pazur', jedwab_tkaczki: 'goods-jedwab_tkaczki', motek: 'goods-motek',
+  sadza: 'goods-sadza', rdzawy_pancerzyk: 'goods-rdzawy_pancerzyk', zebatki: 'goods-zebatki', sprezyna: 'goods-sprezyna',
+  blona_skrzydla: 'goods-blona_skrzydla', koci_was: 'goods-koci_was', mosiezny_zawor: 'goods-mosiezny_zawor', zab_skrzyniaka: 'goods-zab_skrzyniaka',
 } as const;
 
 /** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
@@ -1054,6 +1056,14 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   zloty_pazur: { rys: ['.....kk.', '....kyyk', '...kyok.', '..kyok..', '.kyok...', 'kbbk....', 'kbbk....', '.kk.....'], pal: { y: '#f2c84a', o: '#b8862a', b: '#6a4a32' } },
   jedwab_tkaczki: { rys: ['..kkkk..', '.kwwwwk.', 'kwsswwwk', 'kwwssswk', 'kwwwwssk', 'kswwwwwk', '.kwwwwk.', '..kkkk..'], pal: { w: '#f6f4fa', s: '#c8c4dc' } },
   motek: { rys: ['..kkkk..', '.kyooyk.', 'kyoyyooe', 'kyooyyok', 'koyyooek', '.kyooyk.', '..kkkkee', '.......e'], pal: { y: '#f2c84a', o: '#d89a2a', e: '#f2c84a' } },
+  sadza: { rys: ['........', '...kk...', '..kssk..', '.ksdssk.', 'ksddsdsk', 'ksdssddk', '.kkkkkk.', '........'], pal: { s: '#3a3640', d: '#1e1c22' } },
+  rdzawy_pancerzyk: { rys: ['..kkkk..', '.krrork.', 'kroorrok', 'krrorrok', 'krorroo.', 'kroorrok', '.krrork.', '..kkkk..'], pal: { r: '#a8582a', o: '#d8843a' } },
+  zebatki: { rys: ['.k.kk.k.', 'kyykkyyk', '.kyooyk.', 'kyo..oyk', 'kyo..oyk', '.kyooyk.', 'kyykkyyk', '.k.kk.k.'], pal: { y: '#d8b04a', o: '#a8822a' } },
+  sprezyna: { rys: ['.kkkkkk.', 'kyyyyyyk', '.kkkkkk.', 'kyyyyyyk', '.kkkkkk.', 'kyyyyyyk', '.kkkkkk.', '...kk...'], pal: { y: '#d8c8a0' } },
+  blona_skrzydla: { rys: ['k......k', 'kbk..kbk', 'kbbkkbbk', 'kbbbbbbk', '.kbbbbk.', '.kbkkbk.', '..k..k..', '........'], pal: { b: '#7a5a6a' } },
+  koci_was: { rys: ['k.......', '.k......', '..ww....', '...ww...', '....ww..', '.....ww.', '......wk', '.......k'], pal: { w: '#f0eee8' } },
+  mosiezny_zawor: { rys: ['.kkkkkk.', 'kyyrryyk', '.kkyykk.', '...ky...', '.kkyykk.', 'kooyyook', '.kkooKk.', '...kk...'], pal: { y: '#e0b84a', r: '#c84a3a', o: '#a8822a', K: '#a8822a' } },
+  zab_skrzyniaka: { rys: ['kkkkkkkk', 'kbbbbbbk', 'kbkwwkbk', '..kwwk..', '..kwwk..', '...kk...', '........', '........'], pal: { b: '#7a5232', w: '#f2ead0' } },
 };
 
 function drawTrophies(scene: Phaser.Scene) {

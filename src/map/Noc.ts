@@ -3,6 +3,7 @@ import type { CityMap } from './CityMap';
 import type { MapRenderer } from './MapRenderer';
 import { GEN_DOTS as G } from './ziemia09';
 import { MGLA } from '../content/mgla';
+import { lampaBonus } from '../inventory';
 
 // Makieta ma 122 piksele grafiki promienia. Miejsce na przyszłe premie talizmanów.
 export function zasiegLampy(bonus = 0) { return 122 / G * 0.9 * (1 + bonus); }
@@ -109,7 +110,7 @@ export class Noc {
       blask(g,l.szczytX,l.szczyt,19,'0,0,0',0.72);
     }
     for (const q of windows) blask(g,q.x/G,q.y/G,12,'0,0,0',0.48);
-    const r = zasiegLampy();
+    const r = zasiegLampy(lampaBonus());
     promienie(this.d,this.city,this.mapa,x,y,r);
     g.save();
     g.beginPath();

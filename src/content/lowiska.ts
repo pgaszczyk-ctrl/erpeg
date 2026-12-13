@@ -176,8 +176,15 @@ export interface Sztuczki {
   kradziez?: { zasiegM: number; predkosc: number; noraM: [number, number]; premiaZlota: number };
   /** Podział: przy progach życia odrywa się mniejszy stwór (lód wstrzymuje); pęknięcia od połowy życia. */
   podzial?: { progi: number[]; rodzaj: import('./fabula').RodzajWroga };
-  /** Kałuża: przy wynurzeniu zostaje błoto – spowalnia; ogień i lód (żywioł broni bohatera) je osuszają/utwardzają. */
-  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number };
+  /** Kałuża: przy wynurzeniu (WY) albo po ataku zostaje strefa – błoto spowalnia, rdza tępi broń szybciej (tryby ze zużyciem);
+   *  ogień i lód (żywioł broni bohatera) je osuszają/utwardzają. */
+  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number; typ?: 'bloto' | 'rdza'; coMs?: number };
+  /** Zasłona (etap 2b): chmura sadzy/pary/kurzu w miejscu bohatera (albo wokół stwora – `naSobie`) – w środku ekran ciemnieje
+   *  na `trwaMs`; wyjdź z chmury. Broń piorunu ją rozprasza. Zapowiedź: stwór nabiera powietrza / trzepie skrzydłami. */
+  zaslona?: { odM: number; zasiegM: number; zapowiedzMs: number; promienM: number; trwaMs: number; coMs: number; kolor: 'sadza' | 'para' | 'kurz'; naSobie?: boolean };
+  /** Pancerz (etap 2b): zwija się na `trwaMs` – ciosy wręcz od przodu odbite (kolce/zębatki ranią za `kolce`), strzały ×0,5,
+   *  od tyłu zwykle. Lód zbija pancerz od razu. Zapowiedź: kuli się. */
+  pancerz?: { odM: number; zapowiedzMs: number; trwaMs: number; coMs: number; kolce: number };
   /** Mimikra: udaje kopiec; podejście bliżej niż `budziM` – wyskok z mocniejszym ciosem; uderzony pierwszy – krytyk bohatera. */
   mimikra?: { budziM: number; zapowiedzMs: number; obrazenie: number };
   /** Szał (elity): poniżej `progHp` życia szybszy i krócej odpoczywa; czerwone oczy/para jako znak. */
@@ -199,6 +206,14 @@ export interface ProfilWynurzenie extends ProfilBaza {
   klin: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
 }
 
+/** TA – taran/kolos (etap 2b): wolny, szeroki zamach z długą zapowiedzią; po nim długie okno na kontrę (ciosy ×1,5). */
+export interface ProfilTaran extends ProfilBaza {
+  rodzaj: 'taran';
+  zamach: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
+  /** Po zamachu odsłonięty (ms) – ciosy bohatera ×1,5 (Slime.odslonietyDo). */
+  odslonietyMs: number;
+}
+
 /** ZA – zasadzka z flanki: przyczajony (półprzezroczysty, szelest), zachodzi z boku i dopiero stamtąd skacze. */
 export interface ProfilZasadzka extends ProfilBaza {
   rodzaj: 'zasadzka';
@@ -207,10 +222,14 @@ export interface ProfilZasadzka extends ProfilBaza {
   doskok: ProfilDoskok['doskok'];
 }
 
-export type ProfilStwora = (ProfilDoskok | ProfilDystans | ProfilBoss | ProfilSzarza | ProfilWynurzenie | ProfilZasadzka) & {
+export type ProfilStwora = (ProfilDoskok | ProfilDystans | ProfilBoss | ProfilSzarza | ProfilWynurzenie | ProfilZasadzka | ProfilTaran) & {
   sztuczki?: Sztuczki;
   /** RO – rój: wielu słabych, krąży ciasno i nerwowo; wspólny limit ataków obowiązuje (StworAI). */
   roj?: boolean;
+  /** W trybie Rodzinnym tylko syczy i ucieka (dachowiec – zadanie właściciela). */
+  rodzinnyUcieka?: boolean;
+  /** Fruwa (gacek): unosi się nad ziemią. */
+  lata?: boolean;
 };
 
 export const STWORY_AI: Record<'wilk' | 'warg' | 'chochlik' | 'boss' | 'wrecz', ProfilStwora> = {

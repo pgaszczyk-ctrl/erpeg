@@ -81,6 +81,15 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   kopacz: { get name() { return tx('Kopacz', 'Digger'); }, hp: 16, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 1, damage: 2, exp: 12 },
   stary_kopacz: { get name() { return tx('Stary kopacz', 'Old digger'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 28, sightRange: 110, loseRange: 220, scale: 1.6, damage: 3, exp: 50 },
   pajak: { get name() { return bezPajakow() ? tx('Przędziuch', 'Yarnling') : tx('Pająk piwniczny', 'Cellar spider'); }, hp: 12, wanderSpeed: 16, chaseSpeed: 40, sightRange: 80, loseRange: 140, scale: 1, damage: 2, exp: 10 },
+  // Fala A (atlas, etap 2b): miasto i wnętrza.
+  kominiarz: { get name() { return tx('Kominiarz', 'Sootling'); }, hp: 12, wanderSpeed: 16, chaseSpeed: 36, sightRange: 90, loseRange: 160, scale: 0.85, damage: 1, exp: 11 },
+  rdzawiec: { get name() { return tx('Rdzawiec', 'Rustbeetle'); }, hp: 5, wanderSpeed: 16, chaseSpeed: 40, sightRange: 70, loseRange: 130, scale: 0.7, damage: 1, exp: 4 },
+  zebatkowy_zuk: { get name() { return tx('Zębatkowy żuk', 'Cogbeetle'); }, hp: 30, wanderSpeed: 10, chaseSpeed: 24, sightRange: 80, loseRange: 150, scale: 1.1, damage: 3, exp: 22 },
+  nakrecany_taran: { get name() { return tx('Nakręcany Taran', 'Wind-up Ram'); }, hp: 80, wanderSpeed: 10, chaseSpeed: 26, sightRange: 100, loseRange: 180, scale: 1.7, damage: 5, exp: 70 },
+  gacek: { get name() { return tx('Gacek strychowy', 'Attic bat'); }, hp: 4, wanderSpeed: 22, chaseSpeed: 48, sightRange: 80, loseRange: 140, scale: 0.7, damage: 1, exp: 4 },
+  dachowiec: { get name() { return tx('Dachowiec', 'Alley cat'); }, hp: 9, wanderSpeed: 20, chaseSpeed: 50, sightRange: 80, loseRange: 140, scale: 0.8, damage: 1, exp: 8 },
+  rurowy_golem: { get name() { return tx('Rurowy golem', 'Pipe golem'); }, hp: 110, wanderSpeed: 8, chaseSpeed: 20, sightRange: 100, loseRange: 180, scale: 1.8, damage: 6, exp: 90 },
+  skrzyniak: { get name() { return tx('Skrzyniak', 'Chestbiter'); }, hp: 40, wanderSpeed: 10, chaseSpeed: 32, sightRange: 60, loseRange: 120, scale: 1.1, damage: 3, exp: 35 },
   tkaczka: { get name() { return bezPajakow() ? tx('Wielki Przędziuch', 'Great Yarnling') : tx('Duża tkaczka', 'Great weaver'); }, hp: 50, wanderSpeed: 12, chaseSpeed: 34, sightRange: 120, loseRange: 240, scale: 1.7, damage: 3, exp: 45 },
   warg: { name: 'Warg', hp: 32, wanderSpeed: 11, chaseSpeed: 40, sightRange: 190, loseRange: 300, scale: 1.3, damage: 4, exp: 45, tint: 0x5a3a2a },
 };
@@ -204,6 +213,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
   pokolenie = 0;
   /** Elita (bestiariusz): odznaka w Księdze stworów. */
   elita = false;
+  /** Pancerz (etap 2b): do kiedy zwinięty, w którą stronę (od przodu ciosy wręcz odbite) i ile ranią kolce. */
+  pancerzDo = 0;
+  pancerzKat = 0;
+  pancerzKolce = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: RodzajWroga = 'glut', public mnoznikHp = 1) {
     const k = ENEMY_KINDS[kind];
@@ -498,6 +511,14 @@ export class Slime extends Phaser.GameObjects.Sprite {
       fx = { ...fx, krytyk: true };
       this.mimikra = false;
       this.scene.events.emit('mimikra-wykryta', this);
+    }
+    // Pancerz: lód zbija od razu; od przodu cios wręcz odbity (kolce ranią), strzał/czar ×0,5; od tyłu zwykle.
+    if (fx.bohater && now < this.pancerzDo && damage > 0) {
+      if (zywiol === 'mroz') { this.pancerzDo = 0; this.scene.events.emit('pancerz-zbity', this); }
+      else if (Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - this.pancerzKat) > -0.3) {
+        if (fx.rodzaj === 'strzala' || fx.rodzaj === 'magia') damage *= 0.5;
+        else { damage = 0; this.scene.events.emit('pancerz-odbil', this); }
+      }
     }
     if (now < this.odslonietyDo && damage > 0) damage *= 1.5;
     const prog = this.prog;

@@ -20,7 +20,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 // grupa = jedno miejsce, a to, ile jest czego, gra pamięta tylko do sprzedaży
 // (różne ceny). W innych krajach mogą dojść inne owoce i warzywa.
 export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien'
-  | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek';
+  | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek'
+  | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
@@ -59,6 +60,15 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   zloty_pazur: { nazwa: 'złoty pazur kopacza', mnoga: 'złote pazury kopacza', wielu: 'złotych pazurów kopacza', cena: 90, jadalne: false, grupa: 'surowce' },
   jedwab_tkaczki: { nazwa: 'jedwab tkaczki', mnoga: 'jedwab tkaczki', wielu: 'jedwabiu tkaczki', cena: 90, jadalne: false, grupa: 'surowce' },
   motek: { nazwa: 'złoty motek', mnoga: 'złote motki', wielu: 'złotych motków', cena: 90, jadalne: false, grupa: 'surowce' },
+  // Fala A (etap 2b): trofea – na złoto u kupca i na talizmany w warsztacie (content/talizmany.ts).
+  sadza: { nazwa: 'sadza', mnoga: 'sadza', wielu: 'garści sadzy', cena: 8, jadalne: false, grupa: 'surowce' },
+  rdzawy_pancerzyk: { nazwa: 'rdzawy pancerzyk', mnoga: 'rdzawe pancerzyki', wielu: 'rdzawych pancerzyków', cena: 6, jadalne: false, grupa: 'surowce' },
+  zebatki: { nazwa: 'zębatki', mnoga: 'zębatki', wielu: 'zębatek', cena: 18, jadalne: false, grupa: 'surowce' },
+  sprezyna: { nazwa: 'sprężyna Tarana', mnoga: 'sprężyny Tarana', wielu: 'sprężyn Tarana', cena: 90, jadalne: false, grupa: 'surowce' },
+  blona_skrzydla: { nazwa: 'błona skrzydła', mnoga: 'błony skrzydeł', wielu: 'błon skrzydeł', cena: 7, jadalne: false, grupa: 'surowce' },
+  koci_was: { nazwa: 'koci wąs', mnoga: 'kocie wąsy', wielu: 'kocich wąsów', cena: 10, jadalne: false, grupa: 'surowce' },
+  mosiezny_zawor: { nazwa: 'mosiężny zawór', mnoga: 'mosiężne zawory', wielu: 'mosiężnych zaworów', cena: 120, jadalne: false, grupa: 'surowce' },
+  zab_skrzyniaka: { nazwa: 'ząb skrzyniaka', mnoga: 'zęby skrzyniaka', wielu: 'zębów skrzyniaka', cena: 60, jadalne: false, grupa: 'surowce' },
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },

@@ -27,6 +27,7 @@
 // ============================================================================
 
 import { OBSADA } from '../content/bestiariusz';
+import { daylight } from '../map/Fog';
 import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
@@ -403,7 +404,10 @@ export class Lowiska {
       for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push('warg');
     } else if (p.id.includes(':park:')) {
       // Atlas bestiariusza (etap 2a): czasem gniazdo szczurów, czasem z Królem.
-      if (r() < B.szczuryWParku) {
+      const ll = this.city.toLatLon(p.x, p.y);
+      if (ll && daylight(ll.lat, ll.lon) <= 0 && r() < B.dachowceNoca) {
+        for (let i = ile(E.park.czlonkow); i > 0; i--) kinds.push('dachowiec');
+      } else if (r() < B.szczuryWParku) {
         for (let i = ile(E.park.czlonkow); i > 0; i--) kinds.push('szczur');
         if (r() < B.krolWParku) kinds[0] = 'szczurzy_krol';
       } else {

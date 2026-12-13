@@ -74,10 +74,11 @@ export function showShop(initial: DialogRequest, choose: (i: number) => void): S
     const bar = el('div', 's26-bar');
     const tabs = el('div', 's26-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Kupowanie i sprzedaż');
     const selling = request.tabs?.active === 1;
+    const aktywna = request.tabs?.active ?? 0;
     (request.tabs?.labels.map(label => label.replace(/^[^\p{L}\p{N}]+/u, '').toUpperCase()) ?? [request.shop?.entries.some(e => e.id.startsWith('make:')) ? 'WYTWÓRZ' : 'KUPUJ', 'SPRZEDAJ']).forEach((name, i) => {
-      const active = Number(selling) === i;
+      const active = aktywna === i;
       const b = button(name, `s26-tab${active ? ' on' : ''}`, () => {
-        if (Number(selling) !== i) choose(-1 - i); else render();
+        if (aktywna !== i) choose(-1 - i); else render();
       });
       b.dataset.focus = `tab:${i}`; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(active));
       b.disabled = i === 1 && !request.tabs; if (b.disabled) b.title = 'To miejsce nie prowadzi skupu';

@@ -69,14 +69,20 @@ export interface StworHost {
   toast?: (t: string, ms?: number) => void;
   /** „Bez pająków”: sieć rysowana jako włóczka. */
   wloczka?: () => boolean;
+  /** Etap 2b: bohater stoi w rdzy – jego ciosy tępią broń szybciej (tryby ze zużyciem). */
+  rdza?: (ms: number) => void;
+  /** Etap 2b: bohater w chmurze Zasłony – ekran ciemnieje wokół niego. */
+  zaslona?: (kolor: 'sadza' | 'para' | 'kurz', ms: number) => void;
+  /** Tryb Rodzinny (dachowce tylko syczą i uciekają). */
+  rodzinny?: () => boolean;
 }
 
 type Stan = 'patrol' | 'podejscie' | 'czeka' | 'zapowiedz' | 'atak' | 'odpoczynek' | 'powrot' | 'podziemia' | 'kradnie' | 'ucieka';
-type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi' | 'szarza' | 'ugryz' | 'kopanie' | 'wynurz' | 'siec' | 'budzenie';
+type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi' | 'szarza' | 'ugryz' | 'kopanie' | 'wynurz' | 'siec' | 'budzenie' | 'zamach' | 'zaslona' | 'pancerz';
 /** Sztuczki zapowiadane NA stworze (poza, energia, czerwona mgiełka), nigdy znakiem na ziemi (decyzja właściciela 13.12.2026). */
-const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie'];
+const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie', 'zaslona', 'pancerz'];
 
-interface Strefa { typ: 'siec' | 'kaluza'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number }
+interface Strefa { typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
 
 interface Pocisk {
   x: number; y: number; vx: number; vy: number; zostalo: number; obrazenie: number; r: number;
@@ -113,6 +119,10 @@ export class StworAI {
   private krazenie = Math.random() < 0.5 ? 1 : -1;
   private readonly P: ProfilStwora;
   private gfxStrefy: Phaser.GameObjects.Graphics;
+  /** Chmury Zasłony – nad stworami (zasłaniają je do cienia). */
+  private gfxChmury: Phaser.GameObjects.Graphics;
+  private rdzaGotowaOd = 0;
+  private syczal = false;
   private strefy: Strefa[] = [];
   private gotoweOd: Partial<Record<Atak, number>> = {};
   private niesie?: Phaser.GameObjects.Image;
@@ -142,6 +152,7 @@ export class StworAI {
     this.gfxPociski = h.scene.add.graphics().setDepth(1_000_001);
     // Sieć i kałuża leżą na ziemi, pod stworami (jak ślady scenek).
     this.gfxStrefy = h.scene.add.graphics().setDepth(-1e7 + 0.8);
+    this.gfxChmury = h.scene.add.graphics().setDepth(999_500);
     this.hp0 = s.hp;
     if (profil.rodzaj === 'boss') s.heavy = true;
     if (profil.sztuczki?.mimikra) s.mimikra = true;
@@ -182,6 +193,8 @@ export class StworAI {
     this.gfx.destroy();
     this.gfxPociski.destroy();
     this.gfxStrefy.destroy();
+    this.gfxChmury.destroy();
+    this.s.pancerzDo = 0;
     this.strefy = [];
     this.pociski = [];
     this.zwolnijRezerwacje();
@@ -298,7 +311,8 @@ export class StworAI {
         }
         const atak = this.wybierzAtak(now, dist);
         if (atak) {
-          const typ = atak === 'rzut' || atak === 'siec' ? 'dystans' : 'wrecz';
+          const typ = atak === 'rzut' || atak === 'siec' || (atak === 'zaslona' && !P.sztuczki?.zaslona?.naSobie) ? 'dystans' : atak === 'pancerz' ? null : 'wrecz';
+          if (!typ) { this.zacznij(now, atak); return; }
           if (this.h.rezerwuj(typ, P.rodzaj === 'boss')) {
             this.rezerwacja = typ;
             this.zacznij(now, atak);
@@ -341,6 +355,13 @@ export class StworAI {
     // Sieć (sztuczka): z dystansu, po czystej linii, co `coMs`.
     const sc = P.sztuczki?.siec;
     if (sc && d >= sc.odM && d <= sc.zasiegM && this.gotowe('siec', now) && this.czystaLinia()) return 'siec';
+    // Pancerz: gdy bohater blisko i niedawno trafił (albo czasem bez tego).
+    const pz = P.sztuczki?.pancerz;
+    if (pz && d <= pz.odM && this.gotowe('pancerz', now) && (now - this.s.modelHitAt < 1500 || Math.random() < 0.01)) return 'pancerz';
+    // Zasłona: chmura w miejsce bohatera (po czystej linii) albo wokół siebie.
+    const zs = P.sztuczki?.zaslona;
+    if (zs && d >= zs.odM && d <= zs.zasiegM && this.gotowe('zaslona', now) && (zs.naSobie || this.czystaLinia())) return 'zaslona';
+    if (P.rodzaj === 'taran') return d <= P.zamach.zasiegM ? 'zamach' : null;
     if (P.rodzaj === 'szarza') {
       if (d <= P.ugryz.zasiegM) return 'ugryz';
       if (d >= P.szarza.odM && d <= P.szarza.zasiegM && this.gotowe('szarza', now) && this.czystaLinia()) return 'szarza';
@@ -381,6 +402,7 @@ export class StworAI {
     else if (P.rodzaj === 'boss') chce = P.rogi.zasiegM * 0.7 * M;
     else if (P.rodzaj === 'szarza') chce = (this.gotowe('szarza', now) ? P.szarza.odM + 4 : P.ugryz.zasiegM * 0.8) * M;
     else if (P.rodzaj === 'wynurzenie') chce = P.klin.zasiegM * 0.8 * M;
+    else if (P.rodzaj === 'taran') chce = P.zamach.zasiegM * 0.75 * M;
     else chce = (this.stan === 'czeka' ? P.doskok.zasiegM * 1.25 : P.doskok.zasiegM * 0.8) * M;
     // Rój: krąży ciaśniej i nerwowo (częste zmiany kierunku).
     if (P.roj && Math.random() < 0.03) this.krazenie = -this.krazenie;
@@ -454,7 +476,7 @@ export class StworAI {
     s.vel.set(0, 0);
     this.until = now + this.zapowiedzMs();
     if (P.rodzaj === 'zasadzka') s.setAlpha(1);
-    if (atak === 'budzenie') { s.mimikra = false; this.h.toast?.(SZTUCZKI_TEKSTY.kopiec, 1600); }
+    if (atak === 'budzenie') { s.mimikra = false; this.h.toast?.(s.kindId === 'skrzyniak' ? SZTUCZKI_TEKSTY.skrzynia : SZTUCZKI_TEKSTY.kopiec, 1600); }
     if (atak === 'wynurz') this.kat = 0;
     const clip = atak === 'rzut' ? 'throw' : atak === 'taran' || atak === 'szarza' ? 'charge' : atak === 'tupniecie' ? 'stomp'
       : atak === 'rogi' ? 'horns' : atak === 'skok' ? (s.skokBandytow ? 'attack' : 'pounce') : atak === 'klin' ? 'bite'
@@ -474,6 +496,8 @@ export class StworAI {
     if (atak === 'szarza' && P.rodzaj === 'szarza') this.gotoweOd.szarza = now + P.szarza.coMs;
     if (atak === 'kopanie' && P.rodzaj === 'wynurzenie') this.gotoweOd.kopanie = now + P.kopanie.coMs;
     if (atak === 'siec' && P.sztuczki?.siec) this.gotoweOd.siec = now + P.sztuczki.siec.coMs;
+    if (atak === 'zaslona' && P.sztuczki?.zaslona) this.gotoweOd.zaslona = now + P.sztuczki.zaslona.coMs;
+    if (atak === 'pancerz' && P.sztuczki?.pancerz) this.gotoweOd.pancerz = now + P.sztuczki.pancerz.coMs;
   }
 
   private zapowiedzMs() {
@@ -485,6 +509,9 @@ export class StworAI {
       case 'wynurz': return P.rodzaj === 'wynurzenie' ? P.kopanie.grudkiMs : 900;
       case 'siec': return P.sztuczki?.siec?.zapowiedzMs ?? 1000;
       case 'budzenie': return P.sztuczki?.mimikra?.zapowiedzMs ?? 400;
+      case 'zamach': return P.rodzaj === 'taran' ? P.zamach.zapowiedzMs : 1200;
+      case 'zaslona': return P.sztuczki?.zaslona?.zapowiedzMs ?? 1100;
+      case 'pancerz': return P.sztuczki?.pancerz?.zapowiedzMs ?? 500;
       case 'doskok': return P.rodzaj === 'doskok' || P.rodzaj === 'zasadzka' ? P.doskok.zapowiedzMs : 600;
       case 'klin': return P.rodzaj === 'doskok' && P.klin ? P.klin.zapowiedzMs : P.rodzaj === 'wynurzenie' ? P.klin.zapowiedzMs : 800;
       case 'skok': return P.rodzaj === 'doskok' && P.skok ? P.skok.zapowiedzMs : 1300;
@@ -606,6 +633,9 @@ export class StworAI {
           pekniecia(R, 0, Math.PI * 2);
         }
         break;
+      case 'zamach':
+        if (P.rodzaj === 'taran') klin(P.zamach.zasiegM * M, P.zamach.polKata);
+        break;
       case 'rogi':
         if (P.rodzaj === 'boss') klin(P.rogi.zasiegM * M, P.rogi.polKata);
         break;
@@ -708,6 +738,30 @@ export class StworAI {
         this.fala(2.5 * M);
         break;
       }
+      case 'zamach':
+        if (P.rodzaj === 'taran' && this.wKlinie(P.zamach.zasiegM * M, P.zamach.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.zamach.obrazenie);
+        this.blysk(0xffc0a0);
+        this.fala(P.rodzaj === 'taran' ? P.zamach.zasiegM * M * 0.8 : 2 * M);
+        break;
+      case 'zaslona': {
+        const zs = P.sztuczki?.zaslona;
+        if (!zs) break;
+        const x = zs.naSobie ? s.x : p.x, y = zs.naSobie ? s.y : p.y;
+        this.strefy.push({ typ: 'zaslona', x, y, r: zs.promienM * M, od: now, do: now + zs.trwaMs, spowolnienie: 1, kolor: zs.kolor });
+        this.pyl(x, y, zs.kolor === 'sadza' ? 0x2a262e : zs.kolor === 'para' ? 0xe8eef2 : 0x8a7a62);
+        break;
+      }
+      case 'pancerz': {
+        const pz = P.sztuczki?.pancerz;
+        if (!pz) break;
+        s.pancerzDo = now + pz.trwaMs;
+        s.pancerzKat = this.kat;
+        s.pancerzKolce = pz.kolce;
+        this.s.vel.set(0, 0);
+        this.stan = 'odpoczynek';
+        this.until = s.pancerzDo;
+        return;
+      }
       case 'rogi':
         if (P.rodzaj === 'boss' && this.wKlinie(P.rogi.zasiegM * M, P.rogi.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.rogi.obrazenie);
         this.blysk(0xffc0a0);
@@ -742,6 +796,14 @@ export class StworAI {
       this.until = now + P.odslonietyMs;
       this.s.odslonietyDo = now + P.odslonietyMs;
       this.s.daze(now, P.odslonietyMs, '💫');
+    }
+    // TA: po zamachu długie okno na kontrę – ciosy ×1,5.
+    if (P.rodzaj === 'taran' && this.atak === 'zamach') { this.s.odslonietyDo = now + P.odslonietyMs; this.until = Math.max(this.until, now + P.odslonietyMs); }
+    // Rdza: po doskoku rdzawca zostaje plama rdzy (co `coMs`).
+    const k = P.sztuczki?.kaluza;
+    if (k?.typ === 'rdza' && this.atak === 'doskok' && now >= this.rdzaGotowaOd) {
+      this.rdzaGotowaOd = now + (k.coMs ?? 5000);
+      this.strefy.push({ typ: 'kaluza', rdza: true, x: this.s.x, y: this.s.y + 2, r: k.promienM * M, od: now, do: now + k.trwaMs, spowolnienie: k.spowolnienie });
     }
     // Rezerwacja trwa do końca odpoczynku (brief) – zwalniana w 'odpoczynek'.
   }
@@ -809,6 +871,16 @@ export class StworAI {
    */
   private sztuczkiTick(now: number, dist: number): boolean {
     const s = this.s, P = this.P, T = P.sztuczki;
+    // Dachowiec w trybie Rodzinnym: tylko syczy i ucieka – nigdy nie atakuje ani nie kradnie.
+    if (P.rodzinnyUcieka && this.h.rodzinny?.()) {
+      if (s.alpha < 1) s.setAlpha(1);
+      if (dist < 12 * M) {
+        if (!this.syczal) { this.syczal = true; this.h.toast?.(SZTUCZKI_TEKSTY.syk, 1800); }
+        this.idz(s.x + (s.x - this.h.player.x), s.y + (s.y - this.h.player.y), this.v * 1.2);
+      } else { s.vel.set(0, 0); if (dist > 30 * M) this.syczal = false; }
+      this.stan = 'patrol';
+      return true;
+    }
     if (s.podZiemia && this.stan !== 'podziemia' && !(this.stan === 'zapowiedz' && this.atak === 'wynurz')) this.wynurzTu();
     // Trafiony stwór ze zdobyczą upuszcza ją od razu (z premią) – kontra na Kradzież.
     if (s.modelHitAt > this.ostatniCios) {
@@ -1012,6 +1084,7 @@ export class StworAI {
   private strefyTick(now: number) {
     const g = this.gfxStrefy;
     g.clear();
+    this.gfxChmury.clear();
     if (!this.strefy.length) return;
     const p = this.h.player;
     const zyw = this.h.zywiolBohatera?.();
@@ -1019,12 +1092,26 @@ export class StworAI {
     this.strefy = this.strefy.filter((z) => {
       if (now >= z.do) return false;
       const w = Math.hypot((p.x - z.x) / z.r, (p.y - z.y) / (z.r * 0.75)) <= 1;
-      if (z.typ === 'kaluza') {
-        if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
-        if (w) this.h.spowolnij(z.spowolnienie, 250);
-      } else if (w && z.trzymala) this.h.spowolnij(z.spowolnienie, 250);
       const zostalo = Math.min(1, (z.do - now) / 800);
+      if (z.typ === 'zaslona') {
+        if (w && zyw === 'piorun') { this.h.toast?.(SZTUCZKI_TEKSTY.rozproszona, 1600); return false; }
+        if (w) this.h.zaslona?.(z.kolor ?? 'sadza', 250);
+        this.rysujChmure(this.gfxChmury, z, now, Math.min(zostalo, (now - z.od) / 300));
+        return true;
+      }
       if (z.typ === 'kaluza') {
+        if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
+        if (w) this.h.spowolnij(z.spowolnienie, 250);
+        if (w && z.rdza) this.h.rdza?.(300);
+      } else if (w && z.trzymala) this.h.spowolnij(z.spowolnienie, 250);
+      if (z.typ === 'kaluza' && z.rdza) {
+        g.fillStyle(0x7a3a1a, 0.5 * zostalo);
+        g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
+        g.fillStyle(0xb8602a, 0.55 * zostalo);
+        for (let i = 0; i < 6; i++) { const a = i * 1.1 + 0.3; g.fillEllipse(z.x + Math.cos(a) * z.r * 0.55, z.y + Math.sin(a) * z.r * 0.4, z.r * 0.45, z.r * 0.28); }
+        g.fillStyle(0xe8a050, 0.6 * zostalo);
+        for (let i = 0; i < 4; i++) g.fillRect(Math.round(z.x + Math.cos(i * 1.9) * z.r * 0.4), Math.round(z.y + Math.sin(i * 1.9) * z.r * 0.3), 1, 1);
+      } else if (z.typ === 'kaluza') {
         g.fillStyle(0x4e3826, 0.55 * zostalo);
         g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
         g.fillStyle(0x6a4e36, 0.6 * zostalo);
@@ -1034,6 +1121,21 @@ export class StworAI {
       } else this.rysujSiec(g, z, zostalo, wloczka);
       return true;
     });
+  }
+
+  /** Chmura Zasłony: kłęby (sadza czarna, para jasnoszara, kurz brązowawy), dość gęste, żeby stwory w środku były cieniem. */
+  private rysujChmure(g: Phaser.GameObjects.Graphics, z: Strefa, now: number, a: number) {
+    const [c1, c2] = z.kolor === 'para' ? [0xdfe6ea, 0xf6f8fa] : z.kolor === 'kurz' ? [0x7a6a52, 0x9a8a6e] : [0x24202a, 0x3a3640];
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const k = (i / n) * Math.PI * 2 + Math.sin(now / 900 + i) * 0.3;
+      const rr = z.r * (0.25 + 0.6 * (((i * 37) % 10) / 10));
+      const R = z.r * (0.42 + 0.12 * Math.sin(now / 400 + i * 1.7));
+      g.fillStyle(i % 2 ? c1 : c2, 0.42 * a);
+      g.fillCircle(z.x + Math.cos(k) * rr, z.y - 4 + Math.sin(k) * rr * 0.7, R);
+    }
+    g.fillStyle(c1, 0.5 * a);
+    g.fillCircle(z.x, z.y - 4, z.r * 0.5);
   }
 
   private rysujSiec(g: Phaser.GameObjects.Graphics, z: Strefa, a: number, wloczka: boolean) {

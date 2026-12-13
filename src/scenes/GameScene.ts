@@ -146,6 +146,7 @@ import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { SZTUCZKI_TEKSTY, kartaRodzaju } from '../content/bestiariusz';
+import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
 import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
@@ -688,6 +689,13 @@ export class GameScene extends Phaser.Scene {
   private spowolnienieDo = 0;
   /** Caught in a web (StworAI Sieć): stands until then or until `ciosow` swings cut it. */
   private wSieci: { do: number; ciosow: number } | null = null;
+  /** Etap 2b: do kiedy bohater stoi w rdzy (broń tępi się podwójnie) i w chmurze Zasłony (ekran ciemnieje). */
+  private rdzaDo = 0;
+  private rdzaPowiedziana = false;
+  private zaslonaDo = 0;
+  private zaslonaKolor: 'sadza' | 'para' | 'kurz' = 'sadza';
+  private zaslonaObraz?: Phaser.GameObjects.Image;
+  private zaslonaPowiedziana = 0;
   private spowolnienie = 1;
   /** Seconds of ACTIVE simulation (never advances while paused/hidden/in a dialog): the łowiska respawn clock. */
   private lowiskaCzasS = 0;
@@ -721,6 +729,15 @@ export class GameScene extends Phaser.Scene {
     const naMimikre = () => this.toast(SZTUCZKI_TEKSTY.wykryty, 1500);
     this.events.on('mimikra-wykryta', naMimikre);
     this.events.once('shutdown', () => this.events.off('mimikra-wykryta', naMimikre));
+    // Pancerz (StworAI, etap 2b): cios od przodu odbity – kolce/zębatki ranią; lód zbija pancerz.
+    const naPancerz = (e: Enemy) => {
+      this.toast(SZTUCZKI_TEKSTY.odbite, 1400);
+      if (e.pancerzKolce > 0) this.wilkHost().hurt(new Phaser.Math.Vector2(e.x, e.y), e.pancerzKolce);
+    };
+    const naZbity = () => this.toast(SZTUCZKI_TEKSTY.zbity, 1500);
+    this.events.on('pancerz-odbil', naPancerz);
+    this.events.on('pancerz-zbity', naZbity);
+    this.events.once('shutdown', () => { this.events.off('pancerz-odbil', naPancerz); this.events.off('pancerz-zbity', naZbity); this.zaslonaObraz = undefined; });
     // Include create() itself: preparing the first chunks can occupy several seconds.
     this.introSince = loadingGame() ? this.time.now : null;
     // Keep workers/updates active without competing with the opaque intro for
@@ -1784,6 +1801,7 @@ export class GameScene extends Phaser.Scene {
     this.scenki?.update(this.player.x, this.player.y, now);
     if (now >= this.ksiegaAt) { this.ksiegaAt = now + 500; this.sprawdzKsiege(); }
     if (this.wSieci && now >= this.wSieci.do) this.wSieci = null;
+    this.rysujZaslone(now);
     this.streets.update(this.player.x, this.player.y, now);
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
@@ -3271,12 +3289,51 @@ export class GameScene extends Phaser.Scene {
       },
       toast: (t, ms) => this.toast(t, ms ?? 2000),
       wloczka: () => bezPajakow(),
+      rdza: (ms) => {
+        this.rdzaDo = Math.max(this.rdzaDo, this.time.now + ms);
+        if (!this.rdzaPowiedziana && session.level.zuzycie) { this.rdzaPowiedziana = true; this.toast(SZTUCZKI_TEKSTY.rdza, 2000); }
+      },
+      zaslona: (kolor, ms) => {
+        if (this.time.now >= this.zaslonaDo && this.time.now - this.zaslonaPowiedziana > 6000) { this.zaslonaPowiedziana = this.time.now; this.toast(SZTUCZKI_TEKSTY.wChmurze, 1500); }
+        this.zaslonaDo = Math.max(this.zaslonaDo, this.time.now + ms);
+        this.zaslonaKolor = kolor;
+      },
+      rodzinny: () => session.level.wiek <= 6,
       inni: (me) => {
         const out: { x: number; y: number }[] = [];
         for (const [e] of this.wilki) if (e !== me && !e.isDead && Math.abs(e.x - me.x) < 30 && Math.abs(e.y - me.y) < 30) out.push(e);
         return out;
       },
     };
+  }
+
+  /** Zasłona (etap 2b): ciemność (sadza, kurz) albo mleczna para wokół bohatera, z małym jaśniejszym kręgiem przy nim. */
+  private rysujZaslone(now: number) {
+    const cel = now < this.zaslonaDo ? 1 : 0;
+    if (!this.zaslonaObraz && !cel) return;
+    if (!this.zaslonaObraz) {
+      const key = 'zaslona-krag2';
+      if (!this.textures.exists(key)) {
+        const c = this.textures.createCanvas(key, 256, 256)!;
+        const ctx = c.getContext();
+        const gr = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+        gr.addColorStop(0, 'rgba(255,255,255,0)');
+        gr.addColorStop(0.12, 'rgba(255,255,255,0.7)');
+        gr.addColorStop(0.3, 'rgba(255,255,255,1)');
+        gr.addColorStop(1, 'rgba(255,255,255,1)');
+        ctx.fillStyle = gr;
+        ctx.fillRect(0, 0, 256, 256);
+        c.refresh();
+      }
+      this.zaslonaObraz = this.add.image(0, 0, key).setDepth(999_600).setAlpha(0);
+    }
+    const o = this.zaslonaObraz;
+    const v = this.cameras.main.worldView;
+    o.setPosition(this.player.x, this.player.y - 6).setDisplaySize(Math.max(v.width, v.height) * 1.5, Math.max(v.width, v.height) * 1.5);
+    o.setTint(this.zaslonaKolor === 'para' ? 0xdde4ea : this.zaslonaKolor === 'kurz' ? 0x3a3024 : 0x141218);
+    const docel = cel * (this.zaslonaKolor === 'para' ? 0.85 : 0.8);
+    o.setAlpha(o.alpha + (docel - o.alpha) * 0.15);
+    o.setVisible(o.alpha > 0.01);
   }
 
   /** A lingering effect's tick (burning, acid, poison): no knock-back; fractions add up. */
@@ -7034,35 +7091,61 @@ export class GameScene extends Phaser.Scene {
   private openWorkshop(p: CityPlace, tab = 0) {
     const fixes = repairable();
     const goods = (['ruda_zelaza', 'miedz', 'wegiel', 'drewno'] as Owoc[]).filter(f => fruitCount(f) > 0);
+    // Atlas bestiariusza, etap 2b: talizmany z trofeów (content/talizmany.ts).
+    const przepisy = PRZEPISY_TALIZMANOW.filter((r) => item(r.przedmiot));
+    const skladniki = (r: PrzepisTalizmanu) => r.skladniki.map((s) => `${OWOCE[s.co].nazwa} ${Math.min(fruitCount(s.co), s.ile)}/${s.ile}`).join(', ');
+    const brakuje = (r: PrzepisTalizmanu) => r.skladniki.some((s) => fruitCount(s.co) < s.ile);
     const entries: ShopEntry[] = tab === 0 ? fixes.map((id, index) => ({
       id: `repair:${id}`, index, name: `Napraw: ${item(id)!.nazwa}`, category: 'services',
       picture: itemPictureUrl(id), description: 'Mechanik przywróci sprzętowi pełną wytrzymałość.',
       stats: [['Wytrzymałość', `${condition(id)!.left}/${condition(id)!.max}`]],
       price: repairCost(id), action: 'NAPRAW', refresh: true,
-    })) : goods.map((f, index) => ({
+    })) : tab === 1 ? goods.map((f, index) => ({
       id: `sell:${f}`, index, name: OWOCE[f].nazwa, category: 'supplies', picture: goodsPicture(f),
       description: 'Mechanik odkupi cały zapas tego surowca z plecaka.',
       stats: [['Liczba', String(fruitCount(f))], ['Za sztukę', `${OWOCE[f].cena} monet`]],
       price: fruitCount(f) * OWOCE[f].cena, action: 'SPRZEDAJ', refresh: true,
+    })) : przepisy.map((r, index) => ({
+      id: `talizman:${r.przedmiot}`, index, name: item(r.przedmiot)!.nazwa, category: 'magic',
+      picture: itemPictureUrl(r.przedmiot), icon: '🔩', description: item(r.przedmiot)!.opis ?? '',
+      stats: [[tx('Trofea', 'Trophies'), skladniki(r)]],
+      price: r.zloto, action: tx('WYTWÓRZ', 'MAKE'), refresh: true,
+      disabledReason: brakuje(r) ? tx('Brakuje trofeów: ', 'Missing trophies: ') + skladniki(r) : undefined,
     }));
     const text = tab === 0 ? 'Napraw sprzęt u mechanika. Jeśli jest sprawny, naprawa nie jest potrzebna.'
-      : `Mechanik skupuje rudę żelaza po ${OWOCE.ruda_zelaza.cena} monet, rudę miedzi po ${OWOCE.miedz.cena}, węgiel po ${OWOCE.wegiel.cena} i drewno po ${OWOCE.drewno.cena} monet za sztukę.`;
+      : tab === 1 ? `Mechanik skupuje rudę żelaza po ${OWOCE.ruda_zelaza.cena} monet, rudę miedzi po ${OWOCE.miedz.cena}, węgiel po ${OWOCE.wegiel.cena} i drewno po ${OWOCE.drewno.cena} monet za sztukę.`
+      : tx('Mechanik złoży talizman z trofeów stworów i twojej dopłaty. Trofea sprzedasz też w każdym sklepie.', 'The mechanic will put a talisman together from creature trophies and your payment. Any shop also buys trophies.');
     this.shopDialog(p, {
       title: `Warsztat — ${p.name}`, text,
-      tabs: { labels: ['NAPRAW', 'SPRZEDAJ'], active: tab, colors: [0x2f6f9f, 0x3fa34d] },
+      tabs: { labels: ['NAPRAW', 'SPRZEDAJ', tx('WYTWÓRZ', 'MAKE')], active: tab, colors: [0x2f6f9f, 0x3fa34d, 0x9a6a2a] },
       buttons: [...entries.map(e => e.name), 'Wyjdź'],
       onChoose: i => {
         if (i < 0) return this.openWorkshop(p, -1 - i);
         if (i >= entries.length) return;
         if (tab === 0) this.repairItem(fixes[i]);
-        else {
+        else if (tab === 1) {
           const f = goods[i], n = fruitCount(f);
           if (!n || !takeFruit(f, n)) return;
           const value = n * OWOCE[f].cena;
           earn(value); this.emitHud(); this.save(); this.toast(`Sprzedane za ${value} monet!`);
-        }
+        } else this.wytworzTalizman(przepisy[i]);
       },
     }, entries, () => this.openWorkshop(p, tab), text);
+  }
+
+  /** Talisman from trophies (atlas stage 2b): ingredients and gold are taken only when the item fits in the backpack. */
+  private wytworzTalizman(r: PrzepisTalizmanu) {
+    const p = item(r.przedmiot);
+    if (!p) return;
+    if (r.skladniki.some((s) => fruitCount(s.co) < s.ile)) { this.toast(tx('Brakuje trofeów.', 'Not enough trophies.')); return; }
+    if (session.coins < r.zloto) { this.toast(tx('Brakuje złota.', 'Not enough gold.')); return; }
+    if (gear.bag.length >= PLECAK.miejsc) { this.toast(tx('Plecak pełny – zrób miejsce na talizman.', 'Backpack full – make room for the talisman.')); return; }
+    for (const s of r.skladniki) takeFruit(s.co, s.ile);
+    if (!addItem(r.przedmiot)) { for (const s of r.skladniki) for (let k = 0; k < s.ile; k++) addFruit(s.co); return; }
+    spend(r.zloto);
+    this.emitHud();
+    this.save();
+    this.toast(tx(`🔩 Gotowe: ${p.nazwa} – załóż go w Kufrze na miejsce talizmanu.`, `🔩 Done: ${p.nazwa} – wear it in a talisman slot in the Trunk.`), 3200);
   }
 
   /** Exchange the recipe's ingredient group and money for a saved item; failures take nothing. */
@@ -8274,6 +8357,8 @@ export class GameScene extends Phaser.Scene {
   /** One blow or shot wore the weapon: say when it got blunt, broke or shattered. */
   private wearWeapon(id: string | null | undefined) {
     const p = item(id);
+    // Rdza rdzawców (etap 2b): walcząc w rdzy, broń tępi się podwójnie (tylko tryby ze zużyciem).
+    if (this.time.now < this.rdzaDo && session.level.zuzycie) useWeapon(id, session.level.zuzycie);
     const r = useWeapon(id, session.level.zuzycie);
     if (!p || r === 'ok') return;
     if (r === 'warn') this.toast(`⚠️ ${p.nazwa} się tępi – napraw go w sklepie.`, 2600);

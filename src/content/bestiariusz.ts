@@ -57,6 +57,60 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     doskok: { zasiegM: 9, trafienieM: 1.1, predkosc: 32, zapowiedzMs: 800, ms: 340, obrazenie: 4 },
     sztuczki: { siec: { ...SIEC, promienM: 8, zasiegM: 16, coMs: 5500 }, szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 } },
   },
+
+  // ---- Fala A (etap 2b, miasto i wnętrza) ----
+  // DY + Zasłona(sadza): trzyma dystans, rzuca grudą sadzy, co jakiś czas chmurą sadzy w twoje miejsce.
+  kominiarz: {
+    rodzaj: 'dystans', wzrokM: 42, gubiM: 75, predkosc: 9, odpoczynekMs: 1200,
+    trzymaM: [11, 16], uciekaOdM: 7,
+    rzut: { zasiegM: 22, predkosc: 22, promienM: 0.6, zapowiedzMs: 900, obrazenie: 1 },
+    sztuczki: { zaslona: { odM: 4, zasiegM: 18, zapowiedzMs: 1100, promienM: 11, trwaMs: 3000, coMs: 8000, kolor: 'sadza' } },
+  },
+  // RO + Kałuża(rdza): rój żuczków; gdzie gryzą, zostaje rdza – w niej broń tępi się szybciej.
+  rdzawiec: {
+    rodzaj: 'doskok', roj: true, wzrokM: 36, gubiM: 65, predkosc: 11, odpoczynekMs: 950,
+    doskok: { zasiegM: 4, trafienieM: 0.8, predkosc: 28, zapowiedzMs: 600, ms: 230, obrazenie: 1 },
+    sztuczki: { kaluza: { promienM: 5, trwaMs: 6500, spowolnienie: 0.85, typ: 'rdza', coMs: 5000 } },
+  },
+  // TA + Pancerz: mechaniczny chrząszcz, nakręca sprężynę przed zamachem, zwija się w kulę z zębatek.
+  zebatkowy_zuk: {
+    rodzaj: 'taran', wzrokM: 40, gubiM: 70, predkosc: 6, odpoczynekMs: 1700,
+    zamach: { zasiegM: 4.5, polKata: 1.0, zapowiedzMs: 1150, obrazenie: 3 },
+    odslonietyMs: 1500,
+    sztuczki: { pancerz: { odM: 7, zapowiedzMs: 500, trwaMs: 2500, coMs: 7000, kolce: 1 } },
+  },
+  // Elita żuka: większy, mocniej, a ranny wpada w szał.
+  nakrecany_taran: {
+    rodzaj: 'taran', wzrokM: 48, gubiM: 85, predkosc: 6.5, odpoczynekMs: 1800,
+    zamach: { zasiegM: 6, polKata: 1.15, zapowiedzMs: 1250, obrazenie: 5 },
+    odslonietyMs: 1700,
+    sztuczki: { pancerz: { odM: 8, zapowiedzMs: 550, trwaMs: 2800, coMs: 6500, kolce: 2 }, szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 } },
+  },
+  // RO (z powietrza) + Zasłona(kurz): stado nietoperzy, trzepot skrzydeł podnosi kurz wokół ciebie.
+  gacek: {
+    rodzaj: 'doskok', roj: true, lata: true, wzrokM: 40, gubiM: 70, predkosc: 13, odpoczynekMs: 900,
+    doskok: { zasiegM: 5, trafienieM: 0.8, predkosc: 30, zapowiedzMs: 550, ms: 240, obrazenie: 1 },
+    sztuczki: { zaslona: { odM: 0, zasiegM: 6, zapowiedzMs: 900, promienM: 9, trwaMs: 2500, coMs: 9000, kolor: 'kurz' } },
+  },
+  // ZA + Kradzież: nocne koty skaczą z murków i porywają łup; w Rodzinnym tylko syczą i uciekają.
+  dachowiec: {
+    rodzaj: 'zasadzka', rodzinnyUcieka: true, wzrokM: 38, gubiM: 70, predkosc: 13, odpoczynekMs: 1000, flankaM: 6, ukrycieAlfa: 0.5,
+    doskok: { zasiegM: 7, trafienieM: 0.9, predkosc: 36, zapowiedzMs: 600, ms: 260, obrazenie: 1 },
+    sztuczki: { kradziez: { zasiegM: 20, predkosc: 16, noraM: [20, 35], premiaZlota: 3 } },
+  },
+  // TA + Zasłona(para): golem z rur kotłowni; para z zaworów zapowiada wybuch pary wokół niego. Rzadka elita.
+  rurowy_golem: {
+    rodzaj: 'taran', wzrokM: 44, gubiM: 80, predkosc: 5, odpoczynekMs: 2000,
+    zamach: { zasiegM: 6.5, polKata: 1.2, zapowiedzMs: 1350, obrazenie: 6 },
+    odslonietyMs: 1800,
+    sztuczki: { zaslona: { odM: 0, zasiegM: 9, zapowiedzMs: 1300, promienM: 12, trwaMs: 3000, coMs: 7500, kolor: 'para', naSobie: true } },
+  },
+  // ZA + Mimikra: skrzynia, która gryzie – zdradza ją jeden ząb w szparze wieka.
+  skrzyniak: {
+    rodzaj: 'zasadzka', wzrokM: 30, gubiM: 60, predkosc: 8, odpoczynekMs: 1100, flankaM: 5, ukrycieAlfa: 1,
+    doskok: { zasiegM: 5, trafienieM: 1, predkosc: 30, zapowiedzMs: 650, ms: 260, obrazenie: 3 },
+    sztuczki: { mimikra: { budziM: 3, zapowiedzMs: 400, obrazenie: 5 } },
+  },
 };
 
 /**
@@ -72,6 +126,8 @@ export const OBSADA = {
     pajakiWLesie: 0.5, tkaczka: 0.2,
     /** Małe łowisko w parku: czasem szczury (z Królem) zamiast wilków/chochlików. */
     szczuryWParku: 0.25, krolWParku: 0.3,
+    /** Nocą (słońce pod horyzontem) w parku: stado dachowców zamiast szczurów/wilków (etap 2b). */
+    dachowceNoca: 0.4,
   },
   dom: {
     /** Piwnica zajętego domu: szczury i kopacze; pierwsza grupa z elitą (Król albo stary kopacz). */
@@ -79,7 +135,20 @@ export const OBSADA = {
     elitaPiwnicy: 0.6, krolCzyKopacz: 0.6,
     /** Najwyższe piętro (strych) domu z ≥ 2 piętrami: udział pająków i szansa na tkaczkę w pierwszej grupie. */
     pajakiNaStrychu: 0.35, tkaczkaNaStrychu: 0.3,
+    // ---- Fala A (etap 2b) ----
+    /** Strych: gacki i kominiarze obok pająków. */
+    gackiNaStrychu: 0.25, kominiarzeNaStrychu: 0.2,
+    /** Piętro domu ze steampunkiem (rury, kotły): kominiarze z kotłowni. */
+    kominiarzeWKotlowni: 0.25,
+    /** Parter: rdzawce z garaży (każdy dom) i zębatkowe żuki (domy chochlików – składają je z kradzionego metalu). */
+    rdzawceNaParterze: 0.15, zukiChochlikow: 0.25,
+    /** Piwnica: elita – w domu chochlików czasem Nakręcany Taran, w domu pełnym kotłów (steampunk 2) czasem Rurowy golem. */
+    taranChochlikow: 0.4, golemWKotlach: 0.35,
+    /** Piwnica: szansa na jednego skrzyniaka (udaje skrzynię) w losowym pokoju. */
+    skrzyniak: 0.3,
   },
+  /** Lochy: od tego poziomu w dół czasem skrzyniak (`skrzyniakLochu` szansa na poziom). */
+  loch: { skrzyniakOdPoziomu: 2, skrzyniakLochu: 0.25 },
 };
 
 /** Napisy sztuczek (komunikaty w grze). */
@@ -95,6 +164,14 @@ export const SZTUCZKI_TEKSTY = {
   get wykryty() { return tx('Wykryty! Cios krytyczny', 'Spotted! Critical hit'); },
   get osuszone() { return tx('Błoto zastygło pod twoją bronią', 'The mud hardened under your weapon'); },
   get szal() { return tx('wpada w szał!', 'goes berserk!'); },
+  get wChmurze() { return tx('Ciemno! Wyjdź z chmury', 'Dark! Walk out of the cloud'); },
+  get rozproszona() { return tx('⚡ Piorun rozpędził chmurę', '⚡ Lightning scattered the cloud'); },
+  get odbite() { return tx('Odbite! Zajdź od tyłu albo strzelaj', 'Bounced! Go round its back or shoot'); },
+  get zbity() { return tx('❄ Lód zbił pancerz!', '❄ Frost broke the armour!'); },
+  get rdza() { return tx('Rdza! Broń tępi się tu szybciej', 'Rust! Your weapon dulls faster here'); },
+  get rdzaSucha() { return tx('Rdza wyschła pod twoją bronią', 'The rust dried under your weapon'); },
+  get syk() { return tx('🐈 Kot syczy i ucieka na murek', '🐈 The cat hisses and runs onto a wall'); },
+  get skrzynia() { return tx('Skrzynia… ma zęby?!', 'The chest… has teeth?!'); },
 };
 
 /** Rola walki – krótki opis do Księgi. */
@@ -105,6 +182,7 @@ export const ROLE = {
   RO: { pl: 'Rój', en: 'Swarm', jak: { pl: 'Wiele słabych naraz, ale gryzą najwyżej dwa. Walcz plecami do ściany.', en: 'Many weak ones, but at most two bite at once. Fight with your back to a wall.' } },
   DY: { pl: 'Dystans', en: 'Ranged', jak: { pl: 'Rzuca z daleka i ucieka, gdy podejdziesz.', en: 'Throws from afar and flees when you close in.' } },
   DO: { pl: 'Doskok', en: 'Lunge', jak: { pl: 'Podchodzi i doskakuje. Odsuń się, gdy przysiądzie.', en: 'Closes in and lunges. Step away when it crouches.' } },
+  TA: { pl: 'Taran', en: 'Ram', jak: { pl: 'Wolny, długo bierze zamach i bije szeroko. Odsuń się, a po ciosie bij – wtedy jest odsłonięty.', en: 'Slow, winds up long and swings wide. Step back, then strike after the blow – it is exposed.' } },
   BO: { pl: 'Kolos', en: 'Colossus', jak: { pl: 'Wolny, ale bije szeroko. Okno na cios jest po jego ataku.', en: 'Slow but hits wide. Strike after its attack.' } },
 } as const;
 export type Rola = keyof typeof ROLE;
@@ -117,6 +195,13 @@ const SZTUCZKA = {
   kaluza: { pl: 'Kałuża – wychodzi z ziemi w błocie, które spowalnia. Broń ognia albo lodu je utwardza.', en: 'Puddle – comes up in mud that slows you. A fire or frost weapon hardens it.' },
   mimikra: { pl: 'Mimikra – udaje kopiec ziemi. Kopiec oddycha i ma pazury – uderz pierwszy, a trafisz krytycznie.', en: 'Mimicry – poses as a mound of soil. The mound breathes and has claws – strike first for a critical hit.' },
   szal: { pl: 'Szał – ranna przyspiesza; poznasz po czerwonych oczach.', en: 'Frenzy – speeds up when wounded; you will know it by the red eyes.' },
+  sadza: { pl: 'Zasłona – nabiera powietrza i dmucha chmurą sadzy w twoje miejsce. W chmurze robi się ciemno: wyjdź z niej. Broń piorunu ją rozprasza.', en: 'Veil – draws breath and blows a cloud of soot where you stand. Inside it goes dark: walk out. A lightning weapon scatters it.' },
+  kurz: { pl: 'Zasłona – stado trzepocze skrzydłami i wzbija kurz wokół ciebie. Wyjdź z chmury; piorun ją rozprasza.', en: 'Veil – the flock flaps its wings and raises dust around you. Walk out of the cloud; lightning scatters it.' },
+  para: { pl: 'Zasłona – zawory syczą, a po chwili golem wybucha parą wokół siebie. Odejdź, zanim buchnie; piorun rozprasza parę.', en: 'Veil – the valves hiss, then the golem bursts steam all around. Back off before it blows; lightning scatters it.' },
+  pancerz: { pl: 'Pancerz – kuli się w kulę z zębatek: ciosy od przodu odbija, a zębatki ranią. Zajdź od tyłu, strzelaj albo przeczekaj; lód zbija pancerz.', en: 'Armour – curls into a ball of cogs: blows from the front bounce and the cogs bite back. Go round its back, shoot, or wait; frost breaks it.' },
+  rdza: { pl: 'Kałuża rdzy – gdzie gryzą, zostaje rdza; walcząc w niej, szybciej tępisz broń. Wyjdź z rdzy; ogień i lód ją wysuszają.', en: 'Rust puddle – where they bite, rust stays; fighting in it dulls your weapon faster. Step out; fire and frost dry it.' },
+  kot: { pl: 'Kradzież – porywa łup z ziemi i ucieka na murek. Traf go po drodze, a odda. W trybie Rodzinnym tylko syczy i ucieka.', en: 'Theft – grabs loot from the ground and runs onto a wall. Hit it on the way and it drops it. In Family mode it only hisses and runs.' },
+  skrzynia: { pl: 'Mimikra – udaje skrzynię. Zdradza ją jeden ząb w szparze wieka – uderz pierwsza, a trafisz krytycznie.', en: 'Mimicry – poses as a chest. One tooth in the lid gap gives it away – strike first for a critical hit.' },
 };
 
 export interface KartaKsiegi {
@@ -163,6 +248,39 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'jaskinie, ciemne strychy, głąb leśnych łowisk', en: 'caves, dark attics, deep forest hunting grounds' },
     trop: { get pl() { return bezPajakow() ? 'całe przejście zasnute kolorową włóczką' : 'całe przejście zasnute grubą siecią'; }, get en() { return bezPajakow() ? 'a whole passage wrapped in coloured yarn' : 'a whole passage wrapped in a thick web'; } },
     lup: () => bezPajakow() ? tx('złoty motek, włóczka', 'golden skein, yarn') : tx('jedwab tkaczki, nić pajęcza', 'weaver silk, spider silk') },
+  // ---- Fala A (etap 2b) ----
+  { rodzaje: ['kominiarz'], elity: [], nazwa: () => tx('Kominiarz', 'Sootling'), rola: 'DY', sztuczka: () => t(SZTUCZKA.sadza), nowy: true,
+    region: { pl: 'kominy, kotłownie i strychy miast', en: 'chimneys, boiler rooms and town attics' },
+    trop: { pl: 'czarne odciski łapek wokół pieca, ciepła sadza', en: 'black paw prints round a stove, warm soot' },
+    lup: () => tx('sadza', 'soot') },
+  { rodzaje: ['rdzawiec'], elity: [], nazwa: () => tx('Rdzawiec', 'Rustbeetle'), rola: 'RO', sztuczka: () => t(SZTUCZKA.rdza), nowy: true,
+    region: { pl: 'garaże, złomowiska i zaplecza warsztatów', en: 'garages, scrapyards and workshop yards' },
+    trop: { pl: 'rude plamy na betonie, ponadgryzane blachy', en: 'rusty stains on concrete, nibbled sheet metal' },
+    lup: () => tx('rdzawy pancerzyk', 'rusty shell') },
+  { rodzaje: ['zebatkowy_zuk'], elity: ['nakrecany_taran'], nazwa: () => tx('Zębatkowy żuk', 'Cogbeetle'), rola: 'TA', sztuczka: () => t(SZTUCZKA.pancerz), nowy: true,
+    region: { pl: 'piwnice i zaplecza, gdzie chochliki składają kradziony metal', en: 'cellars and yards where imps put stolen metal together' },
+    trop: { pl: 'cykanie sprężyny i rozsypane śrubki', en: 'a spring ticking and scattered screws' },
+    lup: () => tx('zębatki · Nakręcany Taran: sprężyna', 'cogs · Wind-up Ram: mainspring') },
+  { rodzaje: ['nakrecany_taran'], elity: [], nazwa: () => tx('Nakręcany Taran', 'Wind-up Ram'), rola: 'TA', sztuczka: () => t(SZTUCZKA.szal), nowy: true,
+    region: { pl: 'głębokie piwnice zajętych domów', en: 'deep cellars of taken houses' },
+    trop: { pl: 'wielki kluczyk sterczący z grzbietu', en: 'a huge key sticking out of its back' },
+    lup: () => tx('sprężyna, zębatki', 'mainspring, cogs') },
+  { rodzaje: ['gacek'], elity: [], nazwa: () => tx('Gacek strychowy', 'Attic bat'), rola: 'RO', sztuczka: () => t(SZTUCZKA.kurz), nowy: true,
+    region: { pl: 'strychy, wieże i krypty; nocą nad ulicami', en: 'attics, towers and crypts; over streets at night' },
+    trop: { pl: 'piski pod dachem, kurz osypujący się z belek', en: 'squeaks under the roof, dust falling from beams' },
+    lup: () => tx('błona skrzydła', 'wing membrane') },
+  { rodzaje: ['dachowiec'], elity: [], nazwa: () => tx('Dachowiec', 'Alley cat'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.kot), nowy: true,
+    region: { pl: 'murki, podwórka i parki – nocą', en: 'walls, yards and parks – at night' },
+    trop: { pl: 'świecące oczy na murku, przewrócony kosz', en: 'glowing eyes on a wall, a knocked-over bin' },
+    lup: () => tx('koci wąs', 'cat whisker') },
+  { rodzaje: ['rurowy_golem'], elity: [], nazwa: () => tx('Rurowy golem', 'Pipe golem'), rola: 'TA', sztuczka: () => t(SZTUCZKA.para), nowy: true,
+    region: { pl: 'kotłownie, hale i warsztaty – rzadko', en: 'boiler rooms, halls and workshops – rarely' },
+    trop: { pl: 'syk zaworów i mokre ściany od pary', en: 'hissing valves and walls wet with steam' },
+    lup: () => tx('mosiężny zawór', 'brass valve') },
+  { rodzaje: ['skrzyniak'], elity: [], nazwa: () => tx('Skrzyniak', 'Chestbiter'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.skrzynia), nowy: true,
+    region: { pl: 'tylko głębsze piwnice i lochy', en: 'only deeper cellars and dungeons' },
+    trop: { pl: 'skrzynia, której nikt tu nie stawiał – i jeden ząb', en: 'a chest nobody put here – and one tooth' },
+    lup: () => tx('ząb skrzyniaka i lepszy łup niż ze zwykłej skrzyni', 'chestbiter tooth and better loot than a plain chest') },
   { rodzaje: ['glut'], elity: ['wielki_glut'], nazwa: () => tx('Chochlik', 'Imp'), rola: 'DY',
     region: { pl: 'miasta, parki i zajęte domy', en: 'towns, parks and taken houses' },
     trop: { pl: 'chichot i brzęk kradzionego metalu', en: 'giggling and the clink of stolen metal' },

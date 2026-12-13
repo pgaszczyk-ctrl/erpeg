@@ -34,7 +34,7 @@ export const LOCHY: Record<RodzajLochu, OpisLochu> = {
     get nazwa() { return tx('Krypta pod cmentarzem', 'Crypt under the cemetery'); },
     get wejscie() { return tx('Między nagrobkami kamienne schody schodzą w ciemność. Z dołu ciągnie chłodem i czymś, co chrobocze.\n\nZejść do krypty?', 'Between the gravestones, stone steps lead down into the dark. Cold air rises from below, and something is scratching.\n\nGo down into the crypt?'); },
     wezly: [[4, 3], [5, 4]],
-    potwory: ['szkielet', 'szkielet', 'zombie', 'pajak', 'szczur'],
+    potwory: ['szkielet', 'szkielet', 'zombie', 'pajak', 'szczur', 'gacek', 'gacek'],
     straznik: 'upior',
     obstawa: ['szkielet', 'szkielet'],
     kolory: {
@@ -51,7 +51,7 @@ export const LOCHY: Record<RodzajLochu, OpisLochu> = {
     get nazwa() { return tx('Katakumby pod świątynią', 'Catacombs under the temple'); },
     get wejscie() { return tx('Za świątynią, pod murem, okute drzwiczki prowadzą do starych katakumb. Ktoś je niedawno wyważył…\n\nZejść do katakumb?', 'Behind the temple, by the wall, an iron-bound hatch leads to old catacombs. Someone forced it open not long ago…\n\nGo down into the catacombs?'); },
     wezly: [[3, 3], [4, 4]],
-    potwory: ['glut', 'glut', 'szkielet', 'bandyta', 'szczur', 'szczur', 'pajak'],
+    potwory: ['glut', 'glut', 'szkielet', 'bandyta', 'szczur', 'szczur', 'pajak', 'kominiarz', 'zebatkowy_zuk', 'rdzawiec'],
     straznik: 'wielki_glut',
     obstawa: ['glut', 'glut'],
     kolory: {
@@ -70,7 +70,7 @@ export const LOCHY: Record<RodzajLochu, OpisLochu> = {
     get nazwa() { return tx('Jaskinia pod obozem', 'Cave under the camp'); },
     get wejscie() { return tx('Za namiotem herszta skały rozstępują się w czarną szczelinę. Z dołu dochodzi warczenie i stukot kopyt o kamień.\n\nZejść do jaskini?', 'Behind the chieftain\'s tent the rocks part into a black crack. Growling and the clatter of hooves on stone rise from below.\n\nGo down into the cave?'); },
     wezly: [[4, 4], [6, 5]],
-    potwory: ['warg', 'bandyta', 'warg', 'szkielet', 'zombie', 'bandyta', 'pajak', 'pajak', 'kopacz'],
+    potwory: ['warg', 'bandyta', 'warg', 'szkielet', 'zombie', 'bandyta', 'pajak', 'pajak', 'kopacz', 'gacek', 'gacek'],
     straznik: 'koziol',
     obstawa: ['warg', 'warg', 'bandyta'],
     kolory: {
@@ -89,7 +89,7 @@ export const LOCHY: Record<RodzajLochu, OpisLochu> = {
     get nazwa() { return tx('Opuszczona kopalnia', 'Abandoned mine'); },
     get wejscie() { return tx('Spróchniałe stemple podpierają wejście do sztolni. Szyny znikają w ciemności, a z głębi dochodzi stukanie – jakby ktoś wciąż kopał.\n\nZejść do kopalni?', 'Rotten props hold up the mouth of the adit. Rails vanish into the dark, and from deep inside comes a tapping – as if someone were still digging.\n\nGo down into the mine?'); },
     wezly: [[3, 3], [5, 4]],
-    potwory: ['szkielet', 'glut', 'warg', 'zombie', 'glut', 'bandyta', 'kopacz', 'kopacz', 'pajak'],
+    potwory: ['szkielet', 'glut', 'warg', 'zombie', 'glut', 'bandyta', 'kopacz', 'kopacz', 'pajak', 'rdzawiec', 'rdzawiec', 'zebatkowy_zuk'],
     straznik: 'koziol',
     obstawa: ['szkielet', 'glut', 'warg'],
     kolory: {

@@ -51,7 +51,7 @@ export interface Przedmiot {
    * 'celnosc' = łatwiej trafić (CELNOSC_PRZEDMIOTU punktów procentowych, Zegarek czeladnika),
    * 'obrona' = talizman liczony do obrony jak zbroja (jego `moc`, Filtr aetherowy).
    */
-  efekt?: 'swiatlo' | 'pioruny' | 'szczescie' | 'szybkosc' | 'zycie' | 'celnosc' | 'obrona';
+  efekt?: 'swiatlo' | 'pioruny' | 'szczescie' | 'szybkosc' | 'zycie' | 'celnosc' | 'obrona' | 'lampa';
   /**
    * The item's own power (`efekt`) works only from this level of its weapon skill (owner, 24 Nov 2026: an unskilled
    * hero swings a legendary sword like an ordinary one; from skill N the lightning starts). The item itself can be
@@ -171,6 +171,13 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'plaszcz_cechmistrza', nazwa: 'Płaszcz Cechmistrza', miejsce: 'zbroja', moc: 6, cena: 0, opis: 'Dla Strażnika Serca Miasta.' },
   { id: 'karabin_trybunal', nazwa: 'Karabin „Trybunał”', miejsce: 'bron', rodzaj: 'luk', amunicja: 'naboje', moc: 16, cena: 0, wytrzymalosc: 1600, opis: 'Parowy karabin wyborowy. Wyrok zapada z daleka.' },
   // Elzet 10 (owner's quest, 30 Oct 2026; content/elzet.ts): the robot's gifts. Numbers temporary.
+  // Talizmany z trofeów (atlas, etap 2b; przepisy: content/talizmany.ts, warsztat mechanika → „Wytwórz”).
+  { id: 'latarenka_blon', get nazwa() { return tx('Latarenka z błon', 'Membrane lantern'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'lampa', get opis() { return tx('Błony gacka napięte na drucie, w środku tli się sadza. Twoja lampa świeci nocą o 25% dalej.', 'Bat membranes on a wire frame with soot glowing inside. Your lamp reaches 25% further at night.'); } },
+  { id: 'szczurzy_naszyjnik', get nazwa() { return tx('Szczurzy naszyjnik', 'Rat-tooth necklace'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', get opis() { return tx('Sznurek szczurzych zębów. Potwory i bandy dają 10% więcej monet.', 'A string of rat teeth. Monsters and gangs give 10% more coins.'); } },
+  { id: 'kocie_oko', get nazwa() { return tx('Kocie oko', 'Cat’s eye'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'celnosc', get opis() { return tx('Kocie wąsy splecione wokół szkiełka. Trafiasz pewniej (+10% trafień).', 'Cat whiskers woven round a glass bead. You hit more surely (+10% hits).'); } },
+  { id: 'zebaty_bieg', get nazwa() { return tx('Zębaty bieg', 'Cog gear'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', get opis() { return tx('Pięć zębatek żuka w małym mechanizmie. Chodzisz o 4% szybciej.', 'Five beetle cogs in a little mechanism. You walk 4% faster.'); } },
+  { id: 'rdzawy_napiersnik', get nazwa() { return tx('Rdzawy napierśnik', 'Rusty breastplate'); }, miejsce: 'talizman', moc: 1, cena: 0, efekt: 'obrona', get opis() { return tx('Pancerzyki rdzawców nanizane na zębatkę. Obrona +1.', 'Rustbeetle shells threaded on a cog. Defence +1.'); } },
+  { id: 'zawor_golema', get nazwa() { return tx('Zawór golema', 'Golem valve'); }, miejsce: 'talizman', moc: 2, cena: 0, efekt: 'obrona', get opis() { return tx('Mosiężny zawór z serca rurowego golema, wciąż ciepły. Obrona +2.', 'A brass valve from a pipe golem’s heart, still warm. Defence +2.'); } },
   { id: 'zlota_pilka', nazwa: 'Złota piłka na łańcuszku', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'celnosc', opis: 'Została po Elzecie 10. Noszona jako talizman: trafiasz pewniej (+10% trafień).' },
   { id: 'buty_biegacza', nazwa: 'Buty biegacza', miejsce: 'buty', moc: 2, cena: 0, bieg: 0.1, opis: 'Magiczne buty od Elzeta 10 („Prosto z butiku”). Chodzisz o 10% szybciej.' },
   { id: 'paczek', nazwa: 'Pączek', miejsce: 'talizman', moc: 0, cena: 0, fabularny: true,

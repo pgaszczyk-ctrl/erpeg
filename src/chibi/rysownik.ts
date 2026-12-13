@@ -618,6 +618,7 @@ function material(h, m) {
   if (cz.wzor === 'szata' && p[1] < cz.ty) return 'szataCiemna';
   if (cz.wzor === 'ziemia' && Math.sin(p[0] * 2.3 + p[2] * 1.7) * Math.sin(p[1] * 2.9 - p[2]) > 0.45) return 'bloto';
   if (cz.wzor === 'grudki' && Math.sin(p[0] * 3.1) * Math.sin(p[2] * 2.7 + p[1]) > 0.55) return 'bloto';
+  if (cz.wzor === 'pregi' && Math.abs(Math.sin(p[2] * 1.6 + Math.abs(p[0]) * 0.4)) > 0.82) return 'futroCiemne';
   if (cz.wzor === 'supel' && Math.abs(Math.sin(Math.atan2(p[0], p[2]) * 5 + p[1] * 2)) < 0.3) return 'ogonCiemny';
   if (cz.wzor === 'krzyz' && p[1] > cz.cc[1] && (Math.abs(p[0]) < 0.6 || Math.abs(p[2] - cz.cc[2] - 0.6) < 0.5)) return 'plama';
   if (cz.wzor === 'wlokna' && Math.abs(Math.sin((p[0] * 0.8 + p[1] * 1.3 + p[2] * 0.4) * 2.2)) < 0.3) return 'welnaCiemna';
@@ -866,6 +867,184 @@ function modelStwora(o, faza) {
     for (const dx of [-0.7, 0.7]) add(kaps([dx, 1.0, 5.4], [dx * 1.2, 0.6, 6.6], 0.3), 'pazur');
     hy = 4; hr = 3; ty = 2;
     extra = { kolory: { ziemia: '#6a4e36', bloto: '#4e3826', kamien: '#9a948a', trawa: '#6a8a3a', pazur: '#f0e8d0' } };
+  } else if (g === 'kominiarz') {
+    // Kominiarz (fala A): sadzowy stworek z kominów – okrągły, czarny od sadzy, cylinder kominiarski i miotełka,
+    // ciepłe pomarańczowe oczy. Rzuca (poza 'zamach' = ręka do tyłu, 'cios' = wyrzut).
+    const bob = chod ? Math.abs(cw) * 0.6 : 0;
+    ty = 4.6 + bob; hy = 10.2 + bob - (zam ? 0.5 : 0); hr = 4.1;
+    add(elip([0, ty, 0], [3.2, 3.4, 2.8]), 'sadza', { wzor: 'grudki' });
+    const hc = [0, hy, 0.4];
+    add(sph(hc, hr), 'sadza', { glowa: hc, hr });
+    add(cyl([0, hy + hr + 1.4, 0.2], 2.0, 1.6), 'kapelusz');
+    add(cyl([0, hy + hr - 0.1, 0.2], 3.1, 0.25), 'kapelusz');
+    add(cyl([0, hy + hr + 0.4, 0.2], 2.08, 0.35), 'mosiadz');
+    for (const sx of [-1, 1]) {
+      const reka = sx > 0 ? (zam ? [2.4, ty + 4.2, -2.4] : cios ? [2.2, ty + 3.0, 4.0] : [3.6, ty - 0.6, 0.8]) : [-3.6, ty - 0.4, 0.6];
+      add(kaps([sx * 2.6, ty + 1.2, 0], reka, 0.75), 'sadza');
+      add(sph(reka, 0.9), 'sadzaJasna');
+    }
+    add(kaps([-3.8, ty - 0.2, 0.6], [-4.6, ty + 6.2, 0.2], 0.28), 'drewno');
+    add(elip([-4.7, ty + 7.0, 0.2], [0.9, 1.2, 0.9]), 'szczotka');
+    for (const sx of [-1, 1]) add(elip([sx * 1.6, 1.0 + (chod ? Math.max(0, sx * sw) * 0.7 : 0), 0.6], [1.0, 0.8, 1.3]), 'sadzaJasna');
+    extra = { kolory: { sadza: '#45404c', sadzaJasna: '#6a6272', bloto: '#2a2630', kapelusz: '#141218', mosiadz: '#c9993a', drewno: '#8a6a4a', szczotka: '#3a3438' },
+      kolorOczu: '#ffb03a', oczyX: 0.36, oczyY: 0.1, twarz: ['sadza'], oczyWys: 2, oczySzer: 1 };
+  } else if (g === 'rdzawiec') {
+    // Rdzawiec (fala A): mały żuk o rdzawym pancerzyku, sześć cienkich nóżek i czułki; rój z garaży.
+    const by = 2.2 + (chod ? Math.abs(cw) * 0.3 : 0);
+    hy = by + 0.6; hr = 1.6;
+    add(elip([0, by + 0.4, -0.6], [2.6, 1.9, 3.3]), 'rdza', { wzor: 'grudki' });
+    add(elip([0, by + 1.5, -0.6], [0.25, 0.3, 3.0]), 'rdzaCiemna');
+    const hc = [0, hy, 2.8 + (cios ? 1.0 : 0)];
+    add(sph(hc, hr), 'rdzaCiemna', { glowa: hc, hr });
+    for (const sx of [-1, 1]) {
+      add(kaps([sx * 0.6, hy + 1.0, hc[2] + 0.6], [sx * 1.6, hy + 2.8, hc[2] + 2.0], 0.2), 'noga', { cienka: 1 });
+      for (let i = 0; i < 3; i++) {
+        const z = 1.2 - i * 1.6, f = chod ? Math.sin((faza + i * 0.33 + (sx > 0 ? 0.5 : 0)) * Math.PI * 2) : 0;
+        add(kaps([sx * 1.8, by, z], [sx * 3.4, 0.3 + Math.max(0, f) * 0.6, z + f * 0.6], 0.3), 'noga');
+      }
+    }
+    extra = { kolory: { rdza: '#a8582a', bloto: '#d8843a', rdzaCiemna: '#5e2e16', noga: '#3e2418' },
+      kolorOczu: '#ffd34a', oczyX: 0.4, oczyY: 0.1, twarz: ['rdzaCiemna'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'zuk') {
+    // Zębatkowy żuk (fala A): mechaniczny chrząszcz z kradzionego ciepłego metalu – mosiężna kopuła z nitami, zębatka
+    // na grzbiecie i kluczyk do nakręcania; elita (o.elita) – Nakręcany Taran: czerwone pasy, róg-taran, wielki kluczyk.
+    // Pancerz (o.zwiniety): zwinięty w kulę z zębatek.
+    const el = !!o.elita;
+    if (o.zwiniety) {
+      ty = 4.2; hy = 4.6; hr = 4;
+      add(sph([0, 4.4, 0], 4.4), 'mosiadz', { wzor: 'grudki' });
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(rbox([Math.cos(a) * 4.5, 4.4 + Math.sin(a) * 4.5, 0], [0.6, 0.6, 1.2], 0.2, a), 'zelazo'); }
+      add(cyl([0, 8.9, 0], 1.8, 0.35), 'zelazo');
+      add(kaps([0, 8.8, -0.6], [0, 10.4, -0.8], 0.3), 'mosiadz');
+      extra = { kolory: { mosiadz: '#c99a3a', bloto: '#8a6a2a', zelazo: '#4a4650', farba: '#b83a2a' } };
+    } else {
+      const bob = chod ? Math.abs(cw) * 0.3 : 0;
+      const by = 3.8 + bob;
+      add(elip([0, by + 0.8, -0.6], [3.8, 3.0, 4.8]), 'mosiadz', { wzor: 'grudki' });
+      if (el) for (const sx of [-1, 1]) add(elip([sx * 1.4, by + 2.4, -0.6], [0.45, 1.2, 4.2]), 'farba');
+      add(cyl([0, by + 3.9, -1.2], 1.9, 0.32), 'zelazo');
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(sph([Math.cos(a) * 2.0, by + 3.9, -1.2 + Math.sin(a) * 2.0], 0.45), 'zelazo'); }
+      const kz = -4.8 - (el ? 1 : 0), kh = el ? 1.6 : 1.1;
+      add(kaps([0, by + 1.8, kz + 0.6], [0, by + 2.6, kz - 0.8], 0.35), 'mosiadz');
+      add(torusX([0, by + 2.8 + kh, kz - 1.0], kh, 0.35), 'mosiadz');
+      hy = by + 0.6 - (zam ? 0.8 : 0); hr = 2.0;
+      const hc = [0, hy, 4.0 + (cios ? 1.4 : 0)];
+      add(sph(hc, hr), 'zelazo', { glowa: hc, hr });
+      if (el) add(stozek([0, hy + 0.4, hc[2] + 1.4], [0, hy + 1.2, hc[2] + 4.2], 1.0, 0.25), 'mosiadz');
+      for (const sx of [-1, 1]) {
+        add(kaps([sx * 0.9, hy - 1.0, hc[2] + 1.4], [sx * 1.2, hy - 1.6 - (cios ? 0.6 : 0), hc[2] + 2.6], 0.35), 'zelazo');
+        for (let i = 0; i < 3; i++) {
+          const z = 2.0 - i * 2.4, f = chod ? Math.sin((faza + i * 0.33 + (sx > 0 ? 0.5 : 0)) * Math.PI * 2) : 0;
+          add(kaps([sx * 2.8, by - 0.2, z], [sx * 4.6, by + 1.2, z + f * 0.8], 0.42), 'zelazo');
+          add(kaps([sx * 4.6, by + 1.2, z + f * 0.8], [sx * 5.0, 0.3 + Math.max(0, f) * 0.7, z + f * 1.2], 0.36), 'zelazo');
+        }
+      }
+      extra = { kolory: { mosiadz: '#c99a3a', bloto: '#9a7428', zelazo: '#4a4650', farba: '#b83a2a' },
+        kolorOczu: '#ff4a3a', oczyX: 0.38, oczyY: 0.12, twarz: ['zelazo'], oczyWys: 1, oczySzer: 1 };
+    }
+  } else if (g === 'gacek') {
+    // Gacek strychowy (fala A): nietoperz w locie – małe futrzane ciało nad ziemią, wielkie uszy, skrzydła z błony.
+    const trzep = Math.sin((faza + (chod ? 0 : 0.25)) * Math.PI * 2);
+    const by = 9.2 + trzep * 0.6 - (cios ? 2.5 : 0);
+    hy = by + 1.6; hr = 1.9;
+    add(elip([0, by, -0.3], [1.6, 2.0, 1.6]), 'futro');
+    const hc = [0, hy, 0.8];
+    add(sph(hc, hr), 'futro', { glowa: hc, hr });
+    for (const sx of [-1, 1]) {
+      add(stozek([sx * 1.0, hy + 1.2, 0.8], [sx * 1.9, hy + 3.6, 0.6], 0.8, 0.2), 'ucho');
+      const ty2 = by + 0.6 + trzep * 2.2 * (zam ? 1.4 : 1), kx = sx * 3.6, ex = sx * 7.0;
+      add(kaps([sx * 1.2, by + 0.6, 0], [kx, ty2 + 0.8, -0.3], 0.3), 'kosc');
+      add(kaps([kx, ty2 + 0.8, -0.3], [ex, ty2 - 0.4, -0.6], 0.25), 'kosc');
+      add(elip([sx * 3.9, ty2 - 0.4, -0.6], [3.0, 1.3, 0.25]), 'blona');
+      add(elip([sx * 5.6, ty2 - 0.9, -0.7], [1.6, 1.3, 0.25]), 'blona');
+    }
+    for (const sx of [-0.6, 0.6]) add(kaps([sx, hy - 1.4, hc[2] + 1.4], [sx, hy - 2.0, hc[2] + 1.5], 0.18), 'kly');
+    add(elip([0, 0.3, 0], [1.6, 0.25, 1.4]), 'cien');
+    extra = { kolory: { futro: '#5a4a44', ucho: '#8a6a62', blona: '#3e2e2e', kosc: '#2a2022', kly: '#f2ead0', cien: '#1e1a24' },
+      kolorOczu: '#ff6a4a', oczyX: 0.36, oczyY: 0.1, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'kot') {
+    // Dachowiec (fala A): zdziczały kot – pręgowany, spiczaste uszy, ogon w górę, żółtozielone oczy.
+    const bob = chod ? Math.abs(cw) * 0.4 : 0;
+    const by = 4.6 + bob - (zam ? 1.0 : 0);
+    add(elip([0, by, -0.4], [2.3, 2.2, 4.4]), 'futro', { wzor: 'pregi' });
+    const hc = [0, by + 2.4 - (zam ? 0.6 : 0), 4.0 + (cios ? 1.4 : 0)];
+    hy = hc[1]; hr = 2.6;
+    add(sph(hc, hr), 'futro', { glowa: hc, hr });
+    add(elip([0, hy - 0.8, hc[2] + 1.8], [1.3, 0.9, 1.0]), 'pysk');
+    add(sph([0, hy - 0.4, hc[2] + 2.7], 0.4), 'nos');
+    for (const sx of [-1, 1]) add(stozek([sx * 1.4, hy + 1.6, hc[2] - 0.2], [sx * 1.9, hy + 3.6, hc[2] - 0.4], 0.9, 0.15), 'futro');
+    for (const [sx, sz, f] of [[-1, 2.6, 0], [1, 2.6, 0.5], [-1, -3, 0.5], [1, -3, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 0.9 : 0;
+      const kr = cios ? (sz > 0 ? 2.2 : -2.0) : s2 * 1.6;
+      add(kaps([sx * 1.3, by - 1.0, sz], [sx * 1.3, 0.8 + lift, sz + kr], 0.7), 'futro');
+      add(sph([sx * 1.3, 0.7 + lift, sz + kr + 0.3], 0.75), 'futroJasne');
+    }
+    const wag = chod ? sw * 0.8 : 0.6;
+    lancuch(add, [[0, by + 0.6, -4.2], [wag, by + 3.0, -5.6], [wag * 1.4, by + 5.6, -5.0], [wag * 1.6, by + 6.8, -3.8]], 0.7, 0.45, 'futro', {});
+    extra = { kolory: { futro: '#8a7a6a', futroCiemne: '#4a3e34', futroJasne: '#d8ccb8', pysk: '#e8dccc', nos: '#d87a7a' },
+      kolorOczu: '#c8e04a', oczyX: 0.4, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'golem') {
+    // Rurowy golem (fala A): kocioł-tułów z miedzi, ręce i nogi z mosiężnych rur z kolankami, kółko zaworu na piersi,
+    // dwa kominki na barkach, głowa jak kopułka z wizjerem. Zamach – obie ręce w górę.
+    const bob = chod ? Math.abs(cw) * 0.5 : 0;
+    ty = 9.0 + bob;
+    add(cyl([0, ty, 0], 4.0, 3.6), 'miedz', { wzor: 'grudki' });
+    add(cyl([0, ty + 2.6, 0], 4.15, 0.35), 'mosiadz');
+    add(cyl([0, ty - 2.6, 0], 4.15, 0.35), 'mosiadz');
+    add(torusX([0, ty + 0.2, 4.1], 1.3, 0.3), 'czerwien');
+    add(sph([0, ty + 0.2, 4.1], 0.45), 'mosiadz');
+    hy = ty + 5.6 - (zam ? 0.4 : 0); hr = 2.6;
+    const hc = [0, hy, 0.4];
+    add(sph(hc, hr), 'zelazo', { glowa: hc, hr });
+    add(elip([0, hy, hc[2] + 2.2], [1.8, 0.7, 0.6]), 'wizjer', { swieci: '#ffc860' });
+    for (const sx of [-1, 1]) {
+      add(cyl([sx * 3.0, ty + 4.4, -1.2], 0.7, 1.4), 'zelazo');
+      const lok = zam ? [sx * 5.4, ty + 6.0, 0.4] : cios ? [sx * 4.4, ty + 1.2, 4.8] : [sx * 5.4, ty + 0.4, 0.6];
+      const dlo = zam ? [sx * 4.4, ty + 9.2, 1.2] : cios ? [sx * 2.2, ty - 0.6, 7.6] : [sx * 5.6, ty - 3.6, 1.2];
+      add(kaps([sx * 4.0, ty + 2.4, 0], lok, 0.9), 'mosiadz');
+      add(sph(lok, 1.2), 'zelazo');
+      add(kaps(lok, dlo, 0.85), 'mosiadz');
+      add(sph(dlo, 1.4), 'zelazo');
+      const krok = chod ? sx * sw * 1.6 : 0;
+      add(kaps([sx * 2.0, ty - 3.4, 0], [sx * 2.4, 3.0, krok * 0.5], 1.0), 'mosiadz');
+      add(sph([sx * 2.4, 3.0, krok * 0.5], 1.2), 'zelazo');
+      add(kaps([sx * 2.4, 3.0, krok * 0.5], [sx * 2.6, 0.8, krok + 0.8], 0.9), 'mosiadz');
+      add(elip([sx * 2.6, 0.7, krok + 1.4], [1.4, 0.7, 2.0]), 'zelazo');
+    }
+    extra = { kolory: { miedz: '#b8683a', bloto: '#8a4a26', mosiadz: '#d8a83a', zelazo: '#4a4650', czerwien: '#b83a2a', wizjer: '#ffd890' } };
+  } else if (g === 'skrzynia') {
+    // Skrzyniak (fala A): drewniana skrzynia okuta mosiądzem. Zamknięta (o.zamknieta, mimikra) – jeden ząb w szparze
+    // wieka. Przebudzona – wieko uniesione, rząd zębów, żółte oczy w środku i krótkie nóżki.
+    const zamkn = !!o.zamknieta;
+    const bob = chod ? Math.abs(cw) * 0.6 : 0;
+    const by = (zamkn ? 3.2 : 4.2) + bob;
+    ty = by; hy = by + 3; hr = 3;
+    add(rbox([0, by, 0], [4.4, 2.6, 3.0], 0.3), 'drewno', { wzor: 'deski' });
+    for (const sx of [-1, 1]) add(rbox([sx * 3.2, by, 0], [0.4, 2.7, 3.1], 0.1), 'mosiadz');
+    const otw = zamkn ? 0 : zam ? 1.0 : cios ? 2.6 : 1.6 + (chod ? Math.abs(sw) * 0.5 : 0);
+    // Wieko: zamknięte leży płasko; otwarte stoi pionowo przy tylnej krawędzi (zawiasy z tyłu).
+    if (zamkn) {
+      add(rbox([0, by + 2.9, 0], [4.5, 1.0, 3.1], 0.35), 'drewno', { wzor: 'deski' });
+      for (const sx of [-1, 1]) add(rbox([sx * 3.2, by + 2.9, 0], [0.4, 1.05, 3.2], 0.1), 'mosiadz');
+    } else {
+      const wh = 1.6 + otw * 0.5;
+      add(rbox([0, by + 2.6 + wh, -2.7 - otw * 0.2], [4.5, wh, 0.55], 0.3), 'drewno', { wzor: 'deski' });
+      for (const sx of [-1, 1]) add(rbox([sx * 3.2, by + 2.6 + wh, -2.7 - otw * 0.2], [0.4, wh + 0.05, 0.6], 0.1), 'mosiadz');
+    }
+    add(rbox([0, by + 1.8, 3.05], [0.6, 0.7, 0.15], 0.1), 'mosiadz');
+    if (zamkn) add(stozek([1.4, by + 2.6, 3.0], [1.5, by + 1.6, 3.1], 0.35, 0.05), 'zab');
+    else {
+      add(rbox([0, by + 2.6, 0.4], [3.6, 0.5, 2.4], 0.2), 'paszcza');
+      for (let i = -3; i <= 3; i++) add(stozek([i * 1.1, by + 2.3, 2.9], [i * 1.1, by + 3.3, 2.9], 0.4, 0.05), 'zab');
+      for (let i = -2; i <= 2; i++) add(stozek([i * 1.2 + 0.5, by + 2.9, -2.1], [i * 1.2 + 0.5, by + 3.9, -2.0], 0.4, 0.05), 'zab');
+      add(elip([0, by + 2.5, 1.6], [1.4, 0.4, 1.6]), 'jezyk');
+      for (const sx of [-1, 1]) for (const sz of [-1.8, 1.8]) {
+        const f = chod ? Math.sin((faza + (sx * sz > 0 ? 0 : 0.5)) * Math.PI * 2) : 0;
+        add(kaps([sx * 3.2, by - 2.2, sz], [sx * 3.6, 0.5 + Math.max(0, f) * 0.6, sz + f * 0.8], 0.7), 'noga');
+      }
+    }
+    extra = { kolory: { drewno: '#8a5a32', deskaCiemna: '#5e3a20', mosiadz: '#c9993a', zab: '#f2ead0', paszcza: '#2a141a', jezyk: '#c84a5a', noga: '#5e3a20' },
+      kolorOczu: '#ffd34a', oczyX: 0.3, oczyY: -0.05, twarz: zamkn ? [] : ['paszcza'], oczyWys: 1, oczySzer: 1 };
   } else if (g === 'pajak') {
     // Pająk piwniczny (atlas s. 4): osiem nóg, niski środek ciężkości. Duża tkaczka (o.tkaczka) – rudy krzyż na odwłoku i kądziołki.
     const tk = !!o.tkaczka;

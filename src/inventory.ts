@@ -1,3 +1,4 @@
+import { LAMPA_TALIZMANU } from './content/talizmany';
 import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
 import { obrazeniaBroni } from './content/bron';
@@ -244,6 +245,11 @@ export function luckyCoins(n: number) {
   const whole = Math.floor(v);
   luckCarry = v - whole;
   return whole;
+}
+
+/** Lamp reach bonus from worn 'lampa' talismans (atlas stage 2b: Latarenka z błon). */
+export function lampaBonus() {
+  return TALIZMANY.filter((m) => item(gear.equip[m])?.efekt === 'lampa').length * LAMPA_TALIZMANU;
 }
 
 /** Walking bonus from worn speed talismans (+SZYBKOSC_TALIZMANU each). */

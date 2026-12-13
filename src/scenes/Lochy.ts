@@ -1830,10 +1830,29 @@ export class LochWnetrze {
     const B = OBSADA.dom;
     const piwnica = !!p.dom && p.poziom === 0;
     const strych = !!p.dom && p.dom.pieter >= 2 && p.poziom === p.dom.pieter;
-    const pula = (): RodzajWroga => piwnica ? B.piwnica[Math.floor(r() * B.piwnica.length)]
-      : strych && r() < B.pajakiNaStrychu ? 'pajak' : O.potwory[Math.floor(r() * O.potwory.length)];
-    const elita: RodzajWroga | null = piwnica && r() < B.elitaPiwnicy ? (r() < B.krolCzyKopacz ? 'szczurzy_krol' : 'stary_kopacz')
+    const parter = !!p.dom && p.poziom === 1;
+    const chochliki = p.dom?.frakcja === 'chochliki', kotly = p.dom?.steampunk ?? 0;
+    const pula = (): RodzajWroga => {
+      if (piwnica) return B.piwnica[Math.floor(r() * B.piwnica.length)];
+      const x = r();
+      if (strych) {
+        if (x < B.pajakiNaStrychu) return 'pajak';
+        if (x < B.pajakiNaStrychu + B.gackiNaStrychu) return 'gacek';
+        if (x < B.pajakiNaStrychu + B.gackiNaStrychu + B.kominiarzeNaStrychu) return 'kominiarz';
+      } else if (p.dom && !parter && kotly > 0 && x < B.kominiarzeWKotlowni) return 'kominiarz';
+      if (parter) {
+        if (x < B.rdzawceNaParterze) return 'rdzawiec';
+        if (chochliki && x < B.rdzawceNaParterze + B.zukiChochlikow) return 'zebatkowy_zuk';
+      }
+      return O.potwory[Math.floor(r() * O.potwory.length)];
+    };
+    const elita: RodzajWroga | null = piwnica && r() < B.elitaPiwnicy
+      ? (kotly >= 2 && r() < B.golemWKotlach ? 'rurowy_golem' : chochliki && r() < B.taranChochlikow ? 'nakrecany_taran' : r() < B.krolCzyKopacz ? 'szczurzy_krol' : 'stary_kopacz')
       : strych && r() < B.tkaczkaNaStrychu ? 'tkaczka' : null;
+    // Skrzyniak (etap 2b): jeden w piwnicy domu albo na głębszym poziomie lochu, w losowym pokoju bez wejścia.
+    const skrzyniakTu = !p.tutorial && (piwnica ? r() < B.skrzyniak : !p.dom && p.poziom >= OBSADA.loch.skrzyniakOdPoziomu && r() < OBSADA.loch.skrzyniakLochu);
+    const pokojeSkrz = p.komnaty.map((k, i) => (k.duza && !k.wejscie && !k.skarb ? i : -1)).filter((i) => i >= 0);
+    const pokojSkrzyniaka = skrzyniakTu && pokojeSkrz.length ? pokojeSkrz[Math.floor(r() * pokojeSkrz.length)] : -1;
     p.komnaty.forEach((k, i) => {
       if (!k.duza || k.wejscie) return;
       const kinds: { kind: RodzajWroga; straznik: boolean }[] = [];
@@ -1862,6 +1881,7 @@ export class LochWnetrze {
         // Atlas bestiariusza: pierwsza grupa piwnicy/strychu z elitą (Szczurzy Król, stary kopacz, duża tkaczka).
         if (i === pierwszaGrupa && elita) kinds[0] = { kind: elita, straznik: false };
       }
+      if (i === pokojSkrzyniaka) kinds.push({ kind: 'skrzyniak', straznik: false });
       for (const q of kinds) {
         for (let t = 0; t < 20; t++) {
           const tx = k.x0 + 1 + Math.floor(r() * Math.max(1, k.x1 - k.x0 - 2));

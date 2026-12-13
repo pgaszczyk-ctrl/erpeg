@@ -38,6 +38,15 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   wojownik: { o: C({ kolory: { skora: '#e0a878', wlosy: '#3b2a20', mundur: '#8a4a36', spodnie: '#3a3030' }, fryz: 'krotkie', podwiniete: 1, pas: 1 }), wys: 1 },
   // Atlas bestiariusza, etap 2a (13.12.2026): rysowane kodem wg makiet z PDF (s. 4).
   szczur: { o: C({ stwor: 'szczur' }), wys: 0.5, czworonog: true },
+  // Fala A (etap 2b).
+  kominiarz: { o: C({ stwor: 'kominiarz' }), wys: 0.62 },
+  rdzawiec: { o: C({ stwor: 'rdzawiec' }), wys: 0.45, czworonog: true },
+  zebatkowy_zuk: { o: C({ stwor: 'zuk' }), wys: 0.6, czworonog: true },
+  nakrecany_taran: { o: C({ stwor: 'zuk', elita: 1 }), wys: 0.62, czworonog: true },
+  gacek: { o: C({ stwor: 'gacek' }), wys: 0.55 },
+  dachowiec: { o: C({ stwor: 'kot' }), wys: 0.55, czworonog: true },
+  rurowy_golem: { o: C({ stwor: 'golem' }), wys: 0.72 },
+  skrzyniak: { o: C({ stwor: 'skrzynia' }), wys: 0.6 },
   szczurzy_krol: { o: C({ stwor: 'krol' }), wys: 0.55, czworonog: true },
   kopacz: { o: C({ stwor: 'kopacz' }), wys: 0.72, czworonog: true },
   stary_kopacz: { o: C({ stwor: 'kopacz', stary: 1 }), wys: 0.72, czworonog: true },
@@ -51,13 +60,20 @@ const PRZEDZIUCH: Stroj = { o: C({ stwor: 'przedziuch' }), wys: 0.6 };
 const WIELKI_PRZEDZIUCH: Stroj = { o: C({ stwor: 'przedziuch', tkaczka: 1 }), wys: 0.6 };
 /** Mimikra starego kopacza: kopiec ziemi (Slime.mimikra). */
 const KOPIEC: Stroj = { o: C({ stwor: 'kopiec' }), wys: 0.6, czworonog: true };
+/** Mimikra skrzyniaka: zamknięta skrzynia z jednym zębem w szparze wieka. */
+const SKRZYNIA_ZAMKNIETA: Stroj = { o: C({ stwor: 'skrzynia', zamknieta: 1 }), wys: 0.6 };
 
 /** Strój stworka w tej chwili i klucz jego klatek (inny dla Przędziucha i kopca). */
 export function strojStwora(a: Slime): { st: Stroj; klucz: string } | null {
   if (a.strojChibi) return { st: a.strojChibi, klucz: JSON.stringify(a.strojChibi.o) };
   const dane = a.getData('chibiStwor') as Stroj | undefined;
   if (dane) return { st: dane, klucz: JSON.stringify(dane.o) };
-  if (a.mimikra) return { st: KOPIEC, klucz: 'kopiec' };
+  if (a.mimikra) return a.kindId === 'skrzyniak' ? { st: SKRZYNIA_ZAMKNIETA, klucz: 'skrzynia-zam' } : { st: KOPIEC, klucz: 'kopiec' };
+  // Pancerz (etap 2b): zwinięty w kulę z zębatek.
+  if (a.pancerzDo > a.scene.time.now && STROJE_STWOROW[a.kindId]) {
+    const st = STROJE_STWOROW[a.kindId]!;
+    return { st: { ...st, o: { ...st.o, zwiniety: 1 } }, klucz: a.kindId + '-zw' };
+  }
   if ((a.kindId === 'pajak' || a.kindId === 'tkaczka') && bezPajakow()) return a.kindId === 'pajak' ? { st: PRZEDZIUCH, klucz: 'przedziuch' } : { st: WIELKI_PRZEDZIUCH, klucz: 'przedziuch+' };
   const st = STROJE_STWOROW[a.kindId];
   return st ? { st, klucz: a.kindId } : null;

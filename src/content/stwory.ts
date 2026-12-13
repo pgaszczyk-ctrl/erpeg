@@ -50,6 +50,14 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'stary_kopacz', nazwa: 'Stary kopacz (elita)', exp: 50, gdzie: 'nory kopaczy' },
   { id: 'pajak', nazwa: 'Pająk piwniczny / Przędziuch', exp: 10, gdzie: 'strychy, jaskinie, krypty, gęsty las' },
   { id: 'tkaczka', nazwa: 'Duża tkaczka / Wielki Przędziuch (elita)', exp: 45, gdzie: 'jaskinie, strychy, głębia leśnych łowisk' },
+  { id: 'kominiarz', nazwa: 'Kominiarz', exp: 11, gdzie: 'strychy i kotłownie zajętych domów' },
+  { id: 'rdzawiec', nazwa: 'Rdzawiec (rój)', exp: 4, gdzie: 'parter zajętych domów, kopalnie, zaplecza' },
+  { id: 'zebatkowy_zuk', nazwa: 'Zębatkowy żuk', exp: 22, gdzie: 'domy zajęte przez chochliki, podziemia' },
+  { id: 'nakrecany_taran', nazwa: 'Nakręcany Taran (elita)', exp: 70, gdzie: 'piwnice domów chochlików' },
+  { id: 'gacek', nazwa: 'Gacek strychowy (rój)', exp: 4, gdzie: 'strychy, krypty, jaskinie' },
+  { id: 'dachowiec', nazwa: 'Dachowiec', exp: 8, gdzie: 'parki i podwórka nocą' },
+  { id: 'rurowy_golem', nazwa: 'Rurowy golem (rzadka elita)', exp: 90, gdzie: 'piwnice dużych domów, podziemia, kopalnie' },
+  { id: 'skrzyniak', nazwa: 'Skrzyniak', exp: 35, gdzie: 'piwnice zajętych domów, głębsze lochy' },
 ];
 
 /** Wszystko, co może wypaść (lista do wyboru w panelu). */
@@ -104,12 +112,21 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   stary_kopacz: [{ co: 'pazur_kopacza', ile: 3, szansa: 100 }, { co: 'zloty_pazur', ile: 1, szansa: 60 }, { co: 'ruda_zelaza', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
   pajak: [{ co: 'nic_pajecza', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   tkaczka: [{ co: 'nic_pajecza', ile: 3, szansa: 100 }, { co: 'jedwab_tkaczki', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
+  // Fala A (etap 2b).
+  kominiarz: [{ co: 'sadza', ile: 1, szansa: 60 }, { co: 'wegiel', ile: 1, szansa: 10 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  rdzawiec: [{ co: 'rdzawy_pancerzyk', ile: 1, szansa: 45 }, { co: 'ruda_zelaza', ile: 1, szansa: 6 }],
+  zebatkowy_zuk: [{ co: 'zebatki', ile: 1, szansa: 70 }, { co: 'ruda_zelaza', ile: 1, szansa: 15 }, { co: 'mikstura', ile: 1, szansa: 4 }],
+  nakrecany_taran: [{ co: 'zebatki', ile: 3, szansa: 100 }, { co: 'sprezyna', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
+  gacek: [{ co: 'blona_skrzydla', ile: 1, szansa: 45 }, { co: 'mikstura', ile: 1, szansa: 1.5 }],
+  dachowiec: [{ co: 'koci_was', ile: 1, szansa: 50 }],
+  rurowy_golem: [{ co: 'mosiezny_zawor', ile: 1, szansa: 100 }, { co: 'zebatki', ile: 2, szansa: 70 }, { co: 'miedz', ile: 2, szansa: 50 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'diament', ile: 1, szansa: 1 }],
+  skrzyniak: [{ co: 'zab_skrzyniaka', ile: 1, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 100 }, { co: 'zloto', ile: 25, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'los_zelazny_helm', ile: 1, szansa: 8 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 2 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],
 };
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {
