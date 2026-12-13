@@ -69,6 +69,8 @@ na obraz.
 
 Na tym etapie oddaj opinię i plan do decyzji właściciela. Wdrożenie zmian w grze jest kolejnym zadaniem.
 
+**Etap 0 oddany (13.12.2026):** opinia, plan etapów 1–6 i 10 pytań w [docs/atlas/ETAP0_opinia_i_plan.md](atlas/ETAP0_opinia_i_plan.md). Czeka na decyzje właściciela.
+
 ---
 
 ## 12. Wyraźna noc na powierzchni — światło i nocne spotkania (11.12.2026)
