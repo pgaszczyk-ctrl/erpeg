@@ -485,7 +485,7 @@ export class StworAI {
     s.vel.set(0, 0);
     this.until = now + this.zapowiedzMs();
     if (P.rodzaj === 'zasadzka') s.setAlpha(1);
-    if (atak === 'budzenie') { s.mimikra = false; this.h.toast?.(s.kindId === 'skrzyniak' ? SZTUCZKI_TEKSTY.skrzynia : SZTUCZKI_TEKSTY.kopiec, 1600); }
+    if (atak === 'budzenie') { s.mimikra = false; this.h.toast?.(s.kindId === 'skrzyniak' ? SZTUCZKI_TEKSTY.skrzynia : s.kindId === 'kamiennik' ? SZTUCZKI_TEKSTY.glaz : SZTUCZKI_TEKSTY.kopiec, 1600); }
     if (atak === 'wynurz') this.kat = 0;
     const clip = atak === 'rzut' ? 'throw' : atak === 'taran' || atak === 'szarza' ? 'charge' : atak === 'tupniecie' ? 'stomp'
       : atak === 'rogi' ? 'horns' : atak === 'skok' ? (s.skokBandytow ? 'attack' : 'pounce') : atak === 'klin' ? 'bite'

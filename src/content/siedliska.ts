@@ -137,7 +137,8 @@ export const MIESZKANCY_SIEDLISK: Record<TypSiedliska, { czlonkowie: [RodzajWrog
   // Brief: na test bandyci i herszt (gobliny dojdą, gdy pojawią się w bestiariuszu).
   oboz: { czlonkowie: [['bandyta', 1]], szef: 'herszt', obstawa: 'bandyta', ileObstawy: 2, trudnosc: 2 },
   // Golemów i trolli jeszcze nie ma w bestiariuszu – na razie wargi, wilki i szkielety, a w środku Mosiężny Kozioł.
-  rumowisko: { czlonkowie: [['warg', 0.45], ['wilk', 0.35], ['szkielet', 0.2]], szef: 'koziol', obstawa: 'warg', ileObstawy: 2, trudnosc: 3 },
+  // Etap 3b: między głazami gekony cierniowe, a czasem kamiennik udający głaz.
+  rumowisko: { czlonkowie: [['warg', 0.3], ['wilk', 0.2], ['szkielet', 0.15], ['gekon_cierniowy', 0.2], ['kamiennik', 0.15]], szef: 'koziol', obstawa: 'warg', ileObstawy: 2, trudnosc: 3 },
   // Bagno: topielce (zombie), driady, wodne bańki, a w sercu wodnik przywołujący bańki.
   // Bagno (atlas, etap 3a): bagniaki na płyciznach, bańki i topielce, rzadko szeroki bagniak; w sercu wodnik z bagniakami.
   // Driady przeniosły się do własnego obozu.

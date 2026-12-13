@@ -4,6 +4,7 @@
 // idle breathing, walking, the AI's wind-up (StworAI modelAttack start → contact), the strike (contact → end), a hit,
 // the fall – and the frame (32 directions) from the shared worker pool. Gameplay stays on the Slime: only its texture,
 // scale and origin are swapped (townsfolk: chibi/LudzieChibi.ts). `?stworyChibi=0` = the old drawn sprites.
+import { OKAZ } from '../content/bestiariusz';
 import Phaser from 'phaser';
 import type { Slime } from '../objects/Slime';
 import type { RodzajWroga } from '../content/fabula';
@@ -64,6 +65,13 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   dzik: { o: C({ stwor: 'dzik' }), wys: 0.6, czworonog: true },
   piaskowy_szczypiec: { o: C({ stwor: 'szczypiec' }), wys: 0.45, czworonog: true },
   duzy_szczypiec: { o: C({ stwor: 'szczypiec', duzy: 1 }), wys: 0.48, czworonog: true },
+  gekon_cierniowy: { o: C({ stwor: 'gekon' }), wys: 0.38, czworonog: true },
+  jezozwierz: { o: C({ stwor: 'jezozwierz' }), wys: 0.5, czworonog: true },
+  kamiennik: { o: C({ stwor: 'kamiennik' }), wys: 1.1 },
+  kozica: { o: C({ stwor: 'kozica' }), wys: 0.75, czworonog: true },
+  szpon_stepowy: { o: C({ stwor: 'szpon' }), wys: 0.85 },
+  sep: { o: C({ stwor: 'sep' }), wys: 0.7 },
+  sniezny_wilk: { o: C({ stwor: 'wilk', snieg: 1 }), wys: 0.75, czworonog: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 
@@ -73,6 +81,8 @@ const WIELKI_PRZEDZIUCH: Stroj = { o: C({ stwor: 'przedziuch', tkaczka: 1 }), wy
 /** Mimikra starego kopacza: kopiec ziemi (Slime.mimikra). */
 const KOPIEC: Stroj = { o: C({ stwor: 'kopiec' }), wys: 0.6, czworonog: true };
 /** Mimikra skrzyniaka: zamknięta skrzynia z jednym zębem w szparze wieka. */
+/** Mimikra kamiennika: omszały głaz z jedną jasną szczeliną (etap 3b). */
+const GLAZ: Stroj = { o: C({ stwor: 'glaz' }), wys: 1, czworonog: true };
 const SKRZYNIA_ZAMKNIETA: Stroj = { o: C({ stwor: 'skrzynia', zamknieta: 1 }), wys: 0.6 };
 
 /** Strój stworka w tej chwili i klucz jego klatek (inny dla Przędziucha i kopca). */
@@ -80,7 +90,7 @@ export function strojStwora(a: Slime): { st: Stroj; klucz: string } | null {
   if (a.strojChibi) return { st: a.strojChibi, klucz: JSON.stringify(a.strojChibi.o) };
   const dane = a.getData('chibiStwor') as Stroj | undefined;
   if (dane) return { st: dane, klucz: JSON.stringify(dane.o) };
-  if (a.mimikra) return a.kindId === 'skrzyniak' ? { st: SKRZYNIA_ZAMKNIETA, klucz: 'skrzynia-zam' } : { st: KOPIEC, klucz: 'kopiec' };
+  if (a.mimikra) return a.kindId === 'skrzyniak' ? { st: SKRZYNIA_ZAMKNIETA, klucz: 'skrzynia-zam' } : a.kindId === 'kamiennik' ? { st: GLAZ, klucz: 'glaz' } : { st: KOPIEC, klucz: 'kopiec' };
   // Pancerz (etap 2b): zwinięty w kulę z zębatek.
   if (a.pancerzDo > a.scene.time.now && STROJE_STWOROW[a.kindId]) {
     const st = STROJE_STWOROW[a.kindId]!;
@@ -115,7 +125,7 @@ export class StworyChibi {
   constructor(private scene: Phaser.Scene) { this.p = pracowniaChibi(scene.textures); }
 
   /** Render height (world px) of an actor's chibi. */
-  private H(a: Slime, st: Stroj) { return Math.min(64, Math.round(20 * st.wys * Math.pow(a.kind.scale || 1, 0.85))); }
+  private H(a: Slime, st: Stroj) { return Math.min(64, Math.round(20 * st.wys * Math.pow(a.kind.scale || 1, 0.85) * (a.okaz ? OKAZ.powiekszenie : 1))); }
 
   /** The pose's renderer options and walk phase for what the actor does now. */
   private poza(a: Slime, st: Stroj, now: number): { o: Record<string, unknown>; faza: number; pr: number } {

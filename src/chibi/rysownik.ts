@@ -675,6 +675,8 @@ function modelStwora(o, faza) {
     if (cios || w) add(elip([0, hyy - 2.4, hz + 2.6], [1.4, 0.6, 2.2]), 'pysk');  // dolna szczęka (otwarta przy ciosie)
     for (const sx of [-1, 1]) add(elip([sx * 1.9, hyy + hr * 0.95, hz - 0.6], [0.9, 1.8, 0.6]), 'futroCiemne');
     if (w) for (let i = 0; i < 5; i++) add(elip([0, by + 3.0 - i * 0.2, 3 - i * 2.2], [0.5, 1.4 - i * 0.12, 0.8]), 'futroCiemne');
+    // Śnieżny wilk (etap 3b): ciemniejsze łaty na jasnym futrze – ruch widać na śniegu.
+    if (o.snieg) for (const [x, y, z, r] of [[1.6, by + 1.8, 0.6, 1.4], [-1.8, by + 1.2, -2.6, 1.3], [0.6, by + 2.4, -4.4, 1.1], [-0.8, by + 2.6, 3.0, 1.0]]) add(elip([x, y, z], [r, r * 0.8, r * 1.2]), 'futroCiemne');
     for (const [sx, sz, f] of [[-1, 4, 0], [1, 4, 0.5], [-1, -4.5, 0.5], [1, -4.5, 0]]) {
       const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 1.2 : 0;
       const kroki = cios ? (sz > 0 ? 2.5 : -2.5) : zam ? (sz > 0 ? -0.8 : 0.8) : s2 * 2.2;
@@ -687,6 +689,8 @@ function modelStwora(o, faza) {
     // A dog (townsfolk's pet): the wolf's body in a black-and-white coat, kind dark eyes.
     if (o.pies) extra = { kolory: { futro: '#2a2628', futroCiemne: '#16141a', futroJasne: '#f2ece0', pysk: '#efe8dc', nos: '#1e1a24' },
       kolorOczu: '#2b1b16', oczyX: 0.42, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+    else if (o.snieg) extra = { kolory: { futro: '#e8eef4', futroCiemne: '#8a98ac', futroJasne: '#ffffff', pysk: '#d8e0e8', nos: '#2a2430' },
+      kolorOczu: '#7ad0ff', oczyX: 0.42, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
     else extra = { kolory: w ? { futro: '#5a4234', futroCiemne: '#2e2420', futroJasne: '#8a7058', pysk: '#7a604a', nos: '#1e1a24' } : { futro: '#8b8d96', futroCiemne: '#53525c', futroJasne: '#d4cfc6', pysk: '#c9c2b6', nos: '#2a2430' },
       kolorOczu: w ? '#ff4a3a' : '#ffd34a', oczyX: 0.42, oczyY: 0.18, twarz: ['futro'], oczyWys: 1, oczySzer: w ? 2 : 1 };
   } else if (g === 'chochlik') {
@@ -1274,6 +1278,159 @@ function modelStwora(o, faza) {
     if (du) for (let i = 0; i < 4; i++) add(stozek([((i % 2) ? 1 : -1) * 1.2 * k, by + 1.4 * k, (0.8 - i * 1.0) * k], [((i % 2) ? 1 : -1) * 1.4 * k, by + 3.0 * k, (0.6 - i * 1.0) * k], 0.5, 0.05), 'kolec');
     extra = { kolory: { pancerz: '#c89a5a', pancerzCiemny: '#8a6234', szczypce: '#d8803a', noga: '#a87844', oko: '#1e1a24', kolec: '#6a4a2a' },
       kolorOczu: '#1e1a24', oczyX: 0.3, oczyY: 0.1, twarz: ['pancerz'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'gekon') {
+    // Gekon cierniowy (fala B): niski jaszczur w kolorze ciepłego kamienia, rząd kolców na grzbiecie, długi ogon.
+    // Zamach = kolce stają dęba (dłuższe, jaśniejsze), cios = wyskok z wyciągniętym łbem.
+    const bob = chod ? Math.abs(cw) * 0.3 : 0;
+    const by = 2.4 + bob - (zam ? 0.4 : 0);
+    add(elip([0, by, -0.4], [2.2, 1.5, 4.2]), 'luska', { wzor: 'plamki' });
+    const hc = [0, by + 0.6, 4.0 + (cios ? 1.8 : 0)];
+    hy = hc[1]; hr = 1.9;
+    add(sph(hc, hr), 'luska', { glowa: hc, hr });
+    add(elip([0, hy - 0.5, hc[2] + 1.5], [1.4, 0.8, 1.2]), 'luska');
+    const dl = zam ? 2.2 : 1.1;
+    for (let i = 0; i < 6; i++) { const z = 2.6 - i * 1.3; add(stozek([0, by + 1.2, z], [0, by + 1.2 + dl - i * 0.08, z - 0.4], 0.45, 0.05), zam ? 'kolecJasny' : 'kolec'); }
+    for (const [sx, sz, f] of [[-1, 2.2, 0], [1, 2.2, 0.5], [-1, -2.6, 0.5], [1, -2.6, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, kr = cios ? (sz > 0 ? 1.6 : -1.4) : s2 * 1.4;
+      const kol = [sx * 3.0, by + 0.6, sz + kr * 0.5];
+      add(kaps([sx * 1.6, by - 0.2, sz], kol, 0.5), 'luska');
+      add(kaps(kol, [sx * 3.6, 0.3, sz + kr], 0.42), 'luska');
+      add(sph([sx * 3.8, 0.3, sz + kr + 0.3], 0.55), 'luskaJasna');
+    }
+    const t = chod ? sw * 1.4 : zam ? 1.8 : 0.4;
+    lancuch(add, [[0, by, -4.2], [t * 0.6, by - 0.4, -6.4], [t, 0.8, -8.4], [t * 1.3, 0.5, -10.0]], 0.9, 0.25, 'luska', {});
+    extra = { kolory: { luska: '#b08a5a', luskaJasna: '#d8b884', plamka: '#7a5a3a', kolec: '#e8dcb8', kolecJasny: '#fff0c0' },
+      kolorOczu: '#ff8a2a', oczyX: 0.44, oczyY: 0.15, twarz: ['luska'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'jezozwierz') {
+    // Jeżozwierz kolczasty (fala B): okrągłe ciało pod płaszczem długich kolców w czarno-białe pasy, mały pyszczek.
+    // Zamach = kolce stroszą się (dłuższe, rozchylone), cios = szarża z łbem nisko.
+    const bob = chod ? Math.abs(cw) * 0.35 : 0;
+    const by = 3.4 + bob;
+    add(elip([0, by, -0.4], [3.0, 2.8, 3.8]), 'futro');
+    const hc = [0, by - 0.4 - (cios ? 0.6 : 0), 3.6 + (cios ? 0.8 : 0)];
+    hy = hc[1]; hr = 1.9;
+    add(sph(hc, hr), 'futro', { glowa: hc, hr });
+    add(elip([0, hy - 0.5, hc[2] + 1.4], [0.9, 0.7, 0.9]), 'pysk');
+    add(sph([0, hy - 0.3, hc[2] + 2.2], 0.35), 'nos');
+    const L = zam ? 4.2 : 2.6;
+    for (let i = 0; i < 22; i++) {
+      const u = i / 22, a = u * Math.PI * 2 * 3.7, el = 0.35 + 0.6 * ((i * 7) % 11) / 11;
+      const n = [Math.cos(a) * Math.cos(el) * 0.9, Math.sin(el), Math.sin(a) * Math.cos(el) * 0.7 - 0.35];
+      const nl = Math.hypot(n[0], n[1], n[2]), d = [n[0] / nl, n[1] / nl, n[2] / nl - (zam ? 0 : 0.35)];
+      const b = [d[0] * 2.4, by + d[1] * 2.2, -0.6 + d[2] * 3.0];
+      add(stozek(b, [b[0] + d[0] * L, b[1] + d[1] * L, b[2] + d[2] * L], 0.32, 0.04), i % 2 ? 'kolec' : 'kolecCiemny', { cienka: 1 });
+    }
+    for (const [sx, sz, f] of [[-1, 2.0, 0], [1, 2.0, 0.5], [-1, -2.4, 0.5], [1, -2.4, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0;
+      add(kaps([sx * 1.6, by - 1.4, sz], [sx * 1.7, 0.6 + Math.max(0, s2) * 0.6, sz + s2 * 1.2], 0.6), 'futroCiemne');
+    }
+    extra = { kolory: { futro: '#4a3a30', futroCiemne: '#2a2018', pysk: '#7a6050', nos: '#1e1a24', kolec: '#f2ead8', kolecCiemny: '#2a2422' },
+      kolorOczu: '#1e1a24', oczyX: 0.4, oczyY: 0.15, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'kamiennik' || g === 'glaz') {
+    // Kamiennik (fala B): bryła z głazów, ramiona z kamieni, bursztynowe szczeliny oczu, mech na barkach.
+    // Głaz = mimikra: sam omszały kamień, z którego sypią się drobne kamyki (zdradza go tylko jedna jasna szczelina).
+    const glaz = g === 'glaz';
+    const bob = chod ? Math.abs(cw) * 0.3 : 0;
+    if (glaz) {
+      add(elip([0, 3.4, 0], [5.4, 3.6, 4.8]), 'kamien', { wzor: 'plamki' });
+      add(elip([-1.2, 6.2, -0.4], [3.0, 1.8, 2.8]), 'kamien', { wzor: 'plamki' });
+      add(elip([0.8, 6.4, 0.4], [2.0, 0.7, 1.8]), 'mech');
+      add(elip([0.6, 3.6, 4.4], [1.4, 0.18, 0.3]), 'zar');
+      for (const [x, z] of [[4.6, 2.4], [-4.2, 3.0], [2.2, -4.2]]) add(sph([x, 0.6, z], 0.6), 'kamienCiemny');
+      hy = 4; hr = 3; ty = 2;
+    } else {
+      ty = 5.6 + bob;
+      add(elip([0, ty, 0], [4.2, 4.0, 3.4]), 'kamien', { wzor: 'plamki' });
+      const hc = [0, ty + 4.2 - (zam ? 0.4 : 0), 0.8 + (cios ? 0.8 : 0)];
+      hy = hc[1]; hr = 2.6;
+      add(rbox(hc, [2.4, 2.0, 2.2], 0.9), 'kamien', { glowa: hc, hr });
+      for (const sx of [-1, 1]) {
+        add(elip([sx * 3.6, ty + 2.6, -0.2], [1.8, 1.4, 1.6]), 'kamien');
+        add(elip([sx * 3.4, ty + 3.8, -0.4], [1.4, 0.5, 1.2]), 'mech');
+        const rp = zam ? [sx * 2.8, ty + 8.4, 0.6] : cios ? [sx * 1.8, ty + 0.4, 5.0] : [sx * 5.2, ty - 1.4, chod ? -sw * sx * 1.2 : 0.8];
+        const mid = [(sx * 3.8 + rp[0]) / 2 + sx * 0.6, (ty + 2.4 + rp[1]) / 2, (rp[2] - 0.2) / 2];
+        add(sph(mid, 1.2), 'kamienCiemny');
+        add(sph(rp, 1.6), 'kamien');
+        const krok = chod ? sw * sx * 1.2 : 0;
+        add(elip([sx * 1.8, 1.4 + Math.max(0, sw * sx) * 0.6, krok], [1.4, 1.4, 1.6]), 'kamienCiemny');
+      }
+      if (zam) for (let i = 0; i < 4; i++) add(sph([Math.sin(i * 2.3) * 2.6, ty + 9.6 - i * 1.4, 1.2 + Math.cos(i * 1.9)], 0.35), 'kamienCiemny');
+      add(elip([0, ty + 0.4, 3.3], [1.6, 0.22, 0.3]), 'zar');
+      extra = { oczyX: 0.4, oczyY: 0.05, twarz: ['kamien'], oczySzer: 2, oczyWys: 1, kolorOczu: '#ffb43a' };
+    }
+    extra = Object.assign({ kolory: { kamien: '#8e8a82', kamienCiemny: '#5e5a54', plamka: '#6e6a62', mech: '#6a8a3a', zar: '#ffb43a' } }, extra);
+  } else if (g === 'kozica') {
+    // Kozica skalna (fala B): smukłe ciało, cienkie nogi, krótkie haczykowate rogi, ciemny pas przez pysk.
+    // Zamach = łeb nisko, przednia noga tupie; cios = wyskok do przodu.
+    const bob = chod ? Math.abs(cw) * 0.5 : 0;
+    const by = 6.2 + bob;
+    add(elip([0, by, -0.4], [2.2, 2.2, 4.2]), 'futro', { wzor: 'brzuch', by });
+    const hc = [0, by + 3.0 - (zam ? 2.4 : 0), 4.2 + (cios ? 1.6 : 0)];
+    hy = hc[1]; hr = 1.9;
+    add(kaps([0, by + 1.0, 3.0], hc, 1.0), 'futro');
+    add(sph(hc, hr), 'futro', { glowa: hc, hr });
+    add(elip([0, hy - 0.6, hc[2] + 1.4], [0.9, 0.9, 1.3]), 'pysk');
+    for (const sx of [-1, 1]) {
+      lancuch(add, [[sx * 0.7, hy + 1.6, hc[2] - 0.2], [sx * 0.8, hy + 3.2, hc[2] - 0.4], [sx * 0.8, hy + 3.8, hc[2] - 1.4]], 0.36, 0.18, 'rog', { cienka: 1 });
+      add(elip([sx * 1.6, hy + 1.0, hc[2] - 0.6], [0.8, 0.4, 0.3]), 'futroJasne');
+      add(elip([sx * 0.9, hy - 0.2, hc[2] + 1.1], [0.25, 0.8, 0.9]), 'futroCiemne');
+    }
+    for (const [sx, sz, f] of [[-1, 2.8, 0], [1, 2.8, 0.5], [-1, -3.2, 0.5], [1, -3.2, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 1.0 : (zam && sx > 0 && sz > 0 ? Math.max(0, Math.sin(faza * Math.PI * 4)) * 1.6 : 0);
+      const kr = cios ? (sz > 0 ? 2.2 : -2.0) : s2 * 1.8;
+      add(kaps([sx * 1.2, by - 1.2, sz], [sx * 1.2, 0.7 + lift, sz + kr], 0.5), 'futro');
+      add(sph([sx * 1.2, 0.5 + lift, sz + kr + 0.2], 0.5), 'kopyto');
+    }
+    add(elip([0, by + 0.6, -4.4], [0.6, 0.7, 0.7]), 'futroCiemne');
+    for (let i = 0; i < 4; i++) add(elip([0, by + 2.0, 2.0 - i * 1.6], [0.35, 0.3, 0.9]), 'futroCiemne');
+    extra = { kolory: { futro: '#a8825a', futroCiemne: '#3a2a20', futroJasne: '#e8d8b8', pysk: '#e8dcc4', rog: '#2a2220', kopyto: '#1e1a24' },
+      kolorOczu: '#1e1a24', oczyX: 0.42, oczyY: 0.2, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'szpon') {
+    // Szpon stepowy (fala B): wielki biegający ptak-drapieżnik – mocne nogi z pazurami, haczykowaty dziób, grzebień piór.
+    // Zamach = przysiad z łbem przy ziemi (zaraz skoczy z boku), cios = dziób do przodu.
+    const bob = chod ? Math.abs(cw) * 0.6 : 0;
+    const by = 6.6 + bob - (zam ? 1.4 : 0);
+    add(elip([0, by, -0.6], [2.8, 2.8, 3.8]), 'piora', { wzor: 'pregi' });
+    const hc = [0, by + 4.2 - (zam ? 2.6 : 0), 3.0 + (cios ? 2.6 : 0) + (zam ? 1.2 : 0)];
+    hy = hc[1]; hr = 2.1;
+    add(kaps([0, by + 1.2, 1.8], hc, 1.1), 'piora');
+    add(sph(hc, hr), 'piora', { glowa: hc, hr });
+    add(stozek([0, hy - 0.2, hc[2] + 1.2], [0, hy - 1.0, hc[2] + 3.6], 0.95, 0.15), 'dziob');
+    add(kaps([0, hy - 0.8, hc[2] + 3.4], [0, hy - 1.6, hc[2] + 3.0], 0.25), 'dziob');
+    for (let i = 0; i < 3; i++) add(stozek([0, hy + 1.4, hc[2] - 0.6 - i * 0.6], [0, hy + 3.2 - i * 0.4, hc[2] - 1.6 - i * 0.8], 0.4, 0.05), 'pioraJasne');
+    for (const sx of [-1, 1]) {
+      add(elip([sx * 2.4, by + 0.4, -0.6], [0.7, 1.8, 2.8]), 'pioraCiemne');
+      const s2 = chod ? sw * sx : 0, lift = chod ? Math.max(0, s2) * 1.4 : 0;
+      const kol = [sx * 1.4, by - 2.6, -0.4 + s2 * 1.2];
+      add(kaps([sx * 1.2, by - 1.4, -0.4], kol, 0.75), 'piora');
+      const st = [sx * 1.4, 0.4 + lift, 0.4 + s2 * 2.0];
+      add(kaps(kol, st, 0.4), 'noga');
+      for (const d of [-0.5, 0, 0.5]) add(kaps(st, [st[0] + d, 0.2, st[2] + 1.4], 0.2), 'pazur');
+    }
+    for (const d of [-0.8, 0, 0.8]) add(kaps([d * 0.6, by + 0.6, -4.0], [d * 1.4, by + 1.4, -7.2], 0.5), 'pioraCiemne');
+    extra = { kolory: { piora: '#9a7a54', pioraCiemne: '#5a4430', pioraJasne: '#d8b46a', futroCiemne: '#5a4430', dziob: '#e8c86a', noga: '#c8a040', pazur: '#2a2220' },
+      kolorOczu: '#ffcf2a', oczyX: 0.46, oczyY: 0.2, twarz: ['piora'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'sep') {
+    // Sęp szaropióry (fala B): w locie – szaroczarne skrzydła z jasnymi lotkami, łysa różowa głowa i biała kryza.
+    // Zamach = skrzydła wysoko (zawisa), cios = nurkuje nisko z dziobem w dół.
+    const trzep = Math.sin((faza + (chod ? 0 : 0.25)) * Math.PI * 2) * (zam ? 0.4 : 1);
+    const by = 9.6 + trzep * 0.5 - (cios ? 4.5 : 0);
+    add(elip([0, by, -0.4], [2.0, 1.9, 3.0]), 'piora');
+    const hc = [0, by + 1.4 - (cios ? 1.0 : 0), 2.8 + (cios ? 0.8 : 0)];
+    hy = hc[1]; hr = 1.4;
+    add(elip([0, by + 0.8, 1.6], [1.8, 1.0, 1.2]), 'kryza');
+    add(sph(hc, hr), 'glowaSepa', { glowa: hc, hr });
+    add(stozek([0, hy - 0.1, hc[2] + 0.9], [0, hy - 1.0 - (cios ? 0.6 : 0), hc[2] + 2.6], 0.6, 0.12), 'dziob');
+    for (const sx of [-1, 1]) {
+      const ty2 = by + 0.4 + trzep * 2.6 + (zam ? 2.6 : 0), kx = sx * 4.2, ex = sx * 8.4;
+      add(elip([sx * 3.2, ty2, -0.4], [3.2, 0.5, 2.0]), 'piora');
+      add(elip([sx * 6.4, ty2 - 0.4, -0.8], [2.6, 0.4, 1.7]), 'pioraJasne');
+      for (let i = 0; i < 4; i++) add(kaps([kx + sx * 1.6, ty2 - 0.4, -1.4 - i * 0.2], [ex + sx * 0.4, ty2 - 0.8 - i * 0.2, -1.2 + i * 0.5], 0.28), 'pioraCiemne', { cienka: 1 });
+    }
+    add(elip([0, by - 0.2, -3.8], [1.4, 0.4, 1.6]), 'pioraCiemne');
+    add(elip([0, 0.3, 0], [2.2, 0.25, 1.8]), 'cien');
+    extra = { kolory: { piora: '#5a5654', pioraJasne: '#a8a4a0', pioraCiemne: '#2a2626', kryza: '#f2eee6', glowaSepa: '#d89a8a', dziob: '#e8d8b0', cien: '#1e1a24' },
+      kolorOczu: '#2a1a14', oczyX: 0.4, oczyY: 0.1, twarz: ['glowaSepa'], oczyWys: 1, oczySzer: 1 };
   }
   return Object.assign({ czesci, k: {}, A: true, hy, hr, ty, bezRumiencow: g !== 'driada' && g !== 'chochlik' && g !== 'przedziuch' }, extra);
 }

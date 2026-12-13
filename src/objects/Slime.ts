@@ -100,6 +100,13 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   szeroki_bagniak: { get name() { return tx('Szeroki bagniak', 'Broad bogling'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },
   pniak: { get name() { return tx('Pniak', 'Stumpling'); }, hp: 9, wanderSpeed: 12, chaseSpeed: 30, sightRange: 70, loseRange: 130, scale: 0.8, damage: 1, exp: 8 },
   dzik: { get name() { return tx('Dzik', 'Boar'); }, hp: 22, wanderSpeed: 12, chaseSpeed: 34, sightRange: 90, loseRange: 160, scale: 1.1, damage: 3, exp: 18 },
+  gekon_cierniowy: { get name() { return tx('Gekon cierniowy', 'Thorn gecko'); }, hp: 12, wanderSpeed: 12, chaseSpeed: 34, sightRange: 80, loseRange: 140, scale: 0.85, damage: 2, exp: 12 },
+  jezozwierz: { get name() { return tx('Jeżozwierz kolczasty', 'Spiny porcupine'); }, hp: 26, wanderSpeed: 10, chaseSpeed: 28, sightRange: 90, loseRange: 160, scale: 1.05, damage: 3, exp: 22 },
+  kamiennik: { get name() { return tx('Kamiennik', 'Stoneling'); }, hp: 70, wanderSpeed: 6, chaseSpeed: 20, sightRange: 70, loseRange: 130, scale: 1.5, damage: 6, exp: 60 },
+  kozica: { get name() { return tx('Kozica skalna', 'Rock chamois'); }, hp: 20, wanderSpeed: 14, chaseSpeed: 36, sightRange: 100, loseRange: 170, scale: 1.05, damage: 3, exp: 18 },
+  szpon_stepowy: { get name() { return tx('Szpon stepowy', 'Steppe talon'); }, hp: 24, wanderSpeed: 14, chaseSpeed: 40, sightRange: 100, loseRange: 180, scale: 1.1, damage: 3, exp: 24 },
+  sep: { get name() { return tx('Sęp szaropióry', 'Grey vulture'); }, hp: 16, wanderSpeed: 12, chaseSpeed: 34, sightRange: 110, loseRange: 190, scale: 1, damage: 3, exp: 16 },
+  sniezny_wilk: { get name() { return tx('Śnieżny wilk', 'Snow wolf'); }, hp: 12, wanderSpeed: 12, chaseSpeed: 36, sightRange: 90, loseRange: 160, scale: 1, damage: 2, exp: 12 },
   piaskowy_szczypiec: { get name() { return tx('Piaskowy szczypiec', 'Sand pincer'); }, hp: 14, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 0.9, damage: 2, exp: 12 },
   duzy_szczypiec: { get name() { return tx('Duży szczypiec', 'Great pincer'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },
   tkaczka: { get name() { return bezPajakow() ? tx('Wielki Przędziuch', 'Great Yarnling') : tx('Duża tkaczka', 'Great weaver'); }, hp: 50, wanderSpeed: 12, chaseSpeed: 34, sightRange: 120, loseRange: 240, scale: 1.7, damage: 3, exp: 45 },
@@ -144,6 +151,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
   poziomLochu = 0;
   skokBandytow = false;
   rolaKrypty?: 'tarczownik' | 'lucznik';
+  /** Trop okazowy (etap 3b): wyjątkowo duża sztuka – większy rysunek i „Okaz ·” przed nazwą. */
+  okaz = false;
   private kierunekTarczy = Math.PI / 2;
 
   /** Enemy level: hunting-ground stars or dungeon floor; none = 1. */
@@ -151,7 +160,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
 
   get nazwaWalki() {
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
-      : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.kind.name;
+      : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.okaz ? tx('Okaz · ', 'Trophy · ') + this.kind.name : this.kind.name;
     const stars = Math.min(5, this.poziomLochu || this.huntStars);
     return stars ? '★'.repeat(stars) + '\n' + nazwa : nazwa;
   }

@@ -65,6 +65,7 @@ S = do 1 dnia, M = 2–4 dni, L = tydzień, XL = ponad tydzień (orientacyjnie, 
 ### Etap 3 – dzicz i woda (XL, proponuję 3a/3b)
 - 3a: obóz driad (typ siedliska) z dębowcem i starszą driadą, gawra, groble/bagno z bagniakiem, zagroda, suche łowisko; dobór obsady wg biomu w łowiskach; tropienie i wybór „zwykłe łowisko / trop okazowy”; nagroda rośnie z odległością od zabudowy; sztuczki **Odrzut, Wezwanie, Pancerz, Zasłona**.
 - 3b: fale B i C; pora dnia i pogoda (bez nakładania mnożników nocy – pytanie 3).
+  - **Zrobione 13.12.2026 (TEST):** fala B (gekon cierniowy, jeżozwierz, kamiennik, kozica, szpon stepowy, sęp) + śnieżny wilk; pora dnia i pogoda zmieniają skład nowych grup łowisk (bez mnożnika liczby); trop okazowy przeniesiony z 3a. Fala C (wąż pnączowy, trzcinowy łowca, krab brzegowy, szronowy upiór, gorącznik) przesunięta do **3c** – to inne siedliska (ciepłe zarośla, brzegi, zimne ruiny, gorące źródła).
 
 ### Etap 4 – legendy (M–L)
 Wspólna „próba znaków” (rozszerzony etap `badanie`), Borowy, Baba Wodna, Południca (temperatura z prognozy > 25 °C), Licho; sztuczka **Klątwa** z ikoną stanu przy portrecie. Reszta legend jako lista.

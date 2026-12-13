@@ -145,7 +145,7 @@ import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
 import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
-import { SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA } from '../content/bestiariusz';
+import { SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
 import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
@@ -220,6 +220,7 @@ import { TrawaPrzod } from '../trawaPrzod';
 import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
 import { Scenki } from './Scenki';
 import { OPISY_SCENEK } from '../content/scenki';
+import { TropOkazowy } from './TropOkazowy';
 import { Ptaki } from './Ptaki';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
@@ -681,6 +682,8 @@ export class GameScene extends Phaser.Scene {
   private kamieniePolne?: KamieniePolne;
   /** Atlas łowisk, etap 1: krótkie scenki przy drodze (scenes/Scenki.ts). */
   scenki?: Scenki;
+  /** Atlas, etap 3b: trop okazowy przy łowiskach (scenes/TropOkazowy.ts). */
+  tropOkazowy?: TropOkazowy;
   /** Crows on fields, pigeons on squares; they fly off from the hero and come back (scenes/Ptaki.ts). */
   private ptaki?: Ptaki;
   private wilki = new Map<Enemy, StworAI>();
@@ -1285,6 +1288,35 @@ export class GameScene extends Phaser.Scene {
         })
       : undefined;
     if (TEST) (window as unknown as Record<string, unknown>).__scenki = this.scenki;
+    // Atlas, etap 3b: trop okazowy przy części łowisk – wybór „zwykłe łowisko / trop okazowy”.
+    this.tropOkazowy?.destroy();
+    this.tropOkazowy = this.lowiska && !demo.on && !this.city.loch
+      ? new TropOkazowy(this, this.city, {
+          lowiska: () => this.lowiska?.lowiska ?? [],
+          okazDla: (l) => this.lowiska!.okazDla(l),
+          spawn: (kind, x, y, home) => {
+            const e = this.spawnEnemy(x, y, undefined, kind, true);
+            e.lowiskoHome = home;
+            e.leash = { x: home.x, y: home.y, r: home.r * 2 };
+            e.roam = 12;
+            return e;
+          },
+          despawn: (u) => {
+            const e = u as Enemy;
+            if (!e.active || e.isDead) return true;
+            if (e.chasing || this.wilki.get(e)?.inCombat) return false;
+            this.wilki.get(e)?.destroy();
+            this.wilki.delete(e);
+            this.enemies = this.enemies.filter((x) => x !== e);
+            e.destroy();
+            return true;
+          },
+          toast: (t, ms) => this.toast(t, ms),
+          dialog: (title, text, buttons, wybor) => this.dialog({ title, text, buttons, onChoose: wybor }),
+          prowadz: (c) => this.prowadzDo(c ? { nazwa: c.nazwa, ...this.city.toLatLon(c.x, c.y), rodzaj: 'cel', km: 0 } : null, true),
+        })
+      : undefined;
+    if (TEST) (window as unknown as Record<string, unknown>).__tropOkazowy = this.tropOkazowy;
     // Siedliska (obozy z palisadą) planuje to samo co łowiska – na tej samej siatce komórek, ale jako część mapy.
     if (this.lowiska) this.lowiska.obozy = siedliska() && !this.city.loch && !demo.on;
     this.widokSiedlisk = this.lowiska?.obozy ? new WidokSiedlisk(this, this.city) : null;
@@ -1801,6 +1833,7 @@ export class GameScene extends Phaser.Scene {
       this.lowiska.update(this.player.x, this.player.y);
     }
     this.scenki?.update(this.player.x, this.player.y, now);
+    this.tropOkazowy?.update(this.player.x, this.player.y, now);
     if (now >= this.ksiegaAt) { this.ksiegaAt = now + 500; this.sprawdzKsiege(); }
     if (this.wSieci && now >= this.wSieci.do) this.wSieci = null;
     this.rysujZaslone(now);
@@ -2303,6 +2336,7 @@ export class GameScene extends Phaser.Scene {
     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
     if(live()&&!this.loch)out.push(...this.celeDrzew());
     if(this.scenki)out.push(...this.scenki.cele(this.player.x,this.player.y));
+    if(this.tropOkazowy)out.push(...this.tropOkazowy.cele(this.player.x,this.player.y));
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
@@ -3474,6 +3508,7 @@ export class GameScene extends Phaser.Scene {
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
     if (s.scenka) this.scenki?.killed(s);
+    if (s.okaz && this.tropOkazowy?.zabity(s) && live()) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
     if (this.loch?.zabity(s)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
@@ -9356,9 +9391,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Map screen „🧭 Prowadź”: the arrow points to this hub (null = stop guiding). */
-  prowadzDo(h: Hub | null) {
+  prowadzDo(h: Hub | null, cicho = false) {
     droga = h;
-    if (h) this.toast(`🧭 Strzałka prowadzi do: ${h.nazwa}`, 2500);
+    if (h && !cicho) this.toast(`🧭 Strzałka prowadzi do: ${h.nazwa}`, 2500);
     this.emitHud();
   }
 

@@ -41,6 +41,13 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   niedzwiedz: { mroz: 0.75 },
   stary_niedzwiedz: { mroz: 0.75 },
   piaskowy_szczypiec: { mroz: 1.5, ogien: 0.75 },
+  gekon_cierniowy: { mroz: 1.5, ogien: 0.75 },
+  jezozwierz: { ogien: 1.25 },
+  kamiennik: { fizyczny: 0.75, piorun: 1.5, mroz: 0.75 },
+  kozica: { mroz: 0.75 },
+  szpon_stepowy: { mroz: 1.25 },
+  sep: { piorun: 1.5 },
+  sniezny_wilk: { mroz: 0.5, ogien: 1.5 },
   duzy_szczypiec: { mroz: 1.5, ogien: 0.75 },
   // Nieumarli: światło i ogień ich palą, zimno im nie szkodzi.
   zombie: { ogien: 1.5, swiatlo: 1.5, mroz: 0 },

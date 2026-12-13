@@ -26,7 +26,8 @@
 //  briefu: po nowym logowaniu grupy są pełne.
 // ============================================================================
 
-import { OBSADA } from '../content/bestiariusz';
+import { OBSADA, POGODA_TEKSTY, skladWgPogody } from '../content/bestiariusz';
+import { weather } from '../weather';
 import { daylight } from '../map/Fog';
 import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
@@ -421,8 +422,25 @@ export class Lowiska {
       kinds.push(E.rdzen.boss as RodzajWroga);
       for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push('warg');
     } else if (biom.suche && !p.id.includes(':park:')) {
-      for (let i = ile(B.szczypcow); i > 0; i--) kinds.push('piaskowy_szczypiec');
-      if (p.warstwa === 'glebia' && r() < B.duzySzczypiecWGlebi) kinds[0] = 'duzy_szczypiec';
+      // Fala B (etap 3b): na suchym obrzeżu gekony zza kamieni, w głębi szpony stepowe z sępami albo jeżozwierze.
+      const los = r();
+      if (p.warstwa === 'obrzeze' && los < B.gekonyNaSuchym) {
+        for (let i = ile(B.gekonow); i > 0; i--) kinds.push('gekon_cierniowy');
+      } else if (p.warstwa === 'glebia' && los < B.szponyNaSuchym) {
+        for (let i = ile(B.szponow); i > 0; i--) kinds.push('szpon_stepowy');
+        for (let i = ile(B.sepow); i > 0; i--) kinds.push('sep');
+      } else if (p.warstwa === 'glebia' && los < B.szponyNaSuchym + B.jezozwierzeNaSuchym) {
+        for (let i = ile(B.jezozwierzy); i > 0; i--) kinds.push('jezozwierz');
+      } else {
+        for (let i = ile(B.szczypcow); i > 0; i--) kinds.push('piaskowy_szczypiec');
+        if (p.warstwa === 'glebia' && r() < B.duzySzczypiecWGlebi) kinds[0] = 'duzy_szczypiec';
+      }
+    } else if (biom.gory && !p.id.includes(':park:') && p.warstwa === 'obrzeze' && r() < B.gory.kozyNaObrzezu) {
+      // Góry (etap 3b): kozice na zboczach.
+      for (let i = ile(B.gory.kozic); i > 0; i--) kinds.push('kozica');
+    } else if (biom.gory && p.warstwa === 'glebia' && r() < B.gory.kamiennikWGlebi) {
+      kinds.push('kamiennik');
+      for (let i = ile(B.gory.kozic); i > 1; i--) kinds.push('kozica');
     } else if (p.id.includes(':park:')) {
       // Atlas bestiariusza (etap 2a): czasem gniazdo szczurów, czasem z Królem.
       const ll = this.city.toLatLon(p.x, p.y);
@@ -460,6 +478,16 @@ export class Lowiska {
         if (pajaki && r() < B.tkaczka) kinds[0] = 'tkaczka';
       }
     }
+    // Pora dnia i pogoda (etap 3b): ta sama liczba, inny skład – liczony raz, przy powstaniu grupy.
+    if (!gawra) {
+      const ll = this.city.toLatLon(p.x, p.y);
+      const nowe = skladWgPogody(kinds, {
+        noc: !!ll && Number.isFinite(ll.lat) && daylight(ll.lat, ll.lon) <= 0,
+        deszcz: weather.kind === 'deszcz' || weather.kind === 'ulewa' || weather.kind === 'burza',
+        sniegCm: weather.snowCm, region: biom.region, woda: biom.woda, rdzen: p.warstwa === 'rdzen',
+      }, r) as RodzajWroga[];
+      kinds.splice(0, kinds.length, ...nowe);
+    }
     // Rozproszeni po całym terenie grupy, z odstępami (nie w jednym kłębku).
     const odstep = E.odstepM * M;
     const [r0, r1] = E.rozrzut;
@@ -481,7 +509,7 @@ export class Lowiska {
   }
 
   /** Biom grupy (atlas s. 13): las/pole wokół, suchy teren, czy region zna niedźwiedzie. */
-  private biom(p: Pakiet) {
+  private biom(p: { x: number; y: number }) {
     const B = OBSADA.lowiska;
     const pr = profilMiejsca(this.city, p.x, p.y);
     const ll = this.city.toLatLon(p.x, p.y);
@@ -490,7 +518,30 @@ export class Lowiska {
       las: pr.blisko.las, pole: pr.blisko.pole,
       suche: B.sucheRegiony.includes(region) || pr.grunt === 'piasek',
       niedzwiedz: B.niedzwiedzRegiony.includes(region),
+      gory: this.gorzyste(p.x, p.y),
+      woda: pr.blisko.woda,
+      region,
     };
+  }
+
+  /** Trop okazowy (etap 3b): jaki stwór jest „największą sztuką” tego łowiska – wg biomu, jak zwykłe grupy. */
+  okazDla(l: { x: number; y: number }): RodzajWroga {
+    const b = this.biom(l);
+    return b.suche ? 'szpon_stepowy' : b.gory ? 'kozica' : b.las && b.niedzwiedz ? 'niedzwiedz' : b.pole ? 'dzik' : 'warg';
+  }
+
+  /** Góry (etap 3b): rozrzut wysokości terenu wokół punktu ≥ OBSADA.lowiska.gory.rozrzutM. Bez danych terenu – nie. */
+  private gorzyste(x: number, y: number) {
+    const t = this.city.terrain, G = OBSADA.lowiska.gory;
+    if (!t) return false;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8) * Math.PI * 2, d = i === 8 ? 0 : G.promienM * M;
+      const h = t.heightAt(x + Math.cos(a) * d, y + Math.sin(a) * d);
+      if (!Number.isFinite(h)) continue;
+      lo = Math.min(lo, h); hi = Math.max(hi, h);
+    }
+    return hi - lo >= G.rozrzutM;
   }
 
   /** Nagroda rośnie z odległością od zabudowy (atlas: „nagroda rośnie z odległością od domów”). */
@@ -679,6 +730,15 @@ export class Lowiska {
       const park = this.lowiska.some((l) => l.park && Math.hypot(l.x - px, l.y - py) < l.r);
       if (glebiej && w) this.powiedz(park ? tx('🌳 W parku coś się czai – uważaj na czerwoną mgiełkę.', '🌳 Something lurks in the park – mind the red haze.') : w === 'obrzeze' ? tx('🐾 Łowisko: stwory w okolicy. Głębiej będzie groźniej – i lepsza nagroda.', '🐾 Hunting ground: creatures about. Deeper it gets tougher – and pays better.') : w === 'glebia' ? tx('⚠ Głębia łowiska: silniejsze stwory.', '⚠ Deep hunting ground: stronger creatures.') : this.rdzenGawra(px, py) ? tx('🐻 Ślady łap i podrapane drzewo – to gawra! Niedźwiedź bije szeroko; po jego ciosie masz chwilę na kontrę.', '🐻 Paw prints and a clawed tree – a bear den! The bear swings wide; strike right after its blow.') : tx('☠ Rdzeń łowiska: tu mieszka coś naprawdę groźnego!', '☠ Core of the hunting ground: something truly dangerous lives here!'));
       if (!w && this.ostatniaWarstwa) this.powiedz(tx('Wyszedłeś z łowiska – tu odpoczniesz.', 'You left the hunting ground – rest here.'));
+      // Pora i pogoda (etap 3b): jedno zdanie przy wejściu na obrzeże, zaraz po ostrzeżeniu.
+      if (w === 'obrzeze' && this.ostatniaWarstwa === null && !park) {
+        const ll = this.city.toLatLon(px, py);
+        const t = weather.kind === 'mgla' ? POGODA_TEKSTY.mgla
+          : weather.snowCm >= 1 ? POGODA_TEKSTY.snieg
+          : (weather.kind === 'deszcz' || weather.kind === 'ulewa' || weather.kind === 'burza') ? POGODA_TEKSTY.deszcz
+          : ll && Number.isFinite(ll.lat) && daylight(ll.lat, ll.lon) <= 0 ? POGODA_TEKSTY.noc : null;
+        if (t) this.scene.time.delayedCall(2600, () => this.powiedz(t));
+      }
       this.ostatniaWarstwa = w;
     }
   }

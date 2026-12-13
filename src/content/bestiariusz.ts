@@ -186,6 +186,50 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     klin: { zasiegM: 4.5, polKata: 0.8, zapowiedzMs: 800, obrazenie: 4 },
     sztuczki: { pancerz: { odM: 7, zapowiedzMs: 500, trwaMs: 2500, coMs: 7500, kolce: 1 } },
   },
+
+  // ---- Fala B (etap 3b): suche skały, step i góry ----
+  // ZA: gekon cierniowy – krótkie wyskoki zza kamienia z boku; przed skokiem jeży kolce (aura na nim).
+  gekon_cierniowy: {
+    rodzaj: 'zasadzka', wzrokM: 38, gubiM: 70, predkosc: 12, odpoczynekMs: 1000, flankaM: 5, ukrycieAlfa: 0.6,
+    doskok: { zasiegM: 8, trafienieM: 0.85, predkosc: 34, zapowiedzMs: 600, ms: 260, obrazenie: 2 },
+  },
+  // SZ: jeżozwierz jeży kolce przed szarżą; po niej odsłania bok (odpoczynek = okno na kontrę).
+  jezozwierz: {
+    rodzaj: 'szarza', wzrokM: 42, gubiM: 75, predkosc: 7, odpoczynekMs: 1500,
+    szarza: { odM: 5, zasiegM: 16, dlugoscM: 16, szerM: 1.6, predkosc: 28, zapowiedzMs: 1150, obrazenie: 3, coMs: 4500 },
+    ugryz: { zasiegM: 3, polKata: 0.7, zapowiedzMs: 800, obrazenie: 2 },
+    odslonietyMs: 1900,
+    sztuczki: { pancerz: { odM: 6, zapowiedzMs: 500, trwaMs: 2000, coMs: 8000, kolce: 1 } },
+  },
+  // TA + Mimikra(głaz): kamiennik stoi jak głaz; budzi się, sypią się kamyki, potężny cios o krótkim zasięgu.
+  kamiennik: {
+    rodzaj: 'taran', wzrokM: 36, gubiM: 65, predkosc: 4.5, odpoczynekMs: 2000,
+    zamach: { zasiegM: 4, polKata: 1.1, zapowiedzMs: 1300, obrazenie: 6 },
+    odslonietyMs: 1900,
+    sztuczki: { mimikra: { budziM: 3.5, zapowiedzMs: 500, obrazenie: 5 } },
+  },
+  // SZ: kozica tupie (zapowiedź), potem krótka szarża między skałami.
+  kozica: {
+    rodzaj: 'szarza', wzrokM: 46, gubiM: 80, predkosc: 10, odpoczynekMs: 1300,
+    szarza: { odM: 4, zasiegM: 14, dlugoscM: 12, szerM: 1.3, predkosc: 34, zapowiedzMs: 900, obrazenie: 3, coMs: 4000 },
+    ugryz: { zasiegM: 3, polKata: 0.6, zapowiedzMs: 700, obrazenie: 2 },
+    odslonietyMs: 1300,
+  },
+  // ZA: szpon stepowy biegnie po łuku i wpada z boku; poruszenie trawy (aura) zdradza stronę.
+  szpon_stepowy: {
+    rodzaj: 'zasadzka', wzrokM: 48, gubiM: 85, predkosc: 15, odpoczynekMs: 1100, flankaM: 8, ukrycieAlfa: 0.75,
+    doskok: { zasiegM: 11, trafienieM: 1, predkosc: 38, zapowiedzMs: 700, ms: 320, obrazenie: 3 },
+  },
+  // Z powietrza: sęp krąży i nurkuje raz, potem długo odpoczywa przy ziemi.
+  sep: {
+    rodzaj: 'doskok', lata: true, wzrokM: 50, gubiM: 90, predkosc: 12, odpoczynekMs: 2200,
+    doskok: { zasiegM: 9, trafienieM: 1, predkosc: 36, zapowiedzMs: 900, ms: 360, obrazenie: 3 },
+  },
+  // Pogoda (etap 3b): śnieżny wilk – wilk w chłodnym lesie, gdy leży śnieg; walczy jak wilk.
+  sniezny_wilk: {
+    rodzaj: 'doskok', wzrokM: 46, gubiM: 80, predkosc: 11, odpoczynekMs: 1000,
+    doskok: { zasiegM: 7, trafienieM: 0.9, predkosc: 34, zapowiedzMs: 650, ms: 320, obrazenie: 2 },
+  },
 };
 
 /**
@@ -217,6 +261,14 @@ export const OBSADA = {
     /** Suche łowisko: region suchy/afrykański albo piasek pod grupą – piaskowe szczypce zamiast wilków i wargów. */
     sucheRegiony: ['suchy', 'afryka'] as string[],
     szczypcow: [3, 5] as [number, number], duzySzczypiecWGlebi: 0.3,
+    // ---- Fala B (etap 3b) ----
+    /** Suche obrzeże: tyle grup to gekony zza kamieni (reszta szczypce). */
+    gekonyNaSuchym: 0.4, gekonow: [3, 5] as [number, number],
+    /** Sucha głąb: szpony stepowe z sępami nad nimi, albo jeżozwierze (reszta szczypce). */
+    szponyNaSuchym: 0.35, szponow: [1, 2] as [number, number], sepow: [1, 2] as [number, number],
+    jezozwierzeNaSuchym: 0.25, jezozwierzy: [2, 3] as [number, number],
+    /** Góry: rozrzut wysokości wokół grupy (m, w promieniu `promienM`) od którego łowisko jest górskie. */
+    gory: { rozrzutM: 120, promienM: 300, kozyNaObrzezu: 0.6, kozic: [2, 4] as [number, number], kamiennikWGlebi: 0.5 },
     /** Nagroda rośnie z odległością od zabudowy: bez domów w promieniu `promienM` ×bezDomow EXP (i trochę złota), do `maloDomow` ×malo. */
     nagroda: { promienM: 400, bezDomow: 1.3, maloDomow: 3, malo: 1.15, zlotaZaExp: 0.5 },
   },
@@ -252,6 +304,7 @@ export const SZTUCZKI_TEKSTY = {
   get oddal() { return tx('Odzyskany łup – i coś ekstra!', 'Loot recovered – with a bonus!'); },
   get oderwal() { return tx('Od Króla odrywa się szczur!', 'A rat breaks off the King!'); },
   get kopiec() { return tx('Kopiec… oddycha?!', 'The mound… breathes?!'); },
+  get glaz() { return tx('Głaz… wstaje! Sypią się kamyki', 'The boulder… stands up! Pebbles rattle down'); },
   get wykryty() { return tx('Wykryty! Cios krytyczny', 'Spotted! Critical hit'); },
   get osuszone() { return tx('Błoto zastygło pod twoją bronią', 'The mud hardened under your weapon'); },
   get szal() { return tx('wpada w szał!', 'goes berserk!'); },
@@ -302,6 +355,13 @@ const SZTUCZKA = {
   bable: { pl: 'Wyskok z wody – bąble na płyciźnie pokazują, gdzie wyskoczy. Zejdź z bąbli; po skoku odpoczywa na brzegu.', en: 'Leap from water – bubbles in the shallows show where it jumps out. Step off them; after the leap it rests on the bank.' },
   dzik: { pl: 'Szarża – odwraca się, kopie w ziemi i rusza po linii. Uskocz w bok; po chybieniu odsłania bok.', en: 'Charge – turns, paws the ground and runs straight. Sidestep; after a miss it is exposed.' },
   piasek: { pl: 'Spod piasku – linia pod powierzchnią prowadzi do ciebie, a szczypce wystają tam, gdzie wyjdzie. Odsuń się; lód rani go mocniej.', en: 'From the sand – a line under the surface heads for you, and pincers poke out where it comes up. Step away; frost hurts it more.' },
+  gekon: { pl: 'Zza kamienia – krótki wyskok z boku; przed skokiem kolce na grzbiecie stają dęba. Patrz, gdzie błyśnie, i odsuń się.', en: 'From behind a stone – a short leap from the side; its back spines stand up before it jumps. Watch for the flash and step away.' },
+  kolce: { pl: 'Kolce – stroszy je przed atakiem (aura na grzbiecie); kolce kłują też tego, kto bije od przodu. Zajdź z boku albo poczekaj, aż odsłoni bok.', en: 'Quills – it raises them before attacking; quills also prick whoever strikes from the front. Go round its side or wait until it exposes its flank.' },
+  glaz: { pl: 'Mimikra – stoi jak omszały głaz; zdradza go jedna jasna szczelina. Kto uderzy pierwszy, trafia krytycznie; kto podejdzie za blisko, dostaje kamienną pięścią.', en: 'Mimicry – stands still as a mossy boulder; one glowing crack gives it away. Strike first for a critical hit; walk too close and you meet a stone fist.' },
+  tupniecie: { pl: 'Tupnięcie – kozica tupie przednią nogą, potem krótko szarżuje między skałami. Uskocz w bok.', en: 'Stamp – the chamois stamps a forefoot, then makes a short charge between rocks. Sidestep.' },
+  luk: { pl: 'Atak po łuku – biegnie łukiem i wpada z boku; poruszenie trawy zdradza stronę natarcia. Obróć się w jej stronę.', en: 'Arc attack – runs in an arc and strikes from the side; moving grass gives away the side. Turn to face it.' },
+  nurek: { pl: 'Nurkowanie – krąży wysoko, zawisa z uniesionymi skrzydłami i nurkuje raz. Odsuń się w chwili, gdy zawiśnie; potem siada i odpoczywa.', en: 'Dive – circles high, hangs with raised wings and dives once. Step away as it hangs; afterwards it lands and rests.' },
+  snieg: { pl: 'Na śniegu – w chłodnych lasach, gdy leży śnieg, część wilków nosi jasne futro z ciemnymi łatami. Walczy jak wilk; ogień rani je mocniej.', en: 'On snow – in cold forests with snow on the ground some wolves wear a pale coat with dark patches. Fights like a wolf; fire hurts it more.' },
   skrzynia: { pl: 'Mimikra – udaje skrzynię. Zdradza ją jeden ząb w szparze wieka – uderz pierwsza, a trafisz krytycznie.', en: 'Mimicry – poses as a chest. One tooth in the lid gap gives it away – strike first for a critical hit.' },
 };
 
@@ -415,6 +475,35 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'suche łowiska, pustkowia i piaski', en: 'dry hunting grounds, wastelands and sands' },
     trop: { pl: 'linia ruchu pod piaskiem, dwa ślady szczypiec', en: 'a line moving under the sand, two pincer marks' },
     lup: () => tx('karapaks · duży: szczypce', 'carapace · great one: pincers') },
+  // ---- Fala B (etap 3b) ----
+  { rodzaje: ['gekon_cierniowy'], elity: [], nazwa: () => tx('Gekon cierniowy', 'Thorn gecko'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.gekon), nowy: true,
+    region: { pl: 'rumowiska, ciepłe mury i suche skały', en: 'rubble, warm walls and dry rocks' },
+    trop: { pl: 'zrzucona skórka między kamieniami', en: 'a shed skin between stones' },
+    lup: () => tx('kolce', 'spines') },
+  { rodzaje: ['jezozwierz'], elity: [], nazwa: () => tx('Jeżozwierz kolczasty', 'Spiny porcupine'), rola: 'SZ', sztuczka: () => t(SZTUCZKA.kolce), nowy: true,
+    region: { pl: 'suche skraje lasu i skalne zarośla w ciepłych regionach', en: 'dry forest edges and rocky scrub in warm regions' },
+    trop: { pl: 'luźne kolce przy norze', en: 'loose quills by a burrow' },
+    lup: () => tx('kolce', 'quills') },
+  { rodzaje: ['kamiennik'], elity: [], nazwa: () => tx('Kamiennik', 'Stoneling'), rola: 'TA', sztuczka: () => t(SZTUCZKA.glaz), nowy: true,
+    region: { pl: 'rumowiska i górskie szlaki', en: 'rubble fields and mountain trails' },
+    trop: { pl: 'kamyki sypiące się z głazu, choć nie wieje', en: 'pebbles trickling off a boulder with no wind' },
+    lup: () => tx('rdzeń kamiennika, ruda żelaza', 'stoneling core, iron ore') },
+  { rodzaje: ['kozica'], elity: [], nazwa: () => tx('Kozica skalna', 'Rock chamois'), rola: 'SZ', sztuczka: () => t(SZTUCZKA.tupniecie), nowy: true,
+    region: { pl: 'górskie zbocza i rumosz', en: 'mountain slopes and scree' },
+    trop: { pl: 'tupnięcie i stukot kopyt na skale', en: 'a stamp and hooves clattering on rock' },
+    lup: () => tx('róg kozicy', 'chamois horn') },
+  { rodzaje: ['szpon_stepowy'], elity: [], nazwa: () => tx('Szpon stepowy', 'Steppe talon'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.luk), nowy: true,
+    region: { pl: 'trawy i suche zarośla w ciepłych regionach', en: 'grasses and dry scrub in warm regions' },
+    trop: { pl: 'trawa, która kładzie się łukiem', en: 'grass bending in an arc' },
+    lup: () => tx('pazur szpona', 'talon claw') },
+  { rodzaje: ['sep'], elity: [], nazwa: () => tx('Sęp szaropióry', 'Grey vulture'), rola: 'DO', sztuczka: () => t(SZTUCZKA.nurek), nowy: true,
+    region: { pl: 'otwarte suche tereny i trawy', en: 'open dry land and grassland' },
+    trop: { pl: 'pióra i kości na żerowisku', en: 'feathers and bones at a feeding spot' },
+    lup: () => tx('pióra sępa', 'vulture feathers') },
+  { rodzaje: ['sniezny_wilk'], elity: [], nazwa: () => tx('Śnieżny wilk', 'Snow wolf'), rola: 'DO', sztuczka: () => t(SZTUCZKA.snieg), nowy: true,
+    region: { pl: 'chłodne lasy, gdy leży śnieg', en: 'cold forests when snow lies' },
+    trop: { pl: 'ślady łap na śniegu i ciemne łaty mignięte między drzewami', en: 'paw prints in snow and dark patches glimpsed between trees' },
+    lup: () => tx('śnieżne futro, kły', 'snow pelt, fangs') },
   { rodzaje: ['glut'], elity: ['wielki_glut'], nazwa: () => tx('Chochlik', 'Imp'), rola: 'DY',
     region: { pl: 'miasta, parki i zajęte domy', en: 'towns, parks and taken houses' },
     trop: { pl: 'chichot i brzęk kradzionego metalu', en: 'giggling and the clink of stolen metal' },
@@ -455,3 +544,84 @@ export const KSIEGA: KartaKsiegi[] = [
 export function kartaRodzaju(rodzaj: string): KartaKsiegi | undefined {
   return KSIEGA.find((k) => k.rodzaje.includes(rodzaj));
 }
+
+// ============================================================================
+//  Pora dnia i pogoda (etap 3b, atlas s. 23–24). Decyzja właściciela (pytanie 3): noc zostaje przy wartościach
+//  z TEST (SpotkaniaNocne dokłada towarzyszy wilkom i bandytom) – tu NIE ma mnożnika liczebności, zmienia się
+//  tylko skład nowej grupy. Grupa, którą gracz widzi albo z którą walczy, zostaje taka, jak się zaczęła (skład
+//  liczony w chwili powstania grupy); łup nie resetuje się przy zmianie pogody. WARTOŚCI DO TESTU.
+// ============================================================================
+
+export const POGODA_LOWISK = {
+  /** Noc: sępy nie latają po ciemku (zamiast nich szpon stepowy), zmarznięte gekony chowają się (zamiast nich szczypce). */
+  noc: { sep: 'szpon_stepowy', gekon_cierniowy: 'piaskowy_szczypiec' } as Record<string, string>,
+  /** Deszcz / ulewa / burza przy wodzie: taka część zwykłych członków grupy to wodne bańki (≈ 2× waga blobów). */
+  deszczBloby: 0.5,
+  /** Śnieg leży (cm) w chłodnym regionie: taka część świeżych watah to śnieżne wilki. */
+  snieg: { odCm: 1, szansa: 0.5, regiony: ['polnoc', 'umiarkowany', 'balkany', 'azja'] as string[] },
+};
+
+export interface WarunkiGrupy {
+  noc: boolean;
+  /** Pada deszcz (deszcz/ulewa/burza). */
+  deszcz: boolean;
+  sniegCm: number;
+  region: string;
+  /** Woda w pobliżu grupy (profil miejsca). */
+  woda: boolean;
+  /** Rdzeń łowiska: elity i bossowie zostają bez zmian. */
+  rdzen: boolean;
+}
+
+/** Skład nowej grupy po porze dnia i pogodzie – ta sama liczba stworów (bez nakładania mnożników nocy). */
+export function skladWgPogody(kinds: string[], w: WarunkiGrupy, r: () => number): string[] {
+  const P = POGODA_LOWISK;
+  let out = kinds.slice();
+  if (w.noc) out = out.map((k) => P.noc[k] ?? k);
+  if (!w.rdzen && w.sniegCm >= P.snieg.odCm && P.snieg.regiony.includes(w.region) && out.includes('wilk') && r() < P.snieg.szansa)
+    out = out.map((k) => (k === 'wilk' ? 'sniezny_wilk' : k));
+  if (!w.rdzen && w.deszcz && w.woda)
+    out = out.map((k, i) => (i > 0 && r() < P.deszczBloby ? 'blob' : k));
+  return out;
+}
+
+/** Komunikaty przy wejściu na łowisko zależne od pory i pogody (atlas: „na dojściu słychać wycie”, „w mgle słychać z bliska”). */
+export const POGODA_TEKSTY = {
+  get noc() { return tx('🌙 Noc nad łowiskiem – z głębi słychać wycie.', '🌙 Night over the hunting ground – howling from deep inside.'); },
+  get mgla() { return tx('🌫 Mgła. Słychać je z bliska, zanim je zobaczysz.', '🌫 Fog. You hear them close before you see them.'); },
+  get deszcz() { return tx('🌧 Deszcz – przy wodzie wyłażą wodne bańki.', '🌧 Rain – water blobs crawl out by the water.'); },
+  get snieg() { return tx('❄ Na śniegu widać ślady – jasne wilki z ciemnymi łatami.', '❄ Tracks in the snow – pale wolves with dark patches.'); },
+};
+
+// ============================================================================
+//  Trop okazowy (etap 3b, atlas s. 14 i 19: „Wejdź na zwykłe łowisko albo wybierz trop okazowy”). Przy części
+//  łowisk na skraju widać wielkie świeże ślady. AKCJA: wybór „zwykłe łowisko” albo „trop okazowy”. Trop prowadzi
+//  łukiem wokół łowiska (nie przez rdzeń) do miejsca dalej niż zwykłe grupy, gdzie czeka okaz – największa sztuka
+//  tutejszego gatunku. Pokonany okaz zapisuje się po kluczu miejsca na dziś (session.daily) – jutro nowy trop.
+// ============================================================================
+export const OKAZ = {
+  /** Część łowisk (nie parkowych) z tropem okazowym – stałe ziarno miejsca. */
+  szansa: 0.45,
+  /** Okaz: życie i siła razy tyle, rysunek ×powiekszenie, EXP i złoto razy `nagroda`, dodatkowe losowania trofeów. */
+  hp: 2.5, sila: 1.4, powiekszenie: 1.6, nagroda: 3, trofea: 2,
+  /** Ślady: start na skraju (× promień łowiska), znaki łukiem, finał poza łowiskiem. */
+  startR: 1.08, sladR: [0.95, 1.0, 1.08] as number[], sladKat: [0.8, 1.6, 2.4] as number[], finalR: 1.3,
+  /** Ile metrów od znaku liczy się „doszedłeś”; od jakiej odległości widać ślady; kiedy okaz znika (bez walki). */
+  dojscieM: 8, widacM: 140, okazZnikaM: 220,
+};
+
+export const OKAZ_TEKSTY = {
+  get nazwa() { return tx('Wielkie ślady', 'Huge tracks'); },
+  get akcja() { return tx('Zbadaj', 'Inspect'); },
+  get podpowiedz() { return tx('🐾 Przy skraju łowiska świeże, wielkie ślady. Podejdź i zbadaj (AKCJA).', '🐾 Fresh, huge tracks at the edge of the hunting ground. Walk up and inspect (ACT).'); },
+  get tytul() { return tx('🐾 Trop okazowy', '🐾 Trophy trail'); },
+  pytanie(stwor: string) { return tx(`Ślady są dwa razy większe niż zwykle – to ${stwor}, ale wyjątkowo duży okaz. Trop prowadzi łukiem wokół łowiska i dalej niż zwykłe grupy. Taki okaz bije mocniej, ale daje dużo więcej.\n\nIdziesz tropem czy zostajesz przy zwykłym łowisku?`, `The tracks are twice the usual size – a ${stwor}, but an exceptional specimen. The trail curves round the hunting ground and further out than the usual packs. Such a specimen hits harder but pays far more.\n\nFollow the trail or stay with the ordinary hunt?`); },
+  get idz() { return tx('🐾 Idę tropem okazowym', '🐾 Follow the trophy trail'); },
+  get zostan() { return tx('Zostaję przy zwykłym łowisku', 'Stay with the ordinary hunt'); },
+  get dalej() { return tx('🐾 Trop prowadzi dalej…', '🐾 The trail goes on…'); },
+  get blisko() { return tx('⚠ Ślady urywają się – okaz jest tuż przed tobą!', '⚠ The tracks end – the specimen is right ahead!'); },
+  get pokonany() { return tx('🏆 Okaz pokonany! Trofea i nagroda razy trzy.', '🏆 Specimen defeated! Trophies and a triple reward.'); },
+  get dzisJuz() { return tx('Dzisiejszy okaz z tego łowiska już padł. Jutro będzie nowy trop.', 'Today\'s specimen from this hunting ground is already down. A new trail tomorrow.'); },
+  get cel() { return tx('Trop okazowy', 'Trophy trail'); },
+  get prefiks() { return tx('Okaz · ', 'Trophy · '); },
+};

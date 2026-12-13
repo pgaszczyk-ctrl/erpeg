@@ -1047,6 +1047,7 @@ export const GOODS_TEX = {
   zywica: 'goods-zywica', twarda_kora: 'goods-twarda_kora', serce_debu: 'goods-serce_debu', skora_niedzwiedzia: 'goods-skora_niedzwiedzia',
   pazur_niedzwiedzia: 'goods-pazur_niedzwiedzia', kiel_niedzwiedzia: 'goods-kiel_niedzwiedzia', skora_bagniaka: 'goods-skora_bagniaka', perla_bagna: 'goods-perla_bagna',
   kiel_dzika: 'goods-kiel_dzika', karapaks: 'goods-karapaks', szczypce: 'goods-szczypce',
+  kolec: 'goods-kolec', rdzen_kamiennika: 'goods-rdzen_kamiennika', rog_kozicy: 'goods-rog_kozicy', pazur_szpona: 'goods-pazur_szpona', pioro_sepa: 'goods-pioro_sepa', futro_sniezne: 'goods-futro_sniezne',
 } as const;
 
 /** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
@@ -1077,6 +1078,12 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   perla_bagna: { rys: ['........', '..kkkk..', '.kplppk.', 'kpwlpppk', 'kplpppgk', '.kpppgk.', '.kbbbbk.', '..kkkk..'], pal: { p: '#b8d0a8', w: '#f2f6ee', l: '#d8e6c8', g: '#8aa07a', b: '#5a4a2a' } },
   kiel_dzika: { rys: ['k.......', 'wk......', 'wwk.....', '.wwk....', '..wwk...', '..kwwk..', '..kbbbk.', '...kkk..'], pal: { w: '#f0ead8', b: '#5a3a22' } },
   karapaks: { rys: ['..kkkk..', '.ksosok.', 'ksoosoo.', 'kssssssk', 'kosooosk', '.ksosok.', '..kkkk..', '........'], pal: { s: '#d8a860', o: '#a8783a' } },
+  kolec: { rys: ['.......k', '......ko', '.....ko.', '....ko..', '...ko...', '..ko....', '.ko.....', 'kk......'], pal: { o: '#e8d8a8' } },
+  rdzen_kamiennika: { rys: ['..kkkk..', '.kssssk.', 'ksoooosk', 'ksoyyosk', 'ksoyyosk', 'ksoooosk', '.kssssk.', '..kkkk..'], pal: { s: '#8a8a90', o: '#e8a040', y: '#ffd870' } },
+  rog_kozicy: { rys: ['.kk.....', 'kook....', '.kook...', '..kook..', '...kook.', '....kok.', '.....kk.', '........'], pal: { o: '#3a3028' } },
+  pazur_szpona: { rys: ['....kk..', '...kok..', '..koo...', '.koo....', '.koo....', '.kook...', '..kkk...', '........'], pal: { o: '#d8c8a0' } },
+  pioro_sepa: { rys: ['......kk', '.....kok', '....koo.', '...kos..', '..kos...', '.kos....', 'ks......', 'k.......'], pal: { o: '#8a8078', s: '#5a5048' } },
+  futro_sniezne: { rys: ['.kkkkkk.', 'kooooook', 'kossooo.', 'koooooo.', 'kooosso.', 'koooooo.', '.kkkkkk.', '........'], pal: { o: '#eef2f8', s: '#a8b4c8' } },
   szczypce: { rys: ['kk...kk.', 'kok.kok.', 'kook.ook', '.kook.ok', '..kooook', '...kook.', '...kok..', '....k...'], pal: { o: '#c8803a' } },
 };
 

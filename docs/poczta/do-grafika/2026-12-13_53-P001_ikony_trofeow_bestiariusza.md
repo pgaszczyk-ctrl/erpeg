@@ -63,6 +63,19 @@ Te same zasady. Trofea nowych stworów z lasu, gawry, bagna, wsi i suchego łowi
 | karapaks | karapaks szczypca | piaskowy, karbowany kawałek pancerza |
 | szczypce | szczypce (elita) | jedna duża piaskowo-ruda szczypce, otwarte |
 
+## Dopisek – etap 3b (fala B: suche skały, step i góry; pogoda, 13.12.2026)
+
+Te same zasady i to samo miejsce oddania. Trofea nowych stworów:
+
+| id | nazwa | opis |
+|---|---|---|
+| kolec | kolec | długi czarno-biały kolec jeżozwierza (gekon też je gubi) |
+| rdzen_kamiennika | rdzeń kamiennika | szara kamienna bryłka z bursztynowo żarzącą się szczeliną w środku |
+| rog_kozicy | róg kozicy | krótki czarny róg zagięty na końcu w haczyk |
+| pazur_szpona | pazur szpona | jeden duży kremowy pazur ptaka-drapieżnika |
+| pioro_sepa | pióro sępa | długie szaro-brązowe pióro z jaśniejszą stosiną |
+| futro_sniezne | śnieżne futro | zwinięty biały płat futra z szarymi łatami |
+
 ## Gdzie oddać pliki (dla całego zamówienia 53)
 
 1. **Odpowiedź (opis paczki):** plik `docs/poczta/od-grafika/2026-12-XX_53-G001_ikony_trofeow.md`

@@ -22,7 +22,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien'
   | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek'
   | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka'
-  | 'zywica' | 'twarda_kora' | 'serce_debu' | 'skora_niedzwiedzia' | 'pazur_niedzwiedzia' | 'kiel_niedzwiedzia' | 'skora_bagniaka' | 'perla_bagna' | 'kiel_dzika' | 'karapaks' | 'szczypce';
+  | 'zywica' | 'twarda_kora' | 'serce_debu' | 'skora_niedzwiedzia' | 'pazur_niedzwiedzia' | 'kiel_niedzwiedzia' | 'skora_bagniaka' | 'perla_bagna' | 'kiel_dzika' | 'karapaks' | 'szczypce'
+  | 'kolec' | 'rdzen_kamiennika' | 'rog_kozicy' | 'pazur_szpona' | 'pioro_sepa' | 'futro_sniezne';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
@@ -81,6 +82,12 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   kiel_dzika: { nazwa: 'kieł dzika', mnoga: 'kły dzika', wielu: 'kłów dzika', cena: 16, jadalne: false, grupa: 'surowce' },
   karapaks: { nazwa: 'karapaks szczypca', mnoga: 'karapaksy', wielu: 'karapaksów', cena: 10, jadalne: false, grupa: 'surowce' },
   szczypce: { nazwa: 'szczypce', mnoga: 'szczypce', wielu: 'szczypiec', cena: 100, jadalne: false, grupa: 'surowce' },
+  kolec: { nazwa: 'kolec', mnoga: 'kolce', wielu: 'kolców', cena: 8, jadalne: false, grupa: 'surowce' },
+  rdzen_kamiennika: { nazwa: 'rdzeń kamiennika', mnoga: 'rdzenie kamiennika', wielu: 'rdzeni kamiennika', cena: 70, jadalne: false, grupa: 'surowce' },
+  rog_kozicy: { nazwa: 'róg kozicy', mnoga: 'rogi kozicy', wielu: 'rogów kozicy', cena: 22, jadalne: false, grupa: 'surowce' },
+  pazur_szpona: { nazwa: 'pazur szpona', mnoga: 'pazury szpona', wielu: 'pazurów szpona', cena: 18, jadalne: false, grupa: 'surowce' },
+  pioro_sepa: { nazwa: 'pióro sępa', mnoga: 'pióra sępa', wielu: 'piór sępa', cena: 9, jadalne: false, grupa: 'surowce' },
+  futro_sniezne: { nazwa: 'śnieżne futro', mnoga: 'śnieżne futra', wielu: 'śnieżnych futer', cena: 20, jadalne: false, grupa: 'surowce' },
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },
