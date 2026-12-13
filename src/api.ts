@@ -127,6 +127,8 @@ export interface Stats {
   duels?: number;
   /** Monster gangs broken up. */
   gangs?: number;
+  /** Atlas, etap 1: ukończone scenki przy drodze. */
+  scenki?: number;
   /** Arena Cechu fights won / lost (the server keeps the ranking). */
   arena?: number;
   arenaPrzegrane?: number;

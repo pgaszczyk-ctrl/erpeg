@@ -216,6 +216,8 @@ import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop, PELNY_SNIEG } from '../sladyStop';
 import { TrawaPrzod } from '../trawaPrzod';
 import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
+import { Scenki } from './Scenki';
+import { OPISY_SCENEK } from '../content/scenki';
 import { Ptaki } from './Ptaki';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
@@ -466,6 +468,8 @@ type Enemy = Slime & {
   lowisko?: boolean; lowiskoHome?: { x: number; y: number; r: number; krazy?: number; patrol?: {x:number;y:number} };
   /** Elzet 10 (scenes/Elzet.ts): fights by its own brain, never by touching the hero. */
   elzet?: boolean;
+  /** Atlas, etap 1 (scenes/Scenki.ts): id scenki przy drodze, do której należy stwór. */
+  scenka?: string;
   /** A training partner or dummy of „Nabór do straży” (never touch damage, never cleared from the home area). */
   cwiczebny?: boolean;
   /** The Nabór training dummy: aim and auto-targeting take it only when no real opponent is available (owner, 8 Dec 2026). */
@@ -673,6 +677,8 @@ export class GameScene extends Phaser.Scene {
   private trawaPrzod?: TrawaPrzod;
   /** Stones lying on ploughed fields, picked up with ACT by those who know (scenes/KamieniePolne.ts). */
   private kamieniePolne?: KamieniePolne;
+  /** Atlas łowisk, etap 1: krótkie scenki przy drodze (scenes/Scenki.ts). */
+  scenki?: Scenki;
   /** Crows on fields, pigeons on squares; they fly off from the hero and come back (scenes/Ptaki.ts). */
   private ptaki?: Ptaki;
   private wilki = new Map<Enemy, StworAI>();
@@ -1223,6 +1229,36 @@ export class GameScene extends Phaser.Scene {
           (t) => this.toast(t, 2600),
         )
       : null;
+    // Atlas łowisk, etap 1: scenki przy drodze – trop widoczny z trasy, mała grupa + elitka, finał przy rekwizycie.
+    this.scenki?.destroy();
+    this.scenki = live() && !demo.on && !this.city.loch && new URLSearchParams(location.search).get('scenki') !== '0'
+      ? new Scenki(this, this.city, {
+          nonce: session.nonce,
+          omijaj: (x, y) => this.city.places.some((q) => Math.abs(q.door.x - x) < 35 * PX_PER_M && Math.abs(q.door.y - y) < 35 * PX_PER_M && Math.hypot(q.door.x - x, q.door.y - y) < 35 * PX_PER_M)
+            || Math.hypot(x - this.safeAt.x, y - this.safeAt.y) < (HOME_SAFE_M + 20) * PX_PER_M,
+          spawn: (kind, x, y, home, _elita, id) => {
+            const e = this.spawnEnemy(x, y, undefined, kind, true);
+            e.scenka = id;
+            e.lowiskoHome = home;
+            e.leash = { x: home.x, y: home.y, r: home.r };
+            e.roam = 10;
+            return e;
+          },
+          despawn: (u) => {
+            const e = u as Enemy;
+            if (!e.active || e.isDead) return true;
+            if (e.chasing || this.wilki.get(e)?.inCombat) return false;
+            this.wilki.get(e)?.destroy();
+            this.wilki.delete(e);
+            this.enemies = this.enemies.filter((x) => x !== e);
+            e.destroy();
+            return true;
+          },
+          toast: (t, ms) => this.toast(t, ms),
+          nagroda: (sc) => this.nagrodaScenki(sc),
+        })
+      : undefined;
+    if (TEST) (window as unknown as Record<string, unknown>).__scenki = this.scenki;
     // Siedliska (obozy z palisadą) planuje to samo co łowiska – na tej samej siatce komórek, ale jako część mapy.
     if (this.lowiska) this.lowiska.obozy = siedliska() && !this.city.loch && !demo.on;
     this.widokSiedlisk = this.lowiska?.obozy ? new WidokSiedlisk(this, this.city) : null;
@@ -1737,6 +1773,7 @@ export class GameScene extends Phaser.Scene {
       this.lowiskaCzasS += dt;
       this.lowiska.update(this.player.x, this.player.y);
     }
+    this.scenki?.update(this.player.x, this.player.y, now);
     this.streets.update(this.player.x, this.player.y, now);
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
@@ -2235,6 +2272,7 @@ export class GameScene extends Phaser.Scene {
     for(const z of this.drogowskazy?.widoczne()??[])add(`znak:${z.id}`,z,'use',tx('Drogowskaz','Signpost'),()=>this.czytajDrogowskaz(z));
     for(const k of this.kamienie?.widoczne()??[])add(`kamien:${k.id}`,k,'use',tx('Kamień milowy','Milestone'),()=>this.czytajKamien(k));
     if(live()&&!this.loch)out.push(...this.celeDrzew());
+    if(this.scenki)out.push(...this.scenki.cele(this.player.x,this.player.y));
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
@@ -2789,6 +2827,20 @@ export class GameScene extends Phaser.Scene {
     c.koniec();
   }
 
+  /** Atlas, etap 1: finał scenki przy drodze – nagroda raz na cykl miejsca (do następnego logowania). */
+  private nagrodaScenki(sc: { typ: string }) {
+    const o = OPISY_SCENEK[sc.typ];
+    const [a, b] = o.nagroda.monety;
+    const coins = luckyCoins(a + Math.floor(Math.random() * (b - a + 1)));
+    earn(coins);
+    session.exp += o.nagroda.exp;
+    let owoce = 0;
+    if (o.nagroda.owoce) for (let i = 0; i < o.nagroda.owoce[1]; i++) if (addFruit(o.nagroda.owoce[0])) owoce++;
+    session.stats.scenki = (session.stats.scenki ?? 0) + 1;
+    this.emitHud();
+    this.toast(`${tr(o.final)} +${coins} ${tx('monet', 'coins')}, +${o.nagroda.exp} EXP${owoce ? `, +${owoce} 🍎` : ''}.`, 5200);
+  }
+
   /** ACT at a field stone (hidden target): bend down for KAMIENIE_POLNE.podniesMs, then it goes into the backpack. */
   private podniesKamien(k: { id: string; x: number; y: number }) {
     if (!fruitFits('kamien')) { this.toast(tx('🎒 Plecak pełny.', '🎒 Your backpack is full.'), 1400); return; }
@@ -3293,11 +3345,12 @@ export class GameScene extends Phaser.Scene {
     if (this.spotkania?.killed(s)) return;
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
+    if (s.scenka) this.scenki?.killed(s);
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
     if (this.loch?.zabity(s)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
     if (s.folkQuest) this.folkQuestKill(s);
-    if (s.temp || s.ambient || s.lowisko) return;
+    if (s.temp || s.ambient || s.lowisko || s.scenka) return;
     if (s.missionId) {
       const rm = this.missions.find((r) => r.m.id === s.missionId);
       if (rm && !this.enemies.some((e) => e.missionId === s.missionId)) this.completeStage(rm, tx('Zadanie wykonane! ', 'Task done! '));

@@ -19,6 +19,33 @@ import {
 import type { Etap } from '../content/fabula';
 import type { Owoc } from '../content/sklepy';
 import { weather } from '../weather';
+import { PlanerScenek, type Scenka } from '../scenki/plan';
+import { KARTKA_SCENKI, OPISY_SCENEK } from '../content/scenki';
+
+/** Planer scenek per mapa (ten sam wynik co w grze – stałe ziarno). */
+const PLANERY = new WeakMap<CityMap, PlanerScenek>();
+/** Najbliższa scenka przy drodze w pierścieniu odlegloscM wokół punktu (kratki od środka na zewnątrz). */
+export function scenkaWokol(city: CityMap, t: { x: number; y: number }): Scenka | null {
+  let pl = PLANERY.get(city);
+  if (!pl) { pl = new PlanerScenek(city); PLANERY.set(city, pl); }
+  const K = pl.komorka, cx = Math.floor(t.x / K), cy = Math.floor(t.y / K);
+  const [lo, hi] = KARTKA_SCENKI.odlegloscM.map((m) => m * PX_PER_M);
+  const maks = Math.ceil(hi / K);
+  for (let ring = 0; ring <= maks; ring++) {
+    let best: Scenka | null = null, bd = Infinity;
+    for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+      const x = cx + dx, y = cy + dy;
+      if (!pl.zaplanowane(x, y) && !city.ready({ x0: x * K, y0: y * K, x1: (x + 1) * K, y1: (y + 1) * K })) continue;
+      const s = pl.kratka(x, y);
+      if (!s) continue;
+      const d = Math.hypot(s.x - t.x, s.y - t.y);
+      if (d >= lo && d <= hi && d < bd) { bd = d; best = s; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
 
 export interface Kartka {
   misja: Misja;
@@ -73,7 +100,7 @@ function liczba(ile: number, formy: [string, string]) {
   return ile % 10 >= 2 && ile % 10 <= 4 && (ile % 100 < 12 || ile % 100 > 14) ? formy[0] : formy[1];
 }
 
-export type RodzajZlecenia = 'polowanie' | 'dostawa' | 'zbieranie' | 'zwiad' | 'patrol';
+export type RodzajZlecenia = 'polowanie' | 'dostawa' | 'zbieranie' | 'zwiad' | 'patrol' | 'scenka';
 
 function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, wymus?: RodzajZlecenia): Kartka | null {
   const klucz = kluczTablicy(city, t);
@@ -92,7 +119,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
   const fill = (s: Txt, miejsce: string, ile = '') => tr(s).replaceAll('{miejsce}', miejsce).replaceAll('{zleca}', zlecaNazwa).replaceAll('{ile}', ile);
 
   // The three kinds in a fixed order picked by the seed; the first that fits this place wins.
-  const rodzaje = ['polowanie', 'dostawa', 'zbieranie', 'zwiad', 'patrol'] as const;
+  const rodzaje = ['polowanie', 'dostawa', 'zbieranie', 'zwiad', 'patrol', 'scenka'] as const;
   const ll = (p: { x: number; y: number }) => { const q = city.toLatLon(p.x, p.y); return { lat: q.lat, lon: q.lon }; };
   // The last stage of scouting and patrols: back to the giver's door with the report.
   const powrot = (): Etap => ({ typ: 'idz', miejsce: ll(zleca.door), cel: tr(POWROT_KARTKI.cel).replaceAll('{zleca}', zlecaNazwa) });
@@ -104,7 +131,26 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
   for (let k = 0; k < rodzaje.length; k++) {
     const rodzaj = wymus ?? rodzaje[(start + k) % rodzaje.length];
     if (wymus && k) break;
-    const wzor = rodzaj === 'zwiad' || rodzaj === 'patrol' ? WZORY_KARTEK.polowanie[0] : pick(WZORY_KARTEK[rodzaj]);
+    const wzor = rodzaj === 'zwiad' || rodzaj === 'patrol' || rodzaj === 'scenka' ? WZORY_KARTEK.polowanie[0] : pick(WZORY_KARTEK[rodzaj]);
+
+    if (rodzaj === 'scenka') {
+      // Atlas, etap 1: kłopot przy drodze (src/scenki) – idź tam, rozwiąż na miejscu, wróć po zapłatę.
+      const sc = scenkaWokol(city, t);
+      if (!sc || punktPamieci(city, sc.x, sc.y)) continue;
+      const o = OPISY_SCENEK[sc.typ], W = KARTKA_SCENKI;
+      const ulica = city.streetNear(sc.droga.x, sc.droga.y, 120) ?? tx('drogi', 'the road');
+      const f = (s: Txt) => tr(s).replaceAll('{scenka}', tr(o.nazwa).toLowerCase()).replaceAll('{miejsce}', ulica).replaceAll('{zleca}', zlecaNazwa);
+      return {
+        rodzaj: 'gonczy', zleca, zlecaNazwa,
+        misja: {
+          id, placeId: zleca.id, adres: zleca.name, tytul: tr(W.tytul), opis: f(W.tresc),
+          zadanie: { typ: 'idz', miejsce: ll(sc), cel: f(W.cel) },
+          etapy: [{ typ: 'idz', miejsce: ll(sc), cel: f(W.cel), komunikat: tr(o.trop) }, powrot()],
+          zakonczenie: tr(W.koniec),
+          nagroda: W.nagroda + Math.round((dist(sc) * 2) / 100) * W.zaKazde100m,
+        },
+      };
+    }
 
     if (rodzaj === 'zwiad') {
       // An odd place (ruins, a water tower, an old mill, a shrine…) at a walk's distance.
