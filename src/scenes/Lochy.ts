@@ -1,6 +1,8 @@
 // Lochy (content/lochy.ts, src/loch/): na powierzchni – kamienne zejścia na cmentarzach i za co drugą świątynią
 // (`LochyWejscia`), pod ziemią – rysunek labiryntu, pochodnie, schody w górę, skrzynia i potwory po komnatach
 // (`LochWnetrze`). Samo przejście między mapami i walka robi GameScene (jak przy przejściu Lublin ↔ mapa świata).
+import { bezPajakow } from '../ustawieniaGracza';
+import { OBSADA } from '../content/bestiariusz';
 import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
@@ -1510,6 +1512,12 @@ export class LochWnetrze {
           x.fillStyle = '#6b4220'; x.fillRect(X + 3, Y + 8, 10, 1); x.fillRect(X + 7, Y + 4, 1, 9);
           break;
         case 'pajeczyna': {
+          // „Bez pająków”: w rogu tylko kurz i zwisające nitki (ustawieniaGracza.ts).
+          if (bezPajakow()) {
+            x.fillStyle = 'rgba(200,190,175,0.4)';
+            for (const [dx, dl] of [[2, 5], [5, 8], [9, 4], [12, 6]]) for (let j = 0; j < dl; j += 1) if (j % 3 !== 2) x.fillRect(X + (o.x % 2 ? t - 1 - dx : dx), Y + j, 1, 1);
+            break;
+          }
           x.fillStyle = 'rgba(230,230,235,0.45)';
           const lewa = o.x === Math.min(...p.komnaty.filter((k) => k.duza && k.y0 === o.y && (k.x0 === o.x || k.x1 - 1 === o.x)).map((k) => k.x0));
           for (let i = 0; i < 12; i++) {
@@ -1817,6 +1825,15 @@ export class LochWnetrze {
         if (pierwszaGrupa < 0 || k.glebokosc < p.komnaty[pierwszaGrupa].glebokosc) pierwszaGrupa = i;
       });
     }
+    // Zajęty dom (atlas bestiariusza, etap 2a – content/bestiariusz.ts OBSADA.dom): piwnica to szczury i kopacze,
+    // najwyższe piętro (strych) dzieli się z pająkami; reszta domu należy do okupanta (DOM_FRAKCJE).
+    const B = OBSADA.dom;
+    const piwnica = !!p.dom && p.poziom === 0;
+    const strych = !!p.dom && p.dom.pieter >= 2 && p.poziom === p.dom.pieter;
+    const pula = (): RodzajWroga => piwnica ? B.piwnica[Math.floor(r() * B.piwnica.length)]
+      : strych && r() < B.pajakiNaStrychu ? 'pajak' : O.potwory[Math.floor(r() * O.potwory.length)];
+    const elita: RodzajWroga | null = piwnica && r() < B.elitaPiwnicy ? (r() < B.krolCzyKopacz ? 'szczurzy_krol' : 'stary_kopacz')
+      : strych && r() < B.tkaczkaNaStrychu ? 'tkaczka' : null;
     p.komnaty.forEach((k, i) => {
       if (!k.duza || k.wejscie) return;
       const kinds: { kind: RodzajWroga; straznik: boolean }[] = [];
@@ -1841,7 +1858,9 @@ export class LochWnetrze {
         const [a, b] = p.dom ? DOM.wPokoju : LOCH.wKomnacie;
         const ile = Math.max(i === pierwszaGrupa ? 2 : 1,
           Math.round(a + (b - a) * (0.25 + 0.75 * k.glebokosc) * (0.6 + 0.4 * r())));
-        for (let j = 0; j < ile; j++) kinds.push({ kind: O.potwory[Math.floor(r() * O.potwory.length)], straznik: false });
+        for (let j = 0; j < ile; j++) kinds.push({ kind: pula(), straznik: false });
+        // Atlas bestiariusza: pierwsza grupa piwnicy/strychu z elitą (Szczurzy Król, stary kopacz, duża tkaczka).
+        if (i === pierwszaGrupa && elita) kinds[0] = { kind: elita, straznik: false };
       }
       for (const q of kinds) {
         for (let t = 0; t < 20; t++) {

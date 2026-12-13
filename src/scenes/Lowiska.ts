@@ -26,6 +26,8 @@
 //  briefu: po nowym logowaniu grupy są pełne.
 // ============================================================================
 
+import { OBSADA } from '../content/bestiariusz';
+import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
@@ -391,7 +393,7 @@ export class Lowiska {
       p.members = new Map();
       return;
     }
-    const E = LOWISKA_EPI;
+    const E = LOWISKA_EPI, B = OBSADA.lowiska;
     const r = rng(hashSeed(`${p.id}:${p.gen}`));
     const spots: LowiskoSpawn[] = [];
     const kinds: RodzajWroga[] = [];
@@ -400,14 +402,27 @@ export class Lowiska {
       kinds.push(E.rdzen.boss as RodzajWroga);
       for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push('warg');
     } else if (p.id.includes(':park:')) {
-      const imps = r() < E.park.chochliki;
-      for (let i = ile(E.park.czlonkow); i > 0; i--) kinds.push(imps ? 'glut' : 'wilk');
+      // Atlas bestiariusza (etap 2a): czasem gniazdo szczurów, czasem z Królem.
+      if (r() < B.szczuryWParku) {
+        for (let i = ile(E.park.czlonkow); i > 0; i--) kinds.push('szczur');
+        if (r() < B.krolWParku) kinds[0] = 'szczurzy_krol';
+      } else {
+        const imps = r() < E.park.chochliki;
+        for (let i = ile(E.park.czlonkow); i > 0; i--) kinds.push(imps ? 'glut' : 'wilk');
+      }
     } else if (p.warstwa === 'obrzeze') {
-      for (let i = ile(E.obrzeze.czlonkow); i > 0; i--) kinds.push('wilk');
+      // Przy polach część grup to kopacze (teren z miejsca grupy – miejsca/profil.ts).
+      if (r() < B.kopaczeNaPolu && profilMiejsca(this.city, p.x, p.y).blisko.pole) {
+        for (let i = ile(B.kopaczy); i > 0; i--) kinds.push('kopacz');
+        if (r() < B.staryKopacz) kinds[0] = 'stary_kopacz';
+      } else for (let i = ile(E.obrzeze.czlonkow); i > 0; i--) kinds.push('wilk');
     } else {
-      // Głębia: wargi wręcz i chochliki leśne rzucające żołędziami z dystansu (bestiariusz: acorn).
+      // Głębia: wargi wręcz i chochliki leśne rzucające żołędziami z dystansu (bestiariusz: acorn);
+      // w lesie zamiast chochlików pająki z zasadzki, czasem duża tkaczka.
       for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push(r() < 0.8 ? 'warg' : 'wilk');
-      for (let i = ile(E.glebia.chochlikow); i > 0; i--) kinds.push('glut');
+      const pajaki = r() < B.pajakiWLesie && profilMiejsca(this.city, p.x, p.y).blisko.las;
+      for (let i = ile(E.glebia.chochlikow); i > 0; i--) kinds.push(pajaki ? 'pajak' : 'glut');
+      if (pajaki && r() < B.tkaczka) kinds[0] = 'tkaczka';
     }
     // Rozproszeni po całym terenie grupy, z odstępami (nie w jednym kłębku).
     const odstep = E.odstepM * M;

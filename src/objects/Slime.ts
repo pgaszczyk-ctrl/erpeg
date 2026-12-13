@@ -20,6 +20,7 @@ export interface TrafienieFx {
 }
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
 import { live } from '../walka/live';
+import { bezPajakow } from '../ustawieniaGracza';
 import { TEX, HERO_DIRS } from '../art';
 import type { RodzajWroga } from '../content/fabula';
 import { hdOn, fitHd, enemyTexture } from '../sprites';
@@ -73,6 +74,14 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   elzet: { name: 'Elzet 10', hp: 100, wanderSpeed: 0, chaseSpeed: 40, sightRange: 0, loseRange: 9999, scale: 1.25, damage: 1, exp: 0 },
   duch: { name: 'Duch cmentarny', hp: 14, wanderSpeed: 14, chaseSpeed: 36, sightRange: 86, loseRange: 145, scale: 1, damage: 1, exp: 15, tint: 0x9fe5ff },
   upior: { name: 'Upiór krypty', hp: 90, wanderSpeed: 10, chaseSpeed: 34, sightRange: 150, loseRange: 320, scale: 1.9, damage: 2, exp: 90, tint: 0xb8e8ff },
+  // Atlas bestiariusza, etap 2a (właściciel 13.12.2026; content/bestiariusz.ts – role, sztuczki, łup). WARTOŚCI DO TESTU.
+  // Pająk i tkaczka mają nazwę liczoną w chwili pokazania: przy „Bez pająków” to Przędziuch (ustawieniaGracza.ts).
+  szczur: { get name() { return tx('Szczur kanałowy', 'Sewer rat'); }, hp: 6, wanderSpeed: 18, chaseSpeed: 44, sightRange: 80, loseRange: 140, scale: 0.75, damage: 1, exp: 4 },
+  szczurzy_krol: { get name() { return tx('Szczurzy Król', 'Rat King'); }, hp: 55, wanderSpeed: 12, chaseSpeed: 36, sightRange: 120, loseRange: 240, scale: 1.5, damage: 2, exp: 45 },
+  kopacz: { get name() { return tx('Kopacz', 'Digger'); }, hp: 16, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 1, damage: 2, exp: 12 },
+  stary_kopacz: { get name() { return tx('Stary kopacz', 'Old digger'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 28, sightRange: 110, loseRange: 220, scale: 1.6, damage: 3, exp: 50 },
+  pajak: { get name() { return bezPajakow() ? tx('Przędziuch', 'Yarnling') : tx('Pająk piwniczny', 'Cellar spider'); }, hp: 12, wanderSpeed: 16, chaseSpeed: 40, sightRange: 80, loseRange: 140, scale: 1, damage: 2, exp: 10 },
+  tkaczka: { get name() { return bezPajakow() ? tx('Wielki Przędziuch', 'Great Yarnling') : tx('Duża tkaczka', 'Great weaver'); }, hp: 50, wanderSpeed: 12, chaseSpeed: 34, sightRange: 120, loseRange: 240, scale: 1.7, damage: 3, exp: 45 },
   warg: { name: 'Warg', hp: 32, wanderSpeed: 11, chaseSpeed: 40, sightRange: 190, loseRange: 300, scale: 1.3, damage: 4, exp: 45, tint: 0x5a3a2a },
 };
 
@@ -185,6 +194,16 @@ export class Slime extends Phaser.GameObjects.Sprite {
   modelAttack?: { clip: string; start: number; contact: number; end: number; aim: number };
   /** Own chibi outfit instead of the kind's (src/chibi/StworyChibi.ts), e.g. the Arena ghost in its owner's look. */
   strojChibi?: { o: Record<string, unknown>; wys: number; bron?: boolean; czar?: boolean; czworonog?: boolean };
+  /** Atlas bestiariusza (objects/StworAI.ts sztuczki): udaje kopiec ziemi (Mimikra) – pierwszy cios bohatera krytyczny ×2. */
+  mimikra = false;
+  /** Po chybionej szarży (rola SZ): odsłonięty bok – ciosy mocniejsze o 50 % do tej chwili. */
+  odslonietyDo = 0;
+  /** Pod ziemią (rola WY): niewidoczny i nie do trafienia. */
+  podZiemia = false;
+  /** Pokolenie podziału (Szczurzy Król gubi szczury; najwyżej 2 pokolenia). */
+  pokolenie = 0;
+  /** Elita (bestiariusz): odznaka w Księdze stworów. */
+  elita = false;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: RodzajWroga = 'glut', public mnoznikHp = 1) {
     const k = ENEMY_KINDS[kind];
@@ -459,7 +478,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
 
   /** Returns true if this hit killed the slime. `fx` only says how it looks and sounds (weapon, strong, critical). */
   hit(from: Phaser.Math.Vector2, now: number, damage = 1, fx: TrafienieFx = {}): boolean {
-    if (this.isDead || this.inAir || this.nietykalny) return false;
+    if (this.isDead || this.inAir || this.nietykalny || this.podZiemia) return false;
     this.trafiony = true;
     this.walkaDo = now + 5000;
     // Elements and resistances (content/zywioly.ts): ×0 immune … ×2 weak.
@@ -473,6 +492,14 @@ export class Slime extends Phaser.GameObjects.Sprite {
         Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - kat) > 0.5) mnoznik *= 0.25;
     if (fx.bohater && mnoznik <= 0 && this.poziomWroga <= NIEWRAZLIWOSC_DO_POZIOMU) mnoznik = ODPORNOSC_POCZATKUJACEGO;
     damage *= mnoznik;
+    // Mimikra wykryta: bohater uderza pierwszy w „kopiec” – cios krytyczny; odsłonięty po chybionej szarży – ×1,5.
+    if (fx.bohater && this.mimikra && damage > 0) {
+      damage *= 2;
+      fx = { ...fx, krytyk: true };
+      this.mimikra = false;
+      this.scene.events.emit('mimikra-wykryta', this);
+    }
+    if (now < this.odslonietyDo && damage > 0) damage *= 1.5;
     const prog = this.prog;
     if (prog) damage = Math.min(damage, Math.max(0, this.hp - prog.hp));
     const applied = Math.min(Math.max(0, damage), this.hp);

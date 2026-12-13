@@ -1,3 +1,4 @@
+import { stronaKsiegiStworow } from './ksiegaStworow';
 import { formatCzasKrotki } from '../czasPodrozy';
 import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
 import { specjalnyZEkwipunku, umiejetnoscOId } from '../content/umiejetnosci';
@@ -104,13 +105,13 @@ function kodPostaci() {
 
 let open: HTMLDivElement | null = null;
 
-type Page = 'kufer' | 'postac' | 'wyglad' | 'stan' | 'zasoby' | 'zadania' | 'ksiega';
+type Page = 'kufer' | 'postac' | 'wyglad' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory';
 /** Narrow screens (the trunk's three columns would stack): each column gets a tab of its own. */
 const narrow = () => window.matchMedia('(max-width: 960px)').matches;
 const pages = (): [Page, string, string][] =>
   narrow()
-    ? [['postac', '🎒', 'Postać'], ['wyglad', '✂️', 'Wygląd'], ['stan', '⚙️', 'Statystyki'], ['zadania', '📜', 'Dziennik'], ['ksiega', '📖', 'Księga']]
-    : [['kufer', '🧳', 'Kufer'], ['wyglad', '✂️', 'Wygląd'], ['zadania', '📜', 'Dziennik zadań'], ['ksiega', '📖', 'Księga osiągnięć']];
+    ? [['postac', '🎒', 'Postać'], ['wyglad', '✂️', 'Wygląd'], ['stan', '⚙️', 'Statystyki'], ['zadania', '📜', 'Dziennik'], ['ksiega', '📖', 'Księga'], ['stwory', '🐾', tx('Stwory', 'Creatures')]]
+    : [['kufer', '🧳', 'Kufer'], ['wyglad', '✂️', 'Wygląd'], ['zadania', '📜', 'Dziennik zadań'], ['ksiega', '📖', 'Księga osiągnięć'], ['stwory', '🐾', tx('Księga stworów', 'Bestiary')]];
 /** The same page on the current screen width (Kufer ↔ Postać/Stan/Zasoby). */
 // Owner, 27 Oct 2026: Statystyki and Zasoby left too much empty room as separate tabs – on narrow
 // screens they share one tab, side by side when there is room (`.k-cols2`), else one under the other.
@@ -200,6 +201,8 @@ export interface CharacterHost {
   page?: 'eq' | 'gold' | 'quests';
   /** A goods kind's picture (the game's own textures), for the drum counters. */
   goodsIcon?: (f: Owoc | Grupa) => string | undefined;
+  /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
+  obrazStwora?: (rodzaj: string) => string | undefined;
   /** When the trunk closes. */
   onClose?: () => void;
 }
@@ -756,6 +759,7 @@ function show(host: CharacterHost) {
     body.append(t);
   };
 
+  let probaKsiegi = 0;
   const render = () => {
     const keep = body.scrollTop;
     body.replaceChildren();
@@ -770,6 +774,7 @@ function show(host: CharacterHost) {
       t.dataset.strona = id;
       t.onclick = () => {
         page = id;
+        probaKsiegi = 0;
         render();
         body.scrollTop = 0;
       };
@@ -791,7 +796,10 @@ function show(host: CharacterHost) {
       }
       else if (page === 'zasoby') body.append(sectionZasoby());
       else if (page === 'zadania') pageZadania();
-      else pageKsiega();
+      else if (page === 'stwory') {
+        const proba = probaKsiegi++;
+        body.append(stronaKsiegiStworow(host, () => { if (open && page === 'stwory') render(); }, proba));
+      } else pageKsiega();
     }
     body.scrollTop = keep;
     slider.update();

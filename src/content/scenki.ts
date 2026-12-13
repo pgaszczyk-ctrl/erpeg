@@ -31,7 +31,8 @@ export const SCENKI = {
   /** Kratka losowania – w każdej co najwyżej jedna scenka. */
   kratkaM: 200,
   /** Szansa, że kratka z pasującą drogą dostanie scenkę (wg zabudowy). */
-  szansa: { miasto: 0.85, wies: 0.8, dzicz: 0.7 } as Record<Zabudowa, number>,
+  // Właściciel 13.12.2026: „scenek może być mniej – chodzi głównie o łowiska i domy z walką w środku”.
+  szansa: { miasto: 0.35, wies: 0.3, dzicz: 0.25 } as Record<Zabudowa, number>,
   /** Rodzaje dróg, przy których może leżeć trop (bez dróg tranzytowych). */
   drogi: ['medium', 'minor', 'service', 'track', 'pedestrian', 'path'],
   /** Co ile metrów próbkujemy drogę w kratce. */
@@ -110,18 +111,20 @@ export const OPISY_SCENEK: Record<string, OpisScenki> = {
   },
   studzienka: {
     nr: 4, nazwa: { pl: 'Studzienka', en: 'The drain' }, zabudowa: ['miasto'], geometria: 'utwardzone', waga: 1,
-    grupa: { kind: 'glut', ile: [3, 4] }, elita: 'wielki_glut', rekwizyt: 'krata', slad: 'drobne',
-    trop: { pl: '🐾 Drobne ślady i zapach stęchlizny. Przy kracie odpływu coś zbudowało suche gniazdo.', en: '🐾 Tiny tracks and a musty smell. Something has built a dry nest by the drain grate.' },
-    zaWczesnie: { pl: 'Krata jest oblężona. Przegoń najpierw lokatorów.', en: 'The grate is crowded. Chase the tenants away first.' },
+    // Etap 2a: szczury z atlasu (s. 7: „Szczury zatkały odpływ”) z Szczurzym Królem.
+    grupa: { kind: 'szczur', ile: [3, 5] }, elita: 'szczurzy_krol', rekwizyt: 'krata', slad: 'drobne',
+    trop: { pl: '🐀 Drobne ślady, piski i zapach stęchlizny. Szczury zbudowały suche gniazdo przy kracie odpływu.', en: '🐀 Tiny tracks, squeaking and a musty smell. Rats have built a dry nest by the drain grate.' },
+    zaWczesnie: { pl: 'Krata jest oblężona przez szczury. Przegoń najpierw Króla i jego dwór.', en: 'Rats crowd the grate. Chase off the King and his court first.' },
     akcja: { pl: 'Podnieś kratę', en: 'Lift the grate' },
     final: { pl: '💧 Podnosisz kratę i wyciągasz zatkane śmieci. Woda znów spływa – a w gnieździe błyszczy kilka monet.', en: '💧 You lift the grate and pull out the clog. The water drains again – and a few coins glint in the nest.' },
     nagroda: { monety: [8, 16], exp: 22 },
   },
   komorki: {
     nr: 5, nazwa: { pl: 'Komórki lokatorskie', en: 'Tenant sheds' }, zabudowa: ['miasto', 'wies'], geometria: 'przy_budynku', waga: 1,
-    grupa: { kind: 'glut', ile: [3, 4] }, elita: 'wielki_glut', rekwizyt: 'wyrwa', slad: 'drobne',
-    trop: { pl: '🕳 Przy ścianie świeża ziemia i wygryziona dziura. Chochliki wydrążyły przejście do czyichś zapasów.', en: '🕳 Fresh soil and a gnawed hole by the wall. Imps have dug a way into someone’s stores.' },
-    zaWczesnie: { pl: 'Chochliki wciąż kręcą się przy wyrwie.', en: 'Imps are still swarming around the hole.' },
+    // Etap 2a: kopacze z atlasu (s. 7: „Kopacze wydrążyli przejście do zapasów”), elita: stary kopacz.
+    grupa: { kind: 'kopacz', ile: [2, 3] }, elita: 'stary_kopacz', rekwizyt: 'wyrwa', slad: 'drobne',
+    trop: { pl: '🕳 Przy ścianie kopce świeżej ziemi i wyrwa. Kopacze wydrążyli przejście do czyichś zapasów.', en: '🕳 Mounds of fresh soil and a hole by the wall. Diggers have tunnelled into someone’s stores.' },
+    zaWczesnie: { pl: 'Kopacze wciąż ryją przy wyrwie.', en: 'Diggers are still burrowing by the hole.' },
     akcja: { pl: 'Zatkaj wyrwę', en: 'Plug the hole' },
     final: { pl: '🧱 Wyciągasz skrzynkę lokatora i zatykasz wyrwę cegłami. W skrzynce zostało coś dla ciebie.', en: '🧱 You pull out the tenant’s crate and plug the hole with bricks. Something in the crate is left for you.' },
     nagroda: { monety: [10, 18], exp: 24 },

@@ -19,7 +19,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 // w sklepie. W plecaku liczy się grupa (owoce, warzywa, grzyby, drewno): jedna
 // grupa = jedno miejsce, a to, ile jest czego, gra pamięta tylko do sprzedaży
 // (różne ceny). W innych krajach mogą dojść inne owoce i warzywa.
-export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien';
+export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien'
+  | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
@@ -48,6 +49,16 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   luska: { nazwa: 'łuska smocza', mnoga: 'łuski smocze', wielu: 'łusek smoczych', cena: 40, jadalne: false, grupa: 'surowce' },
   // Łup z wilków/wargów (właściciel 26.10.2026, admin „🐺 Stworki”); na razie tylko do sprzedania.
   kiel: { nazwa: 'kieł', mnoga: 'kły', wielu: 'kłów', cena: 15, jadalne: false, grupa: 'surowce' },
+  // Trofea bestiariusza (atlas, etap 2a, 13.12.2026; content/bestiariusz.ts). Wymienia się je na złoto w sklepie (właściciel:
+  // „trofea wymieniamy na złoto”); później talizmany (etap 2b). Przy „Bez pająków” nić i jedwab to włóczka i motek. WARTOŚCI DO TESTU.
+  szczurzy_zab: { nazwa: 'szczurzy ząb', mnoga: 'szczurze zęby', wielu: 'szczurzych zębów', cena: 6, jadalne: false, grupa: 'surowce' },
+  pazur_kopacza: { nazwa: 'twardy pazur', mnoga: 'twarde pazury', wielu: 'twardych pazurów', cena: 14, jadalne: false, grupa: 'surowce' },
+  nic_pajecza: { nazwa: 'nić pajęcza', mnoga: 'nici pajęcze', wielu: 'nici pajęczych', cena: 12, jadalne: false, grupa: 'surowce' },
+  wloczka: { nazwa: 'włóczka', mnoga: 'włóczki', wielu: 'włóczek', cena: 12, jadalne: false, grupa: 'surowce' },
+  ogon_krola: { nazwa: 'splątane ogony Króla', mnoga: 'splątane ogony Króla', wielu: 'splątanych ogonów Króla', cena: 90, jadalne: false, grupa: 'surowce' },
+  zloty_pazur: { nazwa: 'złoty pazur kopacza', mnoga: 'złote pazury kopacza', wielu: 'złotych pazurów kopacza', cena: 90, jadalne: false, grupa: 'surowce' },
+  jedwab_tkaczki: { nazwa: 'jedwab tkaczki', mnoga: 'jedwab tkaczki', wielu: 'jedwabiu tkaczki', cena: 90, jadalne: false, grupa: 'surowce' },
+  motek: { nazwa: 'złoty motek', mnoga: 'złote motki', wielu: 'złotych motków', cena: 90, jadalne: false, grupa: 'surowce' },
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },
@@ -78,7 +89,7 @@ export const GRUPY: Record<Grupa, { nazwa: string; ikona: string }> = {
   warzywa: { nazwa: 'Warzywa', ikona: '🥕🥦' },
   grzyby: { nazwa: 'Grzyby', ikona: '🍄' },
   drewno: { nazwa: 'Drewno', ikona: '🪵' },
-  surowce: { nazwa: 'Surowce', ikona: '🐉' },
+  surowce: { nazwa: 'Surowce i trofea', ikona: '🐉' },
   mikstury: { nazwa: 'Mikstury', ikona: '🧪' },
   kamienie: { nazwa: 'Kamienie', ikona: '🪨' },
 };

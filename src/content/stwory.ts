@@ -44,6 +44,12 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'herszt', nazwa: 'Herszt', exp: 60, gdzie: 'misje' },
   { id: 'duch', nazwa: 'Duch cmentarny', exp: 15, gdzie: 'nocą na cmentarzach' },
   { id: 'upior', nazwa: 'Upiór krypty (boss lochu)', exp: 90, gdzie: 'lochy pod cmentarzami' },
+  { id: 'szczur', nazwa: 'Szczur kanałowy', exp: 4, gdzie: 'piwnice zajętych domów, kanały, studzienki' },
+  { id: 'szczurzy_krol', nazwa: 'Szczurzy Król (elita)', exp: 45, gdzie: 'gniazda szczurów w piwnicach i kanałach' },
+  { id: 'kopacz', nazwa: 'Kopacz', exp: 12, gdzie: 'komórki, piwnice, pola, kopalnie' },
+  { id: 'stary_kopacz', nazwa: 'Stary kopacz (elita)', exp: 50, gdzie: 'nory kopaczy' },
+  { id: 'pajak', nazwa: 'Pająk piwniczny / Przędziuch', exp: 10, gdzie: 'strychy, jaskinie, krypty, gęsty las' },
+  { id: 'tkaczka', nazwa: 'Duża tkaczka / Wielki Przędziuch (elita)', exp: 45, gdzie: 'jaskinie, strychy, głębia leśnych łowisk' },
 ];
 
 /** Wszystko, co może wypaść (lista do wyboru w panelu). */
@@ -91,12 +97,19 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   szkielet: [{ co: 'zloto', ile: 6, szansa: 85 }, { co: 'zloto', ile: 4, szansa: 40 }, { co: 'strzaly', ile: 6, szansa: 20 }, { co: 'los_zelazny_helm', ile: 1, szansa: 1.5 }, { co: 'los_kijek', ile: 1, szansa: 3 }],
   herszt: [{ co: 'zloto', ile: 40, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'los_zelazny', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 1 }],
   duch: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 8 }],
+  // Atlas bestiariusza, etap 2a: trofea (towary 'surowce', na złoto w sklepie), bez złota i sprzętu – to zwierzęta.
+  szczur: [{ co: 'szczurzy_zab', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 1.5 }],
+  szczurzy_krol: [{ co: 'szczurzy_zab', ile: 4, szansa: 100 }, { co: 'ogon_krola', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
+  kopacz: [{ co: 'pazur_kopacza', ile: 1, szansa: 60 }, { co: 'ruda_zelaza', ile: 1, szansa: 8 }, { co: 'wegiel', ile: 1, szansa: 12 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  stary_kopacz: [{ co: 'pazur_kopacza', ile: 3, szansa: 100 }, { co: 'zloty_pazur', ile: 1, szansa: 60 }, { co: 'ruda_zelaza', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
+  pajak: [{ co: 'nic_pajecza', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  tkaczka: [{ co: 'nic_pajecza', ile: 3, szansa: 100 }, { co: 'jedwab_tkaczki', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'diament', ile: 1, szansa: 0.5 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],
 };
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {

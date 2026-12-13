@@ -15,7 +15,9 @@ export type Miejsce = string | { lat: number; lon: number };
  * szkielet (przy cmentarzach), smok (tylko w historii), wojownik (mieszkaniec w pojedynku).
  * wilk / warg – test pilota „łowiska” (content/lowiska.ts, scenes/Lowiska.ts, tylko gdy lowiska() włączone).
  */
-export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada' | 'zombie' | 'szkielet' | 'wojownik' | 'herszt' | 'wielki_herszt' | 'blob' | 'wodnik' | 'koziol' | 'wilk' | 'warg' | 'upior' | 'duch' | 'elzet';
+export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada' | 'zombie' | 'szkielet' | 'wojownik' | 'herszt' | 'wielki_herszt' | 'blob' | 'wodnik' | 'koziol' | 'wilk' | 'warg' | 'upior' | 'duch' | 'elzet'
+  // Atlas bestiariusza, etap 2a (13.12.2026): content/bestiariusz.ts.
+  | 'szczur' | 'szczurzy_krol' | 'kopacz' | 'stary_kopacz' | 'pajak' | 'tkaczka';
 
 /**
  * Rodzaj zadania (albo etapu misji wieloetapowej):

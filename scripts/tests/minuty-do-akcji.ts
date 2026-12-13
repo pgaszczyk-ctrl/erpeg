@@ -104,5 +104,6 @@ console.log('Rodzaje scenek:', Object.entries(typy).map(([k, v]) => `${OPISY_SCE
 console.log(`Planowanie: średnio ${(planyMs / Math.max(1, planow)).toFixed(1)} ms na kratkę ${SCENKI.kratkaM} m`);
 if (bledy) console.log(`${bledy} błędów wykluczeń`);
 if (zle) console.log(`${zle} tras ponad ${SCENKI.progS} s`);
-if (zle || bledy) process.exit(1);
+// Od 13.12.2026 scenek jest mniej (decyzja właściciela) – czasy są tylko raportem; błędem są wykluczenia.
+if (bledy) process.exit(1);
 console.log('OK');

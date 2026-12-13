@@ -9,6 +9,7 @@ import type { Slime } from '../objects/Slime';
 import type { RodzajWroga } from '../content/fabula';
 import { SKALA_POSTACI } from '../skala';
 import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
+import { bezPajakow } from '../ustawieniaGracza';
 
 type Stroj = { o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
 const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
@@ -35,8 +36,38 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   // Elzet 10 standing up to fight (scenes/Elzet.ts): the same bronze figure as the sitting robot.
   elzet: { o: GLADIATOR, wys: 1.05, bron: true },
   wojownik: { o: C({ kolory: { skora: '#e0a878', wlosy: '#3b2a20', mundur: '#8a4a36', spodnie: '#3a3030' }, fryz: 'krotkie', podwiniete: 1, pas: 1 }), wys: 1 },
+  // Atlas bestiariusza, etap 2a (13.12.2026): rysowane kodem wg makiet z PDF (s. 4).
+  szczur: { o: C({ stwor: 'szczur' }), wys: 0.5, czworonog: true },
+  szczurzy_krol: { o: C({ stwor: 'krol' }), wys: 0.55, czworonog: true },
+  kopacz: { o: C({ stwor: 'kopacz' }), wys: 0.72, czworonog: true },
+  stary_kopacz: { o: C({ stwor: 'kopacz', stary: 1 }), wys: 0.72, czworonog: true },
+  pajak: { o: C({ stwor: 'pajak' }), wys: 0.55, czworonog: true },
+  tkaczka: { o: C({ stwor: 'pajak', tkaczka: 1 }), wys: 0.55, czworonog: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
+
+/** „Bez pająków” (ustawieniaGracza.ts): pająk i tkaczka rysowane jako Przędziuch – sprawdzane co klatkę, więc działa od razu. */
+const PRZEDZIUCH: Stroj = { o: C({ stwor: 'przedziuch' }), wys: 0.6 };
+const WIELKI_PRZEDZIUCH: Stroj = { o: C({ stwor: 'przedziuch', tkaczka: 1 }), wys: 0.6 };
+/** Mimikra starego kopacza: kopiec ziemi (Slime.mimikra). */
+const KOPIEC: Stroj = { o: C({ stwor: 'kopiec' }), wys: 0.6, czworonog: true };
+
+/** Strój stworka w tej chwili i klucz jego klatek (inny dla Przędziucha i kopca). */
+export function strojStwora(a: Slime): { st: Stroj; klucz: string } | null {
+  if (a.strojChibi) return { st: a.strojChibi, klucz: JSON.stringify(a.strojChibi.o) };
+  const dane = a.getData('chibiStwor') as Stroj | undefined;
+  if (dane) return { st: dane, klucz: JSON.stringify(dane.o) };
+  if (a.mimikra) return { st: KOPIEC, klucz: 'kopiec' };
+  if ((a.kindId === 'pajak' || a.kindId === 'tkaczka') && bezPajakow()) return a.kindId === 'pajak' ? { st: PRZEDZIUCH, klucz: 'przedziuch' } : { st: WIELKI_PRZEDZIUCH, klucz: 'przedziuch+' };
+  const st = STROJE_STWOROW[a.kindId];
+  return st ? { st, klucz: a.kindId } : null;
+}
+
+/** Strój rodzaju do Księgi stworów (bez mimikry; „Bez pająków” uwzględnione). */
+export function strojKsiegi(rodzaj: string): Stroj | undefined {
+  if ((rodzaj === 'pajak' || rodzaj === 'tkaczka') && bezPajakow()) return rodzaj === 'pajak' ? PRZEDZIUCH : WIELKI_PRZEDZIUCH;
+  return STROJE_STWOROW[rodzaj as RodzajWroga];
+}
 
 export function stworyChibi(): boolean {
   try { if (new URLSearchParams(location.search).get('stworyChibi') === '0') return false; } catch { /* default */ }
@@ -110,12 +141,13 @@ export class StworyChibi {
     const widac = new Set<Slime>();
     for (const a of enemies) {
       if (!a.active || a.ownLook || a.inAir) continue;
-      const st = a.strojChibi ?? (a.getData('chibiStwor') as Stroj | undefined) ?? STROJE_STWOROW[a.kindId];
-      if (!st) continue;
+      const sk = strojStwora(a);
+      if (!sk) continue;
+      const st = sk.st;
       if (a.x < view.x - 80 || a.x > view.right + 80 || a.y < view.y - 80 || a.y > view.bottom + 80) continue;
       widac.add(a);
       const H = this.H(a, st);
-      this.zamowRodzaj(a.strojChibi ? JSON.stringify(st.o) : a.kindId, st, H);
+      this.zamowRodzaj(sk.klucz, st, H);
       let s = this.stany.get(a);
       const atak = a.modelAttack && a.czasModelu(now) < a.modelAttack.end ? a.modelAttack : undefined;
       const yaw = atak ? Math.atan2(Math.cos(atak.aim), Math.sin(atak.aim)) : a.vel.lengthSq() > 1 ? Math.atan2(a.vel.x, a.vel.y) : s?.yaw ?? 0;
@@ -142,7 +174,9 @@ export class StworyChibi {
       if (!a.active) { this.stany.delete(a); continue; }
       if (widac.has(a)) continue;
       if (a.isDead) {
-        const st = (a.strojChibi ?? (a.getData('chibiStwor') as Stroj | undefined) ?? STROJE_STWOROW[a.kindId])!, H = this.H(a, st);
+        const sk = strojStwora(a);
+        if (!sk) continue;
+        const st = sk.st, H = this.H(a, st);
         const { o } = this.poza(a, st, now);
         const kl = this.p.klatka(o, s.k, 0, 25, H, 'S') ?? s.ostatnia;
         if (kl && a.texture.key !== kl.klucz) a.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, (kl.oy - (8 * SKALA_POSTACI) / 0.5) / kl.h);

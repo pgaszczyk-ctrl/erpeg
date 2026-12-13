@@ -20,6 +20,7 @@
 // ============================================================================
 
 import { live } from '../walka/live';
+import { PROFILE_BESTII } from './bestiariusz';
 
 const wymuszone = (() => {
   try {
@@ -165,7 +166,52 @@ export interface ProfilBoss extends ProfilBaza {
   rogi: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
 }
 
-export type ProfilStwora = ProfilDoskok | ProfilDystans | ProfilBoss;
+// ---- Atlas bestiariusza, etap 2a (13.12.2026): role walki SZ/WY/ZA/RO i sztuczki (liczby: content/bestiariusz.ts) ----
+
+/** Sztuczki ponad rolą (zapowiedź NA stworze: poza, kumulacja energii, lekka czerwona mgiełka – decyzja właściciela). */
+export interface Sztuczki {
+  /** Sieć: kłąb nici leci w miejsce bohatera i staje się siecią; kto w niej stoi – unieruchomiony do `trzymaMs` albo `ciosow` cięć. Ogień przepala. */
+  siec?: { odM: number; zasiegM: number; zapowiedzMs: number; predkosc: number; promienM: number; trzymaMs: number; trzymaLagodnieMs: number; ciosow: number; trwaMs: number; spowolnienie: number; coMs: number };
+  /** Kradzież: porywa łup leżący na ziemi (nigdy z plecaka) i ucieka do nory; trafiony/zabity oddaje z premią. */
+  kradziez?: { zasiegM: number; predkosc: number; noraM: [number, number]; premiaZlota: number };
+  /** Podział: przy progach życia odrywa się mniejszy stwór (lód wstrzymuje); pęknięcia od połowy życia. */
+  podzial?: { progi: number[]; rodzaj: import('./fabula').RodzajWroga };
+  /** Kałuża: przy wynurzeniu zostaje błoto – spowalnia; ogień i lód (żywioł broni bohatera) je osuszają/utwardzają. */
+  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number };
+  /** Mimikra: udaje kopiec; podejście bliżej niż `budziM` – wyskok z mocniejszym ciosem; uderzony pierwszy – krytyk bohatera. */
+  mimikra?: { budziM: number; zapowiedzMs: number; obrazenie: number };
+  /** Szał (elity): poniżej `progHp` życia szybszy i krócej odpoczywa; czerwone oczy/para jako znak. */
+  szal?: { progHp: number; predkosc: number; odpoczynek: number };
+}
+
+/** SZ – szarża liniowa: zapowiedź, bieg po pasie; po chybieniu odsłonięty bok (dłuższy odpoczynek, ciosy ×1,5). */
+export interface ProfilSzarza extends ProfilBaza {
+  rodzaj: 'szarza';
+  szarza: { odM: number; zasiegM: number; dlugoscM: number; szerM: number; predkosc: number; zapowiedzMs: number; obrazenie: number; coMs: number };
+  ugryz: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
+  odslonietyMs: number;
+}
+
+/** WY – wynurzenie: zakopuje się, sunie pod ziemią, grudki ziemi pokazują miejsce wyjścia, wyskok trafia w koło. */
+export interface ProfilWynurzenie extends ProfilBaza {
+  rodzaj: 'wynurzenie';
+  kopanie: { odM: number; predkoscPod: number; maksPodMs: number; zakopMs: number; grudkiMs: number; promienM: number; obrazenie: number; coMs: number };
+  klin: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
+}
+
+/** ZA – zasadzka z flanki: przyczajony (półprzezroczysty, szelest), zachodzi z boku i dopiero stamtąd skacze. */
+export interface ProfilZasadzka extends ProfilBaza {
+  rodzaj: 'zasadzka';
+  flankaM: number;
+  ukrycieAlfa: number;
+  doskok: ProfilDoskok['doskok'];
+}
+
+export type ProfilStwora = (ProfilDoskok | ProfilDystans | ProfilBoss | ProfilSzarza | ProfilWynurzenie | ProfilZasadzka) & {
+  sztuczki?: Sztuczki;
+  /** RO – rój: wielu słabych, krąży ciasno i nerwowo; wspólny limit ataków obowiązuje (StworAI). */
+  roj?: boolean;
+};
 
 export const STWORY_AI: Record<'wilk' | 'warg' | 'chochlik' | 'boss' | 'wrecz', ProfilStwora> = {
   wilk: {
@@ -200,6 +246,7 @@ export const STWORY_AI: Record<'wilk' | 'warg' | 'chochlik' | 'boss' | 'wrecz', 
 
 /** Profil walki stworka danego rodzaju (`obrazenie` = ENEMY_KINDS.damage dla zwykłych stworków wręcz). */
 export function profilStwora(rodzaj: string, obrazenie: number): ProfilStwora {
+  if (rodzaj in PROFILE_BESTII) return PROFILE_BESTII[rodzaj];
   if (rodzaj === 'wilk') return STWORY_AI.wilk;
   if (rodzaj === 'warg') return STWORY_AI.warg;
   if (rodzaj === 'glut') return STWORY_AI.chochlik;

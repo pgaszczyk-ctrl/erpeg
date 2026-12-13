@@ -615,6 +615,11 @@ function material(h, m) {
   if (cz.wzor === 'korzenie' && Math.abs(Math.sin(Math.atan2(p[0], p[2]) * 6)) < 0.25) return 'liscCiemny';
   if (cz.wzor === 'kwiatki' && Math.abs(Math.sin(p[0] * 3.1) * Math.sin(p[1] * 2.7) * Math.sin(p[2] * 2.3)) > 0.82) return 'kwiat';
   if (cz.wzor === 'szata' && p[1] < cz.ty) return 'szataCiemna';
+  if (cz.wzor === 'ziemia' && Math.sin(p[0] * 2.3 + p[2] * 1.7) * Math.sin(p[1] * 2.9 - p[2]) > 0.45) return 'bloto';
+  if (cz.wzor === 'grudki' && Math.sin(p[0] * 3.1) * Math.sin(p[2] * 2.7 + p[1]) > 0.55) return 'bloto';
+  if (cz.wzor === 'supel' && Math.abs(Math.sin(Math.atan2(p[0], p[2]) * 5 + p[1] * 2)) < 0.3) return 'ogonCiemny';
+  if (cz.wzor === 'krzyz' && p[1] > cz.cc[1] && (Math.abs(p[0]) < 0.6 || Math.abs(p[2] - cz.cc[2] - 0.6) < 0.5)) return 'plama';
+  if (cz.wzor === 'wlokna' && Math.abs(Math.sin((p[0] * 0.8 + p[1] * 1.3 + p[2] * 0.4) * 2.2)) < 0.3) return 'welnaCiemna';
   if (cz.wzor === 'polysk' && p[1] > cz.glowa[1] + 2.2 && p[0] < -1 && p[0] > -3.2 && p[2] > 0) return 'blysk';
   if (cz.wzor === 'nity' && p[2] > 1.6 && (Math.abs(p[1] - cz.ty - 1.8) < 0.35 || Math.abs(p[1] - cz.ty + 1.8) < 0.35) && Math.abs(((p[0] + 10) % 1.6) - 0.8) < 0.35) return 'zelazo';
   if (cz.wzor === 'pasHelmu' && Math.abs(p[0]) < 0.75 && p[1] > m.hy + 0.3) return 'mosiadz';
@@ -785,8 +790,122 @@ function modelStwora(o, faza) {
       add(elip([sx * 4.2, hy + 0.4, hc[2] - 0.6], [1.6, 0.6, 0.9]), 'mosiadz');
     }
     extra = { kolory: { mosiadz: '#c9993a', zelazo: '#5a5a66', kopyto: '#2e2a30', miedz: '#b8643a', rog: '#e8dcc0' }, kolorOczu: '#ff3a2a', oczyX: 0.46, oczyY: 0.05, oczySzer: 2, oczyWys: 1, twarz: ['mosiadz'] };
+  } else if (g === 'szczur') {
+    // Szczur kanałowy (atlas s. 4): niski, długi ogon (czytelna sylwetka), różowe uszy i ogon, czerwone oczka.
+    const bob = chod ? Math.abs(cw) * 0.4 : 0;
+    const by = 4.0 + bob;
+    add(elip([0, by, -1], [2.7, 2.5, 5.0]), 'futro', { wzor: 'brzuch', by });
+    hy = by + 1.0 - (zam ? 0.6 : 0); hr = 2.4;
+    const hc = [0, hy, 4.4 + (cios ? 1.4 : 0)];
+    add(sph(hc, hr), 'futro', { glowa: hc, hr });
+    add(elip([0, hy - 0.6, hc[2] + 2.4], [1.1, 1.0, 2.0]), 'pysk');
+    add(sph([0, hy - 0.5, hc[2] + 4.3], 0.55), 'nos');
+    if (cios) for (const sx of [-1, 1]) add(rbox([sx * 0.35, hy - 1.6, hc[2] + 3.4], [0.3, 0.6, 0.25], 0.1), 'zab');
+    for (const sx of [-1, 1]) add(elip([sx * 1.7, hy + 2.0, hc[2] - 0.6], [1.1, 1.2, 0.4]), 'ucho');
+    for (const [sx, sz, f] of [[-1, 2.6, 0], [1, 2.6, 0.5], [-1, -3.8, 0.5], [1, -3.8, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 0.8 : 0;
+      add(kaps([sx * 1.7, by - 1.2, sz], [sx * 1.9, 0.6 + lift, sz + s2 * 1.4 + (cios && sz > 0 ? 1.4 : 0)], 0.6), 'futroCiemne');
+    }
+    const wag = chod ? sw * 1.6 : zam ? 1.8 : 0.6;
+    let prev = [0, by - 0.4, -5.6];
+    for (let i = 1; i <= 6; i++) { const t = i / 6; const pt = [wag * Math.sin(t * 2.2) * 1.6, by - 0.4 - t * (by - 1.2), -5.6 - t * 8.4];
+      add(kaps(prev, pt, 0.5 - t * 0.2), 'ogon'); prev = pt; }
+    extra = { kolory: { futro: '#6e6660', futroCiemne: '#45403c', futroJasne: '#a8a098', pysk: '#8a807a', nos: '#e89a9a', ucho: '#e8a8a0', ogon: '#d8968e', zab: '#f6f0dc' },
+      kolorOczu: '#ff5a4a', oczyX: 0.42, oczyY: 0.2, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'krol') {
+    // Szczurzy Król (worek pkt 11, lista A): kilka szczurów splątanych ogonami w jeden kłąb, toczy się; mosiężna koronka.
+    const obrot = chod ? faza * Math.PI / 2 : 0, ile = o.ile ?? 4;
+    add(elip([0, 3.4, 0], [3.0, 2.4, 3.0]), 'ogon', { wzor: 'supel' });
+    for (let i = 0; i < ile; i++) {
+      const a = obrot + (i * Math.PI * 2) / ile, ca = Math.cos(a), sa = Math.sin(a);
+      add(sph([sa * 3.4, 3.6, ca * 3.4], 2.5), 'futro');
+      const hc2 = [sa * 5.6, 3.8 + (cios && i === 0 ? 0.8 : 0), ca * 5.6];
+      add(sph(hc2, 1.8), 'futro', i === 0 ? { glowa: hc2, hr: 1.8 } : {});
+      add(sph([sa * 7.2, 3.4, ca * 7.2], 0.9), 'pysk');
+      add(sph([sa * 7.9, 3.4, ca * 7.9], 0.45), 'nos');
+      for (const sx of [-1, 1]) add(elip([sa * 5.2 + ca * sx * 1.3, 5.4, ca * 5.2 - sa * sx * 1.3], [0.8, 0.9, 0.8]), 'ucho');
+    }
+    hy = 3.8; hr = 1.8;
+    add(cyl([0, 6.6 + (zam ? 0.6 : 0), 0], 1.5, 0.55), 'mosiadz');
+    for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; add(kaps([Math.sin(a) * 1.4, 7.0, Math.cos(a) * 1.4], [Math.sin(a) * 1.5, 8.3, Math.cos(a) * 1.5], 0.32), 'mosiadz'); }
+    extra = { kolory: { futro: '#5e5650', futroCiemne: '#3e3834', futroJasne: '#98908a', pysk: '#7a706a', nos: '#e89a9a', ucho: '#e8a8a0', ogon: '#d8968e', ogonCiemny: '#a86a64', mosiadz: '#d8a83a' },
+      kolorOczu: '#ff5a4a', oczyX: 0.4, oczyY: 0.2, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'kopacz') {
+    // Kopacz (atlas s. 4): ryjący stwór o futrze oblepionym ziemią, szeroki ryj i dwie wielkie łapy.
+    // Stary kopacz (o.stary) dostaje mosiężny hełm górnika z lampką – inny rekwizyt elity.
+    const bob = chod ? Math.abs(cw) * 0.5 : 0;
+    ty = 5.6 + bob;
+    add(elip([0, ty, -0.6], [4.2, 4.4, 4.6]), 'futro', { wzor: 'ziemia' });
+    hy = ty + 0.6 - (zam ? 0.8 : 0); hr = 2.8;
+    const hc = [0, hy, 3.4 + (cios ? 1.2 : 0)];
+    add(sph(hc, hr), 'futro', { glowa: hc, hr, wzor: 'ziemia' });
+    add(elip([0, hy - 0.9, hc[2] + 2.6], [2.0, 1.3, 1.5]), 'ryj');
+    add(sph([0, hy - 0.8, hc[2] + 3.9], 0.7), 'nos');
+    for (const sx of [-1, 1]) {
+      const lp = zam ? [sx * 3.4, ty + 3.6, 3.0] : cios ? [sx * 2.4, ty - 1.2, 7.2] : [sx * 3.6, 1.6 + (chod ? Math.max(0, sx * sw) * 0.8 : 0), 4.2 + (chod ? sx * sw * 1.2 : 0)];
+      add(kaps([sx * 3.0, ty - 0.5, 2.2], lp, 1.0), 'futro');
+      add(elip(lp, [1.7, 0.75, 1.6]), 'lapa');
+      for (const dx of [-0.9, 0, 0.9]) add(kaps([lp[0] + dx, lp[1], lp[2] + 1.2], [lp[0] + dx * 1.2, lp[1] - 0.3, lp[2] + 2.3], 0.32), 'pazur');
+      add(elip([sx * 2.2, 0.8, -3.6], [1.1, 0.6, 1.3]), 'lapa');
+    }
+    if (o.stary) {
+      add(elip([0, hy + 2.2, hc[2] - 0.2], [2.6, 1.3, 2.6]), 'mosiadz');
+      add(cyl([0, hy + 2.4, hc[2] + 2.2], 0.8, 0.6), 'mosiadz');
+      add(sph([0, hy + 2.4, hc[2] + 2.9], 0.7), 'lampa', { swieci: '#ffd870' });
+    }
+    extra = { kolory: { futro: '#5a4436', futroCiemne: '#3a2c24', futroJasne: '#7a5e48', bloto: '#7a5a3a', ryj: '#e8a090', nos: '#c86a6a', lapa: '#e0a08c', pazur: '#f0e8d0', mosiadz: '#c9993a', lampa: '#fff0b0' },
+      kolorOczu: '#1e1a24', oczyX: 0.4, oczyY: 0.16, twarz: ['futro', 'bloto'], oczyWys: 1, oczySzer: 1 };
+  } else if (g === 'kopiec') {
+    // Mimikra starego kopacza: kopiec świeżej ziemi z kamykami i kępkami trawy. Zdradza go detal: dwa pazury
+    // wystające z przodu i kopiec, który oddycha (krok spoczynku StworyChibi unosi go o włos).
+    add(elip([0, 2.2, 0], [6.4, 3.4, 6.0]), 'ziemia', { wzor: 'grudki' });
+    add(elip([0, 4.6, -0.6], [3.4, 2.0, 3.2]), 'ziemia', { wzor: 'grudki' });
+    for (const [x, z, r] of [[-3.6, 2.6, 0.8], [2.8, 3.4, 0.6], [4.6, -1.6, 0.7], [-1.2, -4.2, 0.6]]) add(sph([x, 1.4, z], r), 'kamien');
+    for (const [x, z] of [[-2, -2], [1.6, 0.6], [3.2, -3]]) for (const d of [-0.4, 0.4]) add(kaps([x, 3.6, z], [x + d, 5.4, z + d * 0.5], 0.22), 'trawa', { cienka: 1 });
+    for (const dx of [-0.7, 0.7]) add(kaps([dx, 1.0, 5.4], [dx * 1.2, 0.6, 6.6], 0.3), 'pazur');
+    hy = 4; hr = 3; ty = 2;
+    extra = { kolory: { ziemia: '#6a4e36', bloto: '#4e3826', kamien: '#9a948a', trawa: '#6a8a3a', pazur: '#f0e8d0' } };
+  } else if (g === 'pajak') {
+    // Pająk piwniczny (atlas s. 4): osiem nóg, niski środek ciężkości. Duża tkaczka (o.tkaczka) – rudy krzyż na odwłoku i kądziołki.
+    const tk = !!o.tkaczka;
+    const by = 3.8 + (chod ? Math.abs(cw) * 0.3 : 0);
+    hy = by + 0.4 + (zam ? 1.2 : 0); hr = 2.1;
+    const hc = [0, hy, 2.0 + (cios ? 1.2 : 0)];
+    add(sph(hc, hr), 'cialo', { glowa: hc, hr });
+    add(elip([0, by + 0.6 + (zam ? 0.6 : 0), -2.6], [2.9, 2.4, 3.3]), 'odwlok', tk ? { wzor: 'krzyz', cc: [0, by + 0.9, -2.6] } : {});
+    if (tk) add(kaps([0, by + 0.4, -6.0], [0, by - 0.4, -6.8], 0.5), 'cialo');
+    for (const sx of [-1, 1]) add(kaps([sx * 0.6, hy - 1.2, hc[2] + 1.6], [sx * 0.5, hy - 2.4 - (cios ? -0.6 : 0), hc[2] + 2.4], 0.38), 'kly');
+    for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) {
+      const z0 = 2.4 - i * 1.4, faz = chod ? Math.sin((faza + (i % 2) * 0.5 + (sx > 0 ? 0.25 : 0)) * Math.PI * 2) : 0;
+      const przod = i === 0 && (zam || cios);
+      // Nogi rozstawione też wzdłuż ciała (z), żeby z boku było widać kolana nad grzbietem i stopy z przodu i z tyłu.
+      // Nogi wachlarzem (jak u prawdziwego pająka): przednie do przodu, tylne do tyłu – z boku też widać rozstaw.
+      const th = (1.5 - i) * 0.62, cx = Math.cos(th), cz = Math.sin(th);
+      const knee = przod ? [sx * 3.0, hy + 4.4, z0 + 2.4] : [sx * 4.4 * cx, by + 3.4 + Math.max(0, faz) * 0.8, -0.6 + 4.4 * cz];
+      const foot = przod ? [sx * 2.6, cios ? by - 1.0 : hy + 3.2, z0 + (cios ? 5.6 : 3.4)] : [sx * 7.4 * cx, 0.4 + Math.max(0, faz) * 0.9, -0.6 + 7.8 * cz + faz * 0.8];
+      add(kaps([sx * 1.2 * cx, by + 0.4, -0.6 + 1.2 * cz], knee, 0.5), 'noga');
+      add(kaps(knee, foot, 0.42), 'noga');
+    }
+    extra = { kolory: tk ? { cialo: '#4a2e3a', odwlok: '#5a3646', plama: '#e08a3a', noga: '#6a4050', kly: '#e0d0b0' } : { cialo: '#3a3040', odwlok: '#4a3a52', plama: '#7a6a82', noga: '#5a5064', kly: '#d8c8b0' },
+      kolorOczu: '#ff4a3a', oczyX: 0.3, oczyY: 0.3, twarz: ['cialo'], oczyWys: 1, oczySzer: 2 };
+  } else if (g === 'przedziuch') {
+    // Przędziuch („Bez pająków”): puszysty kłębek włóczki na krótkich nóżkach, guzikowe oczy, luźna nitka;
+    // wielki (o.tkaczka) ma wbite dwa mosiężne druty. Ta sama rola co pająk.
+    const tk = !!o.tkaczka, bob = chod ? Math.abs(cw) * 0.5 : 0;
+    hy = 5.2 + bob - (zam ? 0.4 : 0); hr = 4.4;
+    const hc = [0, hy, cios ? 1.0 : 0];
+    add(sph(hc, hr), 'welna', { glowa: hc, hr, wzor: 'wlokna' });
+    for (let i = 0; i < 3; i++) for (const sx of [-1, 1]) {
+      const z0 = 1.8 - i * 1.8, faz = chod ? Math.sin((faza + (i % 2) * 0.5 + (sx > 0 ? 0.25 : 0)) * Math.PI * 2) : 0;
+      add(kaps([sx * 2.8, hy - 2.6, z0], [sx * 4.0, 0.7 + Math.max(0, faz) * 0.8, z0 + faz], 0.75), 'welnaCiemna');
+    }
+    const w2 = chod ? sw : 0.4;
+    add(kaps([0, hy - 1.0, -hr + 0.2], [w2 * 1.4, 1.0, -hr - 2.8], 0.28), 'welna', { cienka: 1 });
+    if (tk) for (const sx of [-1, 1]) { add(kaps([sx * 1.0, hy + 2.6, -0.4], [sx * 3.6, hy + 6.4, -1.2], 0.3), 'drut'); add(sph([sx * 3.7, hy + 6.6, -1.2], 0.5), 'drut'); }
+    extra = { kolory: tk ? { welna: '#e8b84a', welnaCiemna: '#b8862a', drut: '#c9c4bc' } : { welna: '#e07a8a', welnaCiemna: '#b04a5a', drut: '#c9993a' },
+      kolorOczu: '#1e1a24', oczyX: 0.34, oczyY: 0.12, twarz: ['welna', 'welnaCiemna'], oczyWys: 2, oczySzer: 2, usta: { y: -0.35, w: 0.16 } };
   }
-  return Object.assign({ czesci, k: {}, A: true, hy, hr, ty, bezRumiencow: g !== 'driada' && g !== 'chochlik' }, extra);
+  return Object.assign({ czesci, k: {}, A: true, hy, hr, ty, bezRumiencow: g !== 'driada' && g !== 'chochlik' && g !== 'przedziuch' }, extra);
 }
 
 

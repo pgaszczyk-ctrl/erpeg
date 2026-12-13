@@ -48,7 +48,7 @@ try {
     await game(d => { const s = window.__game.scene.getScene('game'); s.player.setPosition(d.x, d.y); s.cameras.main.centerOn(d.x, d.y); s.cameras.main.setZoom(6); }, sc.d);
     await page.waitForTimeout(1500);
     const podp = await game(() => window.__toasty.slice(-3).join(' | '));
-    assert.ok(/[👣🐾🕳🚬🌾🍎🐺🩸]/u.test(podp), `${nazwa}: podpowiedź przy tropie (${podp})`);
+    assert.ok(/[👣🐾🕳🚬🌾🍎🐺🩸🐀]/u.test(podp), `${nazwa}: podpowiedź przy tropie (${podp})`);
     await page.screenshot({ path: `work/scenki/${tag}-${nazwa}-trop.png` });
     // Do rekwizytu: grupa się budzi; AKCJA przed pokonaniem tylko ostrzega.
     await game(q => { const s = window.__game.scene.getScene('game'); s.player.setPosition(q.x + 14, q.y + 6); s.cameras.main.centerOn(q.x, q.y); }, sc);

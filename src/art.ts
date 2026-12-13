@@ -1039,7 +1039,30 @@ export const GOODS_TEX = {
   luska: 'goods-luska', ruda_zelaza: 'item-ruda_zelaza', miedz: 'item-miedz', wegiel: 'item-wegiel', kiel: 'goods-kiel', mikstura: 'item-mikstura',
   // Field stones (owner, 7 Dec 2026): a code-drawn grey lump (scenes/KamieniePolne.ts) until the artist's icon.
   kamien: 'goods-kamien',
+  // Trophies of the bestiary (atlas stage 2a): code-drawn 8×8 until the artist's icons.
+  szczurzy_zab: 'goods-szczurzy_zab', pazur_kopacza: 'goods-pazur_kopacza', nic_pajecza: 'goods-nic_pajecza', wloczka: 'goods-wloczka',
+  ogon_krola: 'goods-ogon_krola', zloty_pazur: 'goods-zloty_pazur', jedwab_tkaczki: 'goods-jedwab_tkaczki', motek: 'goods-motek',
 } as const;
+
+/** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
+const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }> = {
+  szczurzy_zab: { rys: ['..kk....', '.kwwk...', '.kwwk...', '.kwwlk..', '..kwlk..', '..kwlk..', '...kwk..', '....k...'], pal: { w: '#f2e6b8', l: '#c9a85a' } },
+  pazur_kopacza: { rys: ['.....kk.', '....kwlk', '...kwlk.', '..kwlk..', '.kwlk...', 'kbbk....', 'kbbk....', '.kk.....'], pal: { w: '#e8dcc0', l: '#9a8a6a', b: '#6a4a32' } },
+  nic_pajecza: { rys: ['k.....k.', '.k...k..', '..kwk...', 'kkwwwkkk', '..kwk...', '.k.w.k..', 'k..w..k.', '...w....'], pal: { w: '#eef0f6' } },
+  wloczka: { rys: ['..kkkk..', '.kroork.', 'krorroo.', 'kroorrok', 'korrooek', '.kroork.', '..kkkkee', '.......e'], pal: { r: '#d85a5a', o: '#f28a7a', e: '#d85a5a' } },
+  ogon_krola: { rys: ['.k....k.', 'kpk..kpk', '.kpkkpk.', '..kppk..', '..kppk..', '.kpkkpk.', 'kpk..kpk', '.k....k.'], pal: { p: '#e8a8a0' } },
+  zloty_pazur: { rys: ['.....kk.', '....kyyk', '...kyok.', '..kyok..', '.kyok...', 'kbbk....', 'kbbk....', '.kk.....'], pal: { y: '#f2c84a', o: '#b8862a', b: '#6a4a32' } },
+  jedwab_tkaczki: { rys: ['..kkkk..', '.kwwwwk.', 'kwsswwwk', 'kwwssswk', 'kwwwwssk', 'kswwwwwk', '.kwwwwk.', '..kkkk..'], pal: { w: '#f6f4fa', s: '#c8c4dc' } },
+  motek: { rys: ['..kkkk..', '.kyooyk.', 'kyoyyooe', 'kyooyyok', 'koyyooek', '.kyooyk.', '..kkkkee', '.......e'], pal: { y: '#f2c84a', o: '#d89a2a', e: '#f2c84a' } },
+};
+
+function drawTrophies(scene: Phaser.Scene) {
+  for (const [id, d] of Object.entries(TROFEA_RYS)) {
+    const { tex, ctx } = canvasTexture(scene, `goods-${id}`, 8, 8);
+    d.rys.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') px(ctx, x, y, 1, 1, c === 'k' ? OUTLINE : d.pal[c] ?? '#ff00ff'); }));
+    tex.refresh();
+  }
+}
 
 /** A wolf fang (placeholder): a curved ivory tooth with the outline. */
 function drawFang(scene: Phaser.Scene) {
@@ -1547,6 +1570,7 @@ export function createArt(scene: Phaser.Scene) {
   drawDragon(scene);
   drawScale(scene);
   drawFang(scene);
+  drawTrophies(scene);
   drawFruitItem(scene, TEX.fruitPlum, '#5b3a9a', '#a88be0');
   drawFruitItem(scene, TEX.fruitGrape, '#6a3f9a', '#b48be0', true);
   drawVeg(scene);

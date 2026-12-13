@@ -6,7 +6,7 @@ import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
 import { showShop, type ShopHandle } from '../ui/shop';
 import { grafemy, planPisania, ZNAK_ZADANIA } from '../ui/pisanie';
-import { trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor, szybkoscTekstu, ustawSzybkoscTekstu, SZYBKOSCI_TEKSTU, ZNAKI_NA_S, type SzybkoscTekstu } from '../ustawieniaGracza';
+import { bezPajakow, ustawBezPajakow, trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor, szybkoscTekstu, ustawSzybkoscTekstu, SZYBKOSCI_TEKSTU, ZNAKI_NA_S, type SzybkoscTekstu } from '../ustawieniaGracza';
 import { GATUNKI_SMOKOW, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
 import Phaser from 'phaser';
 import { askBug } from '../ui/bug';
@@ -485,8 +485,10 @@ export class UIScene extends Phaser.Scene {
   private takePhoto() {
     const game = this.scene.get('game') as GameScene;
     if (!game.player || this.overlay || this.hasDialog) return;
+    // A creature of the bestiary in the picture for the first time: the card gets the „Nowy w Księdze” frame.
+    const nowy = game.nowyNaZdjeciu();
     game.scene.pause();
-    void showPhoto(this.game, session.name).then(() => {
+    void showPhoto(this.game, session.name, nowy).then(() => {
       game.scene.resume();
       resetTouch();
     });
@@ -1227,6 +1229,7 @@ export class UIScene extends Phaser.Scene {
     toggleCharacter({
       page,
       goodsIcon: (f) => goodsPicture(f) ?? (f in GOODS_TEX ? this.iconOf(GOODS_TEX[f as Owoc]) : undefined),
+      obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
       onClose: () => {
         this.wakeWorld();
         game.gearChanged();
@@ -1327,12 +1330,15 @@ export class UIScene extends Phaser.Scene {
     const SMOK = '🐉 Smok (test)';
     const WSTECZ = '⬅ Wstecz';
     const TEKST = `💬 ${tx('Szybkość tekstu', 'Text speed')}: ${nazwaSzybkosci(szybkoscTekstu())}`;
+    // „Bez pająków” (atlas bestiariusza): pająki jako Przędziuch; domyślnie wł. w trybie Rodzinnym, działa od razu.
+    const PAJAKI = `🧶 ${tx('Bez pająków', 'No spiders')}: ${bezPajakow() ? tx('wł.', 'on') : tx('wył.', 'off')}`;
     const guziki = [
       `📳 Trzęsienie ekranu: ${trzesienieWlaczone() ? 'wł.' : 'wył.'}`,
       `⛰ Efekt gór: ${efektGorWlaczony() ? 'wł.' : 'wył.'}`,
       `⚖ Wariant przygody: ${session.level.nazwa}`,
       MUZYKA,
       TEKST,
+      PAJAKI,
       ...(TEST && SMOKI_WLACZONE ? [SMOK] : []),
       ...(jakoAplikacja() || offline.demo ? [] : [INSTALUJ]),
       WSTECZ,
@@ -1348,6 +1354,12 @@ export class UIScene extends Phaser.Scene {
           // The next speed in turn; the menu opens again with the new value, a sample line written at that speed.
           const nowa = SZYBKOSCI_TEKSTU[(SZYBKOSCI_TEKSTU.indexOf(szybkoscTekstu()) + 1) % SZYBKOSCI_TEKSTU.length];
           ustawSzybkoscTekstu(nowa);
+          this.openSettingsMenu();
+          return;
+        }
+        if (label === PAJAKI) {
+          ustawBezPajakow(!bezPajakow());
+          this.toast(bezPajakow() ? tx('🧶 Zamiast ośmionogich stworów – Przędziuchy z włóczki', '🧶 Eight-legged creatures become Yarnlings') : tx('🕷 Pająki wracają do gry', '🕷 Spiders are back'), 2500);
           this.openSettingsMenu();
           return;
         }

@@ -142,15 +142,6 @@ export class PlanerScenek {
     }
   }
 
-  /** Luka: co najwyżej jedna z czterech kratek obok (góra/dół/boki) wygrała pierwszy rzut przy tej samej szansie. */
-  private luka(cx: number, cy: number, szansa: number) {
-    let wygrane = 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (rng(hashSeed(`${this.city.id}:scenka:v${SCENKI.wersja}:${cx + dx},${cy + dy}`))() <= szansa) wygrane++;
-    }
-    return wygrane <= 1;
-  }
-
   private planuj(cx: number, cy: number): Scenka | null {
     const c = this.city, S = SCENKI, K = this.komorka;
     const box = { x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K };
@@ -172,7 +163,7 @@ export class PlanerScenek {
         szansaSprawdzona = true;
         // Łatanie luk (atlas s. 15, krok 3): kratka, która przegrała losowanie, i tak dostaje scenkę, gdy co najwyżej
         // jedna z czterech sąsiednich wygrała swoje losowanie (pierwszy rzut ich stałych ziaren – bez planowania).
-        if (rzut > S.szansa[prof.zabudowa] && !this.luka(cx, cy, S.szansa[prof.zabudowa])) return nic('losowanie (pusta kratka)');
+        if (rzut > S.szansa[prof.zabudowa]) return nic('losowanie (pusta kratka)');
       }
       const ok = typy.filter((t) => this.dozwolone(OPISY_SCENEK[t], prof));
       if (!ok.length) continue;

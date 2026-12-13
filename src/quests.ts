@@ -23,6 +23,7 @@ import type { Place as CityPlace } from './map/CityMap';
 import { rng } from './rng';
 import { DEFAULT_LOOK, cleanLook, type Look } from './look';
 import { TRUDNOSCI, trudnoscZWieku } from './content/trudnosc';
+import { ustawDomyslneBezPajakow } from './ustawieniaGracza';
 import { PLAYER } from './objects/Player';
 import { zyciePostaci, poziomPostaci } from './content/historia';
 import type { StanDoOsiagniec } from './content/osiagniecia';
@@ -281,6 +282,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.trudnoscDzis = !!p.trudnosc_dzis;
   session.age = TRUDNOSCI[trudnoscZWieku(p.age ?? 12)].wiek;
   session.level = TRUDNOSCI[trudnoscZWieku(session.age)];
+  ustawDomyslneBezPajakow(session.level.wiek <= 6); // „Bez pająków”: domyślnie w trybie Rodzinnym
   // Hearts by difficulty, plus the level bonus (half-hearts count, like hp).
   PLAYER.maxHp = zyciePostaci(session.level.serca, p.exp);
   const c = p.save.chest;

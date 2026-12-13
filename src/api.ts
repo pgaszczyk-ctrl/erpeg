@@ -129,6 +129,9 @@ export interface Stats {
   gangs?: number;
   /** Atlas, etap 1: ukończone scenki przy drodze. */
   scenki?: number;
+  /** Księga stworów (atlas, etap 2a): kiedy pierwszy raz widziany każdy rodzaj (dzień) i które sfotografowane. */
+  widziane?: Record<string, string>;
+  foto?: Record<string, string>;
   /** Arena Cechu fights won / lost (the server keeps the ranking). */
   arena?: number;
   arenaPrzegrane?: number;

@@ -64,3 +64,35 @@ export function ustawSzybkoscTekstu(v: SzybkoscTekstu) {
     /* bez zapamiętania */
   }
 }
+
+// „Bez pająków” (właściciel, 13 XII 2026, atlas bestiariusza): pająki i tkaczki zastępuje Przędziuch (kłębek włóczki
+// na nóżkach – ta sama rola i siła), sieć staje się splątaną włóczką, nić – włóczką, a zagadka o nogach pająka nie
+// jest losowana. Domyślnie WŁĄCZONE w trybie Rodzinnym, wyłączone w pozostałych; gracz zmienia to w każdym trybie
+// (Ustawienia). Działa od razu, bez przeładowania – wszystko, co pokazuje pająka, pyta tę funkcję w chwili rysowania.
+const KLUCZ_PAJAKOW = 'exp-bez-pajakow';
+let domyslnieBezPajakow = false;
+
+/** Domyślna wartość, gdy gracz nic nie wybrał (startSession: tryb Rodzinny = true). */
+export function ustawDomyslneBezPajakow(on: boolean) {
+  domyslnieBezPajakow = on;
+}
+
+export function bezPajakow(): boolean {
+  try {
+    const q = new URLSearchParams(location.search).get('pajaki');
+    if (q === '0') return true;
+    if (q === '1') return false;
+    const v = localStorage.getItem(KLUCZ_PAJAKOW);
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch { /* domyślna */ }
+  return domyslnieBezPajakow;
+}
+
+export function ustawBezPajakow(on: boolean) {
+  try {
+    localStorage.setItem(KLUCZ_PAJAKOW, on ? '1' : '0');
+  } catch {
+    /* bez zapamiętania */
+  }
+}

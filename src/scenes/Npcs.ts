@@ -1,5 +1,6 @@
 import { formatCzasKrotki } from '../czasPodrozy';
 import { SKALA_POSTACI } from '../skala';
+import { bezPajakow } from '../ustawieniaGracza';
 import Phaser from 'phaser';
 import { TEX } from '../art';
 import { hdOn, fitHd, hdFolkLooks, personOf, ensureHd } from '../sprites';
@@ -251,7 +252,8 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
 export function riddleFor(npc: Npc, day: string, age: number): Riddle {
   const level = Phaser.Math.Clamp(levelForAge(age) + npc.difficulty, 0, POZIOMY.length - 1);
   const r = rng(hash(`${npc.id}:${day}:${level}`));
-  const pool = POZIOMY[level].zagadki;
+  // „Bez pająków”: zagadka o pająku nie jest losowana (ustawieniaGracza.ts).
+  const pool = bezPajakow() ? POZIOMY[level].zagadki.filter((q) => !/pająk|spider/i.test(q.pytanie)) : POZIOMY[level].zagadki;
   const z = r() < SZANSA_NA_RACHUNEK || !pool.length ? rachunek(level, r) : pool[Math.floor(r() * pool.length)];
   // Shuffle, remembering where the right answer went.
   const order = z.odpowiedzi.map((_, i) => i);

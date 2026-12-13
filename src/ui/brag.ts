@@ -1,3 +1,4 @@
+import { tx } from '../i18n';
 import { zachowajZdjecie, zdjecia, usunZdjecie, wyslijZdjecie } from './zdjecia';
 import type Phaser from 'phaser';
 import { gameShot } from './snapshot';
@@ -20,6 +21,8 @@ export interface Brag {
   sub?: string;
   /** Photo style (the HUD camera): the title is the player's caption, a bit smaller. */
   podpis?: boolean;
+  /** Ramka „Nowy w Księdze” (atlas bestiariusza): nazwa nowego gatunku widocznego na zdjęciu. */
+  wstazka?: string;
 }
 
 /** Ready captions for the camera (owner, 6 Oct 2026: a photo and a caption – one of five or your own). */
@@ -79,6 +82,30 @@ function drawCard(shot: HTMLCanvasElement | null | undefined, name: string, b: B
   ctx.imageSmoothingEnabled = false;
   const lw = Math.min(BOK - 120, logo.width);
   ctx.drawImage(logo, 60, 50, lw, (logo.height * lw) / logo.width);
+  // „Nowy w Księdze”: mosiężna ramka wokół zdjęcia i wstęga z nazwą gatunku.
+  if (b.wstazka) {
+    ctx.strokeStyle = '#c9993a';
+    ctx.lineWidth = 18;
+    ctx.strokeRect(9, 9, BOK - 18, BOK - 18);
+    ctx.strokeStyle = '#1e1a24';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, BOK - 40, BOK - 40);
+    ctx.save();
+    ctx.translate(BOK - 210, 230);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#b8862a';
+    ctx.fillRect(-330, -44, 660, 88);
+    ctx.fillStyle = '#1e1a24';
+    ctx.fillRect(-330, -44, 660, 5);
+    ctx.fillRect(-330, 39, 660, 5);
+    ctx.fillStyle = '#fff2c8';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 30px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(tx('📖 NOWY W KSIĘDZE', '📖 NEW IN THE BOOK'), 0, -6);
+    ctx.font = 'bold 26px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(b.wstazka, 0, 28);
+    ctx.restore();
+  }
   // Words.
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff2a8';
@@ -167,10 +194,10 @@ export async function showBrag(game: Phaser.Game, name: string, b: Brag): Promis
  * the player's own – the logo, the name and the date; share or save it. The last photos (kept on this
  * device, ui/zdjecia.ts) are listed under it, as the Kufer no longer has an Aparat tab.
  */
-export async function showPhoto(game: Phaser.Game, name: string): Promise<void> {
+export async function showPhoto(game: Phaser.Game, name: string, wstazka?: string): Promise<void> {
   const shot = await gameShot(game, { maxW: 1400, withHud: false });
   let caption = PODPISY[0];
-  let card = drawCard(shot, name, { title: caption, podpis: true });
+  let card = drawCard(shot, name, { title: caption, podpis: true, wstazka });
   return new Promise((resolve) => {
     const root = document.createElement('div');
     root.className = 'm-screen';
@@ -182,7 +209,7 @@ export async function showPhoto(game: Phaser.Game, name: string): Promise<void> 
     const img = Object.assign(document.createElement('img'), { alt: 'Zdjęcie' });
     img.className = 'ph-img';
     const redraw = () => {
-      card = drawCard(shot, name, { title: caption, podpis: true });
+      card = drawCard(shot, name, { title: caption, podpis: true, wstazka });
       img.src = card.toDataURL('image/jpeg', 0.85);
     };
     img.src = card.toDataURL('image/jpeg', 0.85);

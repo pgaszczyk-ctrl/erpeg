@@ -42,7 +42,7 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
-import { StworyChibi, stworyChibi } from '../chibi/StworyChibi';
+import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { LOOK_TOP, LOOK_H } from '../look';
@@ -145,6 +145,7 @@ import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
 import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
+import { SZTUCZKI_TEKSTY, kartaRodzaju } from '../content/bestiariusz';
 import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
@@ -183,7 +184,7 @@ import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from 
 import { ZlozaPierwotne } from './ZlozaPierwotne';
 import { playMelody } from '../ui/melody';
 import { GATUNKI_SMOKOW, ATAKI_SMOKA, TRUDNOSC_SMOKOW, SMOKI_NA_MAPIE, SMOKI_WLACZONE, type GatunekId } from '../content/smoki';
-import { trzesienieWlaczone } from '../ustawieniaGracza';
+import { trzesienieWlaczone, ustawDomyslneBezPajakow, bezPajakow } from '../ustawieniaGracza';
 import { CombatAudio } from '../audio/CombatAudio';
 import { COMBAT_SOUNDS, meleeSound, shotSound } from '../audio/combatCatalog';
 import { SmokiNaMapie } from './SmokiNaMapie';
@@ -685,6 +686,8 @@ export class GameScene extends Phaser.Scene {
   private combatAudio!: CombatAudio;
   /** Boss's stomp: the hero walks slower until then (one at a time, never stacked). */
   private spowolnienieDo = 0;
+  /** Caught in a web (StworAI Sieć): stands until then or until `ciosow` swings cut it. */
+  private wSieci: { do: number; ciosow: number } | null = null;
   private spowolnienie = 1;
   /** Seconds of ACTIVE simulation (never advances while paused/hidden/in a dialog): the łowiska respawn clock. */
   private lowiskaCzasS = 0;
@@ -714,6 +717,10 @@ export class GameScene extends Phaser.Scene {
     const naZywiol = (z: { cel: Enemy; zywiol: Zywiol; mnoznik: number }) => this.podpowiedzZywiolu(z.cel, z.zywiol, z.mnoznik);
     this.events.on('zywiol', naZywiol);
     this.events.once('shutdown', () => this.events.off('zywiol', naZywiol));
+    // Mimikra spotted (StworAI): the hero struck the mound first – a critical hit.
+    const naMimikre = () => this.toast(SZTUCZKI_TEKSTY.wykryty, 1500);
+    this.events.on('mimikra-wykryta', naMimikre);
+    this.events.once('shutdown', () => this.events.off('mimikra-wykryta', naMimikre));
     // Include create() itself: preparing the first chunks can occupy several seconds.
     this.introSince = loadingGame() ? this.time.now : null;
     // Keep workers/updates active without competing with the opaque intro for
@@ -1664,6 +1671,7 @@ export class GameScene extends Phaser.Scene {
       if (now < this.cropSlowUntil) this.player.vel.scale(WARZYWA.zwolnienie);
       if (this.stany.zatrucie) this.player.vel.scale(ATAKI_SMOKA.dym.spowolnienie); // a dragon's poison slows the walk
       if (now < this.spowolnienieDo) this.player.vel.scale(this.spowolnienie); // the boss's stomp (StworAI)
+      if (this.wSieci) { if (now < this.wSieci.do) this.player.vel.set(0, 0); else this.wSieci = null; }
     }
     this.ruch?.wygladz(this.player, dt, now);
     const bx = this.player.x;
@@ -1774,6 +1782,8 @@ export class GameScene extends Phaser.Scene {
       this.lowiska.update(this.player.x, this.player.y);
     }
     this.scenki?.update(this.player.x, this.player.y, now);
+    if (now >= this.ksiegaAt) { this.ksiegaAt = now + 500; this.sprawdzKsiege(); }
+    if (this.wSieci && now >= this.wSieci.do) this.wSieci = null;
     this.streets.update(this.player.x, this.player.y, now);
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
@@ -2504,6 +2514,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private resolveAttack(hit: Phaser.Math.Vector2, now: number, strong = false) {
+    // In a web: every swing cuts it (atlas – Sieć), not the enemy – any weapon, whatever its requirements.
+    if (this.wSieci && now < this.wSieci.do) {
+      if (--this.wSieci.ciosow <= 0) { this.wSieci = null; this.toast(SZTUCZKI_TEKSTY.wolny, 1400); }
+      this.cameras.main.shake(60, 0.002);
+      return;
+    }
     const requirement = weaponRequirement(gear.equip.bron);
     if (requirement) { this.toast(requirement, 1500); return; }
     this.rozmowca = null; // a talk or a door below names the new speaker
@@ -3217,6 +3233,44 @@ export class GameScene extends Phaser.Scene {
         this.spowolnienieDo = this.time.now + Math.min(2000, ms);
       },
       sciana: (x, y) => this.city.isBlocked(x, y) || this.landmarks.blocked(x, y),
+      // Atlas bestiariusza, etap 2a: sztuczki (objects/StworAI.ts).
+      kierunek: () => this.player.facing,
+      unieruchom: (ms, ciosow) => {
+        if (zywiolBroni() === 'ogien') return false; // fire burns the web at once
+        this.wSieci = { do: this.time.now + ms, ciosow };
+        return true;
+      },
+      zywiolBohatera: () => zywiolBroni(),
+      lupy: (x, y, r) => this.pickups.filter((i) => i.active && i.getData('lup') && !i.getData('ukradziony')
+        && this.time.now >= ((i.getData('gotowyAt') as number | undefined) ?? 0) && Math.hypot(i.x - x, i.y - y) <= r),
+      zabierz: (item) => {
+        item.setData('ukradziony', true).setVisible(false);
+        pokazFx(item, false);
+        this.pickups = this.pickups.filter((p) => p !== item);
+      },
+      oddaj: (item, x, y, premia) => {
+        this.oddajLup(item, x, y);
+        if (premia > 0) this.dropPickup(x, y, false, premia, { x, y: y - 4 }, 120);
+      },
+      zostawWNorze: (item, x, y) => {
+        const nora = this.add.ellipse(x, y + 2, 9, 5, 0x1e1a24, 0.85).setDepth(-1e7 + 0.9);
+        this.time.delayedCall(60000, () => nora.destroy());
+        this.oddajLup(item, x + 5, y + 3);
+      },
+      wolne: (x, y) => this.freeFeet(x, y),
+      oderwij: (me, rodzaj) => {
+        const at = miejsceObok(me.x, me.y, (px, py) => this.freeFeet(px, py), undefined, [6, 14]);
+        const e = this.spawnEnemy(at.x, at.y, undefined, rodzaj as RodzajWroga);
+        e.temp = true;
+        e.pokolenie = me.pokolenie + 1;
+        e.poziomLochu = me.poziomLochu;
+        const dom = (me as Enemy).lowiskoHome;
+        e.lowiskoHome = dom ?? { x: me.x, y: me.y, r: 40 * PX_PER_M };
+        e.lastProvokedAt = this.time.now;
+        e.pursuitUntil = this.time.now + 15000;
+      },
+      toast: (t, ms) => this.toast(t, ms ?? 2000),
+      wloczka: () => bezPajakow(),
       inni: (me) => {
         const out: { x: number; y: number }[] = [];
         for (const [e] of this.wilki) if (e !== me && !e.isDead && Math.abs(e.x - me.x) < 30 && Math.abs(e.y - me.y) < 30) out.push(e);
@@ -3567,7 +3621,8 @@ export class GameScene extends Phaser.Scene {
         const rzecz = co === 'diament' ? 'diament' : 'mikstura';
         for (let i = 0; i < Math.min(ile, 5); i++) { const at = obok(); this.upuscRzecz(at.x, at.y, rzecz, od, opozn()); }
       } else if (co in OWOCE) {
-        const f = co as Owoc;
+        // „Bez pająków”: nić i jedwab z pająków wypadają jako włóczka i motek (ustawieniaGracza.ts).
+        const f = (bezPajakow() ? ({ nic_pajecza: 'wloczka', jedwab_tkaczki: 'motek' } as Record<string, Owoc>)[co] ?? co : co) as Owoc;
         for (let i = 0; i < ile; i++) {
           if (i < 8) { const at = obok(); this.dropFruit(at.x, at.y, f, od, opozn()); }
           else if (!addFruit(f)) break;
@@ -4380,7 +4435,7 @@ export class GameScene extends Phaser.Scene {
     else dodajBlysk(this, item);
     this.wyrzucLup(item, od ?? { x, y }, opozn, !heart);
     this.time.delayedCall(LUP_FX.zlotoZnikaMs + opozn, () => {
-      if (!item.active) return;
+      if (!item.active || item.getData('ukradziony')) return; // a rat carries it (StworAI Kradzież): it never fades
       this.tweens.add({ targets: item, alpha: 0, duration: 300, onComplete: () => this.removePickup(item) });
     });
   }
@@ -4390,6 +4445,7 @@ export class GameScene extends Phaser.Scene {
   /** Puts a piece of loot in the list, hidden until the hero sees it, and throws it out on its arc. */
   private wyrzucLup(item: Phaser.GameObjects.Image, od: { x: number; y: number }, opozn: number, zloto: boolean) {
     this.pickups.push(item);
+    item.setData('lup', true); // loot from a creature or chest – the only thing a rat may steal (Kradzież)
     const blisko = Phaser.Math.Distance.Between(item.x, item.y, this.player.x, this.player.y) < 260;
     wyrzuc(this, item, od, opozn, () => { if (blisko && item.visible) upadekLupu(zloto); });
     // From a chest the treasure lies a moment before the magnet takes it, so the player sees what came out.
@@ -4514,6 +4570,57 @@ export class GameScene extends Phaser.Scene {
     (img.getData('glow') as Phaser.GameObjects.Image | undefined)?.setVisible(seen);
     this.pickups.push(img);
     return img;
+  }
+
+  private ksiegaAt = 0;
+  /** Księga stworów (atlas, etap 2a): rodzaje widziane pierwszy raz trafiają do Księgi z krótką notką. */
+  private sprawdzKsiege() {
+    const st = session.stats;
+    const w = (st.widziane ??= {});
+    for (const e of this.enemies) {
+      if (e.isDead || !e.visible || e.alpha < 0.3 || e.podZiemia || e.mimikra || e.duel || w[e.kindId]) continue;
+      if (Math.hypot(e.x - this.player.x, e.y - this.player.y) > 150) continue;
+      const karta = kartaRodzaju(e.kindId);
+      if (!karta) continue;
+      w[e.kindId] = today();
+      if (!(st.kills[e.kindId] > 0)) this.toast(`📖 ${tx('Nowy w Księdze stworów', 'New in the Bestiary')}: ${karta.nazwa()}`, 2600);
+    }
+  }
+
+  /** The camera (UIScene.takePhoto): a bestiary creature on screen never photographed before → its name for the frame. */
+  nowyNaZdjeciu(): string | undefined {
+    const st = session.stats;
+    const foto = (st.foto ??= {});
+    const v = this.cameras.main.worldView;
+    for (const e of this.enemies) {
+      if (e.isDead || !e.visible || e.alpha < 0.3 || e.podZiemia || e.mimikra || foto[e.kindId] || !v.contains(e.x, e.y)) continue;
+      const karta = kartaRodzaju(e.kindId);
+      if (!karta) continue;
+      foto[e.kindId] = today();
+      (st.widziane ??= {})[e.kindId] ??= today();
+      return karta.nazwa();
+    }
+    return undefined;
+  }
+
+  /** Picture of a creature for the Księga (side view, its own frame size); undefined until the worker has drawn it. */
+  obrazStwora(rodzaj: string): string | undefined {
+    const st = strojKsiegi(rodzaj);
+    if (!st) return undefined;
+    const p = pracowniaChibi(this.textures);
+    const H = Math.min(64, Math.round(60 * st.wys * Math.pow(ENEMY_KINDS[rodzaj as RodzajWroga]?.scale ?? 1, 0.4)));
+    // Trzy czwarte z przodu-boku: widać i sylwetkę, i pyszczek (pająk z czystego boku chował nogi za ciałem).
+    const kl = p.klatka(st.o, Math.round(CHIBI.katy * 3 / 16), 0, 6, H, 'K');
+    if (!kl || !this.textures.exists(kl.klucz)) return undefined;
+    try { return this.textures.getBase64(kl.klucz); } catch { return undefined; }
+  }
+
+  /** Stolen loot comes back to the ground (a rat hit, killed or gone into its hole). */
+  private oddajLup(item: Phaser.GameObjects.Image, x: number, y: number) {
+    if (!item.active) return;
+    item.setData('ukradziony', false).setPosition(x, y).setVisible(true).setAlpha(1);
+    item.setData('gotowyAt', 0);
+    this.wyrzucLup(item, { x, y: y - 4 }, 0, item.getData('kind') === 'coin');
   }
 
   private removePickup(item: Phaser.GameObjects.Image) {
@@ -5319,6 +5426,7 @@ export class GameScene extends Phaser.Scene {
     const previous = session.level;
     session.age = age;
     session.level = TRUDNOSCI[trudnoscZWieku(age)];
+    ustawDomyslneBezPajakow(session.level.wiek <= 6);
     for (const enemy of this.enemies) {
       if (enemy.isDead || enemy.duel) continue;
       const before = huntStrength(enemy.huntStars);
