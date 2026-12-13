@@ -1,4 +1,5 @@
 import { rotate } from './obrot';
+import type { Rzezba } from './Rzezba';
 import { pathField, pathFields } from './glebiaSciezek';
 import { profil } from './skarpy';
 import { odcinek } from '../odcinki';
@@ -1145,11 +1146,11 @@ export class MapRenderer {
    * (also used for the tall-building cut-out); any further points (łowiska: nearby wolves) also open a
    * hole in a crown standing over them, so an enemy under the canopy isn't invisible.
    */
-  updateTrees(now: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera, punkty: { x: number; y: number }[]) {
+  updateTrees(now: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera, punkty: { x: number; y: number }[], relief?: Rzezba) {
     if (this.map.loch) return;
     if (WYGLAD_09) {
       this.korony.update(now, dt, cam.worldView, punkty);
-      this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y);
+      this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y, relief);
     }
   }
 

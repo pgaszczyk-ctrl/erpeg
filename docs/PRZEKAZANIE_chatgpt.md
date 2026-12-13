@@ -1,3 +1,9 @@
+## 13.12.2026 — TEST, wariant C z filmu na Rurach
+
+- Dla osobnych budynków obracanej mapy wariant C zastępuje skalowanie o 10%. W KameraTerenu zostają mgiełka i rozmycie. Wysokie dostaje pole wysokości przez GameScene i MapRenderer. W generatorze ziemia09 oraz gen/budynki zmienia się wysokość ścian w pikselach, do +50% nad graczem i −25% poniżej, z zaokrągleniem. Poziome przesunięcie dachu, obrys, liczba kondygnacji, kolizje i punkty interakcji zostają stałe.
+- Podloze09 zleca najwyżej dwie dodatkowe elewacje równolegle. Pierwszeństwo mają fragmenty terenu. Wysokie zachowuje obraz bazowy do przywrócenia po wyłączeniu efektu lub po powrocie na poziom domu. Pomija spóźnione wyniki po obrocie i zmianie mapy. Przy zajętych wątkach fasady mogą nadążać z opóźnieniem. Bez Web Workerów zostaje stały rozmiar.
+- Sprawdzono kompilację TEST, glebia-sciezek i browser-wysokosci w Chromium (1200×800 i 390×844, cztery kierunki, stała podstawa i szerokość, powrót do oryginału). Lokalny marsz na Rurach osiągnął 28 → 42 piksele wysokości ściany. Nie mierzono FPS na fizycznym telefonie.
+
 ## 13.12.2026 — TEST, ostrość i skala względem wysokości gracza
 
 - Rzezba i KameraTerenu zachowują stałe współrzędne mapy i dotyku. Wyżej obiekty rosną, niżej maleją. Limity to 10% dla domów, 14% dla postaci i 18% dla drzew. LudzieChibi przekazuje położenie stóp widocznej postaci. Gracz, podpisy, HP i dymki pozostają ostre.

@@ -1,4 +1,5 @@
 import { rotate } from './obrot';
+import type { Rzezba } from './Rzezba';
 import Phaser from 'phaser';
 import { ziemiaWTle, przygotujRysunkiUpraw, type ObrazBudynku } from './Podloze09';
 import { GEN_DOTS, barwyBryly, przesuniecieDachu, type Budynek09 } from './ziemia09';
@@ -17,7 +18,16 @@ const OBRYS = 0x241a1e;
 const K = (56 * 0.36 * SKALA_POSTACI * GEN_DOTS) / POZIOMY.wzorBohatera;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
+interface Projection {
+  normal: ObrazBudynku;
+  lift: number;
+  pending?: boolean;
+  ready?: {lift:number; g:ObrazBudynku};
+  failed?: boolean;
+}
+
 interface Wysoki {
+  projection?: Projection;
   b: Budynek09;
   bounds:{x0:number;y0:number;x1:number;y1:number};
   next?:{q:number;g:ObrazBudynku};
@@ -152,20 +162,26 @@ export class Wysokie {
     }
   }
 
-  private pokaz(w:Wysoki,g:ObrazBudynku) {
+  private pokaz(w:Wysoki,g:ObrazBudynku,projection?:Projection) {
+      // The unprojected canvas must never retain a cut-out when reused.
+      if(projection && !projection.lift && w.wyciete)this.wstaw(w,w.wyciete,w.orig!);
+      const reuse=projection ? w.im : undefined;
+      if(reuse)w.im=undefined;
       this.zdejmij(w);
       const key = `bud09-${licznik++}`;
       const tex = this.scene.textures.addCanvas(key, g.obraz);
       if (!tex) throw new Error('Nie udało się narysować budynku');
       tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      const ctx = tex.getContext();
-      const dane = ctx.getImageData(0, 0, g.obraz.width, g.obraz.height);
+      w.projection = projection ?? (w.b.widok===undefined ? undefined : {normal:g,lift:0});
       Object.assign(w, {
         tex, x0: g.x0, y0: g.y0, w: g.obraz.width, h: g.obraz.height, okna: g.okna, wyrzuty: g.wyrzuty,
-        orig: new Uint32Array(dane.data.buffer.slice(0)), wyciete: undefined, znak: undefined,
+        // Phaser snapshots the canvas in addCanvas. refresh() only updates
+        // the GPU, so the snapshot stays pristine across player cut-outs.
+        orig: tex.pixels, wyciete: undefined, znak: undefined,
       });
-      w.im = this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);
-      w.im.setData('podstawa',{x:(w.bounds.x0+w.bounds.x1)/2,y:(w.bounds.y0+w.bounds.y1)/2});
+      w.im = reuse ? reuse.setTexture(key).setPosition(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS) :
+        this.scene.add.image(g.x0 / GEN_DOTS, g.y0 / GEN_DOTS, key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(w.dol / GEN_DOTS);
+      if(!reuse)w.im.setData('podstawa',{x:(w.bounds.x0+w.bounds.x1)/2,y:(w.bounds.y0+w.bounds.y1)/2});
       w.para = g.wyrzuty.map((z) => this.korony.wyrzut(z));
       for (const p of w.para) p.setDepth(Math.max(p.depth, w.dol / GEN_DOTS + 0.5));
   }
@@ -229,6 +245,10 @@ export class Wysokie {
       const m = new Map<number, { b: Budynek09; noc: boolean; g: ObrazBudynku }>();
       for (const [id, w] of this.wszystkie) {
         if (!w.orig || w.czeka || !w.wyrzuty) continue;
+        if(w.projection?.lift){
+          m.set(id,{b:w.b,noc:w.noc,g:w.projection.normal});
+          continue;
+        }
         const obraz = document.createElement('canvas');
         obraz.width = w.w;
         obraz.height = w.h;
@@ -268,6 +288,7 @@ export class Wysokie {
   }
 
   private zdejmij(w: Wysoki) {
+    w.projection=undefined;
     w.im?.destroy();
     w.im = undefined;
     if (w.tex) this.scene.textures.remove(w.tex);
@@ -299,8 +320,41 @@ export class Wysokie {
     });
   }
 
+  // Keep the canonical footprint, sorting and interaction coordinates. Only
+  // the current facade and the original for instant reset are kept on screen.
+  private project(w:Wysoki,relief:Rzezba){
+    const p=w.projection;
+    if(!p || w.czeka)return;
+    const base=w.im!.getData('podstawa');
+    const amount=relief.active && !p.failed ? relief.delta(base.x,base.y).amount : 0;
+    const target=Math.round(w.b.h*Math.max(-.25,Math.min(.5,amount*.5)));
+    const ready=p.ready;
+    p.ready=undefined;
+    if(target===p.lift)return;
+    if(!target){
+      this.pokaz(w,p.normal,p);
+      p.lift=0;
+      return;
+    }
+    // A worker can finish after the player changes direction. Only accept
+    // a step still between the displayed height and the current target.
+    if(ready && (ready.lift-p.lift)*(target-ready.lift)>=0 && ready.lift*target>0){
+      this.pokaz(w,ready.g,p);
+      p.lift=ready.lift;
+      if(p.lift===target)return;
+    }
+    if(p.pending)return;
+    const job=ziemiaWTle().elewacja({...w.b,podniesienie:target},w.noc,w.miasto);
+    if(!job)return;
+    p.pending=true;
+    void job.then(g=>{
+      // Rotation, unloading and changes of season replace p.
+      if(w.projection===p)p.ready={lift:target,g};
+    }).catch(()=>{p.failed=true;}).finally(()=>{p.pending=false;});
+  }
+
   /** Co klatkę: tylko budynki w widoku są rysowane; ten, za którym stoi bohater (stopy hx, hy w px mapy), dostaje prześwit. */
-  update(cam: Phaser.Geom.Rectangle, hx: number, hy: number) {
+  update(cam: Phaser.Geom.Rectangle, hx: number, hy: number, relief?:Rzezba) {
     const G = GEN_DOTS, m = 20;
     const P = PRZESWIT_BUDYNKU;
     const q=this.direction;
@@ -324,6 +378,7 @@ export class Wysokie {
       const widac = x + w.w / G > cam.x - m && x < cam.right + m && y + w.h / G > cam.y - m && y < cam.bottom + m;
       if (im.visible !== widac) im.setVisible(widac);
       if (!widac) continue;
+      if(relief)this.project(w,relief);
       // Za budynkiem: stopy na północ od podstawy, a budynek zakrywa ciało postaci (środek, głowa albo stopy).
       const za = depth < w.dol && [[sx,sy], [hx*G+feet.x,hy*G+feet.y], [sx+head.x*.8,sy+head.y*.8]].some(([px, py]) => this.pelny(w, Math.round(px - w.x0), Math.round(py - w.y0)));
       if (za) this.wytnij(w, sx, sy);

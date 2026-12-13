@@ -194,6 +194,47 @@ try {
     assert.ok(depth.restored && depth.active && depth.blur>0);
     assert.ok(mobile ? depth.ratio>1.05 : depth.ratio<.95);
     await page.screenshot({path:out+'/'+viewport.width+'-depth.png'});
+    // Inspect the same houses as the Rury comparison. A taller wall may
+    // change the roof edge only, including after each quarter turn.
+    await page.evaluate(mobile=>{
+      const s=window.__game.scene.getScene('game'), c=s.cameras.main;
+      const x=s.player.x-(mobile?0:90),y=s.player.y;
+      s.player.setPosition(x,y);
+      c.stopFollow().setZoom(mobile?1.4:2.85).centerOn(x+96,y-42);
+      s.kameraTerenu.relief.preview=true;
+      window.houses=()=>[...s.mapView.wysokie.wszystkie.values()].filter(w=>w.im?.visible && w.projection);
+    },mobile);
+    for(let turn=0;turn<4;turn++){
+      await page.evaluate(()=>window.__game.scene.getScene('game').kameraTerenu.turn());
+      await page.waitForFunction(q=>{
+        const s=window.__game.scene.getScene('game');
+        return s.kameraTerenu.quarter===q && window.houses().some(w=>w.projection.lift>0);
+      },turn,{timeout:45000});
+      const result=await page.evaluate(()=>new Promise(resolve=>{
+        const s=window.__game.scene.getScene('game'),c=s.cameras.main,r=s.game.renderer;
+        const inspect=(scene,cam)=>{
+          if(scene!==s || cam!==c)return;
+          r.off('render',inspect);
+          const lifted=window.houses().filter(w=>w.projection.lift>0);
+          const pinned=lifted.every(w=>{
+            const {normal:g,lift}=w.projection,im=w.im,q=s.kameraTerenu.quarter;
+            const dx=2*im.x-g.x0,dy=2*im.y-g.y0;
+            const dw=im.width-g.obraz.width,dh=im.height-g.obraz.height;
+            return w.b.widok===q && im.scaleX===.5 && im.scaleY===.5 &&
+              lift<=Math.ceil(w.b.h*.5) && dx===[0,-lift,0,0][q] && dy===[-lift,0,0,0][q] &&
+              dw===(q%2?lift:0) && dh===(q%2?0:lift);
+          });
+          resolve({pinned,n:lifted.length});
+        };
+        r.on('render',inspect);
+      }));
+      console.log('wall projection',viewport.width,turn,result);
+      assert.ok(result.pinned && result.n);
+    }
+    await page.evaluate(()=>{window.__game.scene.getScene('game').kameraTerenu.relief.preview=false;});
+    await page.waitForFunction(()=>window.houses().length && window.houses().every(w=>
+      w.projection.lift===0 && w.x0===w.projection.normal.x0 && w.y0===w.projection.normal.y0 &&
+      w.tex.canvas===w.projection.normal.obraz && !w.projection.pending));
     assert.ok(count > 0);
     assert.deepEqual(errors, []);
     await page.close();

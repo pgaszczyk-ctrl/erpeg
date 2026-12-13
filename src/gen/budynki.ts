@@ -179,6 +179,7 @@ export interface OpcjeBudynku {
   wysokosc: number;            // wysokość ścian w px (8 / 12 / 16)
   dach: string; sciana: string; // klucze MATERIALY
   seed: number;
+  wysokoscBazowa?: number;     // model height before vertical projection
   skos?: number;               // WALL_SKEW, domyślnie 0,35
   noc?: boolean;               // część okien świeci
   snieg?: number;              // pokrycie dachu śniegiem 0..1 (src/gen/snieg.ts)
@@ -257,7 +258,9 @@ export function klatkaPary(z: ZrodloPary, tSek: number): number {
 /** Zwraca też `para`: źródła pary (patrz `ZrodloPary`, `klatkaPary`) – gra stawia tam animowane obłoczki `para()` tylko w chwili wyrzutu. */
 export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; x0: number; y0: number; para: ZrodloPary[]; okna: Okno[] } {
   const H = op.wysokosc, sk = op.skos ?? 0.35;
-  const PLASKI = op.plaski ?? Math.round(H / Math.max(10, op.poziom ?? H)) >= 3; // dach płaski tylko na najwyższych (3 poziomy gry)
+  // Keep the roof type, floors, doors and windows in model coordinates.
+  const modelH = op.wysokoscBazowa ?? H;
+  const PLASKI = op.plaski ?? Math.round(modelH / Math.max(10, op.poziom ?? modelH)) >= 3; // dach płaski tylko na najwyższych (3 poziomy gry)
   // Obrys z podwórkami (dziury): maska ścian i dachu bierze wszystkie pierścienie (parzysto-nieparzyście).
   // Drobne „zęby” z zaokrąglonych narożników (pogrubianie i łączenie budynków w build-map) wygładzone,
   // żeby krawędzie szły równymi schodkami pikseli (właściciel 5.10.2026: domy wyglądały na poszarpane).
@@ -450,7 +453,7 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
       }
       // Obrys domknięty także po skosie (na ukośnych krawędziach nie wychodzi przerywany).
     } else {
-      const s = sOf[j * W + i], hh = H - s, px = x - s * sk, py = y - s;
+      const s = sOf[j * W + i], hh = modelH === H ? H - s : Math.round((H - s) * modelH / H), px = x - s * sk, py = y - s;
       najblizsze(px + 0.5, py + 0.5); const q = { i1 }, e = E[q.i1];
       let t = e.nx < -0.35 ? 3 : e.nx > 0.35 ? 1 : 2;
       const along = (px - e.ax) * e.ux + (py - e.ay) * e.uy;
@@ -475,7 +478,7 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         if (op.drzwi) { const [dx, dy] = op.drzwi; if (drzwiI1 === q.i1) { const da = (dx - e.ax) * e.ux + (dy - e.ay) * e.uy; if (Math.abs(along - da) <= 2 && hh <= 6) { c = hh === 6 || Math.abs(along - da) > 1.5 ? hex('#3a2416') : hex('#6a4426'); okno = true; } } }
       } else {
       // ——— poziomy gry (decyzja właściciela 6.10): 1–3 piętra OSM = jeden duży poziom; okna wielkie jak dla bohatera ———
-      const L = Math.max(10, op.poziom), NP = Math.max(1, Math.round(H / L));
+      const L = Math.max(10, op.poziom), NP = Math.max(1, Math.round(modelH / L));
       const f = Math.min(NP - 1, Math.floor(hh / L)), hl = hh - f * L;
       const ww = Math.max(4, Math.round(L * 0.4)), wh = Math.max(5, Math.round(L * 0.55)), wb = Math.round(L * 0.24) + (f === 0 ? 1 : 0);
       const pt = Math.max(ww + 6, Math.round(L * 1.15)), off = op.seed % pt, al = Math.floor(along);
@@ -527,12 +530,12 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         if (hh >= lo && hh <= lo + 3 && m >= 2 && m <= 4 && hash(Math.floor((along + (op.seed % 5)) / 7), f, op.seed + 5) < 0.3) { const cx = 3, cy = lo + 1.5, d = Math.hypot(m - cx, hh - cy); c = d > 1.2 ? MOSIADZ[2] : (op.noc ? SWIATLO[0] : SZYBA[1]); } }
       if (!okno && K(i, j - 1) === 1) c = S.tony[0];
       if (hh === 0) c = S.tony[0];
-      if (op.przejety && !okno) c = sadza(c, along, hh, H, q.i1, op.seed);
+      if (op.przejety && !okno) c = sadza(c, along, hh, modelH, q.i1, op.seed);
       // Ivy climbing from the ground in patches along the wall (in the wall's own coordinates, so it leans with it).
       if (op.bluszcz && hh > 0) {
         const pas = Math.floor((along + q.i1 * 31) / 6), plama = hash(pas, q.i1, op.seed + 41);
         if (plama < op.bluszcz) {
-          const gora = H * (0.3 + 0.7 * hash(pas, 2, op.seed + 43)) + (hash(Math.floor(along), 3, op.seed) - 0.5) * 4;
+          const gora = modelH * (0.3 + 0.7 * hash(pas, 2, op.seed + 43)) + (hash(Math.floor(along), 3, op.seed) - 0.5) * 4;
           const lisc = hash(Math.floor(along), hh, op.seed + 47);
           if (hh < gora && lisc > (okno ? 0.82 : 0.22) + (hh / gora) * 0.25) c = BLUSZCZ[Math.floor(hash(Math.floor(along / 2), Math.floor(hh / 2), op.seed + 53) * 4) % 4];
         }

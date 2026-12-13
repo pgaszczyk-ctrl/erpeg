@@ -85,18 +85,23 @@ export class KameraTerenu {
         const base=house ? o.getData('podstawa')??o : o;
         const {amount,fog}=relief.delta(base.x,base.y);
         if(!amount)continue;
+        // Wysokie projects individual walls. Even a small whole-image scale
+        // would move the ends of a long block relative to the pavement.
+        if(house){
+          relief.scenery(o,fog,Math.abs(amount)*126);
+          continue;
+        }
         moved.push(o);orig.push(o.x,o.y,o.scaleX,o.scaleY);
-        // Keep feet and foundations fixed in every camera orientation.
-        const cap=house ? Math.min(.10,15/Math.max(o.displayWidth,o.displayHeight)) : person ? .14 : .18;
+        const cap=person ? .14 : .18;
         const factor=1+cap*amount;
         let foot=0;
         if(chibi)foot=o.getData('chibiStopa')*o.scaleY;
         else if(hd && o.frame.height===64)foot=(STOPY_PX-o.displayOriginY)*o.scaleY;
         else if(person && 'kind' in o)foot=8*SKALA_POSTACI;
-        o.x+=((o.x-base.x)+Math.sin(o.rotation)*foot)*(factor-1);
-        o.y+=((o.y-base.y)-Math.cos(o.rotation)*foot)*(factor-1);
+        o.x+=Math.sin(o.rotation)*foot*(factor-1);
+        o.y-=Math.cos(o.rotation)*foot*(factor-1);
         o.scaleX*=factor;o.scaleY*=factor;
-        relief.scenery(o,person?Math.round(fog*.5):fog,Math.abs(amount)*(person?79:house?126:89));
+        relief.scenery(o,person?Math.round(fog*.5):fog,Math.abs(amount)*(person?79:89));
       }
       return list;
     };
