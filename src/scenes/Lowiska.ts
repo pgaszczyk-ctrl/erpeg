@@ -554,7 +554,7 @@ export class Lowiska {
   }
 
   /** Biom grupy (atlas s. 13): las/pole wokół, suchy teren, czy region zna niedźwiedzie. */
-  private biom(p: { x: number; y: number }) {
+  biom(p: { x: number; y: number }) {
     const B = OBSADA.lowiska;
     const pr = profilMiejsca(this.city, p.x, p.y);
     const ll = this.city.toLatLon(p.x, p.y);

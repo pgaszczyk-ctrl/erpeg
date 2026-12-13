@@ -77,6 +77,11 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   krab_brzegowy: { o: C({ stwor: 'szczypiec', krab: 1 }), wys: 0.45, czworonog: true },
   szronowy_upior: { o: C({ stwor: 'upior', szron: 1 }), wys: 1 },
   goracznik: { o: C({ stwor: 'goracznik' }), wys: 0.6 },
+  // Legendy (etap 4): ludzkie sylwetki w strojach z opowieści, Licho – chude, jednookie.
+  borowy: { o: C({ kolory: { skora: '#b89a74', wlosy: '#5a4a2a', mundur: '#3e5a2a', spodnie: '#3a2a1a', plaszcz: '#4a6a2e' }, kaptur: 'kaptur', plaszcz: 1, dol: 1, fryz: 'dlugie', bron: 'kostur', kolorOczu: '#c8e060', bezRumiencow: true }), wys: 1.3, bron: true },
+  baba_wodna: { o: C({ plec: 'k', kolory: { skora: '#a8c8c0', wlosy: '#2e4a44', mundur: '#dcdcd0', spodnie: '#5a7a8a' }, fryz: 'dlugie', dol: 1, kolorOczu: '#2a6a7a', bezRumiencow: true }), wys: 1 },
+  poludnica: { o: C({ plec: 'k', kolory: { skora: '#f2e8d8', wlosy: '#e8d890', mundur: '#f8f4ea', spodnie: '#f0ead8' }, fryz: 'warkocz', dol: 1, bron: 'szabla', kolorOczu: '#7a5a2a' }), wys: 1.2, bron: true },
+  licho: { o: C({ stwor: 'chochlik', licho: 1 }), wys: 0.72 },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

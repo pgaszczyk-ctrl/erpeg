@@ -264,6 +264,40 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     rodzaj: 'dystans', wzrokM: 44, gubiM: 80, predkosc: 8, odpoczynekMs: 1500, trzymaM: [7, 11], uciekaOdM: 4,
     rzut: { zasiegM: 13, predkosc: 13, promienM: 1.6, zapowiedzMs: 1500, obrazenie: 4 },
   },
+
+  // ---- Legendy (etap 4, content/legendy.ts; walka tylko w obrębie małego koła wokół miejsca legendy) ----
+  // TA: Borowy unosi kostur (zapowiedź na nim), bije szeroko; wcześniej korzenie oplatają twoje miejsce, raz woła wilki.
+  borowy: {
+    rodzaj: 'taran', wzrokM: 40, gubiM: 60, predkosc: 6, odpoczynekMs: 1700,
+    zamach: { zasiegM: 5, polKata: 1.0, zapowiedzMs: 1400, obrazenie: 6 },
+    odslonietyMs: 1600,
+    sztuczki: {
+      siec: { ...SIEC, wyglad: 'korzenie', odM: 14, zapowiedzMs: 1300, promienM: 4.5, trzymaMs: 1200, trwaMs: 4000, coMs: 9000 },
+      wezwanie: { odM: 16, zapowiedzMs: 1400, ile: 2, rodzaj: 'wilk', coMs: 15000, maks: 1 },
+      odrzut: { mocM: 6, ms: 350 },
+    },
+  },
+  // DY: Baba Wodna – na wodzie rosną kręgi, potem fala uderza w twoje miejsce; woła bloby z płycizny.
+  baba_wodna: {
+    rodzaj: 'dystans', wzrokM: 40, gubiM: 60, predkosc: 7, odpoczynekMs: 1500,
+    trzymaM: [6, 10], uciekaOdM: 4,
+    rzut: { zasiegM: 12, predkosc: 11, promienM: 2.4, zapowiedzMs: 1300, obrazenie: 5 },
+    sztuczki: { wezwanie: { odM: 14, zapowiedzMs: 1300, ile: 2, rodzaj: 'blob', coMs: 11000, maks: 2 } },
+  },
+  // SZ + Klątwa(udar): Południca przecina pole z sierpem; trafienie – udar (wolniej) na 20 s.
+  poludnica: {
+    rodzaj: 'szarza', wzrokM: 44, gubiM: 60, predkosc: 9, odpoczynekMs: 1400,
+    szarza: { odM: 4, zasiegM: 14, dlugoscM: 14, szerM: 1.6, predkosc: 32, zapowiedzMs: 1000, obrazenie: 6, coMs: 3800 },
+    ugryz: { zasiegM: 3.5, polKata: 1.0, zapowiedzMs: 800, obrazenie: 5 },
+    odslonietyMs: 1500,
+    sztuczki: { klatwa: { typ: 'udar', ms: 20000, sila: 0.3 } },
+  },
+  // ZA + Klątwa(pech): Licho półprzezroczyste, zachodzi z boku; trafienie – pech (rzadziej trafiasz) na 30 s.
+  licho: {
+    rodzaj: 'zasadzka', wzrokM: 40, gubiM: 60, predkosc: 13, odpoczynekMs: 1100, flankaM: 5, ukrycieAlfa: 0.45,
+    doskok: { zasiegM: 8, trafienieM: 0.9, predkosc: 34, zapowiedzMs: 650, ms: 280, obrazenie: 3 },
+    sztuczki: { klatwa: { typ: 'pech', ms: 30000, sila: 0.25 } },
+  },
 };
 
 /**
@@ -412,6 +446,10 @@ const SZTUCZKA = {
   trzcina: { pl: 'Z wody – fale na płyciźnie pokazują, gdzie wyjdzie; na brzegu bije ogonem szeroko i odrzuca. Zejdź z fal, po ciosie bij.', en: 'From the water – ripples in the shallows show where it comes out; on the bank its tail swings wide and knocks you back. Step off the ripples, strike after the blow.' },
   krab: { pl: 'Skorupa – idzie bokiem i przystaje przed chwytem. Zamknięty w skorupie odbija ciosy od przodu; zajdź z boku, strzelaj albo uderz lodem. Dwa ślady szczypiec na piasku zdradzają, którędy szedł.', en: 'Shell – walks sideways and stops before it grabs. Shut in its shell it bounces blows from the front; go round, shoot or use frost. Two pincer marks in the sand show where it walked.' },
   szron: { pl: 'Stożek szronu – powoli unosi ręce (biała mgiełka na nim), potem dmucha wąsko przed siebie. Gdzie dmuchnie, zostaje szadź, która spowalnia; broń ognia ją topi. Szron wokół szczeliny zdradza wejście.', en: 'Frost cone – slowly raises its arms (a white haze on it), then breathes narrowly ahead. Hoarfrost stays where it breathes and slows you; a fire weapon melts it. Frost round a crack betrays the way in.' },
+  borowy: { pl: 'Gospodarz lasu – unosi kostur, zanim korzenie oplotą twoje miejsce albo zanim uderzy szeroko; raz woła wilki. Idź jego ścieżką (znak z łyka), a porozmawia zamiast walczyć.', en: 'Keeper of the forest – raises his staff before roots grip your spot or before a wide blow; once he calls wolves. Follow his path (the bast knot) and he will talk instead of fighting.' },
+  babaWodna: { pl: 'Kręgi na wodzie – zanim fala uderzy w twoje miejsce, na tafli rosną kręgi. Zejdź na suchy ląd. Pomóż jej przy płótnie, a nie będzie walki.', en: 'Rings on the water – before a wave strikes your spot, rings spread on the surface. Step onto dry land. Help her with the linen and there is no fight.' },
+  poludnica: { pl: 'Klątwa udaru – przecina pole z sierpem; trafienie to udar: idziesz wolniej. Mikstura leczy. Odpowiedz mądrze na jej pytanie, a odejdzie.', en: 'Heatstroke curse – she crosses the field with her sickle; a hit means heatstroke: you walk slower. A potion cures it. Answer her riddle wisely and she leaves.' },
+  licho: { pl: 'Klątwa pecha – półprzezroczyste, zachodzi z boku; trafienie to pech: rzadziej trafiasz. Pokonane Licho zabiera pecha. Można je też przekupić monetą.', en: 'Ill-luck curse – half-seen, it comes from the side; a hit means ill luck: you hit less often. A beaten Licho takes the luck back. You can also bribe it with a coin.' },
   goraco: { pl: 'Kula ciepła – rośnie mu w łapach, zanim rzuci. Gdy urośnie, zejdź z miejsca; lód rani go mocniej.', en: 'Heat ball – grows in its paws before it throws. When it is big, move; frost hurts it more.' },
   glaz: { pl: 'Mimikra – stoi jak omszały głaz; zdradza go jedna jasna szczelina. Kto uderzy pierwszy, trafia krytycznie; kto podejdzie za blisko, dostaje kamienną pięścią.', en: 'Mimicry – stands still as a mossy boulder; one glowing crack gives it away. Strike first for a critical hit; walk too close and you meet a stone fist.' },
   tupniecie: { pl: 'Tupnięcie – kozica tupie przednią nogą, potem krótko szarżuje między skałami. Uskocz w bok.', en: 'Stamp – the chamois stamps a forefoot, then makes a short charge between rocks. Sidestep.' },
@@ -580,6 +618,22 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'ciepłe szczeliny głęboko w jaskiniach i kopalniach', en: 'warm cracks deep in caves and mines' },
     trop: { pl: 'drżące powietrze nad szczeliną', en: 'shimmering air above a crack' },
     lup: () => tx('żarzący się węgielek', 'glowing ember') },
+  { rodzaje: ['borowy'], elity: [], nazwa: () => tx('Borowy (legenda)', 'Borowy, the Forest Keeper (legend)'), rola: 'TA', sztuczka: () => t(SZTUCZKA.borowy), nowy: true,
+    region: { pl: 'matecznik w dużym lesie (Polska)', en: 'a glade deep in a big forest (Poland)' },
+    trop: { pl: 'pocięte gałązki i węzeł z łyka', en: 'cut twigs and a knot of bast' },
+    lup: () => tx('gałązka Borowego', 'Borowy’s twig') },
+  { rodzaje: ['baba_wodna'], elity: [], nazwa: () => tx('Baba Wodna (legenda)', 'Water Hag (legend)'), rola: 'DY', sztuczka: () => t(SZTUCZKA.babaWodna), nowy: true,
+    region: { pl: 'brzeg rzeki lub jeziora (Polska), częściej w deszczu', en: 'a river or lake bank (Poland), more often in rain' },
+    trop: { pl: 'mokre ślady bosych stóp i płótno na trzcinie', en: 'wet bare footprints and linen on the reeds' },
+    lup: () => tx('płótno Baby Wodnej', 'the Water Hag’s linen') },
+  { rodzaje: ['poludnica'], elity: [], nazwa: () => tx('Południca (legenda)', 'Noon Witch (legend)'), rola: 'SZ', sztuczka: () => t(SZTUCZKA.poludnica), nowy: true,
+    region: { pl: 'pole w upalne południe, powyżej 25 °C (Polska)', en: 'a field at a hot noon, above 25 °C (Poland)' },
+    trop: { pl: 'wydeptany krąg w zbożu, wianek z maków', en: 'a trodden ring in the crop, a poppy wreath' },
+    lup: () => tx('sierp Południcy', 'the Noon Witch’s sickle') },
+  { rodzaje: ['licho'], elity: [], nazwa: () => tx('Licho (legenda)', 'Licho, the Ill Luck (legend)'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.licho), nowy: true,
+    region: { pl: 'zarośla i skraje wsi, nocą (Polska)', en: 'thickets and village edges, at night (Poland)' },
+    trop: { pl: 'rozsypana sól, czarne pióro', en: 'spilled salt, a black feather' },
+    lup: () => tx('oko Licha', 'Licho’s eye') },
   { rodzaje: ['glut'], elity: ['wielki_glut'], nazwa: () => tx('Chochlik', 'Imp'), rola: 'DY',
     region: { pl: 'miasta, parki i zajęte domy', en: 'towns, parks and taken houses' },
     trop: { pl: 'chichot i brzęk kradzionego metalu', en: 'giggling and the clink of stolen metal' },

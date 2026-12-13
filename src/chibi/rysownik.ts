@@ -713,6 +713,12 @@ function modelStwora(o, faza) {
     add(kaps([0, ty - 1.6, -2.6], [t * 1.5, ty - 0.6, -5.2], 0.45), 'skoraCiemna');
     add(kaps([t * 1.5, ty - 0.6, -5.2], [t * 2.2, ty + 1.6, -6.0], 0.4), 'skoraCiemna');
     add(elip([t * 2.3, ty + 2.2, -6.1], [0.9, 0.9, 0.4]), 'skoraCiemna');
+    // Licho (legenda, etap 4): to samo chude ciałko, ale szare i obdarte, z jednym wielkim okiem pośrodku.
+    if (o.licho) {
+      for (const [x, y, z] of [[1.8, ty - 1.4, 2.2], [-2.0, ty - 0.6, 2.0], [0.6, ty - 2.6, -2.2]]) add(elip([x, y, z], [1.0, 0.7, 0.4]), 'lachman');
+      extra = { kolory: { skora: '#8a8a8e', skoraCiemna: '#4e4c54', brzuch: '#a8a6aa', rog: '#3a3640', lachman: '#5a4a3a' }, kolorOczu: '#e8302a', oczyX: 0, oczyY: 0.08, oczySzer: 3, oczyWys: 3,
+        usta: { y: -0.42, w: 0.3, usmiech: 0.3 }, twarz: ['skora'] };
+    } else
     extra = { kolory: { skora: '#d9643c', skoraCiemna: '#9c3a2a', brzuch: '#f2a46c', rog: '#efe3c8' }, kolorOczu: '#ffe04a', oczyX: 0.34, oczyY: 0.02, oczySzer: 2,
       usta: { y: -0.42, w: 0.3, usmiech: -0.35 }, twarz: ['skora'] };
   } else if (g === 'szkielet') {

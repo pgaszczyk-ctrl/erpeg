@@ -72,6 +72,8 @@ S = do 1 dnia, M = 2–4 dni, L = tydzień, XL = ponad tydzień (orientacyjnie, 
 ### Etap 4 – legendy (M–L)
 Wspólna „próba znaków” (rozszerzony etap `badanie`), Borowy, Baba Wodna, Południca (temperatura z prognozy > 25 °C), Licho; sztuczka **Klątwa** z ikoną stanu przy portrecie. Reszta legend jako lista.
 
+  - **Zrobione 13.12.2026 (TEST), etap 4:** Borowy, Baba Wodna, Południca (upał > 25 °C w południe), Licho (noc) – tylko w Polsce, rzadko przy łowiskach; wspólna „próba znaków” (trzy znaki przy rozwidleniu, jeden pasuje do wskazówki): dobry znak = spokojne spotkanie i nagroda bez walki, zły = walka; Klątwa (udar/pech) z ikoną przy portrecie; nagroda raz dziennie na miejsce.
+
 ### Etap 5 – wielopoziomowe podziemia (L)
 Wyrwa w piwnicy domu → jaskinia −1…−5 (id jaskini z id wejścia), skrót od środka, powrót z pełnym kadrem (test wyjścia jak po błędzie z katakumbami 05.12). „Zapis na −3” – patrz pytanie 6.
 

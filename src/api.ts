@@ -129,6 +129,8 @@ export interface Stats {
   gangs?: number;
   /** Atlas, etap 1: ukończone scenki przy drodze. */
   scenki?: number;
+  /** Atlas, etap 4: legendy rozstrzygnięte pokojowo. */
+  legendy?: number;
   /** Księga stworów (atlas, etap 2a): kiedy pierwszy raz widziany każdy rodzaj (dzień) i które sfotografowane. */
   widziane?: Record<string, string>;
   foto?: Record<string, string>;

@@ -221,6 +221,9 @@ import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
 import { Scenki } from './Scenki';
 import { OPISY_SCENEK } from '../content/scenki';
 import { TropOkazowy } from './TropOkazowy';
+import { Legendy } from './Legendy';
+import { KLATWA_TEKSTY } from '../content/legendy';
+import { ikonaKlatwy } from '../ui/klatwaIkona';
 import { Ptaki } from './Ptaki';
 import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umiejetnosci';
 import * as efekty from '../walka/efektySpecjalne';
@@ -684,6 +687,10 @@ export class GameScene extends Phaser.Scene {
   scenki?: Scenki;
   /** Atlas, etap 3b: trop okazowy przy łowiskach (scenes/TropOkazowy.ts). */
   tropOkazowy?: TropOkazowy;
+  /** Atlas, etap 4: polskie legendy przy łowiskach (scenes/Legendy.ts). */
+  legendy?: Legendy;
+  /** Klątwa legendy (udar: wolniej, pech: rzadziej trafiasz) – ikona przy portrecie. */
+  private klatwa: { typ: 'udar' | 'pech'; do: number; sila: number } | null = null;
   /** Crows on fields, pigeons on squares; they fly off from the hero and come back (scenes/Ptaki.ts). */
   private ptaki?: Ptaki;
   private wilki = new Map<Enemy, StworAI>();
@@ -1317,6 +1324,48 @@ export class GameScene extends Phaser.Scene {
         })
       : undefined;
     if (TEST) (window as unknown as Record<string, unknown>).__tropOkazowy = this.tropOkazowy;
+    // Atlas, etap 4: legendy (Borowy, Baba Wodna, Południca, Licho) – rzadkie spotkania w Polsce.
+    this.legendy?.destroy();
+    this.klatwa = null;
+    ikonaKlatwy(null);
+    this.legendy = this.lowiska && !demo.on && !this.city.loch
+      ? new Legendy(this, this.city, {
+          lowiska: () => this.lowiska?.lowiska ?? [],
+          biom: (p) => this.lowiska!.biom(p),
+          spawn: (kind, x, y, home) => {
+            const e = this.spawnEnemy(x, y, undefined, kind, true);
+            e.lowiskoHome = home;
+            e.leash = { x: home.x, y: home.y, r: home.r * 1.5 };
+            e.roam = 6;
+            return e;
+          },
+          despawn: (u, sila) => {
+            const e = u as unknown as Enemy;
+            if (!e.active || e.isDead) return true;
+            if (!sila && (e.chasing || this.wilki.get(e)?.inCombat)) return false;
+            this.wilki.get(e)?.destroy();
+            this.wilki.delete(e);
+            this.enemies = this.enemies.filter((x) => x !== e);
+            e.destroy();
+            return true;
+          },
+          toast: (t, ms) => this.toast(t, ms),
+          dialog: (title, text, buttons, wybor) => this.dialog({ title, text, buttons, onChoose: wybor }),
+          prowadz: (c) => this.prowadzDo(c ? { nazwa: c.nazwa, ...this.city.toLatLon(c.x, c.y), rodzaj: 'cel', km: 0 } : null, true),
+          nagroda: (exp, zloto, trofeum) => {
+            earn(luckyCoins(zloto));
+            session.exp += exp;
+            if (!addFruit(trofeum as never)) this.toast(tx('🎒 Plecak pełny – trofeum zostało.', '🎒 Backpack full – the trophy stayed behind.'), 2200);
+            session.stats.legendy = (session.stats.legendy ?? 0) + 1;
+            this.emitHud();
+          },
+          czynnosc: (id, x, y, ms, koniec) => this.startCzynnosc({ id, x, y, barY: y - 14, ms, koniec }),
+          monety: () => session.coins,
+          zaplac: (n) => { if (session.coins < n) return false; spend(n); this.emitHud(); return true; },
+          klatwa: (typ, ms, sila) => this.rzucKlatwe(typ, ms, sila),
+        })
+      : undefined;
+    if (TEST) (window as unknown as Record<string, unknown>).__legendy = this.legendy;
     // Siedliska (obozy z palisadą) planuje to samo co łowiska – na tej samej siatce komórek, ale jako część mapy.
     if (this.lowiska) this.lowiska.obozy = siedliska() && !this.city.loch && !demo.on;
     this.widokSiedlisk = this.lowiska?.obozy ? new WidokSiedlisk(this, this.city) : null;
@@ -1722,6 +1771,7 @@ export class GameScene extends Phaser.Scene {
       if (now < this.cropSlowUntil) this.player.vel.scale(WARZYWA.zwolnienie);
       if (this.stany.zatrucie) this.player.vel.scale(ATAKI_SMOKA.dym.spowolnienie); // a dragon's poison slows the walk
       if (now < this.spowolnienieDo) this.player.vel.scale(this.spowolnienie); // the boss's stomp (StworAI)
+      if (this.klatwa?.typ === 'udar' && now < this.klatwa.do) this.player.vel.scale(1 - this.klatwa.sila); // Południca's heatstroke
       if (this.wSieci) { if (now < this.wSieci.do) this.player.vel.set(0, 0); else this.wSieci = null; }
     }
     this.ruch?.wygladz(this.player, dt, now);
@@ -1834,6 +1884,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.scenki?.update(this.player.x, this.player.y, now);
     this.tropOkazowy?.update(this.player.x, this.player.y, now);
+    this.legendy?.update(this.player.x, this.player.y, now);
+    this.klatwaTick(now);
     if (now >= this.ksiegaAt) { this.ksiegaAt = now + 500; this.sprawdzKsiege(); }
     if (this.wSieci && now >= this.wSieci.do) this.wSieci = null;
     this.rysujZaslone(now);
@@ -2337,6 +2389,7 @@ export class GameScene extends Phaser.Scene {
     if(live()&&!this.loch)out.push(...this.celeDrzew());
     if(this.scenki)out.push(...this.scenki.cele(this.player.x,this.player.y));
     if(this.tropOkazowy)out.push(...this.tropOkazowy.cele(this.player.x,this.player.y));
+    if(this.legendy)out.push(...this.legendy.cele(this.player.x,this.player.y));
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
@@ -2620,7 +2673,7 @@ export class GameScene extends Phaser.Scene {
     const aim = Math.atan2(hit.y - (this.player.y + 2), hit.x - this.player.x);
     const reach = (PLAYER.attackReach + PLAYER.attackRadius) * this.player.reach * (strong ? WALKA.zasiegMiecz : 1);
     const power = strong ? strongFactor('miecz') : 1;
-    const chance = hitChance('miecz', strong, session.level.celnosc + gearAimBonus());
+    const chance = hitChance('miecz', strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy());
     const inArc = (s: Enemy) => {
       if (!arc) return false;
       const dx = s.x - this.player.x;
@@ -3335,6 +3388,7 @@ export class GameScene extends Phaser.Scene {
         this.zaslonaKolor = kolor;
       },
       rodzinny: () => session.level.wiek <= 6,
+      klatwa: (typ, ms, sila) => this.rzucKlatwe(typ, ms, sila),
       odrzuc: (from, metry, ms) => {
         if (this.player.isDead) return;
         const dx = this.player.x - from.x, dy = this.player.y - from.y, d = Math.hypot(dx, dy) || 1;
@@ -3508,6 +3562,7 @@ export class GameScene extends Phaser.Scene {
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
     if (s.scenka) this.scenki?.killed(s);
+    { const lg = this.legendy?.zabita(s); if (lg && this.klatwa && (lg === 'licho' ? 'pech' : lg === 'poludnica' ? 'udar' : '') === this.klatwa.typ) this.zdejmijKlatwe(); }
     if (s.okaz && this.tropOkazowy?.zabity(s) && live()) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
@@ -4872,6 +4927,7 @@ export class GameScene extends Phaser.Scene {
     this.lingerUntil = 0;
     this.damageCarry = 0;
     this.stany = {};
+    this.zdejmijKlatwe(true);
     this.player.anims.stop();
     this.player.setFrame('down-0');
     this.tweens.add({ targets: this.player, angle: 90, duration: 300 });
@@ -8113,7 +8169,7 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(aim, false);
     if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, false);
     this.practiced(skill);
-    if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus())) { this.missText(foe.x, foe.y, foe.kind.scale); return; }
+    if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus() - this.pechKlatwy())) { this.missText(foe.x, foe.y, foe.kind.scale); return; }
     const dmg = shotDamage(weapon, Math.random) * WALKA.bliskiMnoznik;
     if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
   }
@@ -8263,7 +8319,7 @@ export class GameScene extends Phaser.Scene {
           && Math.hypot(e.x - shot.originX, e.y - shot.originY) <= shot.range + 1e-7
           && distToSegment(e.x, e.y, ox, oy, shot.x, shot.y) < e.size + 3)
           .sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
-        if (foe && !shot.wybuch && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - (shot.celnoscMinus ?? 0))) {
+        if (foe && !shot.wybuch && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - (shot.celnoscMinus ?? 0))) {
           shot.missed.add(foe);
           this.practiced(shot.skill);
           this.missText(foe.x, foe.y, foe.kind.scale);
@@ -8757,9 +8813,37 @@ export class GameScene extends Phaser.Scene {
     return potionCount() + session.mikstury;
   }
 
+  /** Klątwa legendy (etap 4): nie kumuluje się – odnawia czas; ikona przy portrecie. */
+  private rzucKlatwe(typ: 'udar' | 'pech', ms: number, sila: number) {
+    if (this.player.isDead) return;
+    const nowa = !this.klatwa || this.klatwa.typ !== typ || this.time.now >= this.klatwa.do;
+    this.klatwa = { typ, do: this.time.now + ms, sila };
+    if (nowa) this.toast(`${KLATWA_TEKSTY.rzucona} ${KLATWA_TEKSTY[typ].nazwa()}`, 2400);
+    ikonaKlatwy(typ, ms / 1000, (t) => this.toast(t, 4200));
+  }
+
+  private zdejmijKlatwe(cicho = false) {
+    if (!this.klatwa) return;
+    this.klatwa = null;
+    ikonaKlatwy(null);
+    if (!cicho) this.toast(KLATWA_TEKSTY.zdjeta, 1800);
+  }
+
+  private klatwaTick(now: number) {
+    if (!this.klatwa) return;
+    if (now >= this.klatwa.do) { this.zdejmijKlatwe(); return; }
+    ikonaKlatwy(this.klatwa.typ, (this.klatwa.do - now) / 1000, (t) => this.toast(t, 4200));
+  }
+
+  /** Pech Licha: tyle punktów celności mniej. */
+  private pechKlatwy() {
+    return this.klatwa?.typ === 'pech' && this.time.now < this.klatwa.do ? this.klatwa.sila * 100 : 0;
+  }
+
   private drinkPotion() {
     if (!takePotion()) session.mikstury--;
     this.stany = {};
+    this.zdejmijKlatwe(true);
     this.player.heal(PLAYER.maxHp);
     this.player.extra = ALCHEMIK.premiaSerc * 2;
     this.player.extraUntil = Date.now() + ALCHEMIK.premiaMinut * 60_000;
