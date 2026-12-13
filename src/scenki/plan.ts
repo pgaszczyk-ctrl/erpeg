@@ -229,7 +229,7 @@ export class PlanerScenek {
       }
       return {
         id: `${c.id}:scenka:v${S.wersja}:${cx},${cy}`, typ, x, y, droga: { x: p.x, y: p.y }, tropy, slady, profil: prof,
-        elita: { ...el, kind: o.elita }, czlonkowie: reszta.map((q) => ({ ...q, kind: o.grupa.kind })),
+        elita: { ...el, kind: o.elita }, czlonkowie: reszta.map((q, i) => ({ ...q, kind: o.grupa.domieszka && i % 2 ? o.grupa.domieszka : o.grupa.kind })),
       };
     }
     return null;

@@ -75,14 +75,16 @@ export interface StworHost {
   zaslona?: (kolor: 'sadza' | 'para' | 'kurz', ms: number) => void;
   /** Tryb Rodzinny (dachowce tylko syczą i uciekają). */
   rodzinny?: () => boolean;
+  /** Etap 3a: Odrzut – bohater odlatuje od `from` o `metry` (krótkie ogłuszenie `ms`). */
+  odrzuc?: (from: { x: number; y: number }, metry: number, ms: number) => void;
 }
 
 type Stan = 'patrol' | 'podejscie' | 'czeka' | 'zapowiedz' | 'atak' | 'odpoczynek' | 'powrot' | 'podziemia' | 'kradnie' | 'ucieka';
-type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi' | 'szarza' | 'ugryz' | 'kopanie' | 'wynurz' | 'siec' | 'budzenie' | 'zamach' | 'zaslona' | 'pancerz';
+type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi' | 'szarza' | 'ugryz' | 'kopanie' | 'wynurz' | 'siec' | 'budzenie' | 'zamach' | 'zaslona' | 'pancerz' | 'wezwanie';
 /** Sztuczki zapowiadane NA stworze (poza, energia, czerwona mgiełka), nigdy znakiem na ziemi (decyzja właściciela 13.12.2026). */
-const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie', 'zaslona', 'pancerz'];
+const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie', 'zaslona', 'pancerz', 'wezwanie'];
 
-interface Strefa { typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
+interface Strefa { korzenie?: boolean; typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
 
 interface Pocisk {
   x: number; y: number; vx: number; vy: number; zostalo: number; obrazenie: number; r: number;
@@ -125,6 +127,9 @@ export class StworAI {
   private syczal = false;
   private strefy: Strefa[] = [];
   private gotoweOd: Partial<Record<Atak, number>> = {};
+  /** Wezwanie: ile razy już wołał; od kiedy walczy (nie woła w pierwszej chwili). */
+  private wezwano = 0;
+  private widzialOd = 0;
   private niesie?: Phaser.GameObjects.Image;
   private lup?: Phaser.GameObjects.Image;
   private nora?: { x: number; y: number };
@@ -224,6 +229,7 @@ export class StworAI {
     if (this.stan === 'zapowiedz' || this.stan === 'atak' || (this.stan === 'podejscie' && dist < 60 * M)) s.walkaDo = Math.max(s.walkaDo, this.h.scene.time.now + 4000);
     if (provoked && (this.stan === 'patrol' || this.stan === 'powrot')) this.stan = 'podejscie';
     s.chasing = this.inCombat;
+    if (this.stan === 'patrol' || this.stan === 'powrot') this.widzialOd = now;
 
     // Ogłuszony ciosem bohatera / esencją: przerywa wszystko (odrzut prowadzi Slime).
     if (s.ogluszony(now) || s.isDazed(now)) {
@@ -311,7 +317,7 @@ export class StworAI {
         }
         const atak = this.wybierzAtak(now, dist);
         if (atak) {
-          const typ = atak === 'rzut' || atak === 'siec' || (atak === 'zaslona' && !P.sztuczki?.zaslona?.naSobie) ? 'dystans' : atak === 'pancerz' ? null : 'wrecz';
+          const typ = atak === 'rzut' || atak === 'siec' || (atak === 'zaslona' && !P.sztuczki?.zaslona?.naSobie) ? 'dystans' : atak === 'pancerz' || atak === 'wezwanie' ? null : 'wrecz';
           if (!typ) { this.zacznij(now, atak); return; }
           if (this.h.rezerwuj(typ, P.rodzaj === 'boss')) {
             this.rezerwacja = typ;
@@ -352,6 +358,9 @@ export class StworAI {
 
   private wybierzAtak(now: number, dist: number): Atak | null {
     const P = this.P, d = dist / M;
+    // Wezwanie (elity): woła pomocników, najwyżej `maks` razy, gdy bohater jest blisko.
+    const wz = P.sztuczki?.wezwanie;
+    if (wz && d <= wz.odM && this.wezwano < wz.maks && this.gotowe('wezwanie', now) && now - this.widzialOd > 1500) return 'wezwanie';
     // Sieć (sztuczka): z dystansu, po czystej linii, co `coMs`.
     const sc = P.sztuczki?.siec;
     if (sc && d >= sc.odM && d <= sc.zasiegM && this.gotowe('siec', now) && this.czystaLinia()) return 'siec';
@@ -498,6 +507,7 @@ export class StworAI {
     if (atak === 'siec' && P.sztuczki?.siec) this.gotoweOd.siec = now + P.sztuczki.siec.coMs;
     if (atak === 'zaslona' && P.sztuczki?.zaslona) this.gotoweOd.zaslona = now + P.sztuczki.zaslona.coMs;
     if (atak === 'pancerz' && P.sztuczki?.pancerz) this.gotoweOd.pancerz = now + P.sztuczki.pancerz.coMs;
+    if (atak === 'wezwanie' && P.sztuczki?.wezwanie) this.gotoweOd.wezwanie = now + P.sztuczki.wezwanie.coMs;
   }
 
   private zapowiedzMs() {
@@ -512,6 +522,7 @@ export class StworAI {
       case 'zamach': return P.rodzaj === 'taran' ? P.zamach.zapowiedzMs : 1200;
       case 'zaslona': return P.sztuczki?.zaslona?.zapowiedzMs ?? 1100;
       case 'pancerz': return P.sztuczki?.pancerz?.zapowiedzMs ?? 500;
+      case 'wezwanie': return P.sztuczki?.wezwanie?.zapowiedzMs ?? 1200;
       case 'doskok': return P.rodzaj === 'doskok' || P.rodzaj === 'zasadzka' ? P.doskok.zapowiedzMs : 600;
       case 'klin': return P.rodzaj === 'doskok' && P.klin ? P.klin.zapowiedzMs : P.rodzaj === 'wynurzenie' ? P.klin.zapowiedzMs : 800;
       case 'skok': return P.rodzaj === 'doskok' && P.skok ? P.skok.zapowiedzMs : 1300;
@@ -691,7 +702,7 @@ export class StworAI {
         return;
       case 'klin':
         if (P.rodzaj === 'doskok' && P.klin && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie);
-        if (P.rodzaj === 'wynurzenie' && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie);
+        if (P.rodzaj === 'wynurzenie' && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.odrzuc(); }
         this.blysk(0xffc0a0);
         break;
       case 'ugryz':
@@ -710,7 +721,7 @@ export class StworAI {
         // Pod ziemię: znika (nie do trafienia), sunie do bohatera; grudki pokażą wyjście.
         s.podZiemia = true;
         s.setAlpha(0);
-        this.pyl(s.x, s.y, 0x7a5a3a);
+        this.pyl(s.x, s.y, this.koloryTerenu()[1]);
         this.stan = 'podziemia';
         this.podDo = now + P.kopanie.maksPodMs;
         return;
@@ -719,7 +730,7 @@ export class StworAI {
         this.wynurzTu();
         if (Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= P.kopanie.promienM * M + 3) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y + 6), P.kopanie.obrazenie);
         this.fala(P.kopanie.promienM * M);
-        this.pyl(s.x, s.y, 0x7a5a3a);
+        this.pyl(s.x, s.y, this.koloryTerenu()[1]);
         { const k = P.sztuczki?.kaluza;
           if (k) this.strefy.push({ typ: 'kaluza', x: s.x, y: s.y + 2, r: k.promienM * M, od: now, do: now + k.trwaMs, spowolnienie: k.spowolnienie }); }
         break;
@@ -739,10 +750,20 @@ export class StworAI {
         break;
       }
       case 'zamach':
-        if (P.rodzaj === 'taran' && this.wKlinie(P.zamach.zasiegM * M, P.zamach.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.zamach.obrazenie);
+        if (P.rodzaj === 'taran' && this.wKlinie(P.zamach.zasiegM * M, P.zamach.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.zamach.obrazenie); this.odrzuc(); }
         this.blysk(0xffc0a0);
         this.fala(P.rodzaj === 'taran' ? P.zamach.zasiegM * M * 0.8 : 2 * M);
         break;
+      case 'wezwanie': {
+        const wz = P.sztuczki?.wezwanie;
+        if (!wz) break;
+        this.wezwano++;
+        for (let i = 0; i < wz.ile; i++) this.h.oderwij?.(s, wz.rodzaj);
+        this.fala(3 * M);
+        this.pyl(s.x, s.y, 0x6a8a3a);
+        this.h.toast?.(`${s.kind.name} ${SZTUCZKI_TEKSTY.wola}`, 1800);
+        break;
+      }
       case 'zaslona': {
         const zs = P.sztuczki?.zaslona;
         if (!zs) break;
@@ -1010,8 +1031,20 @@ export class StworAI {
     // Bruzda: przesuwający się garbek ziemi (widać, że coś pod spodem idzie).
     const g = this.gfx;
     g.clear();
-    g.fillStyle(0x6a4e36, 0.85);
+    g.fillStyle(this.koloryTerenu()[2], 0.85);
     for (let i = 0; i < 3; i++) g.fillCircle(s.x - s.vel.x * 0.02 * i + Math.sin(now / 60 + i) * 1.2, s.y - s.vel.y * 0.02 * i, 2.2 - i * 0.5);
+  }
+
+  /** Odrzut (etap 3a): trafiony zamach/klin odrzuca bohatera. */
+  private odrzuc() {
+    const o = this.P.sztuczki?.odrzut;
+    if (o) this.h.odrzuc?.(this.s, o.mocM, o.ms);
+  }
+
+  /** Kolory roli WY wg terenu: ziemia (grudki), woda (bąble), piasek. [ciemny, jasny, garb] */
+  private koloryTerenu(): [number, number, number] {
+    const t = this.P.rodzaj === 'wynurzenie' ? this.P.teren : undefined;
+    return t === 'woda' ? [0x2e5a6a, 0xbfe6f0, 0x5a8a9a] : t === 'piasek' ? [0x9a7a4a, 0xe0c890, 0xb8945a] : [0x4e3826, 0x7a5a3a, 0x6a4e36];
   }
 
   /** Wychodzi spod ziemi tam, gdzie jest. */
@@ -1025,14 +1058,27 @@ export class StworAI {
   private grudki(now: number, u: number) {
     const s = this.s, g = this.gfx, P = this.P;
     const R = (P.rodzaj === 'wynurzenie' ? P.kopanie.promienM : 2.4) * M;
-    g.fillStyle(0x4e3826, 0.25 + 0.25 * u);
+    const [ciemny, jasny] = this.koloryTerenu();
+    if (P.rodzaj === 'wynurzenie' && P.teren === 'woda') {
+      // Bąble na płyciźnie: rosnące kółka, które pękają – tu wyskoczy bagniak.
+      g.fillStyle(ciemny, 0.2 + 0.2 * u);
+      g.fillEllipse(s.x, s.y, R * 2 * (0.5 + 0.5 * u), R * 1.4 * (0.5 + 0.5 * u));
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + i * 0.41, rr = R * (0.2 + 0.7 * ((i * 53) % 10) / 10) * (0.6 + 0.4 * u);
+        const faza = ((now / 380 + i * 0.37) % 1), r0 = 0.6 + faza * 1.8 * (0.5 + u);
+        g.lineStyle(1, jasny, (1 - faza) * (0.5 + 0.5 * u));
+        g.strokeCircle(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr * 0.7, r0);
+      }
+      return;
+    }
+    g.fillStyle(ciemny, 0.25 + 0.25 * u);
     g.fillEllipse(s.x, s.y, R * 2 * (0.5 + 0.5 * u), R * 1.4 * (0.5 + 0.5 * u));
     const n = 10;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + i * 0.37;
       const rr = R * (0.35 + 0.6 * ((i * 53) % 10) / 10) * (0.6 + 0.4 * u);
       const skok = Math.abs(Math.sin(now / 90 + i * 1.7)) * 2.5 * u;
-      g.fillStyle(i % 3 ? 0x7a5a3a : 0x5a4030, 1);
+      g.fillStyle(i % 3 ? jasny : ciemny, 1);
       g.fillRect(Math.round(s.x + Math.cos(a) * rr) - 1, Math.round(s.y + Math.sin(a) * rr * 0.7 - skok) - 1, 2, 2);
     }
     if (u > 0.7) {
@@ -1118,7 +1164,8 @@ export class StworAI {
         for (let i = 0; i < 5; i++) { const a = i * 1.3; g.fillEllipse(z.x + Math.cos(a) * z.r * 0.5, z.y + Math.sin(a) * z.r * 0.35, z.r * 0.6, z.r * 0.35); }
         g.fillStyle(0xa89070, 0.5 * zostalo);
         g.fillRect(Math.round(z.x - z.r * 0.3), Math.round(z.y - z.r * 0.2), 2, 1);
-      } else this.rysujSiec(g, z, zostalo, wloczka);
+      } else if (z.korzenie) this.rysujKorzenie(g, z, zostalo);
+      else this.rysujSiec(g, z, zostalo, wloczka);
       return true;
     });
   }
@@ -1136,6 +1183,23 @@ export class StworAI {
     }
     g.fillStyle(c1, 0.5 * a);
     g.fillCircle(z.x, z.y - 4, z.r * 0.5);
+  }
+
+  /** Korzenie starszej driady: brązowe pędy wyrastające z ziemi spiralą, z listkami. */
+  private rysujKorzenie(g: Phaser.GameObjects.Graphics, z: Strefa, a: number) {
+    g.fillStyle(0x3a2a18, 0.35 * a);
+    g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const k = (i / n) * Math.PI * 2 + 0.3;
+      g.lineStyle(2.5, 0x5a3e24, Math.min(1, a));
+      g.beginPath();
+      g.moveTo(z.x + Math.cos(k) * z.r, z.y + Math.sin(k) * z.r * 0.75);
+      for (let t = 1; t <= 4; t++) { const f = 1 - t * 0.22, kk = k + t * 0.35; g.lineTo(z.x + Math.cos(kk) * z.r * f, z.y + Math.sin(kk) * z.r * 0.75 * f - t * 0.8); }
+      g.strokePath();
+      g.fillStyle(0x6a9a3a, a);
+      g.fillRect(Math.round(z.x + Math.cos(k + 0.7) * z.r * 0.6), Math.round(z.y + Math.sin(k + 0.7) * z.r * 0.45 - 2), 2, 1);
+    }
   }
 
   private rysujSiec(g: Phaser.GameObjects.Graphics, z: Strefa, a: number, wloczka: boolean) {
@@ -1166,21 +1230,21 @@ export class StworAI {
         q.x += q.vx * dt; q.y += q.vy * dt; q.zostalo -= krok;
         const sc = this.P.sztuczki?.siec;
         if (q.zostalo <= 0 && sc) {
-          const z: Strefa = { typ: 'siec', x: q.siec.x, y: q.siec.y, r: sc.promienM * M, od: this.h.scene.time.now, do: this.h.scene.time.now + sc.trwaMs, spowolnienie: sc.spowolnienie };
+          const z: Strefa = { typ: 'siec', x: q.siec.x, y: q.siec.y, r: sc.promienM * M, od: this.h.scene.time.now, do: this.h.scene.time.now + sc.trwaMs, spowolnienie: sc.spowolnienie, korzenie: sc.wyglad === 'korzenie' };
           if (Math.hypot((p.x - z.x) / z.r, (p.y - z.y) / (z.r * 0.75)) <= 1) {
             const lagodnie = this.h.zasiegAtaku?.() ?? false;
             const zlapal = this.h.unieruchom?.(lagodnie ? sc.trzymaLagodnieMs : sc.trzymaMs, sc.ciosow) ?? false;
-            if (zlapal) this.h.toast?.(SZTUCZKI_TEKSTY.wSieci, 2000);
-            else { this.h.toast?.(SZTUCZKI_TEKSTY.splonela, 1800); return false; }
+            if (zlapal) this.h.toast?.(z.korzenie ? SZTUCZKI_TEKSTY.wKorzeniach : SZTUCZKI_TEKSTY.wSieci, 2000);
+            else { this.h.toast?.(z.korzenie ? SZTUCZKI_TEKSTY.korzenieSplonely : SZTUCZKI_TEKSTY.splonela, 1800); return false; }
           }
           z.trzymala = true;
           this.strefy.push(z);
           return false;
         }
-        const wl = this.h.wloczka?.() ?? false;
-        g.fillStyle(wl ? 0xe07a8a : 0xf6f6fa, 1);
+        const wl = this.h.wloczka?.() ?? false, kz = sc?.wyglad === 'korzenie';
+        g.fillStyle(kz ? 0x6a8a3a : wl ? 0xe07a8a : 0xf6f6fa, 1);
         g.fillCircle(q.x, q.y - 3, 2.4);
-        g.lineStyle(1, wl ? 0xb04a5a : 0xb8b8c8, 0.8);
+        g.lineStyle(1, kz ? 0x4a3420 : wl ? 0xb04a5a : 0xb8b8c8, 0.8);
         g.lineBetween(q.x, q.y - 3, q.x - q.vx * 0.06, q.y - 3 - q.vy * 0.06);
         return true;
       }

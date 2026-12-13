@@ -40,6 +40,9 @@ export const STWORY_ZNAKU: Partial<Record<RodzajWroga, { pl: string; en: string;
   upior: { pl: 'upiorów', en: 'wraiths', rys: 'czaszka' },
   zombie: { pl: 'topielców', en: 'drowners', rys: 'topielec' },
   driada: { pl: 'driad', en: 'dryads', rys: 'driada' },
+  starsza_driada: { pl: 'driad', en: 'dryads', rys: 'driada' },
+  bagniak: { pl: 'bagniaków', en: 'boglings', rys: 'kropla' },
+  szeroki_bagniak: { pl: 'bagniaków', en: 'boglings', rys: 'kropla' },
   blob: { pl: 'wodnych bańek', en: 'water blobs', rys: 'kropla' },
   wodnik: { pl: 'wodników', en: 'water spirits', rys: 'kropla' },
   glut: { pl: 'chochlików', en: 'imps', rys: 'chochlik' },
@@ -52,6 +55,7 @@ export const NAZWA_SIEDLISKA: Record<TypSiedliska, { pl: string; en: string }> =
   oboz: { pl: 'Obóz', en: 'Camp of' },
   rumowisko: { pl: 'Legowisko', en: 'Lair of' },
   bagno: { pl: 'Bagno', en: 'Swamp of' },
+  driady: { pl: 'Obóz', en: 'Camp of' },
 };
 
 export type RysunekZnaku = 'bandyta' | 'wilk' | 'czaszka' | 'topielec' | 'driada' | 'kropla' | 'chochlik';

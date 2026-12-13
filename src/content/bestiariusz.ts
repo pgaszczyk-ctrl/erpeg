@@ -111,6 +111,76 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     doskok: { zasiegM: 5, trafienieM: 1, predkosc: 30, zapowiedzMs: 650, ms: 260, obrazenie: 3 },
     sztuczki: { mimikra: { budziM: 3, zapowiedzMs: 400, obrazenie: 5 } },
   },
+
+  // ---- Dzicz i woda (etap 3a) ----
+  // DY + Sieć(korzenie) + Wezwanie: starsza driada pilnuje matecznika – rzuca ciernie, zakorzenia twoje miejsce, woła siostry.
+  starsza_driada: {
+    rodzaj: 'dystans', wzrokM: 46, gubiM: 80, predkosc: 8, odpoczynekMs: 1300,
+    trzymaM: [9, 14], uciekaOdM: 6,
+    rzut: { zasiegM: 20, predkosc: 22, promienM: 0.6, zapowiedzMs: 900, obrazenie: 2 },
+    sztuczki: {
+      siec: { ...SIEC, wyglad: 'korzenie', zapowiedzMs: 1100, promienM: 5, trzymaMs: 1300, trwaMs: 4000, coMs: 8000 },
+      wezwanie: { odM: 30, zapowiedzMs: 1300, ile: 2, rodzaj: 'driada', coMs: 12000, maks: 2 },
+    },
+  },
+  // TA + Odrzut: dębowiec unosi gałąź wysoko, a jej zamach odrzuca bohatera.
+  debowiec: {
+    rodzaj: 'taran', wzrokM: 42, gubiM: 75, predkosc: 5.5, odpoczynekMs: 1800,
+    zamach: { zasiegM: 5.5, polKata: 1.1, zapowiedzMs: 1300, obrazenie: 4 },
+    odslonietyMs: 1700,
+    sztuczki: { odrzut: { mocM: 6, ms: 350 } },
+  },
+  stary_debowiec: {
+    rodzaj: 'taran', wzrokM: 50, gubiM: 90, predkosc: 5, odpoczynekMs: 1900,
+    zamach: { zasiegM: 7, polKata: 1.2, zapowiedzMs: 1400, obrazenie: 6 },
+    odslonietyMs: 1800,
+    sztuczki: { odrzut: { mocM: 8, ms: 400 }, szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 } },
+  },
+  // TA + Odrzut: niedźwiedź staje na tylnych łapach, potem szeroki cios łapą. Samotny; po ataku okno na kontrę.
+  niedzwiedz: {
+    rodzaj: 'taran', wzrokM: 44, gubiM: 70, predkosc: 9, odpoczynekMs: 1500,
+    zamach: { zasiegM: 5, polKata: 1.2, zapowiedzMs: 1100, obrazenie: 5 },
+    odslonietyMs: 1600,
+    sztuczki: { odrzut: { mocM: 7, ms: 350 } },
+  },
+  stary_niedzwiedz: {
+    rodzaj: 'taran', wzrokM: 50, gubiM: 80, predkosc: 9, odpoczynekMs: 1600,
+    zamach: { zasiegM: 6, polKata: 1.25, zapowiedzMs: 1200, obrazenie: 7 },
+    odslonietyMs: 1700,
+    sztuczki: { odrzut: { mocM: 9, ms: 400 }, szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 } },
+  },
+  // WY(woda): bąble na płyciźnie pokazują, gdzie wyskoczy; krótki skok, potem odpoczynek na brzegu.
+  bagniak: {
+    rodzaj: 'wynurzenie', teren: 'woda', wzrokM: 42, gubiM: 75, predkosc: 7, odpoczynekMs: 1400,
+    kopanie: { odM: 5, predkoscPod: 11, maksPodMs: 2400, zakopMs: 400, grudkiMs: 1000, promienM: 2.6, obrazenie: 3, coMs: 4200 },
+    klin: { zasiegM: 3.5, polKata: 0.7, zapowiedzMs: 750, obrazenie: 2 },
+  },
+  // Elita bagna: szerszy wyskok, błoto, woła bagniaki.
+  szeroki_bagniak: {
+    rodzaj: 'wynurzenie', teren: 'woda', wzrokM: 50, gubiM: 85, predkosc: 6.5, odpoczynekMs: 1500,
+    kopanie: { odM: 5, predkoscPod: 10, maksPodMs: 2600, zakopMs: 450, grudkiMs: 1100, promienM: 3.6, obrazenie: 5, coMs: 4500 },
+    klin: { zasiegM: 4.2, polKata: 0.8, zapowiedzMs: 800, obrazenie: 4 },
+    sztuczki: { kaluza: { promienM: 7, trwaMs: 7000, spowolnienie: 0.6 }, wezwanie: { odM: 30, zapowiedzMs: 1200, ile: 2, rodzaj: 'bagniak', coMs: 11000, maks: 2 } },
+  },
+  // SZ: dzik odwraca się, kopie w ziemi i rusza po linii.
+  dzik: {
+    rodzaj: 'szarza', wzrokM: 44, gubiM: 75, predkosc: 8, odpoczynekMs: 1200,
+    szarza: { odM: 5, zasiegM: 18, dlugoscM: 18, szerM: 1.5, predkosc: 30, zapowiedzMs: 1000, obrazenie: 3, coMs: 4000 },
+    ugryz: { zasiegM: 3, polKata: 0.6, zapowiedzMs: 750, obrazenie: 2 },
+    odslonietyMs: 1500,
+  },
+  // WY(piasek): szczypce wystają z piasku, linia pod powierzchnią prowadzi do ciebie.
+  piaskowy_szczypiec: {
+    rodzaj: 'wynurzenie', teren: 'piasek', wzrokM: 42, gubiM: 75, predkosc: 7, odpoczynekMs: 1300,
+    kopanie: { odM: 5, predkoscPod: 12, maksPodMs: 2400, zakopMs: 400, grudkiMs: 950, promienM: 2.4, obrazenie: 3, coMs: 4000 },
+    klin: { zasiegM: 3.5, polKata: 0.75, zapowiedzMs: 700, obrazenie: 2 },
+  },
+  duzy_szczypiec: {
+    rodzaj: 'wynurzenie', teren: 'piasek', wzrokM: 50, gubiM: 85, predkosc: 6.5, odpoczynekMs: 1400,
+    kopanie: { odM: 5, predkoscPod: 11, maksPodMs: 2600, zakopMs: 450, grudkiMs: 1050, promienM: 3.4, obrazenie: 5, coMs: 4400 },
+    klin: { zasiegM: 4.5, polKata: 0.8, zapowiedzMs: 800, obrazenie: 4 },
+    sztuczki: { pancerz: { odM: 7, zapowiedzMs: 500, trwaMs: 2500, coMs: 7500, kolce: 1 } },
+  },
 };
 
 /**
@@ -128,6 +198,20 @@ export const OBSADA = {
     szczuryWParku: 0.25, krolWParku: 0.3,
     /** Nocą (słońce pod horyzontem) w parku: stado dachowców zamiast szczurów/wilków (etap 2b). */
     dachowceNoca: 0.4,
+    // ---- Etap 3a: obsada wg biomu (atlas s. 13) ----
+    /** Obrzeże przy polach (gdy nie kopacze): stado dzików. */
+    dzikiNaPolu: 0.45, dzikow: [2, 4] as [number, number],
+    /** Głębia w lesie (gdy nie pająki): driady z dębowcem. */
+    driadyWLesie: 0.45,
+    /** Rdzeń łowiska w lesie, w regionie z niedźwiedziami: gawra z samotnym niedźwiedziem (czasem starym) zamiast Kozła. */
+    gawra: 0.6, staryNiedzwiedz: 0.15,
+    /** Regiony świata (content/styleRegionow.ts), gdzie żyją niedźwiedzie (atlas: osobna lista regionów). */
+    niedzwiedzRegiony: ['umiarkowany', 'polnoc', 'balkany', 'azja'] as string[],
+    /** Suche łowisko: region suchy/afrykański albo piasek pod grupą – piaskowe szczypce zamiast wilków i wargów. */
+    sucheRegiony: ['suchy', 'afryka'] as string[],
+    szczypcow: [3, 5] as [number, number], duzySzczypiecWGlebi: 0.3,
+    /** Nagroda rośnie z odległością od zabudowy: bez domów w promieniu `promienM` ×bezDomow EXP (i trochę złota), do `maloDomow` ×malo. */
+    nagroda: { promienM: 400, bezDomow: 1.3, maloDomow: 3, malo: 1.15, zlotaZaExp: 0.5 },
   },
   dom: {
     /** Piwnica zajętego domu: szczury i kopacze; pierwsza grupa z elitą (Król albo stary kopacz). */
@@ -172,6 +256,10 @@ export const SZTUCZKI_TEKSTY = {
   get rdzaSucha() { return tx('Rdza wyschła pod twoją bronią', 'The rust dried under your weapon'); },
   get syk() { return tx('🐈 Kot syczy i ucieka na murek', '🐈 The cat hisses and runs onto a wall'); },
   get skrzynia() { return tx('Skrzynia… ma zęby?!', 'The chest… has teeth?!'); },
+  get wola() { return tx('woła na pomoc!', 'calls for help!'); },
+  get wKorzeniach() { return tx('🌿 Korzenie oplotły ci nogi! Tnij, żeby się wyrwać', '🌿 Roots grip your legs! Strike to break free'); },
+  get korzenieSplonely() { return tx('🔥 Korzenie spłonęły od twojej broni', '🔥 Your weapon burnt the roots'); },
+  get odrzut() { return tx('Odrzuciło cię!', 'Knocked back!'); },
 };
 
 /** Rola walki – krótki opis do Księgi. */
@@ -201,6 +289,12 @@ const SZTUCZKA = {
   pancerz: { pl: 'Pancerz – kuli się w kulę z zębatek: ciosy od przodu odbija, a zębatki ranią. Zajdź od tyłu, strzelaj albo przeczekaj; lód zbija pancerz.', en: 'Armour – curls into a ball of cogs: blows from the front bounce and the cogs bite back. Go round its back, shoot, or wait; frost breaks it.' },
   rdza: { pl: 'Kałuża rdzy – gdzie gryzą, zostaje rdza; walcząc w niej, szybciej tępisz broń. Wyjdź z rdzy; ogień i lód ją wysuszają.', en: 'Rust puddle – where they bite, rust stays; fighting in it dulls your weapon faster. Step out; fire and frost dry it.' },
   kot: { pl: 'Kradzież – porywa łup z ziemi i ucieka na murek. Traf go po drodze, a odda. W trybie Rodzinnym tylko syczy i ucieka.', en: 'Theft – grabs loot from the ground and runs onto a wall. Hit it on the way and it drops it. In Family mode it only hisses and runs.' },
+  korzenie: { pl: 'Korzenie – unosi ręce, a po chwili korzenie oplatają twoje miejsce. Wyjdź z kręgu albo tnij; ogień je pali.', en: 'Roots – raises her arms, then roots wrap the spot where you stand. Step out or cut them; fire burns them.' },
+  wezwanie: { pl: 'Wezwanie – czerwona mgiełka wokół niej, a potem z zarośli wychodzą pomocnicy. Bij ją, zanim zawoła drugi raz.', en: 'Call – a red haze gathers round it, then helpers come out of the brush. Hit it before it calls again.' },
+  odrzut: { pl: 'Odrzut – unosi łapę (gałąź) wysoko i bije szeroko: trafiony odlatujesz kilka kroków. Odsuń się, a po ciosie bij – wtedy jest odsłonięty.', en: 'Knockback – raises a paw (branch) high and swings wide: get hit and you fly back a few steps. Step away, then strike after the blow.' },
+  bable: { pl: 'Wyskok z wody – bąble na płyciźnie pokazują, gdzie wyskoczy. Zejdź z bąbli; po skoku odpoczywa na brzegu.', en: 'Leap from water – bubbles in the shallows show where it jumps out. Step off them; after the leap it rests on the bank.' },
+  dzik: { pl: 'Szarża – odwraca się, kopie w ziemi i rusza po linii. Uskocz w bok; po chybieniu odsłania bok.', en: 'Charge – turns, paws the ground and runs straight. Sidestep; after a miss it is exposed.' },
+  piasek: { pl: 'Spod piasku – linia pod powierzchnią prowadzi do ciebie, a szczypce wystają tam, gdzie wyjdzie. Odsuń się; lód rani go mocniej.', en: 'From the sand – a line under the surface heads for you, and pincers poke out where it comes up. Step away; frost hurts it more.' },
   skrzynia: { pl: 'Mimikra – udaje skrzynię. Zdradza ją jeden ząb w szparze wieka – uderz pierwsza, a trafisz krytycznie.', en: 'Mimicry – poses as a chest. One tooth in the lid gap gives it away – strike first for a critical hit.' },
 };
 
@@ -281,6 +375,35 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'tylko głębsze piwnice i lochy', en: 'only deeper cellars and dungeons' },
     trop: { pl: 'skrzynia, której nikt tu nie stawiał – i jeden ząb', en: 'a chest nobody put here – and one tooth' },
     lup: () => tx('ząb skrzyniaka i lepszy łup niż ze zwykłej skrzyni', 'chestbiter tooth and better loot than a plain chest') },
+  // ---- Dzicz i woda (etap 3a) ----
+  { rodzaje: ['starsza_driada'], elity: [], nazwa: () => tx('Starsza driada', 'Elder dryad'), rola: 'DY', sztuczka: () => `${t(SZTUCZKA.korzenie)} ${t(SZTUCZKA.wezwanie)}`, nowy: true,
+    region: { pl: 'matecznik obozu driad, w głębi starego lasu', en: 'the heart of a dryad camp, deep in old forest' },
+    trop: { pl: 'żywy płot z gałęzi i szałasy między drzewami', en: 'a living fence of branches and huts among the trees' },
+    lup: () => tx('żywica, drewno, czasem mikstura', 'resin, wood, sometimes a potion') },
+  { rodzaje: ['debowiec'], elity: ['stary_debowiec'], nazwa: () => tx('Dębowiec', 'Oakguard'), rola: 'TA', sztuczka: () => t(SZTUCZKA.odrzut), nowy: true,
+    region: { pl: 'obozy driad i głąb leśnych łowisk', en: 'dryad camps and deep forest hunting grounds' },
+    trop: { pl: 'pień, który rano stał gdzie indziej', en: 'a trunk that stood somewhere else this morning' },
+    lup: () => tx('twarda kora, drewno · stary: serce dębu', 'hard bark, wood · old one: oak heart') },
+  { rodzaje: ['niedzwiedz'], elity: ['stary_niedzwiedz'], nazwa: () => tx('Niedźwiedź', 'Bear'), rola: 'TA', sztuczka: () => t(SZTUCZKA.odrzut), nowy: true,
+    region: { pl: 'gawry w lasach Europy, Bałkanów, północy i Azji', en: 'dens in the forests of Europe, the Balkans, the north and Asia' },
+    trop: { pl: 'odciski łap i drzewo podrapane pazurami', en: 'paw prints and a tree raked by claws' },
+    lup: () => tx('skóra, pazury · stary: kieł', 'hide, claws · old one: fang') },
+  { rodzaje: ['bagniak'], elity: ['szeroki_bagniak'], nazwa: () => tx('Bagniak', 'Bogling'), rola: 'WY', sztuczka: () => t(SZTUCZKA.bable), nowy: true,
+    region: { pl: 'bagna, groble i mokre brzegi', en: 'swamps, dykes and wet banks' },
+    trop: { pl: 'bąble na płyciźnie i mokre ślady na kępie', en: 'bubbles in the shallows and wet prints on a tussock' },
+    lup: () => tx('skóra bagniaka · szeroki: perła bagna', 'bogling skin · broad one: bog pearl') },
+  { rodzaje: ['szeroki_bagniak'], elity: [], nazwa: () => tx('Szeroki bagniak', 'Broad bogling'), rola: 'WY', sztuczka: () => t(SZTUCZKA.wezwanie), nowy: true,
+    region: { pl: 'serce bagna, przy grobli', en: 'the heart of a swamp, by the dyke' },
+    trop: { pl: 'liść grzybienia, który pływa pod prąd', en: 'a water-lily leaf drifting against the current' },
+    lup: () => tx('perła bagna, skóra bagniaka', 'bog pearl, bogling skin') },
+  { rodzaje: ['dzik'], elity: [], nazwa: () => tx('Dzik', 'Boar'), rola: 'SZ', sztuczka: () => t(SZTUCZKA.dzik), nowy: true,
+    region: { pl: 'miedze, zarośla i skraje pól', en: 'field edges, thickets and the rims of farmland' },
+    trop: { pl: 'zryta ziemia widoczna od ścieżki', en: 'rooted-up earth you can see from the path' },
+    lup: () => tx('kieł dzika', 'boar tusk') },
+  { rodzaje: ['piaskowy_szczypiec'], elity: ['duzy_szczypiec'], nazwa: () => tx('Piaskowy szczypiec', 'Sand pincer'), rola: 'WY', sztuczka: () => t(SZTUCZKA.piasek), nowy: true,
+    region: { pl: 'suche łowiska, pustkowia i piaski', en: 'dry hunting grounds, wastelands and sands' },
+    trop: { pl: 'linia ruchu pod piaskiem, dwa ślady szczypiec', en: 'a line moving under the sand, two pincer marks' },
+    lup: () => tx('karapaks · duży: szczypce', 'carapace · great one: pincers') },
   { rodzaje: ['glut'], elity: ['wielki_glut'], nazwa: () => tx('Chochlik', 'Imp'), rola: 'DY',
     region: { pl: 'miasta, parki i zajęte domy', en: 'towns, parks and taken houses' },
     trop: { pl: 'chichot i brzęk kradzionego metalu', en: 'giggling and the clink of stolen metal' },
@@ -297,9 +420,9 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'głąb łowisk, z dala od zabudowy', en: 'deep in hunting grounds, far from houses' },
     trop: { pl: 'głębokie ślady i połamane krzaki', en: 'deep tracks and broken shrubs' },
     lup: () => tx('kły, czasem mikstura', 'fangs, sometimes a potion') },
-  { rodzaje: ['driada'], elity: [], nazwa: () => tx('Driada', 'Dryad'), rola: 'DY',
-    region: { pl: 'stare lasy', en: 'old forests' }, trop: { pl: 'kwiaty w zimie, ruszające się korzenie', en: 'flowers in winter, roots that move' },
-    lup: () => tx('owoce, drewno', 'fruit, wood') },
+  { rodzaje: ['driada'], elity: ['starsza_driada'], nazwa: () => tx('Driada', 'Dryad'), rola: 'DY',
+    region: { pl: 'stare lasy i obozy driad', en: 'old forests and dryad camps' }, trop: { pl: 'kwiaty w zimie, ruszające się korzenie', en: 'flowers in winter, roots that move' },
+    lup: () => tx('żywica, owoce, drewno', 'resin, fruit, wood') },
   { rodzaje: ['szkielet'], elity: ['upior'], nazwa: () => tx('Szkielet', 'Skeleton'), rola: 'DO',
     region: { pl: 'krypty i stare cmentarze', en: 'crypts and old graveyards' }, trop: { pl: 'stukot kości w ciemności', en: 'bones clattering in the dark' },
     lup: () => tx('złoto, strzały', 'gold, arrows') },

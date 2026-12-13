@@ -21,7 +21,8 @@ export const SKUP_SPRZETU = { czescCeny: 0.4 };
 // (różne ceny). W innych krajach mogą dojść inne owoce i warzywa.
 export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 'salata' | 'ziemniak' | 'kapusta' | 'burak' | 'dynia' | 'grzyb' | 'drewno' | 'chrust' | 'luska' | 'ruda_zelaza' | 'miedz' | 'wegiel' | 'kiel' | 'mikstura' | 'kamien'
   | 'szczurzy_zab' | 'pazur_kopacza' | 'nic_pajecza' | 'wloczka' | 'ogon_krola' | 'zloty_pazur' | 'jedwab_tkaczki' | 'motek'
-  | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka';
+  | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka'
+  | 'zywica' | 'twarda_kora' | 'serce_debu' | 'skora_niedzwiedzia' | 'pazur_niedzwiedzia' | 'kiel_niedzwiedzia' | 'skora_bagniaka' | 'perla_bagna' | 'kiel_dzika' | 'karapaks' | 'szczypce';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
 /** jadalne – czy można to zjeść, żeby się leczyć (drewna się nie je). */
@@ -69,6 +70,17 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   koci_was: { nazwa: 'koci wąs', mnoga: 'kocie wąsy', wielu: 'kocich wąsów', cena: 10, jadalne: false, grupa: 'surowce' },
   mosiezny_zawor: { nazwa: 'mosiężny zawór', mnoga: 'mosiężne zawory', wielu: 'mosiężnych zaworów', cena: 120, jadalne: false, grupa: 'surowce' },
   zab_skrzyniaka: { nazwa: 'ząb skrzyniaka', mnoga: 'zęby skrzyniaka', wielu: 'zębów skrzyniaka', cena: 60, jadalne: false, grupa: 'surowce' },
+  zywica: { nazwa: 'żywica', mnoga: 'żywica', wielu: 'kropli żywicy', cena: 9, jadalne: false, grupa: 'surowce' },
+  twarda_kora: { nazwa: 'twarda kora', mnoga: 'twarda kora', wielu: 'płatów kory', cena: 14, jadalne: false, grupa: 'surowce' },
+  serce_debu: { nazwa: 'serce dębu', mnoga: 'serca dębu', wielu: 'serc dębu', cena: 120, jadalne: false, grupa: 'surowce' },
+  skora_niedzwiedzia: { nazwa: 'skóra niedźwiedzia', mnoga: 'skóry niedźwiedzia', wielu: 'skór niedźwiedzia', cena: 60, jadalne: false, grupa: 'surowce' },
+  pazur_niedzwiedzia: { nazwa: 'pazur niedźwiedzia', mnoga: 'pazury niedźwiedzia', wielu: 'pazurów niedźwiedzia', cena: 25, jadalne: false, grupa: 'surowce' },
+  kiel_niedzwiedzia: { nazwa: 'kieł starego niedźwiedzia', mnoga: 'kły starego niedźwiedzia', wielu: 'kłów starego niedźwiedzia', cena: 150, jadalne: false, grupa: 'surowce' },
+  skora_bagniaka: { nazwa: 'skóra bagniaka', mnoga: 'skóry bagniaka', wielu: 'skór bagniaka', cena: 10, jadalne: false, grupa: 'surowce' },
+  perla_bagna: { nazwa: 'perła bagna', mnoga: 'perły bagna', wielu: 'pereł bagna', cena: 110, jadalne: false, grupa: 'surowce' },
+  kiel_dzika: { nazwa: 'kieł dzika', mnoga: 'kły dzika', wielu: 'kłów dzika', cena: 16, jadalne: false, grupa: 'surowce' },
+  karapaks: { nazwa: 'karapaks szczypca', mnoga: 'karapaksy', wielu: 'karapaksów', cena: 10, jadalne: false, grupa: 'surowce' },
+  szczypce: { nazwa: 'szczypce', mnoga: 'szczypce', wielu: 'szczypiec', cena: 100, jadalne: false, grupa: 'surowce' },
   // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },

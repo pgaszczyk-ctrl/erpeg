@@ -3,7 +3,7 @@
 // Uruchamianie: node scripts/tests/siedliska.mjs   (PODGLAD=ścieżka.rgba zapisuje surowy obraz podglądu)
 import { writeFileSync } from 'node:fs';
 import { planujOboz } from '../../src/siedliska/plan';
-import { planujRumowisko, planujBagno } from '../../src/siedliska/planTypy';
+import { planujRumowisko, planujBagno, planujObozDriad } from '../../src/siedliska/planTypy';
 import { wElipsach } from '../../src/siedliska/kolizje';
 import { zablokowaneW, obejscie, wWielokacie, odlegloscOdObrysu, ustawGruboscPalisady } from '../../src/siedliska/kolizje';
 import { malujSiedlisko, doGeneratora } from '../../src/siedliska/ziemia';
@@ -234,4 +234,20 @@ if (process.env.PODGLAD) for (const [nazwa, wz] of Object.entries(wzory)) {
 }
 
 if (bledy) { console.error(`siedliska: ${bledy} błędów`); process.exit(1); }
+// Etap 3a: obóz driad – ten sam obrys co obóz, szałasy, bez ognisk/wież/jaskini, mieszkańcy z listy driad.
+{
+  let ile = 0;
+  for (let k = 0; k < 60; k++) {
+    const id = `test:driady:${k}`;
+    const a = planujObozDriad(id, 60, 60, teren, M), b = planujObozDriad(id, 60, 60, teren, M);
+    sprawdz(JSON.stringify(a) === JSON.stringify(b), `determinizm ${id}`);
+    if (!a) continue;
+    ile++;
+    sprawdz(a.typ === 'driady' && a.namioty.every((n) => n.ksztalt === 'szalas') && !a.wieze.length && !a.jaskinia, `${id}: wygląd obozu driad`);
+    sprawdz(a.stwory.szef === 'starsza_driada' && a.stwory.czlonkowie.every((c) => ['driada', 'debowiec', 'stary_debowiec'].includes(c)), `${id}: mieszkańcy`);
+    sprawdz(a.rekwizyty.every((q) => q.rodzaj === 'pienek' || q.rodzaj === 'drewno'), `${id}: rekwizyty`);
+  }
+  sprawdz(ile > 20, `obozy driad: ${ile}`);
+  console.log('obozy driad:', ile);
+}
 console.log('siedliska: OK');

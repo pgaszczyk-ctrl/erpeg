@@ -145,7 +145,7 @@ import { idLochu, idPoziomu, nazwyLochow, czytajIdLochu } from '../loch/mapa';
 import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
-import { SZTUCZKI_TEKSTY, kartaRodzaju } from '../content/bestiariusz';
+import { SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
 import { DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
@@ -695,6 +695,7 @@ export class GameScene extends Phaser.Scene {
   private zaslonaDo = 0;
   private zaslonaKolor: 'sadza' | 'para' | 'kurz' = 'sadza';
   private zaslonaObraz?: Phaser.GameObjects.Image;
+  private odrzutPowiedziany = -1e9;
   private zaslonaPowiedziana = 0;
   private spowolnienie = 1;
   /** Seconds of ACTIVE simulation (never advances while paused/hidden/in a dialog): the łowiska respawn clock. */
@@ -1236,6 +1237,7 @@ export class GameScene extends Phaser.Scene {
             if (sp.moc && sp.moc !== 1) { e.power = (e.power ?? 1) * sp.moc; e.hp = Math.max(1, Math.round(e.hp * sp.moc)); }
             if (sp.berserk) e.makeBerserk(BERSERKER.zycie * (sp.moc ?? 1), BERSERKER.auraKolor, BERSERKER.mrugMs, BERSERKER.predkosc);
             e.lowiskoHome = { x: p.x, y: p.y, r: p.r };
+            if (sp.nagroda && sp.nagroda > 1) e.setData('nagroda', sp.nagroda);
             e.roam = 20;
             return e;
           },
@@ -3299,6 +3301,14 @@ export class GameScene extends Phaser.Scene {
         this.zaslonaKolor = kolor;
       },
       rodzinny: () => session.level.wiek <= 6,
+      odrzuc: (from, metry, ms) => {
+        if (this.player.isDead) return;
+        const dx = this.player.x - from.x, dy = this.player.y - from.y, d = Math.hypot(dx, dy) || 1;
+        const v = (metry * PX_PER_M) / (ms / 1000);
+        this.player.vel.set((dx / d) * v, (dy / d) * v);
+        this.player.stunnedUntil = this.time.now + ms;
+        if (this.time.now - this.odrzutPowiedziany > 8000) { this.odrzutPowiedziany = this.time.now; this.toast(SZTUCZKI_TEKSTY.odrzut, 1200); }
+      },
       inni: (me) => {
         const out: { x: number; y: number }[] = [];
         for (const [e] of this.wilki) if (e !== me && !e.isDead && Math.abs(e.x - me.x) < 30 && Math.abs(e.y - me.y) < 30) out.push(e);
@@ -3450,7 +3460,14 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.enemies = this.enemies.filter((e) => e !== s);
-    session.exp += expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
+    // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
+    const nagroda = (s.getData('nagroda') as number | undefined) ?? 1;
+    const expBaza = expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
+    session.exp += Math.round(expBaza * nagroda);
+    if (nagroda > 1) {
+      const zloto = Math.round(expBaza * (nagroda - 1) * OBSADA.lowiska.nagroda.zlotaZaExp);
+      if (zloto > 0) this.dropPickup(s.x, s.y, false, zloto, { x: s.x, y: s.y - 4 }, 120);
+    }
     session.stats.kills[s.kindId] = (session.stats.kills[s.kindId] ?? 0) + 1;
     this.emitHud();
     if (this.spotkania?.killed(s)) return;

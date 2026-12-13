@@ -1044,6 +1044,9 @@ export const GOODS_TEX = {
   ogon_krola: 'goods-ogon_krola', zloty_pazur: 'goods-zloty_pazur', jedwab_tkaczki: 'goods-jedwab_tkaczki', motek: 'goods-motek',
   sadza: 'goods-sadza', rdzawy_pancerzyk: 'goods-rdzawy_pancerzyk', zebatki: 'goods-zebatki', sprezyna: 'goods-sprezyna',
   blona_skrzydla: 'goods-blona_skrzydla', koci_was: 'goods-koci_was', mosiezny_zawor: 'goods-mosiezny_zawor', zab_skrzyniaka: 'goods-zab_skrzyniaka',
+  zywica: 'goods-zywica', twarda_kora: 'goods-twarda_kora', serce_debu: 'goods-serce_debu', skora_niedzwiedzia: 'goods-skora_niedzwiedzia',
+  pazur_niedzwiedzia: 'goods-pazur_niedzwiedzia', kiel_niedzwiedzia: 'goods-kiel_niedzwiedzia', skora_bagniaka: 'goods-skora_bagniaka', perla_bagna: 'goods-perla_bagna',
+  kiel_dzika: 'goods-kiel_dzika', karapaks: 'goods-karapaks', szczypce: 'goods-szczypce',
 } as const;
 
 /** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
@@ -1064,6 +1067,17 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   koci_was: { rys: ['k.......', '.k......', '..ww....', '...ww...', '....ww..', '.....ww.', '......wk', '.......k'], pal: { w: '#f0eee8' } },
   mosiezny_zawor: { rys: ['.kkkkkk.', 'kyyrryyk', '.kkyykk.', '...ky...', '.kkyykk.', 'kooyyook', '.kkooKk.', '...kk...'], pal: { y: '#e0b84a', r: '#c84a3a', o: '#a8822a', K: '#a8822a' } },
   zab_skrzyniaka: { rys: ['kkkkkkkk', 'kbbbbbbk', 'kbkwwkbk', '..kwwk..', '..kwwk..', '...kk...', '........', '........'], pal: { b: '#7a5232', w: '#f2ead0' } },
+  zywica: { rys: ['...kk...', '..kyyk..', '.kyoyyk.', '.kyyogk.', 'kyyoyyyk', 'kyyyyyok', '.kbbbbk.', '..kkkk..'], pal: { y: '#e8a83a', o: '#f6d27a', g: '#5a8a3a', b: '#6a4a32' } },
+  twarda_kora: { rys: ['.kkkkkk.', 'kbgbbbbk', 'kbbdbbgk', 'kbdbbdbk', 'kgbbdbbk', 'kbbdbbbk', 'kbdbbgbk', '.kkkkkk.'], pal: { b: '#6a4a32', d: '#3e2a1c', g: '#5a7a3a' } },
+  serce_debu: { rys: ['.kk..kk.', 'kbbkkbbk', 'kbybbbbk', 'kbbbbbyk', '.kbbybk.', '..kbbk..', '...kk...', '........'], pal: { b: '#8a5a32', y: '#e0b84a' } },
+  skora_niedzwiedzia: { rys: ['........', '.kkkkkk.', 'kbbbbbbk', 'kbdbbdbk', 'kyyyyyyk', 'kbbdbbbk', '.kkkkkk.', '........'], pal: { b: '#7a4e2a', d: '#5a3820', y: '#c8a060' } },
+  pazur_niedzwiedzia: { rys: ['k..k..k.', 'wk.wk.wk', 'wk.wk.wk', '.wk.wk.w', '.kyyyyyk', 'kyyyyyyk', '........', '........'], pal: { w: '#3a3030', y: '#a8803a' } },
+  kiel_niedzwiedzia: { rys: ['.....kk.', '....kwwk', '...kwwlk', '..kwwlk.', '.kwwlk..', 'kgwlk...', 'kggk....', '.kk.....'], pal: { w: '#f2e6b8', l: '#c9a85a', g: '#b8b8b8' } },
+  skora_bagniaka: { rys: ['........', '.kkkkkk.', 'kgglgggk', 'kgdggdgk', 'kgglgglk', 'kdggdggk', '.kkkkkk.', '........'], pal: { g: '#6a8a3a', d: '#3e5a22', l: '#a8c06a' } },
+  perla_bagna: { rys: ['........', '..kkkk..', '.kplppk.', 'kpwlpppk', 'kplpppgk', '.kpppgk.', '.kbbbbk.', '..kkkk..'], pal: { p: '#b8d0a8', w: '#f2f6ee', l: '#d8e6c8', g: '#8aa07a', b: '#5a4a2a' } },
+  kiel_dzika: { rys: ['k.......', 'wk......', 'wwk.....', '.wwk....', '..wwk...', '..kwwk..', '..kbbbk.', '...kkk..'], pal: { w: '#f0ead8', b: '#5a3a22' } },
+  karapaks: { rys: ['..kkkk..', '.ksosok.', 'ksoosoo.', 'kssssssk', 'kosooosk', '.ksosok.', '..kkkk..', '........'], pal: { s: '#d8a860', o: '#a8783a' } },
+  szczypce: { rys: ['kk...kk.', 'kok.kok.', 'kook.ook', '.kook.ok', '..kooook', '...kook.', '...kok..', '....k...'], pal: { o: '#c8803a' } },
 };
 
 function drawTrophies(scene: Phaser.Scene) {

@@ -52,6 +52,17 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   stary_kopacz: { o: C({ stwor: 'kopacz', stary: 1 }), wys: 0.72, czworonog: true },
   pajak: { o: C({ stwor: 'pajak' }), wys: 0.55, czworonog: true },
   tkaczka: { o: C({ stwor: 'pajak', tkaczka: 1 }), wys: 0.55, czworonog: true },
+  // Dzicz i woda (etap 3a).
+  starsza_driada: { o: C({ stwor: 'driada', starsza: 1 }), wys: 1, czar: true },
+  debowiec: { o: C({ stwor: 'debowiec' }), wys: 0.95 },
+  stary_debowiec: { o: C({ stwor: 'debowiec', stary: 1 }), wys: 0.95 },
+  niedzwiedz: { o: C({ stwor: 'niedzwiedz' }), wys: 0.85, czworonog: true },
+  stary_niedzwiedz: { o: C({ stwor: 'niedzwiedz', stary: 1 }), wys: 0.85, czworonog: true },
+  bagniak: { o: C({ stwor: 'bagniak' }), wys: 0.5 },
+  szeroki_bagniak: { o: C({ stwor: 'bagniak', szeroki: 1 }), wys: 0.55 },
+  dzik: { o: C({ stwor: 'dzik' }), wys: 0.6, czworonog: true },
+  piaskowy_szczypiec: { o: C({ stwor: 'szczypiec' }), wys: 0.45, czworonog: true },
+  duzy_szczypiec: { o: C({ stwor: 'szczypiec', duzy: 1 }), wys: 0.48, czworonog: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

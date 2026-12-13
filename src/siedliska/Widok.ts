@@ -51,7 +51,7 @@ export class WidokSiedlisk {
       odc.set(p.odc, l);
     }
     for (const [n, l] of odc) {
-      const r = rysujOdcinek(l);
+      const r = rysujOdcinek(l, s.typ === 'driady');
       const glebia = Math.max(...l.map((p) => p.y)) / G;
       // r.kx/r.ky = minus lewy-górny róg obrazu w px generatora świata: obraz stawiamy lewym-górnym rogiem.
       wlasna(`siedl:${s.id}:p${n}`, { ...r, kx: 0, ky: 0 }, -r.kx / G, -r.ky / G, glebia);
@@ -73,11 +73,11 @@ export class WidokSiedlisk {
     }
     for (let f = 0; f < 3; f++) this.tekstura(`siedl:ogien${f}`, rysujOgien(f));
     const rg = rysujOgien(0);
-    const ognie = s.ogniska.map((o) => this.obraz('siedl:ogien0', rg, o.x, o.y, o.y + 1));
+    const ognie = (s.typ === 'driady' ? [] : s.ogniska).map((o) => this.obraz('siedl:ogien0', rg, o.x, o.y, o.y + 1));
     obrazy.push(...ognie);
     // Gar albo rożen nad ogniem (3 klatki: bulgotanie / obracanie pieczeni).
     const rodzajNad = s.nadOgniem ?? s.ogniska.map(() => null);
-    const nad = s.ogniska.map((o, i) => {
+    const nad = (s.typ === 'driady' ? [] : s.ogniska).map((o, i) => {
       const w = rodzajNad[i];
       if (!w) return null;
       for (let f = 0; f < 3; f++) this.tekstura(`siedl:${w}${f}`, rysujNadOgniem(w, f));

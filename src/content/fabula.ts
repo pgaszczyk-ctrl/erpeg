@@ -18,7 +18,8 @@ export type Miejsce = string | { lat: number; lon: number };
 export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada' | 'zombie' | 'szkielet' | 'wojownik' | 'herszt' | 'wielki_herszt' | 'blob' | 'wodnik' | 'koziol' | 'wilk' | 'warg' | 'upior' | 'duch' | 'elzet'
   // Atlas bestiariusza, etap 2a (13.12.2026): content/bestiariusz.ts.
   | 'szczur' | 'szczurzy_krol' | 'kopacz' | 'stary_kopacz' | 'pajak' | 'tkaczka'
-  | 'kominiarz' | 'rdzawiec' | 'zebatkowy_zuk' | 'nakrecany_taran' | 'gacek' | 'dachowiec' | 'rurowy_golem' | 'skrzyniak';
+  | 'kominiarz' | 'rdzawiec' | 'zebatkowy_zuk' | 'nakrecany_taran' | 'gacek' | 'dachowiec' | 'rurowy_golem' | 'skrzyniak'
+  | 'starsza_driada' | 'debowiec' | 'stary_debowiec' | 'niedzwiedz' | 'stary_niedzwiedz' | 'bagniak' | 'szeroki_bagniak' | 'dzik' | 'piaskowy_szczypiec' | 'duzy_szczypiec';
 
 /**
  * Rodzaj zadania (albo etapu misji wieloetapowej):

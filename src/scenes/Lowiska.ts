@@ -32,9 +32,9 @@ import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
-import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, type TypSiedliska } from '../content/siedliska';
+import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, TYPY_W_LESIE, type TypSiedliska } from '../content/siedliska';
 import { planujOboz } from '../siedliska/plan';
-import { planujRumowisko, planujBagno } from '../siedliska/planTypy';
+import { planujRumowisko, planujBagno, planujObozDriad } from '../siedliska/planTypy';
 import { dodajSiedlisko } from '../siedliska/rejestr';
 import { wWielokacie } from '../siedliska/kolizje';
 import type { Siedlisko, TerenSiedliska } from '../siedliska/typy';
@@ -57,6 +57,8 @@ export interface LowiskoSpawn {
   /** Siedliska: szaleniec (czerwona aura) i mnożnik siły (Slime.power). */
   berserk?: boolean;
   moc?: number;
+  /** Etap 3a: mnożnik nagrody (EXP, trochę złota) – rośnie z odległością od zabudowy. */
+  nagroda?: number;
 }
 
 export type Warstwa = 'obrzeze' | 'glebia' | 'rdzen';
@@ -81,6 +83,8 @@ export interface Pakiet {
   szef?: string;
   /** Własny czas odnowienia (s aktywnej gry). */
   odnowienieS?: number;
+  /** Etap 3a: dekoracje grupy (gawra). */
+  deko?: Phaser.GameObjects.Image[];
 }
 
 export interface Lowisko {
@@ -264,13 +268,18 @@ export class Lowiska {
         const a = (k / 8) * Math.PI * 2, q = this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M);
         return q.includes('water') || q.includes('wetland');
       }));
-      const wagi: [TypSiedliska, number][] = mokro ? [['bagno', 0.6], ['oboz', 0.25], ['rumowisko', 0.15]] : TYPY_SIEDLISK.filter(([k]) => k !== 'bagno');
+      // Atlas, etap 3a: w lesie najczęściej obóz driad (pilnują młodych drzew).
+      const las = !mokro && [0, 40, 80].some((d) => [0, 2, 4, 6].some((k) => {
+        const a = (k / 8) * Math.PI * 2;
+        return this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M).includes('forest');
+      }));
+      const wagi: [TypSiedliska, number][] = mokro ? [['bagno', 0.6], ['oboz', 0.25], ['rumowisko', 0.15]] : las ? TYPY_W_LESIE : TYPY_SIEDLISK.filter(([k]) => k !== 'bagno');
       let u = r() * wagi.reduce((a, [, w]) => a + w, 0), typ: TypSiedliska = wagi[0][0];
       for (const [k, w] of wagi) if ((u -= w) < 0) { typ = k; break; }
       const id = `${this.city.id}:${typ === 'oboz' ? 'oboz' : typ}:${key}`;
       const ll = this.city.toLatLon(x, y);
       const region = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany';
-      const s = typ === 'bagno' ? planujBagno(id, x, y, teren, M) : typ === 'rumowisko' ? planujRumowisko(id, x, y, teren, M) : planujOboz(id, x, y, teren, M, region);
+      const s = typ === 'bagno' ? planujBagno(id, x, y, teren, M) : typ === 'rumowisko' ? planujRumowisko(id, x, y, teren, M) : typ === 'driady' ? planujObozDriad(id, x, y, teren, M, region) : planujOboz(id, x, y, teren, M, region);
       if (!s) continue;
       this.dodajOboz(s);
       return true;
@@ -399,9 +408,21 @@ export class Lowiska {
     const spots: LowiskoSpawn[] = [];
     const kinds: RodzajWroga[] = [];
     const ile = ([lo, hi]: [number, number]) => lo + Math.floor(r() * (hi - lo + 1));
-    if (p.warstwa === 'rdzen') {
+    // Atlas, etap 3a: biom grupy – region świata i teren wokół (miejsca/profil.ts).
+    const biom = this.biom(p);
+    let gawra = false;
+    if (p.warstwa === 'rdzen' && biom.suche) {
+      kinds.push('duzy_szczypiec', 'piaskowy_szczypiec', 'piaskowy_szczypiec');
+    } else if (p.warstwa === 'rdzen' && biom.las && biom.niedzwiedz && r() < B.gawra) {
+      // Gawra: samotny niedźwiedź (rzadko stary) – czytelny przeciwnik, wolny bok zostaje.
+      kinds.push(r() < B.staryNiedzwiedz ? 'stary_niedzwiedz' : 'niedzwiedz');
+      gawra = true;
+    } else if (p.warstwa === 'rdzen') {
       kinds.push(E.rdzen.boss as RodzajWroga);
       for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push('warg');
+    } else if (biom.suche && !p.id.includes(':park:')) {
+      for (let i = ile(B.szczypcow); i > 0; i--) kinds.push('piaskowy_szczypiec');
+      if (p.warstwa === 'glebia' && r() < B.duzySzczypiecWGlebi) kinds[0] = 'duzy_szczypiec';
     } else if (p.id.includes(':park:')) {
       // Atlas bestiariusza (etap 2a): czasem gniazdo szczurów, czasem z Królem.
       const ll = this.city.toLatLon(p.x, p.y);
@@ -416,17 +437,26 @@ export class Lowiska {
       }
     } else if (p.warstwa === 'obrzeze') {
       // Przy polach część grup to kopacze (teren z miejsca grupy – miejsca/profil.ts).
-      if (r() < B.kopaczeNaPolu && profilMiejsca(this.city, p.x, p.y).blisko.pole) {
+      if (r() < B.kopaczeNaPolu && biom.pole) {
         for (let i = ile(B.kopaczy); i > 0; i--) kinds.push('kopacz');
         if (r() < B.staryKopacz) kinds[0] = 'stary_kopacz';
+      } else if (biom.pole && r() < B.dzikiNaPolu) {
+        for (let i = ile(B.dzikow); i > 0; i--) kinds.push('dzik');
       } else for (let i = ile(E.obrzeze.czlonkow); i > 0; i--) kinds.push('wilk');
     } else {
       // Głębia: wargi wręcz i chochliki leśne rzucające żołędziami z dystansu (bestiariusz: acorn);
       // w lesie zamiast chochlików pająki z zasadzki, czasem duża tkaczka.
-      for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push(r() < 0.8 ? 'warg' : 'wilk');
-      const pajaki = r() < B.pajakiWLesie && profilMiejsca(this.city, p.x, p.y).blisko.las;
-      for (let i = ile(E.glebia.chochlikow); i > 0; i--) kinds.push(pajaki ? 'pajak' : 'glut');
-      if (pajaki && r() < B.tkaczka) kinds[0] = 'tkaczka';
+      const pajaki = r() < B.pajakiWLesie && biom.las;
+      const driady = !pajaki && biom.las && r() < B.driadyWLesie;
+      if (driady) {
+        // Driady z dębowcem (las umiarkowany, atlas s. 13).
+        kinds.push('debowiec');
+        for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push('driada');
+      } else {
+        for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push(r() < 0.8 ? 'warg' : 'wilk');
+        for (let i = ile(E.glebia.chochlikow); i > 0; i--) kinds.push(pajaki ? 'pajak' : 'glut');
+        if (pajaki && r() < B.tkaczka) kinds[0] = 'tkaczka';
+      }
     }
     // Rozproszeni po całym terenie grupy, z odstępami (nie w jednym kłębku).
     const odstep = E.odstepM * M;
@@ -440,9 +470,69 @@ export class Lowiska {
       spots.push({ x, y, kind: kinds[i] });
       i++;
     }
+    const nagroda = this.nagroda(p);
+    if (nagroda > 1) for (const q of spots) q.nagroda = nagroda;
     p.spots = spots;
     p.alive = new Set(spots.map((_, i) => i));
     p.members = new Map();
+    if (gawra) this.gawra(p);
+  }
+
+  /** Biom grupy (atlas s. 13): las/pole wokół, suchy teren, czy region zna niedźwiedzie. */
+  private biom(p: Pakiet) {
+    const B = OBSADA.lowiska;
+    const pr = profilMiejsca(this.city, p.x, p.y);
+    const ll = this.city.toLatLon(p.x, p.y);
+    const region = ll && Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany';
+    return {
+      las: pr.blisko.las, pole: pr.blisko.pole,
+      suche: B.sucheRegiony.includes(region) || pr.grunt === 'piasek',
+      niedzwiedz: B.niedzwiedzRegiony.includes(region),
+    };
+  }
+
+  /** Nagroda rośnie z odległością od zabudowy (atlas: „nagroda rośnie z odległością od domów”). */
+  private nagroda(p: Pakiet) {
+    const N = OBSADA.lowiska.nagroda;
+    const domy = this.domyW(p.x, p.y, N.promienM * M);
+    return domy === 0 ? N.bezDomow : domy <= N.maloDomow ? N.malo : 1;
+  }
+
+  /** Gawra (atlas s. 10): ciemne legowisko pod korzeniami, podrapane drzewo obok i odciski łap od strony wejścia – rysowane kodem. */
+  private gawra(p: Pakiet) {
+    if (p.deko?.length) return;
+    const sc = this.scene;
+    if (!sc.textures.exists('gawra-legowisko')) {
+      const c = document.createElement('canvas'); c.width = 40; c.height = 24;
+      const g = c.getContext('2d')!;
+      const px = (x: number, y: number, w: number, h: number, k: string) => { g.fillStyle = k; g.fillRect(x, y, w, h); };
+      // kopiec ziemi z korzeniami, czarny otwór od południa
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) {
+        const e = ((x - 20) / 19) ** 2 + ((y - 14) / 10) ** 2;
+        if (e > 1) continue;
+        const otw = ((x - 20) / 8) ** 2 + ((y - 17) / 5) ** 2 < 1;
+        px(x, y, 1, 1, otw ? '#16121a' : e > 0.82 ? '#1e1a24' : y < 10 ? '#7a5e3e' : (x + y) % 5 ? '#5e4630' : '#4a3624');
+      }
+      for (const [x0, y0, x1] of [[6, 9, 14], [26, 8, 34], [12, 5, 22]]) for (let x = x0; x <= x1; x++) px(x, y0 + Math.round(Math.sin(x) * 0.6), 1, 1, '#3a2a1a');
+      sc.textures.addCanvas('gawra-legowisko', c)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const d = document.createElement('canvas'); d.width = 12; d.height = 30;
+      const h = d.getContext('2d')!;
+      const q = (x: number, y: number, w: number, hh: number, k: string) => { h.fillStyle = k; h.fillRect(x, y, w, hh); };
+      q(3, 0, 6, 30, '#1e1a24'); q(4, 0, 4, 30, '#6e4e30'); q(4, 0, 1, 30, '#86603c');
+      for (const y of [8, 11, 14]) { q(4, y, 4, 1, '#e8d8b8'); q(5, y + 1, 3, 1, '#c8b08a'); }
+      q(0, 27, 12, 3, '#1e1a24'); q(1, 27, 10, 2, '#4a3220');
+      sc.textures.addCanvas('gawra-drzewo', d)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      const l = document.createElement('canvas'); l.width = 5; l.height = 5;
+      const lg = l.getContext('2d')!; lg.fillStyle = '#3a2a1c';
+      lg.fillRect(1, 2, 3, 3); lg.fillRect(0, 0, 1, 1); lg.fillRect(2, 0, 1, 1); lg.fillRect(4, 0, 1, 1);
+      sc.textures.addCanvas('gawra-lapa', l)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    const deko: Phaser.GameObjects.Image[] = [];
+    const lx = p.x, ly = p.y - 6 * M;
+    deko.push(sc.add.image(lx, ly, 'gawra-legowisko').setOrigin(0.5, 0.9).setScale(0.5).setDepth(ly));
+    deko.push(sc.add.image(lx + 9 * M, ly + 1 * M, 'gawra-drzewo').setOrigin(0.5, 1).setScale(0.5).setDepth(ly + M));
+    for (let i = 0; i < 6; i++) deko.push(sc.add.image(lx + (i % 2 ? 1.2 : -1.2) * M, ly + (4 + i * 2.6) * M, 'gawra-lapa').setScale(0.5).setAlpha(0.7).setDepth(GROUND_DEPTH + 2));
+    p.deko = deko;
   }
 
   killed(e: unknown) {
@@ -575,6 +665,7 @@ export class Lowiska {
     const sd = this.siedliska.length ? this.siedliskoW(px, py) : null;
     if ((sd?.id ?? null) !== this.ostatnieSiedlisko) {
       if (sd) this.powiedz(sd.typ === 'bagno' ? tx('🌫 Bagno – błoto spowalnia, a w głębokiej wodzie nie przejdziesz. W sercu mieszka wodnik.', '🌫 A swamp – mud slows you down and deep water blocks the way. A water spirit lives at its heart.')
+        : sd.typ === 'driady' ? tx('🌿 Obóz driad – żywy płot z gałęzi. W mateczniku starsza driada; dębowce bronią przejść. Ogień je pali.', '🌿 A dryad camp – a living fence of branches. An elder dryad guards the heart; oakguards hold the paths. Fire burns them.')
         : sd.typ === 'rumowisko' ? tx('🪨 Rumowisko – między skałami czają się wargi, w środku coś stuka kopytami.', '🪨 A rubble field – wargs lurk between the rocks, and something clatters its hooves in the middle.')
         : tx('⛺ Obóz bandytów – herszt ma tu swój namiot. Uważaj!', '⛺ A bandit camp – the chieftain has his tent here. Careful!'));
       this.ostatnieSiedlisko = sd?.id ?? null;
@@ -584,14 +675,19 @@ export class Lowiska {
     if (w !== this.ostatniaWarstwa) {
       const glebiej = (w === 'glebia' && this.ostatniaWarstwa !== 'rdzen') || w === 'rdzen' || (w === 'obrzeze' && this.ostatniaWarstwa === null);
       const park = this.lowiska.some((l) => l.park && Math.hypot(l.x - px, l.y - py) < l.r);
-      if (glebiej && w) this.powiedz(park ? '🌳 W parku coś się czai – uważaj na czerwoną mgiełkę.' : w === 'obrzeze' ? '🐺 Łowisko: wilki w okolicy. Głębiej będzie groźniej.' : w === 'glebia' ? '⚠ Głębia łowiska: wargi i chochliki z żołędziami.' : '☠ Rdzeń łowiska: tu mieszka coś naprawdę groźnego!');
-      if (!w && this.ostatniaWarstwa) this.powiedz('Wyszedłeś z łowiska – tu odpoczniesz.');
+      if (glebiej && w) this.powiedz(park ? tx('🌳 W parku coś się czai – uważaj na czerwoną mgiełkę.', '🌳 Something lurks in the park – mind the red haze.') : w === 'obrzeze' ? tx('🐾 Łowisko: stwory w okolicy. Głębiej będzie groźniej – i lepsza nagroda.', '🐾 Hunting ground: creatures about. Deeper it gets tougher – and pays better.') : w === 'glebia' ? tx('⚠ Głębia łowiska: silniejsze stwory.', '⚠ Deep hunting ground: stronger creatures.') : this.rdzenGawra(px, py) ? tx('🐻 Ślady łap i podrapane drzewo – to gawra! Niedźwiedź bije szeroko; po jego ciosie masz chwilę na kontrę.', '🐻 Paw prints and a clawed tree – a bear den! The bear swings wide; strike right after its blow.') : tx('☠ Rdzeń łowiska: tu mieszka coś naprawdę groźnego!', '☠ Core of the hunting ground: something truly dangerous lives here!'));
+      if (!w && this.ostatniaWarstwa) this.powiedz(tx('Wyszedłeś z łowiska – tu odpoczniesz.', 'You left the hunting ground – rest here.'));
       this.ostatniaWarstwa = w;
     }
   }
 
+  private rdzenGawra(x: number, y: number) {
+    return this.pakiety.some((p) => p.warstwa === 'rdzen' && p.deko?.length && Math.hypot(p.x - x, p.y - y) < p.r * 2);
+  }
+
   destroy() {
     for (const l of this.lowiska) this.bezMgly(l);
+    for (const p of this.pakiety) for (const o of p.deko ?? []) o.destroy();
   }
 }
 

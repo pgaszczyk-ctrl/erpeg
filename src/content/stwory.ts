@@ -58,6 +58,16 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'dachowiec', nazwa: 'Dachowiec', exp: 8, gdzie: 'parki i podwórka nocą' },
   { id: 'rurowy_golem', nazwa: 'Rurowy golem (rzadka elita)', exp: 90, gdzie: 'piwnice dużych domów, podziemia, kopalnie' },
   { id: 'skrzyniak', nazwa: 'Skrzyniak', exp: 35, gdzie: 'piwnice zajętych domów, głębsze lochy' },
+  { id: 'starsza_driada', nazwa: 'Starsza driada (elita)', exp: 45, gdzie: 'matecznik obozu driad' },
+  { id: 'debowiec', nazwa: 'Dębowiec', exp: 40, gdzie: 'obóz driad, głąb leśnych łowisk' },
+  { id: 'stary_debowiec', nazwa: 'Stary dębowiec (elita)', exp: 95, gdzie: 'drugi krąg obozu driad' },
+  { id: 'niedzwiedz', nazwa: 'Niedźwiedź', exp: 60, gdzie: 'gawra w rdzeniu leśnego łowiska' },
+  { id: 'stary_niedzwiedz', nazwa: 'Stary niedźwiedź (elita)', exp: 120, gdzie: 'rzadko zamiast niedźwiedzia' },
+  { id: 'bagniak', nazwa: 'Bagniak', exp: 12, gdzie: 'bagna, groble, mokre brzegi' },
+  { id: 'szeroki_bagniak', nazwa: 'Szeroki bagniak (elita)', exp: 55, gdzie: 'serce bagna' },
+  { id: 'dzik', nazwa: 'Dzik', exp: 18, gdzie: 'miedze i skraje pól' },
+  { id: 'piaskowy_szczypiec', nazwa: 'Piaskowy szczypiec', exp: 12, gdzie: 'suche łowiska, piaski' },
+  { id: 'duzy_szczypiec', nazwa: 'Duży szczypiec (elita)', exp: 55, gdzie: 'rdzeń suchego łowiska' },
 ];
 
 /** Wszystko, co może wypaść (lista do wyboru w panelu). */
@@ -100,7 +110,7 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   koziol: [{ co: 'kiel', ile: 6, szansa: 100 }, { co: 'kiel', ile: 4, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 100 }, { co: 'mikstura', ile: 1, szansa: 60 }, { co: 'diament', ile: 1, szansa: 5 }],
   bandyta: [{ co: 'zloto', ile: 10, szansa: 90 }, { co: 'zloto', ile: 8, szansa: 40 }, { co: 'strzaly', ile: 10, szansa: 25 }, { co: 'mikstura', ile: 1, szansa: 4 }, { co: 'los_zelazny', ile: 1, szansa: 3 }, { co: 'los_skorzany_helm', ile: 1, szansa: 3 }],
   wielki_glut: [{ co: 'zloto', ile: 25, szansa: 100 }, { co: 'zloto', ile: 20, szansa: 50 }, { co: 'mikstura', ile: 1, szansa: 15 }, { co: 'los_zelazny', ile: 1, szansa: 6 }, { co: 'los_skorzana_zbroja', ile: 1, szansa: 6 }, { co: 'los_kolczuga', ile: 1, szansa: 2 }, { co: 'los_stalowy', ile: 1, szansa: 2 }],
-  driada: [{ co: 'jablko', ile: 3, szansa: 60 }, { co: 'sliwka', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 8 }, { co: 'drewno', ile: 1, szansa: 30 }, { co: 'zloto', ile: 3, szansa: 40 }],
+  driada: [{ co: 'zywica', ile: 1, szansa: 35 }, { co: 'jablko', ile: 3, szansa: 60 }, { co: 'sliwka', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 8 }, { co: 'drewno', ile: 1, szansa: 30 }, { co: 'zloto', ile: 3, szansa: 40 }],
   zombie: [{ co: 'zloto', ile: 5, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 3 }, { co: 'los_skorzane_buty', ile: 1, szansa: 2 }],
   szkielet: [{ co: 'zloto', ile: 6, szansa: 85 }, { co: 'zloto', ile: 4, szansa: 40 }, { co: 'strzaly', ile: 6, szansa: 20 }, { co: 'los_zelazny_helm', ile: 1, szansa: 1.5 }, { co: 'los_kijek', ile: 1, szansa: 3 }],
   herszt: [{ co: 'zloto', ile: 40, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'los_zelazny', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 1 }],
@@ -120,13 +130,23 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   gacek: [{ co: 'blona_skrzydla', ile: 1, szansa: 45 }, { co: 'mikstura', ile: 1, szansa: 1.5 }],
   dachowiec: [{ co: 'koci_was', ile: 1, szansa: 50 }],
   rurowy_golem: [{ co: 'mosiezny_zawor', ile: 1, szansa: 100 }, { co: 'zebatki', ile: 2, szansa: 70 }, { co: 'miedz', ile: 2, szansa: 50 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'diament', ile: 1, szansa: 1 }],
+  starsza_driada: [{ co: 'zywica', ile: 3, szansa: 100 }, { co: 'drewno', ile: 2, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }, { co: 'zloto', ile: 15, szansa: 60 }],
+  debowiec: [{ co: 'twarda_kora', ile: 1, szansa: 80 }, { co: 'drewno', ile: 2, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 6 }],
+  stary_debowiec: [{ co: 'twarda_kora', ile: 3, szansa: 100 }, { co: 'serce_debu', ile: 1, szansa: 60 }, { co: 'drewno', ile: 4, szansa: 80 }, { co: 'mikstura', ile: 1, szansa: 35 }, { co: 'diament', ile: 1, szansa: 0.5 }],
+  niedzwiedz: [{ co: 'skora_niedzwiedzia', ile: 1, szansa: 70 }, { co: 'pazur_niedzwiedzia', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 15 }],
+  stary_niedzwiedz: [{ co: 'skora_niedzwiedzia', ile: 1, szansa: 100 }, { co: 'pazur_niedzwiedzia', ile: 2, szansa: 100 }, { co: 'kiel_niedzwiedzia', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'diament', ile: 1, szansa: 1 }],
+  bagniak: [{ co: 'skora_bagniaka', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  szeroki_bagniak: [{ co: 'skora_bagniaka', ile: 2, szansa: 100 }, { co: 'perla_bagna', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }],
+  dzik: [{ co: 'kiel_dzika', ile: 1, szansa: 65 }, { co: 'mikstura', ile: 1, szansa: 4 }],
+  piaskowy_szczypiec: [{ co: 'karapaks', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  duzy_szczypiec: [{ co: 'karapaks', ile: 2, szansa: 100 }, { co: 'szczypce', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }],
   skrzyniak: [{ co: 'zab_skrzyniaka', ile: 1, szansa: 100 }, { co: 'zloto', ile: 30, szansa: 100 }, { co: 'zloto', ile: 25, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'los_zelazny_helm', ile: 1, szansa: 8 }, { co: 'los_kolczuga', ile: 1, szansa: 5 }, { co: 'diament', ile: 1, szansa: 2 }],
   upior: [{ co: 'zloto', ile: 60, szansa: 100 }, { co: 'zloto', ile: 40, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 50 }, { co: 'los_stalowy', ile: 1, szansa: 10 }, { co: 'los_zelazny_helm', ile: 1, szansa: 10 }, { co: 'los_kolczuga', ile: 1, szansa: 8 }, { co: 'diament', ile: 1, szansa: 2 }],
 };
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {

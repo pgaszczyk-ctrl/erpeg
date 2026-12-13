@@ -23,7 +23,7 @@ export function doGeneratora(s: Siedlisko, G: number): Siedlisko {
     sciany: sk(s.sciany),
     namioty: s.namioty.map((n) => ({ ...n, x: n.x * G, y: n.y * G, w: n.w * G, d: n.d * G })),
     ognisko: { x: s.ognisko.x * G, y: s.ognisko.y * G },
-    ogniska: s.ogniska.map((o) => ({ x: o.x * G, y: o.y * G })),
+    ogniska: (s.typ === 'driady' ? [] : s.ogniska).map((o) => ({ x: o.x * G, y: o.y * G })),
     placki: s.placki?.map((v) => v * G),
     wieze: s.wieze.map((w) => ({ x: w.x * G, y: w.y * G })),
     rekwizyty: s.rekwizyty.map((q) => ({ ...q, x: q.x * G, y: q.y * G })),

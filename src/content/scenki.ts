@@ -80,7 +80,7 @@ export interface OpisScenki {
   geometria: Geometria;
   waga: number;
   /** Grupa: rodzaj i ile (od…do), elitka przy rekwizycie. */
-  grupa: { kind: RodzajWroga; ile: [number, number] };
+  grupa: { kind: RodzajWroga; ile: [number, number]; /** Etap 3a: co drugi członek innego rodzaju (zagroda: kopacze przy paszy). */ domieszka?: RodzajWroga };
   elita: RodzajWroga;
   rekwizyt: Rekwizyt;
   slad: Slad;
@@ -140,7 +140,7 @@ export const OPISY_SCENEK: Record<string, OpisScenki> = {
   },
   zagroda: {
     nr: 9, nazwa: { pl: 'Zagroda', en: 'The pen' }, zabudowa: ['wies'], geometria: 'zagroda', waga: 1.2,
-    grupa: { kind: 'glut', ile: [3, 4] }, elita: 'wielki_glut', rekwizyt: 'zagroda', slad: 'drobne',
+    grupa: { kind: 'glut', ile: [3, 4], domieszka: 'kopacz' }, elita: 'wielki_glut', rekwizyt: 'zagroda', slad: 'drobne',
     trop: { pl: '🌾 Rozsypana pasza ciągnie się od drogi do zagrody. Chochliki podkradają ją dla swoich szczurów.', en: '🌾 Spilled feed trails from the road to the pen. Imps are stealing it for their rats.' },
     zaWczesnie: { pl: 'Poganiacz z bandą stoi przy furtce.', en: 'The drover and his gang are at the gate.' },
     akcja: { pl: 'Otwórz furtkę', en: 'Open the gate' },

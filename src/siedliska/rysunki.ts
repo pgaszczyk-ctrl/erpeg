@@ -78,7 +78,8 @@ function pal(o: Obraz, bx: number, by: number, w: number, h: number, seed: numbe
 }
 
 /** Odcinek palisady (kilka pali), pale w px generatora świata. */
-export function rysujOdcinek(pale: Pal[]): Rysunek {
+/** `zywy` (obóz driad, etap 3a): żywy płot – pale obrośnięte liśćmi i pnączem, brama bez latarni. */
+export function rysujOdcinek(pale: Pal[], zywy = false): Rysunek {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of pale) {
     const h = p.brama ? WYS.slupBramy + 8 : WYS.pal + 2;
@@ -89,6 +90,17 @@ export function rysujOdcinek(pale: Pal[]): Rysunek {
   for (const p of [...pale].sort((a, b) => a.y - b.y)) {
     const bx = Math.round(p.x) - ox, by = Math.round(p.y) - oy;
     const v = hash(p.seed, 1, 77);
+    if (zywy) {
+      const h = p.brama ? WYS.slupBramy : WYS.pal - Math.floor(v * 4);
+      pal(o, bx, by, p.brama ? 5 : v < 0.3 ? 3 : 4, h, p.seed, !!p.brama);
+      // Liście na czubku i pnącze w dół pala.
+      for (let j = -2; j <= 3; j++) for (let i = -3; i <= 4; i++) {
+        if (Math.hypot(i - 0.5, j * 1.3) > 3.6 || hash(p.seed, i * 7 + j, 91) < 0.18) continue;
+        ustaw(o, bx + i, by - h + j, LISCIE[Math.min(3, Math.max(0, 2 - j + (i > 1 ? 1 : 0)))]);
+      }
+      for (let j = 4; j < h - 2; j += 2) if (hash(p.seed, j, 92) < 0.55) ustaw(o, bx + (j % 4 ? 0 : 2), by - h + j, LISCIE[1 + (j % 3 === 0 ? 1 : 0)]);
+      continue;
+    }
     if (p.brama) {
       pal(o, bx, by, 6, WYS.slupBramy, p.seed, true);
       // Mosiężna latarnia na ramieniu (gazowe światło obozu).

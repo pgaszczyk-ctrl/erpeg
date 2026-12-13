@@ -171,7 +171,7 @@ export interface ProfilBoss extends ProfilBaza {
 /** Sztuczki ponad rolą (zapowiedź NA stworze: poza, kumulacja energii, lekka czerwona mgiełka – decyzja właściciela). */
 export interface Sztuczki {
   /** Sieć: kłąb nici leci w miejsce bohatera i staje się siecią; kto w niej stoi – unieruchomiony do `trzymaMs` albo `ciosow` cięć. Ogień przepala. */
-  siec?: { odM: number; zasiegM: number; zapowiedzMs: number; predkosc: number; promienM: number; trzymaMs: number; trzymaLagodnieMs: number; ciosow: number; trwaMs: number; spowolnienie: number; coMs: number };
+  siec?: { odM: number; zasiegM: number; zapowiedzMs: number; predkosc: number; promienM: number; trzymaMs: number; trzymaLagodnieMs: number; ciosow: number; trwaMs: number; spowolnienie: number; coMs: number; wyglad?: 'korzenie' };
   /** Kradzież: porywa łup leżący na ziemi (nigdy z plecaka) i ucieka do nory; trafiony/zabity oddaje z premią. */
   kradziez?: { zasiegM: number; predkosc: number; noraM: [number, number]; premiaZlota: number };
   /** Podział: przy progach życia odrywa się mniejszy stwór (lód wstrzymuje); pęknięcia od połowy życia. */
@@ -189,6 +189,11 @@ export interface Sztuczki {
   mimikra?: { budziM: number; zapowiedzMs: number; obrazenie: number };
   /** Szał (elity): poniżej `progHp` życia szybszy i krócej odpoczywa; czerwone oczy/para jako znak. */
   szal?: { progHp: number; predkosc: number; odpoczynek: number };
+  /** Odrzut (etap 3a): zamach/klin, który trafił, odrzuca bohatera o `mocM` metrów (krótkie ogłuszenie `ms`). Zapowiedź: wysoko uniesiona łapa/gałąź. */
+  odrzut?: { mocM: number; ms: number };
+  /** Wezwanie (etap 3a, elity): po zapowiedzi na stworze (uniesione ręce, mgiełka) obok pojawia się `ile` pomocników rodzaju `rodzaj`;
+   *  najwyżej `maks` razy w życiu stwora, co `coMs`, tylko gdy bohater jest bliżej niż `odM`. */
+  wezwanie?: { odM: number; zapowiedzMs: number; ile: number; rodzaj: import('./fabula').RodzajWroga; coMs: number; maks: number };
 }
 
 /** SZ – szarża liniowa: zapowiedź, bieg po pasie; po chybieniu odsłonięty bok (dłuższy odpoczynek, ciosy ×1,5). */
@@ -204,6 +209,8 @@ export interface ProfilWynurzenie extends ProfilBaza {
   rodzaj: 'wynurzenie';
   kopanie: { odM: number; predkoscPod: number; maksPodMs: number; zakopMs: number; grudkiMs: number; promienM: number; obrazenie: number; coMs: number };
   klin: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
+  /** Z czego wychodzi (etap 3a): ziemia (grudki), woda (bąble – bagniak), piasek (szczypiec). */
+  teren?: 'ziemia' | 'woda' | 'piasek';
 }
 
 /** TA – taran/kolos (etap 2b): wolny, szeroki zamach z długą zapowiedzią; po nim długie okno na kontrę (ciosy ×1,5). */

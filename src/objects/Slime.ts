@@ -90,6 +90,17 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   dachowiec: { get name() { return tx('Dachowiec', 'Alley cat'); }, hp: 9, wanderSpeed: 20, chaseSpeed: 50, sightRange: 80, loseRange: 140, scale: 0.8, damage: 1, exp: 8 },
   rurowy_golem: { get name() { return tx('Rurowy golem', 'Pipe golem'); }, hp: 110, wanderSpeed: 8, chaseSpeed: 20, sightRange: 100, loseRange: 180, scale: 1.8, damage: 6, exp: 90 },
   skrzyniak: { get name() { return tx('Skrzyniak', 'Chestbiter'); }, hp: 40, wanderSpeed: 10, chaseSpeed: 32, sightRange: 60, loseRange: 120, scale: 1.1, damage: 3, exp: 35 },
+  // Dzicz i woda (atlas, etap 3a).
+  starsza_driada: { get name() { return tx('Starsza driada', 'Elder dryad'); }, hp: 45, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.4, damage: 3, exp: 45 },
+  debowiec: { get name() { return tx('Dębowiec', 'Oakguard'); }, hp: 50, wanderSpeed: 8, chaseSpeed: 20, sightRange: 90, loseRange: 170, scale: 1.6, damage: 4, exp: 40 },
+  stary_debowiec: { get name() { return tx('Stary dębowiec', 'Old oakguard'); }, hp: 110, wanderSpeed: 7, chaseSpeed: 18, sightRange: 110, loseRange: 200, scale: 2, damage: 6, exp: 95 },
+  niedzwiedz: { get name() { return tx('Niedźwiedź', 'Bear'); }, hp: 70, wanderSpeed: 10, chaseSpeed: 34, sightRange: 110, loseRange: 200, scale: 1.7, damage: 5, exp: 60 },
+  stary_niedzwiedz: { get name() { return tx('Stary niedźwiedź', 'Old bear'); }, hp: 140, wanderSpeed: 9, chaseSpeed: 32, sightRange: 130, loseRange: 230, scale: 2, damage: 7, exp: 120 },
+  bagniak: { get name() { return tx('Bagniak', 'Bogling'); }, hp: 14, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 0.9, damage: 2, exp: 12 },
+  szeroki_bagniak: { get name() { return tx('Szeroki bagniak', 'Broad bogling'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },
+  dzik: { get name() { return tx('Dzik', 'Boar'); }, hp: 22, wanderSpeed: 12, chaseSpeed: 34, sightRange: 90, loseRange: 160, scale: 1.1, damage: 3, exp: 18 },
+  piaskowy_szczypiec: { get name() { return tx('Piaskowy szczypiec', 'Sand pincer'); }, hp: 14, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 0.9, damage: 2, exp: 12 },
+  duzy_szczypiec: { get name() { return tx('Duży szczypiec', 'Great pincer'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },
   tkaczka: { get name() { return bezPajakow() ? tx('Wielki Przędziuch', 'Great Yarnling') : tx('Duża tkaczka', 'Great weaver'); }, hp: 50, wanderSpeed: 12, chaseSpeed: 34, sightRange: 120, loseRange: 240, scale: 1.7, damage: 3, exp: 45 },
   warg: { name: 'Warg', hp: 32, wanderSpeed: 11, chaseSpeed: 40, sightRange: 190, loseRange: 300, scale: 1.3, damage: 4, exp: 45, tint: 0x5a3a2a },
 };

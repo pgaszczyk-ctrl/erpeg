@@ -13,7 +13,7 @@
 
 import type { RodzajWroga } from './fabula';
 
-export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno';
+export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno' | 'driady';
 export type RozmiarSiedliska = 'czujka' | 'maly' | 'sredni' | 'duzy' | 'warownia' | 'wielki' | 'twierdza';
 
 /**
@@ -139,11 +139,17 @@ export const MIESZKANCY_SIEDLISK: Record<TypSiedliska, { czlonkowie: [RodzajWrog
   // Golemów i trolli jeszcze nie ma w bestiariuszu – na razie wargi, wilki i szkielety, a w środku Mosiężny Kozioł.
   rumowisko: { czlonkowie: [['warg', 0.45], ['wilk', 0.35], ['szkielet', 0.2]], szef: 'koziol', obstawa: 'warg', ileObstawy: 2, trudnosc: 3 },
   // Bagno: topielce (zombie), driady, wodne bańki, a w sercu wodnik przywołujący bańki.
-  bagno: { czlonkowie: [['zombie', 0.45], ['driada', 0.3], ['blob', 0.25]], szef: 'wodnik', obstawa: 'zombie', ileObstawy: 2, trudnosc: 3 },
+  // Bagno (atlas, etap 3a): bagniaki na płyciznach, bańki i topielce, rzadko szeroki bagniak; w sercu wodnik z bagniakami.
+  // Driady przeniosły się do własnego obozu.
+  bagno: { czlonkowie: [['bagniak', 0.42], ['zombie', 0.25], ['blob', 0.25], ['szeroki_bagniak', 0.08]], szef: 'wodnik', obstawa: 'bagniak', ileObstawy: 2, trudnosc: 3 },
+  // Obóz driad (etap 3a): driady-zwiadowczynie i dębowce, w mateczniku starsza driada z dębowcem; rzadko stary dębowiec.
+  driady: { czlonkowie: [['driada', 0.6], ['debowiec', 0.32], ['stary_debowiec', 0.08]], szef: 'starsza_driada', obstawa: 'debowiec', ileObstawy: 1, trudnosc: 2 },
 };
 
 /** Udział typów wśród siedlisk (gdy teren pozwala na kilka): obóz najczęściej. */
 export const TYPY_SIEDLISK: [TypSiedliska, number][] = [['oboz', 0.5], ['rumowisko', 0.3], ['bagno', 0.2]];
+/** W lesie (atlas, etap 3a): obóz driad najczęściej, bo pilnują młodych drzew. */
+export const TYPY_W_LESIE: [TypSiedliska, number][] = [['driady', 0.55], ['oboz', 0.25], ['rumowisko', 0.2]];
 
 /** Rumowisko skalne (etap 3): skały różnej wielkości w skupiskach, kamienne przesmyki i otwarte place do walki. */
 export const RUMOWISKO = {

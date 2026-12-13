@@ -2,6 +2,7 @@
 // i mapy, obrys nieregularny kurczony do wolnego miejsca, zmiana podłoża zamiast nakładki, stałe punkty spawnów.
 // Wynik ma kształt Siedlisko (pola obozu puste), więc rejestr, kolizje, Worker i Widok obsługują wszystkie typy.
 import { rng } from '../rng';
+import { planujOboz } from './plan';
 import { RUMOWISKO, BAGNO, TEREN_SIEDLISK, MIESZKANCY_SIEDLISK, WERSJA_SIEDLISK, type TypSiedliska, type RozmiarSiedliska } from '../content/siedliska';
 import type { RodzajWroga } from '../content/fabula';
 import type { Siedlisko, Spawn, TerenSiedliska } from './typy';
@@ -234,5 +235,27 @@ export function planujBagno(id: string, x: number, y: number, t: TerenSiedliska,
   s.stwory = mieszkancy('bagno', ile(Q.czlonkowie), r, 1.2);
   s.trudnosc = MIESZKANCY_SIEDLISK.bagno.trudnosc;
   s.ramka = ramkaZ([...obrys, ...s.sciezki.flatMap((q) => q.pts)], 10 * M);
+  return s;
+}
+
+// ============================================================================ obóz driad (atlas, etap 3a)
+
+/**
+ * Obóz driad przy mateczniku: ten sam planer co obóz z palisadą (obrys, bramy, ścieżki), ale palisada jest żywym
+ * płotem z gałęzi, schronienia to szałasy, nie ma ognisk, wież, jaskini ani skrzyń – tylko pieńki i stosy gałęzi.
+ */
+export function planujObozDriad(id: string, x: number, y: number, t: TerenSiedliska, M: number, region = 'umiarkowany'): Siedlisko | null {
+  const s = planujOboz(id, x, y, t, M, region);
+  if (!s) return null;
+  const r = rng(hashSiedliska(`${id}:driady:v${WERSJA_SIEDLISK}`));
+  s.typ = 'driady';
+  s.namioty = s.namioty.map((n) => ({ ...n, ksztalt: 'szalas' }));
+  s.wieze = [];
+  s.nadOgniem = s.ogniska.map(() => null);
+  s.jaskinia = null;
+  s.rekwizyty = s.rekwizyty.map((q) => ({ ...q, rodzaj: q.seed % 2 ? 'pienek' : 'drewno' }));
+  const MZ = MIESZKANCY_SIEDLISK.driady;
+  s.stwory = { czlonkowie: s.stwory.czlonkowie.map(() => losujWage(MZ.czlonkowie, r())), berserk: s.stwory.czlonkowie.map(() => false), moc: s.stwory.moc, szef: MZ.szef, obstawa: MZ.obstawa, ileObstawy: MZ.ileObstawy };
+  s.trudnosc = MZ.trudnosc;
   return s;
 }

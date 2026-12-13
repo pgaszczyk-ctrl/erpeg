@@ -32,6 +32,15 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   wielki_glut: { ogien: 0.5, mroz: 1.5 },
   // Driada to drewno i liście.
   driada: { ogien: 1.75, mroz: 0.75 },
+  starsza_driada: { ogien: 1.75, mroz: 0.75 },
+  debowiec: { ogien: 1.5, fizyczny: 0.8 },
+  stary_debowiec: { ogien: 1.5, fizyczny: 0.8 },
+  bagniak: { piorun: 1.75, ogien: 0.75 },
+  szeroki_bagniak: { piorun: 1.75, ogien: 0.75 },
+  niedzwiedz: { mroz: 0.75 },
+  stary_niedzwiedz: { mroz: 0.75 },
+  piaskowy_szczypiec: { mroz: 1.5, ogien: 0.75 },
+  duzy_szczypiec: { mroz: 1.5, ogien: 0.75 },
   // Nieumarli: światło i ogień ich palą, zimno im nie szkodzi.
   zombie: { ogien: 1.5, swiatlo: 1.5, mroz: 0 },
   szkielet: { fizyczny: 0.75, swiatlo: 2, mroz: 0, ogien: 0.25 }, // ogień ledwo liże gołe kości i ich nie zapala (magiaZywiolow.ts)
