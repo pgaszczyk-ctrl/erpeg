@@ -271,8 +271,8 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         float depth=vViewPosition.z;
         if(depth<eyeDepth-.26){
           vec2 dir=vViewPosition.xy/max(.01,depth);
-          float frontal=smoothstep(.22,.94,abs(vNormal.z));
-          float extent=mix(mix(.31,.91,frontal),.135,smoothstep(8.,45.,eyeDepth));
+          // Keep the aperture identical for walls, trim and balcony rails.
+          float extent=mix(.73,.135,smoothstep(8.,45.,eyeDepth));
           float edge=length((dir-vec2(0.,.11))*vec2(.81,1.)) - extent;
           if(depth<1.38 || edge<0.) discard;
           if(edge<.07 && fract(dot(floor(gl_FragCoord.xy),vec2(.5,.375)))>edge/.07)discard;
