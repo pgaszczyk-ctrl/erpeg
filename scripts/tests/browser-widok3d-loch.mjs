@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disable-dev-shm-usage'],
 });
 const base = 'http://127.0.0.1:4198',
-  out = 'work/widok3d';
+  out = 'work/widok3d-loch';
 await mkdir(out, { recursive: true });
 try {
   const page = await browser.newPage({
@@ -38,11 +38,8 @@ try {
     window.s = window.__game.scene.getScene('game');
   });
   await page.evaluate(() => {
-    const { x, y } = s.player;
-    const a = s.view3d.axes(0.5, -0.9);
-    const w = { id: 'local-cave', rodzaj: 'jaskinia', x: x + a.x * 10, y: y + a.y * 10, seed: 17351 };
-    s.lochy.addTutorial(w);
-    window.entry = w;
+    window.entry = s.lochy.lista.find((w) => w.id === 'rury-3d-piwnica');
+    if (!window.entry || s.inCombat()) throw Error('Missing or blocked cellar');
   });
   const choose = async () => {
     await page.waitForFunction(() => window.__game.scene.getScene('ui').dialogChoose !== undefined);
@@ -53,7 +50,7 @@ try {
       fn(0);
     });
   };
-  await page.waitForFunction(() => s.interactionSelection.id === 'dungeon:local-cave', null, { timeout: 15000 });
+  await page.waitForFunction(() => s.interactionSelection.id === 'dungeon:rury-3d-piwnica', null, { timeout: 15000 });
   console.log('Entrance', await page.locator('.hs-akcja').getAttribute('title'));
   await shot('entrance');
   await page.locator('.hs-akcja').tap();

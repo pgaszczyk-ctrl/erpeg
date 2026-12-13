@@ -8,7 +8,14 @@ interface Frame {
   equipment: { bron: string | null; zbroja: string | null; helm: string | null; buty: string | null };
   weaponKind?: 'luk' | 'magia';
   selected: string | null;
-  enemies: readonly (Point & { hp: number; visible: boolean; isDead: boolean })[];
+  enemies: readonly (Point & {
+    kindId?: string;
+    nazwaWalki?: string;
+    peaceful?: boolean;
+    hp: number;
+    visible: boolean;
+    isDead: boolean;
+  })[];
   shots: readonly Point[];
   pickups: readonly (Point & { active: boolean; visible: boolean })[];
   people: readonly Point[];
@@ -22,11 +29,16 @@ export interface View3D {
   project(x: number, y: number, lift?: number): Point;
   toWorld(x: number, y: number): Point;
   turn(x: number, y: number): void;
-  hit(): void;
+  hit(strong?: boolean, spin?: boolean): void;
   toggle(): boolean;
   zoom(scale: number): void;
   dispose(): void;
   stats(): {
+    walkers: number;
+    eyeDistance: number;
+    attack: number;
+    weather: string;
+    pipe?: Point;
     pipes: number;
     tiles: number;
     queue: number;

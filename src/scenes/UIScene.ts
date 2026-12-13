@@ -365,6 +365,10 @@ export class UIScene extends Phaser.Scene {
     const k = skalaKontrolek();
     const odX = hudKompakt() ? (22 + ODSTEP_OD_KRAWEDZI / 2) * k + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
     this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 * k + sa.b : 30) : 16));
+    if(TEST && hudKompakt() && new URLSearchParams(location.search).get('widok')==='3d'){
+      this.joyHome.x+=Math.min(32,width*.038);
+      this.joyHome.y-=Math.min(20,height*.05);
+    }
     joyHome.x = this.joyHome.x;
     joyHome.y = this.joyHome.y;
     this.joyArrows.setPosition(this.joyHome.x, this.joyHome.y);

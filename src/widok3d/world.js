@@ -1,5 +1,9 @@
 // Procedural meshes from the Rury prototype. Only the game owns movement and interactions.
 import * as T from 'three';
+import { previewRury } from './rury';
+import { zasoby } from '../content/zasoby';
+import { weather } from '../weather';
+import { makeWeather } from './sky';
 import { PX_PER_M as P, ROAD_KINDS, distToPolyline } from '../map/CityMap';
 import { ruryPrzyUlicy } from '../map/rury09';
 import { GEN_DOTS } from '../map/ziemia09';
@@ -35,10 +39,16 @@ export function createWorld(host) {
   const screen = renderer.domElement;
   const container = document.getElementById('game');
   const params = new URLSearchParams(location.search);
+  const controlsStyle = document.createElement('style');
+  controlsStyle.textContent = `html body.hud-kompakt #hud-ster{
+    --kr:calc(18px * var(--k) + env(safe-area-inset-right) + min(40px, 5vw))!important;
+    --kb:calc(12px * var(--k) + env(safe-area-inset-bottom) + min(20px, 5vh))!important}
+    html.exp-obrot body.hud-kompakt #hud-ster{--kr:calc(18px * var(--k) + min(40px,5vh))!important;--kb:calc(12px * var(--k) + min(20px,5vw))!important}`;
+  container.append(controlsStyle);
   const meter = params.get('fps3d') === '1' ? document.createElement('output') : null;
   if (meter) {
     meter.style.cssText =
-      'position:absolute;top:5px;left:50%;transform:translateX(-50%);background:#102332cc;color:#fff4cd;border-radius:4px;padding:3px 7px;font:12px monospace;pointer-events:none;z-index:4';
+      'position:absolute;top:clamp(54px,9vh,76px);left:50%;transform:translateX(-50%);background:#102332cc;color:#fff4cd;border-radius:4px;padding:3px 7px;font:12px monospace;pointer-events:none;z-index:4';
     container.append(meter);
   }
   renderer.shadowMap.enabled = true;
@@ -72,6 +82,7 @@ void main(){vec3 d=normalize(dir);float h=max(d.y,0.);vec3 c=mix(vec3(1.,.884,.6
     }),
   );
   scene.add(sky);
+  const atmosphere = makeWeather(scene);
   function canvas(w, h = w) {
     let e = document.createElement('canvas');
     e.width = w;
@@ -111,7 +122,7 @@ void main(){vec3 d=normalize(dir);float h=max(d.y,0.);vec3 c=mix(vec3(1.,.884,.6
   function stone(type) {
     let c = canvas(256),
       roof = type == 2;
-    paint(c, ['#98765d', '#796956', '#73342b'][type], 0, 0, 256, 256);
+    paint(c, ['#98765d', '#796956', '#433940'][type], 0, 0, 256, 256);
     let w = roof ? 16 : 32,
       h = roof ? 16 : type ? 16 : 22;
     for (let j = 0; j < 256; j += h)
@@ -122,7 +133,7 @@ void main(){vec3 d=normalize(dir);float h=max(d.y,0.);vec3 c=mix(vec3(1.,.884,.6
           [
             ['#dbb486', '#dbb991', '#ccb090', '#dfb685', '#c8a07b', '#e6c095'],
             ['#ac9882', '#c8ab8a', '#a99581', '#bca78d'],
-            ['#cc5e36', '#bb5033', '#d16c41', '#c35330', '#cf5e35'],
+            ['#ddd7d2', '#cdc8be', '#d5d2cd', '#d8ccbf', '#d9d4ca'],
           ][type],
         );
         paint(c, clr, x + 1, y + 1, w - 2, h - 2);
@@ -162,7 +173,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
 
   const faces = [],
     houses = [];
-  function facade(bg, shutter, door = false) {
+  function facade(bg, shutter, door = false, style = 0) {
     let c = canvas(192, 192),
       f = (...a) => paint(c, ...a);
     f(bg, 0, 0, 192, 192);
@@ -174,6 +185,12 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       f('#ffde953d', x + 1, y + 1, w - 2, 2);
       f('#351e2744', x + w - 3, y + 1, 3, h);
     }
+    if (style === 1 || style === 3)
+      for (let y = 0; y < 192; y += 13)
+        for (let x = -(y % 2) * 17; x < 192; x += 36) {
+          f(style === 1 ? '#582e3055' : '#42607233', x, y, 36, 13);
+          f(pick(['#facfa035', '#41213e30', '#ffffff18']), x + 1, y + 1, 34, 11);
+        }
     beam(0, 0, 9, 192);
     beam(186, 0, 6, 192);
     beam(0, 0, 192, 10);
@@ -199,11 +216,22 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
           f(gr, x, y, 28, 37);
           f('#ffdda84d', x + 2, y + 3, 4, 30);
         }
-      for (let x of [20, 140]) {
-        beam(x, 44, 32, 93, shutter);
-        for (let y = 53; y < 133; y += 8) f('#23192755', x + 3, y, 25, 3);
-        for (let y of [49, 124]) beam(x, y, 31, 5, shutter);
-      }
+      if (style === 1 || style === 3) {
+        for (let x of [38, 139]) beam(x, 35, 15, 104, style === 1 ? '#473c40' : '#efe0b3');
+        for (let i = 0; i < 5; i++) beam(39 + 11 * i, 35 - 4 * i, 114 - 22 * i, 6, style === 1 ? '#efbb7f' : '#ebdfce');
+        for (let y of [65, 106]) beam(63, y, 67, 4, '#42303a');
+        for (let x of [78, 111]) beam(x, 47, 3, 81, '#714836');
+      } else if (style === 2) {
+        for (const x of [19, 159]) beam(x, 12, 12, 157, '#325150');
+        beam(21, 166, 149, 10, '#386967');
+        beam(18, 19, 152, 8, '#325150');
+        for (let x = 43; x < 157; x += 23) beam(x, 24, 7, 9, '#e2b155');
+      } else
+        for (let x of [20, 140]) {
+          beam(x, 44, 32, 93, shutter);
+          for (let y = 53; y < 133; y += 8) f('#23192755', x + 3, y, 25, 3);
+          for (let y of [49, 124]) beam(x, y, 31, 5, shutter);
+        }
       beam(49, 138, 94, 10, '#dab685');
       f('#54272b46', 54, 149, 84, 7);
       if (rand() < 0.58) {
@@ -222,12 +250,62 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
   }
   const walls = [
       ['#ffdfa8', '#396965'],
-      ['#e39768', '#35666a'],
-      ['#fed49b', '#8c4231'],
-      ['#f1bb79', '#4f643c'],
-      ['#ffe1b9', '#53798a'],
-    ].map((t) => facade(...t)),
+      ['#c16b57', '#35666a'],
+      ['#81b5a5', '#8c4231'],
+      ['#acb8bd', '#4f643c'],
+      ['#f0c992', '#53798a'],
+    ].map(([bg, shutter], i) => facade(bg, shutter, false, i)),
     door = facade('#edc38e', '#333', true);
+  // Distance in view space is independent of aspect ratio, screen DPI and zoom.
+  // An apartment gets a stable light mask from its floor and facade coordinates.
+  for (const m of [rock, flat, roofMat, ...faces]) {
+    m.customProgramCacheKey = () => (m === door ? 'door' : m.emissiveMap ? 'window' : 'scenery');
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.eyeDepth = clipAt;
+      shader.fragmentShader =
+        'uniform float eyeDepth;\n' +
+        shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `
+        #include <clipping_planes_fragment>
+        float depth=vViewPosition.z;
+        if(depth<eyeDepth-.26){
+          vec2 dir=vViewPosition.xy/max(.01,depth);
+          float frontal=smoothstep(.22,.94,abs(vNormal.z));
+          float extent=mix(mix(.31,.91,frontal),.135,smoothstep(8.,45.,eyeDepth));
+          float edge=length((dir-vec2(0.,.11))*vec2(.81,1.)) - extent;
+          if(depth<1.38 || edge<0.) discard;
+          if(edge<.07 && fract(dot(floor(gl_FragCoord.xy),vec2(.5,.375)))>edge/.07)discard;
+        }`,
+        );
+      if (m.emissiveMap && m !== door)
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `
+        #include <map_fragment>
+        vec2 bay=fract(vMapUv);
+        vec2 wallCell=floor(vMapUv);
+        float curtain=fract(sin(dot(wallCell,vec2(34.15,87.84)))*2614.9);
+        if(bay.x>.32&&bay.x<.68&&bay.y>.32&&bay.y<.76){
+          if(curtain<.18&&bay.y>.42+curtain*1.65)diffuseColor.rgb=vec3(.22,.086,.041)*(.71+.29*step(.15,fract(bay.y*24.)));
+          else if(curtain>.64)diffuseColor.rgb*=vec3(.64,.83,1.14);
+        }
+      `,
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `
+        vec2 room=floor(vEmissiveMapUv);
+        float seed=fract(sin(dot(room,vec2(17.231,67.721)))*19453.57);
+        if(seed<.39&&curtain>.13){
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance*=mix(vec3(1.,.58,.27),vec3(.95,1.,1.24),seed*2.5);
+        }else totalEmissiveRadiance=vec3(0.);
+      `,
+          );
+    };
+  }
   let groups = new Map(),
     cell = 0,
     chunked = [];
@@ -323,7 +401,9 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       l = hypot(dx, dz);
     return [l, dx / l, dz / l, -atan2(dz, dx)];
   }
-  function house([r, l, type, name], idx, entryPoint, details) {
+  function house([r, l, type, name], idx, entryPoint, details, snow) {
+    const style = floor(rand() * walls.length),
+      metal = [0x398179, 0xc66831, 0xc38d3a, 0x446482, 0x9d3e2e][style];
     let [x, z] = center(r),
       bottom = min(...r.map((p) => height(...p))),
       base = max(...r.map((p) => height(...p))) + 0.17;
@@ -352,9 +432,9 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     let proj = r.map(([X, Z]) => (X - x) * uz - (Z - z) * ux),
       middle = (max(...proj) + min(...proj)) / 2,
       span = max(1, (max(...proj) - min(...proj)) / 2),
-      rh = min(4.6, span * 0.7),
-      tint = pick([0xffe6c6, 0xfffcf4, 0xe4ccbd, 0xffbd86, 0xf5ebca]),
-      wall = pick(walls);
+      rh = min([5.4, 1.1, 4, 2.1, 6][style], span * [0.91, 0.24, 0.63, 0.39, 0.86][style]),
+      tint = C([0xbb5434, 0x4f616b, 0x3c847f, 0x425983, 0x993c46][style]).lerp(C(0xf4f8ff), snow * 0.95),
+      wall = walls[style];
     houses.push({
       r,
       x,
@@ -406,7 +486,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         b = r[(j + 1) % r.length],
         point = (d, y, o = 0) => [a[0] + dx * d - dz * o, y, a[1] + dz * d + dx * o];
       if (L < 0.01) continue;
-      let n = max(1, round(L / 3.5)),
+      let n = max(1, round(L / [3.7, 2.75, 4.4, 3.2, 3.9][style])),
         w = L / n;
       quad(
         rock,
@@ -428,6 +508,11 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         n,
         size,
       );
+      if (L > 1.8) {
+        const uv = batch(wall).u,
+          shift = abs((idx * 13 + j * 23) % 173);
+        for (let i = uv.length - 8; i < uv.length; i += 2) uv[i] += shift;
+      }
       let cuts = [0, L],
         d1 = ridge(a),
         d2 = ridge(b);
@@ -437,7 +522,14 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
           v = cuts[k],
           y = up([a[0] + u * dx, a[1] + u * dz]),
           Y = up([a[0] + v * dx, a[1] + v * dz]);
-        quad(flat, 0xe3aa70, point(u, top), point(v, top), point(v, Y), point(u, y));
+        quad(
+          flat,
+          [0xe3aa70, 0xb46045, 0x558d7d, 0xafb6c2, 0xdfb57b][style],
+          point(u, top),
+          point(v, top),
+          point(v, Y),
+          point(u, y),
+        );
         box(
           wood,
           ...point((u + v) / 2, (y + Y) / 2),
@@ -449,7 +541,76 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
           atan2(Y - y, v - u),
         );
       }
+      // A single landmark per roof. Keep the outline even in distant sectors.
+      if (sides[j] === main && L > 8 && inside(houses.at(-1), x, z) && span > 2.1) {
+        const y = up([x, z]);
+        if (style === 2 || style === 3) {
+          solid(tube, 0x745143, x, y - 0.24, z, 1.41, 3.4, 1.41);
+          for (const d of [0.2, 1.31]) solid(tube, gold, x, y + d, z, 1.51, 0.14, 1.51);
+          solid(pine, snow > 0.56 ? 0xdbeaf4 : metal, x, y + 2.6, z, 1.98, 2.64, 1.98);
+          orb(gold, x, y + 3.99, z, 0.23, 0.33, 0.23);
+          box(iron, x, y + 4.55, z, 0.08, 1.1, 0.08);
+          box(0xc5482c, x + 0.55, y + 4.86, z, 1.1, 0.48, 0.06);
+        } else if (style === 1) {
+          solid(tube, teal, x, y + 0.35, z, 1.9, 3.4, 1.9);
+          for (const d of [-0.21, 1.93]) solid(tube, 0xcf884a, x, y + d, z, 2, 0.22, 2);
+          orb(metal, x, y + 2, z, 1.9, 0.76, 1.9);
+          section(0xaf602e, [x, y + 2.65, z], [x, y + 3.52, z], 0.26);
+          section(0xaf602e, [x, y + 3.48, z], [x + 2.12, y + 3.48, z], 0.26);
+        }
+      }
       if (!details) continue;
+      // Long facades alternate street-level arcades, striped awnings and vents.
+      if (L > 8 && size > 1) {
+        const fabric = [0x287a67, 0x964230, 0x99512c, 0x584575, 0x9b3429][style];
+        for (let bay = 0; bay < n; bay++) {
+          const mid = (bay + 0.5) * w;
+          if (j === front && abs(mid - offset) < w * 1.25) continue;
+          const variant = abs((bay + j + idx) % 6);
+          if (variant === 1 || variant === 2) {
+            for (let t = -2; t <= 2; t++) {
+              const at = mid + t * w * 0.145,
+                stripe = t % 2 ? 0xf9db99 : fabric;
+              box(stripe, ...point(at, base + 2.35, 0.49), w * 0.146, 0.12, 1.13, ang, 0.32);
+              box(stripe, ...point(at, base + 2.11, 1), w * 0.146, 0.23, 0.09, ang);
+            }
+          } else if (variant === 4) {
+            box(iron, ...point(mid, base + 1.4, 0.07), w * 0.62, 2.25, 0.12, ang);
+            for (const sign of [-1, 1])
+              box(metal, ...point(mid + sign * w * 0.31, base + 1.4, 0.17), 0.16, 2.42, 0.19, ang);
+            for (let k = 0; k < 6; k++)
+              box(wood, ...point(mid, base + 0.5 + k * 0.35, 0.19), w * 0.61, 0.18, 0.16, ang, 0.34);
+            solid(torus, gold, ...point(mid, base + 1.47, 0.34), 0.56, 0.56, 0.56, ang);
+            for (let k = 0; k < 3; k++)
+              box(gold, ...point(mid, base + 1.47, 0.34), 1.08, 0.078, 0.084, ang, 0, (k * PI) / 3);
+          }
+        }
+      }
+      if (L > 5 && (style === 2 || style === 4)) {
+        for (let i = 1; i < n; i += 3) {
+          const d = (i + 0.5) * w;
+          if (size > 1) {
+            const y = base + 2.83;
+            box(wood, ...point(d, y, 0.49), w * 0.88, 0.19, 1.06, ang);
+            box(metal, ...point(d, y + 0.82, 0.95), w * 0.88, 0.12, 0.14, ang);
+            for (let f = -3; f <= 3; f++) box(iron, ...point(d + w * 0.14 * f, y + 0.41, 0.95), 0.066, 0.79, 0.07, ang);
+            box(0x536e37, ...point(d, y + 0.82, 1.13), w * 0.52, 0.31, 0.32, ang);
+            for (let f = -2; f <= 2; f++)
+              orb(f % 2 ? 0xffbe53 : 0xd64b37, ...point(d + 0.32 * f, y + 1, 1.16), 0.15, 0.135, 0.15);
+          }
+        }
+      }
+      if (style === 1 && L > 5) {
+        const a = point(1.02, base + 0.4, 0.28),
+          b = point(1.02, top + 0.55, 0.28);
+        section(0xb46a3c, a, b, 0.21);
+        section(0xb46a3c, b, point(L - 0.5, top + 0.55, 0.28), 0.21);
+        for (let i = 0; i < size; i++)
+          section(gold, point(1.02, base + i * 2.84 + 0.7, 0.28), point(1.02, base + i * 2.84 + 0.93, 0.28), 0.26);
+        const mid = point(L * 0.5, top - 0.24, 0.38);
+        solid(torus, gold, ...mid, 0.81, 0.81, 0.81, ang);
+        for (let k = 0; k < 4; k++) box(0xb68746, ...mid, 1.55, 0.085, 0.11, ang, 0, (k * PI) / 4);
+      }
       if (L > 2) {
         if (j === front) {
           w = min(3.35, L);
@@ -465,7 +626,12 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
             point(f * w, entry + 2.86, 0.055),
           );
           box(0x79402c, ...point(d, entry + 2.72, 0.45), w, 0.16, 1.3, ang, 0.22);
-          box(0xd67a44, ...point(d, entry + 2.76, 0.48), w + 0.1, 0.1, 1.31, ang, 0.22);
+          for (let st = 0; st < 7; st++) {
+            const mid = d + ((st - 3) * w) / 7,
+              c = st % 2 ? metal : 0xffe3af;
+            box(c, ...point(mid, entry + 2.78, 0.52), w / 7 + 0.012, 0.11, 1.36, ang, 0.22);
+            box(c, ...point(mid, entry + 2.49, 1.17), w / 7, 0.26, 0.09, ang);
+          }
           box(0xa08266, ...point(d, entry - 0.13, 0.45), w * 0.74, 0.34, 1, ang);
           if (L > 13 && d < L - 3) {
             let b = d + w * 0.64;
@@ -477,8 +643,8 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
             solid(oct, 0xffd173, ...point(b, entry + 2.86, 1), 0.103, 0.38, 0.28, ang);
           }
         }
-        if (L > 9)
-          for (let dd = 4; dd < L - 1; dd += 13) {
+        if (L > 9 && style !== 3)
+          for (let dd = 4; dd < L - 1; dd += 22) {
             let p = point(dd, top, -1.62);
             if (!inside(houses[houses.length - 1], p[0], p[2])) continue;
             box(0xa54e33, ...p, 1.05, 4.6, 0.89, ang);
@@ -558,10 +724,11 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       for (let i of [-2, 0, 2]) box(0x3f5154, ...at(i, -10), 1, 4, 0.28, a);
     }
   }
-  function tree(x, z) {
+  function tree(x, z, snow = 0) {
     let s = 0.62 + rand() * 0.51,
       h = height(x, z),
       c = pick([0x769334, 0x88aa33, 0x577d39, 0x638433, 0x9ca934, 0x417045, 0x7b9631, 0x9aab40, 0xbc8730]);
+    if (snow > 0.18) c = C(c).lerp(C(0xc2d8df), snow * 0.59);
     sector(x, z, 2);
     box(0x62412d, x, h + 1.88 * s, z, 0.52 * s, 4.9 * s, 0.49 * s, rand() * 3, 0, 0.08);
     for (let k of [-1, 1])
@@ -587,18 +754,20 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         0.23,
       );
     }
+    if (snow > 0.35) orb(0xe3edf7, x, h + 7.61 * s, z, 2.18 * s, 1.15 * s, 2.18 * s);
     orb(C(c).multiplyScalar(1.19), x, h + 6.37 * s, z, 2.55 * s, 2.1 * s, 2.59 * s, t, 0.3);
   }
   let lampList = [];
   function lamp(x, z) {
     sector(x, z, 1);
     let y = height(x, z);
-    lampList.push([x, y + 3.46, z]);
+    const on = abs(sin(x * 1.17 + z * 0.91)) > 0.26;
+    if (on) lampList.push([x, y + 3.46, z]);
     box(iron, x, y + 1.6, z, 0.13, 3.54, 0.13);
     box(iron, x, y + 0.3, z, 0.39, 0.79, 0.39);
     for (let d of [0.7, 2.4, 2.93, 3.8]) box(gold, x, y + d, z, 0.25, 0.13, 0.25);
     box(iron, x, y + 3.01, z, 0.57, 0.11, 0.57);
-    box(0xffcd6a, x, y + 3.39, z, 0.44, 0.69, 0.44, 0, 0, 0, lit);
+    box(on ? 0xffcd6a : 0x42545b, x, y + 3.39, z, 0.44, 0.69, 0.44, 0, 0, 0, on ? lit : flat);
     for (let dx of [-0.24, 0.24]) for (let dz of [-0.24, 0.24]) box(iron, x + dx, y + 3.39, z + dz, 0.052, 0.74, 0.052);
     solid(pine, 0x296067, x, y + 3.94, z, 0.56, 0.52, 0.56);
     orb(gold, x, y + 4.25, z, 0.098, 0.16, 0.098);
@@ -624,6 +793,24 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
   // Rigid parts share one coloured mesh per joint. The existing polygon batcher
   // is empty between tiles, so this needs no additional geometry library.
   const rigidMat = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const pedestrianMat = rigidMat.clone();
+  const strideClock = { value: 0 };
+  pedestrianMat.onBeforeCompile = (shader) => {
+    shader.uniforms.walkTime = strideClock;
+    shader.vertexShader =
+      'uniform float walkTime;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      if(position.y<.45&&abs(position.x)<.31){
+        float stride=sin(walkTime*5.2)*sign(position.x);
+        transformed.z+=.17*stride*(1.-position.y*2.);
+        transformed.y+=.087*max(stride,0.);
+      }
+    `,
+      );
+  };
   const templates = new Map();
   function pack(joint, kind) {
     const parts = joint.children.filter((o) => o.isMesh);
@@ -649,17 +836,18 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     if (kind) templates.set(kind, mesh);
     joint.add(new T.Mesh(mesh, rigidMat));
   }
-  function hero(npc = false) {
+  function hero() {
     let root = group(scene),
       body = group(root),
-      head = group(body, 0, 1.44, 0),
+      head = group(body, 0, 1.51, -0.02),
       arms = [],
       legs = [],
-      blue = npc ? pick([0x42796a, 0x984536, 0x6e557c, 0x96602e]) : 0x273b61,
+      blue = 0x156173,
       brown = 0x5b3126,
       skin = 0xf5ab72,
-      hair = npc ? pick([0x512918, 0xe5a34b, 0x482623]) : 0x9f401b,
-      red = npc ? 0xffd692 : 0xf44913;
+      hair = 0x803022,
+      red = 0xe8351a;
+    head.scale.set(0.86, 0.91, 0.86);
     part(body, ball, blue, 0, 0.92, 0, 0.34, 0.44, 0.245);
     part(body, cube, blue, 0, 0.75, 0, 0.53, 0.27, 0.39);
     part(body, cube, brown, 0, 0.785, 0, 0.57, 0.102, 0.41);
@@ -671,7 +859,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       part(
         head,
         oct,
-        hair,
+        [0x983020, 0xa84417, 0xc05b1d, 0x9d361a][j % 4],
         sin(t) * 0.335,
         0.135 + 0.07 * rand() - 0.17 * cos(t),
         cos(t) * 0.326,
@@ -687,7 +875,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       part(
         head,
         oct,
-        npc ? hair : pick([0xbc4e1b, 0xa53b16, 0xbd511d]),
+        pick([0xd96d29, 0xb43e16, 0xf59035]),
         rand() * 0.4 - 0.2,
         0.393 + rand() * 0.072,
         rand() * 0.35 - 0.18,
@@ -698,10 +886,47 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         j,
         0.63,
       );
+    // Pilot goggles, loose forelock, stepped locks and a side braid.
+    part(head, disk, brown, 0, 0.196, 0.059, 0.492, 0.093, 0.466);
+    for (const a of [-1, 1]) {
+      part(head, torus, gold, 0.17 * a, 0.2, -0.37, 0.158, 0.158, 0.158, 0, -0.32 * a);
+      part(head, disk, 0x194358, 0.17 * a, 0.2, -0.37, 0.145, 0.05, 0.145, PI / 2, -0.33 * a);
+      part(head, cube, 0x8eeade, 0.17 * a - 0.02, 0.241, -0.411, 0.078, 0.043, 0.031);
+      part(head, cube, 0xffddb5, a * 0.14 - 0.016, -0.02, -0.409, 0.027, 0.032, 0.016);
+      part(head, cube, 0xbf603f, a * 0.236, -0.127, -0.313, 0.075, 0.026, 0.046, 0, -0.47 * a);
+      part(head, oct, skin, 0.395 * a, -0.009, 0.025, 0.113, 0.135, 0.091, 0, 0, -0.62 * a);
+      part(head, torus, gold, 0.42 * a, -0.122, 0.046, 0.054, 0.062, 0.047, 0, 1.3);
+      for (let j = 0; j < 4; j++) {
+        part(
+          head,
+          cube,
+          [0xb8401c, 0xcc5a21, 0xe57a2f, 0xa73a16][j],
+          a * (0.068 + j * 0.088),
+          0.037 + 0.024 * j,
+          0.469 - 0.018 * j * j,
+          0.112,
+          0.37 - 0.035 * j,
+          0.12,
+          0.19,
+          0.15 * a * j,
+          0.15 * a,
+        );
+      }
+      part(body, oct, blue, 0.193 * a, 0.595, 0.132, 0.216, 0.327, 0.17, 0.13, 0, 0.24 * a);
+      part(body, cube, 0xeaac42, 0.233 * a, 0.488, 0.242, 0.193, 0.038, 0.045, 0.02, 0, 0.28 * a);
+      part(body, cube, brown, 0.145 * a, 0.96, -0.221, 0.076, 0.409, 0.06, 0, 0, 0.53 * a);
+    }
+    part(head, oct, 0xdc6424, -0.14, 0.49, 0.111, 0.111, 0.325, 0.125, 0.59, 0, 0.9);
+    part(head, oct, 0xfaa03d, -0.04, 0.51, 0.105, 0.07, 0.224, 0.103, 0.33, 0, 0.39);
+    for (let i = 0; i < 4; i++)
+      part(head, ball, i === 2 ? gold : 0xa84520, 0.31 + i * 0.038, -0.135 - i * 0.088, 0.31, 0.095, 0.092, 0.093);
     part(body, ball, red, 0, 1.163, -0.017, 0.394, 0.156, 0.321);
     let tail = group(body, -0.23, 1.18, 0.23);
     part(tail, cube, red, -0.18, 0.014, 0.134, 0.43, 0.134, 0.091, 0.18, 0.61, -0.18);
     part(tail, cube, red, -0.435, 0.058, 0.259, 0.26, 0.115, 0.074, 0, 0.3, -0.24);
+    part(tail, cube, 0xfa7526, -0.62, 0.092, 0.279, 0.23, 0.112, 0.046, 0, 0, -0.1);
+    part(tail, cube, 0xb32019, -0.37, -0.083, 0.225, 0.465, 0.064, 0.05, 0, 0.34, 0.14);
+    part(tail, cube, 0xffbc46, -0.554, 0.086, 0.3, 0.043, 0.119, 0.052, 0, 0, -0.105);
     for (let s of [-1, 1]) {
       part(head, ball, 0x211e2c, s * 0.143, -0.04, -0.376, 0.043, 0.073, 0.034);
       part(head, ball, skin, s * 0.369, -0.042, 0, 0.074, 0.104, 0.063);
@@ -714,12 +939,16 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       let leg = group(body, s * 0.147, 0.642, 0);
       legs.push(leg);
       part(leg, ball, 0x36324b, 0, -0.215, 0, 0.119, 0.234, 0.14);
-      part(leg, cube, brown, 0, -0.444, -0.031, 0.22, 0.266, 0.263);
+      part(leg, disk, brown, 0, -0.444, -0.031, 0.111, 0.266, 0.132);
       part(leg, ball, 0x813e24, 0, -0.545, -0.075, 0.149, 0.112, 0.206);
       part(leg, cube, 0x30222b, 0, -0.613, -0.071, 0.254, 0.074, 0.356);
-      part(leg, cube, 0xb35e2a, 0, -0.337, -0.016, 0.26, 0.115, 0.297);
+      part(leg, disk, 0xac5528, 0, -0.337, -0.016, 0.132, 0.087, 0.145);
     }
-    if (!npc) {
+    {
+      part(body, disk, 0x478384, 0, 0.732, 0.391, 0.089, 0.631, 0.089, 0, 0, PI / 2);
+      for (const d of [-1, 1]) part(body, disk, 0x552c22, d * 0.193, 0.735, 0.39, 0.096, 0.047, 0.096, 0, 0, PI / 2);
+      part(body, disk, gold, -0.295, 0.928, 0.278, 0.078, 0.207, 0.078);
+      part(body, ball, 0x77cabc, -0.294, 0.915, 0.28, 0.086, 0.074, 0.086);
       part(body, cube, 0x542a24, 0, 0.943, 0.259, 0.522, 0.55, 0.233);
       part(body, cube, 0xa7582b, 0, 0.946, 0.308, 0.494, 0.5, 0.186);
       part(body, cube, 0xc07937, 0, 1.074, 0.34, 0.538, 0.208, 0.172);
@@ -743,7 +972,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     h.body.rotation.x = -s * 0.12;
     h.tail.rotation.x = 0.25 * sin(t * 1.1);
     h.tail.rotation.z = 0.17 * sin(t * 0.71) - 0.22;
-    h.tail.rotation.y = 0.28 * cos(t * 0.7) + 0.42;
+    h.tail.rotation.y = 0.26 * cos(t * 0.7) + 0.24 + s * 0.32;
     h.head.rotation.y = sin(t * 0.38) * 0.071;
   }
   const player = hero();
@@ -761,7 +990,10 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
   prompt.style.cssText =
     'position:absolute;left:0;top:0;pointer-events:none;color:#fff4c9;font:600 14px system-ui;text-shadow:0 1px 3px #000;background:#172333dd;padding:3px 8px;border-radius:4px;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis';
   prompt.hidden = true;
-  container.append(prompt);
+  const danger = prompt.cloneNode();
+  danger.style.background = '#6d2221eb';
+  danger.style.fontSize = '12px';
+  container.append(prompt, danger);
   const avatarLight = new T.PointLight(0xffcc88, 0, 4.7);
   scene.add(avatarLight);
   function inside(h, x, z, pad = 0) {
@@ -831,6 +1063,22 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         if (prev && owns((prev[0] + x) / 2, (prev[2] + z) / 2)) {
           sector(x, z, 1);
           segments.push([prev, end]);
+          const decor = (Math.imul(line.id, 1531) >>> 0) % 5;
+          if (decor === 1 || decor === 3) {
+            const c = decor === 1 ? 0x78442c : 0x2d5157;
+            box(c, x, y + 0.44, z, 0.19, 1.16, 0.19);
+            solid(pine, decor === 1 ? 0x975032 : gold, x, y + 1.09, z, 0.2, 0.24, 0.2);
+            for (const drop of [0.15, 0.52])
+              section(c, [prev[0], prev[1] - drop, prev[2]], [x, end[1] - drop, z], 0.072);
+            if (decor === 3)
+              for (let t of [0.2, 0.4, 0.6, 0.8]) {
+                const q = end.map((v, k) => mix(prev[k], v, t));
+                box(iron, q[0], q[1] - 0.31, q[2], 0.067, 0.87, 0.067);
+                solid(oct, gold, q[0], q[1] + 0.13, q[2], 0.086, 0.16, 0.086);
+              }
+            prev = end;
+            continue;
+          }
           section(0xb56338, prev, end, 0.153);
           section(0x397778, [prev[0], prev[1] - 0.4, prev[2]], [x, y + 0.51, z], 0.085);
           section(iron, [x, y - 0.22, z], end, 0.109);
@@ -894,6 +1142,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     }
     let bitmap = mask.getImageData(0, 0, 256, 256).data;
     let clear = (x, z) => {
+      if (x < sx || x >= sx + S || z < sz || z >= sz + S) return false;
       let k = (floor(((x - sx) * 256) / S) + 256 * floor(((z - sz) * 256) / S)) * 4;
       return bitmap[k] < 40 && bitmap[k + 2] < 40;
     };
@@ -960,17 +1209,17 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       if (r.length > 2 && hypot(r[0][0] - r.at(-1)[0], r[0][1] - r.at(-1)[1]) < 0.2) r.pop();
       if (r.length < 3) continue;
       if (T.ShapeUtils.area(r.map((q) => new T.Vector2(...q))) > 0) r.reverse();
-      state = b.seed >>> 0;
+      state = (Math.imul(b.seed || b.id || round(pts[0]), 2654435761) ^ Math.imul(round(pts[1]), 31337)) >>> 0;
       let d = city.entranceOf(b);
-      house([r, b.levels || 2, '', b.name], b.id, [X(d.x), Z(d.y)], detail);
+      house([r, b.levels || 2, '', b.name], b.id, [X(d.x), Z(d.y)], detail, snow);
       if (b.levels >= 9 && b.id % 5 === 0) clockTower(...center(r));
     }
-    const structures = houses.slice(),
-      segments = [];
+    const segments = [],
+      paths = [];
     if (detail) {
       for (let road of roads) {
-        if (road.bridge || !['minor', 'medium', 'service', 'major', 'pedestrian'].includes(road.kind)) continue;
-        if (road.kind !== 'major') pipes(road, box, owns, roads, segments);
+        if (road.bridge || !['minor', 'medium', 'service', 'major', 'pedestrian', 'path'].includes(road.kind)) continue;
+        if (road.kind !== 'major' && road.kind !== 'path') pipes(road, box, owns, roads, segments);
         let left = 6,
           side = road.id % 2 ? 1 : -1;
         for (let k = 2; k < road.pts.length; k += 2) {
@@ -978,6 +1227,25 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
             b = [X(road.pts[k]), Z(road.pts[k + 1])],
             [l, u, v] = edge(a, b);
           if (l === 0) continue;
+          // Walkers use a short, free stretch of an actual street.
+          if (l > 6 && buildings.length > 0) {
+            for (let d = 0; d < l - 5; d += 25) {
+              const span = min(24, l - d),
+                offset = side * min(1.35, (road.width / P) * 0.28);
+              const x = a[0] + u * (d + span * 0.5) - v * offset,
+                z = a[1] + v * (d + span * 0.5) + u * offset;
+              if (!owns(x, z)) continue;
+              const half = span * 0.43;
+              let free = true;
+              for (let j = -half; j <= half + 0.1; j += 1.3)
+                if (!city.isFree(ox + (x + u * j) * P, oy + (z + v * j) * P, 1, 1)) {
+                  free = false;
+                  break;
+                }
+              if (free) paths.push({ x, z, u, v, half, seed: abs((Math.imul(road.id, 137) + k * 127 + d * 53) % 997) });
+            }
+          }
+          if (road.kind === 'path') continue;
           let d = (road.width / 2 / P + 0.61) * side;
           while (left < l) {
             let x = a[0] + u * left - v * d,
@@ -995,7 +1263,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       for (let k = 0; k < 18; k++) {
         let x = sx + rand() * S,
           z = sz + rand() * S;
-        if (clear(x, z)) tree(x, z);
+        if (clear(x, z)) tree(x, z, snow);
       }
     flush();
     const objects = chunked,
@@ -1004,8 +1272,9 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       i,
       j,
       detail,
-      structures,
+
       segments,
+      paths,
       objects,
       lights,
       box,
@@ -1030,7 +1299,6 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     nextSurvey = 0,
     lastTrees = '',
     treeObjects = [],
-    near = [],
     lights = [];
   const stopTiles = city.onTile((b) => {
     for (let t of tiles.values())
@@ -1073,11 +1341,19 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       tiles.get(k)?.dispose();
       let tile = makeTile(a, b, detail);
       tiles.set(k, tile);
-      near = [];
+      for (const [key, p] of foliage) {
+        if (p.i * 12 > (a + 1) * S || p.j * 12 > (b + 1) * S || (p.i + 1) * 12 < a * S || (p.j + 1) * 12 < b * S)
+          continue;
+        if (p.mesh) {
+          scene.remove(p.mesh);
+          p.mesh.geometry.dispose();
+        }
+        foliage.delete(key);
+      }
+
       lights = [];
       for (let t of tiles.values())
         if (t.detail) {
-          near.push(...t.structures);
           lights.push(...t.lights);
         }
       if (detail) renderer.shadowMap.needsUpdate = true;
@@ -1085,7 +1361,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     if (now < nextTreeSurvey) return;
     nextTreeSurvey = now + 380;
     const local = mapView.korony.blisko(actor.x, actor.y, P * 95);
-    const sig = local.map(({ t }) => t.x + '_' + t.y).join(',');
+    const sig = round(mapView.sniegW(actor.x, actor.y) * 10) + '|' + local.map(({ t }) => t.x + '_' + t.y).join(',');
     if (lastTrees !== sig) {
       lastTrees = sig;
       for (let o of treeObjects) {
@@ -1100,77 +1376,96 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         if (t.g.startsWith('krzak')) {
           sector(x, z, 2);
           orb(0x628331, x, height(x, z) + 0.39, z, 0.91, 0.7, 0.87);
-        } else tree(x, z);
+        } else tree(x, z, mapView.sniegW(t.x / GEN_DOTS, t.y / GEN_DOTS));
       }
       flush();
       treeObjects = chunked;
       renderer.shadowMap.needsUpdate = true;
     }
   }
+  const rings = Array.from({ length: 25 }, (_, i) => [(i % 5) - 2, floor(i / 5) - 2]).sort(
+    ([x, y], [a, b]) => x * x + y * y - a * a - b * b,
+  );
   function meadow(x, z) {
     const a = floor(x / 12),
       b = floor(z / 12);
     for (const [k, p] of foliage)
       if (max(abs(p.i - a), abs(p.j - b)) > 2) {
-        scene.remove(p.mesh);
-        p.mesh.geometry.dispose();
+        if (p.mesh) {
+          scene.remove(p.mesh);
+          p.mesh.geometry.dispose();
+        }
         foliage.delete(k);
       }
-    for (let i = a - 2; i <= a + 2; i++)
-      for (let j = b - 2; j <= b + 2; j++) {
-        let key = i + ':' + j;
-        if (foliage.has(key)) continue;
-        state = (i * 22497 + j * 8843) >>> 0;
-        sector(0, 0, 1);
-        for (let k = 0; k < 57; k++) {
-          let u = i * 12 + 12 * rand(),
-            v = j * 12 + 12 * rand(),
-            t = tiles.get(floor(u / S) + ',' + floor(v / S));
-          if (!t || t.snow > 0.64 || !t.clear(u, v)) continue;
-          for (let f = 0; f < 6; f++) {
-            let A = u + rand() - 0.5,
-              D = v + rand() - 0.5,
-              Y = height(A, D) - 0.07,
-              L = 0.22 + rand() * 0.41;
-            poly(
+    for (const [di, dj] of rings) {
+      const i = a + di,
+        j = b + dj;
+      let key = i + ':' + j;
+      if (foliage.has(key)) continue;
+      state = (i * 22497 + j * 8843) >>> 0;
+      sector(0, 0, 1);
+      for (let k = 0; k < 157; k++) {
+        let u = i * 12 + 12 * rand(),
+          v = j * 12 + 12 * rand(),
+          t = tiles.get(floor(u / S) + ',' + floor(v / S));
+        if (!t || !t.clear(u, v)) continue;
+        const wild = sin(0.44 * u + sin(0.18 * v)) + cos(0.51 * v + sin(0.34 * u)) + 0.4 * sin(0.93 * (u + v));
+        const thick = wild > 0.76,
+          winter = t.snow > 0.42;
+        if ((winter && (!thick || k % 3)) || (!thick && k > 95)) continue;
+        for (let f = 0; f < (thick ? 11 : 6); f++) {
+          let A = u + rand() - 0.5,
+            D = v + rand() - 0.5,
+            Y = height(A, D) - 0.07,
+            L = (thick ? 0.79 + rand() * 0.83 : 0.37 + rand() * 0.49) * (winter ? 0.64 : 1);
+          if (!t.clear(A, D)) continue;
+          const lean = (rand() - 0.5) * 0.49;
+          poly(
+            blades,
+            winter
+              ? pick([0x957649, 0xb9a777])
+              : thick
+                ? pick([0x356531, 0x537831, 0x739536, 0x94b336])
+                : pick([0x759234, 0x7d9427, 0xa7b64e]),
+            [
+              [A - 0.066, Y, D],
+              [A + 0.074, Y, D + 0.05],
+              [A + lean, Y + L, D - 0.052],
+            ],
+            [
+              [0, 0],
+              [0, 0],
+              [0, 1],
+            ],
+          );
+          if (!winter && f === 0 && rand() < 0.32)
+            solid(
+              oct,
+              pick([0xffc635, 0xfff0bc, 0xf17232]),
+              A + lean,
+              Y + L,
+              D - 0.052,
+              0.094,
+              0.069,
+              0.086,
+              0,
+              0,
+              0,
               blades,
-              pick([0x73902e, 0x80952e, 0xabb944]),
-              [
-                [A - 0.066, Y, D],
-                [A + 0.074, Y, D + 0.05],
-                [A + 0.095, Y + L, D - 0.052],
-              ],
-              [
-                [0, 0],
-                [0, 0],
-                [0, 1],
-              ],
             );
-            if (f === 0 && rand() < 0.52)
-              solid(
-                oct,
-                pick([0xffc635, 0xfff0bc, 0xf17232]),
-                A + 0.095,
-                Y + L,
-                D - 0.052,
-                0.094,
-                0.069,
-                0.086,
-                0,
-                0,
-                0,
-                blades,
-              );
-          }
         }
-        if (!groups.size) continue;
-        chunked = [];
-        flush();
-        let mesh = chunked[0];
-        mesh.castShadow = false;
-        foliage.set(key, { mesh, i, j });
-        return;
       }
+      if (!groups.size) {
+        foliage.set(key, { i, j });
+        continue;
+      }
+      chunked = [];
+      flush();
+      let mesh = chunked[0];
+      mesh.castShadow = false;
+      foliage.set(key, { mesh, i, j });
+      return;
+    }
   }
   const entities = new Map(),
     weapon = group(player.arms[1], 0, -0.415, -0.07);
@@ -1188,32 +1483,76 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       part(root, cube, 0x5e4235, 0, 0.13, 0, 1.92, 0.26, 1.57);
       for (let d of [-0.64, 0.64]) part(root, cube, gold, d, 0.3, 0, 0.084, 0.086, 1.5);
       for (let k = 0; k < 6; k++) part(root, cube, iron, 0, 0.28, -0.6 + k * 0.23, 1.26, 0.1, 0.079);
-      part(root, oct, 0xffc253, 0, 1.3, 0, 0.19, 0.4, 0.19);
+      for (const d of [-1, 1]) {
+        part(root, cube, wood, d * 0.84, 0.55, 0.69, 0.15, 1.05, 0.15);
+        part(root, ball, 0xffcb61, d * 0.84, 1.14, 0.69, 0.14, 0.22, 0.14);
+        part(root, cube, gold, d * 0.18, 1.14, 0, 0.51, 0.14, 0.14, 0, 0, d * 0.78);
+      }
+      part(root, cube, 0xffdb73, 0, 1.52, 0, 0.16, 0.94, 0.16);
     } else if (kind === 'shot' || kind === 'loot') {
       part(root, oct, kind === 'shot' ? 0x7affff : 0xffcc34, 0, kind === 'shot' ? 1.21 : 0.46, 0, 0.19, 0.32, 0.19);
     } else if (kind === 'tree') {
       part(root, torus, gold, 0, 1, 0, 0.38, 0.38, 0.38);
     } else {
-      let enemy = kind === 'enemy';
-      part(root, ball, enemy ? 0x8a3026 : 0x366765, 0, 0.72, 0, 0.34, 0.45, 0.28);
+      let enemy = kind === 'enemy' || kind === 'bandit';
+      const variant = kind.startsWith('walker') ? Number(kind.slice(6)) : 0;
+      const coat = [0x366765, 0xb14635, 0x297589, 0x92537b, 0xc88931, 0x455280][variant];
+      if (!enemy) {
+        part(root, disk, coat, 0, 0.58, 0, 0.36, 0.33, 0.32);
+        part(root, disk, 0x663b25, 0, 0.76, 0, 0.35, 0.075, 0.29);
+        part(root, ball, variant % 2 ? 0xf9bd57 : 0xd85b33, 0, 1.04, 0, 0.43, 0.13, 0.4);
+        part(root, disk, variant % 2 ? coat : iron, 0, 1.88, 0, 0.55, 0.085, 0.54);
+        if (variant % 2) {
+          part(root, ball, coat, 0.06, 1.93, 0, 0.49, 0.21, 0.49);
+          part(root, ball, gold, 0.17, 2.13, 0, 0.1, 0.1, 0.1);
+        } else {
+          part(root, disk, iron, 0, 2.09, 0, 0.36, 0.42, 0.36);
+          part(root, disk, gold, 0, 1.99, 0, 0.38, 0.07, 0.38);
+        }
+        part(root, cube, wood, 0.28, 0.8, 0.25, 0.34, 0.37, 0.31);
+      }
+      part(root, ball, enemy ? 0x8a3026 : coat, 0, 0.72, 0, 0.34, 0.45, 0.28);
       part(root, ball, enemy ? 0xb1663e : 0xf2ab77, 0, 1.39, 0, 0.49, 0.5, 0.49);
       part(root, ball, enemy ? 0x59323b : 0x7c4527, 0, 1.6, 0.083, 0.538, 0.424, 0.49);
       for (let side of [-1, 1]) {
         part(root, cube, 0x241527, 0.168 * side, 1.36, -0.448, 0.064, 0.13, 0.04);
         part(root, cube, wood, 0.166 * side, 0.22, -0.035, 0.25, 0.41, 0.37);
         part(root, ball, 0x583929, 0.355 * side, 0.72, 0, 0.116, 0.25, 0.155);
-        if (enemy) part(root, pine, 0xffddaa, 0.36 * side, 1.94, 0, 0.14, 0.44, 0.14, 0, 0, -0.32 * side);
+        if (kind === 'enemy') part(root, pine, 0xffddaa, 0.36 * side, 1.94, 0, 0.14, 0.44, 0.14, 0, 0, -0.32 * side);
       }
       if (enemy) {
-        const hp = group(root, 0, 2.38, 0);
+        if (kind === 'bandit') {
+          part(root, disk, 0x63242b, 0, 1.76, 0, 0.62, 0.125, 0.6);
+          part(root, ball, 0x932621, 0, 1.91, 0, 0.48, 0.29, 0.45);
+          part(root, cube, 0x352333, 0, 1.17, -0.37, 0.78, 0.28, 0.24);
+          part(root, cube, gold, 0.34, 1.81, -0.43, 0.16, 0.16, 0.13);
+          part(root, ball, 0x94251a, 0, 1.05, 0, 0.48, 0.17, 0.42);
+        }
+        const hp = group(root, 0, 2.58, 0);
         part(hp, cube, 0x381524, 0, 0, 0, 1.39, 0.159, 0.05);
         root.userData.bar = part(hp, cube, 0xfc523b, 0, 0, 0.044, 1.32, 0.1, 0.044);
       }
     }
     pack(root, kind);
+    if (kind.startsWith('walker')) root.children[0].material = pedestrianMat;
     return root;
   }
   const mark = part(scene, torus, 0xffbe35, 0, 0, 0, 0.76, 0.76, 0.76, PI / 2);
+  let passers = [],
+    nextWalkers = -1,
+    attackKind = 0,
+    combo = 0;
+  function refreshWalkers(x, z) {
+    passers = [];
+    const near = [...tiles.values()].flatMap((t) => t.paths).filter((p) => hypot(p.x - x, p.z - z) < 62);
+    const d = (p) => (p.x - x) ** 2 + (p.z - z) ** 2;
+    near.sort((a, b) => d(a) - d(b));
+    for (const p of near) {
+      if (passers.some((q) => hypot(p.x - q.x, p.z - q.z) < 8)) continue;
+      passers.push(p);
+      if (passers.length === 14) break;
+    }
+  }
   let attackTime = -10,
     walk = 0,
     time = 0;
@@ -1230,11 +1569,48 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     gem.visible = s.weaponKind === 'magia';
     blade.visible = guard.visible = !gem.visible && gear.bron !== 'kijek';
     weapon.visible = !!gear.bron && !bow.visible;
-    const swing = clamp((time - attackTime) / 0.35, 0, 1);
+    // Only the pose changes. Damage, eligibility and cooldown remain in GameScene.
+    const swing = clamp((time - attackTime) / (attackKind >= 4 ? 0.53 : 0.36), 0, 1);
+    const arm = player.arms[1],
+      body = player.body;
+    arm.rotation.y = arm.rotation.z = body.rotation.y = body.rotation.z = body.position.z = 0;
     if (swing < 1) {
-      player.arms[1].rotation.x = 1.5 - 2.7 * swing;
-      player.body.rotation.y = 0.72 * sin(swing * PI);
-    } else player.body.rotation.y = 0;
+      const f = sin(PI * swing),
+        sweep = sin(2 * PI * swing);
+      player.arms[0].rotation.x -= 0.83 * f;
+      player.legs[1].rotation.x += 0.38 * f;
+      if (attackKind < 2) {
+        // Left and right sweeps
+        const side = attackKind === 0 ? 1 : -1;
+        arm.rotation.set(0.44 * f, side * 1.52 * sweep, 0.99 * f);
+        body.rotation.y = side * 0.87 * sweep;
+        body.rotation.z = side * 0.26 * f;
+      } else if (attackKind === 2) {
+        // Step and lunge
+        arm.rotation.set(1.02 * f, -0.28 * f, 0.21 * f);
+        body.rotation.x -= 0.48 * f;
+        body.position.z = -0.49 * f * f;
+        weapon.rotation.x = -0.57 * f;
+      } else if (attackKind === 3) {
+        // Rising cut
+        arm.rotation.set(-1.27 * sweep + 0.62 * f, 0.82 * sweep, 0.55 * f);
+        body.position.y += 0.32 * f * f;
+        body.rotation.y = -0.7 * sweep;
+        player.legs[0].rotation.x -= 0.91 * f;
+      } else if (attackKind === 4) {
+        // Charged descending slash
+        arm.rotation.set(1.69 * sweep + 0.79 * f, 0.65 * sweep, 0.72 * f);
+        body.rotation.x += 0.44 * sweep;
+        body.position.y += 0.51 * f * f;
+        body.rotation.y = 1.09 * sweep;
+      } else {
+        // Whirl
+        body.rotation.y = 2 * PI * swing * swing * (3 - 2 * swing);
+        arm.rotation.set(0.22 * f, -1.32 * f, 1.39 * f);
+        body.position.y += 0.15 * f;
+      }
+    }
+    if (swing === 1 || attackKind !== 2) weapon.rotation.x = 0;
     mark.visible = false;
     let showLabel = false;
     for (let [key, o] of entities) o.visible = false;
@@ -1249,21 +1625,59 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       }
       o.visible = true;
       o.position.set(u, height(u, v) + 0.035, v);
-      if (kind === 'enemy') {
+      if (kind === 'enemy' || kind === 'bandit') {
         o.rotation.y = atan2(u - x, v - z);
-        o.userData.bar.parent.quaternion.copy(camera.quaternion);
-        o.userData.bar.parent.rotateY(-o.rotation.y);
+        o.userData.bar.parent.quaternion.copy(o.quaternion).invert().multiply(camera.quaternion);
         o.userData.largest = max(o.userData.largest || 1, p.hp);
         o.userData.bar.scale.x = 1.32 * clamp(p.hp / o.userData.largest, 0, 1);
       } else if (kind === 'person') o.rotation.y = atan2(u - x, v - z);
       if (kind === 'loot' || kind === 'shot') o.rotation.y = time * 2;
+      if (kind === 'door' || kind === 'enemy' || kind === 'bandit') o.scale.setScalar(clamp(dist / 24, 1, 2.2));
+      return o;
     }
-    for (let e of s.enemies) if (e.visible && !e.isDead) put(e, e, 'enemy');
+    let closest = 42 * P,
+      foe;
+    const lookout = preview?.();
+    for (const e of lookout ? [...s.enemies, lookout] : s.enemies)
+      if (e.visible && !e.isDead) {
+        const o = put(e, e, e.kindId === 'bandyta' ? 'bandit' : 'enemy');
+        if (!o || e.peaceful || !e.nazwaWalki) continue;
+        const d = hypot(e.x - actor.x, e.y - actor.y);
+        if (d < closest) {
+          const q = project(e.x, e.y, 2.88 * o.scale.y);
+          if (q.x > 44 && q.x < w - 44 && q.y > 32 && q.y < h - 40) {
+            closest = d;
+            foe = { q, name: e.nazwaWalki };
+          }
+        }
+      }
     for (let p of s.pickups) if (p.active && p.visible) put(p, p, 'loot');
     for (let p of s.shots) put(p, p, 'shot');
     for (let p of s.entrances) put('dungeon:' + p.id, p, 'door');
+    if (time >= nextWalkers) {
+      refreshWalkers(x, z);
+      nextWalkers = time + 0.58;
+    }
+    for (const p of passers) {
+      const step = time * (1.12 + (p.seed % 8) * 0.087) + p.seed * 0.41;
+      const phase = (step / p.half) % 4,
+        offset = p.half * (1 - abs(phase - 2)),
+        sign = phase < 2 ? 1 : -1;
+      const o = put(p, { x: ox + P * (p.x + p.u * offset), y: oy + P * (p.z + p.v * offset) }, 'walker' + (p.seed % 6));
+      if (!o) continue;
+      // A passer-by yields to the camera sight line without affecting game collisions.
+      const dx = o.position.x - x,
+        dz = o.position.z - z;
+      const along = sin(yaw) * dx + cos(yaw) * dz;
+      const across = cos(yaw) * dx - sin(yaw) * dz;
+      const obscures = along > -0.5 && along < dist * cos(pitch) + 0.6 && abs(across) < 0.7;
+      o.scale.setScalar(0.78 + 0.055 * (p.seed % 5));
+      o.children[0].visible = !obscures;
+      o.rotation.set(0, atan2(-sign * p.u, -sign * p.v), 0.055 * sin(step * 4));
+      o.position.y += abs(sin(step * 4)) * 0.063;
+    }
     const persons = new Set();
-    for (let p of s.people) {
+    for (let p of [...s.people, ...actor.scene.folk.peopleEnRoute3d()]) {
       const id = round(p.x) + ':' + round(p.y);
       if (!persons.has(id)) {
         put(p, p, 'person');
@@ -1287,6 +1701,11 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       }
     }
     prompt.hidden = !showLabel;
+    danger.hidden = !foe;
+    if (foe) {
+      if (danger.textContent !== foe.name) danger.textContent = foe.name;
+      danger.style.transform = 'translate(' + round(foe.q.x) + 'px,' + round(foe.q.y) + 'px) translate(-50%,-100%)';
+    }
     for (let [k, o] of entities)
       if (!o.visible) {
         scene.remove(o);
@@ -1300,8 +1719,9 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     dist = 67,
     desired = dist,
     desiredPitch = pitch,
-    smoothed = dist,
+    lift = 0,
     night = -1;
+  const preview = previewRury(actor, city, yaw, params);
   let w = 0,
     h = 0,
     ratio = 1,
@@ -1352,8 +1772,8 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       lastStream = now;
     }
     if (dist < 48) meadow(x, z);
-    for (let p of foliage.values()) p.mesh.visible = dist < 48;
-    grassTime.value = time;
+    for (let p of foliage.values()) if (p.mesh) p.mesh.visible = dist < 48;
+    grassTime.value = strideClock.value = time;
     walker.value.set(x, z);
     const cameraDt = clamp((now - lastCameraTime) / 1000, 0, 0.15);
     lastCameraTime = now;
@@ -1376,28 +1796,22 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     let target = clamp(s.dark, 0, 1);
     if (night < 0) night = target + 0.0001;
     if (dist > 20) pitch = max(pitch, min(1.05, 0.44 + 0.012 * (dist - 20)));
-    let d = dist,
-      vy = y + 1.32,
+    // Never push the lens through the hero in a narrow lane. Raise it for
+    // terrain and cut only the portion of a foreground surface masking the hero.
+    const vy = y + 1.32,
       fx = sin(yaw) * cos(pitch),
       fz = cos(yaw) * cos(pitch),
       fy = sin(pitch);
-    if (d < 36)
-      for (let k = 0.4; k < d; k += 0.16) {
-        let X = x + fx * k,
-          Z = z + fz * k,
-          Y = vy + k * fy;
-        if (height(X, Z) > Y - 0.32 || near.some((h) => Y < h.top + 3 && inside(h, X, Z, 0.34))) {
-          d = max(0.39, k - 0.24);
-          break;
-        }
-      }
-    smoothed = d < smoothed ? d : mix(smoothed, d, min(1, cameraDt * 7));
-    let ca = smoothed;
-    camera.position.set(x + fx * ca, vy + fy * ca, z + fz * ca);
-    camera.lookAt(x, vy + max(0.29, ca * 0.068), z);
-    player.root.visible = ca > 1.12;
+    let rise = 0;
+    for (let i = 1; i <= 12; i++) {
+      const k = (dist * i) / 12;
+      rise = max(rise, ((height(x + fx * k, z + fz * k) + 0.52 - vy - fy * k) * 12) / i);
+    }
+    lift = max(rise, mix(lift, rise, 1 - Math.exp(-cameraDt * 6)));
+    camera.position.set(x + fx * dist, vy + fy * dist + lift, z + fz * dist);
+    camera.lookAt(x, vy + max(0.29, dist * 0.068), z);
     sky.position.copy(camera.position);
-    clipAt.value = ca + 0.21;
+    clipAt.value = camera.position.distanceTo(player.root.position) - 0.05;
     if (night != target) {
       night += clamp(target - night, -dt * 1.4, dt * 1.4);
       hemi.intensity = mix(1.52, 0.46, night);
@@ -1406,11 +1820,13 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
       sun.color.copy(C(0xffedc5)).lerp(C(0x849cff), night);
       scene.fog.color.copy(C(0xf3ecd9)).lerp(C(0x273759), night);
       sky.material.uniforms.night.value = ambientNight.value = night;
-      faces.forEach((m) => (m.emissiveIntensity = night * 1.4));
+      faces.forEach((m) => (m.emissiveIntensity = max(0, night - 0.18) * 1.46));
+      lit.color.copy(C(0x46647a)).lerp(C(0xfffaf3), clamp((night - 0.32) * 1.8, 0, 1));
     }
     actors(s, x, z, dt);
     avatarLight.position.set(x + fx * 1.6, y + 2.85, z + fz * 1.6);
     avatarLight.intensity = night * 6;
+    atmosphere.update(weather, camera, time, night, scene.fog, dist);
     renderer.render(scene, camera);
   }
   const ray = new T.Raycaster();
@@ -1439,7 +1855,9 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
   }
   function dispose() {
     stopTiles();
+    controlsStyle.remove();
     prompt.remove();
+    danger.remove();
     meter?.remove();
     screen.remove();
     const materials = new Set([flat, lit, canopy, rock, roofMat, blades, ...faces, ...matCache.values()]);
@@ -1455,6 +1873,7 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     }
     for (const mesh of templates.values()) mesh.dispose();
     rigidMat.dispose();
+    pedestrianMat.dispose();
     pathTex.dispose();
     sun.shadow.dispose();
     renderer.dispose();
@@ -1466,7 +1885,11 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
     dispose,
     project,
     toWorld,
-    hit() {
+    hit(
+      strong = zasoby.mocnyAt === zasoby.czas,
+      spin = strong && ['zamach', 'krag', 'lodowa_fala', 'blask'].includes(actor.scene.umiejetnosc().id),
+    ) {
+      attackKind = spin ? 5 : strong ? 4 : combo++ % 4;
       attackTime = time;
     },
     turn(dx, dy) {
@@ -1491,6 +1914,10 @@ if(vViewPosition.z<cut && (vViewPosition.z<1.6 || length(vViewPosition.xy-vec2(0
         .map(([a, b]) => ({ x: ox + (P * (a[0] + b[0])) / 2, y: oy + (P * (a[2] + b[2])) / 2 }))
         .sort((a, b) => hypot(a.x - actor.x, a.y - actor.y) - hypot(b.x - actor.x, b.y - actor.y))[0];
       return {
+        walkers: passers.length,
+        weather: weather.kind,
+        eyeDistance: camera.position.distanceTo(player.root.position),
+        attack: attackKind,
         pipe,
         tiles: tiles.size,
         queue: todo.length,
