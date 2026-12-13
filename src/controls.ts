@@ -25,7 +25,7 @@ let interakcja: { x: number; y: number; target?: WorldInteraction | null } | nul
 export type InteractionKind = 'talk' | 'enter' | 'use';
 export interface WorldInteraction { kind: InteractionKind; run: () => void }
 /** Installed by the active game scene; querying never performs an action. */
-export const worldInteraction = { at: null as ((x: number, y: number) => WorldInteraction | null) | null, current: null as (() => WorldInteraction | null) | null };
+export const worldInteraction = { orbit: null as ReturnType<typeof import('./widok3d/controls').orbit> | null, at: null as ((x: number, y: number) => WorldInteraction | null) | null, current: null as (() => WorldInteraction | null) | null };
 export function requestInteraction() { interakcja = { x: -1, y: -1, target: worldInteraction.current?.() }; }
 /** A double tap/click since the last call: where (CSS px on the game), or (-1, -1) = near the hero (E key). */
 export function consumeInteraction() {
@@ -252,6 +252,7 @@ export function resetKeys() {
 }
 
 export function resetTouch() {
+  worldInteraction.orbit?.reset();
   interakcja = null;
   lastTap = null;
   tapStarts.clear();
@@ -333,7 +334,10 @@ export function installTouchControls(el: HTMLElement) {
           joyTap.start = performance.now();
           joyTap.maxDrag = 0;
           steer(p);
-        } else if (!onMenuButton(p.x, p.y)) tapStarts.set(t.identifier, { x: p.x, y: p.y, t: performance.now() });
+        } else if (!onMenuButton(p.x, p.y)) {
+          tapStarts.set(t.identifier, { x: p.x, y: p.y, t: performance.now() });
+          worldInteraction.orbit?.down(t.identifier,p);
+        }
         tapListeners.forEach((fn) => fn(p.x, p.y));
         continue;
       }
@@ -387,6 +391,11 @@ export function installTouchControls(el: HTMLElement) {
         if (Math.hypot(hold.dx, hold.dy) > 14) hold.dragged = true;
       }
       if (t.identifier === joyId) steer(local(t));
+      else if(worldInteraction.orbit && tapStarts.has(t.identifier)) {
+        const p=local(t), start=tapStarts.get(t.identifier)!;
+        worldInteraction.orbit.move(t.identifier,p);
+        if(Math.hypot(p.x-start.x,p.y-start.y)>10)start.t=-Infinity;
+      }
     }
   };
 
@@ -401,6 +410,7 @@ export function installTouchControls(el: HTMLElement) {
         if (e.type === 'touchend' && !d.moved && dialogRail.wheel) tapListeners.forEach((fn) => fn(p.x, p.y));
         continue;
       }
+      worldInteraction.orbit?.up(t.identifier);
       const tap = tapStarts.get(t.identifier);
       if (tap) {
         tapStarts.delete(t.identifier);

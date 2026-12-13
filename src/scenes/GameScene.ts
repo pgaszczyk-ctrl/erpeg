@@ -495,6 +495,68 @@ export class GameScene extends Phaser.Scene {
   city!: CityMap;
   player!: Player;
   private mapView!: MapRenderer;
+  private targets3d: InteractionTarget[]=[];
+  view3d?: import('../widok3d/world').View3D;
+
+  // Surface only. The existing game owns simulation, saves, HUD and all scene transitions.
+  private open3d() {
+    if (!TEST || new URLSearchParams(location.search).get('widok') !== '3d' ||
+        this.city.loch || !live() || demo.on) return;
+    let stopped=false;
+    const canvas=this.game.canvas,cam=this.cameras.main;
+    const oldPosition=canvas.style.position;
+    let orbit:ReturnType<typeof import('../widok3d/controls').orbit>|undefined;
+    const stop=()=>{
+      if(stopped)return;
+      stopped=true;
+      this.events.off('postupdate',draw);
+      if(worldInteraction.orbit===orbit)worldInteraction.orbit=null;
+      orbit?.dispose();
+      canvas.style.position=oldPosition;
+      cam.setVisible(true);
+      this.view3d?.dispose();
+      this.view3d=undefined;
+      this.targets3d=[];
+    };
+    const failure=(error:unknown)=>{
+      if(stopped)return;
+      console.error('EXP-LORE 3D',error);
+      stop();
+      this.toast(tx('Przywrócono widok klasyczny','Classic view restored'),2400);
+    };
+    const draw=(_now:number,delta:number)=>{
+      const view=this.view3d;
+      if(!view||loadingGame()||!this.scene.isVisible())return;
+      try{
+        view.tick({
+          dark:Math.max(1-(this.fogView?.daylight??1),weather.kind==='czysto'?0:weather.cloud*.45),
+          equipment:gear.equip,weaponKind:item(gear.equip.bron)?.rodzaj,
+          enemies:this.enemies,shots:this.shots,pickups:this.pickups,
+          people:[...this.folk.interactionPeople(),...this.fixed.interactionPeople(),...this.npcs.list],
+          entrances:this.lochy?.lista??[],
+          targets:this.interactionBlocked()?[]:this.targets3d,
+          selected:this.interactionSelection.id
+        },Math.min(delta/1000,.065));
+        if(!view.screen.isConnected){
+          canvas.style.position='relative';
+          canvas.before(view.screen);
+          cam.setVisible(false);
+        }
+      }catch(error){failure(error)}
+    };
+    this.events.once('shutdown',stop);
+    void Promise.all([import('../widok3d/world'),import('../widok3d/controls')]).then(([world,input])=>{
+      if(stopped)return;
+      const view=this.view3d=world.createWorld({city:this.city,player:this.player,mapView:this.mapView});
+      if(makieta) {const a=view.axes(0,-1);this.player.face(a.x,a.y);}
+      const screen=view.screen;
+      screen.id='world3d';
+      screen.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:auto';
+      screen.addEventListener('webglcontextlost',failure,{once:true});
+      worldInteraction.orbit=orbit=input.orbit(view,canvas);
+      this.events.on('postupdate',draw);
+    }).catch(failure);
+  }
   private testRide!: TestRide;
   /** The hero as a live 3D model (TEST, src/ludzik3d.ts); none = the drawn sheet. */
   private ludzik3d?: Bohater;
@@ -765,7 +827,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.zabytki = new Zabytki(this, this.city, this.mapView);
     // Góry v2 (world maps with terrain): blur, fog, shrinking and parallax of what lies below, on the graphics card.
-    this.kameraTerenu = TEST && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
+    this.kameraTerenu = TEST && new URLSearchParams(location.search).get('widok')!=='3d' && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
       ? new KameraTerenu(this, this.city.terrain, () => this.player, terenMakiety?.q) : undefined;
     this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);
@@ -1460,6 +1522,7 @@ export class GameScene extends Phaser.Scene {
     // Characters past the tutorial get the app-icon offer after a few minutes of play (once per device).
     if (!this.samouczek) this.time.delayedCall(5 * 60 * 1000, () => this.zaproponujIkone());
 
+    this.open3d();
     this.scene.launch('ui');
     this.emitHud();
   }
@@ -1473,7 +1536,7 @@ export class GameScene extends Phaser.Scene {
 
   private punktMapy(sx:number,sy:number) {
     const cam=this.cameras.main;
-    return this.kameraTerenu?.screenToWorld(sx,sy) ?? {
+    return this.view3d?.toWorld(sx,sy) ?? this.kameraTerenu?.screenToWorld(sx,sy) ?? {
       x:sx*OSTROSC/cam.zoomX+cam.worldView.x,y:sy*OSTROSC/cam.zoomY+cam.worldView.y,
     };
   }
@@ -1493,6 +1556,7 @@ export class GameScene extends Phaser.Scene {
 
   /** The next zoom step (usual → ~30 % closer → twice as close → usual, kept on the device); true = the closest. */
   toggleZoom() {
+    if(this.view3d)return this.view3d.toggle();
     const poziom = nastepnePrzyblizenie();
     this.fitZoom();
     this.lastVision = { x: NaN, y: NaN, a: NaN };
@@ -1528,9 +1592,9 @@ export class GameScene extends Phaser.Scene {
     const dt = Math.min(delta, 50) / 1000;
     const intro = loadingGame() || artilleryTransit.active;
     // A hidden scene does not run the render pass that normally updates worldView.
-    if (intro) this.cameras.main.preRender();
+    if (intro || this.view3d) this.cameras.main.preRender();
     this.poraDnia();
-    this.mapView.update(this.cameras.main, 2, !intro);
+    this.mapView.update(this.cameras.main, this.view3d&&!intro ? 1 : 2, !intro&&!this.view3d);
     if (this.player) {
       // Łowiska (owner, 25 Oct 2026): a nearby wolf/warg also opens a hole in the crown over it, so it
       // doesn't vanish under dense canopy mid-fight – same mechanism as the hero's own see-through.
@@ -1538,7 +1602,7 @@ export class GameScene extends Phaser.Scene {
       if (this.lowiska) for (const e of this.enemies) if ((e.kindId === 'wilk' || e.kindId === 'warg') && !e.isDead) punkty.push({ x: e.x, y: e.y });
       this.mapView.updateTrees(now, dt, this.cameras.main, punkty, this.kameraTerenu?.relief);
     }
-    if (this.player) this.gory?.update(now, dt, this.player.x, this.player.y);
+    if (this.player&&!this.view3d) this.gory?.update(now, dt, this.player.x, this.player.y);
     // Tiled maps: keep the map loaded around the hero.
     if (now >= this.nextTiles && this.player) {
       this.nextTiles = now + 700;
@@ -1587,8 +1651,9 @@ export class GameScene extends Phaser.Scene {
       // Screen directions → map directions: on the tilted camera (walka/live.ts) a push "up the screen" covers
       // more map ground vertically; the push's strength (joystick distance) stays.
       let ix = moving ? kd.x : touchInput.x, iy = moving ? kd.y : touchInput.y;
-      if (this.kameraTerenu) ({x:ix,y:iy} = obrotOsi(ix,iy,-this.kameraTerenu.quarter));
-      const k = skrotKamery();
+      if(this.view3d)({x:ix,y:iy}=this.view3d.axes(ix,iy));
+      else if (this.kameraTerenu) ({x:ix,y:iy} = obrotOsi(ix,iy,-this.kameraTerenu.quarter));
+      const k = this.view3d ? 1 : skrotKamery();
       if (k !== 1 && (ix || iy)) {
         const len = Math.min(1, Math.hypot(ix, iy)), ny = iy / k, l2 = Math.hypot(ix, ny);
         ix = (ix / l2) * len;
@@ -1846,8 +1911,10 @@ export class GameScene extends Phaser.Scene {
     this.npcs.update(this.player.x, this.player.y, (x, y) => pointInPolygon(this.vision, x, y) && !this.streets.blocks(x, y) && !this.demoRun?.przySmoku(x, y), (n) => session.riddles[n.id] === today());
     this.updateFog();
     this.weatherFx.update(dt, this.cameras.main, this.player, now, this.fogView.daylight);
-    this.stworyChibi?.update(this.enemies, now);
-    this.ludzieChibi?.update();
+    if(!this.view3d){
+      this.stworyChibi?.update(this.enemies, now);
+      this.ludzieChibi?.update();
+    }
     this.drawMagic(now);
 
     this.animateCrops(now);
@@ -2255,7 +2322,9 @@ export class GameScene extends Phaser.Scene {
     if(!this.interactionMark?.active)this.interactionMark=this.add.graphics().setDepth(1_149_999);
     if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
     const g=this.interactionMark;g.clear();this.interactionLabel.setVisible(false);
-    const t=this.interactionBlocked()?null:this.interactionSelection.update(this.interactionCandidates(),this.player.x,this.player.y,36,this.player.facing);
+    const targets=this.interactionBlocked()?null:this.interactionCandidates();
+    if(this.view3d)this.targets3d=targets??[];
+    const t=targets?this.interactionSelection.update(targets,this.player.x,this.player.y,36,this.player.facing):null;
     this.prolog?.updateNameplates(t);
     this.nabor?.updateNameplates(t);
     if (rysowanaMakieta) {
@@ -2275,6 +2344,7 @@ export class GameScene extends Phaser.Scene {
     }
     if(!t){this.interactionSelection.clear();ustawInterakcjeHud(false);return;}
     if(t.ukryty){ustawInterakcjeHud(true);return;}
+    if(this.view3d){ustawInterakcjeHud(true,t.label,t.krotko);return;}
     const k=skrotKamery(), a=.5+.16*Math.sin(this.time.now/420);
     // The object's own silhouette (a person, the stairs, a sign, a chest); a door without a picture gets a small glowing
     // ellipse on the ground – never a box (owner, 28 Nov 2026).
@@ -2309,6 +2379,11 @@ export class GameScene extends Phaser.Scene {
       ? (this.prolog?.interactionTargets() ?? []).filter(t => Math.hypot(t.x-this.player.x,t.y-this.player.y) > (t.range ?? 36) && pointInPolygon(this.vision,t.x,t.y))
       : this.interactionCandidates().filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<=(t.range??36));
     const score=(t:InteractionTarget)=>{
+      if(this.view3d){
+        if(t.ukryty)return Infinity;
+        const q=this.view3d.project(t.x,t.y,t.kind==='talk'?1.1:.7);
+        return Math.hypot((q.x-sx)/26,(q.y-sy)/34);
+      }
       const p=obrotOsi(t.x-x,t.y-y,this.kameraTerenu?.quarter ?? 0);
       return Math.hypot(p.x/15,(p.y-(t.kind==='talk'?12/k:3))*k/(t.kind==='talk'?20:14));
     };
@@ -2961,6 +3036,7 @@ export class GameScene extends Phaser.Scene {
   private swingSide = 1;
 
   private animateMelee(aim: number, strong: boolean, wir = false) {
+    this.view3d?.hit();
     const id = meleeSound(gear.equip.bron, strong);
     const epoch = this.combatAudio.epoch;
     const sound = (ms: number) => { if (this.combatAudio.epoch === epoch) this.combatAudio.at(id, ms, () => !this.player.isDead && !this.leaving); };
@@ -7345,7 +7421,7 @@ export class GameScene extends Phaser.Scene {
 
   private dirFor(mode: 'touch' | 'mouse' | 'key', dx: number, dy: number, dragged: boolean) {
     let v = { x: this.player.facing.x, y: this.player.facing.y };
-    if (mode === 'touch' && dragged) v = obrotOsi(dx,dy/skrotKamery(),-(this.kameraTerenu?.quarter ?? 0));
+    if (mode === 'touch' && dragged) v = this.view3d?.axes(dx,dy) ?? obrotOsi(dx,dy/skrotKamery(),-(this.kameraTerenu?.quarter ?? 0));
     if (mode === 'mouse') {
       const p = this.punktMapy(mouse.x,mouse.y);
       v = { x:p.x-this.player.x,y:p.y-this.player.y };

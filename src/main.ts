@@ -64,6 +64,7 @@ const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#1b2a1b',
+  transparent: TEST && new URLSearchParams(location.search).get('widok') === '3d',
   pixelArt: true,
   // The canvas has OSTROSC pixels per CSS pixel (screen.ts); it is resized by hand below.
   scale: {

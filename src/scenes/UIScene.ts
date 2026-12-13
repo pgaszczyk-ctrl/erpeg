@@ -608,7 +608,7 @@ export class UIScene extends Phaser.Scene {
         return;
       }
       const cam = game.cameras.main;
-      const dot=game.kameraTerenu?.worldToScreen(pos.x,pos.y);
+      const dot=game.view3d?.project(pos.x,pos.y,1)??game.kameraTerenu?.worldToScreen(pos.x,pos.y);
       const sx = dot?.x ?? ((pos.x - cam.worldView.x) * cam.zoomX) / OSTROSC;
       const sy = dot?.y ?? ((pos.y - cam.worldView.y) * cam.zoomY) / OSTROSC;
       const { width, height } = this.view;
@@ -620,7 +620,7 @@ export class UIScene extends Phaser.Scene {
         return;
       }
       // Off screen: on a ring around the hero (owner, 6 Oct 2026: at the screen edge they hid under the HUD).
-      const hero=game.kameraTerenu?.worldToScreen(game.player.x,game.player.y);
+      const hero=game.view3d?.project(game.player.x,game.player.y,1)??game.kameraTerenu?.worldToScreen(game.player.x,game.player.y);
       const cx = hero?.x ?? ((game.player.x - cam.worldView.x) * cam.zoomX) / OSTROSC;
       const cy = hero ? hero.y-10*cam.zoomY/OSTROSC : ((game.player.y - 10 - cam.worldView.y) * cam.zoomY) / OSTROSC;
       const ang = Math.atan2(sy - cy, sx - cx);
