@@ -446,7 +446,8 @@ function renderuj(o, yaw, faza, H) {
   // Leave room for tall gear and for boots/weapon glow beyond the foot anchor.
   const margines = !o.stwor && H > 20 ? 4 : 0;
   // A lowered blade and its glow can extend several pixels below the feet.
-  const dol = margines ? 10 : 0;
+  // Stworzy i małe postacie też: stopy wysunięte ku kamerze rzutują się pod punkt stóp – bez zapasu ucinało nogi.
+  const dol = margines ? 10 : Math.ceil(H * 0.3);
   const zap = o.stwor === 'zaprzeg';
   const W = zap ? Math.ceil(H * 3.6) + 4 : Math.ceil(H * 1.7) + 4 + 2 * margines, HH = zap ? Math.ceil(H * 3.0) + 4 : Math.ceil(H * 1.4) + 4 + margines + dol;
   const ox = W / 2, oy = zap ? HH - Math.ceil(H * 1.0) - 3 : HH - 3 - dol;
