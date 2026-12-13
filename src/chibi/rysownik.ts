@@ -618,6 +618,7 @@ function material(h, m) {
   if (cz.wzor === 'szata' && p[1] < cz.ty) return 'szataCiemna';
   if (cz.wzor === 'ziemia' && Math.sin(p[0] * 2.3 + p[2] * 1.7) * Math.sin(p[1] * 2.9 - p[2]) > 0.45) return 'bloto';
   if (cz.wzor === 'grudki' && Math.sin(p[0] * 3.1) * Math.sin(p[2] * 2.7 + p[1]) > 0.55) return 'bloto';
+  if (cz.wzor === 'sloje' && Math.floor(Math.hypot(p[0] - cz.cc[0], p[2] - cz.cc[2]) * 1.6) % 2) return 'slojCiemny';
   if (cz.wzor === 'kora' && Math.abs(Math.sin(Math.atan2(p[0], p[2]) * 7 + p[1] * 0.3)) < 0.22) return 'koraCiemna';
   if (cz.wzor === 'plamki' && Math.sin(p[0] * 2.1 + p[2] * 1.3) * Math.sin(p[1] * 2.7 - p[0]) > 0.6) return 'plamka';
   if (cz.wzor === 'karby' && Math.abs(Math.sin(p[2] * 2.2)) < 0.22) return 'pancerzCiemny';
@@ -1158,35 +1159,70 @@ function modelStwora(o, faza) {
     extra = { kolory: { futro: '#5a4232', futroCiemne: '#2e2218', futroJasne: '#7a5e44', szczecina: '#2a1e16', ryj: '#c88a7a', kiel: '#f2ead8', kopyto: '#1e1a24', ziemia: '#6a4e36' },
       kolorOczu: '#1e1a24', oczyX: 0.42, oczyY: 0.15, twarz: ['futro'], oczyWys: 1, oczySzer: 1 };
   } else if (g === 'debowiec') {
-    // Dębowiec (etap 3a): chodzący pień z korzeniami-nogami, twarz w korze, korona liści; jedna gruba gałąź-ramię.
-    // Zamach = gałąź wysoko nad koroną (odsłania bok). Stary: szara kora, mech i huby.
+    // Dębowiec (etap 3a, poprawka właściciela: „ma być drzewem z koroną liści, nie tłustym pniakiem”): smukły pień
+    // zwężający się ku górze, korzenie-nogi, twarz wyżłobiona w korze, rozłożyste konary niosące szeroką koronę liści,
+    // dwie gałęzie-ręce z listkami. Zamach = prawa gałąź wysoko ponad koronę. Stary: szara kora, mech, huba, rzadsza korona.
     const st = !!o.stary, bob = chod ? Math.abs(cw) * 0.3 : 0;
-    ty = 7.2 + bob;
-    add(cyl([0, ty, 0], 3.3, 4.4), 'kora', { wzor: 'kora' });
-    add(elip([0, ty - 4.0, 0], [3.8, 1.4, 3.6]), 'kora', { wzor: 'kora' });
-    for (const sx of [-1, 1]) {
-      const krok = chod ? sw * sx * 1.6 : 0, lift = chod ? Math.max(0, sw * sx) * 0.8 : 0;
-      add(kaps([sx * 1.8, ty - 4.2, 0], [sx * 2.6, 0.9 + lift, krok], 1.3), 'kora');
-      for (const k of [-0.9, 0.9]) add(kaps([sx * 2.6, 0.9 + lift, krok], [sx * 2.6 + k, 0.4 + lift, krok + 1.6], 0.5), 'koraCiemna');
+    ty = 6.4 + bob;
+    const top = ty + 6.2;
+    add(stozek([0, 1.2 + bob, 0], [0, top, -0.2], 2.1, 1.3), 'kora', { wzor: 'kora' });
+    for (const [sx, sz] of [[-1, 0.6], [1, 0.6], [0, -1.2]]) {
+      const krok = chod ? sw * (sx || 1) * 1.4 : 0, lift = chod ? Math.max(0, sw * (sx || -1)) * 0.8 : 0;
+      add(kaps([sx * 1.0, 2.6 + bob, sz * 0.6], [sx * 2.8, 0.6 + lift, sz * 1.8 + krok], 0.75), 'kora');
+      add(kaps([sx * 2.8, 0.6 + lift, sz * 1.8 + krok], [sx * 3.6, 0.3 + lift, sz * 2.4 + krok + 0.8], 0.4), 'koraCiemna');
     }
-    const hc = [0, ty + 5.6, 0.5 + (cios ? 0.8 : 0)];
-    hy = hc[1]; hr = 3.2;
+    const hc = [0, ty + 1.6, 0.9 + (cios ? 0.6 : 0)];
+    hy = hc[1]; hr = 1.9;
     add(sph(hc, hr), 'kora', { glowa: hc, hr });
-    for (const [x, y, z, r] of [[0, 3.6, -0.4, 3.6], [-3.2, 2.4, -0.6, 2.8], [3.2, 2.6, -0.4, 2.8], [-2.0, 4.6, 1.2, 2.3], [2.2, 4.8, 1.0, 2.4], [0, 2.0, -3.0, 3.0]])
-      add(sph([x, hy + y, z], r * (st ? 1.12 : 1)), 'lisc', { wzor: 'kwiatki' });
-    const rp = zam ? [3.2, hy + 7.4, -1.4] : cios ? [3.0, ty + 1.8, 6.8] : [5.4, ty - 1.6, 1.6];
-    add(kaps([2.8, ty + 2.6, 0], rp, 1.25), 'kora');
-    add(kaps(rp, [rp[0] + 1.2, rp[1] + (zam ? 1.4 : -0.4), rp[2] + 1.0], 0.6), 'kora');
-    add(sph([rp[0] + 1.4, rp[1] + (zam ? 2.0 : 0.4), rp[2] + 1.2], 1.6), 'lisc');
-    const lp = zam ? [-3.6, ty + 4.6, 0.6] : [-4.2, ty - 0.8, 0.8];
-    add(kaps([-2.6, ty + 2.4, 0], lp, 0.8), 'kora');
-    if (st) {
-      for (const [x, y, z] of [[2.6, ty - 1.4, 2.0], [-2.4, ty + 1.6, 2.2], [0.6, ty - 3.4, 3.1]]) add(elip([x, y, z], [1.3, 0.7, 0.6]), 'mech');
-      add(elip([-3.3, ty + 0.4, 1.0], [0.9, 0.35, 0.9]), 'huba');
+    // konary w koronę
+    for (const [kx, ky, kz] of [[-2.6, 3.0, -0.4], [2.6, 3.2, -0.2], [0.4, 3.8, -1.6], [-0.6, 3.6, 1.2]]) add(kaps([0, top - 1.2, -0.2], [kx, top + ky, kz], 0.45), 'kora');
+    const kor = st ? 0.85 : 1;
+    for (const [x, y, z, r] of [[0, 5.2, -0.6, 3.4], [-3.4, 4.0, -0.6, 2.7], [3.4, 4.2, -0.4, 2.7], [-1.8, 6.4, 0.8, 2.4], [2.0, 6.4, 0.6, 2.4],
+      [0, 3.6, 2.0, 2.3], [-2.6, 3.0, 1.6, 2.0], [2.6, 3.2, 1.8, 2.0], [0, 4.4, -3.0, 2.8], [0, 7.4, -0.8, 2.0]])
+      add(sph([x * kor, top + y, z * kor], r * kor), 'lisc', { wzor: 'kwiatki' });
+    // ręce-gałęzie z palcami i listkami
+    for (const sx of [-1, 1]) {
+      const prawa = sx > 0;
+      const rp = prawa && zam ? [6.6, top + 1.2, 1.6] : prawa && cios ? [2.4, ty + 0.6, 6.4] : [sx * 4.6, ty - 1.4, chod ? -sw * sx : 1.2];
+      const p0 = [sx * 1.4, ty + 2.6, 0.2];
+      add(kaps(p0, rp, prawa ? 0.7 : 0.55), 'kora');
+      for (const k of [-0.7, 0.7]) add(kaps(rp, [rp[0] + sx * 0.6 + k * 0.4, rp[1] + (prawa && zam ? 1.3 : -0.9), rp[2] + 0.9 + k], 0.25), 'koraCiemna');
+      add(sph([rp[0] + sx * 0.3, rp[1] + (prawa && zam ? 1.0 : 0.6), rp[2] + 0.4], 1.1), 'lisc');
     }
-    extra = { kolory: st ? { kora: '#7a7066', koraCiemna: '#4a423a', lisc: '#4a6a2e', liscCiemny: '#2e4a1e', kwiat: '#c8a85a', mech: '#7a9a4a', huba: '#d8b07a' }
-      : { kora: '#6e4e30', koraCiemna: '#3e2a1a', lisc: '#4f7f34', liscCiemny: '#2f5a22', kwiat: '#8ab84a', mech: '#7a9a4a', huba: '#d8b07a' },
-      kolorOczu: '#e8c040', oczyX: 0.32, oczyY: -0.05, twarz: ['kora'], oczySzer: 2, oczyWys: 1, usta: { y: -0.45, w: 0.3, usmiech: 0.3 } };
+    if (st) {
+      for (const [x, y, z] of [[1.4, ty - 1.4, 1.6], [-1.2, ty + 3.4, 1.3], [0.4, 2.8, 2.0]]) add(elip([x, y, z], [0.9, 0.5, 0.5]), 'mech');
+      add(elip([-1.9, ty - 0.2, 0.8], [0.8, 0.3, 0.8]), 'huba');
+    }
+    extra = { kolory: st ? { kora: '#7a7066', koraCiemna: '#4a423a', lisc: '#5a7a34', liscCiemny: '#2e4a1e', kwiat: '#c8a85a', mech: '#7a9a4a', huba: '#d8b07a' }
+      : { kora: '#6e4e30', koraCiemna: '#3e2a1a', lisc: '#4f8a34', liscCiemny: '#2f5a22', kwiat: '#a8d04a', mech: '#7a9a4a', huba: '#d8b07a' },
+      kolorOczu: '#e8c040', oczyX: 0.36, oczyY: 0.05, twarz: ['kora'], oczySzer: 1, oczyWys: 2, usta: { y: -0.5, w: 0.32, usmiech: 0.35, h: 0.08 } };
+  } else if (g === 'pniak') {
+    // Pniak (poprawka właściciela: „mały wkurzony stump – ścięte drzewo chodzące na korzeniach”): niski gruby pieniek ze ściętym
+    // wierzchem (słoje), ze złymi oczami i ściągniętymi brwiami w korze, tupta na korzeniach; jeden pęd z dwoma listkami na czubku.
+    const bob = chod ? Math.abs(cw) * 0.6 : 0, skok = zam ? 0.8 : 0;
+    const by = 3.8 + bob + skok, H = 2.3;
+    add(cyl([0, by, 0], 2.6, H), 'kora', { wzor: 'kora' });
+    add(cyl([0, by + H, 0], 2.45, 0.18), 'drewno', { wzor: 'sloje', cc: [0, by + H, 0] });
+    const hc = [0, by + 0.2, 1.0 + (cios ? 0.8 : 0)];
+    hy = hc[1]; hr = 2.0;
+    add(sph(hc, hr), 'kora', { glowa: hc, hr });
+    // brwi ściągnięte w „V” – wkurzony
+    for (const sx of [-1, 1]) add(kaps([sx * 1.25, hy + 1.05, hc[2] + 1.65], [sx * 0.35, hy + 0.55, hc[2] + 1.95], 0.22), 'koraCiemna');
+    // korzenie-nogi i dwa krótkie korzenie-ręce
+    for (const [sx, sz, f] of [[-1, 1.2, 0], [1, 1.2, 0.5], [-1, -1.2, 0.5], [1, -1.2, 0]]) {
+      const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 0.8 : 0;
+      add(kaps([sx * 1.6, by - H + 0.4, sz], [sx * 2.8, 0.5 + lift, sz * 1.5 + s2 * 1.2], 0.5), 'kora');
+      add(kaps([sx * 2.8, 0.5 + lift, sz * 1.5 + s2 * 1.2], [sx * 3.3, 0.25 + lift, sz * 1.7 + s2 * 1.2 + 0.7], 0.3), 'koraCiemna');
+    }
+    for (const sx of [-1, 1]) {
+      const rp = zam ? [sx * 2.6, by + H + 1.8, 0.4] : cios ? [sx * 1.4, by, 4.4] : [sx * 3.6, by + 0.4, 0.6];
+      add(kaps([sx * 2.2, by + 0.6, 0], rp, 0.4), 'kora');
+    }
+    add(kaps([0.8, by + H, -0.6], [1.2, by + H + 2.0, -0.8], 0.18), 'pęd');
+    add(elip([1.7, by + H + 2.1, -0.8], [0.7, 0.3, 0.45]), 'lisc');
+    add(elip([0.7, by + H + 2.3, -0.7], [0.6, 0.28, 0.4]), 'lisc');
+    extra = { kolory: { kora: '#6a4a2e', koraCiemna: '#2e1e14', drewno: '#d8b47a', slojCiemny: '#a8804a', lisc: '#6aa83a', 'pęd': '#5a7a2a' },
+      kolorOczu: '#ff6a2a', oczyX: 0.34, oczyY: 0.08, twarz: ['kora'], oczySzer: 1, oczyWys: 1, usta: { y: -0.45, w: 0.28, usmiech: 0.5, h: 0.08 } };
   } else if (g === 'bagniak') {
     // Bagniak (etap 3a): przysadzisty żabo-stwór z bagna – oliwkowa skóra w plamy, szeroka paszcza, oczy na czubku;
     // szeroki: większy, z liściem grzybieni na głowie i brodawkami. Zamach = przysiad przed skokiem.

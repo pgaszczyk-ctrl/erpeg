@@ -65,6 +65,7 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'stary_niedzwiedz', nazwa: 'Stary niedźwiedź (elita)', exp: 120, gdzie: 'rzadko zamiast niedźwiedzia' },
   { id: 'bagniak', nazwa: 'Bagniak', exp: 12, gdzie: 'bagna, groble, mokre brzegi' },
   { id: 'szeroki_bagniak', nazwa: 'Szeroki bagniak (elita)', exp: 55, gdzie: 'serce bagna' },
+  { id: 'pniak', nazwa: 'Pniak', exp: 8, gdzie: 'obozy driad, wyręby i skraje lasu' },
   { id: 'dzik', nazwa: 'Dzik', exp: 18, gdzie: 'miedze i skraje pól' },
   { id: 'piaskowy_szczypiec', nazwa: 'Piaskowy szczypiec', exp: 12, gdzie: 'suche łowiska, piaski' },
   { id: 'duzy_szczypiec', nazwa: 'Duży szczypiec (elita)', exp: 55, gdzie: 'rdzeń suchego łowiska' },
@@ -137,6 +138,7 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   stary_niedzwiedz: [{ co: 'skora_niedzwiedzia', ile: 1, szansa: 100 }, { co: 'pazur_niedzwiedzia', ile: 2, szansa: 100 }, { co: 'kiel_niedzwiedzia', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'diament', ile: 1, szansa: 1 }],
   bagniak: [{ co: 'skora_bagniaka', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   szeroki_bagniak: [{ co: 'skora_bagniaka', ile: 2, szansa: 100 }, { co: 'perla_bagna', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }],
+  pniak: [{ co: 'drewno', ile: 1, szansa: 60 }, { co: 'twarda_kora', ile: 1, szansa: 15 }, { co: 'zywica', ile: 1, szansa: 15 }],
   dzik: [{ co: 'kiel_dzika', ile: 1, szansa: 65 }, { co: 'mikstura', ile: 1, szansa: 4 }],
   piaskowy_szczypiec: [{ co: 'karapaks', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   duzy_szczypiec: [{ co: 'karapaks', ile: 2, szansa: 100 }, { co: 'szczypce', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 30 }],
@@ -146,7 +148,7 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {

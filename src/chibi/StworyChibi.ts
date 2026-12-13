@@ -60,6 +60,7 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   stary_niedzwiedz: { o: C({ stwor: 'niedzwiedz', stary: 1 }), wys: 0.85, czworonog: true },
   bagniak: { o: C({ stwor: 'bagniak' }), wys: 0.5 },
   szeroki_bagniak: { o: C({ stwor: 'bagniak', szeroki: 1 }), wys: 0.55 },
+  pniak: { o: C({ stwor: 'pniak' }), wys: 0.45 },
   dzik: { o: C({ stwor: 'dzik' }), wys: 0.6, czworonog: true },
   piaskowy_szczypiec: { o: C({ stwor: 'szczypiec' }), wys: 0.45, czworonog: true },
   duzy_szczypiec: { o: C({ stwor: 'szczypiec', duzy: 1 }), wys: 0.48, czworonog: true },

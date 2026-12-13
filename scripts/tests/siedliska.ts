@@ -244,7 +244,7 @@ if (bledy) { console.error(`siedliska: ${bledy} błędów`); process.exit(1); }
     if (!a) continue;
     ile++;
     sprawdz(a.typ === 'driady' && a.namioty.every((n) => n.ksztalt === 'szalas') && !a.wieze.length && !a.jaskinia, `${id}: wygląd obozu driad`);
-    sprawdz(a.stwory.szef === 'starsza_driada' && a.stwory.czlonkowie.every((c) => ['driada', 'debowiec', 'stary_debowiec'].includes(c)), `${id}: mieszkańcy`);
+    sprawdz(a.stwory.szef === 'starsza_driada' && a.stwory.czlonkowie.every((c) => ['driada', 'pniak', 'debowiec', 'stary_debowiec'].includes(c)), `${id}: mieszkańcy`);
     sprawdz(a.rekwizyty.every((q) => q.rodzaj === 'pienek' || q.rodzaj === 'drewno'), `${id}: rekwizyty`);
   }
   sprawdz(ile > 20, `obozy driad: ${ile}`);

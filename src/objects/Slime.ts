@@ -98,6 +98,7 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   stary_niedzwiedz: { get name() { return tx('Stary niedźwiedź', 'Old bear'); }, hp: 140, wanderSpeed: 9, chaseSpeed: 32, sightRange: 130, loseRange: 230, scale: 2, damage: 7, exp: 120 },
   bagniak: { get name() { return tx('Bagniak', 'Bogling'); }, hp: 14, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 0.9, damage: 2, exp: 12 },
   szeroki_bagniak: { get name() { return tx('Szeroki bagniak', 'Broad bogling'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },
+  pniak: { get name() { return tx('Pniak', 'Stumpling'); }, hp: 9, wanderSpeed: 12, chaseSpeed: 30, sightRange: 70, loseRange: 130, scale: 0.8, damage: 1, exp: 8 },
   dzik: { get name() { return tx('Dzik', 'Boar'); }, hp: 22, wanderSpeed: 12, chaseSpeed: 34, sightRange: 90, loseRange: 160, scale: 1.1, damage: 3, exp: 18 },
   piaskowy_szczypiec: { get name() { return tx('Piaskowy szczypiec', 'Sand pincer'); }, hp: 14, wanderSpeed: 12, chaseSpeed: 30, sightRange: 80, loseRange: 140, scale: 0.9, damage: 2, exp: 12 },
   duzy_szczypiec: { get name() { return tx('Duży szczypiec', 'Great pincer'); }, hp: 60, wanderSpeed: 10, chaseSpeed: 26, sightRange: 110, loseRange: 200, scale: 1.5, damage: 4, exp: 55 },

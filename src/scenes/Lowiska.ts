@@ -442,6 +442,8 @@ export class Lowiska {
         if (r() < B.staryKopacz) kinds[0] = 'stary_kopacz';
       } else if (biom.pole && r() < B.dzikiNaPolu) {
         for (let i = ile(B.dzikow); i > 0; i--) kinds.push('dzik');
+      } else if (biom.las && r() < B.pniakiWLesie) {
+        for (let i = ile(B.pniakow); i > 0; i--) kinds.push('pniak');
       } else for (let i = ile(E.obrzeze.czlonkow); i > 0; i--) kinds.push('wilk');
     } else {
       // Głębia: wargi wręcz i chochliki leśne rzucające żołędziami z dystansu (bestiariusz: acorn);
@@ -451,7 +453,7 @@ export class Lowiska {
       if (driady) {
         // Driady z dębowcem (las umiarkowany, atlas s. 13).
         kinds.push('debowiec');
-        for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push('driada');
+        for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push(i % 2 ? 'driada' : 'pniak');
       } else {
         for (let i = ile(E.glebia.czlonkow); i > 0; i--) kinds.push(r() < 0.8 ? 'warg' : 'wilk');
         for (let i = ile(E.glebia.chochlikow); i > 0; i--) kinds.push(pajaki ? 'pajak' : 'glut');

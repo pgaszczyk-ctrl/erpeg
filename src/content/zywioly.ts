@@ -34,6 +34,7 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   driada: { ogien: 1.75, mroz: 0.75 },
   starsza_driada: { ogien: 1.75, mroz: 0.75 },
   debowiec: { ogien: 1.5, fizyczny: 0.8 },
+  pniak: { ogien: 1.75 },
   stary_debowiec: { ogien: 1.5, fizyczny: 0.8 },
   bagniak: { piorun: 1.75, ogien: 0.75 },
   szeroki_bagniak: { piorun: 1.75, ogien: 0.75 },

@@ -162,6 +162,11 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     klin: { zasiegM: 4.2, polKata: 0.8, zapowiedzMs: 800, obrazenie: 4 },
     sztuczki: { kaluza: { promienM: 7, trwaMs: 7000, spowolnienie: 0.6 }, wezwanie: { odM: 30, zapowiedzMs: 1200, ile: 2, rodzaj: 'bagniak', coMs: 11000, maks: 2 } },
   },
+  // DO: pniak – ścięte drzewo tupta na korzeniach, krótki wkurzony doskok; zwykle kilka naraz.
+  pniak: {
+    rodzaj: 'doskok', wzrokM: 36, gubiM: 65, predkosc: 9, odpoczynekMs: 1000,
+    doskok: { zasiegM: 4, trafienieM: 0.8, predkosc: 26, zapowiedzMs: 600, ms: 240, obrazenie: 1 },
+  },
   // SZ: dzik odwraca się, kopie w ziemi i rusza po linii.
   dzik: {
     rodzaj: 'szarza', wzrokM: 44, gubiM: 75, predkosc: 8, odpoczynekMs: 1200,
@@ -203,6 +208,8 @@ export const OBSADA = {
     dzikiNaPolu: 0.45, dzikow: [2, 4] as [number, number],
     /** Głębia w lesie (gdy nie pająki): driady z dębowcem. */
     driadyWLesie: 0.45,
+    /** Obrzeże w lesie: stadko pniaków zamiast wilków (poprawka właściciela 13.12). */
+    pniakiWLesie: 0.3, pniakow: [3, 5] as [number, number],
     /** Rdzeń łowiska w lesie, w regionie z niedźwiedziami: gawra z samotnym niedźwiedziem (czasem starym) zamiast Kozła. */
     gawra: 0.6, staryNiedzwiedz: 0.15,
     /** Regiony świata (content/styleRegionow.ts), gdzie żyją niedźwiedzie (atlas: osobna lista regionów). */
@@ -384,6 +391,10 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'obozy driad i głąb leśnych łowisk', en: 'dryad camps and deep forest hunting grounds' },
     trop: { pl: 'pień, który rano stał gdzie indziej', en: 'a trunk that stood somewhere else this morning' },
     lup: () => tx('twarda kora, drewno · stary: serce dębu', 'hard bark, wood · old one: oak heart') },
+  { rodzaje: ['pniak'], elity: [], nazwa: () => tx('Pniak', 'Stumpling'), rola: 'DO', nowy: true,
+    region: { pl: 'obozy driad, wyręby i skraje lasu', en: 'dryad camps, clearings and forest edges' },
+    trop: { pl: 'pieniek, którego wczoraj tu nie było – i świeże dziurki po korzeniach', en: 'a stump that was not here yesterday – and fresh root holes' },
+    lup: () => tx('drewno, czasem kora albo żywica', 'wood, sometimes bark or resin') },
   { rodzaje: ['niedzwiedz'], elity: ['stary_niedzwiedz'], nazwa: () => tx('Niedźwiedź', 'Bear'), rola: 'TA', sztuczka: () => t(SZTUCZKA.odrzut), nowy: true,
     region: { pl: 'gawry w lasach Europy, Bałkanów, północy i Azji', en: 'dens in the forests of Europe, the Balkans, the north and Asia' },
     trop: { pl: 'odciski łap i drzewo podrapane pazurami', en: 'paw prints and a tree raked by claws' },

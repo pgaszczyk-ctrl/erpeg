@@ -53,7 +53,7 @@ try {
 
 
   // ---- plansza modeli ----
-  const rodzaje = ['niedzwiedz', 'stary_niedzwiedz', 'debowiec', 'stary_debowiec', 'starsza_driada', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec'];
+  const rodzaje = ['niedzwiedz', 'stary_niedzwiedz', 'debowiec', 'stary_debowiec', 'starsza_driada', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak'];
   await game(r => { r.forEach((k, i) => { const e = window.__spawn(k, -100 + i * 22, -18); e.peaceful = true; }); }, rodzaje);
   await czekaj(n => window.__game.scene.getScene('game').enemies.filter(e => String(e.texture.key).startsWith('chibi')).length >= n, rodzaje.length, 90000);
   await page.waitForTimeout(1200);
@@ -167,7 +167,7 @@ try {
   await page.waitForTimeout(2500);
   const karty = await page.$$eval('#character .ks-card', c => c.length);
   console.log('Księga: kart', karty);
-  assert.ok(karty >= 30);
+  assert.ok(karty >= 31);
   await page.evaluate(() => { const c = [...document.querySelectorAll('#character .ks-card')].find(x => /Niedźwiedź/.test(x.textContent)); c?.scrollIntoView({ block: 'center' }); });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `work/bestie/${tag}-dzicz-ksiega.png` });
