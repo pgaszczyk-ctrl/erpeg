@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { SKALA_POSTACI } from '../skala';
+import { STOPY_PX } from '../content/wyglad';
 import { OSTROSC } from '../screen';
 import { Rzezba } from './Rzezba';
 import { rotate } from './obrot';
@@ -28,7 +30,7 @@ export class KameraTerenu {
       const v=cam.worldView;
       if(this.quarter&1)v.setTo(v.centerX-v.height/2,v.centerY-v.width/2,v.height,v.width);
       const p=hero();
-      if(p)this.relief?.update(this.quarter,p.x,p.y);
+      if(p)this.relief?.update(p.x,p.y);
     };
     const upright:Pivot[]=[], angles:number[]=[];
     const moved:(Pivot|Phaser.GameObjects.Container)[]=[],orig:number[]=[];
@@ -64,28 +66,37 @@ export class KameraTerenu {
       if(q)list.sort((a,b)=>keys.get(a)!-keys.get(b)!);
       const relief=this.relief;
       if(!drawing || !relief?.active)return list;
+      const player=hero();
       for(const obj of list){
-        const o=obj as Pivot|Phaser.GameObjects.Container;
-        if(o.type==='Image' && (('texture' in o && o.texture?.key.startsWith('chunk-')) ||
-          ((o.depth===999900 || o.depth===1000000) && !o.originX && !o.originY))){
+        if(obj.type!=='Image' && obj.type!=='Sprite')continue;
+        const o=obj as Phaser.GameObjects.Image|Phaser.GameObjects.Sprite;
+        if(o===player || o.depth>=980000)continue;
+        const key=o.texture.key;
+        if(key.startsWith('chunk-')){
           relief.attach(o as Phaser.GameObjects.Image);
           continue;
         }
-        // World-space graphics such as footprints use their own projected points.
-        if(o.type==='Graphics' && o.x===0 && o.y===0)continue;
-        const base='texture' in o && o.texture?.key.startsWith('bud09-') ? o.getData('podstawa')??o : o;
-        const d=relief.delta(base.x,base.y);
-        // Only scenery shares the ground haze. Characters, HP and combat text stay clear.
-        if(d.fog && o.type==='Image' && 'texture' in o &&
-           (o.texture.key.startsWith('drz09-') || o.texture.key.startsWith('bud09-'))){
-          relief.scenery(o as Phaser.GameObjects.Image,d.fog);
-        }
-        if(!d.x && !d.y && d.scale===1)continue;
+        const house=key.startsWith('bud09-'),tree=key.startsWith('drz09-');
+        const hd=key.startsWith('hd-');
+        // LudzieChibi hides the source sprite with a zero crop and draws a separate image.
+        const chibi=o.data && o.getData('chibiObraz');
+        const person=chibi || hd || o.type==='Sprite';
+        if(!house && !tree && !person && !key.startsWith('stojacy-'))continue;
+        const base=house ? o.getData('podstawa')??o : o;
+        const {amount,fog}=relief.delta(base.x,base.y);
+        if(!amount)continue;
         moved.push(o);orig.push(o.x,o.y,o.scaleX,o.scaleY);
-        // Keep lettering at a fixed screen size. Grow scenery around its ground contact.
-        const factor=o.depth>=980000 || o.type==='Text' ? 1 : d.scale;
-        o.x+=d.x+(o.x-base.x)*(factor-1);o.y+=d.y+(o.y-base.y)*(factor-1);
+        // Keep feet and foundations fixed in every camera orientation.
+        const cap=house ? Math.min(.10,15/Math.max(o.displayWidth,o.displayHeight)) : person ? .14 : .18;
+        const factor=1+cap*amount;
+        let foot=0;
+        if(chibi)foot=o.getData('chibiStopa')*o.scaleY;
+        else if(hd && o.frame.height===64)foot=(STOPY_PX-o.displayOriginY)*o.scaleY;
+        else if(person && 'kind' in o)foot=8*SKALA_POSTACI;
+        o.x+=((o.x-base.x)+Math.sin(o.rotation)*foot)*(factor-1);
+        o.y+=((o.y-base.y)-Math.cos(o.rotation)*foot)*(factor-1);
         o.scaleX*=factor;o.scaleY*=factor;
+        relief.scenery(o,person?Math.round(fog*.5):fog,Math.abs(amount)*(person?79:house?126:89));
       }
       return list;
     };
@@ -129,11 +140,11 @@ export class KameraTerenu {
     const c=this.cam,u=sx*OSTROSC/c.width,v=sy*OSTROSC/c.height;
     const p=rotate((u-.5)*c.width,(v-.5)*c.height,-this.quarter);
     const x=c.worldView.centerX+p.x/c.zoomX,y=c.worldView.centerY+p.y/c.zoomY;
-    return this.relief?.source(x,y)??{x,y};
+    return {x,y};
   }
   worldToScreen(x:number,y:number){
-    const c=this.cam,d=this.relief?.delta(x,y);
-    const p=rotate((x+(d?.x??0)-c.worldView.centerX)*c.zoomX,(y+(d?.y??0)-c.worldView.centerY)*c.zoomY,this.quarter);
+    const c=this.cam;
+    const p=rotate((x-c.worldView.centerX)*c.zoomX,(y-c.worldView.centerY)*c.zoomY,this.quarter);
     return {x:(.5*c.width+p.x)/OSTROSC,y:(.5*c.height+p.y)/OSTROSC};
   }
 }

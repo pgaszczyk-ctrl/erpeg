@@ -1,4 +1,5 @@
 import { rotate } from './obrot';
+import { pathField, pathFields } from './glebiaSciezek';
 import { profil } from './skarpy';
 import { odcinek } from '../odcinki';
 import { makieta, PUNKT_MAKIETY, rysowanaMakieta, tablicaMakiety } from '../ui/makieta';
@@ -1066,6 +1067,12 @@ export class MapRenderer {
     (czasyCalosci.push(Math.round(performance.now() - t0)), czasyCalosci.length > 20 && czasyCalosci.shift());
     odcinek('kawalek-wysylka', () => c.tex.refresh());
     c.img.setPosition(x0, y0).setVisible(true);
+    if(this.map.terrain){
+      let field:ReturnType<typeof pathField>|undefined;
+      pathFields.set(c.img,()=>field??=pathField(this.map.query({
+        x0:x0-24,y0:y0-24,x1:x0+CHUNK+24,y1:y0+CHUNK+24
+      }).lines,x0,y0,CHUNK,trackWidth));
+    }
     c.paintedVer = ver;
   }
 

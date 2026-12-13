@@ -78,15 +78,10 @@ try {
             const p = k.screenToWorld(u,v), a = k.worldToScreen(p.x,p.y);
             error = Math.max(error, Math.hypot(u-a.x,v-a.y));
           }
-          // An unloaded neighbour must not show through the mesh on the first frame.
-          const grid=k.relief, view=c.worldView;
-          let exposed=0;
-          if(grid.active)for(let j=0;j<grid.h;j++)for(let i=0;i<grid.w;i++){
-            const gx=grid.x0+i*grid.step,gy=grid.y0+j*grid.step,n=j*grid.w+i;
-            const tx=gx+grid.dx[n],ty=gy+grid.dy[n];
-            if((gx<=view.x && tx>view.x) || (gx>=view.right && tx<view.right) ||
-               (gy<=view.y && ty>view.y) || (gy>=view.bottom && ty<view.bottom))exposed++;
-          }
+          // Map distances are unchanged by relief even at opposite edges.
+          const left=k.worldToScreen(x-120,y), right=k.worldToScreen(x+120,y);
+          const span=Math.hypot(right.x-left.x,right.y-left.y);
+          const fixed=Math.abs(span-c.zoom*240)<.001;
           const mob=window.testMob, label=mob.podpis;
           const aligned=label.visible && Math.cos(c.rotation+label.rotation)>.9999 &&
             Math.hypot(label.x-mob.x,label.y-mob.y)<.01 && label.list.includes(mob.pasek) &&
@@ -98,14 +93,14 @@ try {
           const d=k.relief.delta(x,y);
           const focus=Math.hypot(d.x,d.y)<.001 && Math.abs(d.scale-1)<.001;
           const uphillScale=k.relief.delta(x+80,y).scale;
-          resolve({ exposed, combat, focus, uphillScale, aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
+          resolve({ fixed, combat, focus, uphillScale, aligned, q: k.quarter, houses: houses.length, wrong, trees, sideways, error,
             rise: t.heightAt(x+80,y)-t.heightAt(x,y), uphill: t.speedFactor(x,y,1,0),
             relief: [...m.chunks.values()].some(z => z.img.visible && z.dane?.reliefReady) });
         });
       }));
       console.log(viewport.width, JSON.stringify(frame));
       assert.equal(frame.q, turn);
-      assert.equal(frame.exposed,0);
+      assert.ok(frame.fixed);
       assert.ok(frame.aligned && frame.combat && frame.focus);
       assert.ok(mobile ? frame.uphillScale===1 : frame.uphillScale>1.03);
       assert.equal(frame.wrong, 0);
@@ -114,30 +109,32 @@ try {
       count += frame.houses;
       await page.screenshot({path: out + '/' + viewport.width + '-' + turn + '.png'});
     }
-    // Walk the elevation reference up the Rury bank. No change of scale
-    // or position is allowed below it, even while the reference is moving.
+    // The same locations must keep the same apparent size on both legs.
     const valley=await page.evaluate(()=>{
       const s=window.__game.scene.getScene('game'),{x,y}=s.player;
       const camera=s.kameraTerenu,grid=camera.relief;
-      let displaced=0, below=0, peakFog=0;
-      for(let q=0;q<4;q++)for(let dx=0;dx<=96;dx+=4){
-        grid.update(q,x+dx,y);
-        const point=grid.delta(x,y);
+      let displaced=0, peakFog=0, min=1, max=1;
+      const legs=[];
+      for(let i=0;i<=40;i++){
+        const dx=80-Math.abs(20-i)*4;
+        grid.update(x+dx,y);
+        const point={...grid.delta(x,y)}, top={...grid.delta(x+80,y)}, focus=grid.delta(x+dx,y);
         peakFog=Math.max(peakFog,point.fog);
-        if(point.x!==0 || point.y!==0 || point.scale!==1)displaced++;
-        if(!grid.active)continue;
-        for(let i=0;i<grid.w*grid.h;i++){
-          if(grid.rise[i]>0)continue;
-          below++;
-          if(grid.dx[i]!==0 || grid.dy[i]!==0 || grid.scale[i]!==1)displaced++;
-        }
+        min=Math.min(min,point.scale);
+        max=Math.max(max,top.scale);
+        if(point.x || point.y || top.x || top.y || focus.fog || focus.scale!==1)displaced++;
+        legs.push([point.scale,point.fog,top.scale,top.fog]);
       }
-      grid.update(camera.quarter,x,y);
-      return {below,displaced,peakFog};
+      grid.update(x,y);
+      return {displaced,peakFog,min,max,shader:grid.shader,legs};
     });
-    console.log('valley',viewport.width,valley);
+    console.log('valley',viewport.width,valley.min,valley.max,valley.peakFog);
+    assert.ok(valley.shader);
+    assert.deepEqual(valley.legs,[...valley.legs].reverse());
     assert.equal(valley.displaced,0);
-    assert.ok(mobile ? valley.peakFog===0 : valley.below>0 && valley.peakFog>30 && valley.peakFog<=115);
+    assert.ok(mobile ? valley.peakFog===0 && valley.min===1 && valley.max===1 :
+      valley.min<.90 && valley.min>=.81999 && valley.max>1.10 && valley.max<=1.18001 &&
+      valley.peakFog>30 && valley.peakFog<=122);
     if(!mobile){
       // Check the actual WebGL output too. A nonzero vertex tint can be
       // ignored by the GPU. Keep sight fog out of this comparison.
@@ -168,6 +165,35 @@ try {
       console.log('valley pixels',pixels);
       assert.ok(pixels.mist>pixels.plain+6);
     }
+    // Exercise the real replacement artwork, not the invisible cropped HD sprite.
+    await page.evaluate(mobile=>{
+      const s=window.__game.scene.getScene('game'),{x,y}=s.player;
+      s.kameraTerenu.relief.preview=true;
+      const npc={id:'depth-test',x:x+(mobile?80:-90),y,female:true,name:'Ania',greeting:'',difficulty:1};
+      s.npcs.list.push(npc);
+      s.npcs.update(x,y,()=>true,()=>true);
+      s.npcs.list.pop();
+      window.actor=npc.sprite;
+    },mobile);
+    await page.waitForFunction(()=>{
+      const s=window.__game.scene.getScene('game');
+      return s.ludzieChibi?.sloty.get(window.actor)?.img.visible;
+    });
+    const depth=await page.evaluate(()=>new Promise(resolve=>{
+      const s=window.__game.scene.getScene('game'),r=s.game.renderer,c=s.cameras.main;
+      const o=s.ludzieChibi.sloty.get(window.actor).img,base=o.scaleX;
+      const inspect=(scene,cam)=>{
+        if(scene!==s || cam!==c)return;
+        r.off('render',inspect);
+        const ratio=o.scaleX/base,blur=o.tint2TopLeft&255,active=o.tintMode===4;
+        s.events.once('render',()=>resolve({ratio,blur,active,restored:o.scaleX===base&&!o.isTinted}));
+      };
+      r.on('render',inspect);
+    }));
+    console.log('visible NPC',viewport.width,depth);
+    assert.ok(depth.restored && depth.active && depth.blur>0);
+    assert.ok(mobile ? depth.ratio>1.05 : depth.ratio<.95);
+    await page.screenshot({path:out+'/'+viewport.width+'-depth.png'});
     assert.ok(count > 0);
     assert.deepEqual(errors, []);
     await page.close();

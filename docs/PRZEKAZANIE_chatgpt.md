@@ -1,3 +1,9 @@
+## 13.12.2026 — TEST, ostrość i skala względem wysokości gracza
+
+- Rzezba i KameraTerenu zachowują stałe współrzędne mapy i dotyku. Wyżej obiekty rosną, niżej maleją. Limity to 10% dla domów, 14% dla postaci i 18% dla drzew. LudzieChibi przekazuje położenie stóp widocznej postaci. Gracz, podpisy, HP i dymki pozostają ostre.
+- MapRenderer i glebiaSciezek liczą przy brzegach ścieżek lokalną zmianę szerokości do 13,5%. Pole jest pamiętane do odmalowania fragmentu. Przy połączeniach ścieżek efekt wygasa. glebiaShader dokłada cztery próbki rozmycia w tym samym przebiegu WebGL. Na Kasprowym efekt narasta wolniej. W ustawieniach pozostaje „Efekt gór”.
+- Sprawdzono kompilację TEST, glebia-sciezek, browser-wysokosci (1200×800 i 390×844, cztery obroty, obraz NPC podczas rysowania, położenie dotyku i piksele mgły), marsz na zaśnieżonym Kasprowym oraz przełącznik. Pomiar w Chromium z programowym WebGL nie zastępuje testu płynności na telefonie. Bez zmian bazy i wersji produkcyjnej.
+
 ## 12.12.2026 — TEST, czytelność wąwozu i obrót kamery
 
 - Na Rurach wzmocniono przesunięcie wysokościowe, cień we wklęsłościach i krawędzie na stromych zboczach. `skarpy` i `Rzezba` nadal korzystają z tych samych wysokości. Ścieżki pozostają czytelne. Prędkość ruchu i stan gry pozostają bez zmian.
