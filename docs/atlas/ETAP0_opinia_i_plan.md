@@ -97,3 +97,15 @@ Generator skupisk (domy ≥ 50 m², grupowanie po odległości i drogach lokalny
 8. **Kradzież z plecaka** na Rodzinnym/Młodym – tylko z ziemi (propozycja wyżej)?
 9. **Chodzenie po murach fortu** – odpuszczamy na rzecz wnętrz wieży/hali?
 10. **Skala listy stworów** – akceptujesz fale po 6–10 gatunków i przesunięcie listy D/E na później?
+
+## 5. Decyzje właściciela (13.12.2026)
+1. Krasnoludy wchodzą do świata – opis dodany do `docs/swiat-dla-autora.md` (sekcja 4). Ich maszyny to „ciepłe maszyny”.
+2. Noc: zostają wartości z TEST (pkt 12 worka), atlasowe +20–30% odrzucone.
+3. Forty: brak fortu w promieniu 3 km od domu gracza. Długość cyklu wyzwolenia – propozycja: do następnego logowania (jak przejęte domy).
+4. Stwory rysuję sam, kodem (ten sam generator co bohater), wzorując się na makietach z PDF.
+5. Atak specjalny bez znaku na ziemi i bez strzałek: zapowiedź na samym stworze – poza, kumulacja energii, lekka czerwona mgiełka wokół niego. Gracz ma się odsunąć i nauczyć ruchu stwora. Zwykłe ciosy bez zmian.
+6. Poziomy trudności to Rodzinny, Normalny i Hardkor (Młody istnieje w kodzie tylko dla starszych postaci).
+7. Kradzież: stwory nigdy nie kradną z plecaka – tylko łup leżący na ziemi.
+8. Mury fortu: chodzenie po murze tak, jako osobny poziom narysowany jak piwnica, ale tłem jest obraz fortu z góry (zdjęcie powierzchni).
+9. Gatunki ze świata (lista D) wchodzą; legendy poza czterema polskimi odłożone – oznaczone w worku (pkt 11).
+10. „tix” – nie wiadomo, skąd; nie budujemy tej waluty, trofea wymieniamy na złoto.

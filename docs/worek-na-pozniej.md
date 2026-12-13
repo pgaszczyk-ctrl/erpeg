@@ -69,6 +69,8 @@ na obraz.
 
 Na tym etapie oddaj opinię i plan do decyzji właściciela. Wdrożenie zmian w grze jest kolejnym zadaniem.
 
+**Legendy — ODŁOŻONE, wrócić później (decyzja właściciela 13.12.2026).** Na teraz wchodzą tylko polskie: Borowy, Baba Wodna, Południca, Licho (etap 4). Do późniejszego włączenia (atlas s. 19–21, 26–27 i lista E zadania): Troll (Skandynawia), Satyry (Grecja), Minotaur (Kreta), Kelpie (Szkocja), Hiisi (Finlandia), Huldufólk (Islandia), Duch Gór / Krakonoš (Karkonosze), Kappa i Yuki-onna (Japonia), Naga (Kambodża), Ahuítzotl (Meksyk), Curupira (Brazylia), Kikimora (Polska, bagna i stare chaty). Każda: region kulturowy, rdzeń łowiska, wspólna „próba znaków”, nagroda raz na cykl miejsca.
+
 **Etap 0 oddany (13.12.2026):** opinia, plan etapów 1–6 i 10 pytań w [docs/atlas/ETAP0_opinia_i_plan.md](atlas/ETAP0_opinia_i_plan.md). Czeka na decyzje właściciela.
 
 ---

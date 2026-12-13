@@ -42,6 +42,9 @@ Pełna wersja: „Arkion Worldwide – ujednolicona biblia fabularna i specyfika
 - **Driady** żyją w drzewach nad złożami. Ciepło z ziemi budzi je w środku zimy, drzewa kwitną nie w porę, niewyspane driady są złośliwe.
 - **Chochliki** uwielbiają ciepły metal: kradną drgające garnki, biją się o złom, podkradają bryły z murów. Stąd gangi.
 
+
+**Krasnoludy (dodane przez właściciela 13.12.2026).** Rzemieślniczy lud żyjący obok ludzi, nie w legendzie. Najbardziej znany jest **Klan Żarowych Trybów**: kowale, mechanicy i budowniczowie pieców. Od pokoleń wiedzą, że niektóre stare kamienie „trzymają ciepło” i że maszyna z takim kamieniem w sercu chodzi bez węgla. Nazywają je po prostu **ciepłymi maszynami** (słowa „arkion” nie używają, dopóki gracz go nie pozna). Część klanu wierzy, że ciepłe maszyny dadzą im przewagę nad ludzkimi miastami, więc zbroi się z zapasów zamkniętych pod warsztatami i ogradza całe osady murem (forty osadnicze). To nie są złoczyńcy: bronią swojego, płacą mechanizmami za części, a fort po pokonaniu dowódcy na jakiś czas staje się przyjazny (handel, odpoczynek). Inne załogi fortów to ludzie: Wolne Chorągwie (drużyny wyrzutków) i Bractwo Przeprawy (pobierają opłaty przy przeprawach). W grze forty mają fikcyjne nazwy („Fort pod <miejscowość>”), nic nie sugeruje, że mieszkańcy prawdziwej wsi to bandyci.
+
 **Zasada „gracz nie wie za dużo”.** Nikt w grze nie mówi „kometa”, zanim gracz sam tego nie odkryje (wiedza `KNOWS_COMET`); stacja i Naczelny Inżynier pojawiają się dopiero później. Mag i uczeni mówią o „dziwnym cieple i drganiach”, nie znając przyczyny.
 
 **Ludzie Inżyniera** działają z prawdziwymi papierami i w dobrej wierze (to nie złoczyńcy z kreskówki). Główna oś (akty I–IV: Zgłoszenia, Źródło Odniesienia, Zimne Źródło, Stacja) jest opisana w biblii i będzie pisana z właścicielem quest po queście.
@@ -104,6 +107,7 @@ Rozstrzygnięte przez właściciela (29.11.2026):
 - **Cmentarze** mogą mieć misje i krypty (także „Czarci Wyrok”), poza miejscami pamięci jak Majdanek czy Auschwitz.
 - **Magia graczy** pasuje do świata.
 - **Smoki**: tylko w miejscach niedostępnych, do 5 na kontynent.
+- **Krasnoludy** wchodzą do świata (13.12.2026), maszyny klanu to „ciepłe maszyny” (sekcja 4).
 
 Otwarte:
 1. Kanoniczna Dolina Wydobycia: Bieszczady czy Słowacja? Ile stacji latających?
