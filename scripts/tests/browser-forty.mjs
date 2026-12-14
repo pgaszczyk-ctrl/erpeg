@@ -206,7 +206,8 @@ try {
   const po = await game(() => { const s = window.__game.scene.getScene('game'); return { wyzw: s.forty.wyzwolony(window.__fort), exp: window.__session.exp, zywi: window.__fort.fort.grupy.reduce((a, g) => a + (s.lowiska.pakiety.find((q) => q.id === g.id)?.alive.size ?? 0), 0) }; });
   assert.ok(po.wyzw && po.exp > e0, 'fort wyzwolony z nagrodą');
   await page.waitForTimeout(1500);
-  assert.equal(await game(() => { const s = window.__game.scene.getScene('game'); return window.__fort.fort.grupy.reduce((a, g) => a + (s.lowiska.pakiety.find((q) => q.id === g.id)?.alive.size ?? 0), 0); }), 0, 'wolny fort bez warty');
+  // Stwory na mapie (members), nie lista „niepokonanych” (alive – ta zostaje, bo grupa jest wyłączona, nie odnawiana).
+  assert.equal(await game(() => { const s = window.__game.scene.getScene('game'); return window.__fort.fort.grupy.reduce((a, g) => a + (s.lowiska.pakiety.find((q) => q.id === g.id)?.members.size ?? 0), 0); }), 0, 'wolny fort bez warty');
   await game(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(2); });
   await page.waitForTimeout(1500);
   await shot('wyzwolony');
