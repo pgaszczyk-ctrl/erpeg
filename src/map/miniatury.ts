@@ -155,9 +155,15 @@ export function zamekLubelski(zima:boolean,q=0) {
     }
     poloz(28,166,()=>{r(wapno,-12,-29,24,32);okno(0,-29,7,28,false)});
     poloz(425,233,()=>{g.scale(q&1?.68:1,1);g.translate(-425,-240);kaplica()});
-    poloz(245,266,()=>{g.translate(-245,-266);donzon()});
+    // The keep rises through the wing. A long roof sorted by its centre
+    // would otherwise paint over the tower when viewed from the east.
+    const wieza=rotate(245-242,266-154,q);
     poloz(155,181,()=>skrzydlo(-10,-19,20,10,9,.12));
     for(const item of elementy.sort((a,b)=>a.y-b.y))item.maluj();
+    g.save();
+    g.translate(obraz.width/2+wieza.x-245,obraz.height/2+wieza.y-266);
+    donzon();
+    g.restore();
     return obraz;
   }
   skrzydlo(47,17,404,40,22,.114);
