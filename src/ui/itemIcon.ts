@@ -20,6 +20,8 @@ export const ITEM_PICTURES = [
   'zegarek_czeladnika', 'filtr_aetherowy', 'zlota_pilka', 'paczek', 'hamburger',
   // Owner's new items (25 Nov 2026).
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
+  // Order 53 (13 Dec 2026): talismans made from trophies in the workshop.
+  'latarenka_blon', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
 ];
 // Vehicle pictures already load with MATERIAL_PICTURES; recognise them as backpack/shop items.
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
@@ -36,6 +38,10 @@ const HAVE = new Set([...ITEM_PICTURES, 'rower', 'hulajnoga_parowa', 'kilof']);
  * edges step unevenly and look ragged when enlarged (owner, 1 Nov 2026). HTML windows show the original shrunk
  * smoothly to 256 px (public/items_hd, image-rendering auto via CSS); Phaser keeps the 64 px file (`phaserItemUrl`).
  */
+/** Order 53: trophies of the bestiary with the artist's icons (64 px in items/, 256 px in items_hd/). */
+const TROFEA_53 = [
+  'sadza', 'rdzawy_pancerzyk', 'zebatki', 'sprezyna', 'blona_skrzydla', 'koci_was', 'mosiezny_zawor', 'zab_skrzyniaka', 'szczurzy_zab', 'pazur_kopacza', 'nic_pajecza', 'wloczka', 'ogon_krola', 'zloty_pazur', 'jedwab_tkaczki', 'motek', 'zywica', 'twarda_kora', 'serce_debu', 'skora_niedzwiedzia', 'pazur_niedzwiedzia', 'kiel_niedzwiedzia', 'skora_bagniaka', 'perla_bagna', 'kiel_dzika', 'karapaks', 'szczypce', 'kolec', 'rdzen_kamiennika', 'rog_kozicy', 'pazur_szpona', 'pioro_sepa', 'futro_sniezne',
+];
 const HD = new Set([
   'swietlisty', 'gromowladny', 'kolczuga', 'ksiega', 'czapka_maga', 'kapelusz', 'zelazny', 'stalowy',
   'luk', 'luk_refleksyjny', 'dlugi_luk', 'rozdzka', 'kula', 'zlom', 'zlom_miedziany',
@@ -54,6 +60,8 @@ const HD = new Set([
   'piasek', 'odlamek_komety', 'sztaba_zelaza', 'sztaba_stali', 'sztaba_mosiadzu', 'szklo', 'ogniwo', 'ogniwo_puste',
   'diament', 'rower', 'hulajnoga_parowa', 'ziemniak', 'kapusta', 'burak', 'dynia', 'grupa_owoce', 'grupa_warzywa', 'grupa_grzyby',
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
+  // Order 53 (53-G001): bestiary trophies + talismans (256 px; three made smoothly from the 1254 px originals).
+  ...TROFEA_53, 'latarenka_blon', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
 ]);
 
 /** The file Phaser loads as `item-<id>` (small textures: the pixel export, not the smooth HD picture). */
@@ -105,6 +113,8 @@ const GOODS_PICTURES: Partial<Record<Owoc | Grupa, string>> = {
   owoce: 'grupa_owoce', warzywa: 'grupa_warzywa', grzyby: 'grupa_grzyby',
   // Healing potions as a backpack good (29 Nov 2026).
   mikstura: 'mikstura', mikstury: 'mikstura',
+  // Order 53: bestiary trophies (the map still drops the code-drawn 8×8 goods-<id>).
+  ...Object.fromEntries(TROFEA_53.map(t => [t, t])),
 };
 
 /** The picture URL of a backpack good or goods group, if it has one. */
