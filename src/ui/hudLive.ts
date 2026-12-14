@@ -6,7 +6,7 @@
 //    teleskopRurki/ustawRurki – owner: „użyj tego HUD-u, tylko dodaj 2 rurki”, no life flask);
 //  - the movement joystick stays a Phaser drawing bottom-left (UIScene), fixed in place.
 // Plain HTML outside #game, so taps on it never reach the joystick or the map.
-import { pressAttack, dragAttack, releaseAttack, requestStrong, requestHeal, requestInteraction } from '../controls';
+import { pressAttack, dragAttack, releaseAttack, cancelPress, requestStrong, requestHeal, requestInteraction } from '../controls';
 import { tx } from '../i18n';
 import { naEkranie } from '../obrot';
 import { ustawRurki } from './hudTeleskop';
@@ -213,10 +213,12 @@ export function zamontujHudLive() {
     start = null;
     nub.style.transform = '';
     atak.classList.remove('on');
-    releaseAttack();
+    if (e.type === 'pointerup') releaseAttack();
+    else cancelPress();
   };
   atak.addEventListener('pointerup', up);
   atak.addEventListener('pointercancel', up);
+  atak.addEventListener('lostpointercapture', up);
 
   const spec = mk('hs-spec', 'Umiejętność (Q)');
   const specIk = document.createElement('span');

@@ -40,8 +40,9 @@ import { TEX, PLAYER_TEX, makePlayerTexture, GOODS_TEX, artScale, peakTexture } 
 import { OSTROSC, zoomZPrzyblizeniem, nastepnePrzyblizenie } from '../screen';
 import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walkHd } from '../sprites';
 import { STALE_HD } from '../content/wyglad';
-import { TestRide, vehicleSpeed } from '../testTransport';
+import { TestRide, testVehicle, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
+import { CelowanieReczne } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
@@ -126,7 +127,7 @@ import {
   goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
-import { hold, mouse, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
+import { hold, mouse, cancelPress, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
 import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot, type FruitTree } from './Ambient';
 import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
@@ -1523,6 +1524,13 @@ export class GameScene extends Phaser.Scene {
     // Characters past the tutorial get the app-icon offer after a few minutes of play (once per device).
     if (!this.samouczek) this.time.delayedCall(5 * 60 * 1000, () => this.zaproponujIkone());
 
+    this.bronCelowania = gear.equip.bron;
+    this.wyczyscCelowanie();
+    this.events.on('pause', this.wyczyscCelowanie, this);
+    this.events.once('shutdown', () => {
+      this.events.off('pause', this.wyczyscCelowanie, this);
+      this.wyczyscCelowanie();
+    });
     this.open3d();
     this.scene.launch('ui');
     this.emitHud();
@@ -1589,7 +1597,7 @@ export class GameScene extends Phaser.Scene {
 
   update(now: number, delta: number) {
     // In the Kulociąg hall (scenes/HalaScene.ts) the street waits: hidden, the hero stays by the hatch.
-    if (this.wHali) return;
+    if (this.wHali) { this.wyczyscCelowanie(); return; }
     const dt = Math.min(delta, 50) / 1000;
     const intro = loadingGame() || artilleryTransit.active;
     // A hidden scene does not run the render pass that normally updates worldView.
@@ -1633,10 +1641,10 @@ export class GameScene extends Phaser.Scene {
       resetKeys();
     }
     this.artillery?.update(now);
-    if (this.player.isDead || this.leaving || this.travelling) return;
+    if (this.player.isDead || this.leaving || this.travelling) { this.wyczyscCelowanie(); return; }
     if (this.demoRun) {
       this.demoRun.update(now, dt);
-      if (this.demoRun.frozen) return;
+      if (this.demoRun.frozen) { this.wyczyscCelowanie(); return; }
     }
     const lingering = now < this.lingerUntil;
     if (this.protectUntil < 0) {
@@ -1645,9 +1653,14 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.lingerUntil && !lingering) this.endLinger();
+    const zajety = lingering || this.story.busy || !!this.demoRun?.busy || this.witam;
+    const bezCelowania = zajety || now < this.player.stunnedUntil;
+    const weapon = rangedWeapon();
+    const aim = this.prowadzCelowanie(weapon, bezCelowania, delta / 1000);
+    if (aim) this.player.face(aim.x, aim.y);
     const kd = keyboardDir();
     const moving = kd.x !== 0 || kd.y !== 0;
-    if (lingering || this.story.busy || this.demoRun?.busy || this.witam) this.player.move(0, 0, now);
+    if (zajety) this.player.move(0, 0, now);
     else {
       // Screen directions → map directions: on the tilted camera (walka/live.ts) a push "up the screen" covers
       // more map ground vertically; the push's strength (joystick distance) stays.
@@ -1660,9 +1673,12 @@ export class GameScene extends Phaser.Scene {
         ix = (ix / l2) * len;
         iy = (ny / l2) * len;
       }
-      this.player.move(ix, iy, now);
+      this.player.move(ix, iy, now, !aim);
     }
     this.player.vel.scale(vehicleSpeed());
+    const pieszo = testVehicle === 'pieszo';
+    const slow = this.celowanieReczne.predkosc(pieszo && !!aim && ammoOf(weapon ?? undefined) === 'strzaly', delta / 1000);
+    if (pieszo && !bezCelowania) this.player.vel.scale(slow);
     if (live() && wyczerpany(poziomPostaci(session.exp))) this.player.vel.scale(ZASOBY.wyczerpanyChod);
     if (this.player.vel.x || this.player.vel.y) {
       // What the ground is (content/podloze.ts): roads full speed, paths, grass, forest, sand slower.
@@ -1695,7 +1711,7 @@ export class GameScene extends Phaser.Scene {
       if (this.stany.zatrucie) this.player.vel.scale(ATAKI_SMOKA.dym.spowolnienie); // a dragon's poison slows the walk
       if (now < this.spowolnienieDo) this.player.vel.scale(this.spowolnienie); // the boss's stomp (StworAI)
     }
-    this.ruch?.wygladz(this.player, dt, now);
+    this.ruch?.krok(this.player, dt, now);
     const bx = this.player.x;
     const by = this.player.y;
     this.moveActor(this.player, dt);
@@ -1734,24 +1750,8 @@ export class GameScene extends Phaser.Scene {
       this.toast('Dodatkowe serduszko z mikstury znikło.', 2000);
       this.emitHud();
     }
-    if (consumeAttack() && !lingering && !this.story.busy && !this.demoRun?.busy && !this.witam) {
-      // A mouse click swings towards where it clicked (the hero turns there).
-      this.clickWorld = null;
-      if (attackAim) {
-        this.clickWorld = this.punktMapy(attackAim.x, attackAim.y);
-        this.player.face(this.clickWorld.x - this.player.x, this.clickWorld.y - (this.player.y + 2));
-      }
-      // An enemy near the hero wins over a tree, a bush or the mouse's aim (owner, 6 Oct 2026: fighting in the forest).
-      this.faceFoe();
-      // New controls test: exhausted (no stamina left), the sword comes slower.
-      const cd = this.player.attackCooldown;
-      if (live() && wyczerpany(poziomPostaci(session.exp))) this.player.attackCooldown = cd * ZASOBY.wyczerpanyCios;
-      const hit = this.player.tryAttack(now);
-      this.player.attackCooldown = cd;
-      this.samouczek?.uderzyl();
-      if (hit) this.resolveAttack(hit, now);
-    }
-    this.updateRanged(now, lingering);
+    if (consumeAttack() && !zajety && !(weapon && attackAim)) this.normalnyAtak(now, attackAim);
+    this.updateRanged(now, bezCelowania, weapon, aim);
     const walczy = this.inCombat();
     if (walczy && !this.walczylWczesniej) this.beatNow();
     this.walczylWczesniej = walczy;
@@ -1898,7 +1898,9 @@ export class GameScene extends Phaser.Scene {
     this.player.setDepth(this.player.y);
     if (live()) this.rysujHpNad();
     this.testRide.update(this.player, session.look.postac, session.name);
-    this.ludzik3d?.update(this.player, dt);
+    if (now < this.player.stunnedUntil || this.player.isDead) this.wyczyscCelowanie();
+    this.ludzik3d?.update(this.player, dt, hold.active ? this.celowanieReczne.poza : undefined,
+      { x: this.player.x - bx, y: this.player.y - by });
     this.oprawa?.update();
     this.magia?.update(now);
     const covered = this.mapView.sniegW(this.player.x, this.player.y) >= PELNY_SNIEG;
@@ -7412,6 +7414,47 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ ranged
 
+  private readonly celowanieReczne = new CelowanieReczne();
+  private bronCelowania: string | null = null;
+  private przerwanieCelowania = 0;
+
+  private wyczyscCelowanie() {
+    if (hold.active || this.celowanieReczne.poza) cancelPress();
+    this.przerwanieCelowania = hold.przerwania;
+    this.celowanieReczne.anuluj();
+    this.aimLine?.clear();
+  }
+
+  private prowadzCelowanie(weapon: Przedmiot | null, zajety: boolean, dt: number) {
+    const zmianaBroni = gear.equip.bron !== this.bronCelowania;
+    this.bronCelowania = gear.equip.bron;
+    if (zmianaBroni) cancelPress();
+    if (zajety || zmianaBroni) {
+      this.wyczyscCelowanie();
+      return null;
+    }
+    if (this.przerwanieCelowania !== hold.przerwania) {
+      this.przerwanieCelowania = hold.przerwania;
+      this.celowanieReczne.anuluj();
+    }
+    const cel = weapon && this.aimDirection();
+    if (!weapon || !cel) return null;
+    return this.celowanieReczne.aktualizuj(hold.gest, weapon.id, weapon.rodzaj === 'magia' ? 'magia' : 'luk',
+      cel, this.player.facing, dt);
+  }
+
+  private normalnyAtak(now: number, klik: { x: number; y: number } | null) {
+    this.clickWorld = klik ? this.punktMapy(klik.x, klik.y) : null;
+    if (this.clickWorld) this.player.face(this.clickWorld.x - this.player.x, this.clickWorld.y - (this.player.y + 2));
+    this.faceFoe();
+    const cd = this.player.attackCooldown;
+    if (live() && wyczerpany(poziomPostaci(session.exp))) this.player.attackCooldown = cd * ZASOBY.wyczerpanyCios;
+    const hit = this.player.tryAttack(now);
+    this.player.attackCooldown = cd;
+    this.samouczek?.uderzyl();
+    if (hit) this.resolveAttack(hit, now);
+  }
+
   /** Direction of the current aim, or null when not aiming. */
   private aimDirection(): { x: number; y: number } | null {
     if (!hold.active) return null;
@@ -7432,13 +7475,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Press and hold to aim, let go to shoot (bow or magic). */
-  private updateRanged(now: number, lingering: boolean) {
-    const weapon = rangedWeapon();
-    const aim = weapon && !lingering ? this.aimDirection() : null;
+  private updateRanged(now: number, zajety: boolean, weapon: Przedmiot | null, aim: { x: number; y: number } | null) {
+    const r = consumeRelease();
     this.aimLine.clear();
+    if (zajety || this.przerwanieCelowania !== hold.przerwania || this.bronCelowania !== gear.equip.bron) return;
     // Holding: a golden ring fills around the hero; full = the strong attack is ready.
     // New controls: holding only aims – the strong attack is the Q / STRONG button alone (report #10).
-    if (hold.active && !lingering && !live()) {
+    if (hold.active && !live()) {
       const held = performance.now() - hold.start;
       if (held > AIM_DELAY) {
         const t = Math.min(1, held / WALKA.mocnyPoMs);
@@ -7455,7 +7498,7 @@ export class GameScene extends Phaser.Scene {
     const lukNowy = !!weapon && live();
     const magia = weapon?.rodzaj === 'magia';
     const wachlarz = magia ? WALKA.wachlarzMagii : WALKA.wachlarzLuku;
-    if (aim && lukNowy && !lingering) {
+    if (aim && lukNowy) {
       // Only a faint cone: the shot goes to the nearest enemy inside it.
       const range = this.shotRange(magia ? 'magia' : 'luk'), h = (wachlarz / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
       const px = this.player.x, py = this.player.y, kolor = magia ? 0x9be7ff : 0xffffff;
@@ -7466,17 +7509,18 @@ export class GameScene extends Phaser.Scene {
       this.aimLine.closePath();
       this.aimLine.fillPath();
       this.aimLine.strokePath();
-      this.player.facing.set(aim.x, aim.y);
     }
     if (aim && !lukNowy) {
       // Dotted aim line.
       const range = this.shotRange(weapon!.rodzaj === 'magia' ? 'magia' : 'luk', !live() && performance.now() - hold.start >= WALKA.mocnyPoMs);
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
-      this.player.facing.set(aim.x, aim.y);
     }
-    const r = consumeRelease();
-    if (!r || lingering) return;
+    if (!r) {
+      if (!hold.active) this.celowanieReczne.wyczysc();
+      return;
+    }
+    const pokazany = this.celowanieReczne.pusc(r.gest, weapon?.id ?? '');
     const strong = !live() && r.held >= WALKA.mocnyPoMs;
     // No bow or magic item: holding long and letting go is a strong blow of the weapon in hand.
     if (!weapon) {
@@ -7494,16 +7538,20 @@ export class GameScene extends Phaser.Scene {
       }
       return;
     }
-    if (r.held < AIM_DELAY && !r.dragged) return; // a plain click: melee only
+    if (r.held < AIM_DELAY && !r.dragged) {
+      if (r.klik) this.normalnyAtak(now, r.klik);
+      return;
+    }
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     // New controls, bow and magic: only a drag of the attack button (or the held mouse) shoots – nearest in the fan that way.
     if (lukNowy && !r.dragged && r.mode !== 'mouse') return;
     if (now - this.lastShot < cooldown(skill)) return;
+    const dir = pokazany ?? this.player.facing;
     if (lukNowy) {
-      this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), false, now, true, true, wachlarz / 2, true);
+      this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, true);
       return;
     }
-    this.fireShot(weapon, this.dirFor(r.mode, r.dx, r.dy, r.dragged), strong && this.zaplacMocny(skill), now);
+    this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now);
   }
 
   /**

@@ -69,14 +69,14 @@ export class Player extends Phaser.GameObjects.Sprite {
   }
 
   /** Move with an input vector (length 0..1). */
-  move(ix: number, iy: number, now: number) {
+  move(ix: number, iy: number, now: number, patrzyWBiegu = true) {
     if (now < this.stunnedUntil) return;
     const v = new Phaser.Math.Vector2(ix, iy);
     const len = v.length();
     if (len > 1) v.scale(1 / len);
 
     if (len > 0.15) {
-      this.facing.set(v.x, v.y).normalize();
+      if (patrzyWBiegu) this.facing.set(v.x, v.y).normalize();
       const sp = this.speed * (Date.now() < this.boostUntil ? 1 + this.boost : 1);
       this.vel.set(v.x * sp, v.y * sp);
       this.setFlipX(this.dirName === 'side' && this.facing.x > 0);

@@ -15,6 +15,7 @@ import { testVehicle, hasTestVehicle } from '../testTransport';
 import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
 import { czubek, kula, E } from './rysownik';
+import { roznicaKata, type Kierunek, type PozaCelowania } from '../walka/celowanieReczne';
 import { opisNaPostaci, type NaPostaci } from '../content/naPostaci';
 
 /** A point of the blade trail: tip (x, y) and the blade's middle (ix, iy) at time t; przod = in front of the body. */
@@ -209,6 +210,11 @@ export class LudzikChibi {
   private disposed = false;
   private idzie = false;
   private biegnie = false;
+  private krokCelowania: 'przod' | 'bok' | 'tyl' = 'przod';
+  private zatrzyma = 0;
+  private startKroku = 0;
+  private ostatniZwrot = -Infinity;
+  private biegKatem = 0;
   readonly smuga: PunktSmugi[] = [];
   onKrok?: () => void;
 
@@ -270,7 +276,27 @@ export class LudzikChibi {
         p.klatka(this.z({ chod: 1 }), k, f, pr);
         p.klatka(this.z({ bieg: 1, pochyl: 0.22 }), k, f, pr - 0.2);
       }
+      if (k % 8 === 0 && this.rodzajBroni() !== 'miecz') {
+        const rodzaj = this.rodzajBroni() === 'luk' ? 'luk' : 'magia';
+        for (const naciag of [0.25, 1]) p.klatka(this.pozaCelowania(rodzaj, naciag), k, 0, 3.2);
+      }
     }
+  }
+
+  private pozaCelowania(rodzaj: PozaCelowania['rodzaj'], naciag: number) {
+    return this.z({ poza: rodzaj === 'luk' ? { typ: 'luk', a: naciag, uniesienie: naciag }
+      : { typ: 'cel-czar', a: naciag } });
+  }
+
+  private pozaKroku(o: Record<string, unknown>, v: Kierunek, cel: number) {
+    const ruch = Math.atan2(v.y, v.x);
+    const d = roznicaKata(cel, ruch);
+    const granicaPrzod = this.krokCelowania === 'przod' ? 0.92 : 0.69;
+    const granicaTyl = this.krokCelowania === 'tyl' ? 2.26 : 2.49;
+    this.krokCelowania = Math.abs(d) < granicaPrzod ? 'przod' : Math.abs(d) > granicaTyl ? 'tyl' : 'bok';
+    if (this.krokCelowania === 'przod') return { ...o, chod: 1 };
+    if (this.krokCelowania === 'tyl') return { ...o, chod: 1, krokTyl: 1 };
+    return { ...o, chod: 1, krokBok: Math.sign(d) };
   }
 
   atakuj(aim: number, sound?: (remainingMs: number) => void, leadMs = 0, opcje: { mocny?: boolean; strzal?: 'luk' | 'magia'; wir?: boolean } = {}): boolean {
@@ -346,34 +372,43 @@ export class LudzikChibi {
     return { x: w0 * k, y: -(l[1] * cE - w2 * sE) * k, z: l[1] * sE + w2 * cE };
   }
 
-  update(player: Player, dt: number) {
+  update(player: Player, dt: number, cel?: PozaCelowania, przebyty?: Kierunek) {
     if (this.disposed) return;
     const riding = testVehicle !== 'pieszo' && hasTestVehicle(testVehicle);
     const now = this.scene.time.now;
     if (this.ubierz()) this.zamowRuch();
     if (riding || player.isDead) { this.schowaj(player); return; }
-    // Movement (scenes that tween the hero leave vel at 0: read it from the position change).
-    let vx = player.vel.x, vy = player.vel.y, fx = player.facing.x, fy = player.facing.y;
-    const o0 = this.ostatnio;
+    const poprzedni = this.ostatnio;
     this.ostatnio = { x: player.x, y: player.y };
-    if (vx * vx + vy * vy <= 1 && o0 && dt > 0) {
-      const mx = (player.x - o0.x) / this.skala / dt, my = (player.y - o0.y) / this.skala / dt;
-      if (mx * mx + my * my > 4 && mx * mx + my * my < 1e6) { vx = mx; vy = my; fx = mx; fy = my; }
+    const krok = przebyty ?? (poprzedni ? { x: player.x - poprzedni.x, y: player.y - poprzedni.y } : { x: 0, y: 0 });
+    const dlugosc = Math.hypot(krok.x, krok.y);
+    const v = dt > 0 && dlugosc < 1000 * dt ? dlugosc / dt : 0;
+    const idzie = v > 1;
+    const kierunek = idzie ? Math.atan2(krok.x, krok.y) : Math.atan2(player.facing.x, player.facing.y);
+    if (idzie && !this.idzie) {
+      this.startKroku = now;
+      this.biegKatem = kierunek;
+    } else if (idzie && Math.abs(roznicaKata(this.biegKatem, kierunek)) > 1.9) {
+      this.ostatniZwrot = now;
+      this.faza = Math.round(this.faza * 2) / 2;
+    } else if (!idzie && this.idzie) {
+      this.zatrzyma = now + 100;
     }
-    const v = Math.hypot(vx, vy), idzie = v > 1;
+    const bieg = idzie && v >= player.speed * (CHIBI.biegOd + (this.biegnie ? -0.07 : 0.05));
     this.idzie = idzie;
-    const cel = this.cios ? this.cios.kat : Math.atan2(fx, fy);
-    let d = cel - this.kat;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.kat += d * (1 - Math.exp(-dt * CHIBI.obrot));
-    const baza = (this.scene as Phaser.Scene & { player?: Player }).player?.speed ?? 37;
-    const bieg = v / Math.max(1, baza) >= CHIBI.biegOd;
     this.biegnie = bieg;
+    const poprzedniKat = this.kat;
+    const zgloszonyKat = cel ? Math.PI / 2 - cel.kat : this.cios ? this.cios.kat : kierunek;
+    const doSkretu = roznicaKata(this.kat, zgloszonyKat);
+    this.kat = cel ? zgloszonyKat : this.kat + doSkretu * (1 - Math.exp(-dt * CHIBI.obrot));
+    const prowadziGlowa = Math.abs(doSkretu) > 0.2 ? Math.sign(doSkretu) * 0.32 : 0;
     if (idzie) {
-      this.faza = (this.faza + v * dt * CHIBI.cyklNaPx) % 1;
+      this.biegKatem = kierunek;
+      this.faza = (this.faza + dlugosc * CHIBI.cyklNaPx) % 1;
       if (Math.floor(this.faza * 2) !== Math.floor(this.ostatniaFaza * 2)) this.onKrok?.();
       this.ostatniaFaza = this.faza;
     }
+    if (!cel && Math.abs(roznicaKata(poprzedniKat, this.kat)) > 0.5) this.krokCelowania = 'przod';
     // The blow's own clock (held during a hit stop).
     const c = this.cios;
     if (c) {
@@ -389,8 +424,22 @@ export class LudzikChibi {
       o = poza.o;
       yaw = cc.kat + poza.obrot;
       if (cc.rodzaj === 'miecz') this.efektyCiosu(cc, poza, player, now);
+    } else if (cel) {
+      const naciag = cel.uniesienie < 0.44 ? 0.25 : cel.uniesienie < 0.84 ? 0.65 : 1;
+      o = this.pozaCelowania(cel.rodzaj, naciag);
+      if (cel.ustalenie < 0.6 && naciag === 1) o = { ...o, pochyl: 0.06 };
+      if (idzie) {
+        o = this.pozaKroku(o, krok, cel.kat);
+        faza = Math.floor(this.faza * 4) / 4;
+      }
     } else if (idzie) {
       o = bieg ? this.z({ bieg: 1, pochyl: 0.22 }) : this.z({ chod: 1 });
+      if (now - this.startKroku < 140) o = { ...o, pochyl: 0.28 };
+      if (now - this.ostatniZwrot < 115) o = { ...o, przycup: 1 };
+      if (prowadziGlowa) o = { ...o, glowaSkret: prowadziGlowa };
+      faza = Math.floor(this.faza * 4) / 4;
+    } else if (now < this.zatrzyma && !cc) {
+      o = this.z({ chod: 1, przycup: 1 });
       faza = Math.floor(this.faza * 4) / 4;
     } else if (now < this.walkaDo) {
       // Combat stance: hopping on the spot (the mage floats), weapon ready.
@@ -399,7 +448,11 @@ export class LudzikChibi {
       o = r === 'magia' ? this.z({ unos: [0.3, 0.9, 1.5, 0.9][Math.floor(now / 220) % 4] })
         : r === 'luk' ? this.z({ poza: { typ: 'luk', a: 0 }, unos: HOP[i][0], sy: HOP[i][1] })
           : this.z({ poza: { typ: 'gotow' }, unos: HOP[i][0], sy: HOP[i][1] });
-    } else o = this.strojO;
+    } else {
+      const idle = now % 7800;
+      o = idle > 7000 ? this.z({ oddech: 1, glowaSkret: 0.32 }) : this.z({ oddech: 1 });
+      faza = Math.floor((now % 2800) / 700) / 4;
+    }
     const q = (this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
     const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
@@ -410,6 +463,11 @@ export class LudzikChibi {
       faza = Math.floor(this.faza * 4) / 4;
       kl = p.klatka(r, k, f, 31) ?? p.ma(o, k, 0) ?? this.najblizsza(r, k, f);
       if (!kl) p.klatka(o, k, 0, 30);
+    } else if (cel && !cc) {
+      const stoj = this.pozaCelowania(cel.rodzaj, cel.uniesienie < 0.55 ? 0.25 : 1);
+      const ka = Math.round(k / 4) * 4 % CHIBI.katy;
+      kl = p.klatka(o, ka, faza, 36) ?? p.klatka(stoj, ka, 0, 35)
+        ?? this.najblizsza(stoj, ka, 0);
     } else kl = p.klatka(o, k, faza, 20);
     if (!kl) kl = this.najblizsza(o, k, faza) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
     if (!kl) {

@@ -55,9 +55,18 @@ function pozaReki(pz, sx, ty) {
   } else if (pz.typ === 'gotow') { // postawa bojowa: broń w górę, ręce przed sobą
     dir = sx === 1 ? n3([0.55, -0.25, 0.8]) : n3([-0.6, -0.3, 0.75]);
     w = n3([0.25, 0.85, 0.45]);
-  } else if (pz.typ === 'luk') { // lewa trzyma łuk do przodu, prawa naciąga cięciwę
-    if (sx === -1) { const b = [sx * 2.8, ty + 1.6, 0], dd = n3([-0.3, -0.12, 1]); return { dlon: [b[0] + dd[0] * 3.8, b[1] + dd[1] * 3.8, b[2] + dd[2] * 3.8], w: [0, 1, 0] }; }
-    else { const u = pz.a; return { dlon: [-1.6 + 1.6 * u, ty + 1.2 + 1.4 * u, 5.4 - 4.2 * u], w: [0, 0, 1] }; }
+  } else if (pz.typ === 'cel-czar') {
+    const u = pz.a;
+    return { dlon: [sx * (3.4 - u * 0.6), ty - 1 + u * 2.4, 1 + u * 2],
+      w: n3([0, 1 - u * 0.65, 0.15 + u * 0.85]) };
+  } else if (pz.typ === 'luk') { // lewa trzyma łuk, prawa naciąga cięciwę
+    const u = pz.uniesienie ?? 1, naciag = pz.a;
+    if (sx === -1) return {
+      dlon: [-3.35, ty - 0.9 + u * 2.05, 0.9 + u * 2.9],
+      w: n3([0, 1, 0.7 * (1 - u)])
+    };
+    return { dlon: [-1.6 + 1.6 * naciag, ty - 0.8 + u * 2 + 1.4 * naciag, 1.3 + u * 4.1 - 4.2 * naciag],
+      w: [0, 0, 1] };
   } else return null;
   return { dlon: [bark[0] + dir[0] * 2.7, bark[1] + dir[1] * 2.7, bark[2] + dir[2] * 2.7], w };
 }
@@ -109,10 +118,13 @@ function model(o, faza) {
   const czesci = [];
   const add = (sdf, mat, ext) => czesci.push(Object.assign({ sdf, mat }, ext || {}));
   const sw = Math.sin(faza * Math.PI * 2), chod = o.chod || o.bieg ? 1 : 0, bieg = o.bieg ? 1 : 0;
-  const oddech = o.oddechMenu ? (1 - Math.cos(faza * Math.PI * 2)) * 0.5 : 0;
-  const bob = chod ? Math.abs(Math.cos(faza * Math.PI * 2)) * (bieg ? 1.1 : 0.5) : -0.55 * oddech;
-  const nogaL = chod ? sw * (bieg ? 2.3 : 1.3) : 0, nogaP = -nogaL;
+  const oddech = o.oddechMenu || o.oddech ? (1 - Math.cos(faza * Math.PI * 2)) * 0.5 : 0;
+  const bok = o.krokBok || 0, tyl = o.krokTyl ? -0.7 : 1;
+  const bob = (chod ? Math.abs(Math.cos(faza * Math.PI * 2)) * (bieg ? 1.1 : 0.5) : -0.55 * oddech) - (o.przycup ? 0.7 : 0);
+  const nogaL = chod ? sw * (bieg ? 2.3 : bok ? 0.55 : 1.5) * tyl : 0, nogaP = -nogaL;
   const podL = chod ? Math.max(0, sw) * (bieg ? 1.5 : 0.7) : 0, podP = chod ? Math.max(0, -sw) * (bieg ? 1.5 : 0.7) : 0;
+  const opoznienieDodatkow = chod ? Math.sin((faza - 0.15) * 2 * Math.PI) * (bieg ? 0.85 : 0.42) : 0;
+  o.kolysanie = opoznienieDodatkow;
   const k = o.kolory;
   const eq = o.eq || {};
   const kd = Object.assign({}, o.kolDod || {}, koloryEkwipunku(eq));
@@ -120,7 +132,8 @@ function model(o, faza) {
   const ty = 6.2 + bob;
 
   // buty i nogi
-  for (const [sx, dz, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
+  for (const [strona, dz, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
+    const sx = strona + bok * sw * (strona * bok > 0 ? 1.2 : 0.45) + (o.poza?.typ === 'luk' && !chod ? Math.sign(strona) * 0.28 : 0);
     if (A) {
       add(rbox([sx, 0.95 + dy, 0.35 + dz], [1.25, 0.95, 1.6], 0.75), 'buty');
       const kostka = [sx, 2.0 + dy, dz * 0.6], biodro = [sx * 0.9, 4.3 + bob, 0];
@@ -161,6 +174,7 @@ function model(o, faza) {
     if (sx === 1) o._dlon = dlon; else o._dlonL = dlon;
   }
   // głowa
+  const poczatekGlowy = czesci.length;
   const hc = [0, hy, 0];
   if (A) add(sph(hc, hr), 'skora', { glowa: hc, hr });
   else add(rbox(hc, [hr, hr * 0.92, hr * 0.92], 1.5), 'skora', { glowa: hc, hr });
@@ -213,9 +227,19 @@ function model(o, faza) {
       }
     }
   }
+  if (o.glowaSkret) {
+    const cos = Math.cos(o.glowaSkret), sin = Math.sin(o.glowaSkret);
+    const odwrotGlowy = p => [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
+    for (const cz of czesci.slice(poczatekGlowy)) {
+      const odleglosc = cz.sdf;
+      cz.sdf = p => odleglosc(odwrotGlowy(p));
+      cz.odwrotGlowy = odwrotGlowy;
+      if (cz.glowa) cz.obrotGlowy = p => [cos * p[0] + sin * p[2], p[1], -sin * p[0] + cos * p[2]];
+    }
+  }
   if (o.peleryna) add(A ? elip([0, ty + 1.9, -0.1], [3.9, 1.5, 2.9]) : rbox([0, ty + 1.8, -0.1], [3.8, 1.2, 2.7], 0.5), o.peleryna, { wzor: o.peleryna === 'lisc' ? 'liscie' : 'zapinka' });
   if (o.szal) add(A ? elip([0, ty + 2.4, 0.1], [2.8, 0.9, 2.4]) : rbox([0, ty + 2.4, 0.1], [2.7, 0.7, 2.3], 0.35), 'szal');
-  if (zb?.ksztalt === 'plaszcz') plaszczEq(add, ty, A);
+  if (zb?.ksztalt === 'plaszcz') plaszczEq(add, ty, A, opoznienieDodatkow);
   if (o.naramiennik || zb?.naramiennik) add(A ? elip([3.3, ty + 2.0, 0], [1.6, 1.0, 1.6]) : rbox([3.3, ty + 1.9, 0], [1.5, 0.8, 1.5], 0.3), 'mosiadz', { fasety: !A });
   if (o.kaptur) add(A ? elip([0, hy - 2.2, -hr * 0.8], [hr * 0.9, 2.0, 1.6]) : rbox([0, hy - 2.2, -hr * 0.8], [hr * 0.85, 1.7, 1.4], 0.5), o.kaptur);
   if (eq.druga) drugaEq(add, eq.druga, o, ty);
@@ -230,12 +254,13 @@ function model(o, faza) {
   else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) bronEq(add, eb, d, o._w, ty);
   else if (o.poza && o.poza.typ === 'luk' && o._lewa) {
     const dl = eb?.dl || 1, mb = eb ? 'eqB' : 'drewno';
-    const h = o._lewa, P = f => [h[0] - Math.sin(f) * 7.0 * 0.6 * dl, h[1] + Math.sin(f) * 7.0 * 0.8 * dl, h[2] + (Math.cos(f) - 1) * 2.6 + 0.4];
+    const u = o.poza.uniesienie ?? 1;
+    const h = o._lewa, P = f => [h[0] - Math.sin(f) * 7.0 * 0.6 * dl, h[1] + Math.sin(f) * 7.0 * 0.8 * dl, h[2] + (Math.cos(f) - 1) * 2.6 + 0.4 + (1 - u) * Math.sin(f) * 2.1];
     for (let i = 0; i < 8; i++) { const f0 = -1.2 + i * 0.3, f1 = f0 + 0.3; add(kaps(P(f0), P(f1), 0.42), mb, { cienka: 1 }); }
     if (eb?.zdobienie) add(sph(h, 0.55), 'eqBz');
     const g = P(1.2), dd = P(-1.2), r = d; // cięciwa do prawej dłoni
     add(kaps(g, r, 0.14), 'cieciwa', { cienka: 1 }); add(kaps(dd, r, 0.14), 'cieciwa', { cienka: 1 });
-    if (!o.poza.puszczona) { const czub = [h[0], h[1], h[2] + 2.8]; add(kaps(r, czub, 0.24), 'drewno', { cienka: 1 }); add(sph(czub, 0.4), 'stal');
+    if (!o.poza.puszczona && u >= 0.55) { const czub = [h[0], h[1], h[2] + 2.8]; add(kaps(r, czub, 0.24), 'drewno', { cienka: 1 }); add(sph(czub, 0.4), 'stal');
       add(kaps(r, [r[0], r[1], r[2] + 1.0], 0.42), 'biel', { cienka: 1 }); }
   } else if (o._w && (o.bron === 'miecz' || o.bron === 'szabla')) {
     const w = o._w, pt = (k) => [d[0] + w[0] * k, d[1] + w[1] * k, d[2] + w[2] * k];
@@ -404,7 +429,7 @@ function drugaEq(add, dd, o, ty) {
     return;
   }
   if (ks === 'kolczan') {
-    const a = [-1.4, ty - 2.0, -2.75], b = [1.5, ty + 3.0, -2.75];
+    const a = [-1.4, ty - 2.0, -2.75], b = [1.5 + (o.kolysanie || 0), ty + 3.0, -2.75];
     add(kaps(a, b, 1.05), 'eqD', { wzor: 'kolczanEq', a, b });
     const os = n3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
     for (const [dx, dz] of [[-0.5, 0.2], [0.3, -0.3], [0.7, 0.4]]) {
@@ -425,9 +450,9 @@ function drugaEq(add, dd, o, ty) {
   }
 }
 
-function plaszczEq(add, ty, A) {
+function plaszczEq(add, ty, A, kolysanie = 0) {
   const top = ty + 3.2, dol = 1.0, box = rbox([0, (top + dol) / 2, -2.55], [3.0, (top - dol) / 2, 0.45], 0.45);
-  add(p => { const g = Math.max(0, top - p[1]), hw = 3.0 + g * 0.14; return box([p[0] * 3.0 / hw, p[1], p[2] + g * 0.05]); }, 'eqP', { wzor: 'plaszczEq', dol });
+  add(p => { const g = Math.max(0, top - p[1]), hw = 3.0 + g * 0.14; return box([(p[0] - kolysanie * g * 0.15) * 3.0 / hw, p[1], p[2] + g * 0.05]); }, 'eqP', { wzor: 'plaszczEq', dol });
   add(A ? elip([0, ty + 2.5, -0.5], [3.3, 1.0, 2.4]) : rbox([0, ty + 2.4, -0.5], [3.2, 0.8, 2.3], 0.35), 'eqP');
   add(sph([0, ty + 2.6, 1.7], 0.5), 'eqPz');
 }
@@ -561,7 +586,9 @@ function renderuj(o, yaw, faza, H) {
       if (!kier) { y = y * sy0 + un; z += wyp; } return [x, y, z]; };
     for (const sx of [-1, 1]) {
       const ex = sx * (m.oczyX ?? 0.36), ey = m.oczyY ?? -0.02, ez = Math.sqrt(Math.max(0.05, 1 - ex * ex - ey * ey));
-      const q = odwT([hc[0] + ex * r, hc[1] + ey * r, hc[2] + ez * r]), nq = odwT([ex, ey, ez], true);
+      const glowa = m.czesci[gi].obrotGlowy;
+      const oko = [hc[0] + ex * r, hc[1] + ey * r, hc[2] + ez * r], normalna = [ex, ey, ez];
+      const q = odwT(glowa ? glowa(oko) : oko), nq = odwT(glowa ? glowa(normalna) : normalna, true);
       const w0 = cy * q[0] + sy * q[2], w2 = -sy * q[0] + cy * q[2];
       const nw2 = -sy * nq[0] + cy * nq[2];
       if (nq[1] * B[1] + nw2 * B[2] < 0.12) continue;
@@ -588,7 +615,7 @@ function fasetuj(n) {
 }
 
 function material(h, m) {
-  const cz = m.czesci[h.idx], p = h.p;
+  const cz = m.czesci[h.idx], p = cz.odwrotGlowy ? cz.odwrotGlowy(h.p) : h.p;
   if (cz.glowa) { // twarz: oczy, odblask, rumieńce, usta
     const q = [p[0] - cz.glowa[0], p[1] - cz.glowa[1], p[2] - cz.glowa[2]], r = cz.hr;
     if (q[2] > 0) {
