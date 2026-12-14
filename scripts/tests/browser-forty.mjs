@@ -143,7 +143,15 @@ try {
   await shot('sklad');
   // ---- maszyna ----
   await pokonaj('maszyna');
-  await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.maszyna; const w = s.city.isBlocked(q.x, q.y) ? s.city.freeNear(q.x, q.y) : q; s.player.setPosition(w.x, w.y); });
+  await game(() => {
+    // Stopy bohatera są niżej niż jego punkt: szukamy miejsca, gdzie i punkt, i stopy są wolne (inaczej gra wypycha go na ulicę).
+    const s = window.__game.scene.getScene('game'), q = window.__fort.fort.maszyna;
+    const wolne = (x, y) => [[0, 0], [0, 6], [-3, 6], [3, 6], [0, 9]].every(([dx, dy]) => !s.city.isBlocked(x + dx, y + dy));
+    for (let r = 0; r < 24; r += 2) for (let k = 0; k < 16; k++) {
+      const x = q.x + Math.cos((k / 16) * Math.PI * 2) * r, y = q.y + Math.sin((k / 16) * Math.PI * 2) * r;
+      if (wolne(x, y)) { s.player.setPosition(x, y); return; }
+    }
+  });
   await page.waitForTimeout(300);
   console.log('maszyna diag', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.maszyna; return { q, hero: [s.player.x, s.player.y], blok: s.city.isBlocked(q.x, q.y), cele: s.forty.cele(s.player.x, s.player.y).map((t) => t.id) }; })));
   assert.ok(await cel(':maszyna'), 'cel: maszyna');
