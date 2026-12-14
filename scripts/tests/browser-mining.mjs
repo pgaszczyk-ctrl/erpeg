@@ -45,7 +45,7 @@ try {
    s.zloza.next=0;s.zloza.update(s.player.x,s.player.y,s.time.now,()=>true);
    methods.forEach((k,i)=>s.city[k]=originals[i]);s.city.places=places;
    let z=s.zloza.lista[0];if(!z)throw Error('no generated deposits');
-   if(z.obraz.texture.key!=='item-ruda_zelaza')throw Error('missing artist ore sprite');
+   if(!/^ruda-skala-[0-5](-zima)?$/.test(z.obraz.texture.key)||z.obraz.width!==64||z.obraz.height!==54)throw Error('missing generated iron deposit');
    window.__miningId=z.id;
    s.player.setPosition(z.x,z.y+6);s.cameras.main.centerOn(z.x,z.y);s.cameras.main.preRender();
    let saves=[];const save=s.save;s.save=()=>saves.push(structuredClone(s.zloza.stan(z)));
@@ -65,7 +65,7 @@ try {
    if(s.interactionCandidates().some(t=>t.id===`ore:${z.id}`))throw Error('exhausted deposit still selectable');
    // Recreate the same geographic deposit as on a return/reload: daily stock stays depleted.
    const id=z.id;
-   z.obraz.destroy();s.zloza.lista=s.zloza.lista.filter(v=>v.id!==id);
+   z.blask?.destroy();z.obraz.destroy();s.zloza.lista=s.zloza.lista.filter(v=>v.id!==id);
    const terrain=s.city.areaKindsAt, shops=s.city.places;
    s.city.areaKindsAt=()=>['forest'];s.city.places=[];s.zloza.next=0;
    s.zloza.update(s.player.x,s.player.y,s.time.now,()=>true);

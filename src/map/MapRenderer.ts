@@ -2038,6 +2038,8 @@ export class MapRenderer {
           const bx = x - uy * off * side, by = y + ux * off * side;
           if (!free(bx, by) || m.surfaceAt(bx, by) !== 'trawa' || !m.areaKindsAt(bx, by).includes('park')) return;
           if (m.terrain && m.terrain.zoneAt(bx, by)) return; // no benches above the treeline (a national park, not a city one)
+          // Avoid a grid of identical seats along every short OSM segment in the same park.
+          if (Math.abs(hashSeed(Math.floor(bx*2),Math.floor(by*2))) > .20) return;
           this.stand(ctx, 'lawka', bx, by);
           if (n % 2 === 0) this.stand(ctx, 'kosz', bx + 11, by);
         });

@@ -1,3 +1,5 @@
+import { rotate } from './obrot';
+import { zamekLubelski } from './miniatury';
 import Phaser from 'phaser';
 import { PX_PER_M, type CityMap, type Building } from './CityMap';
 import { WYGLAD_09 } from './Podloze09';
@@ -36,6 +38,7 @@ const SZKIELET_PX_NA_M = 3.84;
 
 export class Zabytki {
   private stoja: Stoi[] = [];
+  private maskiZamku = new Map<string, Uint8Array>();
 
   constructor(private scene: Phaser.Scene, city: CityMap, private view: MapRenderer) {
     if (!WYGLAD_09) return;
@@ -44,7 +47,9 @@ export class Zabytki {
       if (z.mapa !== city.id) continue;
       const b = city.findBuilding(z.budynek);
       if (!b && !z.naMapie) continue;
-      const key = `zabytek-${z.id}`;
+      const key = z.id === 'zamek_lublin' && b
+        ? this.zamek((b.x0+b.x1)/2,(b.y0+b.y1)/2)
+        : `zabytek-${z.id}`;
       const go = () => this.postaw(z, b ?? null, key);
       if (scene.textures.exists(key)) {
         // During create() the scene is not active yet. Cached landmarks must wait for CREATE,
@@ -57,6 +62,22 @@ export class Zabytki {
         scene.load.start();
       }
     }
+  }
+
+  private zamek(x:number,y:number,q=0) {
+    const zima = this.view.sniegW(x,y) >= .42;
+    const key = 'zamek-rysowany-' + q + (zima ? '-zima' : '');
+    if (!this.scene.textures.exists(key)) {
+      this.scene.textures.addCanvas(key,zamekLubelski(zima,q))?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    if(q && !this.maskiZamku.has(key)){
+      const c=this.scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
+      const data=c.getContext('2d')!.getImageData(0,0,c.width,c.height).data;
+      const maska=new Uint8Array(c.width*c.height);
+      for(let i=0;i<maska.length;i++)maska[i]=data[i*4+3];
+      this.maskiZamku.set(key,maska);
+    }
+    return key;
   }
 
   private postaw(z: Zabytek, b: Building | null, key: string) {
@@ -155,6 +176,27 @@ export class Zabytki {
   update(hx: number, hy: number) {
     const t = performance.now() / 1000;
     for (const s of this.stoja) {
+      if (s.z.id === 'zamek_lublin') {
+        const q=(this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter??0;
+        const key=this.zamek(s.cx,s.cy,q);
+        if(key!==s.im.texture.key){
+          s.im.setTexture(key);
+          if(q)s.im.setOrigin(.5,.5).setPosition(s.x0+s.w*s.f/2,s.y0+s.h*s.f/2);
+          else s.im.setOrigin(0,0).setPosition(s.x0,s.y0);
+        }
+        if(q){
+          // Camera sorts upright objects by screen depth. Keep the canonical OSM mask for covers().
+          const v=rotate(hx-s.im.x,hy-s.im.y,q);
+          const col=Math.floor(s.im.width/2+v.x/s.f);
+          const row=Math.floor(s.im.height/2+v.y/s.f);
+          const za=col>=0 && col<s.im.width && row>=0 && row<s.im.height &&
+            this.maskiZamku.get(key)![row*s.im.width+col]>0;
+          const dol=q&1?s.w:s.h;
+          s.im.setAlpha(za ? s.z.przeswit : 1);
+          s.im.setDepth(s.im.y+Math.max(-110,Math.min(110,dol*s.f/2-3,v.y+(za?3:-3))));
+          continue;
+        }
+      }
       const i = Math.floor((hx - s.x0) / s.f), j = Math.floor((hy - 6 - s.y0) / s.f);
       const kol = i >= 0 && i < s.w ? s.podstawa[i] : -Infinity;
       // In front of the wall in this column (owner 7.10.2026: „zamek niepotrzebnie znika” when walking past its south
