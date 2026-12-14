@@ -5627,7 +5627,8 @@ export class GameScene extends Phaser.Scene {
 
   inCombat() {
     if (this.scene.isActive('arena')) return true;
-    return this.enemies.some((e) => !e.isDead && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 120);
+    // Pokojowi (warta fortu, spokojny smok) nie walczą – przy nich można wejść na mur, do domu, do pociągu.
+    return this.enemies.some((e) => !e.isDead && !e.peaceful && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 120);
   }
 
   /**
