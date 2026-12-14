@@ -240,6 +240,7 @@ export class LudzieChibi {
       if (s.img.texture.key !== kl.klucz) s.img.setTexture(kl.klucz);
       // Sprites placed by their feet (data 'chibiStopy') need no fitHd offset.
       const stopy = a.getData?.('chibiStopy') ? 0 : (8 * SKALA_POSTACI) / 0.5;
+      s.img.setData('chibiStopa', stopy);
       s.img.setScale(skala).setOrigin(kl.ox / kl.w, (kl.oy - stopy) / kl.h)
         .setPosition(a.x, a.y).setDepth(a.depth + 0.01).setAlpha(a.alpha);
       // A colour kept on purpose (data 'chibiTint': quest ghosts' blue, the hall's warm light).

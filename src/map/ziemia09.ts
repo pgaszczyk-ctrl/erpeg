@@ -44,6 +44,8 @@ const PERON_ID = RODZAJE.indexOf('peron'), TORY_ID = RODZAJE.indexOf('tory'), TA
 
 /** Budynek do namalowania (współrzędne w px generatora = px mapy × GEN_DOTS). */
 export interface Budynek09 {
+  /** Pixel delta on a render-only copy. Original height and footprint stay canonical. */
+  podniesienie?: number;
   widok?:number;
   r: number[];
   dziury: number[][];
@@ -297,11 +299,14 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
   // Steampunk wg wielkości miasta i budynku (właściciel 5.10.2026, GENERATOR_SWIATA 0.10): rury, kotły, lunety, para.
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
   const Z = b.przejety;
-  const klucz = `${b.widok??0}|${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
+  const wallH = b.h + (b.podniesienie ?? 0);
+  const klucz = `${wallH}|${b.widok??0}|${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
   let gotowy = pamiec.get(klucz);
   if (gotowy) { pamiec.delete(klucz); pamiec.set(klucz, gotowy); }
   else {
-    const op = { wysokosc: b.h, poziom: b.poziom, dach, sciana, seed: b.seed, noc, snieg: b.snieg, szron: b.szron, drzwi: b.drzwi, dziury: b.dziury, komin: !plaski && !R.drewnianeLaczniki && hash(b.seed, 7, 3) < 0.4, plaski, dachPlaski: plaski ? R.dachPlaski : undefined, okap: plaski ? 0 : R.okap, azja: !plaski && !!R.drewnianeLaczniki, rura: hash(b.seed, 9, 5) < 0.25, steampunk,
+    // Change only screen Y. Keep the horizontal projection identical at every level.
+    const op = { wysokosc: wallH, wysokoscBazowa: b.h, skos: wallH === b.h ? SKOS : SKOS * b.h / wallH,
+      poziom: b.poziom, dach, sciana, seed: b.seed, noc, snieg: b.snieg, szron: b.szron, drzwi: b.drzwi, dziury: b.dziury, komin: !plaski && !R.drewnianeLaczniki && hash(b.seed, 7, 3) < 0.4, plaski, dachPlaski: plaski ? R.dachPlaski : undefined, okap: plaski ? 0 : R.okap, azja: !plaski && !!R.drewnianeLaczniki, rura: hash(b.seed, 9, 5) < 0.25, steampunk,
       // Ivy on old walls (owner, 20 Nov 2026: „może bluszcz”): some houses in temperate regions, most libraries/town halls.
       ...(Z ? { przejety: Z, steampunk: 0 as const, rura: false } : {}),
       bluszcz: Z ? 0.4 : (b.forma === 'biblioteka' || b.forma === 'ratusz' || b.forma === 'obserwatorium') ? 0.55 : (R.id === 'umiarkowany' || R.id === 'polnoc' || R.id === 'balkany') && hash(b.seed, 21, 5) < 0.13 ? 0.45 : 0 };
@@ -333,7 +338,7 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
   }
   // Ściany stoją na obrysie (wygląd 09 z poziomami): obraz w górę o wysokość ściany i w lewo o jej przechył,
   // więc podstawa ściany leży na krawędzi obrysu, a dach wystaje na północ (za nim można stanąć).
-  const {x:dx,y:dy}=przesuniecieDachu(b.h);
+  const dx=przesuniecieDachu(b.h).x, dy=-wallH;
   const okna = gotowy.okna.map(q => ({ ...q, x: q.x + dx, y: q.y + dy, szklo: q.szklo.map((v, i) => v + (i % 2 ? dy : dx)) }));
   return { okna, obraz: gotowy.obraz, x0: gotowy.x0 + dx, y0: gotowy.y0 + dy, para: gotowy.para.map((z) => ({ ...z, x: z.x + dx, y: z.y + dy })) };
 }

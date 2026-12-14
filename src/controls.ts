@@ -25,7 +25,7 @@ let interakcja: { x: number; y: number; target?: WorldInteraction | null } | nul
 export type InteractionKind = 'talk' | 'enter' | 'use';
 export interface WorldInteraction { kind: InteractionKind; run: () => void }
 /** Installed by the active game scene; querying never performs an action. */
-export const worldInteraction = { at: null as ((x: number, y: number) => WorldInteraction | null) | null, current: null as (() => WorldInteraction | null) | null };
+export const worldInteraction = { orbit: null as ReturnType<typeof import('./widok3d/controls').orbit> | null, at: null as ((x: number, y: number) => WorldInteraction | null) | null, current: null as (() => WorldInteraction | null) | null };
 export function requestInteraction() { interakcja = { x: -1, y: -1, target: worldInteraction.current?.() }; }
 /** A double tap/click since the last call: where (CSS px on the game), or (-1, -1) = near the hero (E key). */
 export function consumeInteraction() {
@@ -127,6 +127,8 @@ export const hold = {
   dy: 0,
   dragged: false,
   id: -1,
+  gest: 0,
+  przerwania: 0,
 };
 export const mouse = { x: 0, y: 0 };
 
@@ -150,7 +152,7 @@ let dialogTouch: { id: number; y0: number; last: number; moved: boolean } | null
 const DIALOG_DRAG_PX = 10;
 let railMouseDown = false;
 /** Set when a hold ends; the game reads and clears it. */
-export let release: { mode: 'touch' | 'mouse' | 'key'; dx: number; dy: number; dragged: boolean; held: number } | null = null;
+export let release: { gest: number; klik?: { x: number; y: number }; mode: 'touch' | 'mouse' | 'key'; dx: number; dy: number; dragged: boolean; held: number } | null = null;
 
 export function consumeRelease() {
   const r = release;
@@ -159,13 +161,13 @@ export function consumeRelease() {
 }
 
 function startHold(mode: 'touch' | 'mouse' | 'key', id = -1) {
-  Object.assign(hold, { active: true, start: performance.now(), mode, dx: 0, dy: 0, dragged: false, id });
+  Object.assign(hold, { active: true, start: performance.now(), mode, dx: 0, dy: 0, dragged: false, id, gest: hold.gest + 1 });
 }
 
 function endHold() {
   if (!hold.active) return;
   hold.active = false;
-  release = { mode: hold.mode, dx: hold.dx, dy: hold.dy, dragged: hold.dragged, held: performance.now() - hold.start };
+  release = { gest: hold.gest, klik: hold.mode === 'mouse' ? { ...holdOrigin } : undefined, mode: hold.mode, dx: hold.dx, dy: hold.dy, dragged: hold.dragged, held: performance.now() - hold.start };
 }
 
 // Called on every new finger, mouse click (with coordinates) or attack
@@ -241,6 +243,8 @@ export function consumeAttack() {
  * after the dialog closes (owner, 12 Oct 2026). The joystick, if any, stays.
  */
 export function cancelPress() {
+  hold.przerwania++;
+  if (hold.id === -9) touchInput.attackHeld = false;
   hold.active = false;
   release = null;
   pendingAim = null;
@@ -252,11 +256,11 @@ export function resetKeys() {
 }
 
 export function resetTouch() {
+  worldInteraction.orbit?.reset();
   interakcja = null;
   lastTap = null;
   tapStarts.clear();
-  hold.active = false;
-  release = null;
+  cancelPress();
   joyId = null;
   attackIds = new Set();
   railTouchId = null;
@@ -298,12 +302,15 @@ export function installTouchControls(el: HTMLElement) {
       joyId = null;
       touchInput.x = touchInput.y = 0;
       // A quick tap on the joystick (no steering) is a sword swing: one-handed play.
-      if (!live() && performance.now() - joyTap.start < JOY_TAP_MS && joyTap.maxDrag < JOY_TAP_DRAG) touchInput.attack = true;
+      if (e.type !== 'touchcancel' && !live() && performance.now() - joyTap.start < JOY_TAP_MS && joyTap.maxDrag < JOY_TAP_DRAG) touchInput.attack = true;
     }
     for (const id of attackIds) if (!alive.has(id)) attackIds.delete(id);
     // The HTML attack stick (id -9) is not a canvas touch: a moving joystick thumb must not end its aim (owner, 8 Dec 2026:
     // „nie da się strzelać chodząc”) – it ends on its own pointerup (releaseAttack).
-    if (hold.active && hold.mode === 'touch' && hold.id !== -9 && !alive.has(hold.id)) endHold();
+    if (hold.active && hold.mode === 'touch' && hold.id !== -9 && !alive.has(hold.id)) {
+      if (e.type === 'touchcancel') cancelPress();
+      else endHold();
+    }
     touchInput.joyActive = joyId !== null;
     touchInput.attackHeld = attackIds.size > 0;
   };
@@ -333,7 +340,10 @@ export function installTouchControls(el: HTMLElement) {
           joyTap.start = performance.now();
           joyTap.maxDrag = 0;
           steer(p);
-        } else if (!onMenuButton(p.x, p.y)) tapStarts.set(t.identifier, { x: p.x, y: p.y, t: performance.now() });
+        } else if (!onMenuButton(p.x, p.y)) {
+          tapStarts.set(t.identifier, { x: p.x, y: p.y, t: performance.now() });
+          worldInteraction.orbit?.down(t.identifier,p);
+        }
         tapListeners.forEach((fn) => fn(p.x, p.y));
         continue;
       }
@@ -387,6 +397,11 @@ export function installTouchControls(el: HTMLElement) {
         if (Math.hypot(hold.dx, hold.dy) > 14) hold.dragged = true;
       }
       if (t.identifier === joyId) steer(local(t));
+      else if(worldInteraction.orbit && tapStarts.has(t.identifier)) {
+        const p=local(t), start=tapStarts.get(t.identifier)!;
+        worldInteraction.orbit.move(t.identifier,p);
+        if(Math.hypot(p.x-start.x,p.y-start.y)>10)start.t=-Infinity;
+      }
     }
   };
 
@@ -401,6 +416,7 @@ export function installTouchControls(el: HTMLElement) {
         if (e.type === 'touchend' && !d.moved && dialogRail.wheel) tapListeners.forEach((fn) => fn(p.x, p.y));
         continue;
       }
+      worldInteraction.orbit?.up(t.identifier);
       const tap = tapStarts.get(t.identifier);
       if (tap) {
         tapStarts.delete(t.identifier);
@@ -473,6 +489,7 @@ export function installTouchControls(el: HTMLElement) {
   el.addEventListener('mousemove', (e) => {
     mouse.x = e.offsetX;
     mouse.y = e.offsetY;
+    if (hold.active && hold.mode === 'mouse' && Math.hypot(mouse.x - holdOrigin.x, mouse.y - holdOrigin.y) > 14) hold.dragged = true;
     if (railMouseDown) {
       dialogRail.set?.(e.offsetY);
       return;
@@ -503,6 +520,8 @@ export function installTouchControls(el: HTMLElement) {
     // A click on the ☰ menu button only opens the menu: no swing, so no talk with someone standing near.
     if (!onMenuButton(e.offsetX, e.offsetY)) {
       startHold('mouse');
+      holdOrigin.x = e.offsetX;
+      holdOrigin.y = e.offsetY;
       touchInput.attack = true;
       pendingAim = { x: e.offsetX, y: e.offsetY }; // the swing goes towards the click
     }

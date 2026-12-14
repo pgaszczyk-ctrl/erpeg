@@ -1,4 +1,6 @@
 import { rotate } from './obrot';
+import type { Rzezba } from './Rzezba';
+import { pathField, pathFields } from './glebiaSciezek';
 import { profil } from './skarpy';
 import { odcinek } from '../odcinki';
 import { makieta, PUNKT_MAKIETY, rysowanaMakieta, tablicaMakiety } from '../ui/makieta';
@@ -1066,6 +1068,12 @@ export class MapRenderer {
     (czasyCalosci.push(Math.round(performance.now() - t0)), czasyCalosci.length > 20 && czasyCalosci.shift());
     odcinek('kawalek-wysylka', () => c.tex.refresh());
     c.img.setPosition(x0, y0).setVisible(true);
+    if(this.map.terrain){
+      let field:ReturnType<typeof pathField>|undefined;
+      pathFields.set(c.img,()=>field??=pathField(this.map.query({
+        x0:x0-24,y0:y0-24,x1:x0+CHUNK+24,y1:y0+CHUNK+24
+      }).lines,x0,y0,CHUNK,trackWidth));
+    }
     c.paintedVer = ver;
   }
 
@@ -1138,11 +1146,11 @@ export class MapRenderer {
    * (also used for the tall-building cut-out); any further points (łowiska: nearby wolves) also open a
    * hole in a crown standing over them, so an enemy under the canopy isn't invisible.
    */
-  updateTrees(now: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera, punkty: { x: number; y: number }[]) {
+  updateTrees(now: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera, punkty: { x: number; y: number }[], relief?: Rzezba) {
     if (this.map.loch) return;
     if (WYGLAD_09) {
       this.korony.update(now, dt, cam.worldView, punkty);
-      this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y);
+      this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y, relief);
     }
   }
 

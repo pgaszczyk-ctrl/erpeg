@@ -13,7 +13,7 @@ export function trzesienieWlaczone(): boolean {
 
 const KLUCZ_GOR = 'exp-efekt-gor';
 
-/** Efekt gór (rozmycie i mgła niżej położonego terenu, paralaksa): domyślnie włączony, wyłączalny w menu gry. */
+/** Efekt gór (skala, rozmycie i mgła względem wysokości gracza): domyślnie włączony, wyłączalny w menu gry. */
 export function efektGorWlaczony(): boolean {
   try {
     return localStorage.getItem(KLUCZ_GOR) !== '0';

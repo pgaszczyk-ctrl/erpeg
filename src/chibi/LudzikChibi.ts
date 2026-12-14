@@ -15,6 +15,10 @@ import { testVehicle, hasTestVehicle } from '../testTransport';
 import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
 import { czubek, kula, E } from './rysownik';
+import { rotate } from '../map/obrot';
+import type { KameraTerenu } from '../map/KameraTerenu';
+import { pozaMiecza, sytuacjaCiosu, wybierzCiecie, wybierzStrzal, type WariantMiecza, type WariantLuku } from './choreografia';
+import { roznicaKata, type Kierunek, type PozaCelowania } from '../walka/celowanieReczne';
 import { opisNaPostaci, type NaPostaci } from '../content/naPostaci';
 
 /** A point of the blade trail: tip (x, y) and the blade's middle (ix, iy) at time t; przod = in front of the body. */
@@ -104,8 +108,14 @@ const sE = Math.sin(E), cE = Math.cos(E);
 const gladko = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 type Rodzaj = 'miecz' | 'luk' | 'magia';
-type Cios = { rodzaj: Rodzaj; wariant: 'A' | 'B' | 'C' | 'wir'; p: number; D: number; kat: number; mocny: boolean; uderzyl?: boolean };
-type Klatka = { klucz: string; ox: number; oy: number; w: number; h: number };
+type Cios = {
+  rodzaj: Rodzaj; wariant: 'A' | 'B' | 'C' | 'wir'; p: number; D: number; kat: number; uderzyl?: boolean;
+  miecz?: WariantMiecza; luk?: WariantLuku; pierwszy: boolean;
+};
+type PunktOstrza = { x: number; y: number; z: number };
+type Klatka = { klucz: string; ox: number; oy: number; w: number; h: number; ostrze?: { koniec: PunktOstrza; srodek: PunktOstrza } };
+type OpcjeAtaku = { mocny?: boolean; strzal?: 'luk' | 'magia'; wir?: boolean; kierowany?: boolean; specjalny?: boolean;
+  moznaPchnac?: boolean; luk?: boolean; krok?: Kierunek };
 type Efekt = { typ: string; t0: number; zyc: number; x: number; y: number; vx?: number; vy?: number; kol?: string; seed?: number; r?: number };
 
 interface Zadanie { id: number; klucz: string; o: Record<string, unknown>; yaw: number; faza: number; pr: number; H: number }
@@ -118,6 +128,10 @@ class Pracownia {
   private wToku = new Map<number, Zadanie>();
   private nr = 0;
   readonly gotowe = new Map<string, Klatka>();
+  private klatkiBohatera = new Set<string>();
+  private strojBohatera = '';
+  private static MAKS_KLATEK_BOHATERA = 900;
+  private static MAKS_NOWYCH_POZ = 48;
   /** Textures per scene's texture manager are the same game-wide (Phaser shares one manager). */
   textures?: Phaser.Textures.TextureManager;
   constructor() {
@@ -128,18 +142,23 @@ class Pracownia {
       this.wolne.push(w);
     }
   }
-  private odbierz(w: Worker, d: { id: number; w: number; h: number; ox: number; oy: number; px: ArrayBuffer }) {
+  private odbierz(w: Worker, d: Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) {
     const z = this.wToku.get(d.id);
     this.wToku.delete(d.id);
     this.wolne.push(w);
-    if (z && this.textures) {
+    if (z && this.textures && (!z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera))) {
       const c = document.createElement('canvas');
       c.width = d.w; c.height = d.h;
       c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(d.px), d.w, d.h), 0, 0);
       const key = 'chibi:' + this.gotowe.size + ':' + d.id;
       const tex = this.textures.addCanvas(key, c);
       tex?.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      this.gotowe.set(z.klucz, { klucz: key, ox: d.ox, oy: d.oy, w: d.w, h: d.h });
+      this.gotowe.set(z.klucz, { klucz: key, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze });
+      if (z.klucz.startsWith('B|')) {
+        this.uzyjKlatkiBohatera(z.klucz);
+        const najstarsza = this.klatkiBohatera.values().next().value;
+        if (najstarsza && this.klatkiBohatera.size > Pracownia.MAKS_KLATEK_BOHATERA) this.usunKlatkeBohatera(najstarsza);
+      }
     }
     this.pompuj();
   }
@@ -157,26 +176,46 @@ class Pracownia {
   klatka(o: Record<string, unknown>, k: number, faza: number, pr: number, H = CHIBI.wysokosc, grupa = 'B'): Klatka | undefined {
     const klucz = Pracownia.klucz(o, k, faza, H, grupa);
     const g = this.gotowe.get(klucz);
-    if (g) return g;
+    if (g) {
+      if (grupa === 'B') this.uzyjKlatkiBohatera(klucz);
+      return g;
+    }
     const q = this.kolejka.find((z) => z.klucz === klucz);
     if (q) q.pr = Math.max(q.pr, pr);
-    else if (![...this.wToku.values()].some((z) => z.klucz === klucz))
+    else if (![...this.wToku.values()].some((z) => z.klucz === klucz)) {
+      if (grupa === 'B' && pr >= 30) {
+        const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30);
+        if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne[0]), 1);
+      }
       this.kolejka.push({ id: ++this.nr, klucz, o, yaw: (k * Math.PI * 2) / CHIBI.katy, faza, pr, H });
+    }
     this.pompuj();
     return undefined;
   }
   static klucz(o: Record<string, unknown>, k: number, faza: number, H: number, grupa: string) { return grupa + '|' + H + '|' + JSON.stringify(o) + '|' + k + '|' + faza; }
   ma(o: Record<string, unknown>, k: number, faza: number, H = CHIBI.wysokosc, grupa = 'B') { return this.gotowe.get(Pracownia.klucz(o, k, faza, H, grupa)); }
+  private uzyjKlatkiBohatera(klucz: string) {
+    this.klatkiBohatera.delete(klucz);
+    this.klatkiBohatera.add(klucz);
+  }
+
+  private usunKlatkeBohatera(klucz: string) {
+    const kl = this.gotowe.get(klucz);
+    if (kl) this.textures?.remove(kl.klucz);
+    this.gotowe.delete(klucz);
+    this.klatkiBohatera.delete(klucz);
+  }
+
   /** Old outfits' frames go when the outfit changes (textures freed); creatures' frames stay. */
   zapomnijInne(stroj: string) {
-    const p = 'B|' + CHIBI.wysokosc + '|' + stroj;
-    for (const [klucz, kl] of this.gotowe) {
-      if (!klucz.startsWith('B|') || klucz.startsWith(p)) continue;
-      this.textures?.remove(kl.klucz);
-      this.gotowe.delete(klucz);
+    this.strojBohatera = 'B|' + CHIBI.wysokosc + '|' + stroj;
+    for (const klucz of this.klatkiBohatera) {
+      if (!klucz.startsWith(this.strojBohatera)) this.usunKlatkeBohatera(klucz);
     }
-    this.kolejka = this.kolejka.filter((z) => !z.klucz.startsWith('B|') || z.klucz.startsWith(p));
+    this.kolejka = this.kolejka.filter(z => !z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera));
   }
+
+  get klatkiGracza() { return this.klatkiBohatera.size; }
   get czeka() { return this.kolejka.length + this.wToku.size; }
 }
 let pracownia: Pracownia | undefined;
@@ -200,6 +239,9 @@ export class LudzikChibi {
   private cios?: Cios;
   private ostatniCios = -Infinity;
   private wariantA = true;
+  private ostatnieMiecza: WariantMiecza[] = [];
+  private stronaSmugi?: number;
+  ostatniWariant?: string;
   private walkaDo = -Infinity;
   private zamrozDo = -Infinity;
   private efekty: Efekt[] = [];
@@ -209,6 +251,11 @@ export class LudzikChibi {
   private disposed = false;
   private idzie = false;
   private biegnie = false;
+  private krokCelowania: 'przod' | 'bok' | 'tyl' = 'przod';
+  private zatrzyma = 0;
+  private startKroku = 0;
+  private ostatniZwrot = -Infinity;
+  private biegKatem = 0;
   readonly smuga: PunktSmugi[] = [];
   onKrok?: () => void;
 
@@ -246,6 +293,8 @@ export class LudzikChibi {
     this.stroj = s;
     this.strojO = o;
     this.cios = undefined;
+    this.ostatnieMiecza.length = 0;
+    this.smuga.length = 0;
     pracownia!.zapomnijInne(s.slice(0, -1));
     return true;
   }
@@ -258,54 +307,103 @@ export class LudzikChibi {
     if (pz && pz.a !== undefined && PZ_KROK[pz.typ]) r.poza = Object.assign({}, pz, { a: najbl(PZ_KROK[pz.typ], pz.a) });
     return r;
   }
+  private maMiecz() {
+    const eq = this.strojO.eq as { bron?: NaPostaci } | undefined;
+    return this.strojO.bron === 'miecz' && (eq?.bron?.ksztalt ?? 'miecz') === 'miecz';
+  }
   private rodzajBroni(): Rodzaj { const b = this.strojO.bron; return b === 'luk' ? 'luk' : b === 'kostur' ? 'magia' : 'miecz'; }
 
-  /** Movement frames first (standing, walking, running at 16 angles, then all 64). */
+  /** Coarse facing and gait frames first. Intermediate angles are requested when they enter view. */
   private zamowRuch() {
     const p = pracownia!;
-    for (const krok of [16, 4, 1]) for (let k = 0; k < CHIBI.katy; k += krok) {
-      const pr = krok === 16 ? 5 : krok === 4 ? 3 : 1;
+    for (const krok of [16, 4]) for (let k = 0; k < CHIBI.katy; k += krok) {
+      const pr = krok === 16 ? 5 : 3;
       p.klatka(this.strojO, k, 0, pr + 0.5);
       for (const f of [0, 0.25, 0.5, 0.75]) {
         p.klatka(this.z({ chod: 1 }), k, f, pr);
         p.klatka(this.z({ bieg: 1, pochyl: 0.22 }), k, f, pr - 0.2);
       }
+      if (krok === 4 && k % 8 === 0 && this.rodzajBroni() !== 'miecz') {
+        const rodzaj = this.rodzajBroni() === 'luk' ? 'luk' : 'magia';
+        for (const naciag of [0.25, 1]) p.klatka(this.pozaCelowania(rodzaj, naciag), k, 0, 3.2);
+      }
+      if (krok === 16 && this.maMiecz()) {
+        for (const miecz of ['ciecie', 'powrot', 'ukos', 'pchniecie'] as const) {
+          const c: Cios = { miecz, rodzaj: 'miecz', wariant: 'A', p: 0, D: 0.35, kat: 0, pierwszy: true };
+          p.klatka(this.pozaCiosu(c).o, k, 0, 3.35);
+        }
+      }
     }
   }
 
-  atakuj(aim: number, sound?: (remainingMs: number) => void, leadMs = 0, opcje: { mocny?: boolean; strzal?: 'luk' | 'magia'; wir?: boolean } = {}): boolean {
+  private pozaCelowania(rodzaj: PozaCelowania['rodzaj'], naciag: number) {
+    return this.z({ poza: rodzaj === 'luk' ? { typ: 'luk', a: naciag, uniesienie: naciag }
+      : { typ: 'cel-czar', a: naciag } });
+  }
+
+  private pozaKroku(o: Record<string, unknown>, v: Kierunek, cel: number) {
+    const ruch = Math.atan2(v.y, v.x);
+    const d = roznicaKata(cel, ruch);
+    const granicaPrzod = this.krokCelowania === 'przod' ? 0.92 : 0.69;
+    const granicaTyl = this.krokCelowania === 'tyl' ? 2.26 : 2.49;
+    this.krokCelowania = Math.abs(d) < granicaPrzod ? 'przod' : Math.abs(d) > granicaTyl ? 'tyl' : 'bok';
+    if (this.krokCelowania === 'przod') return { ...o, chod: 1 };
+    if (this.krokCelowania === 'tyl') return { ...o, chod: 1, krokTyl: 1 };
+    return { ...o, chod: 1, krokBok: Math.sign(d) };
+  }
+
+  atakuj(aim: number, sound?: (remainingMs: number) => void, leadMs = 0, opcje: OpcjeAtaku = {}): boolean {
     if (this.disposed) return false;
     const now = this.scene.time.now;
+    if (this.ubierz()) this.zamowRuch();
     this.kat = Math.atan2(Math.cos(aim), Math.sin(aim));
     const rodzaj: Rodzaj = opcje.strzal ?? 'miecz';
     const pace = (this.scene as Phaser.Scene & { player?: Player }).player?.attackCooldown ?? 320;
     let D = Math.min(0.62, Math.max(0.26, (Math.max(80, pace) * 0.85) / 1000 / CHIBI.kontakt));
-    let wariant: Cios['wariant'] = 'A';
+    let wariant: Cios['wariant'] = 'A', miecz: WariantMiecza | undefined, luk: WariantLuku | undefined;
+    const sytuacja = sytuacjaCiosu(aim, opcje.krok);
     if (rodzaj === 'miecz') {
       if (opcje.wir) { wariant = 'wir'; D = 0.75; }
       else if (opcje.mocny) { wariant = 'C'; D *= 1.25; }
       else { this.wariantA = now - this.ostatniCios > 1100 ? true : !this.wariantA; wariant = this.wariantA ? 'A' : 'B'; }
+      if (this.maMiecz()) {
+        if (now - this.ostatniCios > 1100) this.ostatnieMiecza.length = 0;
+        miecz = opcje.wir ? 'wirMiecza' : opcje.mocny ? 'znadGlowy' : wybierzCiecie(sytuacja, this.ostatnieMiecza, !!opcje.moznaPchnac);
+        if (!opcje.mocny && !opcje.wir) this.ostatnieMiecza = [miecz, ...this.ostatnieMiecza.filter(v => v !== miecz)].slice(0, 8);
+        else this.ostatnieMiecza.length = 0;
+      }
       this.ostatniCios = now;
-    } else D = rodzaj === 'luk' ? 0.5 : 0.55;
-    this.cios = { rodzaj, wariant, p: 0, D, kat: this.kat, mocny: !!opcje.mocny };
+    } else {
+      D = rodzaj === 'luk' ? 0.5 : 0.55;
+      if (rodzaj === 'luk' && opcje.luk) {
+        luk = wybierzStrzal(sytuacja, !!opcje.kierowany, !!opcje.specjalny);
+        D = luk === 'specjalny' ? 0.46 : luk === 'szybki' ? 0.20 : 0.32;
+      }
+    }
+    this.cios = { rodzaj, wariant, p: 0, D, kat: this.kat, miecz, luk, pierwszy: true };
+    this.ostatniWariant = miecz ?? luk ?? (rodzaj === 'miecz' ? wariant : rodzaj);
     this.walkaDo = now + CHIBI.walkaMs;
     this.smuga.length = 0;
     this.attackSound = sound ? { fn: sound, leadMs } : undefined;
     this.emitAttackSound();
     // The cut's frames at this angle (on demand, right away).
-    const k = this.katIdx(this.kat);
+    const q = this.kameraTerenu()?.quarter ?? 0;
+    const k = this.katIdx(this.kat - q * Math.PI / 2);
     const klatki = this.klatkiCiosu(this.cios);
-    if (this.idzie) {
+    if (this.idzie && !miecz && !luk) {
       const ruch = new Map<string, Record<string, unknown>>();
       for (const a of klatki) { const r = this.wRuchu(a, this.biegnie); ruch.set(JSON.stringify(r), r); }
       for (const r of ruch.values()) for (const f of FAZY_KROKU) pracownia!.klatka(r, k, f, 31);
     }
+    if (miecz || luk) pracownia!.klatka(klatki[0], k, 0, 38);
     for (const a of klatki) pracownia!.klatka(a, k, 0, 30);
     if (rodzaj === 'magia') this.dodajMagie(now);
     return true;
   }
 
   private klatkiCiosu(c: Cios): Record<string, unknown>[] {
+    if (c.miecz || c.luk) return [0, 0.17, 0.32, 0.50, 0.70, 0.90]
+      .map(p => this.pozaCiosu({ ...c, p }).o);
     if (c.rodzaj === 'luk') return [this.z({ poza: { typ: 'luk', a: 1 } }), this.z({ poza: { typ: 'luk', a: 0, puszczona: 1 } })];
     if (c.rodzaj === 'magia') return [this.z({ poza: { typ: 'czar', a: 0 } }), this.z({ poza: { typ: 'czar', a: 1 } })];
     if (c.wariant === 'C') return PZ_CIOS.map((a) => this.z({ poza: { typ: 'cios', a } }));
@@ -315,7 +413,7 @@ export class LudzikChibi {
   private emitAttackSound() {
     const c = this.cios, s = this.attackSound;
     if (!c || !s) return;
-    const remaining = Math.max(0, (CHIBI.kontakt - c.p) * c.D * 1000);
+    const remaining = c.miecz ? 0 : Math.max(0, (CHIBI.kontakt - c.p) * c.D * 1000);
     if (remaining > s.leadMs) return;
     this.attackSound = undefined;
     s.fn(remaining);
@@ -323,9 +421,26 @@ export class LudzikChibi {
 
   private katIdx(kat: number) { const n = CHIBI.katy; return ((Math.round((kat / (Math.PI * 2)) * n) % n) + n) % n; }
 
+  private kameraTerenu() {
+    return (this.scene as Phaser.Scene & { kameraTerenu?: KameraTerenu }).kameraTerenu;
+  }
+
   /** The blow's pose for progress p (renderer pose and the yaw offset of the spin). */
-  private pozaCiosu(c: Cios): { o: Record<string, unknown>; a?: number; typ?: string; obrot: number } {
+  private pozaCiosu(c: Cios): { o: Record<string, unknown>; typ?: string; a?: number; obrot: number; tnie?: boolean } {
     const p = c.p;
+    if (c.miecz) {
+      const { poza, pochyl, wykrok, wyp, obrot, tnie } = pozaMiecza(c.miecz, p);
+      return { o: this.z({ poza, pochyl, wykrok, wypad: wyp }), obrot, tnie };
+    }
+    if (c.luk) {
+      const specjalny = c.luk === 'specjalny';
+      const uniesienie = p < 0.44 ? 1 : p < 0.78 ? 0.65 : 0.25;
+      const poza = { typ: 'luk', a: 0, uniesienie, puszczona: 1, odrzut: p < 0.16 ? (specjalny ? 1 : .55) : 0 };
+      const postawa = c.luk === 'odwrot' ? { chod: 1, krokTyl: 1, pochyl: -.12, wykrok: -.34 }
+        : c.luk === 'bok' ? { chod: 1, wykrok: .27 } : c.luk === 'bieg' ? { chod: 1, pochyl: .19, wykrok: .27 }
+          : specjalny ? { wykrok: .76, pochyl: -.12 } : { wykrok: c.luk === 'w_miejscu' ? .31 : .05 };
+      return { o: this.z({ poza, ...postawa }), obrot: 0 };
+    }
     if (c.rodzaj === 'luk') return { o: p < 0.14 ? this.z({ poza: { typ: 'luk', a: 1 } }) : p < 0.7 ? this.z({ poza: { typ: 'luk', a: 0, puszczona: 1 } }) : this.z({ poza: { typ: 'luk', a: 0 } }), obrot: 0 };
     if (c.rodzaj === 'magia') return { o: this.z({ poza: { typ: 'czar', a: p < 0.18 ? 0 : 1 } }), obrot: 0 };
     if (c.wariant === 'wir') { const e = gladko(0.05, 0.85, p); return { o: this.z({ poza: { typ: 'zamach', a: 1.5 } }), typ: 'zamach', a: 1.5, obrot: e * Math.PI * 2 }; }
@@ -346,38 +461,48 @@ export class LudzikChibi {
     return { x: w0 * k, y: -(l[1] * cE - w2 * sE) * k, z: l[1] * sE + w2 * cE };
   }
 
-  update(player: Player, dt: number) {
+  update(player: Player, dt: number, cel?: PozaCelowania, przebyty?: Kierunek) {
     if (this.disposed) return;
     const riding = testVehicle !== 'pieszo' && hasTestVehicle(testVehicle);
     const now = this.scene.time.now;
     if (this.ubierz()) this.zamowRuch();
     if (riding || player.isDead) { this.schowaj(player); return; }
-    // Movement (scenes that tween the hero leave vel at 0: read it from the position change).
-    let vx = player.vel.x, vy = player.vel.y, fx = player.facing.x, fy = player.facing.y;
-    const o0 = this.ostatnio;
+    const poprzedni = this.ostatnio;
     this.ostatnio = { x: player.x, y: player.y };
-    if (vx * vx + vy * vy <= 1 && o0 && dt > 0) {
-      const mx = (player.x - o0.x) / this.skala / dt, my = (player.y - o0.y) / this.skala / dt;
-      if (mx * mx + my * my > 4 && mx * mx + my * my < 1e6) { vx = mx; vy = my; fx = mx; fy = my; }
+    const krok = przebyty ?? (poprzedni ? { x: player.x - poprzedni.x, y: player.y - poprzedni.y } : { x: 0, y: 0 });
+    const dlugosc = Math.hypot(krok.x, krok.y);
+    const v = dt > 0 && dlugosc < 1000 * dt ? dlugosc / dt : 0;
+    const idzie = v > 1;
+    const kierunek = idzie ? Math.atan2(krok.x, krok.y) : Math.atan2(player.facing.x, player.facing.y);
+    if (idzie && !this.idzie) {
+      this.startKroku = now;
+      this.biegKatem = kierunek;
+    } else if (idzie && Math.abs(roznicaKata(this.biegKatem, kierunek)) > 1.9) {
+      this.ostatniZwrot = now;
+      this.faza = Math.round(this.faza * 2) / 2;
+    } else if (!idzie && this.idzie) {
+      this.zatrzyma = now + 100;
     }
-    const v = Math.hypot(vx, vy), idzie = v > 1;
+    const bieg = idzie && v >= player.speed * (CHIBI.biegOd + (this.biegnie ? -0.07 : 0.05));
     this.idzie = idzie;
-    const cel = this.cios ? this.cios.kat : Math.atan2(fx, fy);
-    let d = cel - this.kat;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.kat += d * (1 - Math.exp(-dt * CHIBI.obrot));
-    const baza = (this.scene as Phaser.Scene & { player?: Player }).player?.speed ?? 37;
-    const bieg = v / Math.max(1, baza) >= CHIBI.biegOd;
     this.biegnie = bieg;
+    const poprzedniKat = this.kat;
+    const zgloszonyKat = cel ? Math.PI / 2 - cel.kat : this.cios ? this.cios.kat : kierunek;
+    const doSkretu = roznicaKata(this.kat, zgloszonyKat);
+    this.kat = cel ? zgloszonyKat : this.kat + doSkretu * (1 - Math.exp(-dt * CHIBI.obrot));
+    const prowadziGlowa = Math.abs(doSkretu) > 0.2 ? Math.sign(doSkretu) * 0.32 : 0;
     if (idzie) {
-      this.faza = (this.faza + v * dt * CHIBI.cyklNaPx) % 1;
+      this.biegKatem = kierunek;
+      this.faza = (this.faza + dlugosc * CHIBI.cyklNaPx) % 1;
       if (Math.floor(this.faza * 2) !== Math.floor(this.ostatniaFaza * 2)) this.onKrok?.();
       this.ostatniaFaza = this.faza;
     }
+    if (!cel && Math.abs(roznicaKata(poprzedniKat, this.kat)) > 0.5) this.krokCelowania = 'przod';
     // The blow's own clock (held during a hit stop).
     const c = this.cios;
     if (c) {
-      if (now >= this.zamrozDo) c.p += dt / c.D;
+      if (!c.pierwszy && now >= this.zamrozDo) c.p += dt / c.D;
+      c.pierwszy = false;
       if (c.p >= 1) this.cios = undefined;
     }
     this.emitAttackSound();
@@ -389,27 +514,70 @@ export class LudzikChibi {
       o = poza.o;
       yaw = cc.kat + poza.obrot;
       if (cc.rodzaj === 'miecz') this.efektyCiosu(cc, poza, player, now);
+    } else if (cel) {
+      const naciag = cel.uniesienie < 0.44 ? 0.25 : cel.uniesienie < 0.84 ? 0.65 : 1;
+      o = this.pozaCelowania(cel.rodzaj, naciag);
+      if (cel.ustalenie < 0.6 && naciag === 1) o = { ...o, pochyl: 0.06 };
+      if (idzie) {
+        o = this.pozaKroku(o, krok, cel.kat);
+        faza = Math.floor(this.faza * 4) / 4;
+      }
     } else if (idzie) {
       o = bieg ? this.z({ bieg: 1, pochyl: 0.22 }) : this.z({ chod: 1 });
+      if (now - this.startKroku < 140) o = { ...o, pochyl: 0.28 };
+      if (now - this.ostatniZwrot < 115) o = { ...o, przycup: 1 };
+      if (prowadziGlowa) o = { ...o, glowaSkret: prowadziGlowa };
+      faza = Math.floor(this.faza * 4) / 4;
+    } else if (now < this.zatrzyma && !cc) {
+      o = this.z({ chod: 1, przycup: 1 });
       faza = Math.floor(this.faza * 4) / 4;
     } else if (now < this.walkaDo) {
       // Combat stance: hopping on the spot (the mage floats), weapon ready.
       const i = Math.floor(now / 120) % 4;
       const r = this.rodzajBroni();
-      o = r === 'magia' ? this.z({ unos: [0.3, 0.9, 1.5, 0.9][Math.floor(now / 220) % 4] })
-        : r === 'luk' ? this.z({ poza: { typ: 'luk', a: 0 }, unos: HOP[i][0], sy: HOP[i][1] })
-          : this.z({ poza: { typ: 'gotow' }, unos: HOP[i][0], sy: HOP[i][1] });
-    } else o = this.strojO;
-    const q = (this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
+      if (this.maMiecz()) {
+        const { poza, pochyl, wykrok } = pozaMiecza(wybierzCiecie('stoi', this.ostatnieMiecza, false), -1);
+        o = this.z({ poza, pochyl, wykrok, oddech: 1 });
+        faza = Math.floor((now % 2400) / 600) / 4;
+      } else {
+        o = r === 'magia' ? this.z({ unos: [0.3, 0.9, 1.5, 0.9][Math.floor(now / 220) % 4] })
+          : r === 'luk' ? this.z({ poza: { typ: 'luk', a: 0 }, unos: HOP[i][0], sy: HOP[i][1] })
+            : this.z({ poza: { typ: 'gotow' }, unos: HOP[i][0], sy: HOP[i][1] });
+      }
+    } else {
+      const idle = now % 7800;
+      o = idle > 7000 ? this.z({ oddech: 1, glowaSkret: 0.32 }) : this.z({ oddech: 1 });
+      faza = Math.floor((now % 2800) / 700) / 4;
+    }
+    const kamera = this.kameraTerenu();
+    const q = kamera?.quarter ?? 0;
+    if (this.stronaSmugi !== q) {
+      this.smuga.length = 0;
+      this.stronaSmugi = q;
+    }
     const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
     let kl: Klatka | undefined;
-    if (cc && idzie) {
+    if (cc && (cc.miecz || cc.luk)) {
+      const a = Math.PI / 2 - cc.kat;
+      const ruch = idzie ? this.pozaKroku(o, krok, a) : o;
+      const f = idzie ? Math.floor(this.faza * 4) / 4 : 0;
+      kl = p.klatka(ruch, k, f, 37) ?? p.klatka(o, k, 0, 35) ?? this.najblizsza(o, k, 0, 8);
+      if (!kl && poza?.tnie) {
+        const kontakt = this.pozaCiosu({ ...cc, p: 0 }).o;
+        kl = p.ma(kontakt, k, 0) ?? this.najblizsza(kontakt, k, 0, 8);
+      }
+    } else if (cc && idzie) {
       // Walking legs under the blow: the stepping frame, else the standing blow, else plain walking.
       const r = this.wRuchu(o, bieg), f = FAZY_KROKU[Math.floor(this.faza * 2) % 2];
       faza = Math.floor(this.faza * 4) / 4;
       kl = p.klatka(r, k, f, 31) ?? p.ma(o, k, 0) ?? this.najblizsza(r, k, f);
       if (!kl) p.klatka(o, k, 0, 30);
+    } else if (cel && !cc) {
+      const stoj = this.pozaCelowania(cel.rodzaj, cel.uniesienie < 0.55 ? 0.25 : 1);
+      const ka = Math.round(k / 4) * 4 % CHIBI.katy;
+      kl = p.klatka(o, ka, faza, 36) ?? p.klatka(stoj, ka, 0, 35)
+        ?? this.najblizsza(stoj, ka, 0, 5);
     } else kl = p.klatka(o, k, faza, 20);
     if (!kl) kl = this.najblizsza(o, k, faza) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
     if (!kl) {
@@ -419,31 +587,44 @@ export class LudzikChibi {
       return;
     }
     const sc = 0.5 * this.skala;
-    if (!this.image || !this.image.scene) this.image = this.scene.add.image(player.x, player.y, kl.klucz);
+    if (!this.image || !this.image.scene) {
+      this.image = this.scene.add.image(player.x, player.y, kl.klucz);
+      this.image.setData('chibiObraz', true).setData('chibiStopa', 16 * SKALA_POSTACI);
+    }
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
     this.image.setTexture(kl.klucz).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI) / kl.h)
       .setPosition(player.x, player.y).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
     if (player.isTinted) this.image.setTint(player.tintTopLeft); else this.image.clearTint();
     player.setVisible(false);
     this.pokazany = true;
-    // Blade trail for the game's ribbon (walka/oprawa.ts): while the blade cuts.
-    if (cc && poza && poza.typ && poza.a !== undefined) {
+    // The visible frame and the ribbon use the same blade endpoints, including its body pose.
+    if (cc?.miecz && poza?.tnie && kl.ostrze) {
+      const delta = kamera?.relief?.delta(player.x, player.y);
+      const skala = sc * (kamera?.relief?.active ? 1 + .14 * (delta?.amount ?? 0) : 1);
+      const wMapie = (p: PunktOstrza) => rotate(p.x * skala, stopy - player.y + p.y * skala, -q);
+      const t = wMapie(kl.ostrze.koniec), m = wMapie(kl.ostrze.srodek);
+      const last = this.smuga.at(-1);
+      if (!last || Math.hypot(last.x - player.x - t.x, last.y - player.y - t.y) > 0.15) {
+        this.smuga.push({ x: player.x + t.x, y: player.y + t.y, ix: player.x + m.x, iy: player.y + m.y,
+          t: now, przod: kl.ostrze.koniec.z >= -1 });
+      }
+    } else if (cc && poza && poza.typ && poza.a !== undefined) {
       const tnie = cc.wariant === 'wir' ? cc.p > 0.05 && cc.p < 0.88 : cc.wariant === 'C' ? cc.p > 0.24 && cc.p < 0.42 : cc.p > 0.19 && cc.p < 0.57;
       if (tnie) {
         const pz = { typ: poza.typ, a: poza.a };
         const t = this.rzut(czubek(pz), yaw), m = this.rzut(kula(pz), yaw);
         const mid = { x: m.x + (t.x - m.x) * 0.45, y: m.y + (t.y - m.y) * 0.45 };
         this.smuga.push({ x: player.x + t.x, y: stopy + t.y, ix: player.x + mid.x, iy: stopy + mid.y, t: now, przod: t.z >= -1 });
-        if (this.smuga.length > 24) this.smuga.shift();
       }
     }
+    if (this.smuga.length > 24) this.smuga.shift();
     this.rysujEfekty(now, player.depth);
   }
 
   /** Nearest computed angle of the same pose. */
-  private najblizsza(o: Record<string, unknown>, k: number, faza: number) {
+  private najblizsza(o: Record<string, unknown>, k: number, faza: number, maks = CHIBI.katy / 2) {
     const p = pracownia!, n = CHIBI.katy;
-    for (let d = 0; d <= n / 2; d++) for (const kk of d ? [k + d, k - d] : [k]) { const r = p.ma(o, ((kk % n) + n) % n, faza); if (r) return r; }
+    for (let d = 0; d <= maks; d++) for (const kk of d ? [k + d, k - d] : [k]) { const r = p.ma(o, ((kk % n) + n) % n, faza); if (r) return r; }
     return undefined;
   }
 
@@ -456,7 +637,7 @@ export class LudzikChibi {
   // ---------- effects of the strong blow, the spin and the mage's cast (pixel squares, ½ map px) ----------
   private efektyCiosu(c: Cios, poza: { a?: number }, player: Player, now: number) {
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
-    if (c.wariant === 'C' && !c.uderzyl && c.p >= 0.4) {
+    if (c.wariant === 'C' && !c.uderzyl && c.p >= (c.miecz ? 0 : 0.4)) {
       c.uderzyl = true;
       const tip = czubek({ typ: 'cios', a: 2.1 });
       const g = this.rzut([tip[0], 0, tip[2]], c.kat);

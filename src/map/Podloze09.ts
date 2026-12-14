@@ -370,15 +370,26 @@ class ZiemiaWTle {
 
   private pojazdy = new Map<number, (k: { obraz: HTMLCanvasElement; cien: HTMLCanvasElement }) => void>();
   private budynki = new Map<number, (k: ObrazBudynku) => void>();
+  private fasady = new Set<number>();
+
+  /** Optional relief renders may use spare workers only. Never queue a
+   * trail of obsolete heights or fall back to generation on the UI thread. */
+  elewacja(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
+    if(this.kolejka.length || this.fasady.size>=2)return;
+    const i=this.workery.findIndex((_,j)=>!this.zajete[j] && !this.fasady.has(j));
+    if(i<0)return;
+    this.fasady.add(i);
+    return this.budynek(b,noc,miasto,i).finally(()=>this.fasady.delete(i));
+  }
 
   /** Wysoki budynek jako osobny obrazek (px generatora, lewy-górny róg x0, y0), liczony w tle. */
-  budynek(b: Budynek09, noc: boolean, miasto: WielkoscMiasta): Promise<ObrazBudynku> {
+  budynek(b: Budynek09, noc: boolean, miasto: WielkoscMiasta, worker?: number): Promise<ObrazBudynku> {
     if (!this.workery.length) {
       const g = obrazBudynku(b, noc, miasto);
       return Promise.resolve({ obraz: naPlotno(g.obraz.px.slice(), g.obraz.w), x0: g.x0, y0: g.y0, okna: g.okna, wyrzuty: g.para.filter((z) => z.okres) });
     }
     const nr = ++this.nr;
-    const w = this.workery[this.kolej++ % this.workery.length];
+    const w = this.workery[worker ?? this.kolej++ % this.workery.length];
     return new Promise((ok) => {
       this.budynki.set(nr, ok);
       w.postMessage({ nr, budynek: b, noc, miasto });

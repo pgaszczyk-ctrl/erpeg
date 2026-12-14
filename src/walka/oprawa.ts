@@ -86,6 +86,7 @@ export class OprawaWalki {
   private gora: Phaser.GameObjects.Graphics;
   private swiatlo: Phaser.GameObjects.Graphics;
   private smugaG: Phaser.GameObjects.Graphics;
+  private smugaTyl: Phaser.GameObjects.Graphics;
   private efekty: Efekt[] = [];
   private slady: Slad[] = [];
   private czysto = true;
@@ -97,6 +98,7 @@ export class OprawaWalki {
     this.gora = scene.add.graphics().setDepth(1_045_000);
     this.swiatlo = scene.add.graphics().setDepth(1_045_001).setBlendMode(Phaser.BlendModes.ADD);
     this.smugaG = scene.add.graphics();
+    this.smugaTyl = scene.add.graphics();
     scene.events.on('trafienie', this.naTrafienie);
     scene.events.once('shutdown', () => this.destroy());
     (window as unknown as { __oprawa?: OprawaWalki }).__oprawa = this;
@@ -206,7 +208,7 @@ export class OprawaWalki {
     this.slady = this.slady.filter(s => s.obj.active || s.pkt.some(p => now - p.t < 140));
     const smuga = this.host.smuga().filter(p => now - p.t < OPRAWA.smugaMs);
     if (!this.efekty.length && !this.slady.length && !smuga.length) {
-      if (!this.czysto) { this.gora.clear(); this.swiatlo.clear(); this.smugaG.clear(); this.czysto = true; }
+      if (!this.czysto) { this.gora.clear(); this.swiatlo.clear(); this.smugaG.clear(); this.smugaTyl.clear(); this.czysto = true; }
       return;
     }
     this.czysto = false;
@@ -230,16 +232,18 @@ export class OprawaWalki {
 
   /** The blade's way: a ribbon between the blade's middle and its tip over the last frames, brightest at the tip. */
   private rysujSmuge(p: readonly PunktSmugi[], now: number) {
-    const g = this.smugaG;
-    g.clear();
+    this.smugaG.clear();
+    this.smugaTyl.clear();
     if (p.length < 2) return;
     const b = this.host.bohater(), k = this.host.kolory();
-    g.setDepth(b.depth + (p[p.length - 1].przod ? 0.6 : -0.6));
+    this.smugaG.setDepth(b.depth + 0.6);
+    this.smugaTyl.setDepth(b.depth - 0.6);
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], c = p[i];
       if (c.t - a.t > 90) continue; // a gap (paused frame): no ribbon across it
       const w = 1 - (now - c.t) / OPRAWA.smugaMs;
       if (w <= 0) continue;
+      const g = c.przod ? this.smugaG : this.smugaTyl;
       g.fillStyle(k.poswiata, 0.45 * w);
       g.fillPoints([new Phaser.Math.Vector2(a.ix, a.iy), new Phaser.Math.Vector2(a.x, a.y), new Phaser.Math.Vector2(c.x, c.y), new Phaser.Math.Vector2(c.ix, c.iy)], true);
       g.lineStyle(1.4, k.ostrze, 0.95 * w);
@@ -380,7 +384,7 @@ export class OprawaWalki {
     if (this.zniszczony) return;
     this.zniszczony = true;
     this.scene.events.off('trafienie', this.naTrafienie);
-    this.gora.destroy(); this.swiatlo.destroy(); this.smugaG.destroy();
+    this.gora.destroy(); this.swiatlo.destroy(); this.smugaG.destroy(); this.smugaTyl.destroy();
     this.efekty = []; this.slady = [];
   }
 }

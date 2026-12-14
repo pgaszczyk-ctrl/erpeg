@@ -6,7 +6,7 @@
 //    teleskopRurki/ustawRurki – owner: „użyj tego HUD-u, tylko dodaj 2 rurki”, no life flask);
 //  - the movement joystick stays a Phaser drawing bottom-left (UIScene), fixed in place.
 // Plain HTML outside #game, so taps on it never reach the joystick or the map.
-import { pressAttack, dragAttack, releaseAttack, requestStrong, requestHeal, requestInteraction } from '../controls';
+import { pressAttack, dragAttack, releaseAttack, cancelPress, requestStrong, requestHeal, requestInteraction } from '../controls';
 import { tx } from '../i18n';
 import { naEkranie } from '../obrot';
 import { ustawRurki } from './hudTeleskop';
@@ -129,6 +129,8 @@ html body.hud-kompakt #hud-ster .hs-koszt.czeka{background:#302b28;color:#fff1c9
 `;
 
 let ster: HTMLDivElement | null = null;
+let puscDrazekAtaku: (() => void) | undefined;
+let cyklDrazkaAtaku: AbortController | undefined;
 let el: {
   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement; atakAmm: HTMLElement;
   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
@@ -208,15 +210,27 @@ export function zamontujHudLive() {
     nub.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     dragAttack(dx, dy);
   });
-  const up = (e: PointerEvent) => {
-    if (start?.id !== e.pointerId) return;
+  const zakoncz = (strzal: boolean) => {
+    if (!start) return;
+    const { id } = start;
     start = null;
     nub.style.transform = '';
     atak.classList.remove('on');
-    releaseAttack();
+    if (atak.hasPointerCapture(id)) atak.releasePointerCapture(id);
+    if (strzal) releaseAttack();
+    else cancelPress();
+  };
+  puscDrazekAtaku = () => zakoncz(false);
+  cyklDrazkaAtaku = new AbortController();
+  const sygnal = { signal: cyklDrazkaAtaku.signal };
+  window.addEventListener('blur', puscDrazekAtaku, sygnal);
+  document.addEventListener('visibilitychange', puscDrazekAtaku, sygnal);
+  const up = (e: PointerEvent) => {
+    if (start?.id === e.pointerId) zakoncz(e.type === 'pointerup');
   };
   atak.addEventListener('pointerup', up);
   atak.addEventListener('pointercancel', up);
+  atak.addEventListener('lostpointercapture', up);
 
   const spec = mk('hs-spec', 'Umiejętność (Q)');
   const specIk = document.createElement('span');
@@ -305,6 +319,9 @@ export function pokazMiernikTreningu(udzial: number, ikona: string, zysk?: numbe
 }
 
 export function odmontujHudLive() {
+  puscDrazekAtaku?.();
+  cyklDrazkaAtaku?.abort();
+  puscDrazekAtaku = cyklDrazkaAtaku = undefined;
   miernik = miernikWyp = miernikTxt = null;
   miernikIskra = null;
   document.body.classList.remove('hud-comic-a');
@@ -315,6 +332,7 @@ export function odmontujHudLive() {
 }
 
 export function hudLiveWidoczny(tryb: 'on' | 'dim' | 'off') {
+  if (tryb === 'off') puscDrazekAtaku?.();
   ster?.classList.toggle('off', tryb === 'off');
   ster?.classList.toggle('dim', tryb === 'dim');
 }

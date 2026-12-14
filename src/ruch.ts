@@ -1,19 +1,18 @@
 // Movement feel (owner, 21 Nov 2026: „wszystko chodzi sztywno, powoli”; tried and true from action games: the speed
 // stays 70 km/h, the life comes from the way it moves). Three things, all only presentation of the same walking:
-//  - a short run-up and braking (≈ 0.1 s) instead of a light switch, with a skid of dust on a sharp turn or stop;
+//  - a skid of dust on a sharp turn or stop, independent of the actual movement;
 //  - the camera looks ahead: it slides a little the way the hero walks, so more of what's in front shows;
 //  - (in ludzik3d.ts) the run lean, the bigger bob and breathing; footsteps by the ground (GameScene + syntezaWalki).
-// Collisions, reach and fights don't change: GameScene moves the hero by the smoothed speed as before.
+// Collisions, reach and fights don't change: GameScene moves the hero immediately according to the controls.
 import type Phaser from 'phaser';
 import type { Player } from './objects/Player';
 import { trzesienieWlaczone } from './ustawieniaGracza';
 
 export const RUCH = {
-  /** Time to full speed / to a stop (s, exponential). */
-  rozpedS: 0.09,
-  hamowanieS: 0.07,
-  /** Turning: how fast the direction follows the stick (s). */
-  skretS: 0.05,
+  /** Run-up, braking and steering inertia retained for wheeled transport. */
+  jazdaRozpedS: .09,
+  jazdaHamowanieS: .07,
+  jazdaSkretS: .05,
   /** Below this speed (px/s) a stopping hero simply stands. */
   stoi: 2,
   /** Camera look-ahead: share of the shorter view side, reached in `kameraS`, back to the middle in `kameraWracaS`. */
@@ -46,8 +45,8 @@ export class DynamikaRuchu {
     (window as unknown as { __ruch?: DynamikaRuchu }).__ruch = this;
   }
 
-  /** Smooths the hero's velocity (already scaled by ground, slope, vehicle…) towards what the controls ask for. */
-  wygladz(p: Player, dt: number, now: number) {
+  /** Dust uses velocity before and after the input changes. Movement uses the current input immediately. */
+  krok(p: Player, dt: number, now: number, pojazd = false) {
     if (!this.wlaczony || dt <= 0) return;
     // Knocked back or stunned: the push is the game's own; start again from it.
     if (now < p.stunnedUntil) { this.vx = p.vel.x; this.vy = p.vel.y; return; }
@@ -66,12 +65,17 @@ export class DynamikaRuchu {
       this.ostatniKurz = now;
       this.host.kurz(p.x, p.y + 3, Math.atan2(-ty, -tx), 0.6);
     }
-    const tau = cel < 1 ? RUCH.hamowanieS : cel > teraz ? RUCH.rozpedS : RUCH.skretS;
-    const k = 1 - Math.exp(-dt / tau);
-    this.vx += (tx - this.vx) * k;
-    this.vy += (ty - this.vy) * k;
-    if (cel < 1 && Math.hypot(this.vx, this.vy) < RUCH.stoi) { this.vx = 0; this.vy = 0; }
-    p.vel.set(this.vx, this.vy);
+    if (pojazd) {
+      const tau = cel < 1 ? RUCH.jazdaHamowanieS : cel > teraz ? RUCH.jazdaRozpedS : RUCH.jazdaSkretS;
+      const k = 1 - Math.exp(-dt / tau);
+      this.vx += (tx - this.vx) * k;
+      this.vy += (ty - this.vy) * k;
+      if (cel < 1 && Math.hypot(this.vx, this.vy) < RUCH.stoi) this.vx = this.vy = 0;
+      p.vel.set(this.vx, this.vy);
+    } else {
+      this.vx = tx;
+      this.vy = ty;
+    }
   }
 
   /** The camera slides ahead the way the hero walks (after he moved this frame). */
