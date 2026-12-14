@@ -13,7 +13,7 @@
 
 import type { RodzajWroga } from './fabula';
 
-export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno' | 'driady';
+export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno' | 'driady' | 'fort';
 export type RozmiarSiedliska = 'czujka' | 'maly' | 'sredni' | 'duzy' | 'warownia' | 'wielki' | 'twierdza';
 
 /**
@@ -144,6 +144,8 @@ export const MIESZKANCY_SIEDLISK: Record<TypSiedliska, { czlonkowie: [RodzajWrog
   // Driady przeniosły się do własnego obozu.
   bagno: { czlonkowie: [['bagniak', 0.42], ['zombie', 0.25], ['blob', 0.25], ['szeroki_bagniak', 0.08]], szef: 'wodnik', obstawa: 'bagniak', ileObstawy: 2, trudnosc: 3 },
   // Obóz driad (etap 3a): driady-zwiadowczynie i dębowce, w mateczniku starsza driada z dębowcem; rzadko stary dębowiec.
+  // Fort osadniczy (atlas, etap 6): obsadę układa planer fortu (src/forty/plan.ts, content/forty.ts ZALOGI) – to tylko domyślne.
+  fort: { czlonkowie: [['krasnolud_wartownik', 1]], szef: 'krasnolud_wodz', obstawa: 'krasnolud_wartownik', ileObstawy: 2, trudnosc: 4 },
   driady: { czlonkowie: [['driada', 0.45], ['pniak', 0.25], ['debowiec', 0.24], ['stary_debowiec', 0.06]], szef: 'starsza_driada', obstawa: 'debowiec', ileObstawy: 1, trudnosc: 2 },
 };
 

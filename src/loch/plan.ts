@@ -63,6 +63,8 @@ export interface PlanLochu {
   szyb?: { x: number; y: number } | null;
   /** Jaskinia pod domem: który poziom (1 = −2), ile ich jest, klasa domu. */
   podDomem?: { g: number; poziomy: number; klasaDomu: number };
+  /** Mur fortu (src/forty/mur.ts): lewy-górny róg mapy muru w px mapy powierzchni (tło = zdjęcie fortu). */
+  mur?: { ox: number; oy: number };
   dom?: { frakcja: Frakcja; pieter: number; maPiwnice: boolean; /** Ściany z desek albo z cegły, ile steampunku (0 – nic, 1 – rury, 2 – kotły, zębatki, manometry). */ sciany: 'deski' | 'cegla'; steampunk: 0 | 1 | 2 };
 }
 

@@ -265,6 +265,37 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     rzut: { zasiegM: 13, predkosc: 13, promienM: 1.6, zapowiedzMs: 1500, obrazenie: 4 },
   },
 
+  // ---- Forty (etap 6): Klan Żarowych Trybów – krasnoludy pilnujące swoich ciepłych maszyn ----
+  // DO + Pancerz: wartownik unosi okutą tarczę (od przodu odbija ciosy), potem wypad z toporkiem.
+  krasnolud_wartownik: {
+    rodzaj: 'doskok', wzrokM: 30, gubiM: 60, predkosc: 9, odpoczynekMs: 1300,
+    doskok: { zasiegM: 5, trafienieM: 1, predkosc: 26, zapowiedzMs: 800, ms: 300, obrazenie: 3 },
+    sztuczki: { pancerz: { odM: 6, zapowiedzMs: 500, trwaMs: 2200, coMs: 7500, kolce: 0 } },
+  },
+  // DY: kusznik napina kuszę (zapowiedź na nim), bełt leci szybko i wąsko w twoje miejsce; trzyma dystans.
+  krasnolud_kusznik: {
+    rodzaj: 'dystans', wzrokM: 40, gubiM: 70, predkosc: 8, odpoczynekMs: 1600, trzymaM: [8, 13], uciekaOdM: 5,
+    rzut: { zasiegM: 15, predkosc: 22, promienM: 0.9, zapowiedzMs: 1200, obrazenie: 3 },
+  },
+  // TA + Odrzut: majster bierze zamach wielkim kluczem – szeroki cios odrzuca; po nim odsłania się.
+  krasnolud_majster: {
+    rodzaj: 'taran', wzrokM: 34, gubiM: 70, predkosc: 7, odpoczynekMs: 1700,
+    zamach: { zasiegM: 5.5, polKata: 1.1, zapowiedzMs: 1300, obrazenie: 5 },
+    odslonietyMs: 1700,
+    sztuczki: { odrzut: { mocM: 7, ms: 380 } },
+  },
+  // TA + Szał + Wezwanie + Odrzut: wódz unosi młot (aura), bije szeroko; raz trąbi na wartę, pod koniec wpada w szał.
+  krasnolud_wodz: {
+    rodzaj: 'taran', wzrokM: 36, gubiM: 70, predkosc: 7, odpoczynekMs: 1600,
+    zamach: { zasiegM: 6, polKata: 1.2, zapowiedzMs: 1300, obrazenie: 6 },
+    odslonietyMs: 1600,
+    sztuczki: {
+      wezwanie: { odM: 18, zapowiedzMs: 1400, ile: 2, rodzaj: 'krasnolud_wartownik', coMs: 16000, maks: 1 },
+      odrzut: { mocM: 7, ms: 380 },
+      szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 },
+    },
+  },
+
   // ---- Legendy (etap 4, content/legendy.ts; walka tylko w obrębie małego koła wokół miejsca legendy) ----
   // TA: Borowy unosi kostur (zapowiedź na nim), bije szeroko; wcześniej korzenie oplatają twoje miejsce, raz woła wilki.
   borowy: {
@@ -456,6 +487,10 @@ const SZTUCZKA = {
   luk: { pl: 'Atak po łuku – biegnie łukiem i wpada z boku; poruszenie trawy zdradza stronę natarcia. Obróć się w jej stronę.', en: 'Arc attack – runs in an arc and strikes from the side; moving grass gives away the side. Turn to face it.' },
   nurek: { pl: 'Nurkowanie – krąży wysoko, zawisa z uniesionymi skrzydłami i nurkuje raz. Odsuń się w chwili, gdy zawiśnie; potem siada i odpoczywa.', en: 'Dive – circles high, hangs with raised wings and dives once. Step away as it hangs; afterwards it lands and rests.' },
   snieg: { pl: 'Na śniegu – w chłodnych lasach, gdy leży śnieg, część wilków nosi jasne futro z ciemnymi łatami. Walczy jak wilk; ogień rani je mocniej.', en: 'On snow – in cold forests with snow on the ground some wolves wear a pale coat with dark patches. Fights like a wolf; fire hurts it more.' },
+  tarcza: { pl: 'Okuta tarcza – wartownik unosi tarczę (aura na nim) i wtedy od przodu odbija ciosy; zajdź z boku, strzelaj albo poczekaj. Potem wypada z toporkiem – odsuń się.', en: 'Bound shield – the sentry raises his shield (a haze on him) and bounces blows from the front; go round, shoot or wait. Then he lunges with an axe – step back.' },
+  belt: { pl: 'Bełt – kusznik napina kuszę, zanim strzeli; bełt leci szybko i wąsko w miejsce, gdzie stoisz. Ruszaj się w bok.', en: 'Bolt – the crossbowman winds his crossbow before he shoots; the bolt flies fast and narrow to where you stand. Move sideways.' },
+  klucz: { pl: 'Wielki klucz – majster bierze szeroki zamach, cios odrzuca. Po zamachu jest odsłonięty: wtedy bij.', en: 'Great wrench – the foreman winds up a wide swing that knocks you back. After the swing he is open: strike then.' },
+  wodz: { pl: 'Młot wodza – unosi młot (aura), bije szeroko i odrzuca; raz trąbi na wartę, a ranny wpada w szał. Piorun przechodzi przez mosiądz.', en: 'The chieftain’s hammer – he raises it (a haze on him), strikes wide and knocks you back; once he horns for the guard, and wounded he goes berserk. Lightning gets through brass.' },
   skrzynia: { pl: 'Mimikra – udaje skrzynię. Zdradza ją jeden ząb w szparze wieka – uderz pierwsza, a trafisz krytycznie.', en: 'Mimicry – poses as a chest. One tooth in the lid gap gives it away – strike first for a critical hit.' },
 };
 
@@ -618,6 +653,14 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'ciepłe szczeliny głęboko w jaskiniach i kopalniach', en: 'warm cracks deep in caves and mines' },
     trop: { pl: 'drżące powietrze nad szczeliną', en: 'shimmering air above a crack' },
     lup: () => tx('żarzący się węgielek', 'glowing ember') },
+  { rodzaje: ['krasnolud_wartownik'], elity: ['krasnolud_majster', 'krasnolud_wodz'], nazwa: () => tx('Krasnolud z Klanu Żarowych Trybów', 'Dwarf of the Glowcog Clan'), rola: 'DO', sztuczka: () => t(SZTUCZKA.tarcza) + ' ' + t(SZTUCZKA.klucz) + ' ' + t(SZTUCZKA.wodz), nowy: true,
+    region: { pl: 'forty osadnicze na odludziu – mur wokół wsi, ciepłe maszyny w środku', en: 'settlement forts in the wilds – a wall round a village, warm machines inside' },
+    trop: { pl: 'dym z pieców nad dachami, mosiężne proporce na murze', en: 'stove smoke over the roofs, brass pennants on the wall' },
+    lup: () => tx('złoto, zębatki, sprężyny; wódz – żarowy tryb', 'gold, cogs, springs; the chieftain – a glowing cog') },
+  { rodzaje: ['krasnolud_kusznik'], elity: [], nazwa: () => tx('Krasnoludzki kusznik', 'Dwarf crossbowman'), rola: 'DY', sztuczka: () => t(SZTUCZKA.belt), nowy: true,
+    region: { pl: 'bramy i maszynownie fortów', en: 'fort gates and machine houses' },
+    trop: { pl: 'zgubione bełty przy bramie', en: 'stray bolts by the gate' },
+    lup: () => tx('bełty, złoto', 'bolts, gold') },
   { rodzaje: ['borowy'], elity: [], nazwa: () => tx('Borowy (legenda)', 'Borowy, the Forest Keeper (legend)'), rola: 'TA', sztuczka: () => t(SZTUCZKA.borowy), nowy: true,
     region: { pl: 'matecznik w dużym lesie (Polska)', en: 'a glade deep in a big forest (Poland)' },
     trop: { pl: 'pocięte gałązki i węzeł z łyka', en: 'cut twigs and a knot of bast' },

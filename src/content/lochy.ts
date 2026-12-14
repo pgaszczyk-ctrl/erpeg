@@ -130,6 +130,12 @@ export const DOM_FRAKCJE: Record<import('./przejete').Frakcja, { potwory: Rodzaj
     nazwa: { pl: 'Dom zajęty przez chochliki', en: 'House taken by imps' },
     wejscie: { pl: 'Z wybitych okien bije ciepły blask, a w środku coś chichocze i brzęczy kradzionym metalem. Chochliki urządziły tu sobie gniazdo.\n\nWejść do środka?', en: 'A warm glow spills from the broken windows, and inside something giggles and clinks stolen metal. Imps have made a nest here.\n\nGo in?' },
   },
+  // Fort osadniczy (etap 6): dom rady i mur fortu Klanu Żarowych Trybów.
+  krasnoludy: {
+    potwory: ['krasnolud_wartownik', 'krasnolud_wartownik', 'krasnolud_kusznik'], straznik: 'krasnolud_majster', obstawa: ['krasnolud_wartownik', 'krasnolud_kusznik'],
+    nazwa: { pl: 'Dom rady krasnoludów', en: 'The dwarves’ council house' },
+    wejscie: { pl: 'Okute drzwi, nad nimi mosiężny tryb. Ze środka dochodzi szum pieca i stukanie młotków – tu Klan Żarowych Trybów trzyma zapasy i swoich najlepszych.\n\nWejść do środka?', en: 'Iron-bound doors under a brass cog. A stove roars inside and hammers tap – the Glowcog Clan keeps its stores and its best here.\n\nGo in?' },
+  },
   bandyci: {
     potwory: ['bandyta', 'bandyta', 'bandyta'], straznik: 'herszt', obstawa: ['bandyta', 'bandyta'],
     nazwa: { pl: 'Dom zajęty przez bandytów', en: 'House taken by bandits' },

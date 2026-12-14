@@ -51,7 +51,7 @@ export class WidokSiedlisk {
       odc.set(p.odc, l);
     }
     for (const [n, l] of odc) {
-      const r = rysujOdcinek(l, s.typ === 'driady');
+      const r = rysujOdcinek(l, s.typ === 'driady', s.typ === 'fort' && (s as { fort?: { zaloga: string } }).fort?.zaloga === 'tryby');
       const glebia = Math.max(...l.map((p) => p.y)) / G;
       // r.kx/r.ky = minus lewy-górny róg obrazu w px generatora świata: obraz stawiamy lewym-górnym rogiem.
       wlasna(`siedl:${s.id}:p${n}`, { ...r, kx: 0, ky: 0 }, -r.kx / G, -r.ky / G, glebia);

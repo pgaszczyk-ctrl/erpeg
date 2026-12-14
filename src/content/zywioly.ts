@@ -52,6 +52,11 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   trzcinowy_lowca: { piorun: 1.5, mroz: 1.25 },
   krab_brzegowy: { piorun: 1.5 },
   szronowy_upior: { mroz: 0, ogien: 1.75, swiatlo: 1.5, fizyczny: 0.75 },
+  // Krasnoludy: mosiężne pancerze – piorun przechodzi, ogień ich nie rusza (żyją przy piecach).
+  krasnolud_wartownik: { ogien: 0.6, piorun: 1.4 },
+  krasnolud_kusznik: { ogien: 0.6, piorun: 1.4 },
+  krasnolud_majster: { ogien: 0.5, piorun: 1.5 },
+  krasnolud_wodz: { ogien: 0.5, piorun: 1.4, fizyczny: 0.9 },
   goracznik: { ogien: 0, mroz: 1.75 },
   borowy: { ogien: 1.5, mroz: 0.75 },
   baba_wodna: { piorun: 1.5, ogien: 0.75 },

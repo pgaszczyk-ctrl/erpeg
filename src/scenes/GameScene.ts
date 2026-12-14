@@ -145,7 +145,7 @@ import { punktPamieci } from '../content/miejscaPamieci';
 import { idLochu, idPoziomu, idGlebi, nazwyLochow, czytajIdLochu } from '../loch/mapa';
 import { podSzybem, poziomSzybu, poziomyGlebi, wyrwaDomu } from '../loch/glebia';
 import { wygladDomu, zapamietajObrys } from '../loch/dom';
-import { podloga } from '../loch/plan';
+import { podloga, hashLochu } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
@@ -225,6 +225,11 @@ import { Scenki } from './Scenki';
 import { OPISY_SCENEK } from '../content/scenki';
 import { TropOkazowy } from './TropOkazowy';
 import { Legendy } from './Legendy';
+import { Forty } from './Forty';
+import type { Fort } from '../forty/plan';
+import { zdjecieFortu } from '../forty/zdjecie';
+import { zapamietajMur, murFortu, type DaneMuru } from '../forty/mur';
+import { ZALOGI, FORT_TEKSTY } from '../content/forty';
 import { KLATWA_TEKSTY } from '../content/legendy';
 import { ikonaKlatwy } from '../ui/klatwaIkona';
 import { Ptaki } from './Ptaki';
@@ -754,6 +759,7 @@ export class GameScene extends Phaser.Scene {
   tropOkazowy?: TropOkazowy;
   /** Atlas, etap 4: polskie legendy przy łowiskach (scenes/Legendy.ts). */
   legendy?: Legendy;
+  forty?: Forty;
   /** Klątwa legendy (udar: wolniej, pech: rzadziej trafiasz) – ikona przy portrecie. */
   private klatwa: { typ: 'udar' | 'pech'; do: number; sila: number } | null = null;
   /** Crows on fields, pigeons on squares; they fly off from the hero and come back (scenes/Ptaki.ts). */
@@ -1474,6 +1480,19 @@ export class GameScene extends Phaser.Scene {
     this.lochy = live() && !demo.on && !this.city.loch ? new LochyWejscia(this, this.city) : undefined;
     if (this.lochy) { this.lochy.zajete = () => this.mapView.przejecia?.lista() ?? []; this.lochy.dzien = dzienPrzejec(); }
     if (this.widokSiedlisk) for (const sd of this.city.siedliska) this.jaskiniaSiedliska(sd);
+    // Forty osadnicze (atlas, etap 6): planowane przy bohaterze, palisada jako siedlisko, warta jako grupy łowisk.
+    this.forty = this.lowiska?.obozy && new URLSearchParams(location.search).get('forty') !== '0'
+      ? new Forty(this, this.city, this.lowiska, {
+          dom: () => (this.city.id === 'lublin' ? { x: session.startX, y: session.startY } : null),
+          toast: (t, ms) => this.toast(t, ms),
+          nagroda: (zloto, exp, x, y) => { earn(luckyCoins(zloto)); session.exp += exp; this.emitHud(); void x; void y; },
+          lochy: () => this.lochy ?? null,
+          naMur: (f) => this.wejdzNaMur(f),
+          wyklucz: (b) => this.mapView.przejeteWyklucz?.(b) ?? false,
+        })
+      : undefined;
+    if (this.lowiska) this.lowiska.forty = this.forty ?? null;
+    if (TEST) (window as unknown as Record<string, unknown>).__forty = this.forty;
     this.loch?.destroy();
     this.loch = this.city.loch
       ? new LochWnetrze({
@@ -1949,6 +1968,7 @@ export class GameScene extends Phaser.Scene {
       // a dialog (this line isn't reached then – same guards as the rest of this method).
       // Before the gangs: a settlement planned this frame keeps them off its spot.
       this.lowiskaCzasS += dt;
+      this.forty?.update(this.player.x, this.player.y, now);
       this.lowiska.update(this.player.x, this.player.y);
     }
     this.scenki?.update(this.player.x, this.player.y, now);
@@ -2436,8 +2456,8 @@ export class GameScene extends Phaser.Scene {
     if(this.loch) {
       const l=this.loch;
       const dom=!!l.plan.dom,pz=l.plan.poziom;
-      add('dungeon:stairs',l.schody,'enter',dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
-      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
+      add('dungeon:stairs',l.schody,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
+      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
       const pw=l.piwnica;if(pw)add('dungeon:cellar',pw,'enter',tx('Piwnica','Cellar'),()=>this.lochDotyk(new Phaser.Math.Vector2(pw.x,pw.y)));
       const wy=l.wyrwa;if(wy)add('dungeon:breach',wy,'enter',tx('Wyrwa','Breach'),()=>this.lochDotyk(new Phaser.Math.Vector2(wy.x,wy.y)));
       const sz=l.szyb;if(sz)add('dungeon:shaft',sz,'use',tx('Szyb','Shaft'),()=>this.lochDotyk(new Phaser.Math.Vector2(sz.x,sz.y)));
@@ -2465,6 +2485,7 @@ export class GameScene extends Phaser.Scene {
     if(this.scenki)out.push(...this.scenki.cele(this.player.x,this.player.y));
     if(this.tropOkazowy)out.push(...this.tropOkazowy.cele(this.player.x,this.player.y));
     if(this.legendy)out.push(...this.legendy.cele(this.player.x,this.player.y));
+    if(this.forty)out.push(...this.forty.cele(this.player.x,this.player.y));
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
@@ -5226,6 +5247,20 @@ export class GameScene extends Phaser.Scene {
       });
       return true;
     }
+    if (loch.plan.mur && (co === 'schody' || co === 'zejscie')) {
+      // Mur fortu: oba końce chodnika schodzą na plac – schody tam, skąd się weszło, zejście przy drugiej wieży.
+      const d = murFortu(loch.plan.seed);
+      this.dialog({
+        title: tr(FORT_TEKSTY.zejscie), text: tx('Schodzisz z chodnika obronnego na plac fortu?', 'Climb down from the wall walk into the fort?'), buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje], zamknij: 1,
+        onChoose: (i) => {
+          if (i !== 0) return;
+          const p = d ? (co === 'schody' ? d.wejscie : d.wyjscie) : null;
+          if (p && lochSesja.powrot) lochSesja.powrot = { ...lochSesja.powrot, x: p.x, y: p.y };
+          this.wyjdzZLochu();
+        },
+      });
+      return true;
+    }
     if (loch.plan.dom && (co === 'schody' || co === 'zejscie' || co === 'piwnica')) {
       const pz = loch.plan.poziom;
       // Dom: schody = z powrotem (parter → ulica, piętro → niżej, piwnica → parter), zejscie = wyżej, piwnica = w dół.
@@ -5309,6 +5344,34 @@ export class GameScene extends Phaser.Scene {
     return session.daily[`skrot:${seed}`]?.d === today();
   }
 
+  /** Schody na mur fortu: zdjęcie fortu z góry (tło poziomu), potem poziom muru jak piętro domu (src/forty/mur.ts). */
+  private async wejdzNaMur(f: Fort) {
+    const F = f.fort;
+    if (!F.schody || !F.zejscie || this.travelling) return;
+    if (this.inCombat()) { this.toast(LOCH_TEKSTY.wWalce, 1800); return; }
+    const odp = await new Promise<number>((ok) => this.dialog({ title: tr(FORT_TEKSTY.schody), text: tr(FORT_TEKSTY.schodyOpis), buttons: [tx('Wchodzę', 'Go up'), LOCH_TEKSTY.nieTeraz], zamknij: 1, onChoose: ok }));
+    if (odp !== 0 || this.travelling) return;
+    const c = F.chodnik;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < c.length; i += 2) { x0 = Math.min(x0, c[i]); y0 = Math.min(y0, c[i + 1]); x1 = Math.max(x1, c[i]); y1 = Math.max(y1, c[i + 1]); }
+    const alfa = this.player.alpha;
+    this.player.setAlpha(0);
+    let zdj: Awaited<ReturnType<typeof zdjecieFortu>> | null = null;
+    try {
+      zdj = await zdjecieFortu(this, { x0: x0 - 70, y0: y0 - 70, x1: x1 + 70, y1: y1 + 70 }, (x, y, r) => this.city.ensure(x, y, r), () => this.firstViewReady(), () => this.cameras.main.startFollow(this.player, true, 0.15, 0.15), (v) => this.fogView.setVisible(v));
+    } catch { zdj = null; }
+    this.player.setAlpha(alfa);
+    const seed = hashLochu(`${f.id}:mur`);
+    const d: DaneMuru = {
+      chodnik: c, wejscie: { x: F.schody.x, y: F.schody.y + 6 }, wyjscie: { x: F.zejscie.x, y: F.zejscie.y + 6 },
+      tlo: zdj?.tlo ?? null, tloX: zdj?.tloX ?? 0, tloY: zdj?.tloY ?? 0, tloSkala: zdj?.tloSkala ?? 1,
+      nazwa: tr(FORT_TEKSTY.mur(tr(ZALOGI[F.zaloga].nazwa))), kamien: ZALOGI[F.zaloga].mur === 'kamien',
+    };
+    zapamietajMur(seed, d);
+    const frakcja = F.zaloga === 'tryby' ? 'krasnoludy' as const : 'bandyci' as const;
+    this.zejdzDoLochu({ id: `${f.id}:mur`, rodzaj: 'dom', x: F.schody.x, y: F.schody.y, seed, nazwa: d.nazwa, mur: true, dom: { frakcja, pieter: 1, piwnica: false, klasa: 3, rings: [], drzwi: { x: F.schody.x, y: F.schody.y } } });
+  }
+
   private async zejdzDoLochu(w: WejscieLochu, glebia?: number) {
     if (this.travelling) return;
     this.travelling = true;
@@ -5330,9 +5393,9 @@ export class GameScene extends Phaser.Scene {
     }
     const cam = this.cameras.main;
     cam.fadeOut(500, 0, 0, 0);
-    if (w.dom) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
+    if (w.dom && !w.mur) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
     const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
-    const id = tutorialId ?? idLochu({ rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
+    const id = tutorialId ?? idLochu({ rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
     if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {

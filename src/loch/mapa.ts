@@ -8,9 +8,10 @@ import { poziomSzybu, poziomyGlebi, postawSzyb, postawWyrwe, seedJaskini, wyrwaD
 import { SKALE, regionZloz, skalaZLitery, surowceW, type SkalaLochu } from '../content/kopalnie';
 import { planLochu, poziomyLochu, type PlanLochu } from './plan';
 import { obrysDomu, planDomu } from './dom';
+import { murFortu, planMuru } from '../forty/mur';
 import type { Frakcja } from '../content/przejete';
 
-export interface IdLochu { rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number }
+export interface IdLochu { rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number; /** Mur fortu (etap 6, src/forty/mur.ts): chodnik obronny zamiast domu. */ mur?: boolean }
 
 export const jestLochem = (id: string) => id.startsWith('loch:');
 
@@ -20,7 +21,7 @@ export const nazwyLochow = new Map<string, string>();
 export function idLochu(l: IdLochu) {
   const p = l.poziom !== undefined && l.poziom !== 1 ? `:p${l.poziom}` : '';
   const k = l.skala && l.skala !== 'zwykly' ? `:k${SKALE[l.skala].litera}` : '';
-  const d = l.dom ? `:h${l.dom.klasa}${l.dom.frakcja === 'bandyci' ? 'b' : 'c'}${l.dom.pieter}${l.dom.piwnica ? 1 : 0}${l.glebia ? `:g${l.glebia}` : ''}` : '';
+  const d = l.dom ? `:h${l.dom.klasa}${l.dom.frakcja === 'bandyci' ? 'b' : l.dom.frakcja === 'krasnoludy' ? 'k' : 'c'}${l.dom.pieter}${l.dom.piwnica ? 1 : 0}${l.glebia ? `:g${l.glebia}` : ''}${l.mur ? ':m' : ''}` : '';
   return `loch:${l.tutorial ? 'prolog:' : l.misja ? 'misja:' : ''}${l.rodzaj}:${l.seed}:${l.lat.toFixed(5)}:${l.lon.toFixed(5)}${d}${k}${p}`;
 }
 
@@ -45,10 +46,10 @@ export function poziomyId(l: IdLochu) {
 }
 
 export function czytajIdLochu(id: string): IdLochu | null {
-  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cb])(\d)([01])(?::g(\d))?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
+  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbk])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
   if (!m) return null;
-  const dom = m[6] ? { klasa: Number(m[6]), frakcja: (m[7] === 'b' ? 'bandyci' : 'chochliki') as Frakcja, pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
-  return { tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, skala: skalaZLitery(m[11]), poziom: m[12] ? Number(m[12]) : 1 };
+  const dom = m[6] ? { klasa: Number(m[6]), frakcja: (m[7] === 'b' ? 'bandyci' : m[7] === 'k' ? 'krasnoludy' : 'chochliki') as Frakcja, pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
+  return { tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, mur: !!m[11], skala: skalaZLitery(m[12]), poziom: m[13] ? Number(m[13]) : 1 };
 }
 
 /** Mapa lochu z jej planem (`city.loch`). */
@@ -57,6 +58,12 @@ export function mapaLochu(id: string): CityMap {
   if (!l) throw new Error('Nieznany loch');
   const lv = poziomyId(l);
   const dom = l.rodzaj === 'dom' ? l.dom ?? { frakcja: 'chochliki' as Frakcja, pieter: 1, piwnica: false, klasa: 1 } : null;
+  if (dom && l.mur) {
+    // Mur fortu: chodnik obronny nad zdjęciem fortu z góry (src/forty/mur.ts; dane z tej strony gry).
+    const d = murFortu(l.seed);
+    if (!d) throw new Error('Nieznany mur');
+    return mapaZPlanu(planMuru(l.seed, d, dom.frakcja, dom.klasa), l, id, true);
+  }
   if (dom && l.glebia) {
     // Jaskinia pod domem: zwykły plan jaskini z numeru domu, klasa rośnie z głębokością.
     const sj = seedJaskini(l.seed), K = poziomyGlebi(l.seed), g = Math.min(l.glebia, K);
@@ -79,7 +86,7 @@ export function mapaLochu(id: string): CityMap {
   return mapaZPlanu(plan, l, id);
 }
 
-function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string): CityMap {
+function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string, otwarte = false): CityMap {
   const T = plan.T;
   const W = plan.w * T, H = plan.h * T;
   // Jednostki mapy = px (unitsPerM = PX_PER_M → k = 1); pierścienie zapisane różnicowo jak w plikach map.
@@ -91,9 +98,10 @@ function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string): CityMap {
     w: W / PX_PER_M,
     h: H / PX_PER_M,
     boundary: [prost(0, 0, W, H)],
-    areas: [['paved', prost(T, T, W - T, H - T)]] as [string, ...number[][]][],
+    // Otwarte (mur fortu): poza chodnikiem „woda” – zatrzymuje kroki i stwory, ale nie wzrok (widać fort w dole).
+    areas: (otwarte ? [['paved', prost(T, T, W - T, H - T)], ...plan.sciany.map(([x0, y0, x1, y1]) => ['water', prost(x0 * T, y0 * T, x1 * T, y1 * T)])] : [['paved', prost(T, T, W - T, H - T)]]) as [string, ...number[][]][],
     lines: [] as [string, number, number[], string | 0][],
-    buildings: plan.sciany.map(([x0, y0, x1, y1]) => [[prost(x0 * T, y0 * T, x1 * T, y1 * T)], 0, 0, 1]) as [number[][], string | 0, string | 0, number][],
+    buildings: (otwarte ? [] : plan.sciany.map(([x0, y0, x1, y1]) => [[prost(x0 * T, y0 * T, x1 * T, y1 * T)], 0, 0, 1])) as [number[][], string | 0, string | 0, number][],
   };
   const city = new CityMap(raw, id);
   city.loch = plan;

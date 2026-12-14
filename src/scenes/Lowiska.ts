@@ -86,6 +86,8 @@ export interface Pakiet {
   odnowienieS?: number;
   /** Etap 3a: dekoracje grupy (gawra). */
   deko?: Phaser.GameObjects.Image[];
+  /** Forty (etap 6): grupa wyłączona (fort wyzwolony albo ta warta już pokonana w tym logowaniu) – nie wraca. */
+  wylaczony?: () => boolean;
 }
 
 export interface Lowisko {
@@ -158,6 +160,8 @@ export class Lowiska {
     this.planned.add(key);
     // Miejsca pamięci (Majdanek, Auschwitz…): żadnych łowisk ani obozów potworów.
     if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) return;
+    // Najpierw fort okolicy (etap 6) – inaczej obóz albo łowisko mogłoby stanąć w jego obwodzie.
+    if (this.forty && !this.forty.gotowe((cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) { this.planned.delete(key); return; }
     const E = LOWISKA_EPI;
     // Siedlisko (obóz z palisadą) ma pierwszeństwo: komórka z obozem nie dostaje łowiska. Obóz leży w środkowej
     // części komórki, więc nigdy nie zachodzi na łowiska sąsiednich komórek (ich zasięg ≤ 0,15 komórki + promień).
@@ -168,6 +172,7 @@ export class Lowiska {
     for (let t = 0; t < 24; t++) {
       const x = (cx + 0.15 + r() * 0.7) * this.komorka, y = (cy + 0.15 + r() * 0.7) * this.komorka;
       if (!this.otwarte(x, y) || this.city.isBlocked(x, y) || this.nearAvoid(x, y, E.odMiejscM)) continue;
+      if (this.forty?.blisko(x, y, E.promienM + 60)) continue;
       if (this.lowiska.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + R)) continue;
       if (this.domyW(x, y, E.osadaM * M) > E.maksDomow) continue;
       if (this.glownaBlisko(x, y, E.odGlownejM * M)) continue;
@@ -205,6 +210,13 @@ export class Lowiska {
 
   /** Siedliska włączone (src/siedliska/wlacznik.ts) – ustawia GameScene. */
   obozy = false;
+  /**
+   * Forty osadnicze (src/scenes/Forty.ts, etap 6): komórka łowisk czeka, aż rozstrzygnie się fort jej okolicy
+   * (`gotowe`), a obozy i łowiska nie stają przy forcie (`blisko`). Ustawia GameScene.
+   */
+  forty: { gotowe(x: number, y: number): boolean; blisko(x: number, y: number, m: number): boolean } | null = null;
+  /** Forty: grupa z zewnątrz (warta fortu) – spawn, despawn i odnowienie jak każda grupa. */
+  dodajPakiet(p: Pakiet) { this.pakiety.push(p); }
   /** Siedliska tej sceny (też dla testów). */
   siedliska: Siedlisko[] = [];
   private ostatnieSiedlisko: string | null = null;
@@ -264,6 +276,7 @@ export class Lowiska {
     for (let t = 0; t < 18; t++) {
       const x = (cx + 0.3 + r() * 0.4) * this.komorka, y = (cy + 0.3 + r() * 0.4) * this.komorka;
       if (this.nearAvoid(x, y, T.odMiejscM)) continue;
+      if (this.forty?.blisko(x, y, 160)) continue;
       // Typ wg terenu: przy mokradłach i wodzie najczęściej bagno, gdzie indziej obóz albo rumowisko (stałe ziarno komórki).
       const mokro = this.city.areaKindsAt(x, y).includes('wetland') || [60, 120].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
         const a = (k / 8) * Math.PI * 2, q = this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M);
@@ -336,6 +349,7 @@ export class Lowiska {
     for (let t = 0; t < 30; t++) {
       const x = (cx + 0.1 + r() * 0.8) * this.komorka, y = (cy + 0.1 + r() * 0.8) * this.komorka;
       if (!this.city.areaKindsAt(x, y).includes('park') || this.city.isBlocked(x, y) || this.nearAvoid(x, y, P.odMiejscM)) continue;
+      if (this.forty?.blisko(x, y, P.promienM + 40)) continue;
       if (this.lowiska.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + R)) continue;
       let ok = 0;
       const prob = 16;
@@ -750,6 +764,7 @@ export class Lowiska {
       } else if (l.mgla) this.bezMgly(l);
     }
     for (const p of this.pakiety) {
+      if (p.wylaczony?.()) { this.despawnAll(p); continue; }
       if (p.clearedAtS !== null) {
         const widoczna = Math.hypot(p.x - px, p.y - py) < widocznePx;
         const czekaj = p.odnowienieS ?? (p.warstwa === 'rdzen' ? LOWISKA_EPI.bossOdnowienieS : LOWISKA.odnowieniePoS);

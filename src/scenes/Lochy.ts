@@ -20,6 +20,7 @@ import { hashLochu, podloga, type PlanLochu } from '../loch/plan';
 import type { RodzajWroga } from '../content/fabula';
 import { pasekWyjsciaZLochu } from '../ui/lochWyjscie';
 import type { Frakcja } from '../content/przejete';
+import { murFortu } from '../forty/mur';
 import { FRAKCJE } from '../content/przejete';
 import { cechyDomu } from '../loch/dom';
 import { obrazJaskini } from '../loch/jaskiniaObraz';
@@ -70,6 +71,8 @@ export interface WejscieLochu {
   nazwa?: string;
   /** Zajęty dom (src/przejete.ts): wejście to drzwi budynku; wnętrze z jego obrysu (src/loch/dom.ts). */
   dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number; rings: number[][]; drzwi: { x: number; y: number }; adres?: string };
+  /** Mur fortu (etap 6): poziom chodnika obronnego, nie wnętrze domu. */
+  mur?: boolean;
 }
 
 function poleRing(r: number[]) {
@@ -1174,6 +1177,61 @@ export function geoLochu(id: string): { lat: number; lon: number } | null {
   return null;
 }
 
+/**
+ * Mur fortu (src/forty/mur.ts): zdjęcie fortu z góry pod całością (lekko przygaszone, żeby chodnik był czytelny),
+ * na nim pomost z desek wzdłuż chodnika i balustrada z pali po obu brzegach (krasnoludy: kamienny cokół z mosiądzem).
+ */
+function malujMur(x: CanvasRenderingContext2D, p: PlanLochu, t: number, D: number, r: () => number) {
+  const d = murFortu(p.seed), o = p.mur!;
+  const W = p.w * t, H = p.h * t;
+  x.fillStyle = '#2a2a26';
+  x.fillRect(0, 0, W, H);
+  if (d?.tlo) {
+    // Px mapy powierzchni → px płótna: (X − ox) · D; zdjęcie ma tloSkala px na px mapy.
+    const k = D / d.tloSkala;
+    x.imageSmoothingEnabled = false;
+    x.drawImage(d.tlo, (d.tloX - o.ox) * D, (d.tloY - o.oy) * D, d.tlo.width * k, d.tlo.height * k);
+  }
+  // Przygaszenie dołu (fort jest kilka metrów niżej) + delikatny niebieskawy zamglony ton.
+  x.fillStyle = 'rgba(20,24,34,0.34)';
+  x.fillRect(0, 0, W, H);
+  const pod = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < p.w && ty < p.h && !!p.siatka[ty * p.w + tx];
+  const kamien = d?.kamien ?? true;
+  const DESKI = ['#8a6238', '#7d5832', '#94693c', '#73512e'];
+  // Cień pomostu na dole (na wschód-południe, jak cienie budynków).
+  x.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) if (pod(tx, ty)) x.fillRect(tx * t + t * 0.5, ty * t + t * 0.4, t, t);
+  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
+    if (!pod(tx, ty)) continue;
+    const X = tx * t, Y = ty * t;
+    // Deski w poprzek: pas co 3 px płótna, każda deska swój odcień, czarna szpara.
+    for (let yy = 0; yy < t; yy += 3) {
+      x.fillStyle = DESKI[(Math.floor((Y + yy) / 3) + tx) % 4];
+      x.fillRect(X, Y + yy, t, 2);
+      x.fillStyle = '#3a2716';
+      x.fillRect(X, Y + yy + 2, t, 1);
+    }
+    if (r() < 0.12) { x.fillStyle = '#2a1c10'; x.fillRect(X + Math.floor(r() * (t - 1)), Y + Math.floor(r() * (t - 1)), 1, 1); }
+  }
+  // Balustrada: na krawędzi pomostu (kratka podłogi obok „wody”) pal co drugą kratkę i belka.
+  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
+    if (!pod(tx, ty)) continue;
+    const X = tx * t, Y = ty * t;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (pod(tx + dx, ty + dy)) continue;
+      const bx = dx > 0 ? X + t - 2 : dx < 0 ? X : X, by = dy > 0 ? Y + t - 2 : dy < 0 ? Y : Y;
+      const bw = dx ? 2 : t, bh = dy ? 2 : t;
+      x.fillStyle = kamien ? '#7a7670' : '#5a3c22';
+      x.fillRect(bx, by, bw, bh);
+      x.fillStyle = kamien ? '#c8922a' : '#3a2616';
+      if ((tx + ty) % 2 === 0) x.fillRect(bx + (dx ? 0 : t / 2 - 1), by + (dy ? 0 : t / 2 - 1), 2, 2);
+      x.fillStyle = '#1e1a24';
+      if (dx > 0) x.fillRect(X + t - 1, Y, 1, t); else if (dx < 0) x.fillRect(X, Y, 1, t);
+      if (dy > 0) x.fillRect(X, Y + t - 1, t, 1); else if (dy < 0) x.fillRect(X, Y, t, 1);
+    }
+  }
+}
+
 export class LochWnetrze {
   readonly plan: PlanLochu;
   private img: Phaser.GameObjects.Image[] = [];
@@ -1234,6 +1292,7 @@ export class LochWnetrze {
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
     if (this.plan.podDomem) return `${GLEBIA_TEKSTY.jaskiniaPodDomem} · ${GLEBIA_TEKSTY.glebokosc(this.plan.podDomem.g)}`;
+    if (this.plan.mur) return murFortu(this.plan.seed)?.nazwa ?? this.opis.nazwa;
     if (this.plan.dom) return `${this.opis.nazwa} · ${LOCH_TEKSTY.pietroDomu(this.plan.poziom)}`;
     return this.plan.poziom > 1 ? `${this.opis.nazwa} · ${LOCH_TEKSTY.poziom(this.plan.poziom)}` : this.opis.nazwa;
   }
@@ -1812,7 +1871,8 @@ export class LochWnetrze {
         x.fillStyle = UK.jasny[0]; romb(R * 0.45); x.fill();
       }
     }
-    const key = `loch-${p.rodzaj}-${p.seed}-${p.poziom}`;
+    if (p.mur) { malujMur(x, p, t, D, r); okna.length = 0; }
+    const key = `loch-${p.rodzaj}-${p.seed}-${p.poziom}${p.mur ? '-mur' : ''}`;
     if (s.textures.exists(key)) s.textures.remove(key);
     // Duże poziomy (kopalnie w regionach złóż) cięte na kawałki ≤ 2048 px – starsze telefony nie mają większych tekstur.
     const KAW = 2048;
@@ -1848,11 +1908,11 @@ export class LochWnetrze {
       this.zyly.push(zyla);
     });
 
-    // Schody w górę, smuga światła dziennego z góry.
+    // Schody w górę, smuga światła dziennego z góry. Mur fortu: na obu końcach schody w dół (na plac).
     const sch = this.px(p.schody.x, p.schody.y);
     // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
-    s.add.image(sch.x, sch.y - T * 0.5, dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
-    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!dom || p.poziom === 1).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
+    s.add.image(sch.x, sch.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
+    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible((!dom || p.poziom === 1) && !p.mur).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
     if (p.piwnica) {
@@ -1861,7 +1921,7 @@ export class LochWnetrze {
     }
     if (p.zejscie) {
       const z = this.px(p.zejscie.x, p.zejscie.y);
-      s.add.image(z.x, z.y - T * 0.5, dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
+      s.add.image(z.x, z.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
     }
     // Etap 5: wyrwa w piwnicy (chłodny powiew z dołu, sypiący się gruz) i szyb z drabiną w jaskini pod domem.
     if (p.wyrwa) {
@@ -1919,7 +1979,7 @@ export class LochWnetrze {
       this.img.push(sw);
     }
     // Ciemność poza lampą i pochodniami (nad mgłą wojny, pod światłami). Dom: na piętrach jasno (okna), w piwnicy ciemno.
-    const ciemnosc = dom ? (piwnicaDomu ? DOM.ciemnoscPiwnicy : DOM.ciemnoscPietra) : LOCH.ciemnosc;
+    const ciemnosc = p.mur ? 0.04 : dom ? (piwnicaDomu ? DOM.ciemnoscPiwnicy : DOM.ciemnoscPietra) : LOCH.ciemnosc;
     this.ciemno = s.add.rectangle(0, 0, 10, 10, 0x05040a, ciemnosc).setOrigin(0).setDepth(999_500);
   }
 
@@ -1936,9 +1996,11 @@ export class LochWnetrze {
     // Zajęty dom (atlas bestiariusza, etap 2a – content/bestiariusz.ts OBSADA.dom): piwnica to szczury i kopacze,
     // najwyższe piętro (strych) dzieli się z pająkami; reszta domu należy do okupanta (DOM_FRAKCJE).
     const B = OBSADA.dom;
-    const piwnica = !!p.dom && p.poziom === 0;
-    const strych = !!p.dom && p.dom.pieter >= 2 && p.poziom === p.dom.pieter;
-    const parter = !!p.dom && p.poziom === 1;
+    // Dom rady i mur fortu (etap 6) to budynki samej osady – bez domieszki szczurów, pająków i rdzawców.
+    const zwykly = !!p.dom && p.dom.frakcja !== 'krasnoludy' && !p.mur;
+    const piwnica = zwykly && p.poziom === 0;
+    const strych = zwykly && p.dom!.pieter >= 2 && p.poziom === p.dom!.pieter;
+    const parter = zwykly && p.poziom === 1;
     const chochliki = p.dom?.frakcja === 'chochliki', kotly = p.dom?.steampunk ?? 0;
     const podDomem = !!p.podDomem;
     const pula = (): RodzajWroga => {
@@ -1954,7 +2016,7 @@ export class LochWnetrze {
         if (x < B.pajakiNaStrychu) return 'pajak';
         if (x < B.pajakiNaStrychu + B.gackiNaStrychu) return 'gacek';
         if (x < B.pajakiNaStrychu + B.gackiNaStrychu + B.kominiarzeNaStrychu) return 'kominiarz';
-      } else if (p.dom && !parter && kotly > 0 && x < B.kominiarzeWKotlowni) return 'kominiarz';
+      } else if (zwykly && !parter && kotly > 0 && x < B.kominiarzeWKotlowni) return 'kominiarz';
       if (parter) {
         if (x < B.rdzawceNaParterze) return 'rdzawiec';
         if (chochliki && x < B.rdzawceNaParterze + B.zukiChochlikow) return 'zebatkowy_zuk';

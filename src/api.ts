@@ -131,6 +131,8 @@ export interface Stats {
   scenki?: number;
   /** Atlas, etap 4: legendy rozstrzygnięte pokojowo. */
   legendy?: number;
+  /** Atlas, etap 6: forty wyzwolone. */
+  forty?: number;
   /** Księga stworów (atlas, etap 2a): kiedy pierwszy raz widziany każdy rodzaj (dzień) i które sfotografowane. */
   widziane?: Record<string, string>;
   foto?: Record<string, string>;

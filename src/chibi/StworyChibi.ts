@@ -11,11 +11,13 @@ import type { RodzajWroga } from '../content/fabula';
 import { SKALA_POSTACI } from '../skala';
 import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 import { bezPajakow } from '../ustawieniaGracza';
+import { NA_POSTACI } from '../content/naPostaci';
 
 type Stroj = { o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
 const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
 /** The Mechanical Gladiator (Arena stand-in rival, robot Elzet 10): bronze knight with a shield and amber eyes. */
 export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' });
+const KRASNOLUD = { skora: '#e2a880', wlosy: '#b05a24', mundur: '#7a5a2a', spodnie: '#3e3028', czapka: '#5a4a3a' };
 const BANDYTA = { skora: '#e0a878', wlosy: '#3a2a22', mundur: '#5a3a2a', spodnie: '#2a2a30' };
 const HERSZT = { skora: '#d99a6a', wlosy: '#2a2020', mundur: '#4a2a22', spodnie: '#1f1f26', czapka: '#2a2226', plaszcz: '#8a2a24' };
 export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
@@ -82,6 +84,11 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   baba_wodna: { o: C({ plec: 'k', kolory: { skora: '#a8c8c0', wlosy: '#2e4a44', mundur: '#dcdcd0', spodnie: '#5a7a8a' }, fryz: 'dlugie', dol: 1, kolorOczu: '#2a6a7a', bezRumiencow: true }), wys: 1 },
   poludnica: { o: C({ plec: 'k', kolory: { skora: '#f2e8d8', wlosy: '#e8d890', mundur: '#f8f4ea', spodnie: '#f0ead8' }, fryz: 'warkocz', dol: 1, bron: 'szabla', kolorOczu: '#7a5a2a' }), wys: 1.2, bron: true },
   licho: { o: C({ stwor: 'chochlik', licho: 1 }), wys: 0.72 },
+  // Forty (etap 6): krasnoludy Klanu Żarowych Trybów – niscy, krępi, z brodą; mosiądz i miedź.
+  krasnolud_wartownik: { o: C({ kolory: KRASNOLUD, broda: 1, helm: 1, naramiennik: 1, tarcza: 1, eq: { bron: NA_POSTACI.siekiera }, pas: 1, mankiet: 1, kolorOczu: '#3a2a1a' }), wys: 0.78, bron: true },
+  krasnolud_kusznik: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#6a4a2a', mundur: '#4a5a3a' }, broda: 1, helm: 1, helmTyp: 'kaszkiet', eq: { bron: NA_POSTACI.kusza }, pas: 1, kolorOczu: '#3a2a1a' }), wys: 0.76, bron: true },
+  krasnolud_majster: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#3a2a22', mundur: '#6a3a22', spodnie: '#3a2a22' }, broda: 2, podwiniete: 1, dol: 1, eq: { bron: NA_POSTACI.kilof }, naramiennik: 1, kolorOczu: '#3a2a1a' }), wys: 0.82, bron: true },
+  krasnolud_wodz: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#d8d0c0', mundur: '#8a2a1e', plaszcz: '#a8742a' }, broda: 2, plaszcz: 1, dol: 1, helm: 1, naramiennik: 1, eq: { bron: NA_POSTACI.siekiera, helm: NA_POSTACI.helm_rogaty }, kolorOczu: '#ff9a30' }), wys: 0.9, bron: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

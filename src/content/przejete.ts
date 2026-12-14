@@ -3,7 +3,7 @@
 // brud i śmieci dookoła, dym. Wejście jak do lochu: wnętrze z obrysu OSM (src/loch/dom.ts, content/lochy.ts DOM).
 
 /** Kto zajął budynek. Nowy okupant = nowy wpis w FRAKCJE (+ jego wygląd w gen/przejete.ts). */
-export type Frakcja = 'chochliki' | 'bandyci';
+export type Frakcja = 'chochliki' | 'bandyci' | 'krasnoludy';
 
 export interface OpisFrakcji {
   /** Udział wśród zajętych budynków (wagi, nie muszą się sumować do 1). */
@@ -22,6 +22,8 @@ export interface OpisFrakcji {
 export const FRAKCJE: Record<Frakcja, OpisFrakcji> = {
   chochliki: { waga: 1, nazwa: { pl: 'chochliki', en: 'imps' }, deski: 0.15, zar: 0.35, ton: '#2a1a20', dym: 0x3a3034 },
   bandyci: { waga: 1, nazwa: { pl: 'bandyci', en: 'bandits' }, deski: 0.55, zar: 0, ton: '#1e1c1a', dym: 0x4a4744 },
+  // Krasnoludy (forty, etap 6): tylko dom rady i mur fortu – nigdy nie zajmują zwykłych domów (waga 0).
+  krasnoludy: { waga: 0, nazwa: { pl: 'krasnoludy', en: 'dwarves' }, deski: 0, zar: 0.5, ton: '#3a2a1a', dym: 0x6a5a4a },
 };
 
 export const PRZEJETE = {

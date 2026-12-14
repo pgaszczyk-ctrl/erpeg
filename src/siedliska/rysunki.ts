@@ -79,7 +79,10 @@ function pal(o: Obraz, bx: number, by: number, w: number, h: number, seed: numbe
 
 /** Odcinek palisady (kilka pali), pale w px generatora świata. */
 /** `zywy` (obóz driad, etap 3a): żywy płot – pale obrośnięte liśćmi i pnączem, brama bez latarni. */
-export function rysujOdcinek(pale: Pal[], zywy = false): Rysunek {
+/** `kamien` (forty krasnoludów, etap 6): kamienny cokół pod palami i mosiężna obręcz – pozostałe punkty styku te same. */
+const KAMIEN_COKOLU = [hex('#a9a39a'), hex('#8e8880'), hex('#76716b'), hex('#4e4a48')];
+
+export function rysujOdcinek(pale: Pal[], zywy = false, kamien = false): Rysunek {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of pale) {
     const h = p.brama ? WYS.slupBramy + 8 : WYS.pal + 2;
@@ -99,6 +102,17 @@ export function rysujOdcinek(pale: Pal[], zywy = false): Rysunek {
         ustaw(o, bx + i, by - h + j, LISCIE[Math.min(3, Math.max(0, 2 - j + (i > 1 ? 1 : 0)))]);
       }
       for (let j = 4; j < h - 2; j += 2) if (hash(p.seed, j, 92) < 0.55) ustaw(o, bx + (j % 4 ? 0 : 2), by - h + j, LISCIE[1 + (j % 3 === 0 ? 1 : 0)]);
+      continue;
+    }
+    if (kamien && !p.brama) {
+      // Cokół: dwa rzędy ciosów (światło z NW), na nim pal krótszy o cokół, mosiężna obręcz pod czubkiem.
+      for (let j = 0; j < 8; j++) for (let i = -3; i <= 4; i++) {
+        const rzad = j < 4 ? 0 : 1, spoina = j === 3 || j === 7 || ((i + rzad * 2 + 8) % 4 === 0);
+        ustaw(o, bx + i, by - j, spoina ? KAMIEN_COKOLU[3] : KAMIEN_COKOLU[i < 0 ? 0 : i > 2 ? 2 : 1]);
+      }
+      const h = WYS.pal - 4 - Math.floor(v * 3);
+      pal(o, bx, by - 8, 3, h - 8, p.seed, false);
+      for (let i = -1; i <= 2; i++) ustaw(o, bx + i, by - h + 3, MOSIADZ[i < 1 ? 0 : 1]);
       continue;
     }
     if (p.brama) {

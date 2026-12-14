@@ -22,6 +22,8 @@ export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada'
   | 'starsza_driada' | 'debowiec' | 'stary_debowiec' | 'niedzwiedz' | 'stary_niedzwiedz' | 'bagniak' | 'szeroki_bagniak' | 'dzik' | 'piaskowy_szczypiec' | 'duzy_szczypiec' | 'pniak'
   | 'gekon_cierniowy' | 'jezozwierz' | 'kamiennik' | 'kozica' | 'szpon_stepowy' | 'sep' | 'sniezny_wilk'
   | 'waz_pnaczowy' | 'trzcinowy_lowca' | 'krab_brzegowy' | 'szronowy_upior' | 'goracznik'
+  // Forty (etap 6): Klan Żarowych Trybów.
+  | 'krasnolud_wartownik' | 'krasnolud_kusznik' | 'krasnolud_majster' | 'krasnolud_wodz'
   | 'borowy' | 'baba_wodna' | 'poludnica' | 'licho';
 
 /**

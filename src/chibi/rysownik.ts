@@ -212,6 +212,14 @@ function model(o, faza) {
       if (o.plec === 'k') { add(rbox([-hr - 0.2, hy - 2.5, -0.6], [0.9, 2.6, 0.9], 0.35), 'wlosy'); add(rbox([-hr - 0.2, hy - 5.2, -0.6], [0.7, 0.5, 0.7], 0.2), 'mosiadz'); }
     }
   }
+  // Broda (krasnoludy z fortów, etap 6): gęsta, szeroka pod twarzą, z wąsem; kolor włosów, mosiężna obrączka na końcu.
+  if (o.broda) {
+    add(elip([0, hy - hr * 0.62, hr * 0.5], [hr * 0.78, hr * 0.62, hr * 0.5]), 'wlosy');
+    add(elip([0, hy - hr * 1.15, hr * 0.42], [hr * 0.42, hr * 0.42, hr * 0.38]), 'wlosy');
+    add(elip([-hr * 0.32, hy - hr * 0.18, hr * 0.86], [hr * 0.34, 0.45, 0.42]), 'wlosy');
+    add(elip([hr * 0.32, hy - hr * 0.18, hr * 0.86], [hr * 0.34, 0.45, 0.42]), 'wlosy');
+    if (o.broda === 2) add(cyl([0, hy - hr * 1.32, hr * 0.42], 0.6, 0.35), 'mosiadz');
+  }
   // ---- warstwy ekwipunku ----
   if (eq.helm) helmEq(add, eq.helm, hy, hr);
   else if (o.helm) {

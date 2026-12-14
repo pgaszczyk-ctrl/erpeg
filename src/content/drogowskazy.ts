@@ -56,6 +56,7 @@ export const NAZWA_SIEDLISKA: Record<TypSiedliska, { pl: string; en: string }> =
   rumowisko: { pl: 'Legowisko', en: 'Lair of' },
   bagno: { pl: 'Bagno', en: 'Swamp of' },
   driady: { pl: 'Obóz', en: 'Camp of' },
+  fort: { pl: 'Fort', en: 'Fort of' },
 };
 
 export type RysunekZnaku = 'bandyta' | 'wilk' | 'czaszka' | 'topielec' | 'driada' | 'kropla' | 'chochlik';
