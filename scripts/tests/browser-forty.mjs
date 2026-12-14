@@ -162,7 +162,14 @@ try {
   if (info.schody) {
     // Patrol może stać przy schodach – w walce gra nie wpuszcza na mur (słusznie), więc najpierw patrol.
     if (info.grupy.includes('patrol')) await pokonaj('patrol');
-    await page.waitForTimeout(1500);
+    // Każdy inny stwór w pobliżu (poza radą) też – i czekamy, aż gra uzna walkę za skończoną.
+    await game(() => {
+      const s = window.__game.scene.getScene('game'), rada = window.__fort.fort.grupy.find((g) => g.rola === 'rada');
+      const p = s.lowiska.pakiety.find((q) => q.id === rada.id), zostaw = new Set(p ? [...p.members.values()] : []);
+      for (const e of s.enemies) if (!e.isDead && !zostaw.has(e) && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 600) { e.hit(new e.home.constructor(e.x - 5, e.y), s.time.now, e.hp + 10, { bohater: true }); if (e.isDead) s.onEnemyKilled(e); }
+    });
+    await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); });
+    await czekaj(() => !window.__game.scene.getScene('game').inCombat(), null, 20000);
     await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); });
     await page.waitForTimeout(800);
     assert.ok(await cel(':schody'), 'cel: schody na mur');
