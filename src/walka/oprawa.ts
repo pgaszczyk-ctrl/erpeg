@@ -41,8 +41,8 @@ export function kolorySmugi(bron: string | null | undefined) {
   const zloty = bron === 'swietlisty' || bron === 'gromowladny' || bron === 'karabela_damascenska';
   const drewno = !bron || bron === 'kijek' || bron === 'siekiera';
   return {
-    ostrze: zloty ? 0xfff0b8 : drewno ? 0xf2e6c8 : 0xf4f8ff,
-    poswiata: zloty ? 0xffc94a : drewno ? 0xd9c49a : 0xbfd8ff,
+    ostrze: zloty ? 0xfff0b8 : drewno ? 0xf2e6c8 : 0xfff4ce,
+    poswiata: zloty ? 0xffc94a : drewno ? 0xd9c49a : 0xf3b24f,
     magia: bron === 'kula' ? 0xd2a8ff : bron === 'ksiega' ? 0xffd27a : 0x8fe0ff,
     magia2: bron === 'kula' ? 0x7b4bd6 : bron === 'ksiega' ? 0xd9822b : 0x3d8bff,
   };
@@ -70,6 +70,7 @@ const PLOMIEN = [0xfff7c2, 0xffd34a, 0xff8a1f, 0xd4401c, 0x6b2a24, 0x3a3036];
 const los = (z: number, i: number) => { const v = Math.sin(z * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 export interface OprawaHost {
+  rodzinny?: () => boolean;
   /** The hero's blade trail points (ludzik3d.smuga); empty when there is no 3D hero. */
   smuga: () => readonly PunktSmugi[];
   bohater: () => { x: number; y: number; depth: number };
@@ -123,7 +124,9 @@ export class OprawaWalki {
     const cx = t.x - Math.cos(kat) * r * 0.5, cy = t.y - 5 * (s.kind.scale || 1) - Math.sin(kat) * r * 0.3;
     const k = this.host.kolory();
     const kolor = rodzaj === 'magia' ? k.magia : rodzaj === 'tepe' ? 0xe8d6ad : rodzaj === 'strzala' ? 0xf1e2c0 : 0xffffff;
-    const kolor2 = rodzaj === 'magia' ? k.magia2 : rodzaj === 'tepe' ? 0x8a6a42 : rodzaj === 'strzala' ? 0xb4864e : 0xffd36a;
+    const grupa = grupaSmierci(s.kindId);
+    const kolor2 = this.host.rodzinny?.() ? 0xf3dba0 : rodzaj === 'magia' ? k.magia2 :
+      grupa === 'metal' ? 0xff9234 : grupa === 'kosci' ? 0xc3b9a2 : s.kindId === 'driada' ? 0x94c34b : rodzaj === 'tepe' ? 0x8a6a42 : rodzaj === 'strzala' ? 0xb4864e : 0xffd36a;
     const ile = (krytyk ? 9 : mocny ? 7 : 5) - (this.lekko ? 2 : 0);
     this.dodaj({ typ: 'iskry', x: cx, y: cy, kat, ms: krytyk ? 230 : mocny ? 200 : 140, kolor, kolor2, n: ile, r: krytyk ? 12 : mocny ? 10 : 7, mocny: mocny || krytyk });
     this.dodaj({ typ: 'blysk', x: cx, y: cy, kat, ms: krytyk ? 150 : mocny ? 120 : 70, kolor: rodzaj === 'magia' ? k.magia2 : 0xfff6d8, kolor2: krytyk ? 0xff8a2a : kolor2, n: 0, r: krytyk ? 11 : mocny ? 8 : 4.5, mocny: mocny || krytyk });
@@ -146,8 +149,8 @@ export class OprawaWalki {
   smierc(s: Slime) {
     this.stats.smierci++;
     const g = grupaSmierci(s.kindId);
-    const kolor = g === 'kosci' ? 0xe6e1d2 : g === 'magia' ? 0x9fe8ff : g === 'metal' ? 0xd9a441 : 0xc9b48a;
-    const kolor2 = g === 'kosci' ? 0x8c877a : g === 'magia' ? 0xd7a6ff : g === 'metal' ? 0x6b4b22 : 0x7a6342;
+    const kolor = this.host.rodzinny?.() ? 0xf8e7c2 : s.kindId === 'driada' ? 0x98c54a : g === 'kosci' ? 0xe6e1d2 : g === 'magia' ? 0x9fe8ff : g === 'metal' ? 0xd9a441 : 0xc9b48a;
+    const kolor2 = this.host.rodzinny?.() ? 0xc5a77e : s.kindId === 'driada' ? 0x895335 : g === 'kosci' ? 0x8c877a : g === 'magia' ? 0xd7a6ff : g === 'metal' ? 0x6b4b22 : 0x7a6342;
     const opoznienie = s.model3d ? Math.max(0, s.modelDeathMs - 380) : 80;
     this.dodaj({ typ: 'smierc', x: s.x, y: s.y + 2, kat: 0, od: this.scene.time.now + opoznienie, ms: 520,
       kolor, kolor2, n: this.lekko ? 5 : 9, r: Math.max(8, s.size * 1.4), mocny: BOSSOWIE.has(s.kindId) });
@@ -244,9 +247,10 @@ export class OprawaWalki {
       const w = 1 - (now - c.t) / OPRAWA.smugaMs;
       if (w <= 0) continue;
       const g = c.przod ? this.smugaG : this.smugaTyl;
-      g.fillStyle(k.poswiata, 0.45 * w);
-      g.fillPoints([new Phaser.Math.Vector2(a.ix, a.iy), new Phaser.Math.Vector2(a.x, a.y), new Phaser.Math.Vector2(c.x, c.y), new Phaser.Math.Vector2(c.ix, c.iy)], true);
-      g.lineStyle(1.4, k.ostrze, 0.95 * w);
+      const v = Math.max(0,1-(now-a.t)/OPRAWA.smugaMs);
+      g.fillStyle(k.poswiata, 0.53 * w);
+      g.fillPoints([new Phaser.Math.Vector2(a.x+(a.ix-a.x)*v, a.y+(a.iy-a.y)*v), new Phaser.Math.Vector2(a.x, a.y), new Phaser.Math.Vector2(c.x, c.y), new Phaser.Math.Vector2(c.x+(c.ix-c.x)*w, c.y+(c.iy-c.y)*w)], true);
+      g.lineStyle(.35+1.2*w, k.ostrze, 0.95 * w);
       g.lineBetween(a.x, a.y, c.x, c.y);
     }
   }
@@ -336,6 +340,7 @@ export class OprawaWalki {
       const x1 = e.x + Math.cos(k) * r1, y1 = e.y + Math.sin(k) * r1 + u * u * 4;
       g.lineStyle(i % 2 ? 1 : 1.4, i % 3 === 0 ? e.kolor2 : e.kolor, a);
       g.lineBetween(x0, y0, x1, y1);
+      if(i%2===0 && !this.lekko)g.fillStyle(e.kolor2,a).fillRect(x1,y1,1.2,e.mocny?1.8:1);
     }
     if (e.mocny) { l.lineStyle(1.6 * a + 0.4, e.kolor2, 0.7 * a); l.strokeCircle(e.x, e.y, e.r * (0.3 + 0.9 * u)); }
   }

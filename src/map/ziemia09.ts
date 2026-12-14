@@ -1,3 +1,4 @@
+import { pobocza, okruchy } from '../gen/pobocza';
 import { skarpy, zachowajDrzewo, type profil } from './skarpy';
 import { rotate, ring } from './obrot';
 import type { Okno } from '../gen/budynki';
@@ -397,6 +398,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     if (ids2 === ids) ids2 = ids.slice();
     ids2[k] = TRAKT_ID;
   }
+  ids2 = pobocza(ids2, S, X0 - MARGINES, Y0 - MARGINES, RODZAJE, !!z.snieg);
   // Distance from the road's edge (cobbles and cart roads together): sand on cobbles, ruts and grassy edges on cart roads.
   for (let k = 0; k < S * S; k++) if (ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID) { droga = new Uint8Array(S * S); break; }
   if (droga) for (let k = 0; k < S * S; k++) droga[k] = ids2[k] === BRUK_ID || ids2[k] === TRAKT_ID ? 1 : 0;
@@ -414,6 +416,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const obraz = nowy(N, N);
   const opPodloza = { klimat: z.klimat, odl, miasto };
   malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
+  okruchy(obraz, X0, Y0, rodzajW);
   if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
   const trzciny = malujWode(obraz, X0, Y0, rodzajW);
   for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);

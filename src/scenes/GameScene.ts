@@ -923,6 +923,7 @@ export class GameScene extends Phaser.Scene {
     // The 3D hero is on its way: the drawn one must not show first (Ludzik3D.update shows him back if it never comes).
     this.ludzik3d?.ukryjNaStart(this.player);
     this.oprawa = new OprawaWalki(this, {
+      rodzinny: () => trudnoscZWieku(session.age) === 0,
       smuga: () => this.ludzik3d?.smuga ?? [],
       bohater: () => ({ x: this.player.x, y: this.player.y, depth: this.player.depth }),
       kolory: () => kolorySmugi(gear.equip.bron),
@@ -956,9 +957,9 @@ export class GameScene extends Phaser.Scene {
       const pod = this.city.surfaceAt(p.x, p.y);
       this.combatAudio.at(DZWIEK_KROKU[pod], 0, () => !this.leaving && !p.isDead);
       const snow = this.mapView.sniegW(p.x, p.y);
-      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod, snow, this.kameraTerenu?.quarter ?? 0);
+      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod, snow, this.kameraTerenu?.quarter ?? 0, this.mapView.poraW(p.x,p.y));
       // A running step kicks up a little dust on soft ground.
-      if (snow < PELNY_SNIEG && pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
+      if (snow < PELNY_SNIEG && pod !== 'brod' && pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
     };
     this.player.hp = session.hp;
     Slime.tempo = session.level.tempo;
@@ -988,7 +989,7 @@ export class GameScene extends Phaser.Scene {
       lochy: () => this.lochy,
     });
     this.orchards = new Orchards(this, this.city);
-    this.zloza = new Zloza(this, this.city);
+    this.zloza = new Zloza(this, this.city, (x,y)=>this.mapView.sniegW(x,y));
     this.forest = new Forest(
       this,
       this.city,

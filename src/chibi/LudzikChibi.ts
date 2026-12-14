@@ -107,8 +107,8 @@ export function strojPostaci(look: Parameters<typeof wygladGracza>[0], name: str
   // shirt and leather trousers (owner, 25 Nov 2026).
   const wy = wygladGracza(look, name);
   const o: Record<string, unknown> = {
-    styl: 'A',
-    kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie },
+    styl: 'A', rekrut: !equip.zbroja,
+    kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie, szal: '#c64430' },
     fryz: fryzura(wy.p, wy.f).chibi, fryzId: wy.f,
   };
   if ((look.guard3d ?? look.modul?.p) === 'k' || wy.p === 'k') o.plec = 'k';
@@ -613,7 +613,7 @@ export class LudzikChibi {
       if (now - this.startKroku < 140) o = { ...o, pochyl: 0.28 };
       if (now - this.ostatniZwrot < 115) o = { ...o, przycup: 1 };
       if (prowadziGlowa) o = { ...o, glowaSkret: prowadziGlowa };
-      faza = Math.floor(this.faza * 4) / 4;
+      faza = Math.floor(this.faza * 8) / 8;
     } else if (now < this.zatrzyma && !cc) {
       o = this.z({ chod: 1, przycup: 1 });
       faza = Math.floor(this.faza * 4) / 4;
@@ -668,6 +668,12 @@ export class LudzikChibi {
       kl = p.klatka(o, ka, faza, 36) ?? p.klatka(stoj, ka, 0, 35)
         ?? this.najblizsza(stoj, ka, 0, 5);
     } else kl = p.klatka(o, k, faza, 20);
+    // Use the nearest warm quarter-step until the extra passing poses arrive.
+    if (!kl && idzie && !cc && !cel) {
+      const bazowy = bieg ? this.z({ bieg: 1, pochyl: 0.22 }) : this.z({ chod: 1 });
+      const f = Math.floor(faza * 4) / 4;
+      kl = this.najblizsza(o, k, faza, 4) ?? this.najblizsza(bazowy, k, f, 8);
+    }
     if (!kl) kl = this.najblizsza(o, k, faza) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
     if (cc?.oburacz === 'ziemia' && !cc.uderzyl && cc.p >= 1 / 3) {
       const punkt = kl?.ostrze?.kontakt ? kl.ostrze.koniec
