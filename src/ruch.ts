@@ -9,6 +9,10 @@ import type { Player } from './objects/Player';
 import { trzesienieWlaczone } from './ustawieniaGracza';
 
 export const RUCH = {
+  /** Run-up, braking and steering inertia retained for wheeled transport. */
+  jazdaRozpedS: .09,
+  jazdaHamowanieS: .07,
+  jazdaSkretS: .05,
   /** Below this speed (px/s) a stopping hero simply stands. */
   stoi: 2,
   /** Camera look-ahead: share of the shorter view side, reached in `kameraS`, back to the middle in `kameraWracaS`. */
@@ -42,7 +46,7 @@ export class DynamikaRuchu {
   }
 
   /** Dust uses velocity before and after the input changes. Movement uses the current input immediately. */
-  krok(p: Player, dt: number, now: number) {
+  krok(p: Player, dt: number, now: number, pojazd = false) {
     if (!this.wlaczony || dt <= 0) return;
     // Knocked back or stunned: the push is the game's own; start again from it.
     if (now < p.stunnedUntil) { this.vx = p.vel.x; this.vy = p.vel.y; return; }
@@ -61,8 +65,17 @@ export class DynamikaRuchu {
       this.ostatniKurz = now;
       this.host.kurz(p.x, p.y + 3, Math.atan2(-ty, -tx), 0.6);
     }
-    this.vx = tx;
-    this.vy = ty;
+    if (pojazd) {
+      const tau = cel < 1 ? RUCH.jazdaHamowanieS : cel > teraz ? RUCH.jazdaRozpedS : RUCH.jazdaSkretS;
+      const k = 1 - Math.exp(-dt / tau);
+      this.vx += (tx - this.vx) * k;
+      this.vy += (ty - this.vy) * k;
+      if (cel < 1 && Math.hypot(this.vx, this.vy) < RUCH.stoi) this.vx = this.vy = 0;
+      p.vel.set(this.vx, this.vy);
+    } else {
+      this.vx = tx;
+      this.vy = ty;
+    }
   }
 
   /** The camera slides ahead the way the hero walks (after he moved this frame). */

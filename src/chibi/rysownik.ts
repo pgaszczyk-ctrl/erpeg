@@ -47,6 +47,13 @@ function pozaReki(pz, sx, ty) {
   const bark = [sx * 2.8, ty + 1.6, 0];
   let dir, w;
   if (pz.typ === 'zamach') { if (sx !== 1) return { dlon: [-3.2, ty - 0.6, 0.8] }; dir = n3([Math.cos(pz.a), -0.12, Math.sin(pz.a)]); w = dir; }
+  else if (pz.typ === 'ostrze') {
+    if (sx !== 1) return { dlon: [-3.1, ty + pz.h * 0.48 - 0.75, 0.8 - Math.sin(pz.a) * 1.18] };
+    const poziom = Math.cos(pz.h);
+    w = n3([Math.sin(pz.a) * poziom, Math.sin(pz.h), Math.cos(pz.a) * poziom]);
+    const d = 3.05 * pz.wysuniecie;
+    return { dlon: [bark[0] * 0.64 + w[0] * d, bark[1] + w[1] * d - 0.65, w[2] * d], w };
+  }
   else if (pz.typ === 'cios') { if (sx !== 1) return { dlon: [-3.3, ty - 0.4, 1.0] }; dir = n3([0.9, Math.cos(pz.a), Math.sin(pz.a)]); w = n3([0.45, Math.cos(pz.a), Math.sin(pz.a)]); }
   else if (pz.typ === 'czar') {
     const u = pz.a; // 0 = zamach w górę, 1 = pchnięcie do przodu
@@ -65,7 +72,7 @@ function pozaReki(pz, sx, ty) {
       dlon: [-3.35, ty - 0.9 + u * 2.05, 0.9 + u * 2.9],
       w: n3([0, 1, 0.7 * (1 - u)])
     };
-    return { dlon: [-1.6 + 1.6 * naciag, ty - 0.8 + u * 2 + 1.4 * naciag, 1.3 + u * 4.1 - 4.2 * naciag],
+    return { dlon: [-1.6 + 1.6 * naciag, ty - 0.8 + u * 2 + 1.4 * naciag, 1.3 + u * 4.1 - 4.2 * naciag - 2.45 * (pz.odrzut || 0)],
       w: [0, 0, 1] };
   } else return null;
   return { dlon: [bark[0] + dir[0] * 2.7, bark[1] + dir[1] * 2.7, bark[2] + dir[2] * 2.7], w };
@@ -132,7 +139,8 @@ function model(o, faza) {
   const ty = 6.2 + bob;
 
   // buty i nogi
-  for (const [strona, dz, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
+  for (const [strona, krok, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
+    const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * 1.85;
     const sx = strona + bok * sw * (strona * bok > 0 ? 1.2 : 0.45) + (o.poza?.typ === 'luk' && !chod ? Math.sign(strona) * 0.28 : 0);
     if (A) {
       add(rbox([sx, 0.95 + dy, 0.35 + dz], [1.25, 0.95, 1.6], 0.75), 'buty');
@@ -250,8 +258,9 @@ function model(o, faza) {
   }
   const d = o._dlon;
   const eb = eq.bron, ks = eb?.ksztalt;
+  let ostrze;
   if (eb && o.poza && o.poza.typ === 'luk' && o._lewa && ks !== 'luk') bronStrzelecka(add, eb, o._lewa, d);
-  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) bronEq(add, eb, d, o._w, ty);
+  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty);
   else if (o.poza && o.poza.typ === 'luk' && o._lewa) {
     const dl = eb?.dl || 1, mb = eb ? 'eqB' : 'drewno';
     const u = o.poza.uniesienie ?? 1;
@@ -268,8 +277,10 @@ function model(o, faza) {
     const g = pt(0.6);
     add(kaps(pt(-0.9), pt(0.4), 0.38), 'drewno');
     add(kaps([g[0] - pr[0] * 1.2, g[1] - pr[1] * 1.2, g[2] - pr[2] * 1.2], [g[0] + pr[0] * 1.2, g[1] + pr[1] * 1.2, g[2] + pr[2] * 1.2], 0.36), 'mosiadz');
-    add(kaps(pt(0.9), pt(7.2), 0.42), 'stal', { cienka: 1 });
+    const koniec = pt(7.2);
+    add(kaps(pt(0.9), koniec, 0.42), 'stal', { cienka: 1 });
     add(sph(pt(-1.05), 0.45), 'mosiadz');
+    ostrze = { koniec, srodek: pt(4.6) };
   } else if (o._w && (o.bron === 'kostur' || o.bron === 'pierscien' || o.bron === 'galaz')) {
     const w = o._w, pt = (k) => [d[0] + w[0] * k, d[1] + w[1] * k, d[2] + w[2] * k];
     add(kaps(pt(-4.5), pt(3.6), 0.48), 'drewno', { cienka: 1 });
@@ -295,7 +306,7 @@ function model(o, faza) {
       add(elip([d[0] - 2.3, ty + 7.1, d[2]], [1.2, 0.7, 0.5]), 'lisc'); add(elip([d[0] + 0.9, ty + 7.4, d[2]], [1.2, 0.7, 0.5]), 'lisc'); }
   }
   if (o.pas) czesci[czesci.findIndex(c => c.wzor === 'tulow')].skos = 1;
-  return { czesci, k, A, hy, hr, ty, kolory: kd, kolorOczu: o.kolorOczu, usta: o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
+  return { czesci, k, A, hy, hr, ty, ostrze, kolory: kd, kolorOczu: o.kolorOczu, usta: o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
 }
 
 // ---------- ekwipunek z opisu (content/naPostaci.ts): każdy przedmiot ze swoim kształtem i kolorami ----------
@@ -366,10 +377,14 @@ function bronEq(add, b, d, w, ty, lewa = false) {
     add(kaps(pt(-0.9), pt(0.4), 0.38), M.B2);
     const g = pt(0.6), j = 1.2 * Math.min(1.25, sz);
     add(kaps(bok(g, -j), bok(g, j), 0.36), M.Bz);
-    if (ks === 'miecz') add(kaps(pt(0.9), pt(0.9 + 6.3 * dl), 0.42 * sz), M.B, Object.assign({ cienka: 1 }, sw));
-    else for (let i = 0; i < 5; i++) { const a = i / 5, a1 = (i + 1) / 5;
-      add(kaps(bok(pt(0.9 + a * 5.6 * dl), a * a * 1.6), bok(pt(0.9 + a1 * 5.6 * dl), a1 * a1 * 1.6), 0.42 - a * 0.12), M.B, Object.assign({ cienka: 1 }, sw)); }
+    const krzywizna = a => ks === 'miecz' ? pt(0.9 + a * 6.3 * dl) : bok(pt(0.9 + a * 5.6 * dl), a * a * 1.6);
+    const koniec = krzywizna(1);
+    if (ks === 'miecz') add(kaps(pt(0.9), koniec, 0.42 * sz), M.B, Object.assign({ cienka: 1 }, sw));
+    else for (let i = 0; i < 5; i++) {
+      add(kaps(krzywizna(i / 5), krzywizna((i + 1) / 5), 0.42 - i * 0.024), M.B, Object.assign({ cienka: 1 }, sw));
+    }
     add(sph(pt(-1.05), 0.45), M.Bz);
+    if (!idle) return { koniec, srodek: krzywizna(0.64) };
   } else if (ks === 'kostur' || ks === 'rozdzka' || ks === 'galaz') {
     const krotka = ks === 'rozdzka';
     const k0 = idle ? (krotka ? -1.3 : -(d[1] - 0.6)) : (krotka ? -1.2 : -4.5);
@@ -575,15 +590,15 @@ function renderuj(o, yaw, faza, H) {
     if (px[i * 4 + 3] === 255) { if (d === 1) put(i, [Math.round((INK[0] + g[0]) / 2), Math.round((INK[1] + g[1]) / 2), Math.round((INK[2] + g[2]) / 2)]); }
     else put(i, g, 120);
   }
+  const odwT = (v, kier) => { let x = v[0], y = v[1], z = v[2];
+      if (prz) { const xx = x * cr - y * sr; y = x * sr + y * cr; x = xx; }
+      if (pch) { const yy = y * cp - z * sp; z = y * sp + z * cp; y = yy; }
+      if (!kier) { y = y * sy0 + un; z += wyp; } return [x, y, z]; };
   // Oczy: dwa czyste piksele 1×2 tam, gdzie oko wypada na twarzy (próbkowanie dawało plamy i nierówne oczy);
   // tylko gdy ta strona twarzy patrzy w oko kamery i piksel należy do głowy (nie zasłania go hełm ani włosy).
   const gi = m.czesci.findIndex(c => c.glowa);
   if (gi >= 0) {
     const hc = m.czesci[gi].glowa, r = m.czesci[gi].hr;
-    const odwT = (v, kier) => { let x = v[0], y = v[1], z = v[2];
-      if (prz) { const xx = x * cr - y * sr; y = x * sr + y * cr; x = xx; }
-      if (pch) { const yy = y * cp - z * sp; z = y * sp + z * cp; y = yy; }
-      if (!kier) { y = y * sy0 + un; z += wyp; } return [x, y, z]; };
     for (const sx of [-1, 1]) {
       const ex = sx * (m.oczyX ?? 0.36), ey = m.oczyY ?? -0.02, ez = Math.sqrt(Math.max(0.05, 1 - ex * ex - ey * ey));
       const glowa = m.czesci[gi].obrotGlowy;
@@ -603,7 +618,13 @@ function renderuj(o, yaw, faza, H) {
       }
     }
   }
-  return { w: W, h: HH, px, ox, oy };
+  const rzutOstrza = v => {
+    const [x, y, z] = odwT(v, false);
+    const w0 = cy * x + sy * z, w2 = -sy * x + cy * z;
+    return { x: s * w0, y: -s * (y * U[1] + w2 * U[2]), z: y * B[1] + w2 * B[2] };
+  };
+  const ostrze = m.ostrze ? { koniec: rzutOstrza(m.ostrze.koniec), srodek: rzutOstrza(m.ostrze.srodek) } : undefined;
+  return { w: W, h: HH, px, ox, oy, ostrze };
 }
 
 // fasety „low-poly”: normalna przyciągnięta do 8 kierunków × 4 pochyleń

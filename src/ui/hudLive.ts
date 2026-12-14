@@ -129,6 +129,8 @@ html body.hud-kompakt #hud-ster .hs-koszt.czeka{background:#302b28;color:#fff1c9
 `;
 
 let ster: HTMLDivElement | null = null;
+let puscDrazekAtaku: (() => void) | undefined;
+let cyklDrazkaAtaku: AbortController | undefined;
 let el: {
   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement; atakAmm: HTMLElement;
   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
@@ -208,13 +210,23 @@ export function zamontujHudLive() {
     nub.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     dragAttack(dx, dy);
   });
-  const up = (e: PointerEvent) => {
-    if (start?.id !== e.pointerId) return;
+  const zakoncz = (strzal: boolean) => {
+    if (!start) return;
+    const { id } = start;
     start = null;
     nub.style.transform = '';
     atak.classList.remove('on');
-    if (e.type === 'pointerup') releaseAttack();
+    if (atak.hasPointerCapture(id)) atak.releasePointerCapture(id);
+    if (strzal) releaseAttack();
     else cancelPress();
+  };
+  puscDrazekAtaku = () => zakoncz(false);
+  cyklDrazkaAtaku = new AbortController();
+  const sygnal = { signal: cyklDrazkaAtaku.signal };
+  window.addEventListener('blur', puscDrazekAtaku, sygnal);
+  document.addEventListener('visibilitychange', puscDrazekAtaku, sygnal);
+  const up = (e: PointerEvent) => {
+    if (start?.id === e.pointerId) zakoncz(e.type === 'pointerup');
   };
   atak.addEventListener('pointerup', up);
   atak.addEventListener('pointercancel', up);
@@ -307,6 +319,9 @@ export function pokazMiernikTreningu(udzial: number, ikona: string, zysk?: numbe
 }
 
 export function odmontujHudLive() {
+  puscDrazekAtaku?.();
+  cyklDrazkaAtaku?.abort();
+  puscDrazekAtaku = cyklDrazkaAtaku = undefined;
   miernik = miernikWyp = miernikTxt = null;
   miernikIskra = null;
   document.body.classList.remove('hud-comic-a');
@@ -317,6 +332,7 @@ export function odmontujHudLive() {
 }
 
 export function hudLiveWidoczny(tryb: 'on' | 'dim' | 'off') {
+  if (tryb === 'off') puscDrazekAtaku?.();
   ster?.classList.toggle('off', tryb === 'off');
   ster?.classList.toggle('dim', tryb === 'dim');
 }

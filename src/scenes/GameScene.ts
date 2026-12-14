@@ -42,7 +42,7 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, testVehicle, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
-import { CelowanieReczne } from '../walka/celowanieReczne';
+import { CelowanieReczne, roznicaKata } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
@@ -1711,10 +1711,11 @@ export class GameScene extends Phaser.Scene {
       if (this.stany.zatrucie) this.player.vel.scale(ATAKI_SMOKA.dym.spowolnienie); // a dragon's poison slows the walk
       if (now < this.spowolnienieDo) this.player.vel.scale(this.spowolnienie); // the boss's stomp (StworAI)
     }
-    this.ruch?.krok(this.player, dt, now);
+    this.ruch?.krok(this.player, dt, now, !pieszo);
     const bx = this.player.x;
     const by = this.player.y;
     this.moveActor(this.player, dt);
+    this.krokAtaku = { x: this.player.x - bx, y: this.player.y - by };
     this.ruch?.kamera(this.player, dt);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
     const podZiemia = !!this.loch;
@@ -1900,7 +1901,7 @@ export class GameScene extends Phaser.Scene {
     this.testRide.update(this.player, session.look.postac, session.name);
     if (now < this.player.stunnedUntil || this.player.isDead) this.wyczyscCelowanie();
     this.ludzik3d?.update(this.player, dt, hold.active ? this.celowanieReczne.poza : undefined,
-      { x: this.player.x - bx, y: this.player.y - by });
+      this.krokAtaku);
     this.oprawa?.update();
     this.magia?.update(now);
     const covered = this.mapView.sniegW(this.player.x, this.player.y) >= PELNY_SNIEG;
@@ -2559,14 +2560,6 @@ export class GameScene extends Phaser.Scene {
     // An interaction is not a blow (and must not play its sound).
     const foeNear = this.enemies.some((e) => !e.isDead && !e.peaceful && Math.hypot(e.x - hit.x, e.y - hit.y) < 14 + e.size);
     if (!live() && this.interactChain(hit, strong, foeNear)) return;
-    // The weapon flies across only in a fight or at a training station; otherwise just a faint trace of the arm.
-    if (!ranged || gathering) {
-      this.animateMelee(swingAim, strong);
-      // The 3D hero swings his own weapon and leaves a blade trail; the flat flying picture is for the drawn hero.
-      if (this.ludzik3d?.widoczny) { /* the model's blow is the swing */ }
-      else if (fighting || drill || strong) this.swingWeapon(swingAim, strong);
-      else this.faintSwing(swingAim);
-    }
     // Old controls: a swing also talks, opens doors and stalls, calls a coachman. New controls (walka/live.ts):
     // only a double tap does (interact()), a swing is only a swing.
     if (ranged && !gathering) {
@@ -2608,6 +2601,17 @@ export class GameScene extends Phaser.Scene {
       const angle = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
       return Math.hypot(dx, dy) <= reach + s.size && angle <= WALKA.ciosStopnie * Math.PI / 360;
     }).sort((a, b) => Math.hypot(a.x - hit.x, a.y - hit.y) - Math.hypot(b.x - hit.x, b.y - hit.y)).slice(0, 1) : null;
+    // The weapon flies across only in a fight or at a training station; otherwise just a faint trace of the arm.
+    if (!ranged || gathering) {
+      const cel = single?.[0];
+      const moznaPchnac = !!single && (!cel || Math.abs(roznicaKata(aim,
+        Math.atan2(cel.y - (this.player.y + 2), cel.x - this.player.x))) <= Math.PI / 12);
+      this.animateMelee(swingAim, strong, false, moznaPchnac);
+      // The 3D hero swings his own weapon and leaves a blade trail; the flat flying picture is for the drawn hero.
+      if (this.ludzik3d?.widoczny) { /* the model's blow is the swing */ }
+      else if (fighting || drill || strong) this.swingWeapon(swingAim, strong);
+      else this.faintSwing(swingAim);
+    }
     for (const s of single ?? [...this.enemies]) {
       if (s.isDead || s.inAir) continue;
       if (!single && Phaser.Math.Distance.Between(hit.x, hit.y, s.x, s.y) > PLAYER.attackRadius * this.player.reach * (strong ? WALKA.zasiegMiecz : 1) + s.size && !inArc(s) && !onHero(s)) continue;
@@ -3037,14 +3041,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private swingSide = 1;
+  private krokAtaku = { x: 0, y: 0 };
 
-  private animateMelee(aim: number, strong: boolean, wir = false) {
+  private animateMelee(aim: number, strong: boolean, wir = false, moznaPchnac = false) {
     this.view3d?.hit();
     const id = meleeSound(gear.equip.bron, strong);
     const epoch = this.combatAudio.epoch;
     const sound = (ms: number) => { if (this.combatAudio.epoch === epoch) this.combatAudio.at(id, ms, () => !this.player.isDead && !this.leaving); };
     // The mixer fires when the arm reaches the sample's lead-in, also after an asynchronous weapon swap.
-    if (!this.ludzik3d?.atakuj(aim, sound, COMBAT_SOUNDS[id].cue * 1000, { mocny: strong, wir })) sound(WALKA.ciosMs * (strong ? 1.6 : 1) * .206);
+    if (!this.ludzik3d?.atakuj(aim, sound, COMBAT_SOUNDS[id].cue * 1000, { mocny: strong, wir, moznaPchnac, krok: this.krokAtaku })) sound(WALKA.ciosMs * (strong ? 1.6 : 1) * .206);
   }
 
   /**
@@ -7478,7 +7483,7 @@ export class GameScene extends Phaser.Scene {
   private updateRanged(now: number, zajety: boolean, weapon: Przedmiot | null, aim: { x: number; y: number } | null) {
     const r = consumeRelease();
     this.aimLine.clear();
-    if (zajety || this.przerwanieCelowania !== hold.przerwania || this.bronCelowania !== gear.equip.bron) return;
+    if (zajety || this.player.isDead || this.travelling || this.leaving || this.story.busy || this.przerwanieCelowania !== hold.przerwania || this.bronCelowania !== gear.equip.bron) return;
     // Holding: a golden ring fills around the hero; full = the strong attack is ready.
     // New controls: holding only aims – the strong attack is the Q / STRONG button alone (report #10).
     if (hold.active && !live()) {
@@ -7548,10 +7553,10 @@ export class GameScene extends Phaser.Scene {
     if (now - this.lastShot < cooldown(skill)) return;
     const dir = pokazany ?? this.player.facing;
     if (lukNowy) {
-      this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, true);
+      this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, true, true);
       return;
     }
-    this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now);
+    this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now, true, true, WALKA.celowanieStopnie, false, true);
   }
 
   /**
@@ -7614,6 +7619,7 @@ export class GameScene extends Phaser.Scene {
       this.emitHud();
     }
     this.rodzajSpecjalu = u.id;
+    this.pokazanoSpecjal = false;
     this.bezKosztuStrzalu = true; // the skill was paid as a whole above
     this.przebicieStrzalu = u.id === 'przebicie' ? WALKA_SPECJALNE.przebicie : 0;
     this.zywiolStrzalu = u.id === 'wachlarz' ? 'ogien' : undefined;
@@ -7632,6 +7638,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Which special fired the current shot (fireShot dresses it: streak, arcane orb, stunning bolt). */
   private rodzajSpecjalu?: string;
+  private pokazanoSpecjal = false;
 
   /** A cone or a circle around the hero: everyone in it is hit with `dmg`; returns whether anyone was. */
   private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void) {
@@ -7991,7 +7998,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** An arrow or a spell from the weapon in hand, flying in `dir` (or straight at a target near that way, aimAssist). */
-  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false) {
+  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false, kierowany = false) {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy).kierunek;
@@ -8027,7 +8034,12 @@ export class GameScene extends Phaser.Scene {
       this.emitZasoby();
     }
     this.player.facing.set(dir.x, dir.y);
-    this.ludzik3d?.atakuj(Math.atan2(dir.y, dir.x), undefined, 0, { strzal: skill });
+    if (!this.rodzajSpecjalu || !this.pokazanoSpecjal) {
+      this.ludzik3d?.atakuj(Math.atan2(dir.y, dir.x), undefined, 0, {
+        strzal: skill, luk: ammo === 'strzaly', kierowany, specjalny: strong || !!this.rodzajSpecjalu, krok: this.krokAtaku,
+      });
+      if (this.rodzajSpecjalu) this.pokazanoSpecjal = true;
+    }
     if (skill === 'magia') this.oprawa?.dlon(this.player.x + dir.x * 4, this.player.y - 7 + dir.y * 2);
     if (sound) this.combatAudio.at(shotSound(skill, strong || this.bezKosztuStrzalu), 0, () => !this.player.isDead && !this.leaving);
     this.prolog?.shot(skill);
