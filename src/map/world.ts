@@ -590,6 +590,8 @@ function worldLoader(map: CityMap): WorldLoader {
       k: all.flatMap((t) => t.k!),
       q: all.flatMap((t) => t.q!.filter(([x, y]) => inBox(x, y))),
       m: all.flatMap((t) => t.m ?? []),
+      // Odd places (ruins, towers, mills…) feed the city boards' scouting notes.
+      o: all.flatMap((t) => (t.o ?? []).filter(([, , x, y]) => inBox(x, y))),
     };
   };
 }
