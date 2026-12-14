@@ -113,7 +113,7 @@ try {
   // Widok fortu z góry przy bramie.
   await game(() => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; const w = s.city.reachableNear(b.x + b.nx * 30, b.y + b.ny * 30); s.player.setPosition(w.x, w.y); s.cameras.main.setZoom(2); });
   await czekaj(() => window.__toasty.some((t) => /Fort:/.test(t)), null, 15000);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(7000); // kawałki mapy przemalowują się z klepiskiem w tle
   await shot('brama');
   // Cały fort z góry (jak zrzut właściciela): mniejsze przybliżenie, mgła schowana na chwilę.
   await game(() => {
@@ -221,6 +221,16 @@ try {
   await game(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(2); });
   await page.waitForTimeout(1500);
   await shot('wyzwolony');
+  // Drugi pilot: Bractwo Czarnej Chorągwi – palisada z bali, cały fort z góry.
+  await game(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon); s.player.setPosition(p.x, p.y); }, [51.288, 22.312]);
+  await czekaj(() => window.__game.scene.getScene('game').forty?.lista.some((f) => f.id.includes('pilot-milocin-2')), null, 90000);
+  await game(() => {
+    const s = window.__game.scene.getScene('game'), f = s.forty.lista.find((q) => q.id.includes('pilot-milocin-2'));
+    s.cameras.main.stopFollow(); s.cameras.main.setZoom(1.5); s.cameras.main.centerOn(f.x, f.y); s.fogView.setVisible(false);
+    s.player.setPosition(f.bramy[0].x + f.bramy[0].nx * 60, f.bramy[0].y + f.bramy[0].ny * 60);
+  });
+  await page.waitForTimeout(9000);
+  await shot('calosc-choragwie');
   assert.deepEqual(errors, []);
   console.log('OK', tag);
 } catch (e) {
