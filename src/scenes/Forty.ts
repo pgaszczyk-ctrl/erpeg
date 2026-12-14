@@ -215,20 +215,24 @@ export class Forty {
       }
       return;
     }
-    // Pilotaż: fort w kratce pilota zawsze, od wskazanego domu (zwykły fort tej kratki nie powstaje).
-    let f: Fort | null = null;
+    // Pilotaż: w kratce pilota zawsze jego fort (każdego pilota tej kratki – oba Miłocińskie leżą w jednej), od
+    // wskazanego domu; zwykły fort tej kratki nie powstaje.
     const dom = this.host.dom();
-    for (const p of FORT_PILOTAZ) {
-      if (p.mapa !== this.city.id) continue;
+    const wKratce = FORT_PILOTAZ.filter((p) => {
+      if (p.mapa !== this.city.id) return false;
       const q = this.city.fromLatLon(p.lat, p.lon);
-      if (Math.floor(q.x / this.K) !== cx || Math.floor(q.y / this.K) !== cy) continue;
-      f = planujFort(this.city.id, cx, cy, this.teren, M, dom, { x: q.x, y: q.y, id: p.id, zaloga: p.zaloga });
-      break;
+      return Math.floor(q.x / this.K) === cx && Math.floor(q.y / this.K) === cy;
+    });
+    const forty: Fort[] = [];
+    for (const p of wKratce) {
+      const q = this.city.fromLatLon(p.lat, p.lon);
+      const f = planujFort(this.city.id, cx, cy, this.teren, M, dom, { x: q.x, y: q.y, id: p.id, zaloga: p.zaloga });
+      // Dwa piloty nie mogą zająć tych samych domów (obrysy się nie nakładają).
+      if (f && !forty.some((g) => g.fort.domy.some((d) => f.fort.domy.includes(d)))) forty.push(f);
     }
-    if (!f && !FORT_PILOTAZ.some((p) => { if (p.mapa !== this.city.id) return false; const q = this.city.fromLatLon(p.lat, p.lon); return Math.floor(q.x / this.K) === cx && Math.floor(q.y / this.K) === cy; }))
-      f = planujFort(this.city.id, cx, cy, this.teren, M, dom);
-    this.decyzje.set(k, f);
-    if (f) this.dodaj(f);
+    if (!wKratce.length) { const f = planujFort(this.city.id, cx, cy, this.teren, M, dom); if (f) forty.push(f); }
+    this.decyzje.set(k, forty[0] ?? null);
+    for (const f of forty) this.dodaj(f);
   }
 
   private dodaj(f: Fort) {
