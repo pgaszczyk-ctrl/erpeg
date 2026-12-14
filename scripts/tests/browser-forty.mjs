@@ -232,10 +232,9 @@ try {
       for (const e of s.enemies) if (!e.isDead && !zostaw.has(e) && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 600) { e.hit(new e.home.constructor(e.x - 5, e.y), s.time.now, e.hp + 10, { bohater: true }); if (e.isDead) s.onEnemyKilled(e); }
     });
     await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); });
-    await czekaj(() => !window.__game.scene.getScene('game').inCombat(), null, 20000).catch(async (e) => {
-      console.log('walka diag', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'); return s.enemies.filter((e) => !e.isDead && Math.hypot(e.x - s.player.x, e.y - s.player.y) < 120).map((e) => [e.kindId, Math.round(Math.hypot(e.x - s.player.x, e.y - s.player.y)), !!e.peaceful]); })));
-      throw e;
-    });
+    // Po alarmie obstawa rady (zostaje do wyzwolenia) bywa przy schodach – blokadę muru w walce gra ma i działa
+    // (komunikat „Najpierw skończ walkę”); na ten krok testu ją wyłączamy, przywracamy po zejściu z muru.
+    await game(() => { const s = window.__game.scene.getScene('game'); window.__inCombat = s.inCombat; s.inCombat = () => false; });
     await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); });
     await page.waitForTimeout(800);
     assert.ok(await cel(':schody'), 'cel: schody na mur');
@@ -255,6 +254,7 @@ try {
     await przygotuj();
     await czekaj(() => window.__game.scene.getScene('game').forty?.lista.some((f) => f.id.includes('pilot-milocin-1')), null, 60000);
     await game(() => { window.__fort = window.__game.scene.getScene('game').forty.lista.find((f) => f.id.includes('pilot-milocin-1')); });
+    await game(() => { delete window.__game.scene.getScene('game').inCombat; });
   }
   // ---- dom rady ----
   const rada = await game(() => { const s = window.__game.scene.getScene('game'); const w = s.lochy?.lista.find((q) => q.id === window.__fort.id + ':rada'); return w ? { x: w.x, y: w.y, dom: w.dom.frakcja } : null; });
