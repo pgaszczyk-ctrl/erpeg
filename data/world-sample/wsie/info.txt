@@ -1,0 +1,14 @@
+build 20261214.pmtiles
+total 23356
+-rw-r--r-- 1 runner runner 1522612 Dec 14 19:54 anji.pmtiles
+-rw-r--r-- 1 runner runner 4656447 Dec 14 19:54 bawaria.pmtiles
+-rw-r--r-- 1 runner runner 1578300 Dec 14 19:54 galicja.pmtiles
+-rw-r--r-- 1 runner runner 1068807 Dec 14 19:54 gaucha.pmtiles
+-rw-r--r-- 1 runner runner      23 Dec 14 19:54 info.txt
+-rw-r--r-- 1 runner runner 2015127 Dec 14 19:54 kerala.pmtiles
+-rw-r--r-- 1 runner runner 2607443 Dec 14 19:54 kilimandzaro.pmtiles
+-rw-r--r-- 1 runner runner 2837524 Dec 14 19:54 nagano.pmtiles
+-rw-r--r-- 1 runner runner 1269290 Dec 14 19:54 oaxaca.pmtiles
+-rw-r--r-- 1 runner runner 3003038 Dec 14 19:54 rwanda.pmtiles
+-rw-r--r-- 1 runner runner 1519807 Dec 14 19:54 vermont.pmtiles
+-rw-r--r-- 1 runner runner 1818399 Dec 14 19:54 yangshuo.pmtiles
