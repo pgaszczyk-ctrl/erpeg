@@ -34,6 +34,10 @@ export interface TerenFortu {
   zakazane(x: number, y: number): boolean;
   /** Ile budynków (każdych) w promieniu r od punktu. */
   ileBudynkow(x: number, y: number, r: number): number;
+  /** Udział (%) powierzchni budynków w kole o promieniu r (drugie podejście planera). */
+  udzial?(x: number, y: number, r: number): number;
+  /** Położenie geograficzne punktu (załogi zależą od obszaru świata); null = nieznane (wtedy jak w Europie). */
+  latLon?(x: number, y: number): { lat: number; lon: number } | null;
 }
 
 export interface GrupaFortu { id: string; rola: 'brama' | 'patrol' | 'sklad' | 'maszyna' | 'rada' | 'mur'; x: number; y: number; sklad: { kind: RodzajWroga; x: number; y: number }[]; moc: number }
@@ -168,35 +172,81 @@ export function planujFort(mapa: string, cx: number, cy: number, t: TerenFortu, 
     const f = sprobuj(id, seed, start, domy, wszystkie, t, M, r, dom, pilot?.zaloga);
     if (f) return f;
   }
+  // Drugie podejście (mapy świata, 14.12.2026) – tylko gdy zwykłe nic nie dało, więc istniejące forty się nie
+  // zmieniają: dalsze ziarna; gęstość okolicy także jako udział powierzchni domów (gęsta wieś Afryki czy Indii ma
+  // dużo małych domów); potem skupisko luźniejsze (rozproszone zagrody: Galicja, Rwanda, Vermont).
+  if (pilot) return null;
+  const R = F.drugie;
+  let drogich = 0;
+  for (const grupujM of [F.grupujM, R.grupujM]) {
+    const zakres = grupujM === F.grupujM ? ziarna.slice(6, R.ziaren) : ziarna.slice(0, R.ziaren);
+    for (const start of zakres) {
+      const f = sprobuj(id, seed, start, domy, wszystkie, t, M, r, dom, undefined, { grupujM, udzial: true, drogie: () => ++drogich <= R.drogich });
+      if (f) return f;
+      if (drogich > R.drogich) return null;
+    }
+  }
   return null;
 }
 
-function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFortu[], wszystkie: BudynekFortu[], t: TerenFortu, M: number, r: () => number, dom: { x: number; y: number } | null, stalaZaloga?: Zaloga): Fort | null {
+/** Indeks siatki domów (dla danej listy i odstępu): indeksy domów, których ramka może być ≤ g od ramki b. */
+const SASIEDZTWA = new WeakMap<BudynekFortu[], Map<number, (b: BudynekFortu) => number[]>>();
+function sasiedztwo(domy: BudynekFortu[], g: number) {
+  let m = SASIEDZTWA.get(domy);
+  if (!m) SASIEDZTWA.set(domy, (m = new Map()));
+  let f = m.get(g);
+  if (f) return f;
+  const C = 64 * 1.92, siatka = new Map<string, number[]>();
+  domy.forEach((b, k) => {
+    for (let i = Math.floor(b.x0 / C); i <= Math.floor(b.x1 / C); i++) for (let j = Math.floor(b.y0 / C); j <= Math.floor(b.y1 / C); j++) {
+      const key = `${i},${j}`, l = siatka.get(key);
+      if (l) l.push(k); else siatka.set(key, [k]);
+    }
+  });
+  f = (b: BudynekFortu) => {
+    const out = new Set<number>();
+    for (let i = Math.floor((b.x0 - g) / C); i <= Math.floor((b.x1 + g) / C); i++) for (let j = Math.floor((b.y0 - g) / C); j <= Math.floor((b.y1 + g) / C); j++)
+      for (const k of siatka.get(`${i},${j}`) ?? []) out.add(k);
+    return [...out];
+  };
+  m.set(g, f);
+  return f;
+}
+
+/** Opcje drugiego podejścia: odstęp skupiska, gęstość także jako udział powierzchni, limit drogich prób (raster). */
+interface OpcjeProby { grupujM: number; udzial: boolean; drogie: () => boolean }
+
+function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFortu[], wszystkie: BudynekFortu[], t: TerenFortu, M: number, r: () => number, dom: { x: number; y: number } | null, stalaZaloga?: Zaloga, o?: OpcjeProby): Fort | null {
   const F = FORT;
   // 1. Fragment: od domu-ziarna, zawsze najbliższy do ziarna sąsiad skupiska (zwarty kawałek ulicówki).
   const cel = F.domow[0] + Math.floor(r() * (F.domow[1] - F.domow[0] + 1));
   const s0 = srodek(start);
   const wybrane = new Set<BudynekFortu>([start]);
+  // Sąsiedzi przez siatkę (ten sam wynik co pętla po wszystkich domach: najbliższy ziarnu, remis – wcześniejszy na liście).
+  const gr = (o?.grupujM ?? F.grupujM) * M, sasiedzi = sasiedztwo(domy, gr);
+  const kandydaci = new Set<number>();
+  const dodaj = (b: BudynekFortu) => { for (const k of sasiedzi(b)) if (!wybrane.has(domy[k]) && odstepRamek(b, domy[k]) <= gr) kandydaci.add(k); };
+  dodaj(start);
   while (wybrane.size < cel) {
-    let best: BudynekFortu | null = null, bd = Infinity;
-    for (const b of domy) {
-      if (wybrane.has(b)) continue;
-      let blisko = false;
-      for (const q of wybrane) if (odstepRamek(q, b) <= F.grupujM * M) { blisko = true; break; }
-      if (!blisko) continue;
-      const s = srodek(b), d = Math.hypot(s.x - s0.x, s.y - s0.y);
-      if (d < bd) { bd = d; best = b; }
+    let best = -1, bd = Infinity;
+    for (const k of kandydaci) {
+      const s = srodek(domy[k]), d = Math.hypot(s.x - s0.x, s.y - s0.y);
+      if (d < bd || (d === bd && k < best)) { bd = d; best = k; }
     }
-    if (!best) break;
-    wybrane.add(best);
+    if (best < 0) break;
+    kandydaci.delete(best);
+    wybrane.add(domy[best]);
+    dodaj(domy[best]);
   }
   if (wybrane.size < F.minDomow) return null;
   const lista = [...wybrane];
   const sx = lista.reduce((a, b) => a + srodek(b).x, 0) / lista.length, sy = lista.reduce((a, b) => a + srodek(b).y, 0) / lista.length;
   // 2. Odludzie i dom gracza.
-  for (const [rM, maks] of F.odludzie) if (t.ileBudynkow(sx, sy, rM * M) > maks) return null;
+  const liczba = F.odludzie.every(([rM, maks]) => t.ileBudynkow(sx, sy, rM * M) <= maks);
+  if (!liczba && !(o?.udzial && t.udzial && F.odludzieUdzial.every(([rM, maks]) => t.udzial!(sx, sy, rM * M) <= maks))) return null;
   if (dom && Math.hypot(dom.x - sx, dom.y - sy) < F.odDomuKm * 1000 * M) return null;
   if (t.zakazane(sx, sy)) return null;
+  if (o && !o.drogie()) return null;
 
   // 3. Obrys jak w obozach (właściciel 14.12.2026: „obwarowany cały obszar, a nie dziwne cienkie odnogi”): wypukła
   //    obwiednia domów z zapasem marginesM, zapisana jako promień w każdym z F.boki kierunków od środka skupiska,
@@ -535,7 +585,10 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
   }
 
   // Załoga i grupy.
-  const losowa = losujWage(Object.entries(ZALOGI).map(([k, z]) => [k as Zaloga, z.waga] as [Zaloga, number]), r());
+  // Załogi, które obsadzają forty w tym miejscu świata (krasnoludy tylko w Europie, właściciel 14.12.2026).
+  const ll = t.latLon?.(start.x0 / 2 + start.x1 / 2, start.y0 / 2 + start.y1 / 2) ?? null;
+  const tu = Object.entries(ZALOGI).filter(([, z]) => !ll || !z.obszar || z.obszar(ll.lat, ll.lon));
+  const losowa = losujWage(tu.map(([k, z]) => [k as Zaloga, z.waga] as [Zaloga, number]), r());
   const zaloga = stalaZaloga ?? losowa;
   const Z = ZALOGI[zaloga];
   const grupy: GrupaFortu[] = [];

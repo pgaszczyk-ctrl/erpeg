@@ -27,6 +27,13 @@ export const FORT = {
    * 309 / 996, Jastków 565 / 1409, przedmieścia Lublina 500–1000 / 3000+). Zwarte miasto i jego skraj odpadają.
    */
   odludzie: [[1000, 700], [2000, 1500]] as [number, number][],
+  /**
+   * Odludzie także jako udział (%) powierzchni budynków w 1 i 2 km (tylko drugie podejście, gdy zwykłe nie dało fortu):
+   * forty Lublina mają w 2 km 0,4–2,3 %, gęsta wieś Rwandy czy Kilimandżaro 1,2–2,3 %, przedmieścia 4–12 %.
+   */
+  odludzieUdzial: [[1000, 3], [2000, 2.5]] as [number, number][],
+  /** Drugie podejście: ziarna 7…ziaren, potem skupisko luźniejsze (grupujM), najwyżej drogich prób z rastrem. */
+  drugie: { ziaren: 30, grupujM: 45, drogich: 6 },
   /** Mur tyle od ścian domów (obwiednia całego skupiska – jeden zwarty obwód jak w obozach). */
   marginesM: 9,
   /** Mur: tyle kierunków od środka (wierzchołków obrysu), fala na zewnątrz (udział promienia), najdalej od środka. */
@@ -96,13 +103,31 @@ export interface OpisZalogi {
   mur: 'kamien' | 'bale';
   /** Kolor proporców (tryby: miedź, chorągwie: wyblakła czerwień). */
   proporzec: string;
+  /** Gdzie na świecie ta załoga obsadza forty (brak = wszędzie). Właściciel, 14.12.2026: krasnoludy tylko w Europie. */
+  obszar?: (lat: number, lon: number) => boolean;
+}
+
+/** Europa geograficzna, z grubsza (lon, lat): od Azorów i Islandii po Ural, bez Afryki Północnej, Anatolii,
+ *  Kaukazu i Cypru; greckie wyspy przy Turcji i Tracja (Stambuł po europejskiej stronie Bosforu) w środku. */
+const EUROPA: [number, number][] = [
+  [-31, 40], [-25, 72], [60, 72], [60, 51], [51.5, 47], [47, 44], [41.5, 43], [35, 42.6], [29.15, 41.25], [29.0, 40.95],
+  [26.4, 40.2], [26.6, 39.5], [26.25, 38.6], [27.1, 37.75], [27.4, 36.9], [28.3, 36.1], [28.5, 35.5], [26.5, 34.7],
+  [23, 34.7], [14.5, 35.7], [11.7, 37.0], [8.0, 38.7], [-1.5, 37.2], [-5.6, 35.95], [-9.8, 36.1], [-31, 36.5],
+];
+export function wEuropie(lat: number, lon: number) {
+  let c = false;
+  for (let i = 0, j = EUROPA.length - 1; i < EUROPA.length; j = i++) {
+    const [xi, yi] = EUROPA[i], [xj, yj] = EUROPA[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
 }
 
 export const ZALOGI: Record<Zaloga, OpisZalogi> = {
   tryby: {
     waga: 0.62, nazwa: { pl: 'Klan Żarowych Trybów', en: 'the Glowcog Clan' },
     warta: ['krasnolud_wartownik'], strzelec: 'krasnolud_kusznik', majster: 'krasnolud_majster', szef: 'krasnolud_wodz', obstawa: 'krasnolud_wartownik',
-    mur: 'kamien', proporzec: '#c06a2a',
+    mur: 'kamien', proporzec: '#c06a2a', obszar: wEuropie,
   },
   choragwie: {
     waga: 0.38, nazwa: { pl: 'Wolne Chorągwie', en: 'the Free Banners' },

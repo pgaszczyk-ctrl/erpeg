@@ -1816,6 +1816,13 @@ export class CityMap {
     return out;
   }
 
+  /** Is the point inside an area of one of these kinds? Like areaKindsAt, but tests only those kinds' outlines. */
+  areaOfKindAt(x: number, y: number, kinds: ReadonlySet<string>): boolean {
+    for (const a of this.areaGrid.at(x, y))
+      if (kinds.has(a.kind) && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInRings(a.rings, x, y)) return true;
+    return false;
+  }
+
   /** A human description of a place: street or nearest address. */
   describe(x: number, y: number): string {
     const b = this.buildingAt(x, y - 12) ?? this.buildingAt(x, y + 12);

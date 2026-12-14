@@ -5,6 +5,7 @@ import { PRZEJETE } from '../content/przejete';
 import { punktPamieci } from '../content/miejscaPamieci';
 import type { BudynekFortu, RolaBudynku, TerenFortu } from './plan';
 
+const WODA = new Set(['water', 'wetland']);
 const pole = (r: number[]) => { let a = 0; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += (r[j] - r[i]) * (r[j + 1] + r[i + 1]) / 2; return Math.abs(a); };
 
 export function terenFortu(city: CityMap, wyklucz: (b: Building) => boolean = () => false): TerenFortu {
@@ -35,6 +36,7 @@ export function terenFortu(city: CityMap, wyklucz: (b: Building) => boolean = ()
     return m2 < 50 ? 'szopa' : 'dom';
   };
   const cache = new WeakMap<Building, BudynekFortu>();
+  const pola = new WeakMap<Building, number>();
   return {
     budynki(r) {
       miejsca();
@@ -58,13 +60,25 @@ export function terenFortu(city: CityMap, wyklucz: (b: Building) => boolean = ()
       return city.query(r).lines.filter((l) => !l.bridge).map((l) => ({ kind: l.kind, pts: l.pts, width: l.width })).sort((a, b) => a.pts[0] - b.pts[0] || a.pts[1] - b.pts[1]);
     },
     woda(x, y) {
-      const k = city.areaKindsAt(x, y);
-      return k.includes('water') || k.includes('wetland');
+      return city.areaOfKindAt(x, y, WODA);
     },
     ileBudynkow(x, y, r) {
       let n = 0;
       for (const b of city.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).buildings) if (Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y) < r) n++;
       return n;
+    },
+    udzial(x, y, r) {
+      let a = 0;
+      for (const b of city.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).buildings) {
+        if (b.open || !b.rings.length || Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y) >= r) continue;
+        let m = pola.get(b);
+        if (m === undefined) pola.set(b, (m = pole(b.rings[0]) / (M * M)));
+        a += m;
+      }
+      return (100 * a) / (Math.PI * (r / M) ** 2);
+    },
+    latLon(x, y) {
+      return city.toLatLon(x, y);
     },
     zakazane(x, y) {
       return wZakazanym(x, y) || !!punktPamieci(city, x, y);
