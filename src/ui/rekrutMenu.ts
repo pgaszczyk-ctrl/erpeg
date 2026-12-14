@@ -1,106 +1,126 @@
-import { SKORY_51, WLOSY_51, type Plec } from '../content/wygladPostaci';
+import { SKORY_51, WLOSY_51, STROJ_CHIBI, type Plec } from '../content/wygladPostaci';
+import { tx } from '../i18n';
 import { fryzura, losowyWyglad } from './postacEdytor';
 
-const KLATKI = 10;
-const OKRES = 2600;
-/** The figure is computed at the map's own size (owner, 7 Dec 2026: "jak w grze, piksele ostre")… */
-const WYSOKOSC_MAPY = 24;
-/** …and shown enlarged by a whole number of CSS px per figure pixel (no smoothing). */
-const POWIEKSZENIE = 4;
-/** Empty frame pixels kept around the figure (in figure px). */
-const ZAPAS = 1;
+interface Klatka { id: number; w: number; h: number; ox: number; oy: number; px: ArrayBuffer }
 
-interface Klatka {
-  id: number;
-  w: number;
-  h: number;
-  px: ArrayBuffer;
+// A miniature view from a balcony above the old town. Drawn once, behind the transparent figure.
+function panorama() {
+  const bg = document.createElement('canvas');
+  bg.width = 224; bg.height = 78;
+  const g = bg.getContext('2d')!;
+  const rect = (c: string,x:number,y:number,w:number,h:number) => { g.fillStyle=c; g.fillRect(x,y,w,h); };
+  const oval = (c:string,x:number,y:number,w:number,h:number) => {
+    g.fillStyle=c; g.beginPath(); g.ellipse(x,y,w,h,0,0,Math.PI*2); g.fill();
+  };
+  const sky=g.createLinearGradient(0,0,0,62);
+  sky.addColorStop(0,'#14223e'); sky.addColorStop(.59,'#47758a'); sky.addColorStop(.95,'#f1ae72');
+  g.fillStyle=sky; g.fillRect(0,0,224,78);
+  for(let i=1;i<63;i++) rect(i%3?'#a4bfd0':'#ffeba0',i*137%221,i*i*23%30,1,1);
+  oval('#fff1bc',151,18,8,8); oval('#2c4864',148,16,7,7);
+  for(let i=0;i<20;i++) rect('#eeb69255',i*41%224,28+i*7%15,8+i%7*3,1);
+  for(let l=0;l<2;l++) for(let i=0;i<26;i++){
+    const x=i*10-6*l, y=36+l*14+Math.round(9*Math.cos(.03*(x-112)))+((i*17+l*9)%11);
+    const c=l?'#1a283b':'#344760', tower=(i+l)%5===0;
+    rect(c,x,y,11,68-y);
+    for(let j=0;j<(tower?13:5);j++) rect(c,x+Math.floor(j*(tower?.4:1)),y-j,11-2*Math.floor(j*(tower?.4:1)),1);
+    if(tower){rect(c,x+5,y-17,1,8);rect('#daa866',x+6,y-17,5,2)}
+    for(let j=0;j<4;j++) if((i+j)%3)rect(j%2?'#f8ce81':'#ee9755',x+2+j%2*4,y+2+4*(j>>1),1,2);
+  }
+  rect('#101824',0,61,224,17);
+  for(let x=0;x<224;x+=12){rect('#2e3946',x,54,10,10);rect('#ae7954',x,54,10,1)}
+  oval('#0c121c',112,69,55,9);oval('#ad7540',112,67,51,9);
+  oval('#313b47',112,66,51,9);oval('#d4ad6a',112,66,46,8);
+  oval('#465665',112,66,44,7);oval('#29394b',112,66,34,6);oval('#131c2d',112,65,21,4);
+  for(const x of [51,173]){
+    rect('#111a2c',x-1,39,3,28);rect('#906146',x-3,60,7,5);
+    rect('#111a2c',x-4,36,9,12);rect('#fa9c50',x-3,37,7,9);rect('#fff4ab',x-2,38,5,7);
+    rect('#d29252',x-5,35,11,1);rect('#111a2c',x-3,33,7,2);rect('#ffc66b',x,31,1,2);
+    const glow=g.createRadialGradient(x,42,1,x,42,15);
+    glow.addColorStop(0,'#ffb13b70');glow.addColorStop(1,'#ffbf4900');g.fillStyle=glow;g.fillRect(x-15,27,30,30);
+  }
+  return bg;
 }
 
 export function podgladRekruta() {
-  const el = document.createElement('canvas');
-  el.className = 'm-rekrut';
-  el.setAttribute('aria-hidden', 'true');
-  const ctx = el.getContext('2d')!;
-  const wyglady = { k: losowyWyglad('k'), m: losowyWyglad('m') };
-  const bezRuchu = matchMedia('(prefers-reduced-motion: reduce)');
-  let worker: Worker | undefined;
-  let animacja = 0;
+  const el=document.createElement('div');
+  el.className='m-galeria';
+  const ekran=document.createElement('div');
+  ekran.className='m-podium';
+  const bg=panorama(), postac=document.createElement('canvas');
+  postac.className='m-rekrut';
+  postac.width=76; postac.height=78;
+  postac.setAttribute('aria-hidden','true');
+  ekran.append(bg,postac);
+  const panel=document.createElement('div');
+  panel.className='m-portret-akcje';
+  el.append(ekran,panel);
+  const ctx=postac.getContext('2d')!;
+  const wyglady={k:losowyWyglad('k'),m:losowyWyglad('m')};
+  const cisza=matchMedia('(prefers-reduced-motion: reduce)');
+  let worker: Worker|undefined, timer=0, plec:Plec='k', obrot=0, marsz=false;
 
-  const ustaw = (plec: Plec) => {
+  function ustaw(p:Plec) {
+    plec=p;
     worker?.terminate();
-    cancelAnimationFrame(animacja);
-    const w = wyglady[plec];
-    const o = {
-      styl: 'A', plec, fryz: fryzura(plec, w.f).chibi,
-      kolory: {
-        skora: SKORY_51[w.s].hex, wlosy: WLOSY_51[w.w].hex,
-        mundur: '#293552', spodnie: '#554031',
-      },
-      helm: 1, helmTyp: 'kaszkiet', mankiet: 1, dol: 1, oddechMenu: true,
+    window.clearInterval(timer);
+    const w=wyglady[p];
+    const o={ styl:'A',plec:p,fryz:fryzura(p,w.f).chibi,portret:true,rekrut:true,podwiniete:1,
+      kolory:{skora:SKORY_51[w.s].hex,wlosy:WLOSY_51[w.w].hex,mundur:STROJ_CHIBI.koszula,spodnie:STROJ_CHIBI.spodnie,szal:'#c64430'} };
+    const r=new Worker(new URL('../chibi/chibi.worker.ts',import.meta.url),{type:'module'});
+    worker=r;
+    const klatki:Klatka[]=[];
+    const ile=cisza.matches&&!marsz?1:marsz?8:7;
+    const rysuj=(i:number)=>{
+      const k=klatki[i];
+      ctx.clearRect(0,0,76,78);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(k.px),k.w,k.h),Math.round(38-k.ox),65-k.oy);
     };
-    const renderer = new Worker(new URL('../chibi/chibi.worker.ts', import.meta.url), { type: 'module' });
-    worker = renderer;
-    const klatki: ImageData[] = [];
-    let kadr = { x: 0, y: 0, w: 1, h: 1 };
-    const rysuj = (klatka: ImageData) => {
-      if (el.width !== kadr.w || el.height !== kadr.h) {
-        el.width = kadr.w;
-        el.height = kadr.h;
-        el.style.width = `${kadr.w * POWIEKSZENIE}px`;
-        el.style.height = `${kadr.h * POWIEKSZENIE}px`;
-      }
-      // The frame cut to the crop, pixel rows copied (no offset tricks: a negative putImageData offset drew nothing).
-      const wyc = new ImageData(kadr.w, kadr.h);
-      for (let y = 0; y < kadr.h; y++) {
-        const od = ((y + kadr.y) * klatka.width + kadr.x) * 4;
-        wyc.data.set(klatka.data.subarray(od, od + kadr.w * 4), y * kadr.w * 4);
-      }
-      ctx.putImageData(wyc, 0, 0);
-    };
-    /** One crop for every breathing frame (the union of their opaque pixels), so nothing jumps. */
-    const policzKadr = () => {
-      let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
-      for (const k of klatki) for (let y = 0; y < k.height; y++) for (let x = 0; x < k.width; x++) {
-        if (k.data[(y * k.width + x) * 4 + 3] < 20) continue;
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      }
-      const k0 = klatki[0];
-      if (x1 < 0) return { x: 0, y: 0, w: k0.width, h: k0.height };
-      x0 = Math.max(0, x0 - ZAPAS); y0 = Math.max(0, y0 - ZAPAS);
-      x1 = Math.min(k0.width - 1, x1 + ZAPAS); y1 = Math.min(k0.height - 1, y1 + ZAPAS);
-      return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-    };
-    let gotowych = 0;
-    renderer.onmessage = ({ data }: MessageEvent<Klatka>) => {
-      if (worker !== renderer || !el.isConnected) {
-        renderer.terminate();
+    r.onmessage=({data}:MessageEvent<Klatka>)=>{
+      if(worker!==r||!el.isConnected){r.terminate();return}
+      klatki[data.id]=data;
+      if(!data.id)rysuj(0);
+      if(data.id!==ile-1)return;
+      r.terminate();worker=undefined;
+      if(ile===1){
+        timer=window.setInterval(()=>{
+          if(!el.isConnected)window.clearInterval(timer);
+          else if(!cisza.matches)ustaw(plec);
+        },350);
         return;
       }
-      const { id, w, h, px } = data;
-      klatki[id] = new ImageData(new Uint8ClampedArray(px), w, h);
-      if (++gotowych < KLATKI) return;
-      renderer.terminate();
-      worker = undefined;
-      kadr = policzKadr();
-      rysuj(klatki[0]);
-      let ostatnia = 0;
-      const start = performance.now();
-      const krok = (teraz: number) => {
-        if (!el.isConnected) return;
-        // rAF's timestamp can be a little before `start`: never a negative frame.
-        const i = bezRuchu.matches ? 0 : Math.floor((Math.max(0, teraz - start) % OKRES) / OKRES * KLATKI) % KLATKI;
-        if (i !== ostatnia) rysuj(klatki[i]);
-        ostatnia = i;
-        animacja = requestAnimationFrame(krok);
-      };
-      animacja = requestAnimationFrame(krok);
+      const start=performance.now();
+      let ostatnia=0;
+      timer=window.setInterval(()=>{
+        if(!el.isConnected){window.clearInterval(timer);return}
+        const t=performance.now()-start;
+        const i=marsz?Math.floor(t/95)%8:cisza.matches?0:t%3620<120?6:Math.floor(t/410)%6;
+        if(i!==ostatnia)rysuj(i);
+        ostatnia=i;
+      },80);
     };
-    renderer.onerror = () => renderer.terminate();
-    for (let id = 0; id < KLATKI; id++) {
-      renderer.postMessage({ id, o, yaw: 0.18, faza: id / KLATKI, H: WYSOKOSC_MAPY });
+    for(let id=0;id<ile;id++){
+      const faza=marsz?id/8:(id%6)/6;
+      const poza=marsz?{chod:1,pochyl:.09}:{oddechMenu:true,mrug:id===6,glowaSkret:.09*Math.sin(faza*2*Math.PI)};
+      r.postMessage({id,o:{...o,...poza},yaw:.16+obrot*Math.PI/4,faza,H:57});
     }
-  };
+  }
+  function przycisk(parent:HTMLElement,key:string,label:string,tekst:string,fn:()=>void){
+    const b=document.createElement('button');
+    b.type='button'; b.dataset.akcja=key; b.textContent=tekst;
+    b.setAttribute('aria-label',label); b.title=label; b.onclick=fn; parent.append(b); return b;
+  }
+  przycisk(ekran,'lewo',tx('Obróć w lewo','Turn left'),'‹',()=>{obrot=(obrot+7)%8;ustaw(plec)});
+  przycisk(ekran,'prawo',tx('Obróć w prawo','Turn right'),'›',()=>{obrot=(obrot+1)%8;ustaw(plec)});
+  const los=tx('Losuj wygląd','Random look');
+  przycisk(panel,'los',los,'⚄  '+los,()=>{wyglady[plec]=losowyWyglad(plec);ustaw(plec)});
+  const chod=tx('Pokaż chód','Walk'),stop=tx('Zatrzymaj','Stop');
+  const ruch=przycisk(panel,'marsz',chod,'▷  '+chod,()=>{
+    marsz=!marsz;
+    ruch.textContent=marsz?'■  '+stop:'▷  '+chod;
+    ruch.setAttribute('aria-label',ruch.title=marsz?stop:chod);
+    ustaw(plec);
+  });
   ustaw('k');
-  return { el, ustaw, wyglad: (plec: Plec) => wyglady[plec] };
+  return {el,ustaw,wyglad:(p:Plec)=>wyglady[p]};
 }

@@ -3,7 +3,7 @@
 // tony światła z północnego zachodu, obrys #1e1a24 – jak bryły generatora świata.
 const INK = [0x1e, 0x1a, 0x24];
 const E = 32 * Math.PI / 180; // kamera 32° z góry
-const B = [0, Math.sin(E), Math.cos(E)], U = [0, Math.cos(E), -Math.sin(E)];
+
 const L = nrm([-0.5, 0.62, 0.6]);
 function nrm(v) { const d = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / d, v[1] / d, v[2] / d]; }
 const hexc = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -25,8 +25,16 @@ function rampa(hex) {
 const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
 const sph = (c, r) => p => len3(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r;
 const elip = (c, rr) => p => { const x = (p[0] - c[0]) / rr[0], y = (p[1] - c[1]) / rr[1], z = (p[2] - c[2]) / rr[2]; const k = Math.sqrt(x * x + y * y + z * z); return (k - 1) * Math.min(rr[0], rr[1], rr[2]); };
-const kaps = (a, b, r) => p => { const pa = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const h = Math.max(0, Math.min(1, (pa[0] * ba[0] + pa[1] * ba[1] + pa[2] * ba[2]) / (ba[0] * ba[0] + ba[1] * ba[1] + ba[2] * ba[2]))); return len3(pa[0] - ba[0] * h, pa[1] - ba[1] * h, pa[2] - ba[2] * h) - r; };
+const kaps = (a,b,r) => {
+  // The axis is constant over thousands of ray samples of this frame.
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=dx*dx+dy*dy+dz*dz;
+  if (!len) return sph(a,r);
+  return p=>{
+    const x=p[0]-a[0],y=p[1]-a[1],z=p[2]-a[2];
+    const h=Math.max(0,Math.min(1,(x*dx+y*dy+z*dz)/len));
+    return len3(x-dx*h,y-dy*h,z-dz*h)-r;
+  };
+};
 const rbox = (c, hs, r, rotZ = 0) => { const cs = Math.cos(rotZ), sn = Math.sin(rotZ); return p => {
   let x = p[0] - c[0], y = p[1] - c[1]; const z = p[2] - c[2]; if (rotZ) { const xx = cs * x + sn * y; y = -sn * x + cs * y; x = xx; }
   const qx = Math.abs(x) - hs[0] + r, qy = Math.abs(y) - hs[1] + r, qz = Math.abs(z) - hs[2] + r;
@@ -83,7 +91,10 @@ function czubek(pz, ty = 6.2) { const r = pozaReki(pz, 1, ty); const d = r.dlon,
 function fryzuraChibi(f, add, hairCut, hy, hr) {
   const czepek = (r = 0.5, niz = -0.35) => add(hairCut(sph([0, hy + 0.5, -0.35], hr + r), niz), 'wlosy');
   const grzywka = () => {
-    add(elip([-1.4, hy + hr * 0.62, hr * 0.62], [2.2, 1.1, 1.2]), 'wlosy');
+    add(elip([-1.6, hy + hr * .56, hr * .69], [2.15, 1.23, 1.36]), 'wlosy');
+    add(kaps([.54,hy+3.33,3.54],[-.65,hy+1.57,4.87],.71),'wlosy');
+    add(kaps([-2.9,hy+2.7,2.95],[-3.9,hy+.2,3.02],.78),'wlosy');
+    add(kaps([2.6,hy+2.3,3.75],[3.9,hy+.6,3.03],.73),'wlosy');
     add(elip([1.6, hy + hr * 0.68, hr * 0.5], [1.8, 1.0, 1.2]), 'wlosy');
   };
   const warkocz = (sx, dl) => {
@@ -127,15 +138,18 @@ function model(o, faza) {
   const sw = Math.sin(faza * Math.PI * 2), chod = o.chod || o.bieg ? 1 : 0, bieg = o.bieg ? 1 : 0;
   const oddech = o.oddechMenu || o.oddech ? (1 - Math.cos(faza * Math.PI * 2)) * 0.5 : 0;
   const bok = o.krokBok || 0, tyl = o.krokTyl ? -0.7 : 1;
-  const bob = (chod ? Math.abs(Math.cos(faza * Math.PI * 2)) * (bieg ? 1.1 : 0.5) : -0.55 * oddech) - (o.przycup ? 0.7 : 0);
-  const nogaL = chod ? sw * (bieg ? 2.3 : bok ? 0.55 : 1.5) * tyl : 0, nogaP = -nogaL;
-  const podL = chod ? Math.max(0, sw) * (bieg ? 1.5 : 0.7) : 0, podP = chod ? Math.max(0, -sw) * (bieg ? 1.5 : 0.7) : 0;
+  // The foot is planted at full stride, then clears the floor as it passes the other boot.
+  const przejscie = chod ? Math.cos(faza * Math.PI * 2) : 0;
+  const bob = (chod ? (1 - sw * sw) * (bieg ? 1.24 : 0.7) - 0.28 : -0.46 * oddech) - (o.przycup ? 0.7 : 0);
+  const nogaL = chod ? sw * (bieg ? 2.85 : bok ? 0.63 : 1.92) * tyl : 0, nogaP = -nogaL;
+  const podL = Math.max(0, przejscie) * (bieg ? 1.85 : 1.1), podP = Math.max(0, -przejscie) * (bieg ? 1.85 : 1.1);
+  const skret = chod && !o.poza ? sw * (bieg ? 0.84 : 0.54) : 0;
   const opoznienieDodatkow = chod ? Math.sin((faza - 0.15) * 2 * Math.PI) * (bieg ? 0.85 : 0.42) : 0;
   o.kolysanie = opoznienieDodatkow;
   const k = o.kolory;
   const eq = o.eq || {};
   const kd = Object.assign({}, o.kolDod || {}, koloryEkwipunku(eq));
-  const hy = 12.3 + bob, hr = A ? 5.0 : 4.7; // głowa
+  const hy = 12.3 + bob * 0.86 + (chod ? 0.13 * Math.sin(4 * Math.PI * faza) : 0), hr = A ? 5.0 : 4.7; // głowa
   const ty = 6.2 + bob;
 
   // buty i nogi
@@ -145,8 +159,8 @@ function model(o, faza) {
     if (A) {
       add(rbox([sx, 0.95 + dy, 0.35 + dz], [1.25, 0.95, 1.6], 0.75), 'buty');
       const kostka = [sx, 2.0 + dy, dz * 0.6], biodro = [sx * 0.9, 4.3 + bob, 0];
-      if (oddech) {
-        const kolano = [sx, 3.1 + bob * 0.45, 0.72 * oddech];
+      if (oddech || chod) {
+        const kolano = [sx, 3.1 + bob * 0.45 + dy * 0.55, dz * 0.45 + 0.72 * oddech + dy * 0.8 + 0.25];
         add(kaps(kostka, kolano, 1.15), 'spodnie');
         add(kaps(kolano, biodro, 1.15), 'spodnie');
       } else add(kaps(kostka, biodro, 1.15), 'spodnie');
@@ -164,16 +178,24 @@ function model(o, faza) {
   if (zb?.ksztalt === 'szata') add(A ? elip([0, ty - 2.2, 0], [3.3, 1.8, 2.5]) : rbox([0, ty - 2.2, 0], [3.2, 1.4, 2.3], 0.4), 'eqZ', { wzor: 'pola' });
   if (o.dol) add(A ? elip([0, ty - 1.9, 0], [3.4, 1.4, 2.4]) : rbox([0, ty - 1.9, 0], [3.3, 1.1, 2.2], 0.4), o.plaszcz ? 'plaszcz' : 'mundur', { wzor: 'pola' });
   // ręce
-  const rekaL = chod ? -sw * (bieg ? 2.2 : 1.1) : 0, rekaP = -rekaL;
+  const rekaL = chod ? -sw * (bieg ? 2.85 : 1.95) * tyl : 0, rekaP = -rekaL;
   for (const [sx, dz, bron] of [[-1, rekaL, false], [1, rekaP, true]]) {
-    const bark = [sx * 2.8, ty + 1.6, 0];
+    const bark = [sx * 2.8, ty + 1.6 + sx * skret * .26, sx * skret];
     let dlon = bron && o.bron ? [sx * 3.6, ty - 1.0, 1.2] : [sx * 3.6, ty - 1.4, dz];
+    if (chod) {
+      const n = bron && o.bron ? .48 : 1;
+      dlon[2] = (bron && o.bron ? 1.1 : .45) + n * dz;
+      dlon[1] += n * (Math.abs(dz) * .32 + Math.max(0, dz) * .22 + bieg * .36);
+      dlon[0] += sx * Math.abs(skret) * .42;
+    }
     const pz = o.poza ? pozaReki(o.poza, sx, ty) : null;
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
     if (A) {
       const rekaMat = zb?.ksztalt === 'szata' ? 'eqZ' : 'mundur';
-      add(kaps(bark, [(bark[0] + dlon[0]) / 2, (bark[1] + dlon[1]) / 2, (bark[2] + dlon[2]) / 2], 0.95), rekaMat);
-      add(kaps([(bark[0] + dlon[0]) / 2, (bark[1] + dlon[1]) / 2, (bark[2] + dlon[2]) / 2], dlon, 0.85), o.mankiet ? 'pas' : o.podwiniete && rekaMat === 'mundur' ? 'skora' : rekaMat);
+      const lokiec = [(bark[0] + dlon[0]) / 2 + sx * .24, (bark[1] + dlon[1]) / 2 - .18,
+        (bark[2] + dlon[2]) / 2 - (chod && !pz ? .55 + bieg * .48 : .22)];
+      add(kaps(bark, lokiec, 1.06), rekaMat);
+      add(kaps(lokiec, dlon, 0.87), o.mankiet ? 'pas' : o.podwiniete && rekaMat === 'mundur' ? 'skora' : rekaMat);
       add(sph(dlon, 0.95), 'skora');
     } else {
       add(rbox([(bark[0] + dlon[0]) / 2, (bark[1] + dlon[1]) / 2 + 0.3, (bark[2] + dlon[2]) / 2], [0.9, 1.6, 0.9], 0.25, sx * 0.12), 'mundur');
@@ -243,6 +265,7 @@ function model(o, faza) {
       }
     }
   }
+  if (skret && !o.glowaSkret) o.glowaSkret = -skret * .11;
   if (o.glowaSkret) {
     const cos = Math.cos(o.glowaSkret), sin = Math.sin(o.glowaSkret);
     const odwrotGlowy = p => [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
@@ -254,6 +277,17 @@ function model(o, faza) {
     }
   }
   if (o.peleryna) add(A ? elip([0, ty + 1.9, -0.1], [3.9, 1.5, 2.9]) : rbox([0, ty + 1.8, -0.1], [3.8, 1.2, 2.7], 0.5), o.peleryna, { wzor: o.peleryna === 'lisc' ? 'liscie' : 'zapinka' });
+  if (o.rekrut && !zb) {
+    // Folded red kerchief, brass pin and loose ends trailing behind the collar.
+    add(elip([0,ty+1.6,.24],[3.17,.87,2.52]),'szal');
+    add(kaps([-1.85,ty+1.58,1.76],[-.65,ty+.54,2.04],.54),'szal');
+    add(sph([1.66,ty+1.37,2.01],.48),'mosiadz');
+    const wiatr = (chod ? 1.5 + bieg * 1.6 : 0) + opoznienieDodatkow;
+    add(kaps([-1.8,ty+1.7,-1.7],[-3.4+opoznienieDodatkow,ty-1.6+wiatr*.69,-3.2-wiatr],.76),'szal');
+    add(kaps([-1.8,ty+1.66,-1.78],[-2.2,ty-2.24+wiatr*.55,-2.8-wiatr],.6),'szal');
+    add(rbox([-2.48,ty-.9,.41],[.86,1,1.2],.32),'pas');
+    add(sph([-2.71,ty-.73,1.58],.29),'mosiadz');
+  }
   if (o.szal) add(A ? elip([0, ty + 2.4, 0.1], [2.8, 0.9, 2.4]) : rbox([0, ty + 2.4, 0.1], [2.7, 0.7, 2.3], 0.35), 'szal');
   if (zb?.ksztalt === 'plaszcz') plaszczEq(add, ty, A, opoznienieDodatkow);
   if (o.naramiennik || zb?.naramiennik) add(A ? elip([3.3, ty + 2.0, 0], [1.6, 1.0, 1.6]) : rbox([3.3, ty + 1.9, 0], [1.5, 0.8, 1.5], 0.3), 'mosiadz', { fasety: !A });
@@ -314,7 +348,7 @@ function model(o, faza) {
       add(elip([d[0] - 2.3, ty + 7.1, d[2]], [1.2, 0.7, 0.5]), 'lisc'); add(elip([d[0] + 0.9, ty + 7.4, d[2]], [1.2, 0.7, 0.5]), 'lisc'); }
   }
   if (o.pas) czesci[czesci.findIndex(c => c.wzor === 'tulow')].skos = 1;
-  return { czesci, k, A, hy, hr, ty, ostrze, kolory: kd, kolorOczu: o.kolorOczu, usta: o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
+  return { czesci, k, A, hy, hr, ty, ostrze, kolory: kd, kolorOczu: o.kolorOczu, usta: o.portret ? { y: -.30, w: .136, h: .04, usmiech: .45 } : o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
 }
 
 // ---------- ekwipunek z opisu (content/naPostaci.ts): każdy przedmiot ze swoim kształtem i kolorami ----------
@@ -490,6 +524,8 @@ const KOLOR_MAT = k => ({
 // ---------- render ----------
 // zwraca {w, h, px: Uint8ClampedArray, ox, oy} – stopy w (ox, oy)
 function renderuj(o, yaw, faza, H) {
+  const e = o.portret ? .21 : E;
+  const B = [0,Math.sin(e),Math.cos(e)], U = [0,Math.cos(e),-Math.sin(e)];
   const s = H / 20;
   // Leave room for tall gear and for boots/weapon glow beyond the foot anchor.
   const margines = !o.stwor && H > 20 ? 4 : 0;
@@ -505,7 +541,7 @@ function renderuj(o, yaw, faza, H) {
   const loc = (w) => [cy * w[0] - sy * w[2], w[1], sy * w[0] + cy * w[2]];
   const sdf = p => { let best = 1e9, idx = -1; for (let i = 0; i < m.czesci.length; i++) { const d = m.czesci[i].sdf(p); if (d < best) { best = d; idx = i; } } return [best, idx]; };
   // całe ciało: uniesienie (skok), spłaszczenie przy lądowaniu, pochylenie w biegu, przechył przy uniku
-  const un = o.unos || 0, sy0 = o.sy || 1, pch = o.pochyl || 0, prz = o.przechyl || 0;
+  const un = o.unos || 0, sy0 = o.sy || 1, pch = o.pochyl || 0, prz = o.przechyl || ((!o.stwor && !o.poza && (o.chod || o.bieg)) ? Math.cos(faza*2*Math.PI) * (o.bieg ? -.048 : -.034) : 0);
   const cp = Math.cos(pch), sp = Math.sin(pch), cr = Math.cos(prz), sr = Math.sin(prz);
   const wyp = o.wypad || 0;
   const T = (q) => { let x = q[0], y = (q[1] - un) / sy0, z = q[2] - wyp;
@@ -513,7 +549,7 @@ function renderuj(o, yaw, faza, H) {
     if (prz) { const xx = x * cr + y * sr; y = -x * sr + y * cr; x = xx; }
     return [x, y, z]; };
   const dist = q => sdf(T(q))[0];
-  const N = 3; // próbki na piksel w osi
+  const N = o.portret ? 1 : 3; // próbki na piksel w osi
   const dw = [-B[0], -B[1], -B[2]];
   const promien = (X, Y) => {
     const R0 = zap ? 80 : 40;
@@ -530,19 +566,21 @@ function renderuj(o, yaw, faza, H) {
   };
   // przebieg zgrubny: jeden promień na piksel; pełne próbkowanie tylko przy sylwetce
   const zgrub = new Uint8Array(W * HH);
+  if (!o.portret)
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) zgrub[py * W + px] = promien((px + 0.5 - ox) / s, (oy - py - 0.5) / s) ? 1 : 0;
   const buf = new Array(W * HH);
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
-    let blisko = false;
+    let blisko = !!o.portret;
     for (let dy = -1; dy <= 1 && !blisko; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = px + dx, yy = py + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < HH && zgrub[yy * W + xx]) { blisko = true; break; } }
     if (!blisko) { buf[py * W + px] = null; continue; }
+    if(o.portret && (Math.abs(px-ox)>H*.55 || py>oy+10 || py<oy-H*1.14)) continue;
     const probki = [];
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const hit = promien((px + (a + 0.5) / N - ox) / s, (oy - (py + (b + 0.5) / N)) / s);
       if (hit) probki.push(hit);
     }
     // cienkie rzeczy (ostrza, drzewca, cięciwy) zostają linią 1 px, nawet gdy pokrywają tylko część piksela
-    if (probki.length < 4 && !(probki.length >= 2 && probki.some(h => m.czesci[h.idx].cienka))) { buf[py * W + px] = null; continue; }
+    if (probki.length < (o.portret ? 1 : 4) && !(probki.length >= 2 && probki.some(h => m.czesci[h.idx].cienka))) { buf[py * W + px] = null; continue; }
     // materiał większościowy (oczy i drobiazgi mają pierwszeństwo)
     const ile = {};
     const mats = probki.map(h => material(h, m));
@@ -573,6 +611,9 @@ function renderuj(o, yaw, faza, H) {
     const b = buf[i]; if (!b) continue;
     const hex = kol[b.mat] || '#ff00ff';
     let c = rampa(hex)[b.ton];
+    if(o.portret && b.mat==='wlosy' && b.ton===3 && buf[i-W]?.ton===2) c=przesun(c,0,.03,.095);
+    if(o.portret && b.mat==='skora' && buf[i-W]?.mat==='wlosy') c=rampa(hex)[Math.max(0,b.ton-1)];
+    if(o.portret && b.mat==='rumieniec') c=przesun(hexc(kol.skora),-.032,.08,-.095);
     if (b.mat === 'oko' || b.mat === 'biel' || b.mat === 'usta') c = hexc(hex);
     put(i, c);
   }
@@ -617,13 +658,14 @@ function renderuj(o, yaw, faza, H) {
       const nw2 = -sy * nq[0] + cy * nq[2];
       if (nq[1] * B[1] + nw2 * B[2] < 0.12) continue;
       const ex0 = Math.floor(ox + w0 * s), ey0 = Math.floor(oy - (q[1] * U[1] + w2 * U[2]) * s);
-      const wys = m.oczyWys ?? 2, szer = m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
+      const wys = o.portret ? (o.mrug ? 1 : 5) : m.oczyWys ?? 2, szer = o.portret ? 3 : m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
       for (let dy = 0; dy < wys; dy++) for (let dx = 0; dx < szer; dx++) {
         const xx = ex0 + (sx < 0 ? -dx : dx), yy = ey0 - (wys - 1) + dy;
         if (xx < 0 || yy < 0 || xx >= W || yy >= HH) continue;
         const b = buf[yy * W + xx];
         if (!b || b.czesc !== gi || !twarz.includes(b.mat)) continue;
-        put(yy * W + xx, hexc(m.kolorOczu || kol.oko));
+        if (o.portret && !o.mrug && dx === 2 && dy === 0) continue;
+        put(yy * W + xx, o.portret && !o.mrug && dx === 1 && dy === 1 ? [255,238,200] : hexc(m.kolorOczu || kol.oko));
       }
     }
   }
