@@ -161,10 +161,13 @@ try {
   await game(() => { delete window.__session.flagi['fortWstep:' + window.__fort.id]; });
   await page.waitForTimeout(300);
   // Trzy ciosy: wrota w drzazgi, cały fort wrogi.
+  // Postać testowa trzyma miecz, którego jeszcze nie udźwignie („Wymaga krzepy”) – na ciosy w bramę zwykły kij.
+  const bronTestu = await game(() => { const b = window.__gear.equip.bron; window.__gear.equip.bron = 'kijek'; return b; });
   for (let i = 0; i < 3; i++) {
     await game(() => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; s.resolveAttack({ x: b.x, y: b.y }, s.time.now); });
     await page.waitForTimeout(400);
   }
+  await game((b) => { window.__gear.equip.bron = b; }, bronTestu);
   console.log('ciosy diag', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; return { hero: [s.player.x, s.player.y], brama: [b.x, b.y, b.nx, b.ny, b.szer], toasty: window.__toasty.slice(-4), bron: window.__gear?.equip?.bron }; })));
   const poCiosach = await game(() => {
     const s = window.__game.scene.getScene('game'), f = window.__fort, b = f.bramy[0];
