@@ -124,6 +124,66 @@ try {
   await page.waitForTimeout(6000);
   await shot('calosc');
   await game(() => { const s = window.__game.scene.getScene('game'); s.fogView.setVisible(true); s.cameras.main.startFollow(s.player, true, 0.15, 0.15); s.cameras.main.setZoom(2); });
+  // ---- warta pokojowa i zamknięta brama (właściciel 14.12.2026) ----
+  const M = 1.92;
+  // Przed bramą, od zewnątrz: pierwsze miejsce, gdzie i punkt bohatera, i jego stopy (5 px niżej) są wolne.
+  await game((M) => {
+    const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0];
+    for (let d = 2.5; d < 10; d += 0.25) {
+      const x = b.x + b.nx * d * M, y = b.y + b.ny * d * M - 5;
+      if ([[0, 0], [0, 5], [-2, 5], [2, 5], [-2, 6.5], [2, 6.5]].every(([dx, dy]) => !s.city.isBlocked(x + dx, y + dy))) { s.player.setPosition(x, y); return; }
+    }
+  }, M);
+  await page.waitForTimeout(2500);
+  const przed = await game(() => {
+    const s = window.__game.scene.getScene('game'), f = window.__fort, b = f.bramy[0];
+    const st = f.fort.grupy.flatMap((g) => [...(s.lowiska.pakiety.find((q) => q.id === g.id)?.members.values() ?? [])]).filter((e) => e.active && !e.isDead);
+    return { blok: s.city.isBlocked(b.x, b.y), straz: st.length, spokojni: st.filter((e) => e.peaceful).length, wrogi: s.forty.wrogi(f), cele: s.forty.cele(s.player.x, s.player.y).map((t) => t.id.split(':').pop()) };
+  });
+  console.log('przed bramą', JSON.stringify(przed));
+  assert.ok(przed.blok, 'zamknięte wrota blokują');
+  assert.ok(przed.straz > 0 && przed.spokojni === przed.straz, 'warta pokojowa');
+  assert.ok(przed.cele.includes('warta') && przed.cele.includes('brama0'), 'rozmowa z wartą i brama');
+  await shot('brama-zamknieta');
+  // Rozmowa: ich ziemia, wstęp wzbroniony – odchodzę.
+  assert.ok(await cel(':warta'), 'cel: warta');
+  await czekaj(() => window.__ostatni && /wzbroniony|nie wpuszczamy/i.test(window.__ostatni.text), null, 5000);
+  await wybierz(/Odchodzę/);
+  await page.waitForTimeout(600);
+  // Z pozwoleniem (quest): AKCJA otwiera i zamyka wrota.
+  await game(() => { window.__session.flagi['fortWstep:' + window.__fort.id] = 1; });
+  assert.ok(await cel(':brama0'), 'cel: brama (otwórz)');
+  await page.waitForTimeout(300);
+  assert.ok(!(await game(() => window.__game.scene.getScene('game').city.isBlocked(window.__fort.bramy[0].x, window.__fort.bramy[0].y))), 'otwarte wrota przepuszczają');
+  await page.waitForTimeout(800);
+  await shot('brama-otwarta');
+  assert.ok(await cel(':brama0'), 'cel: brama (zamknij)');
+  await game(() => { delete window.__session.flagi['fortWstep:' + window.__fort.id]; });
+  await page.waitForTimeout(300);
+  // Trzy ciosy: wrota w drzazgi, cały fort wrogi.
+  for (let i = 0; i < 3; i++) {
+    await game(() => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; s.resolveAttack({ x: b.x, y: b.y }, s.time.now); });
+    await page.waitForTimeout(400);
+  }
+  console.log('ciosy diag', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; return { hero: [s.player.x, s.player.y], brama: [b.x, b.y, b.nx, b.ny, b.szer], toasty: window.__toasty.slice(-4), bron: window.__gear?.equip?.bron }; })));
+  const poCiosach = await game(() => {
+    const s = window.__game.scene.getScene('game'), f = window.__fort, b = f.bramy[0];
+    const st = f.fort.grupy.flatMap((g) => [...(s.lowiska.pakiety.find((q) => q.id === g.id)?.members.values() ?? [])]).filter((e) => e.active && !e.isDead);
+    return { blok: s.city.isBlocked(b.x, b.y), wrogi: s.forty.wrogi(f), spokojni: st.filter((e) => e.peaceful).length };
+  });
+  console.log('po ciosach', JSON.stringify(poCiosach));
+  assert.ok(poCiosach.wrogi && !poCiosach.blok && poCiosach.spokojni === 0, 'brama rozbita, fort wrogi');
+  assert.ok(await stan(() => window.__toasty.some((t) => /Alarm/.test(t))), 'alarm w forcie');
+  await page.waitForTimeout(1200);
+  await shot('brama-rozbita');
+  // Wartownicy na murze (z bliska).
+  await game(() => {
+    const s = window.__game.scene.getScene('game'), f = window.__fort, o = f.obrys;
+    s.cameras.main.stopFollow(); s.cameras.main.setZoom(3); s.cameras.main.centerOn(o[0], o[1] - 10); s.fogView.setVisible(false);
+  });
+  await page.waitForTimeout(2500);
+  await shot('mur-z-bliska');
+  await game(() => { const s = window.__game.scene.getScene('game'); s.fogView.setVisible(true); s.cameras.main.startFollow(s.player, true, 0.15, 0.15); s.cameras.main.setZoom(2); });
   // Warta przy bramie.
   await pokonaj('brama');
   await game(() => { const s = window.__game.scene.getScene('game'); s.player.setPosition(window.__fort.fort.rada.x, window.__fort.fort.rada.y); s.cameras.main.setZoom(4); });
@@ -223,7 +283,10 @@ try {
   await shot('wyzwolony');
   // Drugi pilot: Bractwo Czarnej Chorągwi – palisada z bali, cały fort z góry.
   await game(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon); s.player.setPosition(p.x, p.y); }, [51.288, 22.312]);
-  await czekaj(() => window.__game.scene.getScene('game').forty?.lista.some((f) => f.id.includes('pilot-milocin-2')), null, 90000);
+  await czekaj(() => window.__game.scene.getScene('game').forty?.lista.some((f) => f.id.includes('pilot-milocin-2')), null, 90000).catch(async (e) => {
+    console.log('diag2', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'), F = s.forty; return { lista: F?.lista.map((f) => f.id), decyzje: F && [...F.decyzje].map(([k, v]) => [k, !!v]), zadane: F && [...F.zadane.keys()], hero: [s.player.x, s.player.y] }; })));
+    throw e;
+  });
   await game(() => {
     const s = window.__game.scene.getScene('game'), f = s.forty.lista.find((q) => q.id.includes('pilot-milocin-2'));
     s.cameras.main.stopFollow(); s.cameras.main.setZoom(1.5); s.cameras.main.centerOn(f.x, f.y); s.fogView.setVisible(false);

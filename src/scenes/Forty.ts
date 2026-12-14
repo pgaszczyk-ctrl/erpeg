@@ -8,9 +8,15 @@ import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
 import { planujFort, type Fort, type GrupaFortu } from '../forty/plan';
 import { terenFortu } from '../forty/teren';
-import { rysujWoz, rysujMaszyne, rysujWozownie, rysujSchody, rysujProporzec, type Rysunek } from '../forty/rysunki';
+import { rysujWoz, rysujMaszyne, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
+import { MUR } from '../siedliska/rysunki';
+import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
+import { strojKsiegi } from '../chibi/StworyChibi';
+import { ENEMY_KINDS } from '../objects/Slime';
+import type { RodzajWroga } from '../content/fabula';
+import type { DialogRequest } from './GameScene';
 import { dodajSiedlisko } from '../siedliska/rejestr';
-import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
+import { wWielokacie, odlegloscOdObrysu, odlOdcinka } from '../siedliska/kolizje';
 import { doCanvas } from '../gen/wspolne';
 import { GEN_DOTS } from '../map/ziemia09';
 import { session } from '../quests';
@@ -30,17 +36,37 @@ export interface HostFortu {
   lochy(): LochyWejscia | null;
   naMur(f: Fort): void;
   wyklucz(b: Building): boolean;
+  /** Okno rozmowy (GameScene.dialog). */
+  rozmowa(req: DialogRequest): void;
 }
+
+/** Stwór fortu, jak go widzi ten plik (Lowiska trzyma go jako unknown). */
+type Straznik = { x: number; y: number; active: boolean; isDead: boolean; peaceful?: boolean; lastProvokedAt: number; chasing: boolean; size: number; kindId: string };
+type StanBramy = 'zamknieta' | 'otwarta' | 'rozbita';
+
+/** Forty, które w tym logowaniu ruszyły na bohatera (zaatakowana warta albo rozbita brama) – cały fort wrogi. */
+const WROGIE = new Map<number, Set<string>>();
+/** Stan wrót w tym logowaniu: klucz `${fort}:${nr bramy}`. */
+const BRAMY = new Map<number, Map<string, { stan: StanBramy; ciosy: number }>>();
 
 /** Stan fortów tej sesji gry (przeżywa restart sceny – zejście do domu rady czy wejście na mur): pokonane warty. */
 const POKONANE = new Map<number, Set<string>>();
 
-interface Postawione { obrazy: Phaser.GameObjects.Image[]; maszyna: Phaser.GameObjects.Image | null; klatka: number; dym: number }
+interface Wartownik { img: Phaser.GameObjects.Image; od: number; do: number; s: number; kier: number; kind: RodzajWroga }
+interface Postawione {
+  obrazy: Phaser.GameObjects.Image[]; maszyna: Phaser.GameObjects.Image | null; klatka: number; dym: number;
+  /** Wrota każdej bramy (obraz + stan, z którym go narysowano) i wartownicy chodzący po murze. */
+  wrota: { img: Phaser.GameObjects.Image | null; stan: StanBramy | null; klucz: string }[];
+  wartownicy: Wartownik[];
+  /** Droga po koronie muru / ganku: łamana zamknięta (px mapy) i długości narastająco. */
+  sciezka: number[]; dl: number[];
+}
 
 export class Forty {
   readonly lista: Fort[] = [];
   private decyzje = new Map<string, Fort | null>();
   private zadane = new Map<string, number>();
+  private ponowione = new Map<string, number>();
   private teren;
   private K = FORT.kratkaM * M;
   private nast = 0;
@@ -58,6 +84,92 @@ export class Forty {
     let s = POKONANE.get(session.nonce);
     if (!s) { s = new Set(); POKONANE.set(session.nonce, s); }
     return s;
+  }
+
+  /** Fort wrogi w tym logowaniu (warta zaatakowana albo brama rozbita). */
+  wrogi(f: Fort) { return WROGIE.get(session.nonce)?.has(f.id) ?? false; }
+
+  /** Quest może wpuścić bohatera (flaga `fortWstep:<id fortu>` albo `fortWstep:<załoga>` w session.flagi). */
+  pozwolenie(f: Fort) { return !!(session.flagi[`fortWstep:${f.id}`] || session.flagi[`fortWstep:${f.fort.zaloga}`]); }
+
+  private bramaStan(f: Fort, i: number) {
+    let m = BRAMY.get(session.nonce);
+    if (!m) { m = new Map(); BRAMY.set(session.nonce, m); }
+    const k = `${f.id}:${i}`;
+    let b = m.get(k);
+    if (!b) { b = { stan: 'zamknieta', ciosy: 0 }; m.set(k, b); }
+    return b;
+  }
+
+  /** Jak wrota wyglądają teraz (wolny fort: otwarte, o ile nie rozbite). */
+  private wrotaTeraz(f: Fort, i: number): StanBramy {
+    const b = this.bramaStan(f, i);
+    return b.stan === 'rozbita' ? 'rozbita' : this.wyzwolony(f) ? 'otwarta' : b.stan;
+  }
+
+  private straznicy(f: Fort): Straznik[] {
+    const out: Straznik[] = [];
+    for (const g of f.fort.grupy) {
+      const p = this.grupy.get(g.id);
+      if (p) for (const m of p.members.values()) { const e = m as Straznik; if (e?.active && !e.isDead) out.push(e); }
+    }
+    return out;
+  }
+
+  /** Cały fort rusza na bohatera: warta przestaje być pokojowa, zamknięte bramy się otwierają (wypad). */
+  private rozgniewaj(f: Fort, now: number) {
+    if (this.wrogi(f) || this.wyzwolony(f)) return;
+    let s = WROGIE.get(session.nonce);
+    if (!s) { s = new Set(); WROGIE.set(session.nonce, s); }
+    s.add(f.id);
+    f.bramy.forEach((_, i) => { const b = this.bramaStan(f, i); if (b.stan === 'zamknieta') b.stan = 'otwarta'; });
+    for (const e of this.straznicy(f)) { e.peaceful = false; e.lastProvokedAt = now; }
+    this.host.toast(tr(FORT_TEKSTY.alarm(tr(ZALOGI[f.fort.zaloga].nazwa))), 3600);
+  }
+
+  /** Cios bohatera (stopy w (px, py), cel ciosu (hx, hy)): w zamknięte wrota? Liczy ciosy, trzeci rozbija. true = cios poszedł w bramę. */
+  cios(px: number, py: number, hx: number, hy: number, now: number) {
+    for (const f of this.lista) {
+      if (this.wyzwolony(f) || Math.abs(f.x - px) > 300 * M || Math.abs(f.y - py) > 300 * M) continue;
+      for (const [i, b] of f.bramy.entries()) {
+        const st = this.bramaStan(f, i);
+        if (st.stan !== 'zamknieta') continue;
+        const tx = -b.ny, ty = b.nx, h = b.szer / 2;
+        const ax = b.x - tx * h, ay = b.y - ty * h, bx = b.x + tx * h, by = b.y + ty * h;
+        if (odlOdcinka(px, py, ax, ay, bx, by) > 4 * M || odlOdcinka(hx, hy, ax, ay, bx, by) > 3 * M) continue;
+        st.ciosy++;
+        this.scene.cameras.main.shake(90, 0.003);
+        for (let k = 0; k < 3; k++) this.klab(b.x + tx * (Math.random() - 0.5) * h, b.y + ty * (Math.random() - 0.5) * h - 6, 0x9a7048);
+        if (st.ciosy >= FORT.ciosowBramy) {
+          st.stan = 'rozbita';
+          this.host.toast(tr(FORT_TEKSTY.bramaRozbita), 2200);
+          this.rozgniewaj(f, now);
+        } else this.host.toast(tr(FORT_TEKSTY.bramaTrzeszczy(st.ciosy, FORT.ciosowBramy)), 1400);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Cios wymierzony w pokojowego strażnika (w (hx, hy)): fort wrogi, a cios trafia jak w każdego wroga. */
+  prowokacja(hx: number, hy: number, now: number) {
+    for (const f of this.lista) {
+      if (this.wrogi(f) || this.wyzwolony(f) || Math.abs(f.x - hx) > 300 * M || Math.abs(f.y - hy) > 300 * M) continue;
+      if (this.straznicy(f).some((e) => Math.hypot(e.x - hx, e.y - hy) < 14 + e.size)) this.rozgniewaj(f, now);
+    }
+  }
+
+  /** Rozmowa z wartą: ich ziemia, wstęp wzbroniony – chyba że quest pozwala; można też zaatakować. */
+  private rozmowaZWarta(f: Fort) {
+    const tryby = f.fort.zaloga === 'tryby', z = tr(ZALOGI[f.fort.zaloga].nazwa);
+    if (this.pozwolenie(f)) {
+      this.host.rozmowa({ title: tr(FORT_TEKSTY.wartaTytul(tryby)), text: tr(FORT_TEKSTY.wartaWpuszcza(tryby)), buttons: [tr(FORT_TEKSTY.wartaDzieki)], kto: null, onChoose: () => {} });
+      return;
+    }
+    this.host.rozmowa({
+      title: tr(FORT_TEKSTY.wartaTytul(tryby)), text: tr(FORT_TEKSTY.wartaZakaz(z, tryby)), buttons: [tr(FORT_TEKSTY.wartaOdchodze), tr(FORT_TEKSTY.wartaAtak)], zamknij: 0, kto: null,
+      onChoose: (i) => { if (i === 1) this.rozgniewaj(f, this.scene.time.now); },
+    });
   }
 
   /** Fort wyzwolony w tym logowaniu. */
@@ -94,8 +206,11 @@ export class Forty {
     if (this.decyzje.has(k)) return;
     const box = this.ramkaKratki(cx, cy);
     if (!this.city.ready(box)) {
-      if (!this.zadane.has(k)) {
-        this.zadane.set(k, performance.now());
+      // Prośba o kafle okolicy; ponawiana co 15 s, póki nie wszystkie są (pierwsza mogła się nie udać).
+      const t = performance.now();
+      if (!this.zadane.has(k)) this.zadane.set(k, t);
+      if (t - (this.ponowione.get(k) ?? -Infinity) > 15000) {
+        this.ponowione.set(k, t);
         void this.city.ensure((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, Math.hypot(box.x1 - box.x0, box.y1 - box.y0) / 2).catch(() => {});
       }
       return;
@@ -176,17 +291,96 @@ export class Forty {
     for (let k = 0; k < 3; k++) this.tekstura(`fort-proporzec-${F.zaloga}-${k}`, rysujProporzec(kol, k));
     for (const w of f.wieze) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), w.x + 3, w.y - 20).setDepth(w.y + 40));
     for (const b of f.bramy.slice(0, 2)) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), b.x - b.ny * (b.szer / 2 + 1.5), b.y + b.nx * (b.szer / 2 + 1.5) - 14).setDepth(b.y + 30));
-    return { obrazy, maszyna, klatka: 0, dym: 0 };
+    // Droga wartowników: korona muru (kamień – bliżej wewnętrznej krawędzi, za blankami) albo ganek za palisadą.
+    const kamien = F.zaloga === 'tryby';
+    const wsun = (kamien ? 1.5 : MUR.bale.grub / 2 + MUR.bale.ganek / 2) / G;
+    const sciezka: number[] = [], dl: number[] = [0];
+    for (let i = 0; i < f.obrys.length; i += 2) {
+      const vx = f.obrys[i], vy = f.obrys[i + 1], dx = f.x - vx, dy = f.y - vy, L = Math.hypot(dx, dy) || 1;
+      sciezka.push(vx + (dx / L) * wsun, vy + (dy / L) * wsun);
+    }
+    for (let i = 2; i <= sciezka.length; i += 2) dl.push(dl[dl.length - 1] + Math.hypot(sciezka[i % sciezka.length] - sciezka[i - 2], sciezka[(i + 1) % sciezka.length] - sciezka[i - 1]));
+    const wartownicy: Wartownik[] = [];
+    const N = FORT.naMurze, Z = ZALOGI[F.zaloga];
+    for (let k = 0; k < N.ile; k++) {
+      const od = (dl[dl.length - 1] * (k + (f.seed % 97) / 97)) / N.ile;
+      wartownicy.push({ img: this.scene.add.image(0, 0, '__DEFAULT').setVisible(false), od, do: od + N.odcinekM * M, s: od, kier: 1, kind: k === 1 ? Z.strzelec : Z.warta[0] });
+    }
+    return { obrazy, maszyna, klatka: 0, dym: 0, wrota: f.bramy.map((_, i) => ({ img: null, stan: null, klucz: `fort-wrota:${f.id}:${i}` })), wartownicy, sciezka, dl };
+  }
+
+  /** Punkt drogi wartowników w odległości s (zawija się) i kierunek marszu. */
+  private naSciezce(p: Postawione, s: number) {
+    const C = p.dl[p.dl.length - 1], t = ((s % C) + C) % C, n = p.sciezka.length / 2;
+    let i = 0;
+    while (i < n - 1 && p.dl[i + 1] < t) i++;
+    const ax = p.sciezka[i * 2], ay = p.sciezka[i * 2 + 1], bx = p.sciezka[((i + 1) % n) * 2], by = p.sciezka[((i + 1) % n) * 2 + 1];
+    const L = Math.hypot(bx - ax, by - ay) || 1, u = (t - p.dl[i]) / L;
+    return { x: ax + (bx - ax) * u, y: ay + (by - ay) * u, dx: (bx - ax) / L, dy: (by - ay) / L };
+  }
+
+  /** Wrota: obraz w stanie, w jakim są teraz (przerysowane tylko przy zmianie). */
+  private rysujWrotaFortu(f: Fort, p: Postawione) {
+    for (const [i, w] of p.wrota.entries()) {
+      const stan = this.wrotaTeraz(f, i);
+      if (stan === w.stan) continue;
+      w.img?.destroy();
+      if (this.scene.textures.exists(w.klucz)) this.scene.textures.remove(w.klucz);
+      const b = f.bramy[i], tx = -b.ny, ty = b.nx, h = b.szer / 2 + 0.3 * M;
+      const r = rysujWrota((b.x - tx * h) * G, (b.y - ty * h) * G, (b.x + tx * h) * G, (b.y + ty * h) * G, b.nx, b.ny, stan, (f.seed + i * 131) >>> 0);
+      this.tekstura(w.klucz, r);
+      const glebia = stan === 'otwarta' ? Math.max(b.y - ty * h, b.y + ty * h) - b.ny * h : Math.max(b.y - ty * h, b.y + ty * h) + 0.5;
+      w.img = this.scene.add.image(-r.kx / G, -r.ky / G, w.klucz).setOrigin(0, 0).setScale(1 / G).setDepth(glebia);
+      w.stan = stan;
+    }
+  }
+
+  /** Wartownicy chodzą tam i z powrotem po swoim odcinku muru (rysunek chibi w marszu, jak stwory). */
+  private ruszWartownikow(f: Fort, p: Postawione, dt: number, now: number) {
+    const wolny = this.wyzwolony(f);
+    const pr = pracowniaChibi(this.scene.textures), N = FORT.naMurze;
+    const hz = (f.fort.zaloga === 'tryby' ? MUR.kamien.chodnik : MUR.bale.chodnik) / G;
+    const view = this.scene.cameras.main.worldView;
+    for (const w of p.wartownicy) {
+      if (wolny) { w.img.setVisible(false); continue; }
+      w.s += w.kier * N.predkosc * dt;
+      if (w.s > w.do) { w.s = w.do; w.kier = -1; } else if (w.s < w.od) { w.s = w.od; w.kier = 1; }
+      const q = this.naSciezce(p, w.s);
+      const x = q.x + hz * 0.35, y = q.y - hz;
+      if (x < view.x - 40 || x > view.right + 40 || y < view.y - 60 || y > view.bottom + 40) { w.img.setVisible(false); continue; }
+      const st = strojKsiegi(w.kind);
+      if (!st) continue;
+      const H = Math.min(64, Math.round(20 * st.wys * Math.pow(ENEMY_KINDS[w.kind]?.scale || 1, 0.85)));
+      const yaw = Math.atan2(q.dx * w.kier, q.dy * w.kier), krok = CHIBI.katy / 8;
+      const k = ((Math.round((yaw / (Math.PI * 2)) * 8) % 8) + 8) % 8 * krok;
+      const faza = Math.floor(((now / 1000) * 2.2) % 1 * 4) / 4;
+      const kl = pr.klatka(Object.assign({}, st.o, { chod: 1 }), k, faza, 3, H, 'S') ?? pr.ma(st.o, k, 0, H, 'S');
+      if (!kl) continue;
+      if (w.img.texture.key !== kl.klucz) w.img.setTexture(kl.klucz);
+      w.img.setScale(0.5).setOrigin(kl.ox / kl.w, kl.oy / kl.h).setPosition(x, y).setDepth(q.y + 14).setVisible(true);
+    }
   }
 
   private zdejmij(id: string) {
     const p = this.postawione.get(id);
     if (!p) return;
     for (const o of p.obrazy) o.destroy();
+    for (const w of p.wrota) { w.img?.destroy(); if (this.scene.textures.exists(w.klucz)) this.scene.textures.remove(w.klucz); }
+    for (const w of p.wartownicy) w.img.destroy();
     this.postawione.delete(id);
   }
 
+  private ostatnio = 0;
   update(px: number, py: number, now: number) {
+    const dt = Math.min(0.1, Math.max(0, (now - (this.ostatnio || now)) / 1000));
+    this.ostatnio = now;
+    // Co klatkę: zamknięte wrota blokują, warta pokojowa (dopóki fort nie jest wrogi), wrota i wartownicy na murze.
+    for (const f of this.lista) {
+      f.bramy.forEach((b, i) => { b.zamknieta = this.wrotaTeraz(f, i) === 'zamknieta'; });
+      if (!this.wyzwolony(f)) { const spokoj = !this.wrogi(f); for (const e of this.straznicy(f)) e.peaceful = spokoj; }
+      const p = this.postawione.get(f.id);
+      if (p) { this.rysujWrotaFortu(f, p); this.ruszWartownikow(f, p, dt, now); }
+    }
     if (now >= this.nast) {
       this.nast = now + 700;
       const cx = Math.floor(px / this.K), cy = Math.floor(py / this.K);
@@ -231,7 +425,7 @@ export class Forty {
     }
   }
 
-  private klab(x: number, y: number) {
+  private klab(x: number, y: number, kolor = 0x8a8580) {
     if (!this.scene.textures.exists('fort-klab')) {
       const c = document.createElement('canvas');
       c.width = c.height = 8;
@@ -240,7 +434,7 @@ export class Forty {
       g.fillRect(2, 1, 4, 6); g.fillRect(1, 2, 6, 4);
       this.scene.textures.addCanvas('fort-klab', c)!.setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
-    const k = this.scene.add.image(x, y, 'fort-klab').setTint(0x8a8580).setAlpha(0.5).setScale(0.35).setDepth(y + 40);
+    const k = this.scene.add.image(x, y, 'fort-klab').setTint(kolor).setAlpha(0.5).setScale(0.35).setDepth(y + 40);
     this.scene.tweens.add({ targets: k, y: y - 16, x: x + 4, alpha: 0, scale: 0.9, duration: 1800, onComplete: () => k.destroy() });
   }
 
@@ -269,6 +463,22 @@ export class Forty {
         id: `fort:${f.id}:maszyna`, x: F.maszyna.x, y: F.maszyna.y, kind: 'use', label: tr(tryby ? FORT_TEKSTY.maszyna : FORT_TEKSTY.wozownia), krotko: tryby ? tx('Zatrzymaj', 'Stop it') : tx('Odzyskaj', 'Recover'), range: 30,
         run: () => this.wezNagrode(f, 'fortMaszyna', grupa('maszyna'), FORT.nagroda.maszyna, tr(tryby ? FORT_TEKSTY.maszynaOk : FORT_TEKSTY.wozowniaOk), tr(FORT_TEKSTY.maszynaStraz)),
       });
+      // Warta pokojowa: rozmowa z najbliższym strażnikiem; zamknięte wrota: AKCJA (otwórz z pozwoleniem, inaczej warta mówi „nie”).
+      if (!this.wyzwolony(f) && !this.wrogi(f)) {
+        let best: Straznik | null = null, bd = 22 * M;
+        for (const e of this.straznicy(f)) { const d = Math.hypot(e.x - px, e.y - py); if (d < bd) { bd = d; best = e; } }
+        if (best) out.push({ id: `fort:${f.id}:warta`, x: best.x, y: best.y, kind: 'talk', label: tr(FORT_TEKSTY.wartaTytul(F.zaloga === 'tryby')), krotko: tx('Porozmawiaj', 'Talk'), range: 44, run: () => this.rozmowaZWarta(f) });
+        for (const [i, b] of f.bramy.entries()) {
+          const st = this.bramaStan(f, i);
+          if (st.stan === 'rozbita' || Math.hypot(b.x - px, b.y - py) > 12 * M) continue;
+          const moze = this.pozwolenie(f);
+          out.push({
+            id: `fort:${f.id}:brama${i}`, x: b.x, y: b.y, kind: 'use', label: tr(FORT_TEKSTY.brama), range: 26,
+            krotko: moze ? tr(st.stan === 'zamknieta' ? FORT_TEKSTY.bramaOtworz : FORT_TEKSTY.bramaZamknij) : tr(FORT_TEKSTY.bramaZapukaj),
+            run: () => { if (moze) st.stan = st.stan === 'zamknieta' ? 'otwarta' : 'zamknieta'; else this.rozmowaZWarta(f); },
+          });
+        }
+      }
       const sch = F.schody;
       if (sch && Math.hypot(sch.x - px, sch.y - py) < R) out.push({
         id: `fort:${f.id}:schody`, x: sch.x, y: sch.y, kind: 'enter', label: tr(FORT_TEKSTY.schody), krotko: tx('Na mur', 'Up the wall'), range: 30,

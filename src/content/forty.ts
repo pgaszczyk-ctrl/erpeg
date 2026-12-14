@@ -56,6 +56,10 @@ export const FORT = {
   wiez: 4,
   /** Na jedną grupę patrolu tyle domów. */
   domowNaPatrol: 7,
+  /** Tyle ciosów rozbija zamknięte wrota (właściciel 14.12.2026). */
+  ciosowBramy: 3,
+  /** Wartownicy na murze (dekoracja): ilu chodzi, z jaką prędkością (px mapy na s) i po jakim odcinku muru (m). */
+  naMurze: { ile: 3, predkosc: 9, odcinekM: 45 },
   /** Siła obsady: mnożnik życia/ciosu stworów (głębiej mocniej). */
   moc: { brama: 1, patrol: 1.15, sklad: 1.1, maszyna: 1.25, rada: 1.4, mur: 1.2 },
   /** Nagroda za wyzwolenie (złoto i EXP), za skład i za zatrzymanie maszyny. */
@@ -129,4 +133,22 @@ export const FORT_TEKSTY = {
   wyzwolonyZnak: { pl: 'Fort jest wolny – do twojego następnego wejścia do gry.', en: 'The fort is free – until you next enter the game.' },
   nazwaRady: (z: string) => ({ pl: `Dom rady (${z})`, en: `Council house (${z})` }),
   mur: (z: string) => ({ pl: `Mur fortu (${z})`, en: `Fort wall (${z})` }),
+  // Warta pokojowa (właściciel 14.12.2026): nie atakuje, dopóki nikt jej nie zaatakuje; mówi, że to ich ziemia.
+  wartaTytul: (tryby: boolean) => (tryby ? { pl: 'Wartownik klanu', en: 'Clan sentry' } : { pl: 'Wartownik Chorągwi', en: 'Banner sentry' }),
+  wartaZakaz: (z: string, tryby: boolean) => (tryby
+    ? { pl: `Stój, wędrowcze! To ziemia – ${z}. Obcym wstęp wzbroniony, brama zostaje zamknięta. Idź swoją drogą, a nikt cię nie tknie.`, en: `Halt, traveller! This is the land of ${z}. No outsiders – the gate stays shut. Go your way and no one will touch you.` }
+    : { pl: `Hola! Teren – ${z}. Obcych nie wpuszczamy. Zawracaj, póki proszę grzecznie.`, en: `Oi! This is ${z} ground. No strangers allowed. Turn back while I'm still asking nicely.` }),
+  wartaWpuszcza: (tryby: boolean) => (tryby
+    ? { pl: 'Starszyzna wie o tobie. Przechodź – brama otworzy się, gdy jej dotkniesz.', en: 'The elders know of you. Pass – the gate will open at your hand.' }
+    : { pl: 'Herszt mówił, że przyjdziesz. Właź, tylko bez sztuczek.', en: 'The chief said you’d come. Get in – and no tricks.' }),
+  wartaOdchodze: { pl: 'Odchodzę', en: 'I’ll go' },
+  wartaAtak: { pl: '⚔ Atakuj', en: '⚔ Attack' },
+  wartaDzieki: { pl: 'Dziękuję', en: 'Thank you' },
+  alarm: (z: string) => ({ pl: `⚔ Alarm! ${z} chwyta za broń – brama się otwiera, cały fort rusza na ciebie.`, en: `⚔ Alarm! ${z} take up arms – the gate opens and the whole fort comes for you.` }),
+  brama: { pl: 'Brama fortu', en: 'Fort gate' },
+  bramaOtworz: { pl: 'Otwórz', en: 'Open' },
+  bramaZamknij: { pl: 'Zamknij', en: 'Close' },
+  bramaZapukaj: { pl: 'Zapukaj', en: 'Knock' },
+  bramaTrzeszczy: (n: number, z: number) => ({ pl: `Wrota trzeszczą… (${n}/${z})`, en: `The gate creaks… (${n}/${z})` }),
+  bramaRozbita: { pl: 'Wrota pękają w drzazgi!', en: 'The gate splinters apart!' },
 };

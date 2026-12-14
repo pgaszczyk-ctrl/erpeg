@@ -59,6 +59,12 @@ export function zablokowaneW(s: Siedlisko, x: number, y: number, M: number) {
     if (odlOdcinka(x, y, ax, ay, bx, by) <= GRUBOSC) return true;
   }
   for (const p of s.pale) if (p.brama && Math.abs(p.x - x) < 1.4 && Math.abs(p.y - y) < 1.2) return true;
+  // Zamknięte wrota fortu: odcinek między słupami bramy.
+  for (const b of s.bramy) {
+    if (!b.zamknieta) continue;
+    const tx = -b.ny, ty = b.nx, h = b.szer / 2 + 0.3 * M;
+    if (odlOdcinka(x, y, b.x - tx * h, b.y - ty * h, b.x + tx * h, b.y + ty * h) <= GRUBOSC) return true;
+  }
   // Rumowisko: głazy (podstawa ~0,8 promienia, spłaszczona jak w rzucie); bagno: martwe pnie i głębokie oczka.
   if (s.glazy) for (const g of s.glazy) if (((x - g.x) / (g.r * 0.85)) ** 2 + ((y - g.y) / (g.r * 0.6)) ** 2 < 1) return true;
   if (s.martwe) for (const m of s.martwe) if (Math.abs(m.x - x) < 1.3 && Math.abs(m.y - y) < 1) return true;

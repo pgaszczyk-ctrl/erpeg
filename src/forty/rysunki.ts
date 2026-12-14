@@ -2,7 +2,7 @@
 // ciepła maszyna krasnoludów (mosiężny kocioł z trybem i żarzącym się okienkiem; zatrzymana – ciemna), wozownia
 // z ładunkiem (chorągwie), schody na mur i proporzec na wieży. Kotwica (kx, ky) = punkt na ziemi.
 import { nowy, hex, hash, ustaw, obrysuj, ciemniej, jasniej, mieszaj, OBRYS, type Obraz } from '../gen/wspolne';
-import { wielokat } from '../siedliska/rysunki';
+import { wielokat, zKolumn, type Kolumna } from '../siedliska/rysunki';
 
 export interface Rysunek { o: Obraz; kx: number; ky: number }
 
@@ -103,4 +103,47 @@ export function rysujProporzec(kolor: string, klatka: number): Rysunek {
   }
   obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
   return { o, kx: 3, ky: 29 };
+}
+
+/**
+ * Wrota bramy fortu (właściciel 14.12.2026: „brama, którą rozwala się 3 ciosami albo otwiera akcją”): dwa skrzydła
+ * z pionowych desek z żelaznymi okuciami między słupami bramy. Współrzędne świata w px generatora: (ax, ay) i (bx, by)
+ * = słupy, (nx, ny) = normalna na zewnątrz fortu. `zamknieta` – skrzydła w świetle bramy; `otwarta` – odchylone do
+ * środka; `rozbita` – poszarpane resztki przy słupach i deski na ziemi.
+ */
+export function rysujWrota(ax: number, ay: number, bx: number, by: number, nx: number, ny: number, stan: 'zamknieta' | 'otwarta' | 'rozbita', seed: number) {
+  const L = Math.hypot(bx - ax, by - ay), tx = (bx - ax) / L, ty = (by - ay) / L, H = 26;
+  const kol: Kolumna[] = [];
+  const deska = (u: number, z: number) => {
+    if ((z >= 5 && z < 7) || (z >= H - 8 && z < H - 6)) return (Math.floor(u) % 5 === 2 && (z === 5 || z === H - 8)) ? MOSIADZ[3] : ZELAZO[z % 2 ? 0 : 1];
+    return Math.floor(u) % 3 === 0 ? DREWNO[0] : DREWNO[1 + (hash(Math.floor(u / 3), 0, seed) < 0.5 ? 1 : 0)];
+  };
+  // Skrzydło: od zawiasu (hx, hy) w kierunku (dx, dy) na długość d, grubość 3 px w poprzek.
+  const skrzydlo = (hx: number, hy: number, dx: number, dy: number, d: number, wys: (u: number) => number) => {
+    const px = -dy, py = dx;
+    for (let u = 0; u <= d; u += 0.5) {
+      const h = wys(u);
+      if (h <= 0) continue;
+      for (let w = -1.5; w <= 1.5; w += 0.5) kol.push({ x: hx + dx * u + px * w, y: hy + dy * u + py * w, z0: 0, z1: h, kolor: (z) => deska(u, z), wierzch: DREWNO[3] });
+    }
+  };
+  const pol = L / 2;
+  if (stan === 'zamknieta') {
+    skrzydlo(ax, ay, tx, ty, pol - 0.5, () => H);
+    skrzydlo(bx, by, -tx, -ty, pol - 0.5, () => H);
+  } else if (stan === 'otwarta') {
+    skrzydlo(ax, ay, -nx, -ny, pol - 1, () => H);
+    skrzydlo(bx, by, -nx, -ny, pol - 1, () => H);
+  } else {
+    skrzydlo(ax, ay, tx, ty, pol * 0.45, (u) => Math.round(4 + hash(Math.floor(u / 1.5), 1, seed) * 14 - u * 0.4));
+    skrzydlo(bx, by, -tx, -ty, pol * 0.4, (u) => Math.round(3 + hash(Math.floor(u / 1.5), 2, seed) * 12 - u * 0.4));
+    // Deski na ziemi po stronie wnętrza.
+    for (let k = 0; k < 5; k++) {
+      const a = hash(k, 3, seed) * Math.PI, d = 6 + hash(k, 4, seed) * 10, c = 0.3 + hash(k, 5, seed) * 0.4;
+      const sx = ax + tx * L * c - nx * d, sy = ay + ty * L * c - ny * d;
+      for (let u = 0; u < 8; u += 0.5) for (let w = 0; w <= 1.5; w += 0.5)
+        kol.push({ x: sx + Math.cos(a) * u - Math.sin(a) * w, y: sy + Math.sin(a) * u + Math.cos(a) * w, z0: 0, z1: 1, kolor: () => DREWNO[1], wierzch: DREWNO[2 + (k % 2)] });
+    }
+  }
+  return zKolumn(kol);
 }

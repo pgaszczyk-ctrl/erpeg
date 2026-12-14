@@ -1489,6 +1489,7 @@ export class GameScene extends Phaser.Scene {
           lochy: () => this.lochy ?? null,
           naMur: (f) => this.wejdzNaMur(f),
           wyklucz: (b) => this.mapView.przejeteWyklucz?.(b) ?? false,
+          rozmowa: (req) => this.dialog(req),
         })
       : undefined;
     if (this.lowiska) this.lowiska.forty = this.forty ?? null;
@@ -2735,6 +2736,10 @@ export class GameScene extends Phaser.Scene {
     if (requirement) { this.toast(requirement, 1500); return; }
     this.rozmowca = null; // a talk or a door below names the new speaker
     const swingAim = Math.atan2(hit.y - (this.player.y + 2), hit.x - this.player.x);
+    // Forty (właściciel 14.12.2026): cios w zamknięte wrota liczy się do ich rozbicia (3 ciosy); cios w pokojową wartę
+    // budzi cały fort – i trafia jak w każdego wroga.
+    if (this.forty?.cios(this.player.x, this.player.y + FEET.dy, hit.x, hit.y, now)) { this.animateMelee(swingAim, strong, false, false); return; }
+    this.forty?.prowokacja(hit.x, hit.y, now);
     const ranged = rangedWeapon();
     // Fighting = an enemy near the hero: then the swing is for it, never for trees, fruit or vegetables (owner, 6 Oct 2026).
     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);

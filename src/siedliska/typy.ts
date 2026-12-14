@@ -14,6 +14,8 @@ export interface Brama {
   szer: number;
   /** Brama na prawdziwej ścieżce przecinającej palisadę (wielkie obozy) – bez własnej wydeptanej ścieżki do ogniska. */
   sciezka?: boolean;
+  /** Forty: wrota zamknięte (blokują jak mur) – stan na żywo z scenes/Forty.ts. */
+  zamknieta?: boolean;
 }
 
 export interface Pal {

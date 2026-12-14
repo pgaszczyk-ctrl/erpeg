@@ -8,6 +8,7 @@ import { GEN_DOTS } from '../map/ziemia09';
 import { doCanvas } from '../gen/wspolne';
 import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, rysujMur, type Rysunek } from './rysunki';
 import type { Pal, Siedlisko } from './typy';
+import { wWielokacie } from './kolizje';
 
 const WIDOK_M = 320, ZNIKA_M = 480;
 const G = GEN_DOTS;
@@ -48,7 +49,7 @@ export class WidokSiedlisk {
     if (fort) {
       const kamien = (s as { fort?: { zaloga: string } }).fort?.zaloga === 'tryby';
       const w = s.sciany;
-      let kaw: { ax: number; ay: number; bx: number; by: number; s0: number }[] = [], dl = 0, sCal = 0, nr = 0;
+      let kaw: { ax: number; ay: number; bx: number; by: number; s0: number; zew: number }[] = [], dl = 0, sCal = 0, nr = 0;
       const zamknij = () => {
         if (!kaw.length) return;
         const r = rysujMur(kaw, kamien);
@@ -60,7 +61,11 @@ export class WidokSiedlisk {
         const L = Math.hypot(w[i + 2] - w[i], w[i + 3] - w[i + 1]);
         // Przerwa (brama) albo pełny kawałek: nowy obraz.
         if (kaw.length && (Math.hypot(w[i] - kaw[kaw.length - 1].bx / G, w[i + 1] - kaw[kaw.length - 1].by / G) > 0.01 || dl > 5 * PX_PER_M)) zamknij();
-        kaw.push({ ax: w[i] * G, ay: w[i + 1] * G, bx: w[i + 2] * G, by: w[i + 3] * G, s0: sCal * G });
+        // Która strona odcinka jest na zewnątrz fortu (normalna (−dy, dx) albo przeciwna).
+        const ddx = (w[i + 2] - w[i]) / (L || 1), ddy = (w[i + 3] - w[i + 1]) / (L || 1);
+        const mx = (w[i] + w[i + 2]) / 2, my = (w[i + 1] + w[i + 3]) / 2;
+        const zew = wWielokacie(s.obrys, mx - ddy * 2, my + ddx * 2) ? -1 : 1;
+        kaw.push({ ax: w[i] * G, ay: w[i + 1] * G, bx: w[i + 2] * G, by: w[i + 3] * G, s0: sCal * G, zew });
         dl += L; sCal += L;
       }
       zamknij();
