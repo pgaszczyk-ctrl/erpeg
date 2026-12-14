@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { GEN_DOTS } from '../map/ziemia09';
 import { doCanvas } from '../gen/wspolne';
-import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, type Rysunek } from './rysunki';
+import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, rysujMur, type Rysunek } from './rysunki';
 import type { Pal, Siedlisko } from './typy';
 
 const WIDOK_M = 320, ZNIKA_M = 480;
@@ -43,9 +43,32 @@ export class WidokSiedlisk {
       tekstury.push(klucz);
       obrazy.push(this.obraz(klucz, r, x, y, glebia));
     };
+    // Fort: ciągły gruby mur (rysujMur) kawałkami ~5 m wzdłuż ścian kolizji; same słupy bram jak w obozach.
+    const fort = s.typ === 'fort';
+    if (fort) {
+      const kamien = (s as { fort?: { zaloga: string } }).fort?.zaloga === 'tryby';
+      const w = s.sciany;
+      let kaw: { ax: number; ay: number; bx: number; by: number; s0: number }[] = [], dl = 0, sCal = 0, nr = 0;
+      const zamknij = () => {
+        if (!kaw.length) return;
+        const r = rysujMur(kaw, kamien);
+        const glebia = Math.max(...kaw.flatMap((q) => [q.ay, q.by])) / G;
+        wlasna(`siedl:${s.id}:m${nr++}`, { ...r, kx: 0, ky: 0 }, -r.kx / G, -r.ky / G, glebia);
+        kaw = []; dl = 0;
+      };
+      for (let i = 0; i < w.length; i += 4) {
+        const L = Math.hypot(w[i + 2] - w[i], w[i + 3] - w[i + 1]);
+        // Przerwa (brama) albo pełny kawałek: nowy obraz.
+        if (kaw.length && (Math.hypot(w[i] - kaw[kaw.length - 1].bx / G, w[i + 1] - kaw[kaw.length - 1].by / G) > 0.01 || dl > 5 * PX_PER_M)) zamknij();
+        kaw.push({ ax: w[i] * G, ay: w[i + 1] * G, bx: w[i + 2] * G, by: w[i + 3] * G, s0: sCal * G });
+        dl += L; sCal += L;
+      }
+      zamknij();
+    }
     // Palisada odcinkami (do 4 pali): obraz z pali w px generatora, kotwica = lewy-górny róg w świecie.
     const odc = new Map<number, Pal[]>();
     for (const p of s.pale) {
+      if (fort && !p.brama) continue;
       const l = odc.get(p.odc) ?? [];
       l.push({ ...p, x: p.x * G, y: p.y * G });
       odc.set(p.odc, l);

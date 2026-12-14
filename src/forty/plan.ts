@@ -3,10 +3,10 @@
 //  1. Skupisko: domy (≥ 50 m², bez usług i zakazanych miejsc) łączone, gdy ramki dzieli ≤ grupujM; z długiej ulicówki
 //     bierze się zwarty fragment kilkunastu domów (od domu-ziarna, najbliższe najpierw).
 //  2. Odludzie: w promieniu odludzieM najwyżej odludzieMaks budynków (zwarte miasto odpada).
-//  3. Obwód: raster 2 m – pas marginesM wokół domów, domknięcie luk (dylatacja + erozja domknijM), dziury wypełnione;
-//     odjęte: zapas od linii tranzytowych (szosa, droga główna, tory, rzeka), woda, obce budynki przecięte murem.
-//     Zostaje spójny kawałek z największą liczbą domów (fragment osady, gdy szosa dzieli wieś).
-//  4. Mur = zewnętrzny brzeg rastra, uproszczony (Douglas–Peucker) tylko tak, żeby nie wejść na dom, tor ani wodę.
+//  3. Obwód jak w obozach (właściciel 14.12.2026): wypukła obwiednia domów z zapasem marginesM, zapisana promieniem
+//     w F.boki kierunkach od środka skupiska i lekko pofalowana; przycięta przed tranzytem (szosa, droga główna, tory,
+//     rzeka), wodą i terenem zakazanym. Budynek przecięty murem: środkiem w środku – wciągnięty, inaczej mur się cofa.
+//  4. W środku całe klepisko (jak mały obóz), drzewa wykarczowane; mur ciągły i gruby (siedliska/rysunki.ts rysujMur).
 //  5. Bramy na przecięciach z bocznymi drogami i ścieżkami; gdy żadnej – brama w stronę najbliższej drogi.
 //  6. Role: brama (warta), skład z wozem (plac najdalej od domów), maszyna/wozownia (przy największym domu),
 //     dom rady (duży dom najdalej od bramy – wejście do wnętrza), schody na mur i zejście przy wieży drugiej bramy.
@@ -109,35 +109,40 @@ function odleglosc(zrodla: Uint8Array, W: number, H: number) {
   return D;
 }
 
-/** Douglas–Peucker na zamkniętym wielokącie (pary x, y). */
-function uprosc(pts: number[], tol: number): number[] {
-  const n = pts.length / 2;
-  if (n < 4) return pts;
-  // Zaczynamy od dwóch najdalszych punktów (stabilny podział zamkniętej łamanej).
-  let a = 0, b = 0, best = -1;
-  for (let i = 0; i < n; i++) { const d = Math.hypot(pts[i * 2] - pts[0], pts[i * 2 + 1] - pts[1]); if (d > best) { best = d; b = i; } }
-  const keep = new Uint8Array(n);
-  keep[a] = keep[b] = 1;
-  const krok = (i0: number, i1: number) => {
-    const stos: [number, number][] = [[i0, i1]];
-    while (stos.length) {
-      const [s, e] = stos.pop()!;
-      const len = (e - s + n) % n;
-      if (len < 2) continue;
-      let md = -1, mi = -1;
-      for (let k = 1; k < len; k++) {
-        const i = (s + k) % n;
-        const d = odlOdcinka(pts[i * 2], pts[i * 2 + 1], pts[s * 2], pts[s * 2 + 1], pts[e * 2], pts[e * 2 + 1]);
-        if (d > md) { md = d; mi = i; }
-      }
-      if (md > tol) { keep[mi] = 1; stos.push([s, mi], [mi, e]); }
-    }
-  };
-  krok(a, b);
-  krok(b, a);
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[i * 2], pts[i * 2 + 1]);
-  return out;
+/** Punkt w budynku albo bliżej niż r od jego ściany. */
+function blisko(b: BudynekFortu, x: number, y: number, r: number) {
+  if (x < b.x0 - r || x > b.x1 + r || y < b.y0 - r || y > b.y1 + r) return false;
+  let w = false;
+  for (const ring of b.rings) {
+    if (wWielokacie(ring, x, y)) w = !w;
+    const n = ring.length / 2;
+    for (let i = 0; i < n; i++) if (odlOdcinka(x, y, ring[i * 2], ring[i * 2 + 1], ring[((i + 1) % n) * 2], ring[((i + 1) % n) * 2 + 1]) < r) return true;
+  }
+  return w;
+}
+
+/** Wypukła otoczka punktów (łańcuch monotoniczny), wierzchołki po kolei. */
+function otoczkaWypukla(p: [number, number][]): [number, number][] {
+  const pts = [...p].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const kr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const dol: [number, number][] = [], gora: [number, number][] = [];
+  for (const q of pts) { while (dol.length >= 2 && kr(dol[dol.length - 2], dol[dol.length - 1], q) <= 0) dol.pop(); dol.push(q); }
+  for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (gora.length >= 2 && kr(gora[gora.length - 2], gora[gora.length - 1], q) <= 0) gora.pop(); gora.push(q); }
+  return dol.slice(0, -1).concat(gora.slice(0, -1));
+}
+
+/** Odległość od (x, y) w kierunku (dx, dy) do brzegu wielokąta wypukłego, w którym leży punkt. */
+function promienWKierunku(o: [number, number][], x: number, y: number, dx: number, dy: number) {
+  let best = 0;
+  for (let i = 0; i < o.length; i++) {
+    const [ax, ay] = o[i], [bx, by] = o[(i + 1) % o.length];
+    const ex = bx - ax, ey = by - ay, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const tt = ((ax - x) * ey - (ay - y) * ex) / den, u = ((ax - x) * dy - (ay - y) * dx) / den;
+    if (tt > 0 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.max(best, tt);
+  }
+  return best;
 }
 
 /**
@@ -193,62 +198,38 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
   if (dom && Math.hypot(dom.x - sx, dom.y - sy) < F.odDomuKm * 1000 * M) return null;
   if (t.zakazane(sx, sy)) return null;
 
-  // 3. Raster.
+  // 3. Obrys jak w obozach (właściciel 14.12.2026: „obwarowany cały obszar, a nie dziwne cienkie odnogi”): wypukła
+  //    obwiednia domów z zapasem marginesM, zapisana jako promień w każdym z F.boki kierunków od środka skupiska,
+  //    lekko pofalowana na zewnątrz; promień przycięty przed linią tranzytową, wodą i terenem zakazanym. Budynek
+  //    przecięty murem: środkiem w obrysie – wciągnięty do fortu (mur go obchodzi), inaczej mur cofa się przed nim.
   const g = F.kratkaRastraM * M;
-  const pad = (F.marginesM + F.domknijM + 14) * M;
+  const pad = F.zapasRastraM * M;
   const R0 = { x0: Math.min(...lista.map((b) => b.x0)) - pad, y0: Math.min(...lista.map((b) => b.y0)) - pad, x1: Math.max(...lista.map((b) => b.x1)) + pad, y1: Math.max(...lista.map((b) => b.y1)) + pad };
   const W = Math.ceil((R0.x1 - R0.x0) / g), H = Math.ceil((R0.y1 - R0.y0) / g);
   if (W * H > 260_000) return null;
   const X = (i: number) => R0.x0 + (i + 0.5) * g, Y = (j: number) => R0.y0 + (j + 0.5) * g;
-  const obce = wszystkie.filter((b) => !wybrane.has(b) && b.x1 > R0.x0 && b.x0 < R0.x1 && b.y0 < R0.y1 && b.y1 > R0.y0);
-  // Kratki budynków (wybrane = 1, obce = indeks+2 w tablicy obcych przez osobną mapę).
-  const nasze = new Uint8Array(W * H), wszystkieB = new Uint8Array(W * H);
-  const obcyW = new Int32Array(W * H).fill(-1);
-  const zaznacz = (b: BudynekFortu, f: (i: number) => void) => {
+  const kratka = (x: number, y: number) => {
+    const i = Math.floor((x - R0.x0) / g), j = Math.floor((y - R0.y0) / g);
+    return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i;
+  };
+  // Budynki w rastrze: indeks budynku w każdej jego kratce.
+  const bR = wszystkie.filter((b) => b.x1 > R0.x0 && b.x0 < R0.x1 && b.y0 < R0.y1 && b.y1 > R0.y0);
+  const budW = new Int32Array(W * H).fill(-1);
+  bR.forEach((b, k) => {
     const i0 = Math.max(0, Math.floor((b.x0 - R0.x0) / g)), i1 = Math.min(W - 1, Math.ceil((b.x1 - R0.x0) / g));
     const j0 = Math.max(0, Math.floor((b.y0 - R0.y0) / g)), j1 = Math.min(H - 1, Math.ceil((b.y1 - R0.y0) / g));
+    let jest = false;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const x = X(i), y = Y(j);
       let w = false;
-      for (const ring of b.rings) if (wWielokacie(ring, x, y)) w = !w;
-      // Bardzo mały dom: zaznacz chociaż kratkę środka.
-      if (w) f(j * W + i);
+      for (const ring of b.rings) if (wWielokacie(ring, X(i), Y(j))) w = !w;
+      if (w) { budW[j * W + i] = k; jest = true; }
     }
-  };
-  for (const b of lista) zaznacz(b, (i) => { nasze[i] = 1; wszystkieB[i] = 1; });
-  obce.forEach((b, k) => zaznacz(b, (i) => { wszystkieB[i] = 1; obcyW[i] = k; }));
-  for (const b of lista) { const s = srodek(b); const i = Math.floor((s.x - R0.x0) / g), j = Math.floor((s.y - R0.y0) / g); if (i >= 0 && j >= 0 && i < W && j < H) { nasze[j * W + i] = 1; wszystkieB[j * W + i] = 1; } }
-  const dNasze = odleglosc(nasze, W, H);
-  const reg = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) reg[i] = dNasze[i] * F.kratkaRastraM <= F.marginesM ? 1 : 0;
-  // Domknięcie luk: dylatacja, potem erozja.
-  const dReg = odleglosc(reg, W, H);
-  const dyl = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) dyl[i] = dReg[i] * F.kratkaRastraM <= F.domknijM ? 1 : 0;
-  const neg = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) neg[i] = dyl[i] ? 0 : 1;
-  // Brzeg rastra to „zewnątrz” (erozja od brzegu też działa).
-  for (let i = 0; i < W; i++) { neg[i] = 1; neg[(H - 1) * W + i] = 1; }
-  for (let j = 0; j < H; j++) { neg[j * W] = 1; neg[j * W + W - 1] = 1; }
-  const dNeg = odleglosc(neg, W, H);
-  for (let i = 0; i < W * H; i++) reg[i] = reg[i] || dNeg[i] * F.kratkaRastraM > F.domknijM ? 1 : 0;
-  // Obce budynki przecięte obwodem: w większości w środku – dołączone (z marginesem), inaczej wycięte.
-  const wSrodkuObcy = new Map<number, [number, number]>();
-  for (let i = 0; i < W * H; i++) if (obcyW[i] >= 0) { const q = wSrodkuObcy.get(obcyW[i]) ?? [0, 0]; q[0]++; if (reg[i]) q[1]++; wSrodkuObcy.set(obcyW[i], q); }
-  const dolaczone = new Uint8Array(W * H), wyciete = new Uint8Array(W * H);
-  for (let i = 0; i < W * H; i++) {
-    const k = obcyW[i];
-    if (k < 0) continue;
-    const [n, w] = wSrodkuObcy.get(k)!;
-    if (w === 0) continue;
-    if (w / n >= 0.5) dolaczone[i] = 1; else wyciete[i] = 1;
-  }
-  const dDol = odleglosc(dolaczone, W, H), dWyc = odleglosc(wyciete, W, H);
-  for (let i = 0; i < W * H; i++) {
-    if (dDol[i] * F.kratkaRastraM <= 4) reg[i] = 1;
-    if (dWyc[i] * F.kratkaRastraM <= 3) reg[i] = 0;
-  }
-  // Tranzyt i woda: poza fortem (wygrywają ze wszystkim).
+    if (!jest) { const q = kratka(srodek(b).x, srodek(b).y); if (q >= 0) budW[q] = k; }
+  });
+  const zBud = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) zBud[i] = budW[i] >= 0 ? 1 : 0;
+  const dBud = odleglosc(zBud, W, H);
+  // Tranzyt: odległość (px mapy) od krawędzi linii tranzytowej.
   const tranzyt = t.linie(R0).filter((l) => F.tranzyt.includes(l.kind));
   const bramne = t.linie(R0).filter((l) => F.bramne.includes(l.kind));
   const dTr = new Float32Array(W * H).fill(1e9);
@@ -264,122 +245,97 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
       }
     }
   }
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const k = j * W + i;
-    if (!reg[k]) continue;
-    if (dTr[k] < F.odTraktuM * M || t.woda(X(i), Y(j)) || t.zakazane(X(i), Y(j))) reg[k] = 0;
-  }
-  // Brzeg rastra zawsze zewnątrz.
-  for (let i = 0; i < W; i++) { reg[i] = 0; reg[(H - 1) * W + i] = 0; }
-  for (let j = 0; j < H; j++) { reg[j * W] = 0; reg[j * W + W - 1] = 0; }
-  // 4. Spójny kawałek z największą liczbą domów (fragment, gdy szosa dzieli osadę).
-  const lab = new Int32Array(W * H).fill(-1);
-  let nLab = 0;
-  const stos: number[] = [];
-  for (let s = 0; s < W * H; s++) {
-    if (!reg[s] || lab[s] >= 0) continue;
-    lab[s] = nLab; stos.push(s);
-    while (stos.length) {
-      const k = stos.pop()!, x = k % W, y = (k / W) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-        const q = ny * W + nx;
-        if (reg[q] && lab[q] < 0) { lab[q] = nLab; stos.push(q); }
-      }
-    }
-    nLab++;
-  }
-  if (!nLab) return null;
-  // Dom należy do kawałka, gdy cały (każda jego kratka) w nim leży.
-  const calyW = (b: BudynekFortu): number => {
-    let l = -2;
-    const i0 = Math.max(0, Math.floor((b.x0 - R0.x0) / g)), i1 = Math.min(W - 1, Math.ceil((b.x1 - R0.x0) / g));
-    const j0 = Math.max(0, Math.floor((b.y0 - R0.y0) / g)), j1 = Math.min(H - 1, Math.ceil((b.y1 - R0.y0) / g));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      let w = false;
-      for (const ring of b.rings) if (wWielokacie(ring, X(i), Y(j))) w = !w;
-      if (!w) continue;
-      const q = lab[j * W + i];
-      if (q < 0) return -1;
-      if (l === -2) l = q; else if (l !== q) return -1;
-    }
-    return l;
+  const N = F.boki;
+  const fazy = [r() * TAU, r() * TAU];
+  const szum = Array.from({ length: N }, () => r() - 0.5);
+  const fala = Array.from({ length: N }, (_, i) => {
+    const a = (i / N) * TAU;
+    return 1 + F.fala * (0.5 + 0.5 * (Math.sin(a * 2 + fazy[0]) * 0.55 + Math.sin(a * 3 + fazy[1]) * 0.3 + szum[i] * 0.3));
+  });
+  const zlyPunkt = (x: number, y: number) => {
+    const k = kratka(x, y);
+    return k < 0 || dTr[k] < F.odTraktuM * M || t.woda(x, y) || t.zakazane(x, y);
   };
-  const ile = new Array(nLab).fill(0);
-  const domW = new Map<BudynekFortu, number>();
-  for (const b of lista) { const l = calyW(b); domW.set(b, l); if (l >= 0) ile[l]++; }
-  let najl = 0;
-  for (let l = 1; l < nLab; l++) if (ile[l] > ile[najl]) najl = l;
-  if (ile[najl] < F.minDomow) return null;
-  for (let k = 0; k < W * H; k++) reg[k] = lab[k] === najl ? 1 : 0;
-  // Wypełnij dziury (staw w środku zostaje wodą, ale mur go nie okrąża).
-  const zew = new Uint8Array(W * H);
-  stos.length = 0;
-  for (let i = 0; i < W; i++) for (const j of [0, H - 1]) { const k = j * W + i; if (!reg[k] && !zew[k]) { zew[k] = 1; stos.push(k); } }
-  for (let j = 0; j < H; j++) for (const i of [0, W - 1]) { const k = j * W + i; if (!reg[k] && !zew[k]) { zew[k] = 1; stos.push(k); } }
-  while (stos.length) {
-    const k = stos.pop()!, x = k % W, y = (k / W) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const nx = x + dx, ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const q = ny * W + nx;
-      if (!reg[q] && !zew[q]) { zew[q] = 1; stos.push(q); }
+  const wnetrzeFortu = new Set<BudynekFortu>(lista);
+  // Promienie: wypukła obwiednia (każdy wierzchołek domu otoczony kółkiem marginesu), fala, przycięcie.
+  const promienie = () => {
+    const pkt: [number, number][] = [];
+    const m = F.marginesM * M;
+    for (const b of wnetrzeFortu) for (const ring of b.rings) for (let k = 0; k + 1 < ring.length; k += 2)
+      for (let q = 0; q < 8; q++) pkt.push([ring[k] + Math.cos((q / 8) * TAU) * m, ring[k + 1] + Math.sin((q / 8) * TAU) * m]);
+    const otoczka = otoczkaWypukla(pkt);
+    const rho: number[] = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * TAU, dx = Math.cos(a), dy = Math.sin(a);
+      let p = promienWKierunku(otoczka, sx, sy, dx, dy) * fala[i];
+      for (let d = 0; d < p + 2 * M; d += 1 * M) if (zlyPunkt(sx + dx * d, sy + dy * d)) { p = Math.min(p, d - 2 * M); break; }
+      rho.push(Math.max(0, p));
     }
-  }
-  for (let k = 0; k < W * H; k++) if (!zew[k]) reg[k] = 1;
-
-  // 5. Obrys: śledzenie brzegu (Moore) po środkach kratek.
-  let k0 = -1;
-  for (let k = 0; k < W * H && k0 < 0; k++) if (reg[k]) k0 = k;
-  const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
-  const kontur: number[] = [];
-  {
-    let cur = k0, dir = 6;
-    const sx0 = k0 % W, sy0 = (k0 / W) | 0;
-    for (let it = 0; it < W * H * 2; it++) {
-      const x = cur % W, y = (cur / W) | 0;
-      kontur.push(X(x), Y(y));
-      let found = -1;
-      for (let k = 0; k < 8; k++) {
-        const d = (dir + 6 + k) % 8, nx = x + N8[d][0], ny = y + N8[d][1];
-        if (nx >= 0 && ny >= 0 && nx < W && ny < H && reg[ny * W + nx]) { found = d; break; }
-      }
-      if (found < 0) break;
-      cur = (y + N8[found][1]) * W + (x + N8[found][0]);
-      dir = found;
-      if (cur === k0 && kontur.length > 4 && (cur % W) === sx0 && ((cur / W) | 0) === sy0) break;
-    }
-  }
-  if (kontur.length < 12) return null;
-  // Kontrola: odcinek muru nie może wejść na dom (zapas 1,5 m), wodę ani pas tranzytu.
-  const dBud = odleglosc(wszystkieB, W, H);
-  const kratka = (x: number, y: number) => {
-    const i = Math.floor((x - R0.x0) / g), j = Math.floor((y - R0.y0) / g);
-    return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i;
+    return rho;
   };
-  const dobryMur = (ob: number[]) => {
-    const n = ob.length / 2;
-    for (let i = 0; i < n; i++) {
-      const ax = ob[i * 2], ay = ob[i * 2 + 1], bx = ob[((i + 1) % n) * 2], by = ob[((i + 1) % n) * 2 + 1];
+  const wielokat = (rho: number[]) => { const o: number[] = []; for (let i = 0; i < N; i++) { const a = (i / N) * TAU; o.push(sx + Math.cos(a) * rho[i], sy + Math.sin(a) * rho[i]); } return o; };
+  // Kłopoty muru: odcinki, które wchodzą na budynek (zapas 1,5 m), w pas tranzytu albo w wodę; zwraca też budynki.
+  const klopoty = (rho: number[]) => {
+    const zle: number[] = [];
+    const bud = new Set<number>();
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, ai = (i / N) * TAU, aj = (j / N) * TAU;
+      const ax = sx + Math.cos(ai) * rho[i], ay = sy + Math.sin(ai) * rho[i], bx = sx + Math.cos(aj) * rho[j], by = sy + Math.sin(aj) * rho[j];
       const L = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (0.8 * M)));
+      let zly = false;
       for (let q = 0; q <= L; q++) {
         const x = ax + ((bx - ax) * q) / L, y = ay + ((by - ay) * q) / L, k = kratka(x, y);
-        if (k < 0) return false;
-        if (dBud[k] * F.kratkaRastraM < 1.5 || dTr[k] < F.odTraktuM * 0.6 * M || t.woda(x, y)) return false;
+        if (k < 0) { zly = true; continue; }
+        if (dBud[k] * F.kratkaRastraM < 4) {
+          // Blisko budynku (raster 2 m jest za gruby): dokładnie – w obrysie albo bliżej niż 1,5 m od ściany.
+          const ki = k % W, kj = (k / W) | 0;
+          for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+            const ii = ki + di, jj = kj + dj;
+            if (ii < 0 || jj < 0 || ii >= W || jj >= H) continue;
+            const bi = budW[jj * W + ii];
+            if (bi < 0 || bud.has(bi)) continue;
+            if (blisko(bR[bi], x, y, 1.5 * M)) { bud.add(bi); zly = true; }
+          }
+        }
+        if (dTr[k] < F.odTraktuM * 0.6 * M || t.woda(x, y)) zly = true;
       }
+      if (zly) zle.push(i);
     }
-    return true;
+    return { zle, bud };
   };
-  let obrys = kontur;
-  for (const tol of [2.2, 1.2, 0.6]) { const u = uprosc(kontur, tol * M); if (u.length >= 8 && dobryMur(u)) { obrys = u; break; } }
-  if (obrys === kontur && !dobryMur(kontur)) return null;
-  // Domy w obwodzie: wybrane w środku; budynki obce w środku – zakazane albo z usługą = fort odpada (świątynia zostaje).
+  let rho = promienie();
+  for (let it = 0; it < 4; it++) {
+    const ob = wielokat(rho);
+    let dodane = 0;
+    for (const k of klopoty(rho).bud) {
+      const b = bR[k];
+      if (wnetrzeFortu.has(b) || b.rola === 'zakazany' || b.rola === 'usluga') continue;
+      const s = srodek(b);
+      if (!wWielokacie(ob, s.x, s.y)) continue;
+      wnetrzeFortu.add(b);
+      dodane++;
+    }
+    if (!dodane) break;
+    rho = promienie();
+  }
+  // Co zostało: mur cofa się (oba końce złego odcinka bliżej środka), aż ominie wszystko.
+  for (let it = 0; ; it++) {
+    const { zle } = klopoty(rho);
+    if (!zle.length) break;
+    if (it >= 80) return null;
+    for (const i of zle) { rho[i] *= 0.96; rho[(i + 1) % N] *= 0.96; }
+  }
+  if (Math.max(...rho) > F.maksPromienM * M || Math.min(...rho) < 6 * M) return null;
+  const obrys = wielokat(rho);
+  // Wnętrze w rastrze (do szukania miejsc na role).
+  const reg = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (wWielokacie(obrys, X(i), Y(j))) reg[j * W + i] = 1;
+  // Domy w obwodzie: każdy dom środkiem w obrysie; budynek zakazany albo z usługą w środku = fort odpada (świątynia zostaje).
   const wObrysie = (b: BudynekFortu) => { const s = srodek(b); return wWielokacie(obrys, s.x, s.y); };
-  const domyFortu = lista.filter((b) => wObrysie(b) && domW.get(b) === najl);
-  if (domyFortu.length < F.minDomow) return null;
   const budynkiFortu = wszystkie.filter(wObrysie);
   if (budynkiFortu.some((b) => b.rola === 'zakazany' || b.rola === 'usluga')) return null;
+  const domyFortu = budynkiFortu.filter((b) => b.rola === 'dom' && b.m2 >= F.minM2 && b.m2 <= F.maksM2);
+  if (domyFortu.length < F.minDomow) return null;
 
   // 6. Bramy.
   const M2 = M;
@@ -631,7 +587,7 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
     id, typ: 'fort', wersja: F.wersja, seed, rozmiar: 'twierdza', x: cxF, y: cyF, obrys,
     ramka: { x0: x0 - 10 * M, y0: y0 - 20 * M, x1: x1 + 10 * M, y1: y1 + 10 * M },
     bramy, pale, sciany, namioty: [], ognisko: { x: sklad.x, y: sklad.y }, ogniska: [], wieze, rekwizyty, sciezki: [],
-    spawny: [], jaskinia: null, podstawa: 'brak', drzewa: 1, trudnosc: 4,
+    spawny: [], jaskinia: null, drzewa: 0, trudnosc: 4,
     stwory: { czlonkowie: [], berserk: [], moc: 1, szef: Z.szef, obstawa: Z.obstawa, ileObstawy: 2 },
     fort: { zaloga, domy: domyFortu.map((b) => b.id), budynki: budynkiFortu.map((b) => b.id), sklad, maszyna, rada, schody, zejscie, chodnik, grupy },
   };

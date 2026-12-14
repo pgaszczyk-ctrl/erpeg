@@ -115,6 +115,15 @@ try {
   await czekaj(() => window.__toasty.some((t) => /Fort:/.test(t)), null, 15000);
   await page.waitForTimeout(2500);
   await shot('brama');
+  // Cały fort z góry (jak zrzut właściciela): mniejsze przybliżenie, mgła schowana na chwilę.
+  await game(() => {
+    const s = window.__game.scene.getScene('game'), f = window.__fort;
+    s.cameras.main.stopFollow(); s.cameras.main.setZoom(1.5); s.cameras.main.centerOn(f.x, f.y); s.fogView.setVisible(false);
+    s.city.ensure(f.x, f.y, 400);
+  });
+  await page.waitForTimeout(6000);
+  await shot('calosc');
+  await game(() => { const s = window.__game.scene.getScene('game'); s.fogView.setVisible(true); s.cameras.main.startFollow(s.player, true, 0.15, 0.15); s.cameras.main.setZoom(2); });
   // Warta przy bramie.
   await pokonaj('brama');
   await game(() => { const s = window.__game.scene.getScene('game'); s.player.setPosition(window.__fort.fort.rada.x, window.__fort.fort.rada.y); s.cameras.main.setZoom(4); });

@@ -510,3 +510,88 @@ export function rysujNadOgniem(wariant: 'gar' | 'rozen', klatka: number): Rysune
   obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.4));
   return { o, kx: bx, ky: by };
 }
+
+/**
+ * Mur fortu (właściciel 14.12.2026: „mury zbyt cienkie i niewidoczne”): ciągły i gruby, liczony jak bryła – każdy
+ * punkt podstawy (wzdłuż odcinka i w poprzek grubości) to pionowa kolumna rzutowana (x + 0,35·z, y − z), malowane
+ * od północy na południe i od wschodu na zachód (widać lico południowe i zachodnie, wierzch z góry).
+ * `tryby` = kamienny mur z blankami i mosiężną obręczą (krasnoludy), inaczej palisada z grubych zaostrzonych bali.
+ * Odcinki w px generatora świata; `s0` = odległość wzdłuż muru na początku odcinka (wzór ciągły między obrazami).
+ */
+export const MUR = { kamien: { wys: 30, grub: 7, blanki: 5, blankCo: 10 }, bale: { wys: 32, grub: 5, bal: 5, szpic: 4 } };
+const MUR_KAMIEN = [hex('#5a5550'), hex('#75706a'), hex('#8f8981'), hex('#aaa39a'), hex('#c2bbb1')];
+const MUR_SPOINA = hex('#433f3c');
+const MUR_MECH = [hex('#4f6a36'), hex('#62803f')];
+
+export function rysujMur(odcinki: { ax: number; ay: number; bx: number; by: number; s0: number }[], kamien: boolean): Rysunek {
+  const P = kamien ? MUR.kamien : MUR.bale;
+  const T = P.grub, Hmax = P.wys + (kamien ? MUR.kamien.blanki : 0);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of odcinki) for (const [x, y] of [[q.ax, q.ay], [q.bx, q.by]]) {
+    x0 = Math.min(x0, x - T); x1 = Math.max(x1, x + T + Hmax * SKOS + 1); y0 = Math.min(y0, y - T - Hmax - 1); y1 = Math.max(y1, y + T + 1);
+  }
+  const ox = Math.floor(x0), oy = Math.floor(y0);
+  const o = nowy(Math.ceil(x1) - ox + 2, Math.ceil(y1) - oy + 2);
+  // Kolumny: [x, y, s, w (−T/2…T/2), nx, ny].
+  const kol: number[][] = [];
+  for (const q of odcinki) {
+    const L = Math.hypot(q.bx - q.ax, q.by - q.ay);
+    if (L < 0.01) continue;
+    const dx = (q.bx - q.ax) / L, dy = (q.by - q.ay) / L, nx = -dy, ny = dx;
+    for (let u = 0; u <= L; u += 0.5) for (let w = -T / 2; w <= T / 2 + 1e-6; w += 0.5)
+      kol.push([q.ax + dx * u + nx * w, q.ay + dy * u + ny * w, q.s0 + u, w, nx, ny]);
+  }
+  kol.sort((a, b) => a[1] - b[1] || b[0] - a[0]);
+  const ton = (nx: number, ny: number) => {
+    // Światło z NW: lico zwrócone na zachód jasne, na południe średnie, reszta ciemna.
+    const v = -nx * 0.9 + ny * 0.2;
+    return v > 0.45 ? 3 : v > -0.2 ? 2 : 1;
+  };
+  for (const [x, y, s, w, nx0, ny0] of kol) {
+    const brzeg = Math.abs(w) >= T / 2 - 0.25;
+    const sg = w >= 0 ? 1 : -1, nx = nx0 * sg, ny = ny0 * sg;
+    let h: number, kolor: (z: number) => number, wierzch: number;
+    if (kamien) {
+      const blank = Math.floor(s / (MUR.kamien.blankCo / 2)) % 2 === 0 && Math.abs(w) > T / 2 - 2.6;
+      h = P.wys + (blank ? MUR.kamien.blanki : 0);
+      const t0 = ton(nx, ny);
+      kolor = (z) => {
+        const rzad = Math.floor(z / 5), sp = (s + (rzad % 2) * 4) % 8;
+        if (z % 5 >= 4 || sp < 0.9) return MUR_SPOINA;
+        // Mosiężna obręcz z nitami na 1/3 wysokości.
+        if (z >= 9 && z < 11) return (Math.floor(s) % 6 === 0 && z === 9) ? MOSIADZ[2] : MOSIADZ[z === 9 ? 1 : 0];
+        if (z < 3 && hash(Math.floor(s / 3), 3, 541) < 0.35) return MUR_MECH[hash(Math.floor(s), z, 542) < 0.5 ? 0 : 1];
+        const b = hash(Math.floor((s + (rzad % 2) * 4) / 8), rzad, 543);
+        return MUR_KAMIEN[Math.max(0, Math.min(4, t0 + (b < 0.25 ? -1 : b > 0.85 ? 1 : 0)))];
+      };
+      wierzch = MUR_KAMIEN[brzeg ? 3 : 4];
+    } else {
+      const u = (s % MUR.bale.bal) / MUR.bale.bal;
+      h = P.wys - Math.round(Math.abs(u - 0.5) * 2 * MUR.bale.szpic) - Math.floor(hash(Math.floor(s / MUR.bale.bal), 1, 77) * 3);
+      const kr = u < 0.12 ? 0 : u < 0.4 ? 3 : u < 0.75 ? 2 : 1;
+      kolor = (z) => {
+        // Dwie żelazne opaski i ciemna szpara między balami.
+        if ((z >= 7 && z < 9) || (z >= h - 10 && z < h - 8)) return z % 2 ? hex('#3a3634') : hex('#5c5652');
+        if (z < 2) return KORA[Math.max(0, kr - 1)];
+        return KORA[kr];
+      };
+      wierzch = u < 0.12 ? KORA[0] : CIECIE;
+    }
+    for (let z = 0; z <= h; z += 0.5) {
+      const zi = Math.floor(z);
+      const c = zi >= h - 0.5 ? (brzeg && !kamien ? CIECIE : wierzch) : kolor(zi);
+      ustaw(o, Math.round(x + z * SKOS) - ox, Math.round(y - z) - oy, c);
+    }
+  }
+  // Obrys tylko z góry i z dołu: pionowe krawędzie obrazu to styki z sąsiednimi kawałkami muru (bez kresek na łączeniach).
+  const out = o.px.slice();
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
+    const c = o.px[y * o.w + x];
+    if (!(c >>> 24)) continue;
+    const up = y > 0 ? o.px[(y - 1) * o.w + x] >>> 24 : 0, dn = y < o.h - 1 ? o.px[(y + 1) * o.w + x] >>> 24 : 0;
+    if (!dn) out[y * o.w + x] = OBRYS;
+    else if (!up) out[y * o.w + x] = mieszaj(c, OBRYS, 0.45);
+  }
+  o.px.set(out);
+  return { o, kx: -ox, ky: -oy };
+}

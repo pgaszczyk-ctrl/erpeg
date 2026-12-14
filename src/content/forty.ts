@@ -7,7 +7,7 @@ import type { RodzajWroga } from './fabula';
 
 export const FORT = {
   /** Zmiana tej liczby przesuwa wszystkie forty (ziarno). */
-  wersja: 1,
+  wersja: 2,
   /** Kratka losowania: w każdej najwyżej jeden fort. */
   kratkaM: 3000,
   /** Fort stoi środkiem co najmniej tyle od brzegu kratki (forty sąsiednich kratek się nie stykają). */
@@ -27,9 +27,14 @@ export const FORT = {
    * 309 / 996, Jastków 565 / 1409, przedmieścia Lublina 500–1000 / 3000+). Zwarte miasto i jego skraj odpadają.
    */
   odludzie: [[1000, 700], [2000, 1500]] as [number, number][],
-  /** Mur tyle od ścian domów; luki węższe niż 2 × domknijM się zamykają (jeden obwód zamiast kilku). */
-  marginesM: 7,
-  domknijM: 11,
+  /** Mur tyle od ścian domów (obwiednia całego skupiska – jeden zwarty obwód jak w obozach). */
+  marginesM: 9,
+  /** Mur: tyle kierunków od środka (wierzchołków obrysu), fala na zewnątrz (udział promienia), najdalej od środka. */
+  boki: 72,
+  fala: 0.1,
+  maksPromienM: 240,
+  /** Zapas rastra planera wokół skupiska (mur może wciągnąć sąsiednie budynki). */
+  zapasRastraM: 130,
   /** Linie tranzytowe zostają poza murem z tym zapasem od krawędzi (neutralny przejazd). */
   tranzyt: ['major', 'medium', 'rail', 'river'] as string[],
   odTraktuM: 16,

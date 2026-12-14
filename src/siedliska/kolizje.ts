@@ -22,8 +22,8 @@ export function odlegloscOdObrysu(r: number[], x: number, y: number) {
 }
 
 /** Połowa szerokości kolizji palisady (px mapy) – ustawiana raz z OBOZ.grubosc. */
-let GRUBOSC = 1.6;
-export const ustawGruboscPalisady = (g: number) => (GRUBOSC = g);
+let GRUBOSC_PAL = 1.6;
+export const ustawGruboscPalisady = (g: number) => (GRUBOSC_PAL = g);
 
 /** Prostokąty kolizji konstrukcji (namioty, nogi wieży, rekwizyty, ognisko) – liczone raz na siedlisko. */
 const PUDELKA = new WeakMap<Siedlisko, number[]>();
@@ -51,6 +51,8 @@ export function zablokowaneW(s: Siedlisko, x: number, y: number, M: number) {
   const R = s.ramka;
   if (x < R.x0 || x > R.x1 || y < R.y0 || y > R.y1) return false;
   const w = s.sciany;
+  // Mur fortu jest grubszy niż palisada obozu (siedliska/rysunki.ts MUR).
+  const GRUBOSC = s.typ === 'fort' ? GRUBOSC_PAL * 1.4 : GRUBOSC_PAL;
   for (let i = 0; i < w.length; i += 4) {
     const ax = w[i], ay = w[i + 1], bx = w[i + 2], by = w[i + 3];
     if (x < Math.min(ax, bx) - GRUBOSC || x > Math.max(ax, bx) + GRUBOSC || y < Math.min(ay, by) - GRUBOSC || y > Math.max(ay, by) + GRUBOSC) continue;
