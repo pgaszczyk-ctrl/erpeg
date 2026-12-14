@@ -792,7 +792,8 @@ export class Lowiska {
       const glebiej = (w === 'glebia' && this.ostatniaWarstwa !== 'rdzen') || w === 'rdzen' || (w === 'obrzeze' && this.ostatniaWarstwa === null);
       const park = this.lowiska.some((l) => l.park && Math.hypot(l.x - px, l.y - py) < l.r);
       if (glebiej && w) this.powiedz(park ? tx('🌳 W parku coś się czai – uważaj na czerwoną mgiełkę.', '🌳 Something lurks in the park – mind the red haze.') : w === 'obrzeze' ? tx('🐾 Łowisko: stwory w okolicy. Głębiej będzie groźniej – i lepsza nagroda.', '🐾 Hunting ground: creatures about. Deeper it gets tougher – and pays better.') : w === 'glebia' ? tx('⚠ Głębia łowiska: silniejsze stwory.', '⚠ Deep hunting ground: stronger creatures.') : this.rdzenGawra(px, py) ? tx('🐻 Ślady łap i podrapane drzewo – to gawra! Niedźwiedź bije szeroko; po jego ciosie masz chwilę na kontrę.', '🐻 Paw prints and a clawed tree – a bear den! The bear swings wide; strike right after its blow.') : tx('☠ Rdzeń łowiska: tu mieszka coś naprawdę groźnego!', '☠ Core of the hunting ground: something truly dangerous lives here!'));
-      if (!w && this.ostatniaWarstwa) this.powiedz(tx('Wyszedłeś z łowiska – tu odpoczniesz.', 'You left the hunting ground – rest here.'));
+      // Przy forcie (pełnym wrogów) nie obiecujemy odpoczynku.
+      if (!w && this.ostatniaWarstwa && !this.forty?.blisko(px, py, 40)) this.powiedz(tx('Wyszedłeś z łowiska – tu odpoczniesz.', 'You left the hunting ground – rest here.'));
       // Pora i pogoda (etap 3b): jedno zdanie przy wejściu na obrzeże, zaraz po ostrzeżeniu.
       if (w === 'obrzeze' && this.ostatniaWarstwa === null && !park) {
         const ll = this.city.toLatLon(px, py);

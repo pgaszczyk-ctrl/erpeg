@@ -160,10 +160,13 @@ try {
   await shot('maszyna');
   // ---- mur ----
   if (info.schody) {
+    // Patrol może stać przy schodach – w walce gra nie wpuszcza na mur (słusznie), więc najpierw patrol.
+    if (info.grupy.includes('patrol')) await pokonaj('patrol');
+    await page.waitForTimeout(1500);
     await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); });
     await page.waitForTimeout(800);
     assert.ok(await cel(':schody'), 'cel: schody na mur');
-    await wybierz(/Wchodzę/);
+    await wybierz(/Wchodzę/).catch(async (e) => { console.log('toasty', JSON.stringify(await stan(() => window.__toasty.slice(-5)))); throw e; });
     await czekaj(() => { const s = window.__game.scene.getScene('game'); return s?.city.loch?.mur && s.scene.isActive() && s.loch; }, null, 120000);
     await przygotuj();
     await page.waitForTimeout(2500);
