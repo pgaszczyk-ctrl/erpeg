@@ -8,7 +8,7 @@ import type { Umiejetnosc } from './przedmioty';
 import { tx } from '../i18n';
 
 export type IdUmiejetnosci = 'mocny' | 'zamach' | 'tarcza' | 'mocny_strzal' | 'przebicie' | 'salwa' | 'mocny_czar' | 'wachlarz' | 'krag' | 'blask'
-  | 'parowy' | 'belt' | 'lodowa_fala' | 'ziemia';
+  | 'parowy' | 'belt' | 'lodowa_fala' | 'ziemia' | 'wir' | 'seria';
 
 export interface Umiej {
   id: IdUmiejetnosci;
@@ -22,6 +22,10 @@ export interface Umiej {
 
 export const UMIEJETNOSCI: Umiej[] = [
   { id: 'mocny', get nazwa() { return tx('Mocny cios', 'Strong blow'); }, ikona: '💥', bron: 'miecz', poziom: 0, get opis() { return tx('Potężny cios przed siebie: dalej, mocniej, zawsze trafia i ogłusza.', 'A mighty blow ahead: farther, harder, always hits and stuns.'); } },
+  { id: 'wir', get nazwa() { return tx('Wir', 'Whirlwind'); }, ikona: '🌀', bron: 'miecz', poziom: 0,
+    get opis() { return tx('Pełny obrót. Każdy pobliski wróg otrzymuje jeden cios.', 'Spin once and hit each nearby enemy once.'); } },
+  { id: 'seria', get nazwa() { return tx('Potrójny błysk', 'Triple Flash'); }, ikona: '⚡', bron: 'miecz', poziom: 0,
+    get opis() { return tx('Szybka seria do trzech różnych wrogów w zasięgu liny.', 'A quick series against up to three different foes in reach.'); } },
   { id: 'zamach', get nazwa() { return tx('Zamach', 'Sweep'); }, ikona: '🌀', bron: 'miecz', poziom: 3, get opis() { return tx('Obrót z bronią: trafia każdego wroga dookoła (słabiej niż mocny cios).', 'A spin with your weapon: hits every enemy around (weaker than a strong blow).'); } },
   { id: 'tarcza', get nazwa() { return tx('Uderzenie tarczą', 'Shield bash'); }, ikona: '🛡', bron: 'miecz', poziom: 0, get opis() { return tx('Pchnięcie tarczą przed siebie: odrzuca i ogłusza wrogów.', 'A shove with your shield: knocks enemies back and stuns them.'); } },
   { id: 'przebicie', get nazwa() { return tx('Strzał przebijający', 'Piercing shot'); }, ikona: '🎯', bron: 'luk', poziom: 0, get opis() { return tx('Mocny strzał, który przelatuje przez kilku wrogów.', 'A strong shot that flies through several enemies.'); } },
@@ -44,11 +48,13 @@ export const domyslnaUmiejetnosc = (b: Umiejetnosc) => UMIEJETNOSCI.find((u) => 
  * The special attack comes from the equipment, not from a choice (owner, 24 Nov 2026: „dwa ataki, będą wynikały
  * z broni lub offhandu”; no skill tree): the second hand decides when it holds something that has its own special,
  * otherwise the weapon itself. Shields work with every one-handed weapon from skill 1 (their passive powers need
- * the item's `mocWymaga`). Quivers and two-handed weapons come later.
+ * the item's `mocWymaga`). Two-handed weapons have their own skills.
  */
 export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null | undefined, bronId?: string | null): IdUmiejetnosci {
   const druga = drugaReka ?? '', id = bronId ?? '';
   if (bron === 'miecz') {
+    if (id === 'rope_dart') return 'seria';
+    if (['miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy'].includes(id)) return 'wir';
     if (druga.startsWith('tarcza_')) return 'tarcza';
     // Tools in hand (owner, 30 Nov 2026: „dodaj brakujące ataki”): a slam; sabres: the wide strong blow.
     if (id === 'siekiera' || id === 'kilof') return 'ziemia';

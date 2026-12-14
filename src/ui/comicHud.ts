@@ -107,6 +107,6 @@ export function comicIcon(id: string): string {
   heal: '<path d="M12 3H23V10L30 22Q34 33 24 35H11Q1 33 5 23L12 11Z" fill="#d4e7da" stroke="#19171b" stroke-width="2.5"/><path d="M7 22H28L30 29L25 33H10L5 29Z" fill="#df4936"/><path d="M11 3H24V8H11Z" fill="#c99a43" stroke="#19171b" stroke-width="2.5"/><path d="M9 24L8 28" stroke="#fff0d5" stroke-width="2"/>',
   fruit: '<path d="M17 12C-2 0 0 30 12 34L18 32L23 34C37 31 35 0 17 12Z" fill="#db4c34" stroke="#19171b" stroke-width="2.5"/><path d="M17 12L20 3M20 5Q28-2 30 4Q24 10 20 5" fill="#8db45b" stroke="#19171b" stroke-width="2.5"/>',
  };
- return `<svg viewBox="-3 -2 42 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${icons[id] ?? icons.mocny}</svg>`;
+ return `<svg viewBox="-3 -2 42 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${icons[id === 'wir' ? 'zamach' : id === 'seria' ? 'salwa' : id] ?? icons.mocny}</svg>`;
 }
 

@@ -38,6 +38,7 @@ export interface Przedmiot {
   cenaDiamenty?: number;
   /** Łuk albo magia (różdżka w ręce; kula/księga w drugiej ręce wzmacniają czary). */
   rodzaj?: 'luk' | 'magia';
+  oburacz?: 'miecz' | 'topor' | 'mlot' | 'lina';
   /** What a ranged weapon shoots (default arrows). */
   amunicja?: Amunicja;
   /** Gdzie się go kupuje: sklep (domyślnie) albo biblioteka. */
@@ -109,6 +110,20 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // Drabinka z docs/ekonomia.md (kij → żelazo → mosiądz → stal → stal hartowana → damasceńska); ikony z paczki ikony12 B1.
   // Liczby tymczasowe, wpasowane między stare szczeble – do przeliczenia z nową gospodarką.
   { id: 'miecz_mosiezny', nazwa: 'Mosiężny miecz', miejsce: 'bron', moc: 5, cena: 3000, wytrzymalosc: 750, opis: 'Złocisty, z nitami i trybikiem przy jelcu.' },
+  { id: 'miecz_dwureczny', miejsce: 'bron', oburacz: 'miecz', moc: 10, cena: 12000, wytrzymalosc: 1000,
+    get nazwa() { return tx('Miecz dwuręczny', 'Greatsword'); },
+    get opis() { return tx('Szeroki wymach i cięcie po skosie w górę na zmianę. Wir trafia wszystkich dookoła.', 'Alternates a broad sweep and a rising diagonal cut. Whirlwind hits everyone around you.'); } },
+  { id: 'topor_dwureczny', miejsce: 'bron', oburacz: 'topor', moc: 11, cena: 14500, wytrzymalosc: 950,
+    get nazwa() { return tx('Topór dwuręczny', 'Greataxe'); },
+    get opis() { return tx('Naprzemienne cięcia i uderzenia w ziemię. Wir trafia wszystkich dookoła.', 'Alternating sweeps and ground slams. Whirlwind hits everyone around you.'); } },
+  { id: 'mlot_dwureczny', miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 17000, wytrzymalosc: 1100,
+    get nazwa() { return tx('Młot dwuręczny', 'Warhammer'); },
+    get opis() { return tx('Zaczyna od uderzenia w ziemię. Wir trafia wszystkich dookoła.', 'Opens with a ground slam. Whirlwind hits everyone around you.'); } },
+  { id: 'mlot_burzowy', miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, zywiol: 'piorun',
+    get nazwa() { return tx('Młot burzowy', 'Storm hammer'); },
+    get opis() { return tx('Błękitny kryształ jarzy się w ciemnej stali. Ciosy i Wir niosą obrażenia od pioruna.', 'A blue crystal glows in dark steel. Strikes and Whirlwind deal lightning damage.'); } },
+  { id: 'rope_dart', miejsce: 'bron', oburacz: 'lina', moc: 7, cena: 6000, wytrzymalosc: 900,
+    nazwa: 'Rope Dart', get opis() { return tx('Ostrze na linie. Trafia najbliższego wroga i wraca. Potrójny błysk sięga do trzech różnych celów. Zajmuje obie ręce.', 'A dart on a cord. Hits the nearest foe and returns. Triple Flash hits up to three distinct targets. Uses both hands.'); } },
   { id: 'stalowy', nazwa: 'Stalowy miecz', miejsce: 'bron', moc: 7, cena: 6000, wytrzymalosc: 900 },
   { id: 'szabla_hartowana', nazwa: 'Szabla hartowana', miejsce: 'bron', moc: 10, cena: 12000, wytrzymalosc: 1050, opis: 'Polska szabla; ostrze z tęczowym nalotem po hartowaniu.' },
   { id: 'rycerski', nazwa: 'Rycerski miecz', miejsce: 'bron', moc: 12, cena: 22500, wytrzymalosc: 1200 },

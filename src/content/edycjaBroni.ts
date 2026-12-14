@@ -8,7 +8,7 @@ const defaults = new Map(bron.map(p => [p.id, { ...p }]));
 const elements = ['fizyczny', 'ogien', 'mroz', 'piorun', 'swiatlo', 'magia'] as const;
 const ammo = ['strzaly', 'belty', 'naboje'] as const;
 // Persisted option numbers must stay stable even if the UI reorders attacks.
-const attacks = ['mocny', 'zamach', 'tarcza', 'przebicie', 'blask', 'krag', 'mocny_strzal', 'salwa', 'parowy', 'belt', 'lodowa_fala', 'ziemia', 'mocny_czar', 'wachlarz'] as const;
+const attacks = ['mocny', 'zamach', 'tarcza', 'przebicie', 'blask', 'krag', 'mocny_strzal', 'salwa', 'parowy', 'belt', 'lodowa_fala', 'ziemia', 'mocny_czar', 'wachlarz', 'wir', 'seria'] as const;
 
 export const statystykiBroni = {
   moc: { label: 'Moc bazowa', max: 10000 },

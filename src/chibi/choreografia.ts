@@ -68,6 +68,65 @@ export function pozaMiecza(wariant: WariantMiecza, postep: number) {
   };
 }
 
+// Discrete poses let the worker reuse the same silhouette across all 64 directions.
+export const RZUTY = ['petla', 'niskiRzut', 'obrotLiny'] as const;
+export type RzutLiny = typeof RZUTY[number] | 'lina';
+export type RuchOburacz = 'wymach' | 'ukos' | 'ziemia' | 'wir' | RzutLiny;
+export function ruchLiny(ruch: RuchOburacz): ruch is RzutLiny {
+  return ruch === 'lina' || RZUTY.some(r => r === ruch);
+}
+
+// The first 40% of a normal cast winds up. The rapid chain skips it.
+export function pozaLiny(ruch: RzutLiny, p: number) {
+  const szybki = ruch === 'lina', niski = ruch === 'niskiRzut', wir = ruch === 'obrotLiny';
+  const i = Math.max(0, Math.min(15, Math.round(p * 15)));
+  const zamach = !szybki && i < 6;
+  const u = Math.min(1, i / 6);
+  const napiecie = zamach ? Math.sin(Math.PI * u) : 0;
+  const sila = szybki ? (i < 2 || i > 12 ? 0 : i < 5 || i > 10 ? .58 : 1)
+    : zamach ? 0 : i < 8 ? .72 : i <= 10 ? 1 : Math.max(0, (14 - i) / 4);
+  const przysiad = niski ? Math.min(1, i / 4, (15 - i) / 6) : .22 * sila;
+  const obrot = wir ? u * 2 * Math.PI : -.83 * napiecie;
+  return {
+    poza: { typ: 'lina', a: .15 + .85 * sila - .43 * napiecie,
+      wys: (niski ? -.55 : wir ? 1 : 3.2) * napiecie + .45 * sila, bok: napiecie },
+    obrot, tnie: false, przysiad, pochyl: .19 * sila - .12 * napiecie + .11 * przysiad,
+    wykrok: .95 * sila - .46 * napiecie + .39 * przysiad,
+    przechyl: (niski ? .16 : -.1) * napiecie, glowaSkret: (wir ? -.47 : .48) * napiecie,
+  };
+}
+
+// Screen-space offset relative to the projected hand. The cord opens out, then recoils before release.
+export function petlaLiny(ruch: RzutLiny, u: number) {
+  const r = (ruch === 'niskiRzut' ? 8 : 15) * Math.sin(Math.PI * Math.max(0, Math.min(1, u)));
+  const a = u * Math.PI * (ruch === 'petla' ? 3 : 2);
+  return { x: Math.cos(a) * r, y: (Math.sin(a) * .54 - (ruch === 'petla' ? .74 : .12)) * r };
+}
+
+const CIEZKIE: Record<'wymach' | 'ukos' | 'ziemia', KlatkaMiecza[]> = {
+  wymach: [[1.38, .32, .25, -.07, -.25, .48], [.88, .18, .6, 0, .14, .25],
+    [.08, .04, 1, .12, .85], [-.91, -.08, .7, .14, .78, -.21], [-1.25, -.06, .3, .06, .36, -.38], [.48, .54, .12, 0, 0]],
+  ukos: [[-1.23, -.22, .18, .08, -.22, -.38], [-.72, -.09, .65, .1, .32, -.21],
+    [-.03, .25, 1, .08, .93], [.67, .64, .82, -.02, .85, .2], [1.01, .93, .38, -.09, .52, .29], [.67, .8, .15, -.03, .16, .08]],
+  ziemia: [[.94, 1.24, .55, -.17, -.35], [.32, .91, 1, -.06, .16],
+    [0, .19, 1.1, .19, 1], [0, .19, 1.1, .19, 1], [.1, .42, .7, .12, .7], [.38, .62, .35, .02, .12]],
+};
+
+export function pozaOburacz(ruch: RuchOburacz, p: number) {
+  if (ruchLiny(ruch)) return pozaLiny(ruch, p);
+  if (ruch === 'wir') {
+    const obrot = Math.min(1, p / .9) * Math.PI * 2;
+    return { poza: { typ: 'ostrze', a: .82, h: .09, wysuniecie: .65, roll: 0 }, pochyl: .08, wykrok: .35, obrot, tnie: p < .92 };
+  }
+  const i = Math.min(5, Math.floor(p * 6));
+  const [a, h, wysuniecie, pochyl, wykrok, obrot = 0] = CIEZKIE[ruch][i];
+  // Roll is measured from the horizontal tangent towards the elevation tangent.
+  const roll = ruch === 'ziemia' ? -Math.PI / 2 : ruch === 'ukos' ? .53 : Math.PI + .12;
+  const kontakt = ruch === 'ziemia' && (i === 2 || i === 3);
+  return { poza: { typ: 'ostrze', a, h, wysuniecie, roll, kontakt }, pochyl, wykrok, obrot,
+    tnie: ruch === 'ziemia' ? i <= 2 : i < 5 };
+}
+
 export type WariantLuku = 'szybki' | 'w_miejscu' | 'bieg' | 'bok' | 'odwrot' | 'specjalny';
 
 export function wybierzStrzal(sytuacja: SytuacjaCiosu, celowany: boolean, specjalny: boolean): WariantLuku {
