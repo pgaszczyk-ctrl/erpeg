@@ -18,6 +18,7 @@ import { STRZALY, AMUNICJA } from '../content/zuzycie';
 import { report } from '../errlog';
 import { TEX, GOODS_TEX, arrowTexture } from '../art';
 import { wersjaNapis, TEST } from '../version';
+import { widok3dAktywny } from '../widok3d/dostep';
 import { comicHud, paintBrassPad } from '../ui/comicHud';
 
 /** Quest arrows for goals off screen sit on a ring around the hero: radius = this share of the screen's shorter side. */
@@ -365,7 +366,7 @@ export class UIScene extends Phaser.Scene {
     const k = skalaKontrolek();
     const odX = hudKompakt() ? (22 + ODSTEP_OD_KRAWEDZI / 2) * k + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
     this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 * k + sa.b : 30) : 16));
-    if(TEST && hudKompakt() && new URLSearchParams(location.search).get('widok')==='3d'){
+    if(widok3dAktywny && hudKompakt()){
       this.joyHome.x+=Math.min(32,width*.038);
       this.joyHome.y-=Math.min(20,height*.05);
     }

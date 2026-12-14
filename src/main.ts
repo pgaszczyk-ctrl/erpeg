@@ -19,6 +19,7 @@ import { catchGoogleReturn } from './google';
 import { installLeaveGuard } from './guard';
 import { pilnujPowrotu } from './powrot';
 import { TEST, WERSJA_TEST } from './version';
+import { widok3dAktywny } from './widok3d/dostep';
 import { OSTROSC, cssSize, watchSpeed } from './screen';
 import { lapOferteInstalacji } from './instalacja';
 import { pelnyEkranOdDotyku } from './ui/poziomo';
@@ -64,7 +65,7 @@ const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#1b2a1b',
-  transparent: TEST && new URLSearchParams(location.search).get('widok') === '3d',
+  transparent: widok3dAktywny,
   pixelArt: true,
   // The canvas has OSTROSC pixels per CSS pixel (screen.ts); it is resized by hand below.
   scale: {

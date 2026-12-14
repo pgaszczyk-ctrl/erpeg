@@ -163,6 +163,7 @@ import { showGazeta, type Wydanie, type WiescSerwera } from '../ui/gazeta';
 import { GAZETA, LAMIGLOWKA, ROZMOWA, STRONY as GZ } from '../content/gazeta';
 import { zdobyteOdznaki } from '../content/osiagniecia';
 import { TEST, WERSJA, WERSJA_TEST } from '../version';
+import { widok3dAktywny } from '../widok3d/dostep';
 import { showMenu } from '../ui/menu';
 import { demo, powitanie, blackout } from '../demo';
 import { KameraTerenu } from '../map/KameraTerenu';
@@ -500,7 +501,7 @@ export class GameScene extends Phaser.Scene {
 
   // Surface only. The existing game owns simulation, saves, HUD and all scene transitions.
   private open3d() {
-    if (!TEST || new URLSearchParams(location.search).get('widok') !== '3d' ||
+    if (!widok3dAktywny ||
         this.city.loch || !live() || demo.on) return;
     let stopped=false;
     const canvas=this.game.canvas,cam=this.cameras.main;
@@ -827,7 +828,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.zabytki = new Zabytki(this, this.city, this.mapView);
     // Góry v2 (world maps with terrain): blur, fog, shrinking and parallax of what lies below, on the graphics card.
-    this.kameraTerenu = TEST && new URLSearchParams(location.search).get('widok')!=='3d' && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
+    this.kameraTerenu = TEST && !widok3dAktywny && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
       ? new KameraTerenu(this, this.city.terrain, () => this.player, terenMakiety?.q) : undefined;
     this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);

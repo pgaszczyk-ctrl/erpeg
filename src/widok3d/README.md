@@ -1,5 +1,7 @@
 # Widok 3D na TEST
 
+**14 grudnia 2026. Eksperyment zamrożony na TEST.** Stare linki z `widok=3d` otwierają klasyczną grę. Za ponowną aktywację odpowiada `dostep.ts`. Poniżej opis zachowanego eksperymentu.
+
 Wersja z 13 grudnia 2026. Parametr `widok=3d` przełącza powierzchnię, a `fps3d=1` pokazuje licznik klatek. W budynkach i podziemiach działa dotychczasowy widok.
 
 - Makieta `?makieta=rury&widok=3d&fps3d=1` uruchamia spacer bez konta. Po lewej jest piwnica. Na wprost stoi bandyta. Podejście na 11 m uruchamia spotkanie. W zwykłej sesji moduł `rury.js` nie dodaje tych obiektów.
