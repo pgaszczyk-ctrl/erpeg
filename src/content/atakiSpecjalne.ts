@@ -43,6 +43,16 @@ const grom = PRZEDMIOTY.find((p) => p.id === 'gromowladny')?.lancuch;
 
 export const ATAKI_SPECJALNE: AtakSpecjalny[] = [
   {
+    id: 'wir', nazwa: 'Wir', ikona: '🌀', skad: 'Miecz, topór lub młot dwuręczny', status: 'test',
+    zasieg: blisko(S.wir.zasieg), szerokosc: '360°', sila: razy(S.wir.mnoznik), efekty: ['Raz na cel'],
+    animacja: 'Obrót całej postaci ze smugą broni.', gif: false,
+  },
+  {
+    id: 'seria', nazwa: 'Potrójny błysk', ikona: '⚡', skad: 'Rope Dart', status: 'test',
+    zasieg: blisko(S.seria.zasieg), szerokosc: 'Do trzech celów', sila: razy(S.seria.mnoznik), efekty: ['Raz na cel'],
+    animacja: 'Ostrze wraca między kolejnymi trafieniami.', gif: false,
+  },
+  {
     id: 'zamach', nazwa: 'Zamach', ikona: '🌀', skad: 'Miecz (bez tarczy; nie szabla)', status: 'prod',
     zasieg: blisko(S.zamach.zasieg), szerokosc: '360° – dookoła', sila: `${razy(S.zamach.mnoznik)} zwykłego ciosu, każdy wróg w kole`,
     efekty: ['żywioł broni, jeśli ją ma'],

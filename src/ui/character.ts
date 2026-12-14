@@ -18,7 +18,7 @@ import { slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
 import {
-  gear, item, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  gear, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
@@ -507,7 +507,7 @@ function show(host: CharacterHost) {
         if ('esencja' in sl) return ask(slotLabel(sl), [['Wyrzuć', () => dropFromBag(i)]]);
         ask(itemCard(sl.item), item(sl.item)?.pojazd || item(sl.item)?.leczenie
           ? [['Wyrzuć', () => dropFromBag(i)]]
-          : [...(weaponRequirement(sl.item) ? [] : [['Załóż', () => equipFromBag(i)] as [string, () => void]]), ...(zablokowany(sl.item) ? [] : [['Wyrzuć', () => dropFromBag(i)] as [string, () => void]])]);
+          : [...(konfliktRak(sl.item) || weaponRequirement(sl.item) ? [] : [['Załóż', () => equipFromBag(i)] as [string, () => void]]), ...(zablokowany(sl.item) ? [] : [['Wyrzuć', () => dropFromBag(i)] as [string, () => void]])]);
       },
     });
     if (gear.equip.bron) ask(itemCard(gear.equip.bron), []);
@@ -941,8 +941,11 @@ function itemCard(id: string) {
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {
     const druga = gear.equip.bron === id ? gear.equip.dystans : null;
+    if (it.oburacz) list.push(['Chwyt', 'Oburącz']);
+    if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
     list.push(['Atak specjalny', umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id)).nazwa]);
   } else if (it?.miejsce === 'dystans') {
+    if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
     const reka = gear.equip.bron ? skillOfItem(gear.equip.bron) : null;
     const z = it.rodzaj === 'magia' ? 'magia' : it.rodzaj === 'luk' ? 'luk' : 'miecz';
     if (z === 'miecz' || !reka || reka === z) list.push(['Atak specjalny', umiejetnoscOId(specjalnyZEkwipunku(z, id, gear.equip.bron)).nazwa]);
