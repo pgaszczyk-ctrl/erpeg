@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url),{chromium}=require(process.env.PLAY
 await mkdir('work/nowa-postac',{recursive:true});
 const PORT=Number(process.env.PORT||4181);
 const server=await preview({preview:{host:'127.0.0.1',port:PORT,strictPort:true}});
-const browser=await chromium.launch({args:['--no-sandbox','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 const fail=[];
 try {
 for (const [name,width,height,mobile,lang] of [['tel-360',360,640,true,'pl'],['tel-390-en',390,844,true,'en'],['komputer',1280,800,false,'pl']]) {
@@ -38,6 +38,27 @@ for (const [name,width,height,mobile,lang] of [['tel-360',360,640,true,'pl'],['t
   assert.ok(scroll.doc<=scroll.win+1&&scroll.menu<=scroll.win+1,`no horizontal scroll ${JSON.stringify(scroll)}`);
   await page.screenshot({path:`work/nowa-postac/${name}-menu.png`,fullPage:false});
   await page.locator('.m-warianty').screenshot({path:`work/nowa-postac/${name}-karuzela.png`});
+  const stage=page.locator('.m-podium'), actions=page.locator('.m-portret-akcje');
+  assert.equal(await stage.locator('button').count(),0);
+  assert.deepEqual(await actions.locator('[data-plec]').allTextContents(),lang==='pl'?['♂ Pan','♀ Pani']:['♂ Sir','♀ Lady']);
+  await actions.locator('[data-plec=m]').click();
+  await actions.locator('[data-akcja=marsz]').click();
+  assert.equal(await actions.locator('[data-akcja=marsz]').getAttribute('aria-pressed'),'true');
+  const rect=await stage.boundingBox(),sx=rect.x+rect.width*.1,sy=rect.y+50;
+  const cdp=await context.newCDPSession(page);
+  const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:sy,id:1}]});
+  if(mobile)await touch('touchStart',sx);
+  else {await page.mouse.move(sx,sy);await page.mouse.down()}
+  const angles=new Set();
+  for(let n=1;n<=26;n++){
+    const dx=sx+n*rect.width*.72/24;
+    if(mobile)await touch('touchMove',dx);else await page.mouse.move(dx,sy);
+    angles.add(await stage.getAttribute('aria-valuenow'));
+  }
+  if(mobile)await touch('touchEnd',0);else await page.mouse.up();
+  assert.ok(angles.size>12,'free rotation beyond the old eight poses');
+  await actions.locator('[data-akcja=los]').click();
+  assert.equal(await actions.locator('[data-plec=m]').getAttribute('aria-checked'),'true');
   // Click on the side card.
   await page.locator('.m-wariant[data-wariant="hardkor"]').click();
   await page.waitForTimeout(300);
