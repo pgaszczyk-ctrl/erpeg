@@ -6,7 +6,8 @@ import Phaser from 'phaser';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { GEN_DOTS } from '../map/ziemia09';
 import { doCanvas } from '../gen/wspolne';
-import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, rysujMur, type Rysunek } from './rysunki';
+import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, type Rysunek } from './rysunki';
+import { rysujMurStylu, type StylMuru } from './muryRegionow';
 import type { Pal, Siedlisko } from './typy';
 import { wWielokacie } from './kolizje';
 
@@ -44,15 +45,17 @@ export class WidokSiedlisk {
       tekstury.push(klucz);
       obrazy.push(this.obraz(klucz, r, x, y, glebia));
     };
-    // Fort: ciągły gruby mur (rysujMur) kawałkami ~5 m wzdłuż ścian kolizji; same słupy bram jak w obozach.
+    // Fort: ciągły gruby mur (rysujMurStylu: kamień, bale albo mur obszaru świata) kawałkami ~5 m wzdłuż ścian kolizji;
+    // same słupy bram jak w obozach.
     const fort = s.typ === 'fort';
+    const daneFortu = (s as { fort?: { zaloga: string; mur?: StylMuru } }).fort;
+    const styl: StylMuru = daneFortu?.mur ?? (daneFortu?.zaloga === 'tryby' ? 'kamien' : 'bale');
     if (fort) {
-      const kamien = (s as { fort?: { zaloga: string } }).fort?.zaloga === 'tryby';
       const w = s.sciany;
       let kaw: { ax: number; ay: number; bx: number; by: number; s0: number; zew: number }[] = [], dl = 0, sCal = 0, nr = 0;
       const zamknij = () => {
         if (!kaw.length) return;
-        const r = rysujMur(kaw, kamien);
+        const r = rysujMurStylu(kaw, styl);
         const glebia = Math.max(...kaw.flatMap((q) => [q.ay, q.by])) / G;
         wlasna(`siedl:${s.id}:m${nr++}`, { ...r, kx: 0, ky: 0 }, -r.kx / G, -r.ky / G, glebia);
         kaw = []; dl = 0;
@@ -79,7 +82,7 @@ export class WidokSiedlisk {
       odc.set(p.odc, l);
     }
     for (const [n, l] of odc) {
-      const r = rysujOdcinek(l, s.typ === 'driady', s.typ === 'fort' && (s as { fort?: { zaloga: string } }).fort?.zaloga === 'tryby');
+      const r = rysujOdcinek(l, s.typ === 'driady', fort && styl === 'kamien');
       const glebia = Math.max(...l.map((p) => p.y)) / G;
       // r.kx/r.ky = minus lewy-górny róg obrazu w px generatora świata: obraz stawiamy lewym-górnym rogiem.
       wlasna(`siedl:${s.id}:p${n}`, { ...r, kx: 0, ky: 0 }, -r.kx / G, -r.ky / G, glebia);

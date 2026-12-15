@@ -123,6 +123,54 @@ export function wEuropie(lat: number, lon: number) {
   return c;
 }
 
+/** Wygląd muru fortu (siedliska/rysunki.ts rysujMur: kamien, bale; siedliska/muryRegionow.ts: reszta). */
+export type StylMuru = 'kamien' | 'bale' | 'bambus' | 'glina' | 'adobe' | 'laterit' | 'japonski' | 'palmy';
+
+/** Obszary świata dla fortów (właściciel 15.12.2026 przyjął propozycję docs/atlas/ETAP6_zalogi_swiata.md): każdy ma
+ *  swój mur, później swoją załogę. Granice z grubsza (prostokąty lon/lat), sprawdzane po kolei. */
+export type ObszarSwiata = 'europa' | 'chiny' | 'japonia' | 'azja_pd_wsch' | 'indie' | 'bliski_wschod' | 'afryka' | 'meksyk_andy' | 'brazylia' | 'ameryka_pn' | 'inne';
+
+const miedzy = (v: number, a: number, b: number) => v >= a && v <= b;
+export function obszarSwiata(lat: number, lon: number): ObszarSwiata {
+  if (wEuropie(lat, lon)) return 'europa';
+  // Korea; Japonia z Riukiu (bez Kraju Nadmorskiego Rosji i północy Korei nad Hokkaido).
+  if (miedzy(lon, 124.5, 131) && miedzy(lat, 33, 43)) return 'japonia';
+  if (miedzy(lon, 126, 146) && miedzy(lat, 30, 46) && !(lon < 139.5 && lat > 41.5)) return 'japonia';
+  if (miedzy(lon, 122.9, 131.5) && miedzy(lat, 24, 30.5)) return 'japonia';
+  // Indie, Pakistan na wschód od Indusu, Nepal, Bangladesz, Sri Lanka (Tybet zostaje w Chinach).
+  if (miedzy(lon, 68, 92.3) && miedzy(lat, 5, 36) && (lat <= 28 || (lon <= 80 && lat <= 36) || (lat <= 30.4 && lon < 88.2))) return 'indie';
+  // Azja Płd.-Wsch.: Półwysep Indochiński oraz wyspy (Indonezja, Malezja, Filipiny).
+  if (miedzy(lon, 92.3, 110) && miedzy(lat, -11, 23.5)) return 'azja_pd_wsch';
+  if (miedzy(lon, 95, 141) && miedzy(lat, -11, 21)) return 'azja_pd_wsch';
+  // Bliski Wschód, Kaukaz, Azja Środkowa, Afryka Północna (z Sahelem do 15°).
+  if (miedzy(lon, 25, 63) && miedzy(lat, 12, 44)) return 'bliski_wschod';
+  if (miedzy(lon, 46, 80) && miedzy(lat, 29, 55) && !(lon >= 74.5 && lat < 40.5)) return 'bliski_wschod'; // bez Kaszgaru
+  if (miedzy(lon, -18, 35) && miedzy(lat, 15, 38)) return 'bliski_wschod';
+  if (miedzy(lon, -18, 52) && miedzy(lat, -35, 15)) return 'afryka';
+  // Meksyk, Ameryka Środkowa i Karaiby, Andy (na zachód od 66°W); na wschód od nich Brazylia i Amazonia.
+  if (miedzy(lon, -118, -86.5) && miedzy(lat, 14, 32.7)) return 'meksyk_andy';
+  if (miedzy(lon, -93, -59) && miedzy(lat, 7, 23.6)) return 'meksyk_andy';
+  if (miedzy(lon, -82, -66) && miedzy(lat, -56, 12.5)) return 'meksyk_andy';
+  if (miedzy(lon, -66, -34) && miedzy(lat, -34, 6) && (lat > -24 || lon > -56)) return 'brazylia';
+  if (miedzy(lon, -170, -50) && miedzy(lat, 24, 84)) return 'ameryka_pn';
+  // Chiny, Mongolia, Tajwan (bez Syberii i Kraju Nadmorskiego).
+  if (miedzy(lon, 73, 135) && miedzy(lat, 18, 50) && !(lon > 131 && lat > 42)) return 'chiny';
+  return 'inne';
+}
+
+/** Mur obszaru (dla załóg innych niż krasnoludy, które zawsze mają kamień). */
+export const MUR_OBSZARU: Record<ObszarSwiata, StylMuru> = {
+  europa: 'bale', chiny: 'bambus', japonia: 'japonski', azja_pd_wsch: 'bambus', indie: 'laterit', bliski_wschod: 'adobe',
+  afryka: 'glina', meksyk_andy: 'adobe', brazylia: 'palmy', ameryka_pn: 'bale', inne: 'bale',
+};
+
+/** Mur fortu tej załogi w tym miejscu świata (brak położenia = mur załogi). */
+export function stylMuru(zaloga: Zaloga, ll: { lat: number; lon: number } | null): StylMuru {
+  const z = ZALOGI[zaloga].mur;
+  if (z === 'kamien' || !ll) return z;
+  return MUR_OBSZARU[obszarSwiata(ll.lat, ll.lon)];
+}
+
 export const ZALOGI: Record<Zaloga, OpisZalogi> = {
   tryby: {
     waga: 0.62, nazwa: { pl: 'Klan Żarowych Trybów', en: 'the Glowcog Clan' },

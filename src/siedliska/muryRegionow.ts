@@ -3,9 +3,9 @@
 // (x + 0,35·z, y − z), światło z północnego zachodu, obrys tylko z góry i z dołu (kawałki łączą się bez szwów).
 // Każdy mur ma koronę albo ganek na wysokości `chodnik` (tam chodzą wartownicy) i grubość `grub`.
 import { hex, hash } from '../gen/wspolne';
-import { zKolumn, type Kolumna, type Rysunek } from './rysunki';
-
-export type StylMuru = 'kamien' | 'bale' | 'bambus' | 'glina' | 'adobe' | 'laterit' | 'japonski' | 'palmy';
+import { zKolumn, rysujMur, MUR, type Kolumna, type Rysunek } from './rysunki';
+import type { StylMuru } from '../content/forty';
+export type { StylMuru };
 
 /** Wymiary (px generatora; bohater ≈ 27 px). `ganek` > 0 = drewniany pomost od środka, inaczej chód po koronie. */
 export const MURY: Record<Exclude<StylMuru, 'kamien' | 'bale'>, { wys: number; grub: number; chodnik: number; ganek: number }> = {
@@ -149,4 +149,24 @@ export function rysujMurRegionu(odcinki: OdcinekMuru[], styl: Exclude<StylMuru, 
     }
   }
   return zKolumn(kol);
+}
+
+/** Wymiary każdego muru (px generatora): wysokość, grubość, wysokość chodnika, szerokość ganku od środka (0 = po koronie). */
+export function wymiaryMuru(styl: StylMuru): { wys: number; grub: number; chodnik: number; ganek: number } {
+  if (styl === 'kamien') return { wys: MUR.kamien.wys, grub: MUR.kamien.grub, chodnik: MUR.kamien.chodnik, ganek: 0 };
+  if (styl === 'bale') return { wys: MUR.bale.wys, grub: MUR.bale.grub, chodnik: MUR.bale.chodnik, ganek: MUR.bale.ganek };
+  return MURY[styl];
+}
+
+/** Rysunek kawałka muru fortu w danym stylu. */
+export function rysujMurStylu(odcinki: OdcinekMuru[], styl: StylMuru): Rysunek {
+  if (styl === 'kamien' || styl === 'bale') return rysujMur(odcinki, styl === 'kamien');
+  return rysujMurRegionu(odcinki, styl);
+}
+
+/** Odległość drogi wartowników od osi muru do środka fortu (px generatora): na koronie przy wewnętrznej krawędzi
+ *  albo środkiem ganku. */
+export function wsunWartownikow(styl: StylMuru): number {
+  const P = wymiaryMuru(styl);
+  return P.ganek > 0 ? P.grub / 2 + P.ganek / 2 : 1.5;
 }

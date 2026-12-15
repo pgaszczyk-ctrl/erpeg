@@ -5370,7 +5370,7 @@ export class GameScene extends Phaser.Scene {
     const d: DaneMuru = {
       chodnik: c, wejscie: { x: F.schody.x, y: F.schody.y + 6 }, wyjscie: { x: F.zejscie.x, y: F.zejscie.y + 6 },
       tlo: zdj?.tlo ?? null, tloX: zdj?.tloX ?? 0, tloY: zdj?.tloY ?? 0, tloSkala: zdj?.tloSkala ?? 1,
-      nazwa: tr(FORT_TEKSTY.mur(tr(ZALOGI[F.zaloga].nazwa))), kamien: ZALOGI[F.zaloga].mur === 'kamien',
+      nazwa: tr(FORT_TEKSTY.mur(tr(ZALOGI[F.zaloga].nazwa))), kamien: (F.mur ?? ZALOGI[F.zaloga].mur) === 'kamien', styl: F.mur ?? ZALOGI[F.zaloga].mur,
     };
     zapamietajMur(seed, d);
     const frakcja = F.zaloga === 'tryby' ? 'krasnoludy' as const : 'bandyci' as const;

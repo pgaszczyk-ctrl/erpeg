@@ -8,7 +8,7 @@ import { PX_PER_M } from '../../src/map/CityMap';
 import { useWorldSource, worldMap } from '../../src/map/world';
 import { planujFort, type Fort } from '../../src/forty/plan';
 import { terenFortu } from '../../src/forty/teren';
-import { FORT, ZALOGI, wEuropie } from '../../src/content/forty';
+import { FORT, ZALOGI, wEuropie, stylMuru, obszarSwiata } from '../../src/content/forty';
 import { krajWPunkcie } from '../../src/kraj';
 import { stylRegionu } from '../../src/content/styleRegionow';
 import { sprawdzacz } from './forty-wspolne';
@@ -19,6 +19,29 @@ import { hashSiedliska } from '../../src/siedliska/plan';
 globalThis.fetch = (() => Promise.reject(new Error('offline'))) as typeof fetch;
 
 const M = PX_PER_M;
+
+// Obszary świata i ich mury (content/forty.ts obszarSwiata): znane miejsca, każde w swoim obszarze.
+const MIEJSCA: [string, number, number, string][] = [
+  ['Lublin', 51.25, 22.57, 'europa'], ['Reykjavik', 64.15, -21.94, 'europa'], ['Stambuł (Europa)', 41.01, 28.98, 'europa'],
+  ['Ankara', 39.93, 32.86, 'bliski_wschod'], ['Kair', 30.04, 31.24, 'bliski_wschod'], ['Marrakesz', 31.63, -8.0, 'bliski_wschod'],
+  ['Teheran', 35.69, 51.39, 'bliski_wschod'], ['Taszkent', 41.3, 69.24, 'bliski_wschod'], ['Rijad', 24.71, 46.68, 'bliski_wschod'],
+  ['Nairobi', -1.29, 36.82, 'afryka'], ['Lagos', 6.52, 3.38, 'afryka'], ['Kapsztad', -33.92, 18.42, 'afryka'], ['Kigali', -1.95, 30.06, 'afryka'],
+  ['Delhi', 28.61, 77.21, 'indie'], ['Mumbaj', 19.08, 72.88, 'indie'], ['Kolombo', 6.93, 79.85, 'indie'], ['Katmandu', 27.72, 85.32, 'indie'], ['Dhaka', 23.81, 90.41, 'indie'],
+  ['Pekin', 39.9, 116.4, 'chiny'], ['Kanton', 23.13, 113.26, 'chiny'], ['Yangshuo', 24.78, 110.49, 'chiny'], ['Lhasa', 29.65, 91.1, 'chiny'], ['Ułan Bator', 47.89, 106.91, 'chiny'], ['Tajpej', 25.03, 121.57, 'chiny'], ['Kaszgar', 39.47, 75.99, 'chiny'],
+  ['Tokio', 35.68, 139.69, 'japonia'], ['Sapporo', 43.06, 141.35, 'japonia'], ['Seul', 37.57, 126.98, 'japonia'], ['Okinawa', 26.33, 127.8, 'japonia'],
+  ['Bangkok', 13.76, 100.5, 'azja_pd_wsch'], ['Hanoi', 21.03, 105.85, 'azja_pd_wsch'], ['Dżakarta', -6.2, 106.85, 'azja_pd_wsch'], ['Manila', 14.6, 120.98, 'azja_pd_wsch'], ['Rangun', 16.84, 96.17, 'azja_pd_wsch'],
+  ['Meksyk', 19.43, -99.13, 'meksyk_andy'], ['Oaxaca', 17.06, -96.72, 'meksyk_andy'], ['Lima', -12.05, -77.04, 'meksyk_andy'], ['La Paz', -16.5, -68.15, 'meksyk_andy'], ['Hawana', 23.11, -82.37, 'meksyk_andy'], ['Santiago', -33.45, -70.67, 'meksyk_andy'],
+  ['Manaus', -3.12, -60.02, 'brazylia'], ['São Paulo', -23.55, -46.63, 'brazylia'], ['Porto Alegre', -30.03, -51.23, 'brazylia'],
+  ['Nowy Jork', 40.71, -74.0, 'ameryka_pn'], ['Vermont', 44.29, -72.6, 'ameryka_pn'], ['Toronto', 43.65, -79.38, 'ameryka_pn'], ['Los Angeles', 34.05, -118.24, 'ameryka_pn'],
+  ['Sydney', -33.87, 151.21, 'inne'], ['Buenos Aires', -34.6, -58.38, 'inne'], ['Nowosybirsk', 55.03, 82.92, 'inne'], ['Władywostok', 43.12, 131.89, 'inne'],
+];
+let zleObszary = 0;
+for (const [n, lat, lon, ma] of MIEJSCA) {
+  const jest = obszarSwiata(lat, lon);
+  if (jest !== ma) { console.log('BŁĄD obszar', n, 'jest', jest, 'powinien', ma); zleObszary++; }
+}
+if (stylMuru('tryby', { lat: 51.25, lon: 22.57 }) !== 'kamien' || stylMuru('choragwie', { lat: 51.25, lon: 22.57 }) !== 'bale' || stylMuru('choragwie', { lat: 39.9, lon: 116.4 }) !== 'bambus') { console.log('BŁĄD stylMuru'); zleObszary++; }
+console.log(`obszary świata: ${MIEJSCA.length - zleObszary}/${MIEJSCA.length} miejsc w swoim obszarze`);
 const katalogi = ['data/world-sample', 'data/world-sample/wsie'].filter((d) => existsSync(d));
 const pliki = katalogi.flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.pmtiles')).map((f) => `${d}/${f}`));
 const wybrane = process.argv.slice(2);
@@ -43,7 +66,8 @@ for (const plik of pliki) {
   });
   const g = granice(plik);
   const lat = (g.s + g.n) / 2, lon = (g.w + g.e) / 2;
-  const city = worldMap(lat, lon);
+  // Mapa jak w grze: środek zaokrąglony do 0,1° (travel.ts), od niego liczą się kratki fortów – te same forty co w grze.
+  const city = worldMap(Math.round(lat * 10) / 10, Math.round(lon * 10) / 10);
   const a = city.fromLatLon(g.n, g.w), b = city.fromLatLon(g.s, g.e);
   const R = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
   const t0 = performance.now();
@@ -103,12 +127,14 @@ for (const plik of pliki) {
     const s = sprawdz(f), ll = city.toLatLon(f.x, f.y);
     const z = f.fort.zaloga;
     if (z === 'tryby' && !wEuropie(ll.lat, ll.lon)) { console.log('BŁĄD', nazwa, f.id, 'krasnoludy poza Europą'); bledow++; }
-    console.log(`  ${ll.lat.toFixed(4)},${ll.lon.toFixed(4)} ${ZALOGI[z].nazwa.pl} | ${s}`);
+    // Mur wg obszaru świata (krasnoludy zawsze kamień); planer liczy go od środka skupiska, test od środka fortu.
+    if (f.fort.mur !== stylMuru(z, ll) && f.fort.mur !== stylMuru(z, null)) { console.log('BŁĄD', nazwa, f.id, 'mur', f.fort.mur, 'a obszar', obszarSwiata(ll.lat, ll.lon)); bledow++; }
+    console.log(`  ${ll.lat.toFixed(4)},${ll.lon.toFixed(4)} ${ZALOGI[z].nazwa.pl} · mur ${f.fort.mur} (${obszarSwiata(ll.lat, ll.lon)}) | ${s}`);
     png(`work/forty/swiat-${nazwa}-${i}.png`, f);
   });
   zle += bledow;
-  podsumowanie.push(`${nazwa.padEnd(14)} ${(kraj ?? '?').padEnd(3)} ${region.padEnd(17)} bud. ${String(city.buildings.length).padStart(6)}  kratek ${kratek}  fortów ${forty.length}  ${forty.map((f) => f.fort.zaloga).join(',')}${bledow ? `  BŁĘDÓW ${bledow}` : ''}`);
+  podsumowanie.push(`${nazwa.padEnd(14)} ${(kraj ?? '?').padEnd(3)} ${region.padEnd(17)} bud. ${String(city.buildings.length).padStart(6)}  kratek ${kratek}  fortów ${forty.length}  ${forty.map((f) => `${f.fort.zaloga}/${f.fort.mur}`).join(',')}${bledow ? `  BŁĘDÓW ${bledow}` : ''}`);
 }
 console.log('\n' + podsumowanie.join('\n'));
-if (zle) { console.log(`${zle} błędów`); process.exit(1); }
+if (zle || zleObszary) { console.log(`${zle + zleObszary} błędów`); process.exit(1); }
 console.log('OK');

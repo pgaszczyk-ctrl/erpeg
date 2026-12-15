@@ -5,6 +5,7 @@
 // tło = zdjęcie fortu zrobione kamerą gry tuż przed wejściem (bez mgły). Dane muru żyją tylko na tej stronie gry –
 // niczego o pozycji na murze nie zapisujemy (jak pod ziemią).
 import type { Frakcja } from '../content/przejete';
+import type { StylMuru } from '../content/forty';
 import type { Komnata, PlanLochu } from '../loch/plan';
 
 export interface DaneMuru {
@@ -21,6 +22,8 @@ export interface DaneMuru {
   nazwa: string;
   /** Mur kamienny (krasnoludy) albo palisada z bali (chorągwie) – wygląd balustrady. */
   kamien: boolean;
+  /** Styl muru (mury obszarów świata) – kolory balustrady; brak = wg `kamien`. */
+  styl?: StylMuru;
 }
 
 const MURY = new Map<number, DaneMuru>();

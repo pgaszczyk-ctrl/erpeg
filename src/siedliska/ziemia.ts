@@ -5,7 +5,8 @@
 import { hash, hex, ciemniej, mieszaj, OBRYS, type Obraz } from '../gen/wspolne';
 import { kolorPodloza, rodzajPostrzepiony, type Rodzaj } from '../gen/podloze';
 import type { Siedlisko } from './typy';
-import { WYS, MUR, wysokoscNamiotu } from './rysunki';
+import { WYS, wysokoscNamiotu } from './rysunki';
+import { wymiaryMuru, type StylMuru } from './muryRegionow';
 
 const KAMIEN = [hex('#6f6a70'), hex('#858087'), hex('#9a959b'), hex('#55505a')];
 const POPIOL = [hex('#3a3430'), hex('#4c4540'), hex('#5e5650')];
@@ -60,7 +61,8 @@ export function malujSiedlisko(o: Obraz, X0: number, Y0: number, s: Siedlisko, r
   };
   // Palisada: ciągły cień każdej ściany (równoległobok od podstawy do podstawy przesuniętej o wysokość pala).
   // Pale z prześwitami: cień krótszy niż pełnej ściany; mur fortu – pełny cień swojej wysokości.
-  const hp = s.typ === 'fort' ? MUR.kamien.wys * 0.85 : WYS.pal * 0.7;
+  const stylFortu = (s as { fort?: { zaloga: string; mur?: StylMuru } }).fort;
+  const hp = s.typ === 'fort' ? wymiaryMuru(stylFortu?.mur ?? (stylFortu?.zaloga === 'tryby' ? 'kamien' : 'bale')).wys * 0.85 : WYS.pal * 0.7;
   for (let i = 0; i < s.sciany.length; i += 4) {
     const ax = s.sciany[i], ay = s.sciany[i + 1], bx = s.sciany[i + 2], by = s.sciany[i + 3];
     const L = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));

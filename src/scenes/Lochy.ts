@@ -1197,6 +1197,13 @@ function malujMur(x: CanvasRenderingContext2D, p: PlanLochu, t: number, D: numbe
   x.fillRect(0, 0, W, H);
   const pod = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < p.w && ty < p.h && !!p.siatka[ty * p.w + tx];
   const kamien = d?.kamien ?? true;
+  // Balustrada wg muru: belka i okucie co drugą kratkę (mury obszarów świata, content/forty.ts MUR_OBSZARU).
+  const BALUSTRADA: Record<string, [string, string]> = {
+    kamien: ['#7a7670', '#c8922a'], bale: ['#5a3c22', '#3a2616'], bambus: ['#7a8a34', '#a8885a'],
+    glina: ['#a5663d', '#6f4e31'], adobe: ['#c2a476', '#8d7350'], laterit: ['#8e4634', '#ece6d6'],
+    japonski: ['#e8e3d7', '#40454e'], palmy: ['#7b6145', '#4c7d34'],
+  };
+  const [belka, okucie] = BALUSTRADA[d?.styl ?? (kamien ? 'kamien' : 'bale')] ?? BALUSTRADA.bale;
   const DESKI = ['#8a6238', '#7d5832', '#94693c', '#73512e'];
   // Cień pomostu na dole (na wschód-południe, jak cienie budynków).
   x.fillStyle = 'rgba(0,0,0,0.35)';
@@ -1221,9 +1228,9 @@ function malujMur(x: CanvasRenderingContext2D, p: PlanLochu, t: number, D: numbe
       if (pod(tx + dx, ty + dy)) continue;
       const bx = dx > 0 ? X + t - 2 : dx < 0 ? X : X, by = dy > 0 ? Y + t - 2 : dy < 0 ? Y : Y;
       const bw = dx ? 2 : t, bh = dy ? 2 : t;
-      x.fillStyle = kamien ? '#7a7670' : '#5a3c22';
+      x.fillStyle = belka;
       x.fillRect(bx, by, bw, bh);
-      x.fillStyle = kamien ? '#c8922a' : '#3a2616';
+      x.fillStyle = okucie;
       if ((tx + ty) % 2 === 0) x.fillRect(bx + (dx ? 0 : t / 2 - 1), by + (dy ? 0 : t / 2 - 1), 2, 2);
       x.fillStyle = '#1e1a24';
       if (dx > 0) x.fillRect(X + t - 1, Y, 1, t); else if (dx < 0) x.fillRect(X, Y, 1, t);

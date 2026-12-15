@@ -12,7 +12,7 @@
 //     dom rady (duży dom najdalej od bramy – wejście do wnętrza), schody na mur i zejście przy wieży drugiej bramy.
 // W środku nie może stać szkoła, szpital, posterunek ani miejsce pamięci; świątynia jest neutralna (zostaje).
 import { rng } from '../rng';
-import { FORT, ZALOGI, type Zaloga } from '../content/forty';
+import { FORT, ZALOGI, stylMuru, type StylMuru, type Zaloga } from '../content/forty';
 import type { RodzajWroga } from '../content/fabula';
 import { hashSiedliska } from '../siedliska/plan';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
@@ -44,6 +44,8 @@ export interface GrupaFortu { id: string; rola: 'brama' | 'patrol' | 'sklad' | '
 
 export interface DaneFortu {
   zaloga: Zaloga;
+  /** Wygląd muru: krasnoludy kamień, inne załogi wg obszaru świata (content/forty.ts stylMuru). */
+  mur: StylMuru;
   /** Domy w obwodzie (id budynków). */
   domy: number[];
   /** Wszystkie budynki w obwodzie (też szopy, świątynia). */
@@ -642,7 +644,7 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
     bramy, pale, sciany, namioty: [], ognisko: { x: sklad.x, y: sklad.y }, ogniska: [], wieze, rekwizyty, sciezki: [],
     spawny: [], jaskinia: null, drzewa: 0, trudnosc: 4,
     stwory: { czlonkowie: [], berserk: [], moc: 1, szef: Z.szef, obstawa: Z.obstawa, ileObstawy: 2 },
-    fort: { zaloga, domy: domyFortu.map((b) => b.id), budynki: budynkiFortu.map((b) => b.id), sklad, maszyna, rada, schody, zejscie, chodnik, grupy },
+    fort: { zaloga, mur: stylMuru(zaloga, ll), domy: domyFortu.map((b) => b.id), budynki: budynkiFortu.map((b) => b.id), sklad, maszyna, rada, schody, zejscie, chodnik, grupy },
   };
   return fort;
 }

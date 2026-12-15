@@ -75,3 +75,15 @@ wartownik (wręcz), strzelec, majster (pilnuje „maszyny”), szef + obstawa, i
 
 Pytania do właściciela: czy obszary i załogi pasują (każdą można zmienić); czy Japonia osobno od Chin; czy
 zaczynamy od murów (punkt 1).
+
+## 4. Zrobione: mury wg obszaru (15.12.2026, właściciel: „Akceptuję. Działaj.”)
+
+- `content/forty.ts` `obszarSwiata(lat, lon)` (11 obszarów: europa, chiny, japonia, azja_pd_wsch, indie, bliski_wschod,
+  afryka, meksyk_andy, brazylia, ameryka_pn, inne), `MUR_OBSZARU`, `stylMuru(załoga, położenie)` – krasnoludy zawsze
+  kamień, Chorągwie mur swojego obszaru (Europa i Ameryka Pn. bale). Planer zapisuje styl w forcie (`fort.mur`).
+- W grze: rysunek muru, droga wartowników (korona albo ganek), cień, balustrada poziomu „na murze”.
+- Sprawdzone w grze na próbkach: Kerala lateryt, Rwanda glina, Yangshuo bambus, Vermont bale, Lublin kamień/bale
+  (`scripts/tests/browser-forty-swiat.mjs`, plansza `work/forty/mury-w-grze.png`). Mur japoński, suszona cegła i palmy
+  idą tą samą drogą rysowania, ale w próbkach nie ma tam fortu (Nagano, Oaxaca bez fortu; w Serra Gaúcha forty leżą
+  przy krawędzi próbki).
+- Załoga poza Europą to na razie wciąż Wolne Chorągwie – następny krok: załogi po kolei.

@@ -9,7 +9,7 @@ import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
 import { planujFort, type Fort, type GrupaFortu } from '../forty/plan';
 import { terenFortu } from '../forty/teren';
 import { rysujWoz, rysujMaszyne, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
-import { MUR } from '../siedliska/rysunki';
+import { wymiaryMuru, wsunWartownikow } from '../siedliska/muryRegionow';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { strojKsiegi } from '../chibi/StworyChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
@@ -296,8 +296,7 @@ export class Forty {
     for (const w of f.wieze) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), w.x + 3, w.y - 20).setDepth(w.y + 40));
     for (const b of f.bramy.slice(0, 2)) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), b.x - b.ny * (b.szer / 2 + 1.5), b.y + b.nx * (b.szer / 2 + 1.5) - 14).setDepth(b.y + 30));
     // Droga wartowników: korona muru (kamień – bliżej wewnętrznej krawędzi, za blankami) albo ganek za palisadą.
-    const kamien = F.zaloga === 'tryby';
-    const wsun = (kamien ? 1.5 : MUR.bale.grub / 2 + MUR.bale.ganek / 2) / G;
+    const wsun = wsunWartownikow(F.mur ?? (F.zaloga === 'tryby' ? 'kamien' : 'bale')) / G;
     const sciezka: number[] = [], dl: number[] = [0];
     for (let i = 0; i < f.obrys.length; i += 2) {
       const vx = f.obrys[i], vy = f.obrys[i + 1], dx = f.x - vx, dy = f.y - vy, L = Math.hypot(dx, dy) || 1;
@@ -343,7 +342,7 @@ export class Forty {
   private ruszWartownikow(f: Fort, p: Postawione, dt: number, now: number) {
     const wolny = this.wyzwolony(f);
     const pr = pracowniaChibi(this.scene.textures), N = FORT.naMurze;
-    const hz = (f.fort.zaloga === 'tryby' ? MUR.kamien.chodnik : MUR.bale.chodnik) / G;
+    const hz = wymiaryMuru(f.fort.mur ?? (f.fort.zaloga === 'tryby' ? 'kamien' : 'bale')).chodnik / G;
     const view = this.scene.cameras.main.worldView;
     for (const w of p.wartownicy) {
       if (wolny) { w.img.setVisible(false); continue; }
