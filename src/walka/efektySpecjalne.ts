@@ -1,7 +1,11 @@
+import { petlaLiny, type RzutLiny } from '../chibi/choreografia';
+import type { NaPostaci } from '../content/naPostaci';
+
 // Own pictures of the special attacks (owner, 30 Nov 2026: „animacje są dosłownie 3, musimy to dopracować”).
 // Everything is code-drawn in whole world pixels (½ map px), like the rest of the combat effects (walka/oprawa.ts):
 // one Graphics per effect, redrawn by a tween, destroyed at its end. Gameplay never waits for these.
 import Phaser from 'phaser';
+import { rotate } from '../map/obrot';
 
 const PX = 0.5; // one world pixel in map px
 const GLEBIA = 1_050_000;
@@ -213,4 +217,41 @@ export function teksturaKuliArkanu(scene: Phaser.Scene, klucz: string) {
   ctx.fillStyle = '#ffffff'; ctx.fillRect(3, 3, 2, 2);
   tex.refresh();
   tex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+}
+
+export function rysujPetle(g: Phaser.GameObjects.Graphics, dlon: { x: number; y: number },
+  ruch: RzutLiny, u: number, obrot: number, barwy?: NaPostaci) {
+  const punkt = (t: number) => {
+    const { x, y } = petlaLiny(ruch, t);
+    const v = rotate(x, y, -obrot);
+    return { x: dlon.x + v.x, y: dlon.y + v.y };
+  };
+  rysujLine(g, dlon, punkt(u), 1, false, obrot, barwy);
+  for (let i = 1; i <= 6 && u > i * .023; i++) {
+    const a = punkt(u - (i - 1) * .023), b = punkt(u - i * .023);
+    g.lineStyle(1.25, 0xffefb5, (7 - i) * .105).lineBetween(a.x, a.y, b.x, b.y);
+  }
+}
+
+/** Rope Dart uses world coordinates. Sag points down on screen after a camera turn. */
+export function rysujLine(g: Phaser.GameObjects.Graphics, dlon: { x: number; y: number },
+  cel: { x: number; y: number }, odleglosc: number, powrot: boolean, obrot: number, barwy?: NaPostaci) {
+  const kolorHex = (hex: string | undefined, domyslny: number) => hex ? parseInt(hex.slice(1), 16) : domyslny;
+  const dx = (cel.x - dlon.x) * odleglosc, dy = (cel.y - dlon.y) * odleglosc;
+  const dl = Math.hypot(dx, dy) || 1;
+  const luz = rotate(0, Math.min(7, dl * .4) * (1 - odleglosc), -obrot);
+  const x = dlon.x + dx, y = dlon.y + dy;
+  const bok = (powrot ? -4 : 2) * Math.sin(Math.PI * odleglosc);
+  g.clear();
+  for (const [grubosc, kolor] of [[1.75, INK], [.85, kolorHex(barwy?.kolor2, 0xffaa52)]]) {
+    g.lineStyle(grubosc, kolor).beginPath().moveTo(dlon.x, dlon.y);
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10, luk = 4 * t * (1 - t);
+      g.lineTo(dlon.x + dx * t + (luz.x - bok * dy / dl) * luk, dlon.y + dy * t + (luz.y + bok * dx / dl) * luk);
+    }
+    g.strokePath();
+  }
+  const u = dx / dl, v = dy / dl;
+  g.fillStyle(kolorHex(barwy?.zdobienie, 0xd53628)).fillCircle(x - u * 2, y - v * 2, 1.4);
+  g.fillStyle(kolorHex(barwy?.kolor, 0xe2fbff)).fillTriangle(x + u * 3, y + v * 3, x - u - v * 1.4, y - v + u * 1.4, x - u + v * 1.4, y - v - u * 1.4);
 }

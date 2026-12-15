@@ -59,6 +59,8 @@ export class SladyStop {
   private ziemia: Phaser.GameObjects.Graphics;
   private tyl: Phaser.GameObjects.Graphics;
   private przod: Phaser.GameObjects.Graphics;
+  private ruch: {x:number;y:number;od:number;kat:number;typ:'woda'|'puch'|'lisc'|'owady';q:number}[]=[];
+  private owadyOd=0;
   private lewa = false;
   private czysto = true;
   private zniszczony = false;
@@ -73,7 +75,7 @@ export class SladyStop {
   }
 
   /** One footfall at the hero's position, walking along (vx, vy). */
-  krok(x: number, y: number, vx: number, vy: number, pod: Surface, snieg: number, q: number) {
+  krok(x: number, y: number, vx: number, vy: number, pod: Surface, snieg: number, q: number, pora?: string) {
     if (this.zniszczony) return;
     const now = this.scene.time.now;
     const kat = Math.atan2(vy, vx);
@@ -83,6 +85,16 @@ export class SladyStop {
     const bok = this.lewa ? -1 : 1, nx = -Math.sin(kat), ny = Math.cos(kat);
     const fx = x + foot.x + nx * bok, fy = y + foot.y + ny * bok;
     const s = sladNa(pod, snieg);
+    if (!this.cichy) {
+      const zielen=pod==='las'||pod==='trawa';
+      const typ=pod==='brod'?'woda':s==='snieg'?'puch':zielen&&pora==='jesien'&&this.lewa?'lisc':
+        zielen&&pora==='lato'&&now>this.owadyOd&&Math.random()<.05?'owady':null;
+      if(typ){
+        if(typ==='owady')this.owadyOd=now+12000;
+        this.ruch.push({x:fx,y:fy,od:now,kat,typ,q});
+        if(this.ruch.length>12)this.ruch.shift();
+      }
+    }
     if (s) {
       this.odciski.push({ x: fx, y: fy, kat, od: now, kolor: SLADY.kolor[s], rant: SLADY.rant[s], alfa: SLADY.alfa[s] });
       if (this.odciski.length > SLADY.maks) this.odciski.splice(0, this.odciski.length - SLADY.maks);
@@ -107,7 +119,8 @@ export class SladyStop {
     const daleko = SLADY.znikaM * PX_PER_M, odM = SLADY.znikaOdM * PX_PER_M;
     this.odciski = this.odciski.filter(o => now - o.od < SLADY.zyjeMs && Math.hypot(o.x - hx, o.y - hy) < daleko);
     this.zdzbla = covered ? [] : this.zdzbla.filter(z => now - z.od < SLADY.zdzbloMs);
-    if (!this.odciski.length && !this.zdzbla.length) {
+    this.ruch=this.ruch.filter(a=>now-a.od<(a.typ==='owady'?1250:a.typ==='woda'?630:470));
+    if (!this.odciski.length && !this.zdzbla.length && !this.ruch.length) {
       if (!this.czysto) { this.ziemia.clear(); this.tyl.clear(); this.przod.clear(); this.czysto = true; }
       return;
     }
@@ -125,6 +138,24 @@ export class SladyStop {
     const stopy = hy + 8 * SKALA_POSTACI;
     this.tyl.clear().setDepth(heroDepth - 0.1);
     this.przod.clear().setDepth(heroDepth + 0.1);
+    for(const a of this.ruch){
+      const offset=this.project?.(a.x,a.y);
+      const x=a.x+(offset?.x??0),y=a.y+(offset?.y??0);
+      if(a.typ==='woda'){
+        const t=(now-a.od)/630;
+        g.lineStyle(.52,0xc3ebee,.82*(1-t)).strokeEllipse(x,y,2+11*t,1+6*t);
+        if(t>.24)g.lineStyle(.45,0xf2ffff,.5*(1-t)).strokeEllipse(x,y,9*t,4*t);
+        continue;
+      }
+      const lot=a.typ==='owady', lisc=a.typ==='lisc', t=(now-a.od)/(lot?1250:470);
+      for(let i=0;i<(lisc?2:4);i++){
+        const d=(1.65+i*.83)*Math.sqrt(t),k=a.kat+1.76+i*.91;
+        const h=lot?3+t*(7+i)+Math.sin(t*13+i):Math.sin(t*Math.PI)*(lisc?3.5:1.9+i*.35);
+        const nad=rotate(0,-h,-a.q),u=x+Math.cos(k)*d+nad.x,v=y+Math.sin(k)*d+nad.y;
+        const kolor=lot?0xffea75:lisc?i?0xedb442:0xa75123:i%2?0xb5c9e6:0xffffff;
+        this.przod.fillStyle(kolor,1-t*t).fillRect(u,v,lisc?1.65:.85,lot?.55:.85);
+      }
+    }
     for (const z of this.zdzbla) {
       const t = (now - z.od) / SLADY.zdzbloMs;
       if (t < 0) continue;
@@ -176,6 +207,6 @@ export class SladyStop {
     if (this.zniszczony) return;
     this.zniszczony = true;
     this.ziemia.destroy(); this.tyl.destroy(); this.przod.destroy();
-    this.odciski = []; this.zdzbla = [];
+    this.odciski = []; this.zdzbla = []; this.ruch=[];
   }
 }

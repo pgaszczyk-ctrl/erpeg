@@ -13,7 +13,7 @@ export const pokrycieZCm = (cm: number) => (cm <= 0.3 ? 0 : Math.min(1, 1 - Math
 
 /** Ile śniegu zostaje na danym podłożu (drogi odśnieżone i rozjeżdżone, woda bez śniegu). */
 const NA_PODLOZU: Partial<Record<Rodzaj, number>> = {
-  droga: 0.55, bruk: 0.55, chodnik: 0.65, plac: 0.75, parking: 0.7, tory: 0.6, klepisko: 0.65,
+  droga: 0.49, trakt: 0.54, bruk: 0.55, chodnik: 0.65, plac: 0.75, parking: 0.7, tory: 0.6, klepisko: 0.65,
   bloto: 0.45, woda: 0, plycizna: 0, skala: 0.8, las_lisciasty: 0.85, las_iglasty: 0.75,
 };
 
@@ -38,7 +38,11 @@ export function osniezPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: num
     const r = rodzajW(x, y);
     const m = r ? NA_PODLOZU[r] ?? 1 : 1;
     if (!m) continue;
-    const p = pokrycie(x, y) * m;
+    // Packed centre, banks that spill over the trail in uneven tongues.
+    const sciezka = r === 'droga' || r === 'chodnik' || r === 'trakt';
+    const brzeg = sciezka && (rodzajW(x-4,y)!==r || rodzajW(x+4,y)!==r ||
+      rodzajW(x,y-4)!==r || rodzajW(x,y+4)!==r);
+    const p = pokrycie(x, y) * (brzeg ? Math.min(1,m + .36*szum(x/12,y/12)) : m);
     if (p <= 0) continue;
     const prog = p * 1.12, n = szumSniegu(x, y);
     if (n >= prog) continue;
@@ -47,7 +51,8 @@ export function osniezPodloze(o: Obraz, x0: number, y0: number, rodzajW: (x: num
     let t = L < 0.16 ? 1 : L < 0.28 ? 2 : L < 0.5 ? 3 : 4;
     if (prog - n < 0.035 && p < 0.95) t = Math.max(0, t - 1);
     // Ubity, rozjeżdżony śnieg na jezdniach i placach: szarawy, w smugach (koleiny) zamiast białego puchu.
-    if (r && UBITY.has(r)) t = hash(x >> 2, y, 4249) < 0.35 ? 1 : 2;
+    if (brzeg && prog - n > .11) t = n < .46 ? 4 : 3;
+    else if (r && UBITY.has(r)) t = hash(x >> 2, y, 4249) < 0.35 ? 1 : 2;
     o.px[k] = SNIEG[t];
   }
 }

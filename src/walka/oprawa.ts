@@ -17,7 +17,7 @@ export const OPRAWA = {
   /** Camera nudge (ms, share of the view) – none for ordinary blows. */
   wstrzas: { mocny: [70, 0.0014], krytyk: [110, 0.0026], boss: [240, 0.006] } as Record<string, [number, number]>,
   /** Blade trail life (ms). */
-  smugaMs: 170,
+  smugaMs: 265,
   /** Effects alive at once (weak phones get fewer sparks and no arrow trails). */
   maks: 48,
   maksLekko: 18,
@@ -41,8 +41,8 @@ export function kolorySmugi(bron: string | null | undefined) {
   const zloty = bron === 'swietlisty' || bron === 'gromowladny' || bron === 'karabela_damascenska';
   const drewno = !bron || bron === 'kijek' || bron === 'siekiera';
   return {
-    ostrze: zloty ? 0xfff0b8 : drewno ? 0xf2e6c8 : 0xf4f8ff,
-    poswiata: zloty ? 0xffc94a : drewno ? 0xd9c49a : 0xbfd8ff,
+    ostrze: zloty ? 0xfff0b8 : drewno ? 0xf2e6c8 : 0xfff4ce,
+    poswiata: zloty ? 0xffc94a : drewno ? 0xd9c49a : 0xf3b24f,
     magia: bron === 'kula' ? 0xd2a8ff : bron === 'ksiega' ? 0xffd27a : 0x8fe0ff,
     magia2: bron === 'kula' ? 0x7b4bd6 : bron === 'ksiega' ? 0xd9822b : 0x3d8bff,
   };
@@ -70,6 +70,7 @@ const PLOMIEN = [0xfff7c2, 0xffd34a, 0xff8a1f, 0xd4401c, 0x6b2a24, 0x3a3036];
 const los = (z: number, i: number) => { const v = Math.sin(z * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 export interface OprawaHost {
+  rodzinny?: () => boolean;
   /** The hero's blade trail points (ludzik3d.smuga); empty when there is no 3D hero. */
   smuga: () => readonly PunktSmugi[];
   bohater: () => { x: number; y: number; depth: number };
@@ -123,7 +124,9 @@ export class OprawaWalki {
     const cx = t.x - Math.cos(kat) * r * 0.5, cy = t.y - 5 * (s.kind.scale || 1) - Math.sin(kat) * r * 0.3;
     const k = this.host.kolory();
     const kolor = rodzaj === 'magia' ? k.magia : rodzaj === 'tepe' ? 0xe8d6ad : rodzaj === 'strzala' ? 0xf1e2c0 : 0xffffff;
-    const kolor2 = rodzaj === 'magia' ? k.magia2 : rodzaj === 'tepe' ? 0x8a6a42 : rodzaj === 'strzala' ? 0xb4864e : 0xffd36a;
+    const grupa = grupaSmierci(s.kindId);
+    const kolor2 = this.host.rodzinny?.() ? 0xf3dba0 : rodzaj === 'magia' ? k.magia2 :
+      grupa === 'metal' ? 0xff9234 : grupa === 'kosci' ? 0xc3b9a2 : s.kindId === 'driada' ? 0x94c34b : rodzaj === 'tepe' ? 0x8a6a42 : rodzaj === 'strzala' ? 0xb4864e : 0xffd36a;
     const ile = (krytyk ? 9 : mocny ? 7 : 5) - (this.lekko ? 2 : 0);
     this.dodaj({ typ: 'iskry', x: cx, y: cy, kat, ms: krytyk ? 230 : mocny ? 200 : 140, kolor, kolor2, n: ile, r: krytyk ? 12 : mocny ? 10 : 7, mocny: mocny || krytyk });
     this.dodaj({ typ: 'blysk', x: cx, y: cy, kat, ms: krytyk ? 150 : mocny ? 120 : 70, kolor: rodzaj === 'magia' ? k.magia2 : 0xfff6d8, kolor2: krytyk ? 0xff8a2a : kolor2, n: 0, r: krytyk ? 11 : mocny ? 8 : 4.5, mocny: mocny || krytyk });
@@ -146,8 +149,8 @@ export class OprawaWalki {
   smierc(s: Slime) {
     this.stats.smierci++;
     const g = grupaSmierci(s.kindId);
-    const kolor = g === 'kosci' ? 0xe6e1d2 : g === 'magia' ? 0x9fe8ff : g === 'metal' ? 0xd9a441 : 0xc9b48a;
-    const kolor2 = g === 'kosci' ? 0x8c877a : g === 'magia' ? 0xd7a6ff : g === 'metal' ? 0x6b4b22 : 0x7a6342;
+    const kolor = this.host.rodzinny?.() ? 0xf8e7c2 : s.kindId === 'driada' ? 0x98c54a : g === 'kosci' ? 0xe6e1d2 : g === 'magia' ? 0x9fe8ff : g === 'metal' ? 0xd9a441 : 0xc9b48a;
+    const kolor2 = this.host.rodzinny?.() ? 0xc5a77e : s.kindId === 'driada' ? 0x895335 : g === 'kosci' ? 0x8c877a : g === 'magia' ? 0xd7a6ff : g === 'metal' ? 0x6b4b22 : 0x7a6342;
     const opoznienie = s.model3d ? Math.max(0, s.modelDeathMs - 380) : 80;
     this.dodaj({ typ: 'smierc', x: s.x, y: s.y + 2, kat: 0, od: this.scene.time.now + opoznienie, ms: 520,
       kolor, kolor2, n: this.lekko ? 5 : 9, r: Math.max(8, s.size * 1.4), mocny: BOSSOWIE.has(s.kindId) });
@@ -236,18 +239,42 @@ export class OprawaWalki {
     this.smugaTyl.clear();
     if (p.length < 2) return;
     const b = this.host.bohater(), k = this.host.kolory();
-    this.smugaG.setDepth(b.depth + 0.6);
-    this.smugaTyl.setDepth(b.depth - 0.6);
-    for (let i = 1; i < p.length; i++) {
+    // Anchor at the player's feet so the rotated camera sorts both halves with the hero.
+    this.smugaG.setPosition(b.x, b.y).setDepth(b.depth + 0.6);
+    this.smugaTyl.setPosition(b.x, b.y).setDepth(b.depth - 0.6);
+    const wiek = (t: number) => Math.max(0, 1 - (now - t) / OPRAWA.smugaMs);
+    // Taper both ends. Joined triangles avoid dark seams at each segment on bright snow.
+    const n = p.length - 1;
+    const pasmo = p.map((a, i) => {
+      const t = i / n, w = wiek(a.t);
+      const szer = Math.pow(Math.sin(Math.PI * t), .68) * w;
+      const x = a.x - b.x, y = a.y - b.y;
+      const dx = (a.ix - a.x) * szer, dy = (a.iy - a.y) * szer;
+      return { x, y, dx, dy, w };
+    });
+    const pas = (g: Phaser.GameObjects.Graphics, i: number, od: number, do_: number, kolor: number, alfa: number) => {
+      const a = pasmo[i-1], c = pasmo[i];
+      const x = a.x + od*a.dx, y = a.y + od*a.dy, u = c.x + do_*c.dx, v = c.y + do_*c.dy;
+      g.fillStyle(kolor, alfa);
+      g.fillTriangle(x, y, c.x + od*c.dx, c.y + od*c.dy, u, v);
+      g.fillTriangle(x, y, u, v, a.x + do_*a.dx, a.y + do_*a.dy);
+    };
+    for (let i = 1; i <= n; i++) {
       const a = p[i - 1], c = p[i];
-      if (c.t - a.t > 90) continue; // a gap (paused frame): no ribbon across it
-      const w = 1 - (now - c.t) / OPRAWA.smugaMs;
-      if (w <= 0) continue;
+      if (c.t - a.t > 135 || Math.hypot(c.x-a.x, c.y-a.y) > 16) continue;
       const g = c.przod ? this.smugaG : this.smugaTyl;
-      g.fillStyle(k.poswiata, 0.45 * w);
-      g.fillPoints([new Phaser.Math.Vector2(a.ix, a.iy), new Phaser.Math.Vector2(a.x, a.y), new Phaser.Math.Vector2(c.x, c.y), new Phaser.Math.Vector2(c.ix, c.iy)], true);
-      g.lineStyle(1.4, k.ostrze, 0.95 * w);
-      g.lineBetween(a.x, a.y, c.x, c.y);
+      const w = pasmo[i].w;
+      pas(g, i, -.17, .01, 0x9b4726, .95 * w);
+      pas(g, i, 0, .49, k.ostrze, Math.min(1, 1.4*w));
+      pas(g, i, .48, .85, k.poswiata, w);
+      pas(g, i, .85, 1.26, k.poswiata, .32*w);
+      if (i > n*.24 && i < n*.88) pas(g, i, -.51, -.42, k.ostrze, .82*w);
+    }
+    // A thrust can project almost edge-on. Its bright core must still be legible.
+    if (p[0].sztych) {
+      const a = pasmo[0], c = pasmo[n], g = p[n].przod ? this.smugaG : this.smugaTyl;
+      g.lineStyle(1.7*c.w, 0xba6b25, .92*c.w).lineBetween(a.x,a.y,c.x,c.y);
+      g.lineStyle(.85*c.w, k.ostrze, c.w).lineBetween(a.x,a.y,c.x,c.y);
     }
   }
 
@@ -336,6 +363,7 @@ export class OprawaWalki {
       const x1 = e.x + Math.cos(k) * r1, y1 = e.y + Math.sin(k) * r1 + u * u * 4;
       g.lineStyle(i % 2 ? 1 : 1.4, i % 3 === 0 ? e.kolor2 : e.kolor, a);
       g.lineBetween(x0, y0, x1, y1);
+      if(i%2===0 && !this.lekko)g.fillStyle(e.kolor2,a).fillRect(x1,y1,1.2,e.mocny?1.8:1);
     }
     if (e.mocny) { l.lineStyle(1.6 * a + 0.4, e.kolor2, 0.7 * a); l.strokeCircle(e.x, e.y, e.r * (0.3 + 0.9 * u)); }
   }

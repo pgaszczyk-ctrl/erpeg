@@ -11,7 +11,7 @@
 // ============================================================================
 
 export type KsztaltHelmu = 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder';
-export type KsztaltBroni = 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
+export type KsztaltBroni = 'wielki_miecz' | 'mlot' | 'topor' | 'lina' | 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
 export type KsztaltDrugiej = 'tarcza_okragla' | 'tarcza_herbowa' | 'kula' | 'ksiega' | 'kolczan';
 export type KsztaltZbroi = 'skora' | 'kolczuga' | 'szata' | 'plaszcz';
 
@@ -57,6 +57,11 @@ export const NA_POSTACI: Record<string, NaPostaci> = {
   siekiera: { typ: 'bron', ksztalt: 'siekiera', kolor: '#bfc5ce', kolor2: '#8a5530' },
   zelazny: { typ: 'bron', ksztalt: 'miecz', kolor: STAL, kolor2: DREWNO, zdobienie: '#7d828b' },
   miecz_mosiezny: { typ: 'bron', ksztalt: 'miecz', kolor: ZLOTO, kolor2: DREWNO, zdobienie: '#a8742a' },
+  miecz_dwureczny: { typ: 'bron', ksztalt: 'wielki_miecz', kolor: '#c4e6f4', kolor2: '#324572', zdobienie: ZLOTO },
+  topor_dwureczny: { typ: 'bron', ksztalt: 'topor', kolor: '#9db8ce', kolor2: DREWNO, zdobienie: '#de894c' },
+  mlot_dwureczny: { typ: 'bron', ksztalt: 'mlot', kolor: '#566383', kolor2: '#874d2a', zdobienie: ZLOTO },
+  mlot_burzowy: { typ: 'bron', ksztalt: 'mlot', kolor: '#303867', kolor2: '#453266', zdobienie: '#76c9fa', krysztal: '#ddffff', poswiata: '#39c7ff' },
+  rope_dart: { typ: 'bron', ksztalt: 'lina', kolor: '#d3efff', kolor2: '#c13a2a', zdobienie: ZLOTO },
   stalowy: { typ: 'bron', ksztalt: 'miecz', kolor: '#cfd5dd', kolor2: '#2c3566', zdobienie: '#a9b1bd' },
   szabla_hartowana: { typ: 'bron', ksztalt: 'szabla', kolor: '#dfe3ea', kolor2: '#5a3020', zdobienie: MOSIADZ },
   rycerski: { typ: 'bron', ksztalt: 'miecz', kolor: '#d5dae2', kolor2: DREWNO, zdobienie: MOSIADZ, szer: 1.2, dl: 1.1 },

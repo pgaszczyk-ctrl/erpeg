@@ -17,13 +17,27 @@
 #menu .m-box:has(.m-warianty) .m-field > small:empty {
   display: none;
 }
-.m-rekrut {
-  display: block;
-  /* Size set by rekrutMenu.ts: figure px × a whole number (crisp pixels). */
-  min-height: 96px;
-  align-self: center;
-  image-rendering: pixelated;
-  background: radial-gradient(ellipse 27px 5px at 50% 94%, #100c08c0, transparent);
+#menu:has(.m-galeria) {padding: 8px}
+#menu .m-box:has(.m-galeria) {padding: 12px; min-width: 0}
+#menu .m-box:has(.m-galeria) input {min-width:0}
+#menu .m-box:has(.m-galeria) > h1 {display:none}
+#menu .m-box:has(.m-galeria) .m-field {gap:2px}
+#menu .m-box:has(.m-galeria) .m-field input {padding:7px}
+.m-galeria {border:1px solid #917042; background:#142335; box-shadow:0 2px #100e0d}
+.m-podium {height:156px; overflow:hidden; position:relative; isolation:isolate}
+.m-podium canvas {position:absolute; left:50%; transform:translateX(-50%); top:0; width:448px; height:156px; image-rendering:pixelated; max-width:none}
+.m-podium canvas.m-rekrut {width:152px}
+.m-galeria button {font:inherit; cursor:pointer; color:#ffe3a2; background:#172838; border:none; min-height:36px}
+.m-galeria button:hover, .m-galeria button:focus-visible {background:#334952;color:white}
+.m-podium button {position:absolute; top:54px; width:40px; height:44px; font:32px/36px Georgia,serif; border:1px solid #bc9159; background:#102135cf; border-radius:50%}
+.m-podium button:first-of-type {left:4%}
+.m-podium button:last-of-type {right:4%}
+.m-portret-akcje {display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #755b3b;font-size:14px}
+.m-portret-akcje button+button {border-left:1px solid #755b3b}
+@media (max-width:360px) {
+  .m-portret-akcje {font-size:12px}
+  .m-podium button:first-of-type {left:2%}
+  .m-podium button:last-of-type {right:2%}
 }
 .m-warianty {
   outline: none;
@@ -112,4 +126,13 @@
 }
 .m-wariant-ostrzezenie:empty {
   display: none;
+}
+
+body:has(.m-galeria) #test-badge {top:auto;bottom:2px;font-size:9px;opacity:.76}
+@media (max-height:820px) {
+  #menu .m-box:has(.m-galeria) {gap:5px}
+  .m-podium {height:133px}
+  .m-podium canvas {top:-8px}
+  .m-podium button {top:44px}
+  #menu .m-box:has(.m-galeria) .m-field input {padding:6px}
 }

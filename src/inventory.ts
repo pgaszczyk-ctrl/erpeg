@@ -2,7 +2,7 @@ import { LAMPA_TALIZMANU } from './content/talizmany';
 import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
 import { obrazeniaBroni } from './content/bron';
-import { WALKA, zTabeli } from './content/walka';
+import { WALKA, WALKA_SPECJALNE, zTabeli } from './content/walka';
 import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
   PODKOWA, TALIZMANY, SZYBKOSC_TALIZMANU, ZYCIE_PRZEDMIOTU, CELNOSC_PRZEDMIOTU, type Miejsce, type Przedmiot, type Umiejetnosc,
@@ -192,7 +192,12 @@ export function practice(skill: Umiejetnosc, points = 1): number | null {
 
 /** Time between attacks of that kind, in ms. */
 export function cooldown(skill: Umiejetnosc) {
-  return Math.round(baseCooldown(skill) / WALKA.tempoGracza);
+  const ms = Math.round(baseCooldown(skill) / WALKA.tempoGracza);
+  const chwyt = skill === 'miecz' && item(gear.equip.bron)?.oburacz;
+  if (!chwyt) return ms;
+  const S = WALKA_SPECJALNE.seria;
+  if (chwyt === 'lina') return Math.max(S.zamachMs + S.lotMs + S.powrotMs, ms + 200);
+  return ms + { miecz: 95, topor: 135, mlot: 175 }[chwyt];
 }
 
 function baseCooldown(skill: Umiejetnosc) {
@@ -276,7 +281,7 @@ export function gearLifeBonus() {
  */
 export const DRUGA_REKA_UDZIAL = 0.5;
 export function jednoreczna(p: Przedmiot | undefined): boolean {
-  if (!p || p.miejsce !== 'bron' || p.narzedzie || p.pojazd || p.id === 'kijek') return false;
+  if (!p || p.miejsce !== 'bron' || p.narzedzie || p.oburacz || p.pojazd || p.id === 'kijek') return false;
   return !p.rodzaj || p.rodzaj === 'magia' || p.amunicja === 'naboje';
 }
 
@@ -351,7 +356,8 @@ export function specjalnyBroni(id?: string | null): IdUmiejetnosci | undefined {
 }
 function specjalnyJednej(id: string | null | undefined): IdUmiejetnosci | undefined {
   const p = item(id);
-  if (!p?.specjalny || weaponRequirement(id) || mocUspiona(id)) return undefined;
+  if (!p || weaponRequirement(id) || mocUspiona(id)) return undefined;
+  if (p.oburacz && !p.specjalny) return p.oburacz === 'lina' ? 'seria' : 'wir';
   return p.specjalny;
 }
 
@@ -558,7 +564,7 @@ export function addItem(id: string): 'equipped' | 'bag' | false {
     return 'bag';
   }
   const m = slotFor(p.miejsce);
-  if (!weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
+  if (!konfliktRak(id, m) && !weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
     // A stick is not worth keeping when a real sword comes along (with a bow or wand it goes to the backpack).
     if (gear.equip[m] === 'kijek' && (p.rodzaj || p.narzedzie) && gear.bag.length < PLECAK.miejsc) gear.bag.push({ item: 'kijek' });
     gear.equip[m] = id;
@@ -582,6 +588,7 @@ export function equipFromBag(index: number) {
   const p = item(s.item)!;
   if (p.pojazd || p.leczenie || weaponRequirement(p.id)) return;
   const m = slotFor(p.miejsce);
+  if (konfliktRak(s.item, m)) return;
   const worn = gear.equip[m];
   gear.equip[m] = s.item;
   if (worn && worn !== 'kijek') gear.bag[index] = { item: worn };
@@ -794,6 +801,12 @@ export function canImbue(id: string | null | undefined) {
 }
 
 /** Can this item be worn in that place? */
+export function konfliktRak(id: string, m = item(id)?.miejsce) {
+  if (m === 'bron' && item(id)?.oburacz && gear.equip.dystans) return 'Zwolnij drugą rękę, żeby założyć tę broń.';
+  if (m === 'dystans' && item(gear.equip.bron)?.oburacz) return 'Obie ręce są zajęte. Najpierw zmień broń.';
+  return '';
+}
+
 export function fits(id: string, m: Miejsce) {
   const p = item(id);
   if (!p || p.pojazd || p.leczenie) return false;
@@ -843,10 +856,13 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
     if ('item' in a) { const why = weaponRequirement(a.item); if (why) return why; }
     if (!('item' in a) || !fits(a.item, to.m)) return 'To tu nie pasuje.';
     if (from.zone === 'eq') {
+      if (b && (!('item' in b) || !fits(b.item, from.m))) return 'To tu nie pasuje.';
       put(to, a);
       put(from, b);
       return done();
     }
+    const konflikt = konfliktRak(a.item, to.m);
+    if (konflikt) return konflikt;
     put(to, a);
     put(from, b);
     return done();
@@ -854,6 +870,7 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
   if (from.zone === 'eq') {
     // Taking something off: onto an empty cell, or swapping with a thing that fits there.
     if (b && 'item' in b) { const why = weaponRequirement(b.item); if (why) return why; }
+    if (b && 'item' in b && konfliktRak(b.item, from.m)) return konfliktRak(b.item, from.m);
     if (b && !('item' in b && fits(b.item, from.m))) return 'Połóż to na wolnym miejscu.';
     put(to, a);
     put(from, b);

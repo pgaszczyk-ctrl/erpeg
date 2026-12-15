@@ -45,6 +45,7 @@ import { nowyBohater, type Bohater } from '../chibi/bohater';
 import { CelowanieReczne, roznicaKata } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
+import { RZUTY } from '../chibi/choreografia';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { LOOK_TOP, LOOK_H } from '../look';
 import { touchInput, keyboardDir, consumeAttack, attackAim, resetTouch, resetKeys } from '../controls';
@@ -172,7 +173,7 @@ import { showMenu } from '../ui/menu';
 import { demo, powitanie, blackout } from '../demo';
 import { KameraTerenu } from '../map/KameraTerenu';
 import { rotate as obrotOsi } from '../map/obrot';
-import { makieta, terenMakiety, MAKIETA_TEXEL, rysowanaMakieta, snapMakieta, szyldSklepuMakiety } from '../ui/makieta';
+import { bronMakiety, makieta, terenMakiety, MAKIETA_TEXEL, rysowanaMakieta, snapMakieta, szyldSklepuMakiety } from '../ui/makieta';
 import { teleskop } from '../ui/hud';
 import { pokazGdzieKliknac } from '../ui/samouczek';
 import { PROM } from '../content/porty';
@@ -839,6 +840,9 @@ export class GameScene extends Phaser.Scene {
       for (const p of WORKSHOP_LOCATIONS) this.city.addProducer(p.name, p.address, p.lat, p.lon, 'workshop');
     }
     this.enemies = [];
+    this.atakOburacz = false;
+    this.ostatniaCiezka = undefined;
+    this.kolejnyRzut = 0;
     this.dragons = new Map();
     this.stany = {};
     this.smokCarry = 0;
@@ -919,6 +923,7 @@ export class GameScene extends Phaser.Scene {
     // The 3D hero is on its way: the drawn one must not show first (Ludzik3D.update shows him back if it never comes).
     this.ludzik3d?.ukryjNaStart(this.player);
     this.oprawa = new OprawaWalki(this, {
+      rodzinny: () => trudnoscZWieku(session.age) === 0,
       smuga: () => this.ludzik3d?.smuga ?? [],
       bohater: () => ({ x: this.player.x, y: this.player.y, depth: this.player.depth }),
       kolory: () => kolorySmugi(gear.equip.bron),
@@ -952,9 +957,9 @@ export class GameScene extends Phaser.Scene {
       const pod = this.city.surfaceAt(p.x, p.y);
       this.combatAudio.at(DZWIEK_KROKU[pod], 0, () => !this.leaving && !p.isDead);
       const snow = this.mapView.sniegW(p.x, p.y);
-      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod, snow, this.kameraTerenu?.quarter ?? 0);
+      this.slady?.krok(p.x, p.y, p.vel.x, p.vel.y, pod, snow, this.kameraTerenu?.quarter ?? 0, this.mapView.poraW(p.x,p.y));
       // A running step kicks up a little dust on soft ground.
-      if (snow < PELNY_SNIEG && pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
+      if (snow < PELNY_SNIEG && pod !== 'brod' && pod !== 'asfalt' && v > p.speed * 0.8) this.oprawa?.kurz(p.x, p.y + 3, Math.atan2(-p.vel.y, -p.vel.x), 0.35, KOLOR_KURZU[pod]);
     };
     this.player.hp = session.hp;
     Slime.tempo = session.level.tempo;
@@ -984,7 +989,7 @@ export class GameScene extends Phaser.Scene {
       lochy: () => this.lochy,
     });
     this.orchards = new Orchards(this, this.city);
-    this.zloza = new Zloza(this, this.city);
+    this.zloza = new Zloza(this, this.city, (x,y)=>this.mapView.sniegW(x,y));
     this.forest = new Forest(
       this,
       this.city,
@@ -1679,6 +1684,17 @@ export class GameScene extends Phaser.Scene {
         },
       });
       this.demoRun.start();
+    }
+    if (bronMakiety && !this.loch) {
+      // Only the offline Rury preview. Stationary targets for all four loadouts.
+      this.player.face(-.75, .66);
+      for (const [dx, dy] of [[13, 12], [-9, 18], [-12, -20]]) {
+        const cel = this.spawnEnemy(this.player.x + dx, this.player.y + dy);
+        cel.brain = () => cel.vel.set(0, 0);
+        cel.cwiczebny = true;
+        cel.kukla = true;
+        cel.hp = 1500;
+      }
     }
     this.witam = false;
     if (powitanie.czeka) {
@@ -2725,7 +2741,123 @@ export class GameScene extends Phaser.Scene {
     return false;
   }
 
-  private resolveAttack(hit: Phaser.Math.Vector2, now: number, strong = false) {
+  private atakOburacz = false;
+  private kolejnyRzut = 0;
+  private ostatniaCiezka?: { id: string; drugi: boolean };
+
+  private celLiny(e: Enemy, zasieg: number) {
+    if (e.isDead || !e.active || !e.visible || e.peaceful || e.inAir || e.nietykalny || e.podZiemia) return false;
+    const px = this.player.x, py = this.player.y + 2;
+    const dx = e.x - px, dy = e.y - py, d = Math.hypot(dx, dy);
+    if (d > zasieg + e.size) return false;
+    for (let s = 3; s < d; s += 3) {
+      const x = px + dx * s / d, y = py + dy * s / d;
+      if (this.city.buildingAt(x, y) !== undefined || (this.loch && this.city.isBlocked(x, y))) return false;
+    }
+    return true;
+  }
+
+  private atakLina(seria: boolean) {
+    const S = WALKA_SPECJALNE.seria, zasieg = this.swingReach(S.zasieg);
+    const gracz = this.player, bron = gear.equip.bron;
+    const dystans = (e: Enemy) => Math.hypot(e.x - gracz.x, e.y - gracz.y - 2) - e.size;
+    const cele = this.enemies.filter(e => this.celLiny(e, zasieg))
+      .sort((a, b) => Number(!!a.kukla) - Number(!!b.kukla) || dystans(a) - dystans(b))
+      .slice(0, seria ? S.cele : 1);
+    if (seria && !cele.length) return void this.toast(tx('Brak celu w zasięgu liny.', 'No target in reach.'), 1100);
+    if (seria && !this.zaplacMocny('miecz')) return;
+    if (!seria && live() && cele.length) {
+      wydajStamine(ZASOBY.koszt.cios, poziomPostaci(session.exp), false);
+      this.emitZasoby();
+    }
+    const ruch = seria ? 'lina' : RZUTY[this.kolejnyRzut++ % RZUTY.length];
+    const zamach = seria ? 0 : S.zamachMs;
+    const lot = zamach + (seria ? S.szybkiMs : S.lotMs);
+    const czas = lot + (seria ? S.szybkiMs : S.powrotMs);
+    const lina = this.add.graphics().setDepth(1_050_000);
+    this.atakOburacz = true;
+    let trafiono = false;
+    const aktualny = () => !gracz.isDead && gracz.active && !this.leaving && gear.equip.bron === bron;
+    const zakoncz = () => {
+      this.ludzik3d?.postepLiny(1);
+      lina.destroy();
+      this.atakOburacz = false;
+      if (trafiono) {
+        this.wearWeapon(bron);
+        this.practiced('miecz');
+      }
+    };
+    const rzut = (cel?: Enemy) => {
+      const kat = cel ? Math.atan2(cel.y - gracz.y - 2, cel.x - gracz.x) : Math.atan2(gracz.facing.y, gracz.facing.x);
+      const ux = Math.cos(kat), uy = Math.sin(kat);
+      gracz.face(ux, uy);
+      this.ludzik3d?.atakuj(kat, undefined, 0, { oburacz: ruch, czasMs: czas });
+      const koniec = { x: gracz.x + ux * zasieg, y: gracz.y + uy * zasieg };
+      let kontakt = false;
+      const t = { ms: 0 };
+      this.tweens.add({ targets: t, ms: czas, duration: czas, onUpdate: tween => {
+        if (!aktualny()) { tween.stop(); zakoncz(); return; }
+        this.ludzik3d?.postepLiny(t.ms / czas);
+        if (!kontakt && cel?.active) {
+          koniec.x = cel.x;
+          koniec.y = cel.y;
+        }
+        if (!kontakt && t.ms >= lot) {
+          kontakt = true;
+          if (cel && this.celLiny(cel, zasieg)) {
+            const imb = imbueOf(bron)?.e;
+            const dmg = meleeDamage(Math.random) * (seria ? S.mnoznik : 1) * this.essenceBoost(imb, cel);
+            const hp = cel.hp;
+            trafiono = true;
+            if (cel.hit(new Phaser.Math.Vector2(gracz.x, gracz.y), this.time.now, dmg,
+              { rodzaj: 'ostrze', mocny: seria, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
+            else if (cel.hp < hp) this.essenceHit(imb, cel, this.time.now);
+          }
+        }
+        const u = kontakt ? (czas - t.ms) / (czas - lot) : Math.max(0, (t.ms - zamach) / (lot - zamach));
+        const dlon = this.ludzik3d?.dlonLiny ?? { x: ux * 3, y: uy * 3 };
+        const poczatek = { x: gracz.x + dlon.x, y: gracz.y + dlon.y };
+        const q = this.kameraTerenu?.quarter ?? 0, barwy = this.ludzik3d?.barwyLiny;
+        if (t.ms < zamach) efekty.rysujPetle(lina, poczatek, ruch, t.ms / zamach, q, barwy);
+        else efekty.rysujLine(lina, poczatek, koniec, u, kontakt, q, barwy);
+      }, onComplete: () => {
+        while (cele.length && !this.celLiny(cele[0], zasieg)) cele.shift();
+        if (aktualny() && cele.length) rzut(cele.shift());
+        else zakoncz();
+      } });
+    };
+    rzut(cele.shift());
+  }
+
+  private ciezkiAtak(aim: number, bron: Przedmiot, wir: boolean) {
+    const drugi = this.ostatniaCiezka?.id === bron.id ? !this.ostatniaCiezka.drugi : bron.oburacz === 'mlot';
+    if (!wir) this.ostatniaCiezka = { id: bron.id, drugi };
+    const ruch = wir ? 'wir' : !drugi ? 'wymach' : bron.oburacz === 'miecz' ? 'ukos' : 'ziemia';
+    const ziemia = ruch === 'ziemia';
+    const czasMs = wir ? 760 : this.player.attackCooldown;
+    this.atakOburacz = true;
+    this.animateMelee(aim, wir || ziemia, wir, false, ruch, czasMs);
+    if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, wir || ziemia);
+    this.time.delayedCall(czasMs / 3, () => {
+      if (this.player.isDead || this.leaving || gear.equip.bron !== bron.id) return;
+      const now = this.time.now;
+      if (wir) {
+        const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
+        this.drawSweep(0, 2 * Math.PI, r);
+        const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => meleeDamage(Math.random) * W.mnoznik,
+          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() });
+        if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
+      } else {
+        const hit = new Phaser.Math.Vector2(this.player.x + Math.cos(aim) * PLAYER.attackReach,
+          this.player.y + 2 + Math.sin(aim) * PLAYER.attackReach);
+        this.resolveAttack(hit, now, false, true);
+      }
+    });
+    this.time.delayedCall(czasMs, () => { this.atakOburacz = false; });
+  }
+
+  private resolveAttack(hit: Phaser.Math.Vector2, now: number, strong = false, kontakt = false) {
+    if (this.atakOburacz && !kontakt) return;
     // In a web: every swing cuts it (atlas – Sieć), not the enemy – any weapon, whatever its requirements.
     if (this.wSieci && now < this.wSieci.do) {
       if (--this.wSieci.ciosow <= 0) { this.wSieci = null; this.toast(SZTUCZKI_TEKSTY.wolny, 1400); }
@@ -2750,7 +2882,12 @@ export class GameScene extends Phaser.Scene {
     const gathering = !!ranged && !fighting && !!(this.zloza?.lista.some(z => z.obraz.visible && Math.hypot(z.x-hit.x,z.y-hit.y)<16) || this.loch?.zylaPrzy(hit.x, hit.y, 16) || (zbieraAtakiem && (this.orchards.hitAt(hit.x, hit.y, 12) || this.forest.hitAt(hit.x, hit.y, 12) || this.mapView.korony.hitAt(hit.x, hit.y, 12) || this.forest.vegAt(hit.x, hit.y, 12, new Set()))));
     // An interaction is not a blow (and must not play its sound).
     const foeNear = this.enemies.some((e) => !e.isDead && !e.peaceful && Math.hypot(e.x - hit.x, e.y - hit.y) < 14 + e.size);
-    if (!live() && this.interactChain(hit, strong, foeNear)) return;
+    if (!kontakt && !live() && this.interactChain(hit, strong, foeNear)) return;
+    const bron = item(gear.equip.bron);
+    if (!kontakt && bron?.oburacz && !isBroken(bron.id)) {
+      if (bron.oburacz === 'lina') return this.atakLina(strong);
+      return this.ciezkiAtak(swingAim, bron, strong);
+    }
     // Old controls: a swing also talks, opens doors and stalls, calls a coachman. New controls (walka/live.ts):
     // only a double tap does (interact()), a swing is only a swing.
     if (ranged && !gathering) {
@@ -2793,7 +2930,7 @@ export class GameScene extends Phaser.Scene {
       return Math.hypot(dx, dy) <= reach + s.size && angle <= WALKA.ciosStopnie * Math.PI / 360;
     }).sort((a, b) => Math.hypot(a.x - hit.x, a.y - hit.y) - Math.hypot(b.x - hit.x, b.y - hit.y)).slice(0, 1) : null;
     // The weapon flies across only in a fight or at a training station; otherwise just a faint trace of the arm.
-    if (!ranged || gathering) {
+    if (!kontakt && (!ranged || gathering)) {
       const cel = single?.[0];
       const moznaPchnac = !!single && (!cel || Math.abs(roznicaKata(aim,
         Math.atan2(cel.y - (this.player.y + 2), cel.x - this.player.x))) <= Math.PI / 12);
@@ -3248,13 +3385,14 @@ export class GameScene extends Phaser.Scene {
   private swingSide = 1;
   private krokAtaku = { x: 0, y: 0 };
 
-  private animateMelee(aim: number, strong: boolean, wir = false, moznaPchnac = false) {
+  private animateMelee(aim: number, strong: boolean, wir = false, moznaPchnac = false,
+    oburacz?: 'wir' | 'wymach' | 'ukos' | 'ziemia', czasMs?: number) {
     this.view3d?.hit();
     const id = meleeSound(gear.equip.bron, strong);
     const epoch = this.combatAudio.epoch;
     const sound = (ms: number) => { if (this.combatAudio.epoch === epoch) this.combatAudio.at(id, ms, () => !this.player.isDead && !this.leaving); };
     // The mixer fires when the arm reaches the sample's lead-in, also after an asynchronous weapon swap.
-    if (!this.ludzik3d?.atakuj(aim, sound, COMBAT_SOUNDS[id].cue * 1000, { mocny: strong, wir, moznaPchnac, krok: this.krokAtaku })) sound(WALKA.ciosMs * (strong ? 1.6 : 1) * .206);
+    if (!this.ludzik3d?.atakuj(aim, sound, COMBAT_SOUNDS[id].cue * 1000, { mocny: strong, wir, moznaPchnac, oburacz, czasMs, krok: this.krokAtaku })) sound(WALKA.ciosMs * (strong ? 1.6 : 1) * .206);
   }
 
   /**
@@ -7931,6 +8069,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private normalnyAtak(now: number, klik: { x: number; y: number } | null) {
+    if (this.atakOburacz) return;
     this.clickWorld = klik ? this.punktMapy(klik.x, klik.y) : null;
     if (this.clickWorld) this.player.face(this.clickWorld.x - this.player.x, this.clickWorld.y - (this.player.y + 2));
     this.faceFoe();
@@ -8003,6 +8142,7 @@ export class GameScene extends Phaser.Scene {
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
     }
+    if (this.atakOburacz) return;
     if (!r) {
       if (!hold.active) this.celowanieReczne.wyczysc();
       return;
@@ -8069,11 +8209,16 @@ export class GameScene extends Phaser.Scene {
 
   /** The special button / Q (new controls): the weapon's chosen skill, paid in stamina or mana. */
   private specjalny(now: number) {
+    if (this.atakOburacz) return;
     if (weaponRequirement(gear.equip.bron)) { this.toast(weaponRequirement(gear.equip.bron)!, 1500); return; }
     if (this.story.busy || this.demoRun?.busy || this.witam || this.player.isDead || now < this.lingerUntil) return;
     const u = this.umiejetnosc();
     if (u.id === 'salwa' && this.nabor?.cwiczebne) { this.toast(tx('Na treningu liczy się zwykły strzał – Salwa wyłączona.', 'Training counts plain shots only – Volley is off.'), 2500); return; }
+    const bron = item(gear.equip.bron);
+    if (bron?.oburacz && isBroken(bron.id)) return void this.toast(tx('Napraw broń w sklepie.', 'Repair your weapon at a shop.'), 1400);
+    if (u.id === 'seria') return this.atakLina(true);
     if (!this.zaplacMocny(u.bron)) return;
+    if (u.id === 'wir' && bron) return this.ciezkiAtak(Math.atan2(this.player.facing.y, this.player.facing.x), bron, true);
     const weapon = rangedWeapon();
     if (u.id === 'mocny') return this.mocnyLuk(now);
     if (u.id === 'zamach') return this.zamach(now);
@@ -8199,7 +8344,9 @@ export class GameScene extends Phaser.Scene {
           `❄ ${umiejetnoscOId('lodowa_fala').nazwa}: kryształowy kostur.`,
         ]
       : [
-          `🌀 ${umiejetnoscOId('zamach').nazwa}: miecz bez niczego w drugiej ręce.`,
+          `🌀 ${umiejetnoscOId('zamach').nazwa}: miecz jednoręczny z wolną drugą ręką.`,
+          `🌀 ${umiejetnoscOId('wir').nazwa}: miecz dwuręczny, młot lub topór.`,
+          `⚡ ${umiejetnoscOId('seria').nazwa}: Rope Dart.`,
           `🛡 ${umiejetnoscOId('tarcza').nazwa}: miecz + tarcza.`,
           `💥 ${umiejetnoscOId('mocny').nazwa}: szabla albo karabela.`,
           `🪨 ${umiejetnoscOId('ziemia').nazwa}: siekiera albo kilof.`,
@@ -8753,7 +8900,7 @@ export class GameScene extends Phaser.Scene {
     const groups: [Przedmiot['miejsce'], Przedmiot['rodzaj']?][] =
       where === 'biblioteka' ? [['bron', 'magia'], ['dystans', 'magia'], ['helm']] : [['bron'], ['bron', 'luk'], ['dystans'], ['dystans', 'luk'], ['zbroja'], ['helm'], ['buty']];
     for (const [miejsce, rodzaj] of groups) {
-      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.narzedzie);
+      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.oburacz && !p.narzedzie);
       if (miejsce === 'helm') {
         // Headwear is also about looks: every one not owned yet is on offer.
         out.push(...all.filter((p) => !owns(p.id)));
@@ -8764,7 +8911,7 @@ export class GameScene extends Phaser.Scene {
       if (next) out.push(next);
     }
     // A side branch: the glass sword, always on offer while not owned.
-    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => p.szklany && p.cena > 0 && !owns(p.id)));
+    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && p.cena > 0 && !owns(p.id)));
     return out;
   }
 
