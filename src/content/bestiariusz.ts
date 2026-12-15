@@ -36,14 +36,18 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
   // WY – wynurzenie; Kałuża błota w miejscu wyjścia.
   kopacz: {
     rodzaj: 'wynurzenie', wzrokM: 45, gubiM: 80, predkosc: 7, odpoczynekMs: 1200,
+    // Zwykły kopacz sunie pod ziemią prosto (bez naprowadzania) – właściciel, 15 XII 2026.
     kopanie: { odM: 5, predkoscPod: 11, maksPodMs: 2600, zakopMs: 450, grudkiMs: 950, promienM: 2.4, obrazenie: 3, coMs: 4000 },
     klin: { zasiegM: 3.5, polKata: 0.7, zapowiedzMs: 750, obrazenie: 2 },
+    slabszyNaPoziomie1: 0.5,
     sztuczki: { kaluza: { promienM: 6, trwaMs: 7000, spowolnienie: 0.6 } },
   },
   stary_kopacz: {
     rodzaj: 'wynurzenie', wzrokM: 50, gubiM: 90, predkosc: 6.5, odpoczynekMs: 1300,
-    kopanie: { odM: 5, predkoscPod: 10, maksPodMs: 2800, zakopMs: 500, grudkiMs: 1050, promienM: 3.2, obrazenie: 5, coMs: 4200 },
+    // Przywódca: pod ziemią skręca za bohaterem.
+    kopanie: { odM: 5, predkoscPod: 10, maksPodMs: 2800, zakopMs: 500, grudkiMs: 1050, promienM: 3.2, obrazenie: 5, coMs: 4200, naprowadzany: true },
     klin: { zasiegM: 4.2, polKata: 0.75, zapowiedzMs: 800, obrazenie: 4 },
+    slabszyNaPoziomie1: 0.5,
     sztuczki: { kaluza: { promienM: 7.5, trwaMs: 8000, spowolnienie: 0.55 }, mimikra: { budziM: 3, zapowiedzMs: 400, obrazenie: 6 } },
   },
   // ZA – zasadzka z flanki; Sieć.

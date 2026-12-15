@@ -142,6 +142,14 @@ export class StworAI {
   private ostatniCios = -Infinity;
   private progPodzialu = 0;
   private podDo = 0;
+  /** Cel pod ziemią zwykłego kopacza: miejsce bohatera w chwili zakopania (sunie prosto, nie skręca). */
+  private celPod?: { x: number; y: number };
+  /** Mnożnik ciosów (słabszy na 1. poziomie wroga – profil slabszyNaPoziomie1); ustalany przy pierwszym update. */
+  private oslab = 1;
+  private oslabUstalone = false;
+  private rana(from: Phaser.Math.Vector2, obrazenie: number, fizyczne?: boolean) {
+    this.h.hurt(from, obrazenie * this.oslab, fizyczne);
+  }
   private naFlance = false;
   private hp0: number;
   private szalOgloszony = false;
@@ -220,6 +228,11 @@ export class StworAI {
   /** Pociski lecą dalej także po śmierci rzucającego? Nie – znikają z nim (destroy). */
   update(now: number, dt: number) {
     const s = this.s, p = this.h.player, P = this.P;
+    if (!this.oslabUstalone) {
+      this.oslabUstalone = true;
+      const k = P.rodzaj === 'wynurzenie' ? P.slabszyNaPoziomie1 : undefined;
+      if (k && s.poziomWroga <= 1) { this.oslab = k; s.rescaleLife(k); this.hp0 = s.hp; }
+    }
     this.lotPociskow(dt);
     this.strefyTick(now);
     const dist = Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y);
@@ -707,12 +720,12 @@ export class StworAI {
         s.vel.set(dir.x * P.taran.predkosc * M, dir.y * P.taran.predkosc * M);
         return;
       case 'klin':
-        if (P.rodzaj === 'doskok' && P.klin && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.poTrafieniu(false); }
-        if (P.rodzaj === 'wynurzenie' && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.odrzuc(); }
+        if (P.rodzaj === 'doskok' && P.klin && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.rana(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.poTrafieniu(false); }
+        if (P.rodzaj === 'wynurzenie' && this.wKlinie(P.klin.zasiegM * M, P.klin.polKata)) { this.rana(new Phaser.Math.Vector2(s.x, s.y), P.klin.obrazenie); this.odrzuc(); }
         this.blysk(0xffc0a0);
         break;
       case 'ugryz':
-        if (P.rodzaj === 'szarza' && this.wKlinie(P.ugryz.zasiegM * M, P.ugryz.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.ugryz.obrazenie); this.poTrafieniu(false); }
+        if (P.rodzaj === 'szarza' && this.wKlinie(P.ugryz.zasiegM * M, P.ugryz.polKata)) { this.rana(new Phaser.Math.Vector2(s.x, s.y), P.ugryz.obrazenie); this.poTrafieniu(false); }
         this.blysk(0xffc0a0);
         break;
       case 'szarza':
@@ -730,11 +743,12 @@ export class StworAI {
         this.pyl(s.x, s.y, this.koloryTerenu()[1]);
         this.stan = 'podziemia';
         this.podDo = now + P.kopanie.maksPodMs;
+        this.celPod = P.kopanie.naprowadzany ? undefined : { x: p.x, y: p.y };
         return;
       case 'wynurz':
         if (P.rodzaj !== 'wynurzenie') break;
         this.wynurzTu();
-        if (Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= P.kopanie.promienM * M + 3) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y + 6), P.kopanie.obrazenie);
+        if (Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= P.kopanie.promienM * M + 3) this.rana(new Phaser.Math.Vector2(s.x, s.y + 6), P.kopanie.obrazenie);
         this.fala(P.kopanie.promienM * M);
         this.pyl(s.x, s.y, this.koloryTerenu()[1]);
         { const k = P.sztuczki?.kaluza;
@@ -750,13 +764,13 @@ export class StworAI {
       }
       case 'budzenie': {
         const mm = P.sztuczki?.mimikra;
-        if (mm && Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= (mm.budziM + 1) * M + s.size) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), mm.obrazenie);
+        if (mm && Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= (mm.budziM + 1) * M + s.size) this.rana(new Phaser.Math.Vector2(s.x, s.y), mm.obrazenie);
         this.pyl(s.x, s.y, 0x6a4e36);
         this.fala(2.5 * M);
         break;
       }
       case 'zamach':
-        if (P.rodzaj === 'taran' && this.wKlinie(P.zamach.zasiegM * M, P.zamach.polKata)) { this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.zamach.obrazenie); this.odrzuc(); }
+        if (P.rodzaj === 'taran' && this.wKlinie(P.zamach.zasiegM * M, P.zamach.polKata)) { this.rana(new Phaser.Math.Vector2(s.x, s.y), P.zamach.obrazenie); this.odrzuc(); }
         this.blysk(0xffc0a0);
         this.fala(P.rodzaj === 'taran' ? P.zamach.zasiegM * M * 0.8 : 2 * M);
         break;
@@ -790,13 +804,13 @@ export class StworAI {
         return;
       }
       case 'rogi':
-        if (P.rodzaj === 'boss' && this.wKlinie(P.rogi.zasiegM * M, P.rogi.polKata)) this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.rogi.obrazenie);
+        if (P.rodzaj === 'boss' && this.wKlinie(P.rogi.zasiegM * M, P.rogi.polKata)) this.rana(new Phaser.Math.Vector2(s.x, s.y), P.rogi.obrazenie);
         this.blysk(0xffc0a0);
         break;
       case 'tupniecie':
         if (P.rodzaj === 'boss') {
           if (Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y) <= P.tupniecie.promienM * M + 3) {
-            this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), P.tupniecie.obrazenie);
+            this.rana(new Phaser.Math.Vector2(s.x, s.y), P.tupniecie.obrazenie);
             this.h.spowolnij(P.tupniecie.spowolnienie, P.tupniecie.spowolnienieMs);
           }
           this.fala(P.tupniecie.promienM * M);
@@ -853,7 +867,7 @@ export class StworAI {
     const tr = P.rodzaj === 'doskok' || P.rodzaj === 'zasadzka' ? P.doskok.trafienieM * M : P.rodzaj === 'boss' ? P.taran.szerM * M : P.rodzaj === 'szarza' ? P.szarza.szerM * M : 0;
     if (!this.trafil && dist <= tr + s.size + 2) {
       this.trafil = true;
-      this.h.hurt(new Phaser.Math.Vector2(s.x, s.y), ob);
+      this.rana(new Phaser.Math.Vector2(s.x, s.y), ob);
       this.poTrafieniu(false);
     }
     // Uderzył w ścianę (moveActor go zatrzymał): koniec szarży.
@@ -1034,9 +1048,13 @@ export class StworAI {
   private podZiemiaTick(now: number, dist: number) {
     const s = this.s, P = this.P, p = this.h.player;
     if (P.rodzaj !== 'wynurzenie') { this.wynurzTu(); this.stan = 'podejscie'; return; }
-    if (dist < 1.6 * M || now >= this.podDo) {
+    // Przywódca skręca za bohaterem; zwykły kopacz sunie prosto do miejsca, gdzie bohater stał przy zakopaniu.
+    const cel = this.celPod ?? p;
+    const doCelu = this.celPod ? Phaser.Math.Distance.Between(s.x, s.y, cel.x, cel.y) : dist;
+    if (doCelu < 1.6 * M || now >= this.podDo) {
       // Miejsce wyjścia zablokowane w chwili, gdy grudki się pojawiają – czas, żeby zejść z koła.
-      const cx = dist < 3 * M ? p.x : s.x, cy = dist < 3 * M ? p.y : s.y;
+      const cx = doCelu < 3 * M ? cel.x : s.x, cy = doCelu < 3 * M ? cel.y : s.y;
+      this.celPod = undefined;
       if (!this.h.sciana(cx, cy)) s.setPosition(cx, cy);
       s.vel.set(0, 0);
       this.atak = 'wynurz';
@@ -1045,7 +1063,7 @@ export class StworAI {
       s.modelAttack = { clip: 'attack', start: now, contact: this.until, end: this.until + 300, aim: 0 };
       return;
     }
-    this.idz(p.x, p.y, P.kopanie.predkoscPod);
+    this.idz(cel.x, cel.y, P.kopanie.predkoscPod);
     // Bruzda: przesuwający się garbek ziemi (widać, że coś pod spodem idzie).
     const g = this.gfx;
     g.clear();
@@ -1179,7 +1197,7 @@ export class StworAI {
           if (now >= (z.tik ?? 0)) {
             z.tik = now + 700;
             if (!this.ogienPowiedziany) { this.ogienPowiedziany = true; this.h.toast?.(SZTUCZKI_TEKSTY.ogien, 1800); }
-            this.h.hurt(new Phaser.Math.Vector2(z.x, z.y), z.obr ?? 1, false);
+            this.rana(new Phaser.Math.Vector2(z.x, z.y), z.obr ?? 1, false);
           }
         }
         this.rysujOgien(g, z, now, zostalo);
@@ -1296,7 +1314,7 @@ export class StworAI {
         q.x += q.vx * dt; q.y += q.vy * dt; q.zostalo -= krok;
         if (q.zostalo <= 0) {
           const now = this.h.scene.time.now, k = this.P.sztuczki?.kaluza;
-          if (Math.hypot(p.x - q.wybuch.x, p.y - q.wybuch.y) <= q.r) { this.h.hurt(new Phaser.Math.Vector2(q.wybuch.x, q.wybuch.y), q.obrazenie, false); this.poTrafieniu(false); }
+          if (Math.hypot(p.x - q.wybuch.x, p.y - q.wybuch.y) <= q.r) { this.rana(new Phaser.Math.Vector2(q.wybuch.x, q.wybuch.y), q.obrazenie, false); this.poTrafieniu(false); }
           this.h.sounds?.at('chestnut-hit', 0, this.audible);
           this.pyl(q.wybuch.x, q.wybuch.y, 0xf0a040);
           if (k) this.strefy.push({ typ: 'kaluza', ogien: true, x: q.wybuch.x, y: q.wybuch.y + 1, r: k.promienM * M, od: now, do: now + k.trwaMs, spowolnienie: k.spowolnienie, tik: now + 500, obr: 1 });
@@ -1340,7 +1358,7 @@ export class StworAI {
         }
         if (Phaser.Math.Distance.Between(q.x, q.y, p.x, p.y - 4) <= q.r + 3) {
           if (this.s.kindId === 'glut' || this.s.kindId === 'wielki_glut') this.h.sounds?.at('chestnut-hit', 0, this.audible);
-          this.h.hurt(new Phaser.Math.Vector2(q.x - q.vx * 0.05, q.y - q.vy * 0.05), q.obrazenie, this.s.kindId !== 'wodnik');
+          this.rana(new Phaser.Math.Vector2(q.x - q.vx * 0.05, q.y - q.vy * 0.05), q.obrazenie, this.s.kindId !== 'wodnik');
           if (q.obrazenie > 0) this.poTrafieniu(false);
           return false; // trafia najwyżej raz
         }

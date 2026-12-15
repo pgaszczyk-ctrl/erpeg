@@ -210,7 +210,11 @@ export interface ProfilSzarza extends ProfilBaza {
 /** WY – wynurzenie: zakopuje się, sunie pod ziemią, grudki ziemi pokazują miejsce wyjścia, wyskok trafia w koło. */
 export interface ProfilWynurzenie extends ProfilBaza {
   rodzaj: 'wynurzenie';
-  kopanie: { odM: number; predkoscPod: number; maksPodMs: number; zakopMs: number; grudkiMs: number; promienM: number; obrazenie: number; coMs: number };
+  kopanie: { odM: number; predkoscPod: number; maksPodMs: number; zakopMs: number; grudkiMs: number; promienM: number; obrazenie: number; coMs: number;
+    /** Pod ziemią skręca za bohaterem aż do wyjścia (tylko przywódca – stary kopacz). Bez tego sunie prosto tam, gdzie bohater stał w chwili zakopania. */
+    naprowadzany?: boolean };
+  /** Na 1. poziomie wroga (1 gwiazdka / 1. piętro) życie i ciosy × to (kopacze: 0,5 – właściciel, 15 XII 2026). */
+  slabszyNaPoziomie1?: number;
   klin: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
   /** Z czego wychodzi (etap 3a): ziemia (grudki), woda (bąble – bagniak), piasek (szczypiec). */
   teren?: 'ziemia' | 'woda' | 'piasek';
