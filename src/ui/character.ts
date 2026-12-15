@@ -68,7 +68,7 @@ function kodPostaci() {
         msg.textContent = `❌ ${(e as Error).message}`;
       }
     }));
-    menu.append(pozycja('Anuluj', () => {}));
+    menu.append(pozycja(tx('Cofnij', 'Back'), () => {}));
     menu.hidden = false;
   };
   btn.onclick = () => (menu.hidden ? pokazMenu() : (menu.hidden = true));
@@ -496,7 +496,7 @@ function show(host: CharacterHost) {
       }
       const tekst = tx('Na pewno wyrzucić na ziemię?', 'Really drop it on the ground?');
       pytanie.setAttribute('aria-label', tekst + ' ' + nazwa);
-      const nie = el('button', 'c-btn c-muted', tx('Anuluj', 'Cancel'));
+      const nie = el('button', 'c-btn c-muted', tx('Cofnij', 'Back'));
       const tak = el('button', 'c-btn k-tak', tx('Wyrzuć', 'Drop'));
       nie.onclick = () => { pokaz(at); actions.querySelector<HTMLButtonElement>('[data-akcja=wyrzuc]')?.focus({preventScroll:true}); };
       tak.onclick = () => {
@@ -506,7 +506,7 @@ function show(host: CharacterHost) {
       };
       const wybor = el('div', 'k-wybor');
       wybor.append(nie, tak);
-      pytanie.append(el('strong', '', tekst), wybor, el('small','',tx('Podniesiesz po 5 s od zamknięcia ekwipunku.', 'Pick up 5 s after closing equipment.')));
+      pytanie.append(el('strong', '', tekst), wybor);
       opis.replaceChildren(pytanie);
       opis.scrollTop = 0;
       stan.querySelectorAll('button').forEach(b=>b.disabled=true);
