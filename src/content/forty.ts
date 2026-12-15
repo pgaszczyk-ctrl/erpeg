@@ -67,6 +67,11 @@ export const FORT = {
   ciosowBramy: 3,
   /** Wartownicy na murze (dekoracja): ilu chodzi, z jaką prędkością (px mapy na s) i po jakim odcinku muru (m). */
   naMurze: { ile: 3, predkosc: 9, odcinekM: 45 },
+  /**
+   * Pomost na poziomie muru (src/forty/mur.ts): połowa szerokości w kratkach muru (T_MURU = 4 px mapy) i lekkie falowanie
+   * brzegu (kratki; dwie wolne fale wzdłuż chodnika) – brzeg ma iść gładko po skosie, nie schodkami (właściciel, 15.12.2026).
+   */
+  pomost: { pol: 1.7, fala: [0.12, 0.07] as [number, number], zapas: 0.9 },
   /** Siła obsady: mnożnik życia/ciosu stworów (głębiej mocniej). */
   moc: { brama: 1, patrol: 1.15, sklad: 1.1, maszyna: 1.25, rada: 1.4, mur: 1.2 },
   /** Nagroda za wyzwolenie (złoto i EXP), za skład i za zatrzymanie maszyny. */

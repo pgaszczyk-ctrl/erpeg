@@ -20,7 +20,7 @@ import { hashLochu, podloga, type PlanLochu } from '../loch/plan';
 import type { RodzajWroga } from '../content/fabula';
 import { pasekWyjsciaZLochu } from '../ui/lochWyjscie';
 import type { Frakcja } from '../content/przejete';
-import { murFortu } from '../forty/mur';
+import { murFortu, pomostMuru, T_MURU } from '../forty/mur';
 import { FRAKCJE } from '../content/przejete';
 import { cechyDomu } from '../loch/dom';
 import { obrazJaskini } from '../loch/jaskiniaObraz';
@@ -1195,7 +1195,6 @@ function malujMur(x: CanvasRenderingContext2D, p: PlanLochu, t: number, D: numbe
   // Przygaszenie dołu (fort jest kilka metrów niżej) + delikatny niebieskawy zamglony ton.
   x.fillStyle = 'rgba(20,24,34,0.34)';
   x.fillRect(0, 0, W, H);
-  const pod = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < p.w && ty < p.h && !!p.siatka[ty * p.w + tx];
   const kamien = d?.kamien ?? true;
   // Balustrada wg muru: belka i okucie co drugą kratkę (mury obszarów świata, content/forty.ts MUR_OBSZARU).
   const BALUSTRADA: Record<string, [string, string]> = {
@@ -1204,39 +1203,61 @@ function malujMur(x: CanvasRenderingContext2D, p: PlanLochu, t: number, D: numbe
     japonski: ['#e8e3d7', '#40454e'], palmy: ['#7b6145', '#4c7d34'],
   };
   const [belka, okucie] = BALUSTRADA[d?.styl ?? (kamien ? 'kamien' : 'bale')] ?? BALUSTRADA.bale;
-  const DESKI = ['#8a6238', '#7d5832', '#94693c', '#73512e'];
-  // Cień pomostu na dole (na wschód-południe, jak cienie budynków).
-  x.fillStyle = 'rgba(0,0,0,0.35)';
-  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) if (pod(tx, ty)) x.fillRect(tx * t + t * 0.5, ty * t + t * 0.4, t, t);
-  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-    if (!pod(tx, ty)) continue;
-    const X = tx * t, Y = ty * t;
-    // Deski w poprzek: pas co 3 px płótna, każda deska swój odcień, czarna szpara.
-    for (let yy = 0; yy < t; yy += 3) {
-      x.fillStyle = DESKI[(Math.floor((Y + yy) / 3) + tx) % 4];
-      x.fillRect(X, Y + yy, t, 2);
-      x.fillStyle = '#3a2716';
-      x.fillRect(X, Y + yy + 2, t, 1);
-    }
-    if (r() < 0.12) { x.fillStyle = '#2a1c10'; x.fillRect(X + Math.floor(r() * (t - 1)), Y + Math.floor(r() * (t - 1)), 1, 1); }
-  }
-  // Balustrada: na krawędzi pomostu (kratka podłogi obok „wody”) pal co drugą kratkę i belka.
-  for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-    if (!pod(tx, ty)) continue;
-    const X = tx * t, Y = ty * t;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      if (pod(tx + dx, ty + dy)) continue;
-      const bx = dx > 0 ? X + t - 2 : dx < 0 ? X : X, by = dy > 0 ? Y + t - 2 : dy < 0 ? Y : Y;
-      const bw = dx ? 2 : t, bh = dy ? 2 : t;
-      x.fillStyle = belka;
-      x.fillRect(bx, by, bw, bh);
-      x.fillStyle = okucie;
-      if ((tx + ty) % 2 === 0) x.fillRect(bx + (dx ? 0 : t / 2 - 1), by + (dy ? 0 : t / 2 - 1), 2, 2);
-      x.fillStyle = '#1e1a24';
-      if (dx > 0) x.fillRect(X + t - 1, Y, 1, t); else if (dx < 0) x.fillRect(X, Y, 1, t);
-      if (dy > 0) x.fillRect(X, Y + t - 1, t, 1); else if (dy < 0) x.fillRect(X, Y, t, 1);
+  const pm = d ? pomostMuru(p.seed, d) : null;
+  if (!pm) return;
+  // Pomost liczony per piksel płótna od osi chodnika (src/forty/mur.ts pomostMuru): brzeg idzie gładkim skosem
+  // z lekkim falowaniem, deski w poprzek chodnika, balustrada i obrys po obu brzegach (właściciel, 15.12.2026:
+  // „umiesz robić ładne skośne linie, dlaczego te platformy tak szarpiesz?”).
+  const Wc = Math.round(W), Hc = Math.round(H);
+  const odl = new Float32Array(Wc * Hc).fill(Infinity), gdzie = new Float32Array(Wc * Hc);
+  const R = (pm.maks + 1) * D;
+  const c = pm.c;
+  for (let k = 0, i = 0; k + 3 < c.length; k += 2, i++) {
+    const ax = c[k] * D, ay = c[k + 1] * D, bx = c[k + 2] * D, by = c[k + 3] * D;
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
+    const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - R)), x1 = Math.min(Wc - 1, Math.ceil(Math.max(ax, bx) + R));
+    const y0 = Math.max(0, Math.floor(Math.min(ay, by) - R)), y1 = Math.min(Hc - 1, Math.ceil(Math.max(ay, by) + R));
+    for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+      const X = px + 0.5, Y = py + 0.5;
+      const u = Math.max(0, Math.min(1, ((X - ax) * dx + (Y - ay) * dy) / L));
+      const dd = Math.hypot(X - (ax + dx * u), Y - (ay + dy * u)) / D;
+      const j = py * Wc + px;
+      if (dd < odl[j]) { odl[j] = dd; gdzie[j] = pm.s[i] + u * (pm.s[i + 1] - pm.s[i]); }
     }
   }
+  const brzeg = new Float32Array(Wc * Hc);
+  for (let j = 0; j < brzeg.length; j++) brzeg[j] = odl[j] === Infinity ? -1 : pm.pol(gdzie[j]) - odl[j];
+  const img = x.getImageData(0, 0, Wc, Hc), px8 = img.data;
+  const kol = (h: string) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const DESKI = ['#8a6238', '#7d5832', '#94693c', '#73512e'].map(kol);
+  const SZPARA = kol('#3a2716'), SEK = kol('#2a1c10'), BELKA = kol(belka), OKUCIE = kol(okucie), TUSZ = kol('#1e1a24');
+  const balus = 1.1, obrys = 0.5;
+  // Cień pomostu na fort w dole (na wschód-południe, jak cienie budynków): 2 × 1.6 px mapy.
+  const sx = Math.round(2 * D), sy = Math.round(1.6 * D);
+  const ustaw = (j: number, k: number[]) => { px8[j * 4] = k[0]; px8[j * 4 + 1] = k[1]; px8[j * 4 + 2] = k[2]; };
+  for (let py = 0; py < Hc; py++) for (let qx = 0; qx < Wc; qx++) {
+    const j = py * Wc + qx, b = brzeg[j];
+    if (b < 0) {
+      const ox = qx - sx, oy = py - sy;
+      if (ox >= 0 && oy >= 0 && brzeg[oy * Wc + ox] >= 0) { px8[j * 4] *= 0.65; px8[j * 4 + 1] *= 0.65; px8[j * 4 + 2] *= 0.65; }
+      continue;
+    }
+    const q = gdzie[j] * D;
+    if (b < obrys) { ustaw(j, TUSZ); continue; }
+    if (b < balus) {
+      // Balustrada: belka, co 2 kratki okucie / pal.
+      ustaw(j, (gdzie[j] % (T_MURU * 2)) < 1 ? OKUCIE : BELKA);
+      continue;
+    }
+    if (b < balus + 0.5) { ustaw(j, TUSZ); continue; }
+    // Deski w poprzek chodnika: 3 px płótna, czarna szpara; czasem sęk.
+    const n = Math.floor(q / 3);
+    if (q - n * 3 >= 2) { ustaw(j, SZPARA); continue; }
+    const h = (Math.imul(n, 2654435761) ^ Math.imul(qx * 31 + py * 17, 40503)) >>> 0;
+    ustaw(j, h % 97 === 0 ? SEK : DESKI[(n + (Math.imul(n, 7919) >>> 3)) % 4]);
+  }
+  x.putImageData(img, 0, 0);
+  void r; void t;
 }
 
 export class LochWnetrze {

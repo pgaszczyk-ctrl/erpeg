@@ -5,7 +5,7 @@
 // tło = zdjęcie fortu zrobione kamerą gry tuż przed wejściem (bez mgły). Dane muru żyją tylko na tej stronie gry –
 // niczego o pozycji na murze nie zapisujemy (jak pod ziemią).
 import type { Frakcja } from '../content/przejete';
-import type { StylMuru } from '../content/forty';
+import { FORT, type StylMuru } from '../content/forty';
 import type { Komnata, PlanLochu } from '../loch/plan';
 
 export interface DaneMuru {
@@ -34,17 +34,59 @@ export const murFortu = (seed: number) => MURY.get(seed) ?? null;
 export const T_MURU = 4;
 const ZAPAS = 10;
 
-function odlOdc(x: number, y: number, ax: number, ay: number, bx: number, by: number) {
-  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L));
-  return Math.hypot(x - (ax + dx * t), y - (ay + dy * t));
-}
-
 /** Początek mapy muru w px powierzchni (lewy-górny róg kratki 0,0). */
 export function poczatekMuru(d: DaneMuru) {
   let x0 = Infinity, y0 = Infinity;
   for (let i = 0; i < d.chodnik.length; i += 2) { x0 = Math.min(x0, d.chodnik[i]); y0 = Math.min(y0, d.chodnik[i + 1]); }
   return { x: Math.floor(x0 / T_MURU - ZAPAS) * T_MURU, y: Math.floor(y0 / T_MURU - ZAPAS) * T_MURU };
+}
+
+/**
+ * Pomost wzdłuż chodnika (px lokalne mapy muru = px powierzchni − poczatekMuru): łamana, długości narastająco i połowa
+ * szerokości zależna od miejsca na chodniku (lekko faluje). Ten sam kształt rysuje LochWnetrze i ten sam zatrzymuje kroki
+ * (mapaLochu → city.przeszkoda), więc brzeg jest gładkim skosem zamiast schodków z kratek.
+ */
+export interface Pomost {
+  c: number[];
+  /** Długość chodnika od początku do każdego wierzchołka. */
+  s: number[];
+  /** Połowa szerokości pomostu w punkcie `s` chodnika. */
+  pol: (s: number) => number;
+  /** Największa możliwa połowa szerokości. */
+  maks: number;
+  /** Odległość punktu od osi chodnika i miejsce na chodniku najbliższego punktu osi. */
+  odl: (x: number, y: number) => { d: number; s: number };
+  /** Czy punkt leży na pomoście (z zapasem od balustrady). */
+  na: (x: number, y: number, zapas?: number) => boolean;
+}
+
+const POMOSTY = new Map<number, Pomost>();
+
+export function pomostMuru(seed: number, d: DaneMuru): Pomost {
+  const byl = POMOSTY.get(seed);
+  if (byl && byl.c.length === d.chodnik.length) return byl;
+  const O = poczatekMuru(d);
+  const c = d.chodnik.map((v, i) => v - (i % 2 ? O.y : O.x));
+  const s = [0];
+  for (let k = 0; k + 3 < c.length; k += 2) s.push(s[s.length - 1] + Math.hypot(c[k + 2] - c[k], c[k + 3] - c[k + 1]));
+  const P = FORT.pomost, T = T_MURU;
+  const fa = (seed % 997) * 0.37, fb = (seed % 613) * 0.91;
+  const pol = (q: number) => T * (P.pol + P.fala[0] * Math.sin(q * 0.11 + fa) + P.fala[1] * Math.sin(q * 0.29 + fb));
+  const maks = T * (P.pol + P.fala[0] + P.fala[1]);
+  const odl = (x: number, y: number) => {
+    let bd = Infinity, bs = 0;
+    for (let k = 0, i = 0; k + 3 < c.length; k += 2, i++) {
+      const ax = c[k], ay = c[k + 1], dx = c[k + 2] - ax, dy = c[k + 3] - ay, L = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L));
+      const dd = Math.hypot(x - (ax + dx * u), y - (ay + dy * u));
+      if (dd < bd) { bd = dd; bs = s[i] + u * (s[i + 1] - s[i]); }
+    }
+    return { d: bd, s: bs };
+  };
+  const na = (x: number, y: number, zapas = 0) => { const q = odl(x, y); return q.d <= pol(q.s) - zapas; };
+  const p: Pomost = { c, s, pol, maks, odl, na };
+  POMOSTY.set(seed, p);
+  return p;
 }
 
 export function planMuru(seed: number, d: DaneMuru, frakcja: Frakcja, klasa: number): PlanLochu {
@@ -55,10 +97,9 @@ export function planMuru(seed: number, d: DaneMuru, frakcja: Frakcja, klasa: num
   const w = Math.ceil((x1 - O.x) / T) + ZAPAS, h = Math.ceil((y1 - O.y) / T) + ZAPAS;
   const siatka = new Uint8Array(w * h);
   const c = d.chodnik.map((v, i) => v - (i % 2 ? O.y : O.x));
-  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
-    const x = (tx + 0.5) * T, y = (ty + 0.5) * T;
-    for (let k = 0; k + 3 < c.length; k += 2) if (odlOdc(x, y, c[k], c[k + 1], c[k + 2], c[k + 3]) <= T * 1.15) { siatka[ty * w + tx] = 1; break; }
-  }
+  // Kratki podłogi (miejsca stworów, schody, start): środek na pomoście z zapasem od balustrady.
+  const pm = pomostMuru(seed, d);
+  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) if (pm.na((tx + 0.5) * T, (ty + 0.5) * T, FORT.pomost.zapas)) siatka[ty * w + tx] = 1;
   const kratka = (x: number, y: number) => {
     // Najbliższa kratka podłogi do punktu (px lokalne).
     let best = { x: 0, y: 0 }, bd = Infinity;

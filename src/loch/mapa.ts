@@ -8,7 +8,7 @@ import { poziomSzybu, poziomyGlebi, postawSzyb, postawWyrwe, seedJaskini, wyrwaD
 import { SKALE, regionZloz, skalaZLitery, surowceW, type SkalaLochu } from '../content/kopalnie';
 import { planLochu, poziomyLochu, type PlanLochu } from './plan';
 import { obrysDomu, planDomu } from './dom';
-import { murFortu, planMuru } from '../forty/mur';
+import { murFortu, planMuru, pomostMuru } from '../forty/mur';
 import type { Frakcja } from '../content/przejete';
 
 export interface IdLochu { rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number; /** Mur fortu (etap 6, src/forty/mur.ts): chodnik obronny zamiast domu. */ mur?: boolean }
@@ -62,7 +62,11 @@ export function mapaLochu(id: string): CityMap {
     // Mur fortu: chodnik obronny nad zdjęciem fortu z góry (src/forty/mur.ts; dane z tej strony gry).
     const d = murFortu(l.seed);
     if (!d) throw new Error('Nieznany mur');
-    return mapaZPlanu(planMuru(l.seed, d, dom.frakcja, dom.klasa), l, id, true);
+    const city = mapaZPlanu(planMuru(l.seed, d, dom.frakcja, dom.klasa), l, id, true);
+    // Kroki zatrzymuje gładki brzeg pomostu (ten sam, który rysuje LochWnetrze), nie kratki.
+    const pm = pomostMuru(l.seed, d);
+    city.przeszkoda = (x, y) => !pm.na(x, y, FORT_ZAPAS_KROKU);
+    return city;
   }
   if (dom && l.glebia) {
     // Jaskinia pod domem: zwykły plan jaskini z numeru domu, klasa rośnie z głębokością.
@@ -98,8 +102,8 @@ function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string, otwarte = false): C
     w: W / PX_PER_M,
     h: H / PX_PER_M,
     boundary: [prost(0, 0, W, H)],
-    // Otwarte (mur fortu): poza chodnikiem „woda” – zatrzymuje kroki i stwory, ale nie wzrok (widać fort w dole).
-    areas: (otwarte ? [['paved', prost(T, T, W - T, H - T)], ...plan.sciany.map(([x0, y0, x1, y1]) => ['water', prost(x0 * T, y0 * T, x1 * T, y1 * T)])] : [['paved', prost(T, T, W - T, H - T)]]) as [string, ...number[][]][],
+    // Otwarte (mur fortu): bez ścian – kroki zatrzymuje brzeg pomostu (city.przeszkoda), wzrok sięga fortu w dole.
+    areas: [['paved', prost(T, T, W - T, H - T)]] as [string, ...number[][]][],
     lines: [] as [string, number, number[], string | 0][],
     buildings: (otwarte ? [] : plan.sciany.map(([x0, y0, x1, y1]) => [[prost(x0 * T, y0 * T, x1 * T, y1 * T)], 0, 0, 1])) as [number[][], string | 0, string | 0, number][],
   };
@@ -107,5 +111,8 @@ function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string, otwarte = false): C
   city.loch = plan;
   return city;
 }
+
+/** Ile px mapy od brzegu pomostu muru stoją stopy (balustrada ma ~1 px). */
+const FORT_ZAPAS_KROKU = 1.1;
 
 export type { PlanLochu };
