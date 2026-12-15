@@ -110,6 +110,32 @@ export function rysujDrezyne(klatka: number, stoi: boolean): Rysunek {
   return { o, kx: 29, ky: 39 };
 }
 
+/** Szopa łodzi (Kajmanie Bractwo): daszek z liści palmowych na palach, pod nim dwie dłubanki z łupem, wiosło oparte o pal. */
+export function rysujSzopeLodzi(): Rysunek {
+  const o = nowy(54, 40);
+  const LISC = [hex('#3a5a28'), hex('#56803a'), hex('#7aa250'), hex('#a8c470')];
+  for (const x of [5, 47]) prost(o, x, 12, 3, 25, (xx) => DREWNO[xx === x ? 3 : 1]);
+  // Daszek z liści: frędzle na dole, żyłki ukośnie.
+  wielokat(o, [1, 15, 53, 15, 46, 3, 8, 3], (x, y) => ((x * 2 + y) % 5 === 0 ? LISC[0] : y < 7 ? LISC[3] : (x + y) % 3 === 0 ? LISC[1] : LISC[2]));
+  for (let x = 1; x < 53; x += 2) ustaw(o, x, 15 + ((x * 7) % 3 === 0 ? 1 : 0), LISC[0]);
+  // Dwie dłubanki (z boku): wydłużone, ciemniejsze wnętrze, na jednej skrzynka z łupem.
+  const lodz = (x0: number, y0: number, dl: number) => {
+    for (let x = 0; x < dl; x++) {
+      const k = Math.min(x, dl - 1 - x), gl = Math.min(4, 1 + Math.floor(k / 2));
+      for (let y = 0; y < gl; y++) ustaw(o, x0 + x, y0 + y, y === 0 ? (k < 2 ? DREWNO[3] : DREWNO[1]) : y === gl - 1 ? DREWNO[0] : DREWNO[2]);
+    }
+  };
+  lodz(10, 30, 34);
+  lodz(13, 24, 28);
+  prost(o, 22, 18, 9, 6, (x, y) => (y === 18 || x === 22 ? DREWNO[3] : x === 30 ? DREWNO[0] : y === 21 ? MOSIADZ[1] : DREWNO[2]));
+  for (let x = 23; x < 30; x++) if (x % 2) ustaw(o, x, 17, MOSIADZ[3]);
+  // Wiosło oparte o prawy pal.
+  for (let t = 0; t < 18; t++) ustaw(o, 44 - Math.floor(t * 0.35), 18 + t, DREWNO[1]);
+  prost(o, 37, 33, 3, 4, () => DREWNO[2]);
+  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
+  return { o, kx: 27, ky: 37 };
+}
+
 /** Wozownia z ładunkiem (Wolne Chorągwie): daszek na słupach, pod nim skrzynie pod plandeką. */
 export function rysujWozownie(): Rysunek {
   const o = nowy(48, 40);

@@ -8,7 +8,7 @@ import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
 import { planujFort, type Fort, type GrupaFortu } from '../forty/plan';
 import { terenFortu } from '../forty/teren';
-import { rysujWoz, rysujMaszyne, rysujDrezyne, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
+import { rysujWoz, rysujMaszyne, rysujDrezyne, rysujSzopeLodzi, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
 import { wymiaryMuru, wsunWartownikow } from '../siedliska/muryRegionow';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { strojKsiegi } from '../chibi/StworyChibi';
@@ -25,6 +25,15 @@ import type { Lowiska, Pakiet } from './Lowiska';
 import type { InteractionTarget } from '../interaction';
 import type { LochyWejscia } from './Lochy';
 import { hashLochu } from '../loch/plan';
+import { TEST } from '../version';
+
+// TEST: `?fortPilot=lat,lon` – fort zawsze w kratce tego punktu (bieżąca mapa, załoga regionu), żeby obejrzeć załogę
+// tam, gdzie próbka mapy jest za mała na zwykły fort.
+const PILOT_TESTOWY = (() => {
+  if (!TEST || typeof location === 'undefined') return null;
+  const m = /^(-?[\d.]+),(-?[\d.]+)$/.exec(new URLSearchParams(location.search).get('fortPilot') ?? '');
+  return m ? { id: 'test', lat: +m[1], lon: +m[2] } : null;
+})();
 
 const M = PX_PER_M, G = GEN_DOTS;
 const WIDOK_M = 420;
@@ -218,7 +227,9 @@ export class Forty {
     // Pilotaż: w kratce pilota zawsze jego fort (każdego pilota tej kratki – oba Miłocińskie leżą w jednej), od
     // wskazanego domu; zwykły fort tej kratki nie powstaje.
     const dom = this.host.dom();
-    const wKratce = FORT_PILOTAZ.filter((p) => {
+    const piloci: { id: string; mapa: string; lat: number; lon: number; zaloga?: (typeof FORT_PILOTAZ)[number]['zaloga'] }[] =
+      PILOT_TESTOWY ? [...FORT_PILOTAZ, { ...PILOT_TESTOWY, mapa: this.city.id }] : FORT_PILOTAZ;
+    const wKratce = piloci.filter((p) => {
       if (p.mapa !== this.city.id) return false;
       const q = this.city.fromLatLon(p.lat, p.lon);
       return Math.floor(q.x / this.K) === cx && Math.floor(q.y / this.K) === cy;
@@ -284,7 +295,7 @@ export class Forty {
     obrazy.push(this.obraz('fort-woz', rysujWoz(), F.sklad.x, F.sklad.y));
     let maszyna: Phaser.GameObjects.Image | null = null;
     const skarb = ZALOGI[F.zaloga].skarb;
-    if (skarb === 'wozownia') obrazy.push(this.obraz('fort-wozownia', rysujWozownie(), F.maszyna.x, F.maszyna.y));
+    if (skarb === 'wozownia' || skarb === 'szopa') obrazy.push(this.obraz(`fort-${skarb}`, skarb === 'szopa' ? rysujSzopeLodzi() : rysujWozownie(), F.maszyna.x, F.maszyna.y));
     else {
       // Ciepła maszyna albo drezyna parowa: 4 klatki pracy i jedna wygaszona.
       const rys = skarb === 'drezyna' ? rysujDrezyne : rysujMaszyne;

@@ -98,4 +98,15 @@ zaczynamy od murów (punkt 1).
 - Skarb fortu: drezyna parowa z łupem (rysunek kodem, dźwignia pompy się kołysze, z komina dym). Dom rady i mur należą do
   frakcji `rabusie`.
 - Trofea: lont, łuska naboju, parowa ostroga (szef).
-- Kolejna załoga: Brazylia (Bractwo Kajmana).
+- Kolejna załoga: Brazylia (Kajmanie Bractwo).
+
+## 6. Zrobione: Kajmanie Bractwo – Brazylia i Amazonia (15.12.2026, właściciel: „kontynuuj”)
+
+- Załoga `kajmany` (obszar `brazylia`, mur z pni palm). Kajmanoludzie: rysownik ma teraz pysk (`o.pysk`: szczęki, zęby,
+  nozdrza) oraz ogon z grzebieniem łusek (`o.ogon`) dla zwykłej sylwetki postaci.
+- Stwory: Kajmani strażnik (wypad z włócznią, łuski jak pancerz z kolcami), Kajmani harpunnik (harpun na sprężynie),
+  Mułowy kajman (nurkuje w ziemię jak w rzekę, wynurza się pod bohaterem, zostawia muł), Stary Kajman (zamach ogonem
+  odrzuca, łuski, syk na strażników, szał).
+- Skarb fortu: szopa łodzi pod liśćmi palm (dwie dłubanki, skrzynka z łupem, wiosło). Trofea: łuska i ząb kajmana,
+  złoty kieł (szef).
+- Kolejna załoga: Indie (Kompania Mosiężnego Słonia).

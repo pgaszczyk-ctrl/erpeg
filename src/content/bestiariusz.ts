@@ -328,6 +328,39 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     },
   },
 
+  // ---- Forty Brazylii (etap 6, załogi świata): Kajmanie Bractwo ----
+  // DO + Pancerz: strażnik stroszy łuski (od przodu odbija ciosy), potem wypad z włócznią.
+  kajman_straznik: {
+    rodzaj: 'doskok', wzrokM: 30, gubiM: 60, predkosc: 9, odpoczynekMs: 1300,
+    doskok: { zasiegM: 5.5, trafienieM: 1, predkosc: 26, zapowiedzMs: 800, ms: 300, obrazenie: 3 },
+    sztuczki: { pancerz: { odM: 6, zapowiedzMs: 500, trwaMs: 2200, coMs: 7800, kolce: 1 } },
+  },
+  // DY: harpunnik napina harpun na sprężynie (zapowiedź na nim), harpun leci szybko i wąsko w twoje miejsce.
+  kajman_harpunnik: {
+    rodzaj: 'dystans', wzrokM: 42, gubiM: 72, predkosc: 8, odpoczynekMs: 1700, trzymaM: [8, 14], uciekaOdM: 5,
+    rzut: { zasiegM: 16, predkosc: 21, promienM: 1, zapowiedzMs: 1300, obrazenie: 4 },
+  },
+  // WY + Kałuża: mułowy kajman nurkuje w ziemię jak w rzekę (bąble zdradzają drogę), wynurza się pod tobą, zostawia muł.
+  kajman_mulowy: {
+    rodzaj: 'wynurzenie', teren: 'woda', wzrokM: 40, gubiM: 75, predkosc: 7, odpoczynekMs: 1600,
+    kopanie: { odM: 5, predkoscPod: 10, maksPodMs: 2600, zakopMs: 450, grudkiMs: 1100, promienM: 3.2, obrazenie: 5, coMs: 4800 },
+    klin: { zasiegM: 4.2, polKata: 0.8, zapowiedzMs: 850, obrazenie: 4 },
+    sztuczki: { kaluza: { promienM: 4, trwaMs: 6000, spowolnienie: 0.65 } },
+  },
+  // TA + Odrzut + Pancerz + Wezwanie + Szał: Stary Kajman zamiata ogonem szeroko (aura), łuska odbija ciosy od przodu,
+  // raz syczy na strażników, ranny wpada w szał.
+  kajman_stary: {
+    rodzaj: 'taran', wzrokM: 36, gubiM: 70, predkosc: 6.5, odpoczynekMs: 1700,
+    zamach: { zasiegM: 6.5, polKata: 1.45, zapowiedzMs: 1350, obrazenie: 6 },
+    odslonietyMs: 1700,
+    sztuczki: {
+      odrzut: { mocM: 9, ms: 420 },
+      pancerz: { odM: 7, zapowiedzMs: 600, trwaMs: 2000, coMs: 9500, kolce: 1 },
+      wezwanie: { odM: 18, zapowiedzMs: 1400, ile: 2, rodzaj: 'kajman_straznik', coMs: 16000, maks: 1 },
+      szal: { progHp: 0.3, predkosc: 1.25, odpoczynek: 0.7 },
+    },
+  },
+
   // ---- Legendy (etap 4, content/legendy.ts; walka tylko w obrębie małego koła wokół miejsca legendy) ----
   // TA: Borowy unosi kostur (zapowiedź na nim), bije szeroko; wcześniej korzenie oplatają twoje miejsce, raz woła wilki.
   borowy: {
@@ -524,6 +557,10 @@ const SZTUCZKA = {
   tarcza: { pl: 'Okuta tarcza – wartownik unosi tarczę (aura na nim) i wtedy od przodu odbija ciosy; zajdź z boku, strzelaj albo poczekaj. Potem wypada z toporkiem – odsuń się.', en: 'Bound shield – the sentry raises his shield (a haze on him) and bounces blows from the front; go round, shoot or wait. Then he lunges with an axe – step back.' },
   belt: { pl: 'Bełt – kusznik napina kuszę, zanim strzeli; bełt leci szybko i wąsko w miejsce, gdzie stoisz. Ruszaj się w bok.', en: 'Bolt – the crossbowman winds his crossbow before he shoots; the bolt flies fast and narrow to where you stand. Move sideways.' },
   klucz: { pl: 'Wielki klucz – majster bierze szeroki zamach, cios odrzuca. Po zamachu jest odsłonięty: wtedy bij.', en: 'Great wrench – the foreman winds up a wide swing that knocks you back. After the swing he is open: strike then.' },
+  luski: { pl: 'Łuski – strażnik stroszy łuski (aura na nim) i od przodu odbija ciosy, kolce ranią; zajdź z boku albo poczekaj. Potem wypad z włócznią. Lód zbija łuski.', en: 'Scales – the guard bristles his scales (a haze on him) and bounces blows from the front, the spikes hurt; go round or wait. Then he lunges with a spear. Frost breaks the scales.' },
+  harpun: { pl: 'Harpun – harpunnik napina sprężynę harpuna, zanim strzeli; harpun leci szybko i wąsko w miejsce, gdzie stoisz. Ruszaj się w bok.', en: 'Harpoon – the harpooner winds his harpoon’s spring before he shoots; it flies fast and narrow to where you stand. Move sideways.' },
+  mul: { pl: 'Muł – mułowy kajman nurkuje w ziemię jak w rzekę; bąble zdradzają, gdzie płynie. Wynurza się pod tobą i zostawia spowalniający muł.', en: 'Mud – the mud caiman dives into the ground as into a river; bubbles show where it swims. It surfaces under you and leaves slowing mud.' },
+  stary: { pl: 'Stary Kajman – unosi ogon (aura), zamiata szeroko i odrzuca; łuska odbija ciosy od przodu, raz syczy na strażników, ranny wpada w szał. Mróz i piorun bolą go najbardziej.', en: 'The Old Caiman – he lifts his tail (a haze on him), sweeps wide and knocks you back; his scales bounce blows from the front, once he hisses for his guards, and wounded he goes berserk. Frost and lightning hurt him most.' },
   noz: { pl: 'Nóż i pięść – zabijaka pochyla się przed wypadem z nożem (odsuń się w bok); z bliska bierze zamach pięścią, która odrzuca.', en: 'Knife and fist – the brawler crouches before he lunges with a knife (step aside); up close he winds up a punch that knocks you back.' },
   rewolwer: { pl: 'Parowy pistolet – rewolwerowiec unosi pistolet, z lufy bucha para; kula leci szybko w miejsce, gdzie stoisz. Ruszaj się.', en: 'Steam pistol – the gunslinger raises his pistol and steam puffs from the barrel; the bullet flies fast to where you stand. Keep moving.' },
   dynamit: { pl: 'Dynamit – dynamitard odpala lont (iskry na nim), laska leci w twoje miejsce i wybucha; zostają płomienie, które parzą. Odejdź – broń lodu je gasi.', en: 'Dynamite – the dynamiter lights a fuse (sparks on him); the stick flies to where you stand and blows up, leaving flames that burn. Step away – a frost weapon puts them out.' },
@@ -695,6 +732,14 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'forty osadnicze na odludziu – mur wokół wsi, ciepłe maszyny w środku', en: 'settlement forts in the wilds – a wall round a village, warm machines inside' },
     trop: { pl: 'dym z pieców nad dachami, mosiężne proporce na murze', en: 'stove smoke over the roofs, brass pennants on the wall' },
     lup: () => tx('złoto, zębatki, sprężyny; wódz – żarowy tryb', 'gold, cogs, springs; the chieftain – a glowing cog') },
+  { rodzaje: ['kajman_straznik'], elity: ['kajman_mulowy', 'kajman_stary'], nazwa: () => tx('Kajman z Kajmaniego Bractwa', 'Caiman of the Caiman Brotherhood'), rola: 'DO', sztuczka: () => t(SZTUCZKA.luski) + ' ' + t(SZTUCZKA.mul) + ' ' + t(SZTUCZKA.stary), nowy: true,
+    region: { pl: 'forty osadnicze Brazylii i Amazonii – palisada z pni palm, łodzie w szopie', en: 'settlement forts of Brazil and the Amazon – a palm-trunk palisade, boats in a shed' },
+    trop: { pl: 'ślady pazurów i wleczonego ogona w błocie przy bramie', en: 'claw prints and a dragged tail in the mud by the gate' },
+    lup: () => tx('złoto, łuski i zęby; Stary Kajman – złoty kieł', 'gold, scales and teeth; the Old Caiman – a golden fang') },
+  { rodzaje: ['kajman_harpunnik'], elity: [], nazwa: () => tx('Kajmani harpunnik', 'Caiman harpooner'), rola: 'DY', sztuczka: () => t(SZTUCZKA.harpun), nowy: true,
+    region: { pl: 'bramy i szopy łodzi fortów Kajmanów', en: 'gates and boat sheds of the Caimans’ forts' },
+    trop: { pl: 'harpuny wbite w pale palisady', en: 'harpoons stuck in the palisade posts' },
+    lup: () => tx('zęby kajmana, strzały, złoto', 'caiman teeth, arrows, gold') },
   { rodzaje: ['rabus_zabijaka'], elity: ['rabus_dynamitard', 'rabus_herszt'], nazwa: () => tx('Parowy Rabuś z Doliny', 'Steam Robber of the Valley'), rola: 'DO', sztuczka: () => t(SZTUCZKA.noz) + ' ' + t(SZTUCZKA.dynamit) + ' ' + t(SZTUCZKA.herszt), nowy: true,
     region: { pl: 'forty osadnicze Ameryki Północnej – palisada z bali, drezyna parowa w środku', en: 'settlement forts of North America – a log palisade, a steam handcar inside' },
     trop: { pl: 'ślady podkutych butów i nadpalone lonty przy bramie', en: 'hobnailed boot prints and burnt fuses by the gate' },

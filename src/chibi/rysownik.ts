@@ -331,6 +331,21 @@ function model(o, faza) {
     add(elip([hr * 0.32, hy - hr * 0.18, hr * 0.86], [hr * 0.34, 0.45, 0.42]), 'wlosy');
     if (o.broda === 2) add(cyl([0, hy - hr * 1.32, hr * 0.42], 0.6, 0.35), 'mosiadz');
   }
+  // Kajmani pysk (forty Brazylii, Kajmanie Bractwo): wydłużona górna szczęka z nozdrzami, ciemniejsza dolna, zęby po bokach;
+  // ogon od bioder i grzebień łusek wzdłuż karku, pleców i ogona (kolor `pletwa`).
+  if (o.pysk) {
+    add(elip([0, hy - 1.6, 4.4], [2.7, 1.35, 3.2]), 'skora');
+    add(elip([0, hy - 2.9, 4.0], [2.3, 0.8, 2.9]), 'pletwa');
+    for (const sx of [-1, 1]) for (const z of [3.9, 5.1, 6.2]) add(sph([sx * (2.35 - (z - 3.9) * 0.18), hy - 2.25, z], 0.36), 'biel');
+    for (const sx of [-1, 1]) add(sph([sx * 0.7, hy - 0.45, 7.2], 0.32), 'oko');
+  }
+  if (o.ogon) {
+    add(kaps([0, 4.2, -1.6], [0, 2.0, -5.0], 1.15), 'skora');
+    add(kaps([0, 2.0, -5.0], [0.3, 1.0, -7.8], 0.6), 'skora');
+    for (const [y, z, yy, zz] of [[hy + 1.4, -hr * 0.85, hy + 1.6, -hr * 0.85 - 1.2], [hy - 1.4, -hr * 0.9, hy - 1.3, -hr * 0.9 - 1.1],
+      [8.6, -2.2, 8.8, -3.3], [6.8, -2.3, 7.0, -3.4], [3.6, -3.2, 4.3, -3.9], [2.4, -5.0, 3.1, -5.5]] as number[][])
+      add(stozek([0, y, z], [0, yy, zz], 0.6, 0.1), 'pletwa');
+  }
   // ---- warstwy ekwipunku ----
   if (eq.helm) helmEq(add, eq.helm, hy, hr);
   else if (o.helm) {

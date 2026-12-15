@@ -20,6 +20,7 @@ export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundu
 const KRASNOLUD = { skora: '#e2a880', wlosy: '#b05a24', mundur: '#7a5a2a', spodnie: '#3e3028', czapka: '#5a4a3a' };
 const RABUS = { skora: '#d8a070', wlosy: '#4a3020', mundur: '#6a4a2e', spodnie: '#3a4a5a' };
 const KAPELUSZ_DOLINY = { typ: 'helm', ksztalt: 'kowbojski', kolor: '#7a5a34', zdobienie: '#3a2a1a' } as const;
+const KAJMAN = { skora: '#5a8a3e', wlosy: '#3a5a2a', mundur: '#7a5a34', spodnie: '#5a4a2a' };
 const BANDYTA = { skora: '#e0a878', wlosy: '#3a2a22', mundur: '#5a3a2a', spodnie: '#2a2a30' };
 const HERSZT = { skora: '#d99a6a', wlosy: '#2a2020', mundur: '#4a2a22', spodnie: '#1f1f26', czapka: '#2a2226', plaszcz: '#8a2a24' };
 export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
@@ -96,6 +97,11 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   rabus_rewolwerowiec: { o: C({ kolory: { ...RABUS, mundur: '#3a3a44', plaszcz: '#a88a5a' }, plaszcz: 1, dol: 1, szal: 1, kolDod: { szal: '#2a4a6a' }, eq: { helm: { ...KAPELUSZ_DOLINY, kolor: '#2a2428', zdobienie: '#c8922a' }, bron: NA_POSTACI.pistolet_parowy }, pas: 1 }), wys: 1, bron: true },
   rabus_dynamitard: { o: C({ kolory: { ...RABUS, wlosy: '#7a4a2a', mundur: '#8a6a3a', spodnie: '#4a3a2a' }, podwiniete: 1, dol: 1, szal: 1, kolDod: { szal: '#c0302a' }, eq: { helm: NA_POSTACI.skorzany_helm, bron: NA_POSTACI.kilof }, naramiennik: 1, pas: 1 }), wys: 1.02, bron: true },
   rabus_herszt: { o: C({ kolory: { ...RABUS, wlosy: '#2a2226', mundur: '#6a1e22', plaszcz: '#2a2428', spodnie: '#2a2a30' }, plaszcz: 1, dol: 1, naramiennik: 1, eq: { helm: { typ: 'helm', ksztalt: 'cylinder', kolor: '#1e1a20', zdobienie: '#c8922a' }, bron: { typ: 'bron', ksztalt: 'kostur', kolor: '#2a2226', kolor2: '#2a2226', zdobienie: '#c8922a' } }, kolorOczu: '#e8b048' }), wys: 1.1, bron: true },
+  // Forty Brazylii: Kajmanie Bractwo – kajmanoludzie z pyskiem, ogonem i grzebieniem łusek; skórzane przepaski, mosiądz.
+  kajman_straznik: { o: C({ kolory: KAJMAN, pysk: 1, ogon: 1, kolDod: { pletwa: '#3a5a28' }, tarcza: 1, eq: { bron: { typ: 'bron', ksztalt: 'kostur', kolor: '#7a5a34', kolor2: '#7a5a34', krysztal: '#c8c8d0' } }, pas: 1, kolorOczu: '#e8c040', bezRumiencow: true }), wys: 1, bron: true },
+  kajman_harpunnik: { o: C({ kolory: { ...KAJMAN, skora: '#6a9a48', mundur: '#4a6a7a' }, pysk: 1, ogon: 1, kolDod: { pletwa: '#40602c' }, eq: { bron: { typ: 'bron', ksztalt: 'karabin', kolor: '#c8922a', kolor2: '#6a4a2a' } }, pas: 1, kolorOczu: '#e8c040', bezRumiencow: true }), wys: 0.98, bron: true },
+  kajman_mulowy: { o: C({ kolory: { ...KAJMAN, skora: '#5a6a3a', mundur: '#5a4a30', spodnie: '#4a3a24' }, pysk: 1, ogon: 1, kolDod: { pletwa: '#3a4224' }, podwiniete: 1, dol: 1, naramiennik: 1, eq: { bron: { typ: 'bron', ksztalt: 'mlot', kolor: '#6a5a40', kolor2: '#4a3424' } }, kolorOczu: '#e8c040', bezRumiencow: true }), wys: 1.05, bron: true },
+  kajman_stary: { o: C({ kolory: { ...KAJMAN, skora: '#6a7a5a', mundur: '#8a2a2a', plaszcz: '#3a5a32' }, pysk: 1, ogon: 1, kolDod: { pletwa: '#4a5040' }, plaszcz: 1, naramiennik: 1, eq: { helm: { typ: 'helm', ksztalt: 'korona', kolor: '#e8dcc0', zdobienie: '#c8922a' }, bron: { typ: 'bron', ksztalt: 'topor', kolor: '#a8a8b0', kolor2: '#5a3a24', zdobienie: '#c8922a' } }, kolorOczu: '#ffb030', bezRumiencow: true }), wys: 1.12, bron: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

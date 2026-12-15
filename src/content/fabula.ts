@@ -26,6 +26,8 @@ export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada'
   | 'krasnolud_wartownik' | 'krasnolud_kusznik' | 'krasnolud_majster' | 'krasnolud_wodz'
   // Forty Ameryki Północnej (etap 6, załogi świata): Parowi Rabusie z Doliny.
   | 'rabus_zabijaka' | 'rabus_rewolwerowiec' | 'rabus_dynamitard' | 'rabus_herszt'
+  // Forty Brazylii: Kajmanie Bractwo.
+  | 'kajman_straznik' | 'kajman_harpunnik' | 'kajman_mulowy' | 'kajman_stary'
   | 'borowy' | 'baba_wodna' | 'poludnica' | 'licho';
 
 /**

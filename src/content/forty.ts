@@ -93,7 +93,7 @@ export const FORT_PILOTAZ: { id: string; mapa: string; lat: number; lon: number;
   { id: 'milocin-2', mapa: 'lublin', lat: 51.288, lon: 22.312, zaloga: 'choragwie' },
 ];
 
-export type Zaloga = 'tryby' | 'choragwie' | 'rabusie';
+export type Zaloga = 'tryby' | 'choragwie' | 'rabusie' | 'kajmany';
 
 type T = { pl: string; en: string };
 
@@ -117,7 +117,7 @@ export interface OpisZalogi {
   /** Mieszkańcy domu rady i muru (content/lochy.ts DOM_FRAKCJE). */
   frakcja: import('./przejete').Frakcja;
   /** Co stoi przed największym domem: ciepła maszyna, wozownia z ładunkiem, drezyna parowa (src/forty/rysunki.ts). */
-  skarb: 'maszyna' | 'wozownia' | 'drezyna';
+  skarb: 'maszyna' | 'wozownia' | 'drezyna' | 'szopa';
   /** Rekwizyt przy skarbie (siedliska/rysunki.ts). */
   rekwizyt: 'zwoje' | 'lup';
   teksty: {
@@ -235,10 +235,26 @@ export const ZALOGI: Record<Zaloga, OpisZalogi> = {
       skarbStraz: { pl: 'Dynamitard i rewolwerowiec nie dadzą ci podejść.', en: 'The dynamiter and the gunslinger won’t let you near.' },
     },
   },
+  // Brazylia i Amazonia: kajmanoludzie z rzek – łuski jak pancerz, harpuny, mułowy kajman wynurza się spod ziemi;
+  // skarbem są łodzie z łupem w szopie pod liśćmi palm.
+  kajmany: {
+    waga: 1, nazwa: { pl: 'Kajmanie Bractwo', en: 'the Caiman Brotherhood' },
+    warta: ['kajman_straznik'], strzelec: 'kajman_harpunnik', majster: 'kajman_mulowy', szef: 'kajman_stary', obstawa: 'kajman_straznik',
+    mur: 'bale', proporzec: '#3a8a5a', region: 'brazylia', obszar: (lat, lon) => obszarSwiata(lat, lon) === 'brazylia',
+    frakcja: 'kajmany', skarb: 'szopa', rekwizyt: 'lup',
+    teksty: {
+      wartaTytul: { pl: 'Kajmani strażnik', en: 'Caiman guard' },
+      wartaZakaz: (z) => ({ pl: `Sss… Stój, ciepłokrwisty. Ta rzeka i ta ziemia należą do – ${z}. Brama zostaje zamknięta. Odejdź, zanim zgłodniejemy.`, en: `Sss… Stop, warm-blood. This river and this land belong to ${z}. The gate stays shut. Leave before we get hungry.` }),
+      wartaWpuszcza: { pl: 'Sss… Stary Kajman mówił o tobie. Wejdź – woda cię dziś nie zje.', en: 'Sss… The Old Caiman spoke of you. Come in – the water won’t eat you today.' },
+      skarb: { pl: 'Szopa łodzi z łupem', en: 'Boat shed with the loot' }, skarbKrotko: { pl: 'Zabierz łup', en: 'Take the loot' },
+      skarbOk: { pl: 'Odciągasz łodzie spod liści i otwierasz skrzynkę – łup jest twój.', en: 'You pull the boats from under the leaves and open the crate – the loot is yours.' },
+      skarbStraz: { pl: 'Mułowy kajman i harpunnik nie dadzą ci podejść.', en: 'The mud caiman and the harpooner won’t let you near.' },
+    },
+  },
 };
 
 /** Obszary świata, które mają już własną załogę (reszta – Wolne Chorągwie). */
-const REGIONY_ZALOG = new Set<ObszarSwiata>(['ameryka_pn']);
+const REGIONY_ZALOG = new Set<ObszarSwiata>(Object.values(ZALOGI).flatMap((z) => (z.region ? [z.region] : [])));
 
 /** Teksty fortu (PL/EN). */
 export const FORT_TEKSTY = {

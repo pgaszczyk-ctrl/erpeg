@@ -142,6 +142,12 @@ export const DOM_FRAKCJE: Record<import('./przejete').Frakcja, { potwory: Rodzaj
     nazwa: { pl: 'Dom rady Rabusiów z Doliny', en: 'The Valley Robbers’ council house' },
     wejscie: { pl: 'Nad drzwiami przybita podkowa i mosiężny gwizdek parowy. Ze środka czuć proch i kawę z puszki, ktoś tasuje karty – tu Rabusie z Doliny dzielą łupy.\n\nWejść do środka?', en: 'A horseshoe and a brass steam whistle are nailed over the door. Inside it smells of gunpowder and tin-can coffee, and someone shuffles cards – here the Valley Robbers split their loot.\n\nGo in?' },
   },
+  // Fort Brazylii: dom rady i mur Kajmaniego Bractwa.
+  kajmany: {
+    potwory: ['kajman_straznik', 'kajman_straznik', 'kajman_harpunnik'], straznik: 'kajman_mulowy', obstawa: ['kajman_straznik', 'kajman_harpunnik'],
+    nazwa: { pl: 'Dom rady Kajmaniego Bractwa', en: 'The Caiman Brotherhood’s council house' },
+    wejscie: { pl: 'Na drzwiach wisi czaszka ryby i sznur muszli. Ze środka czuć muł i dym z wilgotnego drewna, coś ciężkiego przelewa się w balii – tu Kajmanie Bractwo trzyma łupy z rzeki.\n\nWejść do środka?', en: 'A fish skull and a string of shells hang on the door. Inside it smells of river mud and damp woodsmoke, and something heavy shifts in a tub – here the Caiman Brotherhood keeps its river loot.\n\nGo in?' },
+  },
   bandyci: {
     potwory: ['bandyta', 'bandyta', 'bandyta'], straznik: 'herszt', obstawa: ['bandyta', 'bandyta'],
     nazwa: { pl: 'Dom zajęty przez bandytów', en: 'House taken by bandits' },

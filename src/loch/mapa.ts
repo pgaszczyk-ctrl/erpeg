@@ -46,7 +46,7 @@ export function poziomyId(l: IdLochu) {
 }
 
 export function czytajIdLochu(id: string): IdLochu | null {
-  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbkr])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
+  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbkra])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
   if (!m) return null;
   const dom = m[6] ? { klasa: Number(m[6]), frakcja: ((Object.keys(LITERA_FRAKCJI) as Frakcja[]).find((f) => LITERA_FRAKCJI[f] === m[7]) ?? 'chochliki'), pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
   return { tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, mur: !!m[11], skala: skalaZLitery(m[12]), poziom: m[13] ? Number(m[13]) : 1 };

@@ -55,6 +55,11 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   // Krasnoludy: mosiężne pancerze – piorun przechodzi, ogień ich nie rusza (żyją przy piecach).
   krasnolud_wartownik: { ogien: 0.6, piorun: 1.4 },
   // Parowi Rabusie: przywykli do prochu i ognia, ale nie do mrozu; mosiężne pistolety przewodzą piorun.
+  // Kajmanie Bractwo: zimnokrwiste i z rzeki – mróz i piorun bolą; gruba łuska tłumi zwykłe ciosy u starszych.
+  kajman_straznik: { mroz: 1.4, piorun: 1.3 },
+  kajman_harpunnik: { mroz: 1.4, piorun: 1.3 },
+  kajman_mulowy: { mroz: 1.4, piorun: 1.4, fizyczny: 0.9 },
+  kajman_stary: { mroz: 1.3, piorun: 1.3, fizyczny: 0.85 },
   rabus_zabijaka: { mroz: 1.3 },
   rabus_rewolwerowiec: { mroz: 1.3, piorun: 1.3 },
   rabus_dynamitard: { ogien: 0.5, mroz: 1.4 },
