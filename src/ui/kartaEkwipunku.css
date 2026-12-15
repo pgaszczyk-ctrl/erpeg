@@ -1,0 +1,79 @@
+/* The header stays put. Only the stat sheet and description scroll. */
+#character #k-postac .k-card.c-actions {
+  --wys: var(--obr-h,100dvh);
+  display:flex; flex-flow:column nowrap; align-items:stretch;
+  height:clamp(170px,calc(var(--wys) - 145px),408px);
+  max-height:none; min-height:0; overflow:hidden; padding:6px 8px; min-width:0;
+  container-type:inline-size;
+}
+#character .k-wrap .k-card .c-card-body { flex:1; min-height:0; padding:0; gap:0; overflow:hidden }
+#character .k-wrap .k-card .c-card-head {
+  flex:none; grid-template-columns:auto minmax(0,1fr) auto; gap:6px;
+  padding:6px; background:linear-gradient(#f7e6be,#e3c18b); border-bottom:2px solid #865829;
+}
+#character .k-wrap .k-card .c-card-icon { width:52px; height:56px }
+#character .k-wrap .k-card .c-card-icon .item-ico { width:100%;height:100% }
+#character .k-wrap .k-card .c-card-name { font-size:clamp(15px,6cqi,21px);line-height:1.04;hyphens:auto }
+#character .k-card .weapon-quality { bottom:0;max-width:38px;gap:1px }
+#character .k-card .weapon-quality i { height:4px }
+.k-operacje {display:flex;gap:4px}
+#character .k-akcja {
+  position:relative;display:grid;place-items:center;cursor:pointer;box-sizing:border-box;
+  width:40px;height:40px;padding:5px;border:2px solid #51311e;border-radius:5px;
+  background:linear-gradient(#ffdf87,#c1883e);color:#472d19;box-shadow:inset 0 2px #fff3,0 2px #754b2d;
+}
+#character .k-akcja svg { width:24px;height:24px;pointer-events:none }
+#character .k-akcja[aria-pressed=true] {color:#fff3bc;background:linear-gradient(#46796b,#244842);box-shadow:inset 0 2px 3px #162826}
+#character .k-akcja[aria-pressed=true]::after {
+  content:'✓';position:absolute;bottom:-4px;right:-3px;border:1px solid #473319;border-radius:50%;
+  font:bold 13px/15px sans-serif;width:15px;background:#ffe297;color:#244842;
+}
+#character .k-akcja[data-akcja=wyrzuc] {color:#fff1cf;background:linear-gradient(#a05337,#773527)}
+#character .k-akcja:disabled {filter:grayscale(.85); opacity:.5; cursor:default}
+#character .k-akcja:enabled:hover {filter:brightness(1.13)}
+#character .k-akcja:focus-visible {outline:2px solid #12548a;outline-offset:1px}
+#character .k-opis {min-height:0;overflow:auto;overscroll-behavior:contain;padding:7px 9px;scrollbar-width:thin;scrollbar-color:#916436 #ddc599}
+#character .k-opis .c-card-desc {margin:6px 0 2px}
+#character .k-opis .c-stat:first-child {border-top:0}
+.k-potwierdz {display:grid;justify-items:center;gap:7px;text-align:center;font-size:16px;line-height:1.12}
+.k-wybor {display:flex;gap:8px}
+#character .k-potwierdz .c-btn {min-height:36px;padding:3px 9px}
+#character .k-potwierdz .k-tak {background:#8c3929;color:#fff4d8}
+#character .k-wrap .sl-cell.k-wybrany {outline:2px solid #ffdc87;outline-offset:1px;background:#49341f}
+#character .k-wrap .k-prawa {container-type:inline-size;gap:6px;min-width:0}
+#character .k-prawa .sl-bag {
+  --sl:max(23px,min(54px,calc((100cqi - 20px)/5),calc((var(--obr-h,100dvh) - 193px)/6)));
+  gap:4px;
+}
+.k-premium {
+  position:relative;grid-column:1/-1;display:grid;grid-template-columns:repeat(5,var(--sl));gap:4px;
+  opacity:.72;user-select:none;cursor:not-allowed;
+}
+.k-premium span {height:var(--sl);box-sizing:border-box;border:1px solid #68635e;background:repeating-linear-gradient(135deg,#363431 0 4px,#302e2c 4px 8px);box-shadow:inset 0 2px 4px #0009}
+.k-premium b {display:flex;align-items:center;gap:6px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:3px 9px;background:#292827;color:#eee9de;border:1px solid #827d76;letter-spacing:1px;text-transform:uppercase;font:700 11px/1.1 var(--font-karty)}
+.k-premium b::before {content:'';width:8px;height:8px;background:currentColor;border-radius:1px;box-shadow:0 -4px 0 -2px #292827,0 -5px 0 -1px currentColor;margin-top:3px}
+@container (max-width:265px) {
+  #character .k-wrap .k-card .c-card-head {gap:4px;padding:5px 4px}
+  #character .k-wrap .k-card .c-card-icon {width:34px;height:40px}
+  #character .k-akcja {width:34px;height:36px;padding:2px}
+  #character .k-akcja svg {width:21px;height:21px}
+  #character .k-opis {padding:5px 6px}
+}
+@container (max-width:205px) {
+  #character .k-wrap .k-card .c-card-head {grid-template-columns:minmax(0,1fr) auto}
+  #character .k-wrap .k-card .c-card-icon {display:none}
+}
+/* A portrait phone is rotated by obrot.ts. Use its actual play area. */
+html.exp-obrot #character .k-tabs {grid-template-columns:repeat(6,minmax(0,1fr))}
+html.exp-obrot #character .k-tab {height:42px;flex-direction:row;gap:4px;font-size:13px}
+html.exp-obrot #character .k-valve {width:39px;height:39px}
+html.exp-obrot #character .k-top {padding:7px 14px 0}
+html.exp-obrot #character #k-postac {padding:8px 10px}
+html.exp-obrot #character #k-postac>.k-plate,html.exp-obrot #character .k-podpowiedz {display:none}
+html.exp-obrot #character .k-lewa {--sl:clamp(30px,calc((var(--obr-h) - 190px)/4.4),52px);align-self:stretch;justify-content:center}
+@media (max-width:740px) and (orientation:landscape) {
+  #character .k-tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  #character .k-tabs .k-tab {justify-content:center;padding:0 2px;font-size:12px;gap:2px}
+  #character .k-top {padding:6px 12px 0}
+  #character .k-wrap {grid-template-columns:minmax(0,.91fr) minmax(0,.84fr) minmax(0,1.15fr)}
+}

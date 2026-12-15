@@ -28,7 +28,7 @@ export function wyborPlci(imie?: HTMLInputElement, losuj: (p: Plec) => string = 
   const uwaga = document.createElement('small');
   uwaga.textContent = tx('⚠ Płci nie można później zmienić.', '⚠ Gender can’t be changed later.');
   const przyciski: Record<Plec, HTMLButtonElement> = {} as Record<Plec, HTMLButtonElement>;
-  for (const [p, znak, pl, en] of [['m', '♂', 'Mężczyzna', 'Man'], ['k', '♀', 'Kobieta', 'Woman']] as const) {
+  for (const [p, znak, pl, en] of [['m', '♂', 'Pan', 'Sir'], ['k', '♀', 'Pani', 'Lady']] as const) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'm-btn m-plec-btn';

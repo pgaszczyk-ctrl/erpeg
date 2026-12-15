@@ -593,6 +593,7 @@ export function equipFromBag(index: number) {
   gear.equip[m] = s.item;
   if (worn && worn !== 'kijek') gear.bag[index] = { item: worn };
   else gear.bag.splice(index, 1);
+  return m;
 }
 
 export function unequip(m: Miejsce): boolean {
@@ -612,11 +613,15 @@ export function zablokujPrzedmioty(ids: readonly string[]) {
 }
 export const zablokowany = (id: string) => zablokowane.has(id);
 
-export function dropFromBag(index: number) {
-  const s = gear.bag[index];
-  if (s && 'item' in s && zablokowane.has(s.item)) return false;
-  gear.bag.splice(index, 1);
-  return true;
+// Check the selected instance again at confirmation. A same-name duplicate can occupy another slot.
+export function wyjmijDoUpuszczenia(at: Place, expected: Slot): Slot | undefined {
+  if ('item' in expected && zablokowany(expected.item)) return;
+  if (at.zone === 'eq') {
+    if (!('item' in expected) || expected.item === 'kijek' || gear.equip[at.m] !== expected.item) return;
+    gear.equip[at.m] = at.m === 'bron' ? 'kijek' : null;
+    return expected;
+  }
+  if (at.zone === 'bag' && gear.bag[at.i] === expected) return gear.bag.splice(at.i, 1)[0];
 }
 
 /** Takes one item away (a story item handed over in a mission): from the backpack first, else off the body. */
