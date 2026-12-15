@@ -1235,9 +1235,13 @@ export class UIScene extends Phaser.Scene {
       page,
       goodsIcon: (f) => goodsPicture(f) ?? (f in GOODS_TEX ? this.iconOf(GOODS_TEX[f as Owoc]) : undefined),
       obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
-      onClose: () => {
-        this.wakeWorld();
-        game.gearChanged();
+      onClose: (drops) => {
+        try {
+          if (drops.length) game.upuscZKufra(drops);
+        } finally {
+          this.wakeWorld();
+          game.gearChanged();
+        }
       },
       hp: game.player.hp, maxHp: PLAYER.maxHp, fruitPerHeal: game.fruitPerHeart(), onChange: () => game.gearChanged(), eat: () => game.eatFruit(),
       quests: () => game.questLog(), toggleArrow: (id) => game.toggleArrow(id),
