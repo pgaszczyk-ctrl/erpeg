@@ -25,10 +25,7 @@ import {
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
-import { NOWE_POSTACIE } from '../content/wyglad';
-import { heroSkin, BOHATER_MODUL } from '../sprites';
-import { modulGracza, modulArkuszUrl } from './modulPostac';
-import { heroPreviewBackground } from './heroPreview';
+import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
 import { MISJE } from '../content/fabula';
@@ -247,6 +244,51 @@ function wstawPostac(box: HTMLElement, w: Wyglad = wygladGracza(session.look, se
     ctx.drawImage(cala, 0, 0, c.width, c.height);
   });
   return true;
+}
+
+// Keep one portrait across slot selections. A change of appearance or gear replaces the worker.
+let portretEq: { klucz: string; obraz: HTMLCanvasElement; worker?: Worker } | undefined;
+function wstawEkwipunek(box: HTMLElement) {
+  const o = strojPostaci(session.look, session.name, gear.equip);
+  const klucz = JSON.stringify(o);
+  box.classList.add('k-dag-modul');
+  if (portretEq?.klucz === klucz) { box.append(portretEq.obraz); return; }
+  portretEq?.worker?.terminate();
+  portretEq = undefined;
+  const obraz = document.createElement('canvas');
+  obraz.style.cssText = 'width:96%;height:92%;object-fit:contain;image-rendering:pixelated';
+  const fallback = () => {
+    if (portretEq?.obraz !== obraz) return;
+    portretEq.worker?.terminate();
+    portretEq = undefined;
+    const ramka = obraz.parentElement;
+    obraz.remove();
+    if (ramka) wstawPostac(ramka);
+  };
+  box.append(obraz);
+  portretEq = { klucz, obraz };
+  try {
+    const worker = new Worker(new URL('../chibi/chibi.worker.ts', import.meta.url), { type: 'module' });
+    portretEq.worker = worker;
+    worker.onerror = fallback;
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (portretEq?.obraz !== obraz) return;
+      portretEq.worker = undefined;
+      if (data.failed) return fallback();
+      const { w, h } = data, px = new Uint8ClampedArray(data.px);
+      // Fit the painted area, so both a long blade and a short cord stay inside the frame.
+      let l = w, r = -1, t = h, b = -1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y*w+x)*4+3]) {
+        l = Math.min(l,x); r = Math.max(r,x); t = Math.min(t,y); b = Math.max(b,y);
+      }
+      if (r < l) return fallback();
+      obraz.width = r - l + 1;
+      obraz.height = b - t + 1;
+      obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), -l, -t);
+    };
+    worker.postMessage({ id: 0, o: { ...o, portret: true, calyStroj: true }, yaw: -.38, faza: 0, H: 76 });
+  } catch { fallback(); }
 }
 
 /** Saves the editor's choice in the look (also the copy the test server keeps for saving) and redraws the hero. */
@@ -478,17 +520,7 @@ function show(host: CharacterHost) {
   const dagerotyp = () => {
     const frame = el('div', 'k-dag');
     const pic = el('div', 'k-dag-pic');
-    if (NOWE_POSTACIE && wstawPostac(pic)) {
-      // the editor figure (pack 51) – drawn in wstawPostac
-    } else if (NOWE_POSTACIE) {
-      // The standing frame facing us (column 2, row 1 of the artist's 3×3 sheet).
-      const hero = el('div', 'k-dag-hero');
-      // Modular heroes show their real colours: no sepia (41-G003 – it changed the skin/hair the player picked).
-      if (BOHATER_MODUL && session.look.modul) pic.classList.add('k-dag-modul');
-      if (BOHATER_MODUL && session.look.modul) void modulArkuszUrl(modulGracza(session.look, session.name)).then((u) => { if (hero.isConnected) hero.style.backgroundImage = `url(${u})`; });
-      else heroPreviewBackground(hero, heroSkin(session.look.postac, session.name).plik);
-      pic.append(hero);
-    }
+    wstawEkwipunek(pic);
     pic.setAttribute('role', 'img');
     pic.setAttribute('aria-label', 'Twoja postać');
     frame.append(pic);

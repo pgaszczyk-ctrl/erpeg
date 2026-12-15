@@ -252,6 +252,13 @@ export function rysujLine(g: Phaser.GameObjects.Graphics, dlon: { x: number; y: 
     g.strokePath();
   }
   const u = dx / dl, v = dy / dl;
+  if (barwy?.kamien) {
+    g.fillStyle(INK).fillCircle(x, y, 2.55);
+    g.fillStyle(kolorHex(barwy.kolor, 0x90938d)).fillCircle(x, y, 1.95);
+    g.fillStyle(0xdcd9c9).fillCircle(x - .55, y - .65, .75);
+    g.lineStyle(.8, kolorHex(barwy.kolor2, 0xbe8a52)).lineBetween(x - v * 2, y + u * 2, x + v * 2, y - u * 2);
+    return;
+  }
   g.fillStyle(kolorHex(barwy?.zdobienie, 0xd53628)).fillCircle(x - u * 2, y - v * 2, 1.4);
   g.fillStyle(kolorHex(barwy?.kolor, 0xe2fbff)).fillTriangle(x + u * 3, y + v * 3, x - u - v * 1.4, y - v + u * 1.4, x - u + v * 1.4, y - v - u * 1.4);
 }

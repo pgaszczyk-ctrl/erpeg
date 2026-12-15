@@ -333,7 +333,7 @@ export function powerRequirement(id: string | null | undefined): string | null {
 export function rodzajCiosu(): 'tepe' | 'ostrze' {
   const p = item(gear.equip.bron);
   const rodzina = p?.baza ?? p?.id;
-  return !rodzina || rodzina === 'kijek' || /mlot|maczug/.test(rodzina) ? 'tepe' : 'ostrze';
+  return !rodzina || rodzina === 'kijek' || p?.oburacz === 'mlot' || rodzina === 'kamien_na_sznurku' || /mlot|maczug/.test(rodzina) ? 'tepe' : 'ostrze';
 }
 
 /** The element of the weapon in hand: an essence rubbed in wins, then the weapon's own (only while its power works). */

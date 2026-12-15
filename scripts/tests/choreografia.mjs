@@ -44,17 +44,17 @@ assert.equal(pozaOburacz('wir', 1).tnie, false);
 assert.ok(pozaOburacz('lina', .5).poza.a > pozaOburacz('lina', 0).poza.a);
 assert.deepEqual(pozaOburacz('lina', 0), pozaOburacz('lina', 1));
 // In profile the contact point is level with the feet. Check the same in world space after projection.
-for (const id of ['mlot_dwureczny', 'mlot_burzowy', 'topor_dwureczny', 'miecz_dwureczny']) {
+for (const id of ['mlot_dwureczny', 'mlot_burzowy', 'topor_dwureczny', 'miecz_dwureczny', 'prosty_miecz_2h', 'topor_drwalski', 'mlot_kowalski', 'buzdygan']) {
   const look = { styl: 'A', bron: 'miecz', eq: { bron: NA_POSTACI[id] },
     kolory: { skora: '#F1C7A5', wlosy: '#B5481F', mundur: '#335f8c', spodnie: '#634633' } };
-  const klatki = id === 'miecz_dwureczny' ? ukos : dol;
+  const klatki = NA_POSTACI[id].ksztalt === 'wielki_miecz' ? ukos : dol;
   if (klatki === dol) {
     // At the front camera the sweep and spin travel in opposite directions.
     const czolo = f => {
       const { ostrze } = renderuj({ ...look, ...f }, 0, 0, 24);
       return ostrze.koniec.x - ostrze.srodek.x;
     };
-    assert.ok(czolo(bok[2]) < -3 && czolo(pozaOburacz('wir', .3)) > 2, id);
+    assert.ok(czolo(bok[2]) < (id === 'buzdygan' ? -2 : -3) && czolo(pozaOburacz('wir', .3)) > 2, id);
   }
   for (const yaw of [0, Math.PI/2, Math.PI, 3*Math.PI/2]) {
     const {ostrze} = renderuj({ ...look, ...klatki[2] }, yaw, 0, 24);
@@ -63,7 +63,7 @@ for (const id of ['mlot_dwureczny', 'mlot_burzowy', 'topor_dwureczny', 'miecz_dw
       const zapas = rzutKontaktu({ ...look, ...klatki[2] }, yaw, 24);
       assert.ok(Math.hypot(zapas.x - ostrze.koniec.x, zapas.y - ostrze.koniec.y) < .001, id);
       assert.ok(ostrze.kontakt && Math.abs(y(ostrze.koniec)) < .001, id);
-      assert.ok(y(ostrze.srodek) > 3 && Math.abs(ostrze.srodek.x - ostrze.koniec.x) < .001, id);
+      assert.ok((id === 'buzdygan' ? Math.abs(y(ostrze.srodek) - 2.45) < .001 : y(ostrze.srodek) > 3) && Math.abs(ostrze.srodek.x - ostrze.koniec.x) < .001, id);
     } else assert.ok(!ostrze.kontakt && y(ostrze.koniec) > y(ostrze.srodek));
   }
 }

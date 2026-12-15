@@ -9,7 +9,7 @@ function compile(file){
  file=path.resolve(file);if(seen.has(file))return;seen.add(file);
  const src=readFileSync(file,'utf8');
  const js=stripTypeScriptTypes(src,{mode:'transform',disableExperimentalWarning:true});
- const out=js.replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
+ const out=js.replaceAll('import.meta.env.VITE_TEST', "'1'").replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
  const dest=path.join(root,path.relative(path.resolve('src'),file)).replace(/\.ts$/,'.js');mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,out);
 }
 compile('src/inventory.ts');compile('src/content/pancerz.ts');compile('src/content/stwory.ts');
@@ -43,3 +43,7 @@ assert.equal(losujPancerz(()=>.5,losujJakosc),null);
 const rolls=[0,0,0];assert.equal(losujPancerz(()=>rolls.shift(),losujJakosc),'skorzana_zbroja_jakosc0');
 assert.equal(inv.normalizeSlot({item:'skorzany_helm_jakosc4'}).item,'skorzany_helm_jakosc4');
 console.log('PASS: armour families, sums, mitigation, magic bypass, weak hits, loot qualities, settings reset and save/equip compatibility.');
+inv.loadGear({equip:{bron:'kijek',zbroja:'kosciana_zbroja',helm:'kosciany_helm',buty:null},bag:[]});
+assert.equal(inv.defense(),12);
+inv.loadGear(JSON.parse(JSON.stringify(inv.saveGear())));
+assert.equal(inv.defense(),12);

@@ -155,7 +155,7 @@ import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
 import { defense } from '../inventory';
-import { stwory, losujLup, losujJakosc, ZWIERZETA } from '../content/stwory';
+import { stwory, losujLup, losujSprzet, losujJakosc, ZWIERZETA } from '../content/stwory';
 import { SPORT } from '../content/sport';
 import type { Place as CityPlace, Building } from '../map/CityMap';
 import {
@@ -2810,7 +2810,7 @@ export class GameScene extends Phaser.Scene {
             const hp = cel.hp;
             trafiono = true;
             if (cel.hit(new Phaser.Math.Vector2(gracz.x, gracz.y), this.time.now, dmg,
-              { rodzaj: 'ostrze', mocny: seria, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
+              { rodzaj: rodzajCiosu(), mocny: seria, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
             else if (cel.hp < hp) this.essenceHit(imb, cel, this.time.now);
           }
         }
@@ -3791,14 +3791,17 @@ export class GameScene extends Phaser.Scene {
     // New fight: loot/EXP set per creature in the admin panel (tab „🐺 Stworki”, content/stwory.ts), else the old drops.
     const ustawione = live() ? stwory[s.kindId] : undefined;
     const zPanelu = live() ? losujLup(s.kindId) : null;
-    if (zPanelu) this.lupZPanelu(s.x, s.y, zPanelu);
-    else {
+    const lup = zPanelu ?? [];
+    if (!zPanelu) {
       this.dropLoot(s.x, s.y, s.kindId);
       if (live() && !ZWIERZETA.has(s.kindId)) {
         const id = losujPancerz(Math.random, losujJakosc);
-        if (id) this.lupZPanelu(s.x, s.y, [{ co: id, ile: 1 }]);
+        if (id) lup.push({ co: id, ile: 1 });
       }
     }
+    const sprzet = live() ? losujSprzet(s.kindId, !!s.getData('straznikSkarbu')) : null;
+    if (sprzet) lup.push({ co: sprzet, ile: 1 });
+    if (zPanelu || lup.length) this.lupZPanelu(s.x, s.y, lup);
     this.enemies = this.enemies.filter((e) => e !== s);
     // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
     const nagroda = (s.getData('nagroda') as number | undefined) ?? 1;
@@ -8947,7 +8950,7 @@ export class GameScene extends Phaser.Scene {
       if (next) out.push(next);
     }
     // A side branch: the glass sword, always on offer while not owned.
-    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && p.cena > 0 && !owns(p.id)));
+    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && p.gdzie !== 'lup' && p.cena > 0 && !owns(p.id)));
     return out;
   }
 

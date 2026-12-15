@@ -41,8 +41,8 @@ export interface Przedmiot {
   oburacz?: 'miecz' | 'topor' | 'mlot' | 'lina';
   /** What a ranged weapon shoots (default arrows). */
   amunicja?: Amunicja;
-  /** Gdzie się go kupuje: sklep (domyślnie) albo biblioteka. */
-  gdzie?: 'sklep' | 'biblioteka';
+  /** Źródło przedmiotu. Dla łupu cena służy wycenie i naprawom. */
+  gdzie?: 'sklep' | 'biblioteka' | 'lup';
   /**
    * Moc specjalna (przedmioty mityczne, tylko z tajnych haseł):
    * 'swiatlo' = świeci i widać dalej, 'pioruny' = sam razi pioruny wrogów w pobliżu,
@@ -110,6 +110,22 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // Drabinka z docs/ekonomia.md (kij → żelazo → mosiądz → stal → stal hartowana → damasceńska); ikony z paczki ikony12 B1.
   // Liczby tymczasowe, wpasowane między stare szczeble – do przeliczenia z nową gospodarką.
   { id: 'miecz_mosiezny', nazwa: 'Mosiężny miecz', miejsce: 'bron', moc: 5, cena: 3000, wytrzymalosc: 750, opis: 'Złocisty, z nitami i trybikiem przy jelcu.' },
+  // Rzadkie znaleziska bez żywiołu. Stała jakość, bez rodziny losowanej w skrzyniach.
+  { id: 'prosty_miecz_2h', miejsce: 'bron', oburacz: 'miecz', moc: 7, cena: 3200, wytrzymalosc: 650, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Prosty miecz dwuręczny', 'Plain greatsword'); },
+    get opis() { return tx('Szerokie cięcie na zmianę ze skosem w górę. Atak specjalny to Wir.', 'Alternates a sweep and a rising cut. Special attack: Whirlwind.'); } },
+  { id: 'topor_drwalski', miejsce: 'bron', oburacz: 'topor', moc: 8, cena: 3500, wytrzymalosc: 550, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Topór drwalski', 'Woodcutter’s greataxe'); },
+    get opis() { return tx('Dwuręczny. Na zmianę wymach i uderzenie z góry. Atak specjalny to Wir.', 'Two-handed. Alternates a sweep and a slam. Special attack: Whirlwind.'); } },
+  { id: 'mlot_kowalski', miejsce: 'bron', oburacz: 'mlot', moc: 9, cena: 3900, wytrzymalosc: 500, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Młot kowalski', 'Smith’s sledgehammer'); },
+    get opis() { return tx('Dwuręczny. Powolny, mocny cios obuchowy. Atak specjalny to Wir.', 'Two-handed. Slow, powerful blunt blows. Special attack: Whirlwind.'); } },
+  { id: 'buzdygan', miejsce: 'bron', oburacz: 'mlot', moc: 8, cena: 3600, wytrzymalosc: 800, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Buzdygan dwuręczny', 'Two-handed mace'); },
+    get opis() { return tx('Wytrzymały żelazny obuch. Atak specjalny to Wir.', 'A durable iron mace. Special attack: Whirlwind.'); } },
+  { id: 'kamien_na_sznurku', miejsce: 'bron', oburacz: 'lina', moc: 5, cena: 1800, wytrzymalosc: 400, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Kamień na sznurku', 'Stone on a string'); },
+    get opis() { return tx('Ogładzony otoczak wraca do dłoni. Zajmuje obie ręce. Seria trafia do trzech wrogów.', 'A smooth stone that returns to your hand. Uses both hands. Strikes up to three foes in a chain.'); } },
   { id: 'miecz_dwureczny', miejsce: 'bron', oburacz: 'miecz', moc: 10, cena: 12000, wytrzymalosc: 1000,
     get nazwa() { return tx('Miecz dwuręczny', 'Greatsword'); },
     get opis() { return tx('Szeroki wymach i cięcie po skosie w górę na zmianę. Wir trafia wszystkich dookoła.', 'Alternates a broad sweep and a rising diagonal cut. Whirlwind hits everyone around you.'); } },
@@ -150,6 +166,12 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // Tarcze (paczka ikony12 B2): w drugiej ręce, dodają obronę jak zbroja. Liczby tymczasowe.
   { id: 'tarcza_drewniana', nazwa: 'Tarcza drewniana', miejsce: 'dystans', moc: 1, cena: 700, opis: 'Okrągła, z desek. W drugiej ręce: +1 do obrony.' },
   { id: 'tarcza_okuta', nazwa: 'Tarcza okuta', miejsce: 'dystans', moc: 3, cena: 4500, opis: 'Z żelaznym obrzeżem i mosiężnym umbem. W drugiej ręce: +3 do obrony.' },
+  { id: 'kosciany_helm', miejsce: 'helm', moc: 4, cena: 2300, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Kościany hełm', 'Bone helm'); },
+    get opis() { return tx('Czaszka z policzkami spiętymi rzemieniem.', 'A skull with cheek guards tied with leather.'); } },
+  { id: 'kosciana_zbroja', miejsce: 'zbroja', moc: 8, cena: 4200, gdzie: 'lup', jakosc: 3,
+    get nazwa() { return tx('Kościana zbroja', 'Bone armour'); },
+    get opis() { return tx('Rzędy żeber na skórzanym kaftanie i kościane naramienniki.', 'Ribs over a leather jerkin with bone shoulder plates.'); } },
   { id: 'skorzana_zbroja', nazwa: 'Skórzana zbroja', miejsce: 'zbroja', moc: 2, cena: 1600 },
   { id: 'kolczuga', nazwa: 'Kolczuga', miejsce: 'zbroja', moc: 4, cena: 9600 },
   { id: 'skorzany_helm', nazwa: 'Skórzany hełm', miejsce: 'helm', moc: 1, cena: 800 },

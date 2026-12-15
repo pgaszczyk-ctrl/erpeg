@@ -1,3 +1,4 @@
+import { SPRZET_SZEFA } from '../content/sprzetZLupu';
 import { obrazKatalogu } from '../content/katalog';
 import { PRZEDMIOTY } from '../content/przedmioty';
 import { condition } from '../inventory';
@@ -20,6 +21,7 @@ export const ITEM_PICTURES = [
   'zegarek_czeladnika', 'filtr_aetherowy', 'zlota_pilka', 'paczek', 'hamburger',
   // Owner's new items (25 Nov 2026).
   'miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy', 'rope_dart',
+  ...SPRZET_SZEFA,
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
   // Order 53 (13 Dec 2026): talismans made from trophies in the workshop.
   'latarenka_blon', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
@@ -61,6 +63,7 @@ const HD = new Set([
   'piasek', 'odlamek_komety', 'sztaba_zelaza', 'sztaba_stali', 'sztaba_mosiadzu', 'szklo', 'ogniwo', 'ogniwo_puste',
   'diament', 'rower', 'hulajnoga_parowa', 'ziemniak', 'kapusta', 'burak', 'dynia', 'grupa_owoce', 'grupa_warzywa', 'grupa_grzyby',
   'miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy', 'rope_dart',
+  ...SPRZET_SZEFA,
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
   // Order 53 (53-G001): bestiary trophies + talismans (256 px; three made smoothly from the 1254 px originals).
   ...TROFEA_53, 'latarenka_blon', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',

@@ -24,6 +24,7 @@ import { letGo } from '../guard';
 import { offline } from '../api';
 import { DEFAULT_LOOK } from '../look';
 import { freshGear } from '../inventory';
+import { BRON_BANDYTOW } from '../content/sprzetZLupu';
 import { bronMakiety, bronieMakiety, terenMakiety, makieta, PUNKT_MAKIETY, pokazPorownanie } from '../ui/makieta';
 import { przedWejsciem } from '../ui/poziomo';
 
@@ -146,7 +147,8 @@ export class BootScene extends Phaser.Scene {
       name: 'Makieta', idik: '', start_place: 'Lublin', start_x: start.x, start_y: start.y,
       map_scale: PX_PER_M, exp: 0, dead: false, died_at: null, age: 12, immortal: true, konto: true,
       save: { ...(terenMakiety ? {tu:{m:city.id,x:start.x,y:start.y,s:PX_PER_M}} : {}), story: { st: 'koniec', walked: 0 }, flagi: { samouczek: 1 },
-        missions: { 'prolog.recruit.v1': 'done' }, equip: { ...freshGear().equip, bron: bronMakiety ?? 'miecz_rekruta' },
+        missions: { 'prolog.recruit.v1': 'done' }, equip: { ...freshGear().equip, bron: bronMakiety ?? 'miecz_rekruta',
+          ...(bronMakiety && BRON_BANDYTOW.includes(bronMakiety) ? { helm: 'kosciany_helm', zbroja: 'kosciana_zbroja' } : {}) },
         ...(bronMakiety ? { bag: bronieMakiety.filter(id => id !== bronMakiety).map(item => ({ item })) } : {}),
         look: bronMakiety ? { ...DEFAULT_LOOK, guard3d: 'k', wyg: { f: 'dlugie', s: 1, w: 4 } }
           : { ...DEFAULT_LOOK, guard3d: 'm', modul: { g: '16', c: '16', p: 'm', s: 0, w: 2, u: 2, u2: 1 } } },

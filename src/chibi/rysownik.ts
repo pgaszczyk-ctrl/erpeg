@@ -166,6 +166,7 @@ function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm) {
 const CHWYTY = {
   wielki_miecz: { os: [.58, .77, .44], rozstaw: 2.15, x: 1.15, y: -.58 },
   topor: { os: [.85, .42, .43], rozstaw: 3.75, wysokosc: 3.55, koniec: 8.5, x: .15, y: -.48 },
+  buzdygan: { os: [.78, .54, .52], rozstaw: 4.1, wysokosc: 2.45, koniec: 7.8, x: .45, y: -.22 },
   mlot: { os: [.74, .57, .51], rozstaw: 4.65, wysokosc: 3.4, koniec: 7.6, x: .52, y: -.18 },
 };
 
@@ -257,6 +258,16 @@ function model(o, faza) {
   const tulow = A ? elip([0, ty, 0], [2.8 + 0.10 * oddech, 2.5, 2.1 + 0.14 * oddech]) : rbox([0, ty, 0], [2.7, 2.3, 1.9], 0.55);
   const zb = eq.zbroja, matTulow = zb ? 'eqZ' : o.plaszcz ? 'plaszcz' : 'mundur';
   add(tulow, matTulow, { wzor: 'tulow', ty, kolczuga: zb?.ksztalt === 'kolczuga' });
+  if (zb?.ksztalt === 'zebra') {
+    // Kościane łuki zawijają się na boki. Z tyłu widać grzbiet, z przodu mostek.
+    const mostek = kaps([0, ty - 1.15, 2], [0, ty + 1.35, 2], .47);
+    const zebra = [-.85, .32, 1.49].map(y => kaps([0, ty + y, 1.93], [2.36, ty + y - .42, 1.36], .39));
+    add(p => {
+      const q = [Math.abs(p[0]), p[1], Math.abs(p[2])];
+      return Math.min(mostek(q), zebra[0](q), zebra[1](q), zebra[2](q));
+    }, 'eqZ2');
+    for (const sx of [-1, 1]) add(elip([sx * 3.08, ty + 1.42, 0], [1.48, 1.05, 1.56]), 'eqZ2', { fasety: true });
+  }
   if (zb?.ksztalt === 'skora') {
     for (const sx of [-1, 1]) add(kaps([sx * 1.65, ty + 1.75, 1.28], [sx, ty - .66, 1.9], .38), 'eqZ2');
   }
@@ -300,7 +311,7 @@ function model(o, faza) {
   if (A) { add(sph([-hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); add(sph([hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); }
   // włosy
   const hairCut = (base, niz) => p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * 0.55 : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); };
-  const kryjeWlosy = eq.helm ? (eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
+  const kryjeWlosy = eq.helm ? (eq.helm.ksztalt === 'czaszka' || eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
   if (A && o.fryz) fryzuraChibi(o.fryz, add, hairCut, hy, hr, o.fryzId, opoznienieDodatkow, kryjeWlosy);
   else if (!kryjeWlosy) {
     if (A) {
@@ -474,7 +485,17 @@ function koloryEkwipunku(eq) {
 
 function helmEq(add, h, hy, hr) {
   const k = h.ksztalt || 'kopula';
-  if (k === 'kopula' || k === 'skorzany') {
+  if (k === 'czaszka') {
+    const skorupa = sph([0, hy + .68, -.3], hr * 1.14);
+    add(p => Math.max(skorupa(p), hy + 1.65 - p[1] - Math.max(0, -p[2]) * .72), 'eqH', { fasety: true });
+    add(elip([0, hy + 3.42, hr * .81], [3.65, 2.14, 1.48]), 'eqH');
+    for (const sx of [-1, 1]) {
+      add(elip([sx * 1.72, hy + 3.55, hr * 1.04], [1.03, .97, .44]), 'eqH2');
+      add(stozek([sx * 4.56, hy + 2.27, 1.86], [sx * 4.64, hy - .82, 2.13], 1.04, .5), 'eqH');
+      for (const x of [.44, 1.36]) add(kaps([sx*x, hy + 2.32, hr], [sx*x, hy + 1.28, hr], .39), 'eqH');
+    }
+    add(stozek([0, hy + 2.46, hr * 1.075], [0, hy + 3.17, hr * 1.08], .44, .1), 'eqH2');
+  } else if (k === 'kopula' || k === 'skorzany') {
     const hc2 = [0, hy + 0.3, -0.2];
     add(p => Math.max(sph(hc2, hr * 1.1)(p), (hy + hr * 0.48 - p[1] - Math.max(0, -p[2]) * 0.5) * 0.9), 'eqH', { wzor: k === 'kopula' ? 'pasHelmuEq' : 'szwyEq', fasety: k === 'kopula' });
     add(cyl([0, hy + hr * 0.48, -0.2], hr * 1.13, 0.4), 'eqHz');
@@ -560,7 +581,16 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
     add(kaps(pt(.7), pt(koniec), .5), M.B2);
     add(kaps(pt(koniec - 2.4), pt(koniec - 1.8), .7), M.Bz);
     const c = pt(koniec - .65), h = CHWYTY[ks].wysokosc;
-    if (ks === 'mlot') {
+    if (ks === 'buzdygan') {
+      // Sześć piór obraca się razem z osią obu dłoni.
+      add(kaps(pt(koniec - 2), pt(koniec + 1.2), .9), M.Bz);
+      // Symetria co 60° pozwala liczyć odległość tylko do najbliższego pióra.
+      add(bryla(c, (u, v, t) => {
+        const x = Math.abs(v), r = .5 * x + .8660254 * t;
+        const bok = r > x ? Math.abs(.8660254 * x - .5 * t) : t;
+        return Math.max(bok - .39, Math.max(r, x) + Math.abs(u) * .85 - h, Math.abs(u) - 1.65) * .74;
+      }), M.B, { fasety: true });
+    } else if (ks === 'mlot') {
       // Flat end plates and contrasting recessed bands remain readable at sprite size.
       const blok = (u, t, r) => Math.max(Math.abs(u)-r, t-r, (Math.abs(u)+t-r*1.65)*.707);
       add(bryla(c, (u,v,t) => Math.max(blok(u,t,1.42), Math.abs(v)-2.4)), M.B);
@@ -582,7 +612,10 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
     if (idle) {
       add(kaps(d, pt(2.4), .33), M.B2);
       add(sph(pt(2.25), .62), M.Bz);
-      add(stozek(pt(2.6), pt(4.7), .68, .06), M.B);
+      if (b.kamien) {
+        add(sph(pt(3.35), 1.42), M.B, { fasety: true });
+        add(kaps(bok(pt(3.35), -1.32), bok(pt(3.35), 1.32), .3), M.B2);
+      } else add(stozek(pt(2.6), pt(4.7), .68, .06), M.B);
     }
   } else if (ks === 'miecz' || ks === 'szabla') {
     add(kaps(pt(-0.9), pt(0.4), 0.38), M.B2);
@@ -742,7 +775,7 @@ function renderuj(o, yaw, faza, H) {
     let blisko = !!o.portret;
     for (let dy = -1; dy <= 1 && !blisko; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = px + dx, yy = py + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < HH && zgrub[yy * W + xx]) { blisko = true; break; } }
     if (!blisko) { buf[py * W + px] = null; continue; }
-    if(o.portret && (Math.abs(px-ox)>H*.55 || py>oy+10 || py<oy-H*1.14)) continue;
+    if(o.portret && !o.calyStroj && (Math.abs(px-ox)>H*.55 || py>oy+10 || py<oy-H*1.14)) continue;
     const probki = [];
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const hit = promien((px + (a + 0.5) / N - ox) / s, (oy - (py + (b + 0.5) / N)) / s);

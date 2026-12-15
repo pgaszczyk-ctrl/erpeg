@@ -4,7 +4,7 @@
 // changed ONLY at a training place (owner, 26 Oct 2026: „umiejętności będziemy zmieniać tylko w ośrodkach
 // treningowych takich jak stadiony, siłownie lub biblioteki w przypadku magów”): sword and bow skills at a
 // stadium judge / sports training stations / fitness centres, magic at a library. Numbers are TEST VALUES.
-import type { Umiejetnosc } from './przedmioty';
+import { PRZEDMIOTY, type Umiejetnosc } from './przedmioty';
 import { tx } from '../i18n';
 
 export type IdUmiejetnosci = 'mocny' | 'zamach' | 'tarcza' | 'mocny_strzal' | 'przebicie' | 'salwa' | 'mocny_czar' | 'wachlarz' | 'krag' | 'blask'
@@ -53,8 +53,8 @@ export const domyslnaUmiejetnosc = (b: Umiejetnosc) => UMIEJETNOSCI.find((u) => 
 export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null | undefined, bronId?: string | null): IdUmiejetnosci {
   const druga = drugaReka ?? '', id = bronId ?? '';
   if (bron === 'miecz') {
-    if (id === 'rope_dart') return 'seria';
-    if (['miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy'].includes(id)) return 'wir';
+    const chwyt = PRZEDMIOTY.find(p => p.id === id)?.oburacz;
+    if (chwyt) return chwyt === 'lina' ? 'seria' : 'wir';
     if (druga.startsWith('tarcza_')) return 'tarcza';
     // Tools in hand (owner, 30 Nov 2026: „dodaj brakujące ataki”): a slam; sabres: the wide strong blow.
     if (id === 'siekiera' || id === 'kilof') return 'ziemia';

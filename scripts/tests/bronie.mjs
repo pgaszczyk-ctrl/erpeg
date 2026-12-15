@@ -9,7 +9,7 @@ function compile(file){
  file=path.resolve(file);if(seen.has(file))return;seen.add(file);
  const src=readFileSync(file,'utf8');
  const js=stripTypeScriptTypes(src,{mode:'transform',disableExperimentalWarning:true});
- const out=js.replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
+ const out=js.replaceAll('import.meta.env.VITE_TEST', "'1'").replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
  const dest=path.join(root,path.relative(path.resolve('src'),file)).replace(/\.ts$/,'.js');mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,out);
 }
 compile('src/inventory.ts');compile('src/ui/itemIcon.ts');compile('src/content/bron.ts');compile('src/content/stwory.ts');
@@ -68,3 +68,17 @@ assert.equal(moveThing({zone:'eq',m:'bron'},{zone:'bag',i:1}),'');assert.equal(g
 gear.skills={miecz:0,luk:0,magia:0};
 for(const id of ['kijek','miecz_rekruta','luk_rekruta','rozdzka_szkolna','luk','rozdzka'])assert.equal(weaponRequirement(id),null);
 console.log('PASS: weapon skill thresholds, click/drag/reverse swap/loot, old saves, bows/magic, training icons.');
+
+for(const p of PRZEDMIOTY.filter(p=>p.gdzie==='lup')){
+  assert.equal(itemPictureUrl(p.id),'items_hd/'+p.id+'.png');
+  assert.equal(itemTexture(p.id),'item-'+p.id);
+  if(!p.oburacz) continue;
+  inv.loadGear({equip:{bron:'kijek',dystans:'tarcza_drewniana'},bag:[{item:p.id}]});
+  equipFromBag(0);assert.equal(gear.equip.bron,'kijek');
+  gear.equip.dystans=null;equipFromBag(0);
+  assert.equal(gear.equip.bron,p.id);
+  assert.equal(inv.specjalnyBroni(p.id),p.oburacz==='lina'?'seria':'wir');
+  assert.equal(inv.rodzajCiosu(),['miecz','topor'].includes(p.oburacz)?'ostrze':'tepe');
+  assert(meleeDamage()>0);
+}
+console.log('PASS: two-handed grip, attacks, damage type, picture and texture IDs.');

@@ -1,3 +1,4 @@
+import { BRON_BANDYTOW } from '../content/sprzetZLupu';
 import { TEST } from '../version';
 import { widok3dAktywny } from '../widok3d/dostep';
 import { GEN_DOTS } from '../map/ziemia09';
@@ -8,7 +9,7 @@ export const terenMakiety = preview === 'rury' && widok3dAktywny ? {lat:51.23230
   : preview === 'rury' ? {lat:51.2327718428929, lon:22.53314328938309, q:3}
   : preview === 'kasprowy' ? {lat:49.23522627780557, lon:19.979414673301633, q:1} : null;
 export const makieta = !!terenMakiety || TEST && ['oryginal', 'rysowana'].includes(search.get('makieta') ?? '');
-export const bronieMakiety = ['miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy', 'rope_dart'];
+export const bronieMakiety = ['miecz_dwureczny', 'topor_dwureczny', 'mlot_dwureczny', 'mlot_burzowy', 'rope_dart', ...BRON_BANDYTOW];
 export const bronMakiety = preview === 'rury' ? bronieMakiety.find(id => id === search.get('bron')) : undefined;
 export const PUNKT_MAKIETY = { lat: 51.25091, lon: 22.57249 };
 export const rysowanaMakieta = makieta && search.get('makieta') === 'rysowana';

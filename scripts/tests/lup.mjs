@@ -10,7 +10,7 @@ function compile(file){
  file=path.resolve(file);if(seen.has(file))return;seen.add(file);
  const src=readFileSync(file,'utf8');
  const js=stripTypeScriptTypes(src,{mode:'transform',disableExperimentalWarning:true});
- const out=js.replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
+ const out=js.replaceAll('import.meta.env.VITE_TEST', "'1'").replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
  const dest=path.join(root,path.relative(path.resolve('src'),file)).replace(/\.ts$/,'.js');mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,out);
 }
 compile('src/content/stwory.ts');compile('src/content/rzadkosc.ts');
@@ -37,3 +37,35 @@ assert.equal(rzadkoscPrzedmiotu('swietlisty'),'unikat');
 assert.equal(rzadkoscPrzedmiotu('korona'),'unikat');
 assert.equal(rzadkoscPrzedmiotu('paczek'),'zwykly');
 console.log('lup: ok');
+
+// A single, independent equipment roll per kill, including when a panel overrides the base loot.
+const {losujSprzet,wolnoUpuscic}=await import(path.join(root,'content/stwory.js'));
+const nowe=PRZEDMIOTY.filter(p=>p.gdzie==='lup');
+assert.equal(nowe.length,7);
+for(const p of nowe){
+  assert.equal(rzadkoscPrzedmiotu(p.id),'rzadki');
+  assert(!p.zywiol && !p.efekt);
+  for(const r of ZWIERZETA) assert(!wolnoUpuscic(r,p.id));
+}
+for(const r of ZWIERZETA) for(const boss of [true,false]) assert.equal(losujSprzet(r,boss,()=>0),null);
+for(const [r,n,bron] of [['bandyta',3,true],['rabus_zabijaka',3,true],['szkielet',2,false]]){
+  const wyniki=new Set();
+  for(let i=0;i<100;i++) for(let j=0;j<10;j++){
+    const los=[(i+.5)/100,(j+.5)/10],id=losujSprzet(r,false,()=>los.shift());
+    assert.equal(!!id,i<n);
+    if(id) wyniki.add(id);
+  }
+  assert.deepEqual(wyniki,new Set(nowe.filter(p=>!!p.oburacz===bron).map(p=>p.id)));
+}
+for(const r of ['herszt','wielki_herszt','rabus_herszt','krasnolud_wodz','kajman_stary','upior','wielki_glut','rabus_dynamitard']){
+  const rozklad={};
+  for(let i=0;i<100;i++) for(let j=0;j<28;j++){
+    const los=[(i+.5)/100,(j+.5)/28];
+    const id=losujSprzet(r,['wielki_glut','rabus_dynamitard'].includes(r),()=>los.shift());
+    assert(PRZEDMIOTY.some(p=>p.id===id),r);
+    const k=rzadkoscPrzedmiotu(id);
+    rozklad[k]=(rozklad[k]??0)+1;
+  }
+  assert.deepEqual(rozklad,{zwykly:840,niepospolity:980,rzadki:896,epicki:84});
+}
+console.log('PASS: rare gear, animal exclusion, guaranteed boss item and quality distribution.');

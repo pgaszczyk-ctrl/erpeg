@@ -1,9 +1,11 @@
+import { BRON_BANDYTOW, KOSCI, SPRZET_SZEFA } from './sprzetZLupu';
 // Łup i EXP stworków (właściciel, 26.10.2026: „dodaj stworki do strony admin i pozwól ustalać loot i expa za
 // każdego; loot z listy wszystkich przedmiotów z gry, ilość + szansa, plusik dla kolejnego”).
 // Ustawiane w panelu admina (zakładka „🐺 Stworki”, tabela `stwory_lup`, docs/sql/stwory-lup.sql), czytane przy
 // starcie gry (RPC `game_stwory`). Każdy wiersz łupu losowany OSOBNO – „2 złota 50 %, 1 złoto 30 %” może dać 0, 1, 2
 // albo 3 złota. Stosowane w trybie „nowej walki” (walka/live.ts); bez ustawień stworek daje to, co zawsze.
 // Bez Phasera – używa tego też panel admina.
+import { ZALOGI } from './forty';
 import { PRZEDMIOTY } from './przedmioty';
 import { OWOCE, type Owoc } from './sklepy';
 import { AMUNICJA, type Amunicja } from './zuzycie';
@@ -211,6 +213,30 @@ export function wolnoUpuscic(rodzaj: string, co: string) {
   if (!ZWIERZETA.has(rodzaj)) return true;
   if (co === 'zloto') return false;
   return !co.startsWith('los_') && !PRZEDMIOTY.some((p) => p.id === co);
+}
+
+// Jeden rzut na pokonanego przeciwnika, niezależny od monet i trofeów z panelu.
+// Nie wywołujemy go przy powtórnych losowaniach trofeów okazu.
+const BANDYCI = new Set(['bandyta', 'rabus_zabijaka', 'rabus_rewolwerowiec', 'rabus_dynamitard']);
+const SZEFOWIE = new Set(['herszt', 'wielki_herszt', 'upior', ...Object.values(ZALOGI).map(z => z.szef)]);
+const RODZINY_SZEFA = ['zelazny', 'skorzana_zbroja', 'skorzany_helm', 'skorzane_buty'];
+const CIEZKI_SPRZET = ['stalowy', 'kolczuga', 'zelazny_helm', 'zelazne_buty'];
+
+export function losujSprzet(rodzaj: string, straznikSkarbu = false, los: () => number = Math.random): string | null {
+  if (ZWIERZETA.has(rodzaj)) return null;
+  const wybierz = (pula: string[]) => pula[Math.floor(los() * pula.length)];
+  if (!straznikSkarbu && !SZEFOWIE.has(rodzaj)) {
+    if (BANDYCI.has(rodzaj)) return los() < .03 ? wybierz(BRON_BANDYTOW) : null;
+    if (rodzaj === 'szkielet') return los() < .02 ? wybierz(KOSCI) : null;
+    return null;
+  }
+
+  // 20% nowe Rare, 30% zwykły, 35% niepospolity, 12% rzadki, 3% mityczny.
+  const r = los();
+  if (r < .20) return wybierz(SPRZET_SZEFA);
+  const baza = wybierz(r >= .85 ? CIEZKI_SPRZET : RODZINY_SZEFA);
+  const q = r < .50 ? 1 : r < .85 ? 2 : r < .97 ? 3 : 4;
+  return PRZEDMIOTY.find(p => p.baza === baza && p.jakosc === q)?.id ?? baza;
 }
 
 export function losujLup(rodzaj: string, los: () => number = Math.random): { co: string; ile: number }[] | null {

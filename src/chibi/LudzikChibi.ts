@@ -68,7 +68,7 @@ function wygladEkwipunku(equip: Record<string, string | null>): Partial<Record<'
     const wlasny = opisNaPostaci(id, p?.baza);
     const wzor = katalog && opisNaPostaci(katalog.wzor, item(katalog.wzor)?.baza);
     const wyglad = wlasny ?? (wzor && katalog && { ...wzor, ...barwyMiniatury(katalog) });
-    if (!wyglad || p?.jakosc === undefined || p.jakosc === 1) return wyglad;
+    if (!wyglad || !p?.baza || p.jakosc === undefined || p.jakosc === 1) return wyglad;
     const okucie = ['#735237', '', '#afc1cb', '#c68745', '#efc34c'][p.jakosc];
     return { ...wyglad, zdobienie: okucie, kolor2: wyglad.typ === 'zbroja' ? okucie : wyglad.kolor2 };
   };

@@ -2129,6 +2129,7 @@ export class LochWnetrze {
       const R = Math.max(k.x1 - k.x0, k.y1 - k.y0) * T * 0.9 + 4 * T;
       const e = this.h.spawn(l.x, l.y, lucznik ? 'szkielet' : l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
       if (!p.tutorial) e.poziomLochu = klasa;
+      if (l.straznik) e.setData('straznikSkarbu', true);
       e.skokBandytow = skokBandytow;
       if (lucznik) e.rolaKrypty = 'lucznik';
       else if (obstawa && l.kind === 'szkielet') e.rolaKrypty = 'tarczownik';

@@ -10,10 +10,10 @@
 //  Sprawdzanie braków: node --experimental-strip-types scripts/sprawdz-miniatury.mjs
 // ============================================================================
 
-export type KsztaltHelmu = 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder' | 'kowbojski';
-export type KsztaltBroni = 'wielki_miecz' | 'mlot' | 'topor' | 'lina' | 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
+export type KsztaltHelmu = 'czaszka' | 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder' | 'kowbojski';
+export type KsztaltBroni = 'buzdygan' | 'wielki_miecz' | 'mlot' | 'topor' | 'lina' | 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
 export type KsztaltDrugiej = 'tarcza_okragla' | 'tarcza_herbowa' | 'kula' | 'ksiega' | 'kolczan';
-export type KsztaltZbroi = 'skora' | 'kolczuga' | 'szata' | 'plaszcz';
+export type KsztaltZbroi = 'zebra' | 'skora' | 'kolczuga' | 'szata' | 'plaszcz';
 
 /** Kolory jako '#rrggbb' (ton środkowy – rysownik sam dorabia cień i światło). */
 export interface NaPostaci {
@@ -31,6 +31,8 @@ export interface NaPostaci {
   pioro?: string;
   /** Hełm: nosal (pionowa listwa na nos). */
   nosal?: boolean;
+  /** Tępy ciężarek na końcu liny. */
+  kamien?: boolean;
   /** Kostur/różdżka: kryształ na szczycie. */
   krysztal?: string;
   /** Świeci tym kolorem (ostrze, kryształ, kula): poświata dookoła w każdej klatce. */
@@ -57,6 +59,13 @@ export const NA_POSTACI: Record<string, NaPostaci> = {
   siekiera: { typ: 'bron', ksztalt: 'siekiera', kolor: '#bfc5ce', kolor2: '#8a5530' },
   zelazny: { typ: 'bron', ksztalt: 'miecz', kolor: STAL, kolor2: DREWNO, zdobienie: '#7d828b' },
   miecz_mosiezny: { typ: 'bron', ksztalt: 'miecz', kolor: ZLOTO, kolor2: DREWNO, zdobienie: '#a8742a' },
+  prosty_miecz_2h: { typ: 'bron', ksztalt: 'wielki_miecz', kolor: '#bcc8cc', kolor2: '#613e2c', zdobienie: '#636b75' },
+  topor_drwalski: { typ: 'bron', ksztalt: 'topor', kolor: '#c4c6bf', kolor2: DREWNO_J, zdobienie: '#525762' },
+  mlot_kowalski: { typ: 'bron', ksztalt: 'mlot', kolor: '#535965', kolor2: DREWNO_J, zdobienie: '#82898d' },
+  buzdygan: { typ: 'bron', ksztalt: 'buzdygan', kolor: '#a5b1b8', kolor2: DREWNO, zdobienie: '#454958' },
+  kamien_na_sznurku: { typ: 'bron', ksztalt: 'lina', kamien: true, kolor: '#90938d', kolor2: '#be8a52', zdobienie: '#60432e' },
+  kosciany_helm: { typ: 'helm', ksztalt: 'czaszka', kolor: '#ead9b4', kolor2: '#392e30', zdobienie: '#b8976b' },
+  kosciana_zbroja: { typ: 'zbroja', ksztalt: 'zebra', kolor: '#523831', kolor2: '#ead9b4', zdobienie: '#b8976b' },
   miecz_dwureczny: { typ: 'bron', ksztalt: 'wielki_miecz', kolor: '#c4e6f4', kolor2: '#324572', zdobienie: ZLOTO },
   topor_dwureczny: { typ: 'bron', ksztalt: 'topor', kolor: '#9db8ce', kolor2: DREWNO, zdobienie: '#de894c' },
   mlot_dwureczny: { typ: 'bron', ksztalt: 'mlot', kolor: '#566383', kolor2: '#874d2a', zdobienie: ZLOTO },
