@@ -8,8 +8,8 @@ type Profil = {
 
 // Preparation, contact, follow-through, weight transfer and guard. Angles are local to the torso.
 const MIECZ = {
-  ciecie:     { strona:  1, slad: [0, 0.59], klatki: [[1.32, .20, 1, -.06, -.15], [.64, .02, 1, .10, .45], [-.72, -.12, 1, .14, .55], [-1.22, -.26, .88, .04, .2], [-.44, .36, .65, 0, 0]] },
-  powrot:     { strona: -1, slad: [0, 0.57], klatki: [[-1.22, -.16, .95, .04, -.2], [-.56, .02, 1, .08, .35], [.82, .18, 1, .13, .45], [1.32, .12, .91, .04, .14], [.42, .39, .65, 0, 0]] },
+  ciecie:     { strona:  1, slad: [0, 0.59], klatki: [[1.32, .20, 1, -.06, -.15], [.74, .11, 1.08, .15, .65, .21], [-.84, -.14, 1.18, .24, .93, -.28], [-1.28, -.26, .88, .10, .37, -.32], [-.44, .36, .65, 0, 0]] },
+  powrot:     { strona: -1, slad: [0, 0.57], klatki: [[-1.22, -.16, .95, .04, -.2], [-.69, -.08, 1.10, .11, .59, -.22], [.93, .26, 1.14, .18, .77, .25], [1.32, .19, .91, .05, .28, .31], [.42, .39, .65, 0, 0]] },
   ukos:       { strona:  1, slad: [0, 0.61], klatki: [[.82, 1.10, .74, -.12, -.3], [.36, .63, 1, .07, .5], [-.50, -.58, 1, .20, .58], [-.83, -.74, .83, .11, .26], [.24, .33, .65, 0, 0]] },
   odDolu:     { strona: -1, slad: [0, 0.61], klatki: [[-.75, -.83, .76, .23, -.28], [-.33, -.43, 1, .18, .4], [.47, .77, 1, -.14, .55], [.82, .95, .79, -.09, .25], [.35, .39, .65, 0, 0]] },
   pchniecie:  { strona:  1, slad: [0, 0.42], klatki: [[.13, .08, .49, -.09, -.12], [.03, .04, 1, .24, .8], [.02, .04, 1.3, .25, .92], [.11, .02, .75, .10, .42], [.28, .34, .65, 0, 0]] },
@@ -51,7 +51,8 @@ const PROGI = [.14, .3, .48, .64, .82, 1];
 const ULAMEK = [0, .16, .32, .50, .68, .84, 1];
 export function pozaMiecza(wariant: WariantMiecza, postep: number) {
   const { klatki, slad } = MIECZ[wariant];
-  const faza = PROGI.findIndex(t => postep < t);
+  // Snap through contact, then let the weight settle. Keep the spin on its full clock.
+  const faza = PROGI.findIndex(t => postep < t * (wariant === 'wirMiecza' || t >= .64 ? 1 : .72));
   const i = faza < 0 ? 6 : faza;
   const z = postep < 0 ? klatki[0] : i < 2 ? klatki[1] : i < 4 ? klatki[2] : klatki[Math.min(4, i - 1)];
   const p = i === 1 ? klatki[2] : i === 3 ? klatki[3] : z;
@@ -66,6 +67,31 @@ export function pozaMiecza(wariant: WariantMiecza, postep: number) {
     obrot: wariant === 'wirMiecza' ? ULAMEK[i] * Math.PI * 2 : miks(obrot ?? 0, p[5] ?? 0),
     tnie: postep >= slad[0] && postep < slad[1],
   };
+}
+
+// Sample the continuous path between body poses, independently of worker latency.
+// One-handed contact is immediate, so its leading arc is already visible at t=0.
+export type Ciecie = WariantMiecza | 'wymach' | 'ukosOburacz' | 'wir';
+export function torCiecia(ruch: Ciecie, u: number) {
+  const duzy = ruch === 'wymach' || ruch === 'ukosOburacz' || ruch === 'wir';
+  const wir = ruch === 'wir' || ruch === 'wirMiecza';
+  const ruchy = duzy ? CIEZKIE[ruch === 'ukosOburacz' ? 'ukos' : 'wymach'] : MIECZ[ruch].klatki;
+  const n = duzy ? 4 : ruch === 'pchniecie' ? 2 : 3;
+  const i = Math.min(n - 1, Math.floor(u * n));
+  const x = ruchy[i], y = ruchy[i+1];
+  const mix = (j: number) => (x[j] ?? 0) * (1 - (u*n-i)) + (y[j] ?? 0) * (u*n-i);
+  return {
+    a: wir ? .78 : mix(0), h: wir ? .09 : mix(1), wysuniecie: wir ? .85 : mix(2),
+    pochyl: wir ? .13 : mix(3), obrot: wir ? u * Math.PI * 2 : mix(5),
+    wypad: duzy || wir ? 0 : Math.max(-.55, Math.min(.55, mix(4) * .52)),
+  };
+}
+
+export function postepCiecia(ruch: Ciecie, p: number) {
+  if (ruch === 'wir' || ruch === 'wirMiecza') return Math.min(1, p / .9);
+  if (ruch === 'wymach' || ruch === 'ukosOburacz') return Math.min(1, p * 1.5);
+  if (ruch === 'pchniecie') return Math.min(1, .5 + p / .44);
+  return Math.min(1, (1 + p / .22) / 3);
 }
 
 // Discrete poses let the worker reuse the same silhouette across all 64 directions.

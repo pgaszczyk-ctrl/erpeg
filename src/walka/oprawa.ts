@@ -17,7 +17,7 @@ export const OPRAWA = {
   /** Camera nudge (ms, share of the view) – none for ordinary blows. */
   wstrzas: { mocny: [70, 0.0014], krytyk: [110, 0.0026], boss: [240, 0.006] } as Record<string, [number, number]>,
   /** Blade trail life (ms). */
-  smugaMs: 170,
+  smugaMs: 265,
   /** Effects alive at once (weak phones get fewer sparks and no arrow trails). */
   maks: 48,
   maksLekko: 18,
@@ -239,19 +239,42 @@ export class OprawaWalki {
     this.smugaTyl.clear();
     if (p.length < 2) return;
     const b = this.host.bohater(), k = this.host.kolory();
-    this.smugaG.setDepth(b.depth + 0.6);
-    this.smugaTyl.setDepth(b.depth - 0.6);
-    for (let i = 1; i < p.length; i++) {
+    // Anchor at the player's feet so the rotated camera sorts both halves with the hero.
+    this.smugaG.setPosition(b.x, b.y).setDepth(b.depth + 0.6);
+    this.smugaTyl.setPosition(b.x, b.y).setDepth(b.depth - 0.6);
+    const wiek = (t: number) => Math.max(0, 1 - (now - t) / OPRAWA.smugaMs);
+    // Taper both ends. Joined triangles avoid dark seams at each segment on bright snow.
+    const n = p.length - 1;
+    const pasmo = p.map((a, i) => {
+      const t = i / n, w = wiek(a.t);
+      const szer = Math.pow(Math.sin(Math.PI * t), .68) * w;
+      const x = a.x - b.x, y = a.y - b.y;
+      const dx = (a.ix - a.x) * szer, dy = (a.iy - a.y) * szer;
+      return { x, y, dx, dy, w };
+    });
+    const pas = (g: Phaser.GameObjects.Graphics, i: number, od: number, do_: number, kolor: number, alfa: number) => {
+      const a = pasmo[i-1], c = pasmo[i];
+      const x = a.x + od*a.dx, y = a.y + od*a.dy, u = c.x + do_*c.dx, v = c.y + do_*c.dy;
+      g.fillStyle(kolor, alfa);
+      g.fillTriangle(x, y, c.x + od*c.dx, c.y + od*c.dy, u, v);
+      g.fillTriangle(x, y, u, v, a.x + do_*a.dx, a.y + do_*a.dy);
+    };
+    for (let i = 1; i <= n; i++) {
       const a = p[i - 1], c = p[i];
-      if (c.t - a.t > 90) continue; // a gap (paused frame): no ribbon across it
-      const w = 1 - (now - c.t) / OPRAWA.smugaMs;
-      if (w <= 0) continue;
+      if (c.t - a.t > 135 || Math.hypot(c.x-a.x, c.y-a.y) > 16) continue;
       const g = c.przod ? this.smugaG : this.smugaTyl;
-      const v = Math.max(0,1-(now-a.t)/OPRAWA.smugaMs);
-      g.fillStyle(k.poswiata, 0.53 * w);
-      g.fillPoints([new Phaser.Math.Vector2(a.x+(a.ix-a.x)*v, a.y+(a.iy-a.y)*v), new Phaser.Math.Vector2(a.x, a.y), new Phaser.Math.Vector2(c.x, c.y), new Phaser.Math.Vector2(c.x+(c.ix-c.x)*w, c.y+(c.iy-c.y)*w)], true);
-      g.lineStyle(.35+1.2*w, k.ostrze, 0.95 * w);
-      g.lineBetween(a.x, a.y, c.x, c.y);
+      const w = pasmo[i].w;
+      pas(g, i, -.17, .01, 0x9b4726, .95 * w);
+      pas(g, i, 0, .49, k.ostrze, Math.min(1, 1.4*w));
+      pas(g, i, .48, .85, k.poswiata, w);
+      pas(g, i, .85, 1.26, k.poswiata, .32*w);
+      if (i > n*.24 && i < n*.88) pas(g, i, -.51, -.42, k.ostrze, .82*w);
+    }
+    // A thrust can project almost edge-on. Its bright core must still be legible.
+    if (p[0].sztych) {
+      const a = pasmo[0], c = pasmo[n], g = p[n].przod ? this.smugaG : this.smugaTyl;
+      g.lineStyle(1.7*c.w, 0xba6b25, .92*c.w).lineBetween(a.x,a.y,c.x,c.y);
+      g.lineStyle(.85*c.w, k.ostrze, c.w).lineBetween(a.x,a.y,c.x,c.y);
     }
   }
 

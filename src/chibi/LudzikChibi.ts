@@ -15,15 +15,15 @@ import { gear, item } from '../inventory';
 import { testVehicle, hasTestVehicle } from '../testTransport';
 import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
-import { czubek, kula, E, rzutKontaktu } from './rysownik';
+import { czubek, kula, E, punktyCiecia, rzutKontaktu } from './rysownik';
 import { rotate } from '../map/obrot';
 import type { KameraTerenu } from '../map/KameraTerenu';
-import { RZUTY, ruchLiny, pozaOburacz, type RuchOburacz, pozaMiecza, sytuacjaCiosu, wybierzCiecie, wybierzStrzal, type WariantMiecza, type WariantLuku } from './choreografia';
+import { postepCiecia, torCiecia, type Ciecie, RZUTY, ruchLiny, pozaOburacz, type RuchOburacz, pozaMiecza, sytuacjaCiosu, wybierzCiecie, wybierzStrzal, type WariantMiecza, type WariantLuku } from './choreografia';
 import { roznicaKata, type Kierunek, type PozaCelowania } from '../walka/celowanieReczne';
 import { opisNaPostaci, type NaPostaci } from '../content/naPostaci';
 
 /** A point of the blade trail: tip (x, y) and the blade's middle (ix, iy) at time t; przod = in front of the body. */
-export type PunktSmugi = { x: number; y: number; ix: number; iy: number; t: number; przod: boolean };
+export type PunktSmugi = { x: number; y: number; ix: number; iy: number; t: number; przod: boolean; sztych?: boolean };
 
 // An uploaded item inherits its template geometry. Sample its PNG only once per catalog revision.
 const barwy = new WeakMap<PrzedmiotKatalogu, Partial<NaPostaci>>();
@@ -155,7 +155,7 @@ const gladko = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 
 type Rodzaj = 'miecz' | 'luk' | 'magia';
 type Cios = {
-  rodzaj: Rodzaj; wariant: 'A' | 'B' | 'C' | 'wir'; p: number; D: number; kat: number; uderzyl?: boolean;
+  probka?: number; rodzaj: Rodzaj; wariant: 'A' | 'B' | 'C' | 'wir'; p: number; D: number; kat: number; uderzyl?: boolean;
   oburacz?: RuchOburacz; miecz?: WariantMiecza; luk?: WariantLuku; pierwszy: boolean;
 };
 type PunktOstrza = { x: number; y: number; z: number };
@@ -381,7 +381,7 @@ export class LudzikChibi {
   }
   private maMiecz() {
     const eq = this.strojO.eq as { bron?: NaPostaci } | undefined;
-    return this.strojO.bron === 'miecz' && (eq?.bron?.ksztalt ?? 'miecz') === 'miecz';
+    return this.strojO.bron === 'szabla' || (this.strojO.bron === 'miecz' && (eq?.bron?.ksztalt ?? 'miecz') === 'miecz');
   }
   private rodzajBroni(): Rodzaj { const b = this.strojO.bron; return b === 'luk' ? 'luk' : b === 'kostur' ? 'magia' : 'miecz'; }
 
@@ -486,20 +486,28 @@ export class LudzikChibi {
       }
       return true;
     }
+    if (miecz) {
+      // The torso changes yaw during the cut. Warm those angles, not the idle yaw.
+      for (const t of [0, .22, .11, .35, .50, .72, .9]) {
+        const { o, obrot } = this.pozaCiosu({ ...this.cios, p: t });
+        pracownia!.klatka(o, this.katIdx(this.kat + obrot - q * Math.PI / 2), 0, t === 0 ? 39 : 33);
+      }
+      return true;
+    }
     const klatki = this.klatkiCiosu(this.cios);
-    if (this.idzie && !miecz && !luk) {
+    if (this.idzie && !luk) {
       const ruch = new Map<string, Record<string, unknown>>();
       for (const a of klatki) { const r = this.wRuchu(a, this.biegnie); ruch.set(JSON.stringify(r), r); }
       for (const r of ruch.values()) for (const f of FAZY_KROKU) pracownia!.klatka(r, k, f, 31);
     }
-    if (miecz || luk) pracownia!.klatka(klatki[0], k, 0, 38);
+    if (luk) pracownia!.klatka(klatki[0], k, 0, 38);
     for (const a of klatki) pracownia!.klatka(a, k, 0, 30);
     if (rodzaj === 'magia') this.dodajMagie(now);
     return true;
   }
 
   private klatkiCiosu(c: Cios): Record<string, unknown>[] {
-    if (c.miecz || c.luk) return [0, 0.17, 0.32, 0.50, 0.70, 0.90]
+    if (c.luk) return [0, 0.17, 0.32, 0.50, 0.70, 0.90]
       .map(p => this.pozaCiosu({ ...c, p }).o);
     if (c.rodzaj === 'luk') return [this.z({ poza: { typ: 'luk', a: 1 } }), this.z({ poza: { typ: 'luk', a: 0, puszczona: 1 } })];
     if (c.rodzaj === 'magia') return [this.z({ poza: { typ: 'czar', a: 0 } }), this.z({ poza: { typ: 'czar', a: 1 } })];
@@ -574,12 +582,35 @@ export class LudzikChibi {
     return { x: w0 * k, y: -(l[1] * cE - w2 * sE) * k, z: l[1] * sE + w2 * cE };
   }
 
+  // Emit each segment once at a fixed angular resolution, even at a low frame rate.
+  private prowadzSmuge(c: Cios, ruch: Ciecie, player: Player, q: number, now: number) {
+    const liczba = ruch === 'wir' || ruch === 'wirMiecza' ? 42 : 20;
+    const doProbki = Math.floor(postepCiecia(ruch, c.p) * liczba);
+    const od = (c.probka ?? -1) + 1;
+    if (od > doProbki) return;
+    const relief = this.kameraTerenu()?.relief;
+    const sk = relief?.active ? 1 + .14 * relief.delta(player.x, player.y).amount : 1;
+    const bron = (this.strojO.eq as { bron?: NaPostaci } | undefined)?.bron;
+    const stopy = 8 * SKALA_POSTACI * this.skala;
+    for (let i = od; i <= doProbki; i++) {
+      const krok = torCiecia(ruch, i / liczba);
+      const kat = c.kat + krok.obrot - q * Math.PI / 2;
+      const punkty = punktyCiecia(bron, krok, ruch === 'pchniecie');
+      const t = this.rzut(punkty.koniec, kat), m = this.rzut(punkty.srodek, kat);
+      const a = rotate(t.x * sk, stopy + t.y * sk, -q);
+      const b = rotate(m.x * sk, stopy + m.y * sk, -q);
+      this.smuga.push({ x: player.x + a.x, y: player.y + a.y, ix: player.x + b.x, iy: player.y + b.y,
+        t: now - (doProbki - i) * 6, przod: t.z >= 1, sztych: ruch === 'pchniecie' });
+    }
+    c.probka = doProbki;
+  }
+
   update(player: Player, dt: number, cel?: PozaCelowania, przebyty?: Kierunek) {
     if (this.disposed) return;
     const riding = testVehicle !== 'pieszo' && hasTestVehicle(testVehicle);
     const now = this.scene.time.now;
     if (this.ubierz()) this.zamowRuch();
-    if (riding || player.isDead) { this.schowaj(player); return; }
+    if (riding || player.isDead) { this.smuga.length = 0; this.cios = undefined; this.schowaj(player); return; }
     const poprzedni = this.ostatnio;
     this.ostatnio = { x: player.x, y: player.y };
     const krok = przebyty ?? (poprzedni ? { x: player.x - poprzedni.x, y: player.y - poprzedni.y } : { x: 0, y: 0 });
@@ -671,6 +702,10 @@ export class LudzikChibi {
       this.smuga.length = 0;
       this.stronaSmugi = q;
     }
+    const lukCiecia = cc?.miecz ?? (this.strojO.oburacz === 'miecz' && cc?.oburacz
+      ? cc.oburacz === 'ukos' ? 'ukosOburacz' : cc.oburacz === 'wymach' || cc.oburacz === 'wir' ? cc.oburacz : undefined
+      : undefined);
+    if (cc && lukCiecia) this.prowadzSmuge(cc, lukCiecia, player, q, now);
     const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
     let kl: Klatka | undefined;
@@ -701,7 +736,12 @@ export class LudzikChibi {
       const f = Math.floor(faza * 4) / 4;
       kl = this.najblizsza(o, k, faza, 4) ?? this.najblizsza(bazowy, k, f, 8);
     }
-    if (!kl) kl = this.najblizsza(o, k, faza) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
+    // A ready pose facing backwards is worse than a neutral one at the correct angle.
+    if (!kl && cc) {
+      const prosto = this.katIdx(cc.kat - q*Math.PI/2);
+      kl = this.najblizsza(this.strojO, prosto, 0, 8) ?? p.klatka(this.strojO, prosto, 0, 36);
+    }
+    if (!kl) kl = this.najblizsza(o, k, faza, 8) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
     if (cc?.oburacz === 'ziemia' && !cc.uderzyl && cc.p >= 1 / 3) {
       const punkt = kl?.ostrze?.kontakt ? kl.ostrze.koniec
         : rzutKontaktu(this.pozaCiosu({ ...cc, p: 1 / 3 }).o, k * 2 * Math.PI / CHIBI.katy, CHIBI.wysokosc);
@@ -738,7 +778,7 @@ export class LudzikChibi {
     this.pokazany = true;
     this.dlonLiny = kl.lina ? rotate(kl.lina.x * sc, stopy - player.y + kl.lina.y * sc, -q) : undefined;
     // The visible frame and the ribbon use the same blade endpoints, including its body pose.
-    if ((cc?.miecz || cc?.oburacz) && poza?.tnie && kl.ostrze) {
+    if (!lukCiecia && cc?.oburacz && poza?.tnie && kl.ostrze) {
       const delta = kamera?.relief?.delta(player.x, player.y);
       const skala = sc * (kamera?.relief?.active ? 1 + .14 * (delta?.amount ?? 0) : 1);
       const wMapie = (p: PunktOstrza) => rotate(p.x * skala, stopy - player.y + p.y * skala, -q);
@@ -757,7 +797,7 @@ export class LudzikChibi {
         this.smuga.push({ x: player.x + t.x, y: stopy + t.y, ix: player.x + mid.x, iy: stopy + mid.y, t: now, przod: t.z >= -1 });
       }
     }
-    if (this.smuga.length > 24) this.smuga.shift();
+    if (this.smuga.length > 48) this.smuga.shift();
     this.rysujEfekty(now, player.depth);
   }
 

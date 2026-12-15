@@ -187,6 +187,22 @@ function chwytOburacz(o, ty, sx) {
   return { dlon: srodek.map((v, i) => v + sx * w[i] * chwyt.rozstaw / 2), w };
 }
 
+// Trail points use the same hand, pitch and equipment length as the sprite.
+// The outer edge extends a little past the tip to stay legible at map zoom.
+export function punktyCiecia(bron, ruch, pchniecie) {
+  const duzy = bron?.ksztalt === 'wielki_miecz';
+  const poza = { typ: 'ostrze', ...ruch };
+  const { dlon, w } = duzy ? chwytOburacz({eq:{bron}, poza}, 6.2, 1) : pozaReki(poza, 1, 6.2);
+  const c = Math.cos(ruch.pochyl), s = Math.sin(ruch.pochyl);
+  const odleglosc = duzy ? 11 : .9 + (bron?.ksztalt === 'szabla' ? 5.6 : 6.3) * (bron?.dl || 1);
+  function punkt(d) {
+    const y = dlon[1] + w[1]*d, z = dlon[2] + w[2]*d;
+    return [dlon[0] + w[0]*d, c*y - s*z, s*y + c*z + ruch.wypad];
+  }
+  const przod = pchniecie ? (ruch.wysuniecie - 1) * 6 : 0;
+  return { koniec: punkt(odleglosc + 2.45 + przod), srodek: punkt(odleglosc * .54 + przod) };
+}
+
 // Same projection before the worker has produced the contact frame.
 export function rzutKontaktu(o, yaw, H) {
   const typ = o.eq?.bron?.ksztalt;
