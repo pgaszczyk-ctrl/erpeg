@@ -15,7 +15,7 @@ const tag = `swiat-${PROBKA}-${phone ? 'tel' : 'pc'}`;
 // Środki fortów z `node scripts/tests/forty-swiat.mjs` i oczekiwany mur.
 const FORTY = {
   kerala: ['10.5476,76.1220', 'laterit'], rwanda: ['-1.5302,29.5901', 'glina'], yangshuo: ['24.7608,110.4452', 'bambus'],
-  vermont: ['44.2761,-72.5924', 'bale'], gaucha: ['-29.36,-50.97', 'palmy'], zakopane: ['49.3109,20.0348', 'kamien'],
+  vermont: ['44.2761,-72.5924', 'bale'], gaucha: ['-29.3578,-50.9324', 'palmy'], zakopane: ['49.3109,20.0348', 'kamien'],
 };
 const [LAT, LON] = (process.env.LL || FORTY[PROBKA][0]).split(',').map(Number);
 const MUR = process.env.MUR || FORTY[PROBKA]?.[1];

@@ -101,7 +101,8 @@ for (const plik of pliki) {
       if (w.size > naj) {
         naj = w.size;
         const l = [...w], sx = l.reduce((a, b) => a + (b.x0 + b.x1) / 2, 0) / l.length, sy = l.reduce((a, b) => a + (b.y0 + b.y1) / 2, 0) / l.length;
-        przy = F.odludzie.map(([r]) => teren.ileBudynkow(sx, sy, r * M)).join('/') + ' udział ' + [1000, 2000].map((r) => udzial(sx, sy, r).toFixed(1) + '%').join('/');
+        const ll = city.toLatLon(sx, sy);
+        przy = `(${ll.lat.toFixed(4)},${ll.lon.toFixed(4)}) ` + F.odludzie.map(([r]) => teren.ileBudynkow(sx, sy, r * M)).join('/') + ' udział ' + [1000, 2000].map((r) => udzial(sx, sy, r).toFixed(1) + '%').join('/');
       }
     }
     const los = rng(hashSiedliska(`${city.id}:fort:${cx},${cy}:v${F.wersja}`))() <= F.szansa ? 'los TAK' : 'los nie';
@@ -119,6 +120,13 @@ for (const plik of pliki) {
       if (f) forty.push(f);
       else if (process.env.DIAG) console.log('  kratka', cx, cy, diag(cx, cy));
     }
+  // PILOT=lat,lon: fort pilota w tym punkcie (jak `?fortPilot` w grze testowej), okolica poza próbką liczy się jak pusta.
+  if (process.env.PILOT) {
+    const [pl, po] = process.env.PILOT.split(',').map(Number), q = city.fromLatLon(pl, po);
+    const f = planujFort(city.id, Math.floor(q.x / K), Math.floor(q.y / K), teren0, M, null, { x: q.x, y: q.y, id: 'test' });
+    console.log('pilot', f ? `${f.fort.zaloga} ${f.fort.mur} domów ${f.fort.domy.length}` : 'brak fortu');
+    if (f) forty.push(f);
+  }
   let bledow = 0;
   const { sprawdz, png } = sprawdzacz(city, teren, (...x: unknown[]) => { console.log('BŁĄD', nazwa, ...x); bledow++; });
   const kraj = krajWPunkcie(lat, lon), region = stylRegionu(lat, lon).id, europa = wEuropie(lat, lon);
