@@ -430,7 +430,7 @@ function show(host: CharacterHost) {
     // Owner, 15 Dec 2026: the icon says where the item goes – a figure (put on) or a backpack (take off).
     const ikona = id === 'wyrzuc' ? '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>'
       : id === 'plecak' ? '<path d="M8 7V5a4 4 0 0 1 8 0v2"/><path d="M5 11a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 14h8v4H8z"/>'
-      : '<circle cx="12" cy="4.5" r="2.5"/><path d="M8 21v-6l-2-1 1-5q.5-2 2.5-2h5q2 0 2.5 2l1 5-2 1v6z"/>';
+      : '<circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7M5 11l7-2 7 2M12 15l-4 6M12 15l4 6"/>';
     b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ikona + '</svg>';
     b.onclick = klik;
     return b;
