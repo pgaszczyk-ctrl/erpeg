@@ -88,6 +88,35 @@ Na tym etapie oddaj opinię i plan do decyzji właściciela. Wdrożenie zmian w 
 
 ---
 
+## 13. Parowy ślizgacz — szybszy rejs po morzach (15.12.2026)
+
+### Decyzja właściciela
+- Nowa opcja u kapitana portu: **„Parowy ślizgacz”**, płynie **140 km/h** (2× szybciej niż zwykły prom, `PROM.kmh` 70).
+- Cena: **1 💎 + dwukrotność ceny zwykłego biletu w złocie** (cena promu to dziś `PROM.oplata` 150 + `PROM.zaKm` 6 za km).
+- Ślizgacz trzeba **narysować kodem na mapie**: stoi przy porcie obok kapitana, z mosiądzem, kotłem, parą i płozami,
+  z kadłubem uniesionym nad wodą. Bez świecenia i magii. Zasada: wszystko na mapie rysujemy kodem.
+
+### Stan dzisiejszy (sprawdzony)
+- Zwykły prom płynie 70 km/h od 1.11.2026. Atlantyk (Gdynia → Nowy Jork, ok. 7000 km) zajmuje ok. 4 dni.
+  Ślizgacz skróci to do ok. 2 dni. Krótkie linie trwają kilka godzin.
+- Woźnice mają już przyspieszenie 2× za 💎 (`chooseSpeed`, `rideMs(km, times)`). Przy wdrożeniu warto użyć tego samego mechanizmu.
+
+### Do ustalenia przy wdrożeniu
+- Czy ślizgacz pływa na wszystkich liniach, czy tylko na długich (między portami flagowymi i na liniowcach, rejsy ponad dzień).
+  Propozycja: tylko na długich.
+- Ekran podróży (`drawSea` w journey.ts) powinien pokazywać ślizgacz zamiast zwykłego statku.
+
+### Fabuła (zgodnie z biblią arkionu)
+- Nie nazywamy go „łodzią arkionową”: gracz nie może za wcześnie poznać arkionu.
+- Kapitan mówi tylko, że kotły grzeją się „od ciepłych kamieni z dalekich złóż”.
+- Słowo „arkion” pojawia się w opisie dopiero przy fladze `wiedza:KNOWS_MINERAL`.
+
+### Pomysł obok (już w planach)
+- W czasie długiego rejsu gazetę przynosi mosiężny gołąb, a w niej łamigłówka i drobna nagroda.
+  To skraca odczuwane czekanie bez zmiany prędkości.
+
+---
+
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
