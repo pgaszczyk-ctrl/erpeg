@@ -16,7 +16,7 @@ const SIZE = 256;
 type LatLon = (x: number, y: number) => { lat: number; lon: number };
 
 export class Terrain {
-  static readonly prepared = import.meta.env?.VITE_TEST === '1';
+  static readonly prepared = true;
   private tiles = new Map<number, Float32Array | null>();
   private pending = new Map<number, Promise<void>>();
   private base: string;

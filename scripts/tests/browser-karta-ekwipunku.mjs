@@ -27,13 +27,14 @@ for(const [width,height] of [[864,390],[390,844],[1280,800],[740,330]]) {
   });
   const click=async selector=>mobile?page.locator(selector).tap():page.locator(selector).click();
   const bag=i=>'#character [data-zone=bag][data-key="'+i+'"]';
-  const nos='[data-akcja=nos]',kosz='[data-akcja=wyrzuc]';
-  assert.equal(await page.locator('.k-premium span').count(),10);
+  const nos='[data-akcja=nos],[data-akcja=plecak]',kosz='[data-akcja=wyrzuc]';
+  const gdzie=()=>page.locator(nos).getAttribute('data-akcja');
+  assert.equal(await page.locator('.k-premium').count(),0);
   assert.equal(await page.locator('.sl-bag [data-zone=bag]').count(),20);
   await click(bag(1));
   await page.waitForTimeout(300);
   await page.screenshot({path:out+'/'+width+'.png'});
-  assert.equal(await page.locator(nos).getAttribute('aria-pressed'),'false');
+  assert.equal(await gdzie(),'nos');
   const top=await page.locator(nos).boundingBox();
   if (width===864 || width===390) {
     const rect=await page.locator('.k-opis').boundingBox();
@@ -50,9 +51,9 @@ for(const [width,height] of [[864,390],[390,844],[1280,800],[740,330]]) {
   } else await page.locator('.k-opis').evaluate(a=>a.scrollTop=a.scrollHeight);
   assert.deepEqual(top,await page.locator(nos).boundingBox());
   await click(nos);
-  assert.equal(await page.locator(nos).getAttribute('aria-pressed'),'true');
+  assert.equal(await gdzie(),'plecak');
   await click(nos);
-  assert.equal(await page.locator(nos).getAttribute('aria-pressed'),'false');
+  assert.equal(await gdzie(),'nos');
   await click(nos);
   await click(kosz);
   await page.screenshot({path:out+'/'+width+'-confirm.png'});
@@ -60,6 +61,12 @@ for(const [width,height] of [[864,390],[390,844],[1280,800],[740,330]]) {
   assert.equal(await page.evaluate(()=>window.__gear.equip.bron),'mlot_burzowy');
   await click(kosz);
   await click('.k-tak');
+  assert.equal(await page.evaluate(()=>window.__gear.equip.bron),'kijek');
+  await click('#character [data-zone=eq][data-key=bron]');
+  assert(await page.locator(kosz).isEnabled(),'trash is never greyed out');
+  await click(kosz);
+  assert((await page.locator('.k-potwierdz').innerText()).includes('Kijek'));
+  await click('.k-potwierdz .c-muted');
   assert.equal(await page.evaluate(()=>window.__gear.equip.bron),'kijek');
   await click(bag(4));
   await click(kosz);

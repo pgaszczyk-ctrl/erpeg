@@ -420,16 +420,18 @@ function show(host: CharacterHost) {
   const actions = el('div', 'c-actions k-card');
   let wybrany: Place | undefined;
   const komunikat = (tekst: string) => actions.replaceChildren(el('div', 'c-actions-title', tekst));
-  const akcja = (id: 'nos' | 'wyrzuc', opis: string, klik: () => void) => {
+  const akcja = (id: 'nos' | 'plecak' | 'wyrzuc', opis: string, klik: () => void) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'k-akcja';
     b.dataset.akcja = id;
     b.title = opis;
     b.setAttribute('aria-label', opis);
-    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-      (id === 'nos' ? '<circle cx="12" cy="5" r="3"/><path d="M5 16v-3q0-3 4-3h6q4 0 4 3v3M9 14v7m6-7v7m-6-4h6"/>'
-        : '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>') + '</svg>';
+    // Owner, 15 Dec 2026: the icon says where the item goes – a figure (put on) or a backpack (take off).
+    const ikona = id === 'wyrzuc' ? '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>'
+      : id === 'plecak' ? '<path d="M8 7V5a4 4 0 0 1 8 0v2"/><path d="M5 11a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 14h8v4H8z"/>'
+      : '<circle cx="12" cy="4.5" r="2.5"/><path d="M8 21v-6l-2-1 1-5q.5-2 2.5-2h5q2 0 2.5 2l1 5-2 1v6z"/>';
+    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ikona + '</svg>';
     b.onclick = klik;
     return b;
   };
@@ -463,7 +465,7 @@ function show(host: CharacterHost) {
     head.append(stan);
     const odswiez = (next?: Place) => { wybrany = next; onChange(); render(); };
     if (it && !it.pojazd && !it.leczenie) {
-      const przycisk = akcja('nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip') : tx('Załóż', 'Equip'), () => {
+      const przycisk = akcja(zalozony ? 'plecak' : 'nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip') : tx('Załóż', 'Equip'), () => {
         if (at.zone === 'eq') {
           if (gear.equip[at.m] !== it.id) return;
           if (!unequip(at.m)) {
@@ -476,14 +478,23 @@ function show(host: CharacterHost) {
           if (m) odswiez({zone:'eq',m});
         }
       });
-      przycisk.setAttribute('aria-pressed',String(zalozony));
       przycisk.disabled = zalozony ? it.id === 'kijek' : !!(konfliktRak(it.id) || weaponRequirement(it.id));
       stan.append(przycisk);
     }
     const kosz = akcja('wyrzuc', tx('Wyrzuć na ziemię', 'Drop on the ground'), () => {
       const pytanie = el('div', 'k-potwierdz');
       pytanie.setAttribute('role','alertdialog');
-      const tekst = tx('Wyrzucić na ziemię?', 'Drop on the ground?');
+      const nieWolno = !!it && zablokowany(it.id) ? tx('To sprzęt straży – oddasz go po szkoleniu, nie można go wyrzucić.', 'This is the guard’s kit – you return it after training, it can’t be dropped.')
+        : !!it && zalozony && it.id === 'kijek' ? tx('Kijek zostaje w ręce, gdy nie masz innej broni.', 'The stick stays in your hand while you have no other weapon.') : '';
+      if (nieWolno) {
+        const ok = el('button', 'c-btn c-muted', 'OK');
+        ok.onclick = () => pokaz(at);
+        pytanie.append(el('strong', '', nieWolno), ok);
+        opis.replaceChildren(pytanie);
+        ok.focus({preventScroll:true});
+        return;
+      }
+      const tekst = tx('Na pewno wyrzucić na ziemię?', 'Really drop it on the ground?');
       pytanie.setAttribute('aria-label', tekst + ' ' + nazwa);
       const nie = el('button', 'c-btn c-muted', tx('Anuluj', 'Cancel'));
       const tak = el('button', 'c-btn k-tak', tx('Wyrzuć', 'Drop'));
@@ -501,7 +512,6 @@ function show(host: CharacterHost) {
       stan.querySelectorAll('button').forEach(b=>b.disabled=true);
       nie.focus({preventScroll:true});
     });
-    kosz.disabled = !!it && (zablokowany(it.id) || (zalozony && it.id === 'kijek'));
     stan.append(kosz);
     actions.replaceChildren(card);
     actions.closest('.k-wrap')?.querySelectorAll<HTMLElement>('.sl-cell').forEach(c=>{
@@ -554,13 +564,7 @@ function show(host: CharacterHost) {
     for (const m of ['talizman', 'talizman2', 'talizman3'] as Miejsce[]) tal.append(cell(m));
     const bag = el('div', 'sl-grid sl-bag');
     for (let i = 0; i < PLECAK.miejsc; i++) bag.append(slotCell(gear.bag[i] ?? null, { zone: 'bag', i }));
-    const blokada = el('div', 'k-premium');
-    blokada.title = tx('Premium – 10 dodatkowych miejsc (wkrótce)', 'Premium – 10 extra slots (coming soon)');
-    blokada.setAttribute('role','img');
-    blokada.setAttribute('aria-label',blokada.title);
-    for (let i=0; i<10; i++) blokada.append(el('span'));
-    blokada.append(el('b','', 'Premium'));
-    bag.append(blokada);
+    // Premium rows hidden until Premium exists (owner, 15 Dec 2026).
     lewa.append(doll, tal);
     const glowkaPlecaka = el('div', 'k-bag-head');
     glowkaPlecaka.append(el('div', 'k-sub', `Plecak ${gear.bag.length}/${PLECAK.miejsc}`));

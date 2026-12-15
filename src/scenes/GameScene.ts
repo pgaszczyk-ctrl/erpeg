@@ -122,7 +122,7 @@ import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, PLECAK, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
-  gear, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
+  gear, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, groupValue, sellGroup, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
@@ -881,7 +881,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.zabytki = new Zabytki(this, this.city, this.mapView);
     // Góry v2 (world maps with terrain): blur, fog, shrinking and parallax of what lies below, on the graphics card.
-    this.kameraTerenu = TEST && !widok3dAktywny && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
+    this.kameraTerenu = !widok3dAktywny && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
       ? new KameraTerenu(this, this.city.terrain, () => this.player, terenMakiety?.q) : undefined;
     this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);
@@ -8971,11 +8971,10 @@ export class GameScene extends Phaser.Scene {
     const tabs = { labels: ['🛒 Kupuj', '💰 Sprzedaj'], active: tab, colors: [0x2f6f9f, 0x3fa34d] };
     const switchTab = (i: number) => i < 0 && this.openShop(p, -1 - i);
     if (tab === 1) {
-      // All backpack contents live under Sell; the bulk action sells harvests only.
+      // All backpack contents live under Sell, one group or item at a time (owner, 15 Dec 2026: no „sell everything”).
       const groups = (Object.keys(GRUPY) as Grupa[]).filter((g) => groupCount(g) > 0);
-      const total = fruitValue();
       const lines = groups.map((g) => `${GRUPY[g].ikona} ${GRUPY[g].nazwa} ×${groupCount(g)} – ${groupValue(g)} monet`);
-      const all = groups.length > 1 ? [`💰 Sprzedaj wszystkie zbiory – ${total} monet`] : [];
+      const all: string[] = [];
       const bagItems = gear.bag.flatMap((slot, bagIndex) => 'goods' in slot ? [] : [{ slot, bagIndex }]);
       const bagEntries = bagItems.map(({ slot, bagIndex }, i) => shopBagItem(slot, all.length + groups.length + i, bagIndex));
       const przyWlazie = p.id.startsWith('wlaz:') ? tx('Straganiarz skupuje towar – na bilet się przyda. ', 'The trader buys goods – handy for a ticket. ') : '';
@@ -8986,8 +8985,7 @@ export class GameScene extends Phaser.Scene {
         onChoose: (i) => {
           if (i < 0) return switchTab(i);
           let v = 0;
-          if (all.length && i === 0) v = sellAllFruit();
-          else if (groups[i - all.length]) v = sellGroup(groups[i - all.length]);
+          if (groups[i - all.length]) v = sellGroup(groups[i - all.length]);
           else if (bagItems[i - all.length - groups.length]) v = sellBagItem(bagItems[i - all.length - groups.length].slot);
           else return;
           if (v <= 0) { this.openShop(p, 1); return; }
@@ -8998,8 +8996,6 @@ export class GameScene extends Phaser.Scene {
           this.openShop(p, 1);
         },
       }, [
-        ...(all.length ? [{ id: 'sell:all', index: 0, name: 'Wszystkie zbiory', category: 'supplies' as const,
-          picture: goodsPicture('owoce'), badge: 'RAZEM', description: 'Sprzedaj wszystkie owoce, warzywa, grzyby, drewno i surowce z plecaka. Sprzęt i pamiątki zostają.', price: total, action: 'SPRZEDAJ ZBIORY' }] : []),
         ...groups.map((g, i) => shopGoods(g, i + all.length, GRUPY[g].nazwa, groupCount(g), groupValue(g))),
         ...bagEntries,
       ], () => this.openShop(p, 1), 'Sprzedaj zbiory i sprzęt ze swojego plecaka.');

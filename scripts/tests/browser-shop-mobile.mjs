@@ -106,16 +106,10 @@ try {
     assert(await page.locator('#shop .s26-action').isDisabled(), 'unpriced rewards explain why they cannot be sold');
     assert((await page.locator('#shop .s26-info').innerText()).includes('kupiec go nie skupuje'));
     const itemsBeforeBulk = await page.evaluate(() => JSON.stringify(window.__gear.bag.filter(s => !('goods' in s))));
-    const bulkSale = page.locator('#shop [data-entry="sell:all"]');
-    assert.equal(await bulkSale.locator('.s26-badge').innerText(), 'RAZEM');
-    await bulkSale.click();
+    assert.equal(await page.locator('#shop [data-entry="sell:all"]').count(), 0, 'no bulk "sell everything" (owner, 15 Dec 2026)');
     if (compact) await fits();
     await page.screenshot({ path: `work/shop-mobile/${name}-sell.png` });
-    const sellBefore = await page.evaluate(() => window.__session.coins);
-    await page.waitForTimeout(380);
-    await page.locator('#shop [data-action="sell:all"]').click();
-    await page.waitForFunction(n => window.__session.coins > n && !window.__gear.bag.some(s => 'goods' in s), sellBefore);
-    assert.equal(await page.evaluate(() => JSON.stringify(window.__gear.bag)), itemsBeforeBulk, 'bulk harvest sale keeps all equipment/rewards');
+    assert.equal(await page.evaluate(() => JSON.stringify(window.__gear.bag.filter(s => !('goods' in s)))), itemsBeforeBulk);
     await page.locator('#shop .s26-close').click();
     await page.locator('#shop').waitFor({ state: 'detached' });
     await page.evaluate(() => window.__game.scene.getScene('ui').openCharacter('eq'));

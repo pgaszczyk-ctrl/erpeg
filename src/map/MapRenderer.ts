@@ -835,7 +835,7 @@ export class MapRenderer {
     }
     // The preference controls the moving filter only. Snow, cliff faces and terrain
     // lighting must also work on devices with the filter disabled.
-    this.relief = import.meta.env.VITE_TEST === '1' && !!this.map.terrain && !MAKIETA_WZGORZ && !this.architectureOnly;
+    this.relief = !!this.map.terrain && !MAKIETA_WZGORZ && !this.architectureOnly;
     const rev = this.map.terrain?.revision ?? 0;
     if(this.relief && rev!==this.terrainRev){
       this.terrainRev=rev;
