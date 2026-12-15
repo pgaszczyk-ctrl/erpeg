@@ -15,12 +15,10 @@ const tag = `swiat-${PROBKA}-${phone ? 'tel' : 'pc'}`;
 // Środki fortów z `node scripts/tests/forty-swiat.mjs` i oczekiwany mur.
 const FORTY = {
   kerala: ['10.5476,76.1220', 'laterit'], rwanda: ['-1.5302,29.5901', 'glina'], yangshuo: ['24.7608,110.4452', 'bambus'],
-  vermont: ['44.2761,-72.5924', 'bale'], gaucha: ['-29.3578,-50.9324', 'palmy'], zakopane: ['49.3109,20.0348', 'kamien'],
+  vermont: ['44.2761,-72.5924', 'bale'], gaucha: ['-29.3685,-50.9119', 'palmy'], zakopane: ['49.3109,20.0348', 'kamien'],
 };
 const [LAT, LON] = (process.env.LL || FORTY[PROBKA][0]).split(',').map(Number);
 const MUR = process.env.MUR || FORTY[PROBKA]?.[1];
-// Próbki za małe na zwykły fort (otoczenie 2 km wychodzi poza próbkę): testowy pilot `?fortPilot` w punkcie LL.
-const PILOT = process.env.PILOT ? process.env.PILOT === '1' : PROBKA === 'gaucha';
 const PORT = 4190;
 const plik = [`data/world-sample/wsie/${PROBKA}.pmtiles`, `data/world-sample/${PROBKA}.pmtiles`].find(existsSync);
 const pm = await readFile(plik);
@@ -58,23 +56,23 @@ const game = (fn, arg) => page.evaluate(fn, arg);
 const czekaj = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms });
 const shot = (n) => page.screenshot({ path: `work/forty/${tag}-${n}.png` });
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&stwory3d=0&mieszkancy3d=0&dzwieki=0&scenki=0&slonce=0${PILOT ? `&fortPilot=${LAT},${LON}` : ''}&world=${encodeURIComponent(`http://127.0.0.1:${PORT}/probka.pmtiles`)}#postac=Jam&kod=ANGELIKA`);
+  await page.goto(`http://127.0.0.1:${PORT}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&stwory3d=0&mieszkancy3d=0&dzwieki=0&scenki=0&slonce=0&world=${encodeURIComponent(`http://127.0.0.1:${PORT}/probka.pmtiles`)}#postac=Jam&kod=ANGELIKA`);
   await czekaj(() => { const s = window.__game?.scene.getScene('game'); return s?.player && s.scene.isActive() && !s.travelling && document.getElementById('loading-map')?.hidden !== false; }, null, 240000);
   await game(() => { const s = window.__game.scene.getScene('game'); s.noHurtUntil = Infinity; s.protectUntil = Infinity; window.__session.immortal = true; });
   console.log('mapa', await game(() => window.__game.scene.getScene('game').city.id));
   await game(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon); s.player.setPosition(p.x, p.y); s.cameras.main.centerOn(p.x, p.y); }, [LAT, LON]);
   // Fort w próbce, blisko LL (gra liczy kratki od środka swojej mapy, więc forty bywają gdzie indziej niż w teście Node).
-  await czekaj(([lat, lon, pilot]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon); return (s.forty?.lista ?? []).some((f) => (!pilot || f.id.includes(':pilot-')) && Math.hypot(f.x - p.x, f.y - p.y) < 2500 * 1.92); }, [LAT, LON, PILOT], 180000)
+  await czekaj(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon); return (s.forty?.lista ?? []).some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 2500 * 1.92); }, [LAT, LON], 180000)
     .catch(async (e) => { console.log('forty', JSON.stringify(await game(() => { const s = window.__game.scene.getScene('game'); return s.forty?.lista.map((f) => { const l = s.city.toLatLon(f.x, f.y); return [f.id, l.lat.toFixed(4), l.lon.toFixed(4)]; }); }))); throw e; });
-  const info = await game(([lat, lon, pilot]) => {
+  const info = await game(([lat, lon]) => {
     const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon);
-    const f = s.forty.lista.filter((q) => !pilot || q.id.includes(':pilot-')).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const f = s.forty.lista.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
     window.__fort = f;
     let zablok = 0, n = 0;
     for (let i = 0; i < f.obrys.length; i += 6) { n++; if (s.city.isBlocked(f.obrys[i], f.obrys[i + 1])) zablok++; }
     const ll = s.city.toLatLon(f.x, f.y);
     return { id: f.id, ll: `${ll.lat.toFixed(4)},${ll.lon.toFixed(4)}`, odLL: Math.round(Math.hypot(f.x - p.x, f.y - p.y) / 1.92), zaloga: f.fort.zaloga, mur: f.fort.mur, bramy: f.bramy.length, zablok, n, siedlisko: s.city.siedliska.includes(f), schody: !!f.fort.schody };
-  }, [LAT, LON, PILOT]);
+  }, [LAT, LON]);
   console.log('fort', JSON.stringify(info));
   assert.ok(info.siedlisko, 'fort w rejestrze siedlisk');
   if (MUR) assert.equal(info.mur, MUR, 'mur obszaru');

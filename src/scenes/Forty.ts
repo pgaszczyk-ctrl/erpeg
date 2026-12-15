@@ -25,16 +25,6 @@ import type { Lowiska, Pakiet } from './Lowiska';
 import type { InteractionTarget } from '../interaction';
 import type { LochyWejscia } from './Lochy';
 import { hashLochu } from '../loch/plan';
-import { TEST } from '../version';
-
-// TEST: `?fortPilot=lat,lon` – fort zawsze w kratce tego punktu (bieżąca mapa, załoga regionu), żeby obejrzeć załogę
-// tam, gdzie próbka mapy jest za mała na zwykły fort.
-const PILOT_TESTOWY = (() => {
-  if (!TEST || typeof location === 'undefined') return null;
-  const m = /^(-?[\d.]+),(-?[\d.]+)$/.exec(new URLSearchParams(location.search).get('fortPilot') ?? '');
-  return m ? { id: 'test', lat: +m[1], lon: +m[2] } : null;
-})();
-
 const M = PX_PER_M, G = GEN_DOTS;
 const WIDOK_M = 420;
 
@@ -227,9 +217,7 @@ export class Forty {
     // Pilotaż: w kratce pilota zawsze jego fort (każdego pilota tej kratki – oba Miłocińskie leżą w jednej), od
     // wskazanego domu; zwykły fort tej kratki nie powstaje.
     const dom = this.host.dom();
-    const piloci: { id: string; mapa: string; lat: number; lon: number; zaloga?: (typeof FORT_PILOTAZ)[number]['zaloga'] }[] =
-      PILOT_TESTOWY ? [...FORT_PILOTAZ, { ...PILOT_TESTOWY, mapa: this.city.id }] : FORT_PILOTAZ;
-    const wKratce = piloci.filter((p) => {
+    const wKratce = FORT_PILOTAZ.filter((p) => {
       if (p.mapa !== this.city.id) return false;
       const q = this.city.fromLatLon(p.lat, p.lon);
       return Math.floor(q.x / this.K) === cx && Math.floor(q.y / this.K) === cy;
