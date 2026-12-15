@@ -134,12 +134,16 @@ try {
       const w = s.city.reachableNear(b.x + b.nx * 90, b.y + b.ny * 90); s.player.setPosition(w.x, w.y); s.cameras.main.startFollow(s.player, true, 0.15, 0.15); s.cameras.main.setZoom(5);
       const e = s.spawnEnemy(w.x + 20, w.y, undefined, 'kajman_mulowy'); e.temp = true; e.lowiskoHome = { x: w.x + 20, y: w.y, r: 200 }; e.lastProvokedAt = s.time.now; window.__x = e;
     });
-    await czekaj(() => window.__game.scene.getScene('game').wilki.get(window.__x)?.stan === 'podziemia', null, 40000);
+    // Stany AI zbierane co 40 ms (gra headless chodzi wolno, pojedynczy odczyt mógłby przeoczyć nurkowanie).
+    await game(() => { window.__stany = new Set(); window.__stanyT = setInterval(() => { const ai = window.__game.scene.getScene('game').wilki.get(window.__x); if (ai) window.__stany.add(ai.stan); }, 40); });
+    await czekaj(() => window.__stany.has('podziemia'), null, 60000)
+      .catch(async (e) => { console.log('stany', JSON.stringify(await game(() => [...window.__stany]))); throw e; });
     await page.waitForTimeout(500);
     await shot('mul-pod-ziemia');
     await czekaj(() => (window.__game.scene.getScene('game').wilki.get(window.__x)?.strefy ?? []).some((z) => z.typ === 'kaluza'), null, 20000);
     await page.waitForTimeout(300);
     await shot('mul');
+    await game(() => clearInterval(window.__stanyT));
     await game(() => { const s = window.__game.scene.getScene('game'); s.wilki.get(window.__x)?.destroy(); s.wilki.delete(window.__x); window.__x.destroy(); s.enemies = s.enemies.filter((e) => e.active); });
     console.log('Kajmany: plansza, szopa, mułowy kajman OK');
   }
