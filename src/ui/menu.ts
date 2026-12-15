@@ -171,6 +171,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       name.addEventListener('focus', () => name.select(), { once: true });
       const rekrut = podgladRekruta();
       const plec = wyborPlci(name, losowaNazwaPostaci, rekrut.ustaw);
+      rekrut.panel.prepend(plec.el);
       const start = input({ placeholder: tx('np. Zamkowa 9, Lublin albo Paryż', 'e.g. Zamkowa 9, Lublin or Paris') });
       przygotujMiasta();
       // "📍": the phone's location as the start, if the game has a map of it.
@@ -271,7 +272,6 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         el('h2', {}, [tx('Nowa postać', 'New character')]),
         rekrut.el,
         field(tx('Imię', 'Name'), name, tx('⚠ Imienia nie można później zmienić.', '⚠ You can’t change the name later.')),
-        plec.el,
         // After the demo the adventure starts in front of Targi Lublin: no address to choose (owner 7.10.2026).
         poDemo
           ? el('div', { className: 'm-field' }, [el('span', {}, [tx('Start przygody', "Adventure start")]), el('small', {}, [`🏛 ${PO_DEMO_START.nazwa}`])])

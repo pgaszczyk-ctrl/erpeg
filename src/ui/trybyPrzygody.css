@@ -29,16 +29,21 @@
 .m-podium canvas.m-rekrut {width:152px}
 .m-galeria button {font:inherit; cursor:pointer; color:#ffe3a2; background:#172838; border:none; min-height:36px}
 .m-galeria button:hover, .m-galeria button:focus-visible {background:#334952;color:white}
-.m-podium button {position:absolute; top:54px; width:40px; height:44px; font:32px/36px Georgia,serif; border:1px solid #bc9159; background:#102135cf; border-radius:50%}
-.m-podium button:first-of-type {left:4%}
-.m-podium button:last-of-type {right:4%}
-.m-portret-akcje {display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #755b3b;font-size:14px}
-.m-portret-akcje button+button {border-left:1px solid #755b3b}
-@media (max-width:360px) {
-  .m-portret-akcje {font-size:12px}
-  .m-podium button:first-of-type {left:2%}
-  .m-podium button:last-of-type {right:2%}
-}
+.m-podium {touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.m-podium.obracam {cursor:grabbing}
+.m-podium:focus-visible {outline:2px solid #efc67b;outline-offset:-3px}
+.m-podium canvas {pointer-events:none}
+.m-portret-akcje {display:grid;grid-template-columns:minmax(0,1fr) 16% 16%;border-top:1px solid #755b3b}
+#menu .m-portret-akcje .m-plec {display:contents}
+.m-portret-akcje .m-plec>span {display:none}
+.m-portret-akcje .m-plec>small {grid-column:1/-1;grid-row:2;padding:4px 6px;background:#231b16}
+#menu .m-portret-akcje .m-plec-rzad {gap:0;min-width:0}
+#menu .m-portret-akcje button {min-width:0;min-height:42px;padding:4px 1px;border:0;border-left:1px solid #89683f;box-shadow:none;border-radius:0;color:#ffe8b0;font-size:15px;line-height:1.15;background:#192d3e}
+#menu .m-portret-akcje button[data-akcja] {font:21px/1 system-ui,sans-serif}
+#menu .m-portret-akcje button[data-akcja=los] {font-size:28px}
+#menu .m-portret-akcje button:first-child {border-left:0}
+#menu .m-portret-akcje button:hover {background:#334952}
+#menu .m-portret-akcje button.on,#menu .m-portret-akcje button[aria-pressed=true] {background:#386b61;color:#fff4d1;outline:2px solid #efc67b;outline-offset:-2px}
 .m-warianty {
   outline: none;
 }
@@ -133,6 +138,5 @@ body:has(.m-galeria) #test-badge {top:auto;bottom:2px;font-size:9px;opacity:.76}
   #menu .m-box:has(.m-galeria) {gap:5px}
   .m-podium {height:133px}
   .m-podium canvas {top:-8px}
-  .m-podium button {top:44px}
   #menu .m-box:has(.m-galeria) .m-field input {padding:6px}
 }
