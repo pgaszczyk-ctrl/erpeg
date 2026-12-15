@@ -125,7 +125,7 @@ import {
   gear, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, fruitValue, sellAllFruit, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, groupValue, sellGroup, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
-  goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
+  type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
 import { hold, mouse, cancelPress, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
@@ -3600,7 +3600,7 @@ export class GameScene extends Phaser.Scene {
         return true;
       },
       zywiolBohatera: () => zywiolBroni(),
-      lupy: (x, y, r) => this.pickups.filter((i) => i.active && i.getData('lup') && !i.getData('ukradziony')
+      lupy: (x, y, r) => this.pickups.filter((i) => i.active && i.getData('lup') && !i.getData('zKufra') && !i.getData('ukradziony')
         && this.time.now >= ((i.getData('gotowyAt') as number | undefined) ?? 0) && Math.hypot(i.x - x, i.y - y) <= r),
       zabierz: (item) => {
         item.setData('ukradziony', true).setVisible(false);
@@ -4883,9 +4883,29 @@ export class GameScene extends Phaser.Scene {
     if (co === 'diament') this.time.delayedCall(opozn + 450, () => { if (item.active) fanfaraLupu(3); });
   }
 
+  // The world sleeps while the trunk is open. Spawn the whole batch on close, using
+  // the same clock as Phaser's next animation frame (scene.time.now can still be stale).
+  upuscZKufra(rzeczy: Slot[]) {
+    const od = { x: this.player.x, y: this.player.y + 4 };
+    const gotowyAt = performance.now() + 5000;
+    for (const sl of rzeczy) {
+      const at = miejsceObok(od.x, od.y, (x, y) => this.freeFeet(x, y), undefined, [13, 21]);
+      let img = 'item' in sl ? this.upuscPrzedmiot(at.x, at.y, sl.item, od, 0, true) : undefined;
+      if (!img) {
+        przygotujLup(this);
+        const key = 'goods' in sl ? GOODS_TEX[Object.keys(sl.counts)[0] as Owoc]
+          : 'esencja' in sl ? `item-esencja_${sl.esencja}` : undefined;
+        img = this.add.image(at.x, at.y, key && this.textures.exists(key) ? key : TEX.questItem)
+          .setOrigin(.5, .8).setDisplaySize(10, 10).setDepth(at.y);
+        this.wyrzucLup(img, od, 0, false);
+      }
+      img.setData('kind', 'zKufra').setData('zKufra', sl).setData('gotowyAt', gotowyAt);
+    }
+  }
+
   private lupNapisy: number[] = [];
   /** A piece of gear on the ground, glowing in its rarity's colour (uncommon green … unique orange). */
-  private upuscPrzedmiot(x: number, y: number, id: string, od?: { x: number; y: number }, opozn = 0) {
+  private upuscPrzedmiot(x: number, y: number, id: string, od?: { x: number; y: number }, opozn = 0, zKufra = false) {
     przygotujLup(this);
     const it = PRZEDMIOTY.find((p) => p.id === id);
     if (!it) return;
@@ -4904,6 +4924,7 @@ export class GameScene extends Phaser.Scene {
     if (sw && rz.poziom <= 0) dodajPoswiate(this, item, { kolor: parseInt(sw.slice(1), 16), poziom: 1, slup: false });
     if (rz.poziom >= 2) dodajBlysk(this, item);
     this.wyrzucLup(item, od ?? { x, y }, opozn, false);
+    if (zKufra) return item;
     this.time.delayedCall(opozn + 520, () => {
       if (!item.active) return;
       const nazwa = it.nazwa.split(' — ')[0];
@@ -5069,6 +5090,21 @@ export class GameScene extends Phaser.Scene {
       this.mapView.zbierzUprawe(item.getData('spot') as string, item.x, item.y);
       this.removePickup(item);
       this.emitHud();
+      return;
+    }
+    if (kind === 'zKufra') {
+      if (!item.active || this.player.isDead || this.time.now < item.getData('gotowyAt')) return;
+      if (gear.bag.length >= PLECAK.miejsc) {
+        if (!item.getData('warned')) this.toast(tx('Plecak pełny! Zrób miejsce.', 'Backpack full! Make room.'), 1800);
+        item.setData('warned', true);
+        return;
+      }
+      // Return the same slot, including every kind and count in a mixed stack.
+      gear.bag.push(item.getData('zKufra') as Slot);
+      this.removePickup(item);
+      this.gearChanged();
+      this.toast(tx('Podniesiono do plecaka', 'Picked up into backpack'), 1300);
+      if (this.loch) this.zapiszLupWkrotce();
       return;
     }
     if (kind.startsWith('item:')) {
