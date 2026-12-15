@@ -109,4 +109,4 @@ zaczynamy od murów (punkt 1).
   odrzuca, łuski, syk na strażników, szał).
 - Skarb fortu: szopa łodzi pod liśćmi palm (dwie dłubanki, skrzynka z łupem, wiosło). Trofea: łuska i ząb kajmana,
   złoty kieł (szef).
-- Kolejna załoga: Indie (Kompania Mosiężnego Słonia).
+- Pozostałe załogi przeniesione do worka na później (docs/worek-na-pozniej.md, pkt 13) – decyzja właściciela 15.12.2026.

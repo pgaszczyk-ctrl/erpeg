@@ -88,6 +88,26 @@ Na tym etapie oddaj opinię i plan do decyzji właściciela. Wdrożenie zmian w 
 
 ---
 
+## 13. Forty — pozostałe załogi regionalne (15.12.2026, właściciel: „następne załogi dodaj do worka na później”)
+
+Zrobione i na TEST: Parowi Rabusie z Doliny (Ameryka Pn.) i Kajmanie Bractwo (Brazylia). Tam, gdzie nie ma jeszcze
+swojej załogi, w fortach stoją Wolne Chorągwie (mur jest już regionalny). Propozycje, kolejność i zasady:
+[docs/atlas/ETAP6_zalogi_swiata.md](atlas/ETAP6_zalogi_swiata.md), sekcja 2. Do zrobienia, po jednej:
+
+- Indie, Azja Płd. – **Kompania Mosiężnego Słonia** (skarb: kocioł słonia; mur lateryt).
+- Chiny, Mongolia, Tajwan – **Bractwo Jadeitowej Małpy** (wieża fajerwerków; bambus).
+- Afryka Subsaharyjska – **Hienie Bractwo** (kopiec łupów z bębnem; glina).
+- Bliski Wschód, Afryka Pn., Azja Śr. – **Synowie Piaskowej Burzy** (cysterna; suszona cegła).
+- Meksyk, Ameryka Śr., Andy – **Kojoty z Przełęczy** (wóz z łupem; suszona cegła).
+- Japonia, Korea – **Klan Kruczych Masek** (dzwon alarmowy; mur japoński).
+- Azja Płd.-Wsch. – **Rzeczni Piraci Mglistej Delty** (parowa łódź w szopie; bambus).
+
+Przy okazji: skarb fortu (drezyna Rabusiów, szopa Kajmanów) bywa częściowo zasłonięty dachem sąsiedniego domu –
+odsunąć go od domów. Uwaga do testów: w małych próbkach mapy świata test Node nie stawia fortów (otoczenie 2 km
+wychodzi poza próbkę), a gra stawia – test przeglądarkowy trzeba zaczynać tuż przy forcie.
+
+---
+
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
