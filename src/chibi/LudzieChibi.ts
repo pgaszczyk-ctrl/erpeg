@@ -198,7 +198,6 @@ export class LudzieChibi {
         const z = Math.random();
         s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
         this.sloty.set(a, s);
-        a.setCrop(0, 0, 0, 0);
       }
       const dx = a.x - s.px, dy = a.y - s.py, d = Math.hypot(dx, dy);
       if (d > 0.01 && d < 30) { s.yaw = Math.atan2(dx, dy); s.droga += d; s.stoi = now; }
@@ -207,7 +206,10 @@ export class LudzieChibi {
       const widac = a.visible && a.alpha > 0 && naEkranie;
       s.img.setVisible(widac);
       if (!widac) continue;
-      this.zamow(s.stroj);
+      // Prioritize one usable frame per visible outfit, before filling the walking atlas.
+      // Keep the source sprite visible until the replacement exists.
+      if (!s.ostatnia) this.p.klatka(s.stroj.o, 0, 0, 26, s.stroj.H, 'N');
+      else this.zamow(s.stroj);
       const idzie = now - s.stoi < 160;
       // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
       const patrz = a.getData?.('chibiPatrz') as { x: number; y: number } | undefined;
@@ -235,6 +237,7 @@ export class LudzieChibi {
       kl ??= this.p.klatka(o, k, faza, 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
         ?? this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
       if (!kl) { s.img.setVisible(false); continue; }
+      if (!s.ostatnia) a.setCrop(0, 0, 0, 0);
       s.ostatnia = kl;
       const skala = 0.5 * this.skalaSceny;
       if (s.img.texture.key !== kl.klucz) s.img.setTexture(kl.klucz);
@@ -249,6 +252,7 @@ export class LudzieChibi {
     }
     for (const [a, s] of this.sloty) {
       if (a.active) continue;
+      if (a.scene && s.ostatnia) a.setCrop();
       s.img.destroy();
       this.sloty.delete(a);
     }
@@ -269,7 +273,7 @@ export class LudzieChibi {
   }
 
   destroy() {
-    for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active) a.setCrop(); }
+    for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active && s.ostatnia) a.setCrop(); }
     this.sloty.clear();
   }
 }

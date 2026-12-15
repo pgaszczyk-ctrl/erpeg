@@ -171,10 +171,24 @@ class Pracownia {
   private workers: Worker[] = [];
   private wolne: Worker[] = [];
   private kolejka: Zadanie[] = [];
+  private bledne = new Set<string>();
   private wToku = new Map<number, Zadanie>();
   private nr = 0;
   readonly gotowe = new Map<string, Klatka>();
   private klatkiBohatera = new Set<string>();
+  // A scene can be sleeping while a second scene changes gear. Keep only the
+  // actual displayed frames alive until their images switch texture or close.
+  private wyswietlane = new Map<Klatka, number>();
+  private wycofane = new Set<Klatka>();
+  trzymaj(kl: Klatka) {
+    this.wyswietlane.set(kl, (this.wyswietlane.get(kl) ?? 0) + 1);
+  }
+  zwolnij(kl: Klatka) {
+    const n = this.wyswietlane.get(kl) ?? 0;
+    if (n > 1) { this.wyswietlane.set(kl, n - 1); return; }
+    this.wyswietlane.delete(kl);
+    if (this.wycofane.delete(kl)) this.textures?.remove(kl.klucz);
+  }
   private strojBohatera = '';
   private static MAKS_KLATEK_BOHATERA = 900;
   private static MAKS_NOWYCH_POZ = 48;
@@ -188,10 +202,17 @@ class Pracownia {
       this.wolne.push(w);
     }
   }
-  private odbierz(w: Worker, d: Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) {
+  private odbierz(w: Worker, d: (Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) | {id: number; failed: true}) {
     const z = this.wToku.get(d.id);
     this.wToku.delete(d.id);
     this.wolne.push(w);
+    if ('failed' in d) {
+      // Skip a broken request without starving unrelated frames.
+      if (this.bledne.size >= 64) this.bledne.delete(this.bledne.values().next().value!);
+      if (z) this.bledne.add(z.klucz);
+      this.pompuj();
+      return;
+    }
     if (z && this.textures && (!z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera))) {
       const c = document.createElement('canvas');
       c.width = d.w; c.height = d.h;
@@ -226,12 +247,13 @@ class Pracownia {
       if (grupa === 'B') this.uzyjKlatkiBohatera(klucz);
       return g;
     }
+    if (this.bledne.has(klucz)) return undefined;
     const q = this.kolejka.find((z) => z.klucz === klucz);
     if (q) q.pr = Math.max(q.pr, pr);
     else if (![...this.wToku.values()].some((z) => z.klucz === klucz)) {
-      if (grupa === 'B' && pr >= 30) {
-        const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30);
-        if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne[0]), 1);
+      if (grupa === 'B' && pr >= 30 && pr < 50) {
+        const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
+        if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne.reduce((a,b) => a.pr <= b.pr ? a : b)), 1);
       }
       this.kolejka.push({ id: ++this.nr, klucz, o, yaw: (k * Math.PI * 2) / CHIBI.katy, faza, pr, H });
     }
@@ -247,7 +269,8 @@ class Pracownia {
 
   private usunKlatkeBohatera(klucz: string) {
     const kl = this.gotowe.get(klucz);
-    if (kl) this.textures?.remove(kl.klucz);
+    if (kl && this.wyswietlane.has(kl)) this.wycofane.add(kl);
+    else if (kl) this.textures?.remove(kl.klucz);
     this.gotowe.delete(klucz);
     this.klatkiBohatera.delete(klucz);
   }
@@ -271,6 +294,7 @@ export type { Klatka };
 
 export class LudzikChibi {
   private image?: Phaser.GameObjects.Image;
+  private ostatniaKlatka?: Klatka;
   /** The hero's own pictures (never outlined as an interactive object). */
   obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
   private efektyG?: Phaser.GameObjects.Graphics;
@@ -364,6 +388,9 @@ export class LudzikChibi {
   /** Coarse facing and gait frames first. Intermediate angles are requested when they enter view. */
   private zamowRuch() {
     const p = pracownia!;
+    // A guaranteed base pose for the current direction, ahead of any speculative animation.
+    const q = this.kameraTerenu()?.quarter ?? 0;
+    p.klatka(this.strojO, this.katIdx(this.kat - q * Math.PI / 2), 0, 50);
     for (const krok of [16, 4]) for (let k = 0; k < CHIBI.katy; k += krok) {
       const pr = krok === 16 ? 5 : 3;
       p.klatka(this.strojO, k, 0, pr + 0.5);
@@ -684,6 +711,9 @@ export class LudzikChibi {
         this.efektyCiosu(cc, player, now, rotate(punkt.x * skala, 8 * SKALA_POSTACI * this.skala + punkt.y * skala, -q));
       }
     }
+    // A cache miss is not a request to bring back the legacy player sheet.
+    // Keep following the player with the last complete pose during a gear swap.
+    kl ??= this.ostatniaKlatka;
     if (!kl) {
       // Nothing computed yet: keep the drawn hero hidden for a moment, then show him until frames are in.
       if (performance.now() - this.start < CHIBI.czekajMs) { player.setVisible(false); this.pokazany = true; this.image?.setVisible(false); }
@@ -698,6 +728,11 @@ export class LudzikChibi {
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
     this.image.setTexture(kl.klucz).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI) / kl.h)
       .setPosition(player.x, player.y).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
+    if (this.ostatniaKlatka !== kl) {
+      p.trzymaj(kl);
+      if (this.ostatniaKlatka) p.zwolnij(this.ostatniaKlatka);
+      this.ostatniaKlatka = kl;
+    }
     if (player.isTinted) this.image.setTint(player.tintTopLeft); else this.image.clearTint();
     player.setVisible(false);
     this.pokazany = true;
@@ -818,6 +853,8 @@ export class LudzikChibi {
   destroy() {
     this.disposed = true;
     this.image?.destroy();
+    if (this.ostatniaKlatka) pracownia?.zwolnij(this.ostatniaKlatka);
+    this.ostatniaKlatka = undefined;
     this.efektyG?.destroy();
     this.ziemiaG?.destroy();
     this.image = undefined;
