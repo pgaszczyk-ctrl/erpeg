@@ -22,6 +22,7 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
   el.style.touchAction = 'none';
   el.style.overscrollBehavior = 'contain';
   let p: { id: number; x: number; y: number; top: number; ruch: boolean; t: number; v: number; ly: number } | null = null;
+  let panel = el;
   let polykaj = 0;
   let szybowanie = 0;
   const stop = () => { if (szybowanie) cancelAnimationFrame(szybowanie); szybowanie = 0; };
@@ -29,9 +30,12 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     if (e.pointerType === 'mouse' || p) return;
     const q = naEkranie(e.clientX, e.clientY);
     // A tap that stops a glide only stops it.
-    if (szybowanie) polykaj = performance.now() + 500;
+    // A fresh tap on the fixed header is independent of the scrolling description.
+    polykaj = szybowanie && panel.contains(e.target as Node) ? performance.now() + 500 : 0;
     stop();
-    p = { id: e.pointerId, x: q.x, y: q.y, top: el.scrollTop, ruch: false, t: performance.now(), v: 0, ly: q.y };
+    const opis = (e.target as Element).closest<HTMLElement>('.k-opis');
+    panel = opis && opis.scrollHeight > opis.clientHeight + 1 ? opis : el;
+    p = { id: e.pointerId, x: q.x, y: q.y, top: panel.scrollTop, ruch: false, t: performance.now(), v: 0, ly: q.y };
   };
   const move = (e: PointerEvent) => {
     if (!p || e.pointerId !== p.id) return;
@@ -39,7 +43,7 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     const dx = q.x - p.x, dy = q.y - p.y;
     if (!p.ruch) {
       if (Math.abs(dy) < PROG || Math.abs(dy) < Math.abs(dx)) return;
-      if (el.scrollHeight <= el.clientHeight + 1 || trzymaRzecz()) return;
+      if (panel.scrollHeight <= panel.clientHeight + 1 || trzymaRzecz()) return;
       p.ruch = true;
       przewija = true;
     }
@@ -48,7 +52,7 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     p.v = 0.8 * ((p.ly - q.y) / dt) + 0.2 * p.v;
     p.t = now;
     p.ly = q.y;
-    el.scrollTop = p.top - dy;
+    panel.scrollTop = p.top - dy;
   };
   const up = (e: PointerEvent) => {
     if (!p || e.pointerId !== p.id) return;
@@ -61,7 +65,9 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     const krok = () => {
       v *= TARCIE;
       if (Math.abs(v) < 0.4) { szybowanie = 0; return; }
-      el.scrollTop += v;
+      const before = panel.scrollTop;
+      panel.scrollTop += v;
+      if (panel.scrollTop === before) { szybowanie = 0; return; }
       szybowanie = requestAnimationFrame(krok);
     };
     if (Math.abs(v) > 1) szybowanie = requestAnimationFrame(krok);

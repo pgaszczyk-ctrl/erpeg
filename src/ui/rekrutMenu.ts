@@ -2,7 +2,7 @@ import { SKORY_51, WLOSY_51, STROJ_CHIBI, type Plec } from '../content/wygladPos
 import { tx } from '../i18n';
 import { fryzura, losowyWyglad } from './postacEdytor';
 
-interface Klatka { id: number; w: number; h: number; ox: number; oy: number; px: ArrayBuffer }
+interface Klatka { id: number; failed?: boolean; w: number; h: number; ox: number; oy: number; px: ArrayBuffer }
 
 // A miniature view from a balcony above the old town. Drawn once, behind the transparent figure.
 function panorama() {
@@ -58,7 +58,44 @@ export function podgladRekruta() {
   const ctx=postac.getContext('2d')!;
   const wyglady={k:losowyWyglad('k'),m:losowyWyglad('m')};
   const cisza=matchMedia('(prefers-reduced-motion: reduce)');
-  let worker: Worker|undefined, timer=0, plec:Plec='k', obrot=0, marsz=false;
+  let worker: Worker | undefined, timer=0, plec:Plec='k', yaw=.16, marsz=false;
+  let obroc=()=>{};
+  let drag: {id:number; x:number; yaw:number} | undefined;
+  const pelny=2*Math.PI;
+  ekran.tabIndex=0;
+  ekran.setAttribute('role','slider');
+  ekran.setAttribute('aria-label',tx('Obróć postać przeciągnięciem lub strzałkami','Drag or use arrow keys to rotate the character'));
+  ekran.setAttribute('aria-valuemin','0');
+  ekran.setAttribute('aria-valuemax','359');
+  const kat=()=>ekran.setAttribute('aria-valuenow',String(Math.round(yaw*360/pelny)%360));
+  kat();
+  function ustawKat(a:number) {
+    yaw=((a%pelny)+pelny)%pelny;
+    kat();
+    obroc();
+  }
+  ekran.onpointerdown=e=>{
+    if(drag||e.button!==0)return;
+    ekran.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,yaw};
+    ekran.classList.add('obracam');
+  };
+  ekran.onpointermove=e=>{
+    if(drag?.id===e.pointerId)ustawKat(drag.yaw+(e.clientX-drag.x)*pelny/(ekran.clientWidth*.72));
+  };
+  ekran.onpointerup=ekran.onpointermove;
+  ekran.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return;
+    drag=undefined;
+    ekran.classList.remove('obracam');
+    obroc();
+  };
+  ekran.onkeydown=e=>{
+    if(e.key==='Home')ustawKat(0);
+    else if(e.key==='ArrowRight'||e.key==='ArrowLeft')ustawKat(yaw+(e.key==='ArrowRight'?1:-1)*pelny/36);
+    else return;
+    e.preventDefault();
+  };
 
   function ustaw(p:Plec) {
     plec=p;
@@ -69,58 +106,67 @@ export function podgladRekruta() {
       kolory:{skora:SKORY_51[w.s].hex,wlosy:WLOSY_51[w.w].hex,mundur:STROJ_CHIBI.koszula,spodnie:STROJ_CHIBI.spodnie,szal:'#c64430'} };
     const r=new Worker(new URL('../chibi/chibi.worker.ts',import.meta.url),{type:'module'});
     worker=r;
-    const klatki:Klatka[]=[];
-    const ile=cisza.matches&&!marsz?1:marsz?8:7;
-    const rysuj=(i:number)=>{
-      const k=klatki[i];
+    // Keep at most one render in flight. A drag replaces the target angle, never queues stale turns.
+    const klatki=new Map<number,Klatka>();
+    const start=performance.now();
+    let zajety=false, zadany=yaw, ostatnia:Klatka|undefined;
+    const fazaTeraz=()=>{
+      const t=performance.now()-start;
+      return marsz?Math.floor(t/95)%8:cisza.matches?0:t%3620>3500?6:Math.floor(t/410)%6;
+    };
+    const rysuj=(k:Klatka)=>{
+      if(ostatnia===k)return;
+      ostatnia=k;
       ctx.clearRect(0,0,76,78);
       ctx.putImageData(new ImageData(new Uint8ClampedArray(k.px),k.w,k.h),Math.round(38-k.ox),65-k.oy);
     };
+    const odswiez=()=>{
+      if(!el.isConnected&&timer){r.terminate();window.clearInterval(timer);return}
+      const i=fazaTeraz(), k=klatki.get(i);
+      if(k)rysuj(k);
+      if(zajety)return;
+      let id=i;
+      if(k){
+        if(drag)return;
+        const ile=cisza.matches&&!marsz?1:marsz?8:7;
+        for(id=0;id<ile&&klatki.has(id);id++);
+        if(id===ile)return;
+      }
+      zajety=true;
+      zadany=yaw;
+      const faza=marsz?id/8:(id%6)/6;
+      const poza=marsz?{chod:1,pochyl:.09}:{oddechMenu:true,mrug:id===6,glowaSkret:.09*Math.sin(faza*pelny)};
+      r.postMessage({id,o:{...o,...poza},yaw,faza,H:57});
+    };
+    obroc=()=>{klatki.clear();odswiez()};
     r.onmessage=({data}:MessageEvent<Klatka>)=>{
       if(worker!==r||!el.isConnected){r.terminate();return}
-      klatki[data.id]=data;
-      if(!data.id)rysuj(0);
-      if(data.id!==ile-1)return;
-      r.terminate();worker=undefined;
-      if(ile===1){
-        timer=window.setInterval(()=>{
-          if(!el.isConnected)window.clearInterval(timer);
-          else if(!cisza.matches)ustaw(plec);
-        },350);
-        return;
-      }
-      const start=performance.now();
-      let ostatnia=0;
-      timer=window.setInterval(()=>{
-        if(!el.isConnected){window.clearInterval(timer);return}
-        const t=performance.now()-start;
-        const i=marsz?Math.floor(t/95)%8:cisza.matches?0:t%3620<120?6:Math.floor(t/410)%6;
-        if(i!==ostatnia)rysuj(i);
-        ostatnia=i;
-      },80);
+      zajety=false;
+      if(data.failed){r.terminate();window.clearInterval(timer);return}
+      if(zadany===yaw)klatki.set(data.id,data);
+      if(!klatki.size||klatki.size===1||data.id===fazaTeraz())rysuj(data);
+      odswiez();
     };
-    for(let id=0;id<ile;id++){
-      const faza=marsz?id/8:(id%6)/6;
-      const poza=marsz?{chod:1,pochyl:.09}:{oddechMenu:true,mrug:id===6,glowaSkret:.09*Math.sin(faza*2*Math.PI)};
-      r.postMessage({id,o:{...o,...poza},yaw:.16+obrot*Math.PI/4,faza,H:57});
-    }
+    timer=0;
+    odswiez();
+    timer=window.setInterval(odswiez,50);
   }
   function przycisk(parent:HTMLElement,key:string,label:string,tekst:string,fn:()=>void){
     const b=document.createElement('button');
     b.type='button'; b.dataset.akcja=key; b.textContent=tekst;
     b.setAttribute('aria-label',label); b.title=label; b.onclick=fn; parent.append(b); return b;
   }
-  przycisk(ekran,'lewo',tx('Obróć w lewo','Turn left'),'‹',()=>{obrot=(obrot+7)%8;ustaw(plec)});
-  przycisk(ekran,'prawo',tx('Obróć w prawo','Turn right'),'›',()=>{obrot=(obrot+1)%8;ustaw(plec)});
   const los=tx('Losuj wygląd','Random look');
-  przycisk(panel,'los',los,'⚄  '+los,()=>{wyglady[plec]=losowyWyglad(plec);ustaw(plec)});
+  przycisk(panel,'los',los,'⚄',()=>{wyglady[plec]=losowyWyglad(plec);ustaw(plec)});
   const chod=tx('Pokaż chód','Walk'),stop=tx('Zatrzymaj','Stop');
-  const ruch=przycisk(panel,'marsz',chod,'▷  '+chod,()=>{
+  const ruch=przycisk(panel,'marsz',chod,'▶',()=>{
     marsz=!marsz;
-    ruch.textContent=marsz?'■  '+stop:'▷  '+chod;
+    ruch.textContent=marsz?'■':'▶';
+    ruch.setAttribute('aria-pressed',String(marsz));
     ruch.setAttribute('aria-label',ruch.title=marsz?stop:chod);
     ustaw(plec);
   });
+  ruch.setAttribute('aria-pressed','false');
   ustaw('k');
-  return {el,ustaw,wyglad:(p:Plec)=>wyglady[p]};
+  return {el,panel,ustaw,wyglad:(p:Plec)=>wyglady[p]};
 }

@@ -1,3 +1,5 @@
+import './kartaEkwipunku.css';
+import { esencja } from '../content/esencje';
 import { stronaKsiegiStworow } from './ksiegaStworow';
 import { formatCzasKrotki } from '../czasPodrozy';
 import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
@@ -18,7 +20,7 @@ import { slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
 import {
-  gear, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, dropFromBag, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  gear, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
@@ -204,7 +206,7 @@ export interface CharacterHost {
   /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
   obrazStwora?: (rodzaj: string) => string | undefined;
   /** When the trunk closes. */
-  onClose?: () => void;
+  onClose: (drops: Slot[]) => void;
 }
 
 export function toggleCharacter(host: CharacterHost) {
@@ -336,7 +338,8 @@ function show(host: CharacterHost) {
   hpPrzyZamknieciu = () => hp;
   const { maxHp, onChange, eat, tent } = host;
   const scrollTo = host.page === 'gold' ? 'k-zasoby' : null;
-  closed = host.onClose ?? null;
+  const drops: Slot[] = [];
+  closed = () => host.onClose(drops);
   const root = el('div') as HTMLDivElement;
   root.id = 'character';
   root.onclick = (e) => {
@@ -372,28 +375,96 @@ function show(host: CharacterHost) {
     historyEntry = false;
   }
 
-  // The card of the thing tapped (cream paper), always the same height so nothing jumps. The title can be plain
-  // text or a built-up card (itemCard: icon + name, then stat rows, then the description) – owner, 26 Oct 2026:
-  // one packed sentence ("Nazwa · umiejętność: opis Atak +N (założone: ...). Wytrzymałość: ...") was unreadable.
   const actions = el('div', 'c-actions k-card');
-  const ask = (title: string | Node, choices: [string, () => boolean | void][]) => {
-    actions.replaceChildren(typeof title === 'string' ? el('div', 'c-actions-title', title) : title);
-    for (const [label, fn] of choices) {
-      const b = el('button', 'c-btn', label) as HTMLButtonElement;
-      b.onclick = () => {
-        if (fn() !== false) {
-          onChange();
-          render();
-        }
-      };
-      actions.append(b);
-    }
-    const cancel = el('button', 'c-btn c-muted', choices.length ? 'Anuluj' : 'OK') as HTMLButtonElement;
-    cancel.onclick = () => actions.replaceChildren();
-    actions.append(cancel);
+  let wybrany: Place | undefined;
+  const komunikat = (tekst: string) => actions.replaceChildren(el('div', 'c-actions-title', tekst));
+  const akcja = (id: 'nos' | 'wyrzuc', opis: string, klik: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'k-akcja';
+    b.dataset.akcja = id;
+    b.title = opis;
+    b.setAttribute('aria-label', opis);
+    b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      (id === 'nos' ? '<circle cx="12" cy="5" r="3"/><path d="M5 16v-3q0-3 4-3h6q4 0 4 3v3M9 14v7m6-7v7m-6-4h6"/>'
+        : '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>') + '</svg>';
+    b.onclick = klik;
+    return b;
   };
-  const alertFull = () => {
-    actions.replaceChildren(el('div', 'c-actions-title', 'Plecak pełny – najpierw coś wyrzuć.'));
+  const pokaz = (at: Place) => {
+    if (at.zone === 'chest') return;
+    const id = at.zone === 'eq' ? gear.equip[at.m] : null;
+    const sl = at.zone === 'bag' ? gear.bag[at.i] : id ? { item: id } : null;
+    if (!sl) {
+      if (at.zone === 'eq') komunikat(TALIZMANY.includes(at.m) ? 'Przeciągnij tu talizman z plecaka.' : MIEJSCA[at.m] + ' – pusto.');
+      return;
+    }
+    wybrany = at;
+    const zalozony = at.zone === 'eq';
+    const it = 'item' in sl ? item(sl.item) : undefined;
+    const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'goods' in sl ? goodsLabel(sl) : esencja(sl.esencja)?.nazwa ?? sl.esencja;
+    const card = 'item' in sl ? itemCard(sl.item) : el('div', 'c-card-body');
+    if (!('item' in sl)) {
+      const head = el('div', 'c-card-head'), icon = el('span', 'c-card-icon');
+      icon.append(slotIcon(sl));
+      head.append(icon, el('div', 'c-card-name', nazwa));
+      card.append(head, el('div', 'c-card-desc', 'esencja' in sl ? slotLabel(sl)
+        : sl.goods === 'kamienie' ? tx('Kamienie z pola. Kto potrafi je zbadać?', 'Field stones. Who can examine them?')
+        : tx('Możesz sprzedać w sklepie.', 'You can sell these at a shop.')));
+    }
+    const head = card.querySelector<HTMLElement>('.c-card-head')!;
+    const opis = el('div', 'k-opis');
+    opis.tabIndex = 0;
+    while (head.nextSibling) opis.append(head.nextSibling);
+    card.append(opis);
+    const stan = el('div','k-operacje');
+    head.append(stan);
+    const odswiez = (next?: Place) => { wybrany = next; onChange(); render(); };
+    if (it && !it.pojazd && !it.leczenie) {
+      const przycisk = akcja('nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip') : tx('Załóż', 'Equip'), () => {
+        if (at.zone === 'eq') {
+          if (gear.equip[at.m] !== it.id) return;
+          if (!unequip(at.m)) {
+            opis.replaceChildren(el('div', 'c-card-desc', tx('Plecak pełny. Najpierw zrób miejsce.', 'Backpack full. Make some room first.')));
+            return;
+          }
+          odswiez({zone:'bag', i:gear.bag.length-1});
+        } else if (at.zone === 'bag' && gear.bag[at.i] === sl) {
+          const m = equipFromBag(at.i);
+          if (m) odswiez({zone:'eq',m});
+        }
+      });
+      przycisk.setAttribute('aria-pressed',String(zalozony));
+      przycisk.disabled = zalozony ? it.id === 'kijek' : !!(konfliktRak(it.id) || weaponRequirement(it.id));
+      stan.append(przycisk);
+    }
+    const kosz = akcja('wyrzuc', tx('Wyrzuć na ziemię', 'Drop on the ground'), () => {
+      const pytanie = el('div', 'k-potwierdz');
+      pytanie.setAttribute('role','alertdialog');
+      const tekst = tx('Wyrzucić na ziemię?', 'Drop on the ground?');
+      pytanie.setAttribute('aria-label', tekst + ' ' + nazwa);
+      const nie = el('button', 'c-btn c-muted', tx('Anuluj', 'Cancel'));
+      const tak = el('button', 'c-btn k-tak', tx('Wyrzuć', 'Drop'));
+      nie.onclick = () => { pokaz(at); actions.querySelector<HTMLButtonElement>('[data-akcja=wyrzuc]')?.focus({preventScroll:true}); };
+      tak.onclick = () => {
+        const zabrany = wyjmijDoUpuszczenia(at, sl);
+        if (zabrany) drops.push(zabrany);
+        odswiez();
+      };
+      const wybor = el('div', 'k-wybor');
+      wybor.append(nie, tak);
+      pytanie.append(el('strong', '', tekst), wybor, el('small','',tx('Podniesiesz po 5 s od zamknięcia ekwipunku.', 'Pick up 5 s after closing equipment.')));
+      opis.replaceChildren(pytanie);
+      opis.scrollTop = 0;
+      stan.querySelectorAll('button').forEach(b=>b.disabled=true);
+      nie.focus({preventScroll:true});
+    });
+    kosz.disabled = !!it && (zablokowany(it.id) || (zalozony && it.id === 'kijek'));
+    stan.append(kosz);
+    actions.replaceChildren(card);
+    actions.closest('.k-wrap')?.querySelectorAll<HTMLElement>('.sl-cell').forEach(c=>{
+      c.classList.toggle('k-wybrany',c.dataset.zone===at.zone && c.dataset.key===(at.zone==='eq'?at.m:String(at.i)));
+    });
   };
   const section = (title: string, id?: string) => {
     const s = el('section', 'k-well');
@@ -451,6 +522,13 @@ function show(host: CharacterHost) {
     for (const m of ['talizman', 'talizman2', 'talizman3'] as Miejsce[]) tal.append(cell(m));
     const bag = el('div', 'sl-grid sl-bag');
     for (let i = 0; i < PLECAK.miejsc; i++) bag.append(slotCell(gear.bag[i] ?? null, { zone: 'bag', i }));
+    const blokada = el('div', 'k-premium');
+    blokada.title = tx('Premium – 10 dodatkowych miejsc (wkrótce)', 'Premium – 10 extra slots (coming soon)');
+    blokada.setAttribute('role','img');
+    blokada.setAttribute('aria-label',blokada.title);
+    for (let i=0; i<10; i++) blokada.append(el('span'));
+    blokada.append(el('b','', 'Premium'));
+    bag.append(blokada);
     lewa.append(doll, tal);
     const glowkaPlecaka = el('div', 'k-bag-head');
     glowkaPlecaka.append(el('div', 'k-sub', `Plecak ${gear.bag.length}/${PLECAK.miejsc}`));
@@ -477,7 +555,7 @@ function show(host: CharacterHost) {
       tb.type = 'button';
       tb.title = 'Rozbij namiot i śpij (zapis)';
       tb.onclick = () => {
-        if (!tent.ok) return ask(tent.why || 'Tu nie rozbijesz namiotu.', []);
+        if (!tent.ok) return komunikat(tent.why || 'Tu nie rozbijesz namiotu.');
         closeCharacter();
         tent.pitch();
       };
@@ -487,30 +565,15 @@ function show(host: CharacterHost) {
     dispose?.();
     dispose = slotDrag(wrap, {
       drop: (from, to) => {
+        wybrany = undefined;
         const msg = moveThing(from, to);
         onChange();
         render();
         if (msg) actions.replaceChildren(el('div', 'c-actions-title', msg));
       },
-      tap: (at) => {
-        if (at.zone === 'eq') {
-          const it = item(gear.equip[at.m]);
-          if (!it) return ask(TALIZMANY.includes(at.m) ? 'Miejsce na talizman: przeciągnij tu talizman z plecaka, wtedy działa.' : `${MIEJSCA[at.m]}: pusto.`, []);
-          if (it.id === 'kijek') return ask(itemCard(it.id), []);
-          return ask(itemCard(it.id), [['Zdejmij do plecaka', () => (unequip(at.m) ? undefined : (alertFull(), false))]]);
-        }
-        if (at.zone !== 'bag') return;
-        const i = at.i;
-        const sl = gear.bag[i];
-        if (!sl) return;
-        if ('goods' in sl) return ask(sl.goods === 'kamienie' ? `${goodsLabel(sl)} – zwykłe kamienie z pola… chyba że ktoś potrafi je zbadać.` : `${goodsLabel(sl)} – sprzedasz w sklepie${sl.goods === 'drewno' || sl.goods === 'surowce' ? '' : ', zjesz przyciskiem leczenia'}.`, [['Wyrzuć', () => dropFromBag(i)]]);
-        if ('esencja' in sl) return ask(slotLabel(sl), [['Wyrzuć', () => dropFromBag(i)]]);
-        ask(itemCard(sl.item), item(sl.item)?.pojazd || item(sl.item)?.leczenie
-          ? [['Wyrzuć', () => dropFromBag(i)]]
-          : [...(konfliktRak(sl.item) || weaponRequirement(sl.item) ? [] : [['Załóż', () => equipFromBag(i)] as [string, () => void]]), ...(zablokowany(sl.item) ? [] : [['Wyrzuć', () => dropFromBag(i)] as [string, () => void]])]);
-      },
+      tap: pokaz,
     });
-    if (gear.equip.bron) ask(itemCard(gear.equip.bron), []);
+    if (wybrany || gear.equip.bron) pokaz(wybrany ?? {zone:'eq',m:'bron'});
     return s;
   };
 

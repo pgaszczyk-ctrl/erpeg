@@ -59,6 +59,7 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
     // Every hero starts as a young guard; only the gender is picked (owner, 22 Nov 2026).
     const rekrut = podgladRekruta();
     const plec = wyborPlci(name, losoweImie, rekrut.ustaw);
+    rekrut.panel.prepend(plec.el);
     plec.el.addEventListener('click', () => { if (err.textContent === BRAK_PLCI()) err.textContent = ''; });
     const tryby = trybyPrzygody();
     box.append(
@@ -66,7 +67,7 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
       el('h2', {}, [DEMO_TEKSTY.formularzTytul]),
       rekrut.el,
       el('label', { className: 'm-field' }, [el('span', {}, ['Imię']), name, el('small', {}, ['Imienia nie można później zmienić.'])]),
-      plec.el, konto, tryby.el,
+      konto, tryby.el,
       err, go, liniaRegulaminu(), mam,
     );
     if (!document.getElementById('demo-start-css')) {
