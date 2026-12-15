@@ -9,7 +9,7 @@ import { SKALE, regionZloz, skalaZLitery, surowceW, type SkalaLochu } from '../c
 import { planLochu, poziomyLochu, type PlanLochu } from './plan';
 import { obrysDomu, planDomu } from './dom';
 import { murFortu, planMuru, pomostMuru } from '../forty/mur';
-import type { Frakcja } from '../content/przejete';
+import { LITERA_FRAKCJI, type Frakcja } from '../content/przejete';
 
 export interface IdLochu { rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number; /** Mur fortu (etap 6, src/forty/mur.ts): chodnik obronny zamiast domu. */ mur?: boolean }
 
@@ -21,7 +21,7 @@ export const nazwyLochow = new Map<string, string>();
 export function idLochu(l: IdLochu) {
   const p = l.poziom !== undefined && l.poziom !== 1 ? `:p${l.poziom}` : '';
   const k = l.skala && l.skala !== 'zwykly' ? `:k${SKALE[l.skala].litera}` : '';
-  const d = l.dom ? `:h${l.dom.klasa}${l.dom.frakcja === 'bandyci' ? 'b' : l.dom.frakcja === 'krasnoludy' ? 'k' : 'c'}${l.dom.pieter}${l.dom.piwnica ? 1 : 0}${l.glebia ? `:g${l.glebia}` : ''}${l.mur ? ':m' : ''}` : '';
+  const d = l.dom ? `:h${l.dom.klasa}${LITERA_FRAKCJI[l.dom.frakcja]}${l.dom.pieter}${l.dom.piwnica ? 1 : 0}${l.glebia ? `:g${l.glebia}` : ''}${l.mur ? ':m' : ''}` : '';
   return `loch:${l.tutorial ? 'prolog:' : l.misja ? 'misja:' : ''}${l.rodzaj}:${l.seed}:${l.lat.toFixed(5)}:${l.lon.toFixed(5)}${d}${k}${p}`;
 }
 
@@ -46,9 +46,9 @@ export function poziomyId(l: IdLochu) {
 }
 
 export function czytajIdLochu(id: string): IdLochu | null {
-  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbk])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
+  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbkr])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
   if (!m) return null;
-  const dom = m[6] ? { klasa: Number(m[6]), frakcja: (m[7] === 'b' ? 'bandyci' : m[7] === 'k' ? 'krasnoludy' : 'chochliki') as Frakcja, pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
+  const dom = m[6] ? { klasa: Number(m[6]), frakcja: ((Object.keys(LITERA_FRAKCJI) as Frakcja[]).find((f) => LITERA_FRAKCJI[f] === m[7]) ?? 'chochliki'), pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
   return { tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, mur: !!m[11], skala: skalaZLitery(m[12]), poziom: m[13] ? Number(m[13]) : 1 };
 }
 

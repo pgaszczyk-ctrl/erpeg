@@ -87,3 +87,15 @@ zaczynamy od murów (punkt 1).
   idą tą samą drogą rysowania, ale w próbkach nie ma tam fortu (Nagano, Oaxaca bez fortu; w Serra Gaúcha forty leżą
   przy krawędzi próbki).
 - Załoga poza Europą to na razie wciąż Wolne Chorągwie – następny krok: załogi po kolei.
+
+## 5. Zrobione: Parowi Rabusie z Doliny – Ameryka Północna (15.12.2026, właściciel: „rób dalej i wrzucaj na test”)
+
+- Załoga `rabusie` w `content/forty.ts` ZALOGI (obszar `ameryka_pn`). Wolne Chorągwie stoją już tylko tam, gdzie obszar nie
+  ma własnej załogi. W Europie losowanie jest bez zmian.
+- Stwory: Zabijaka z Doliny (wypad z nożem, cios pięścią odrzuca), Rewolwerowiec (parowy pistolet z dystansu), Dynamitard
+  (dynamit leci w miejsce bohatera, wybucha i zostawia płomienie – lód je gasi), Herszt w cylindrze (szeroki cios laską,
+  para z płaszcza, gwizd na zabijaków, szał). Kapelusz z Doliny to nowy kształt w rysowniku.
+- Skarb fortu: drezyna parowa z łupem (rysunek kodem, dźwignia pompy się kołysze, z komina dym). Dom rady i mur należą do
+  frakcji `rabusie`.
+- Trofea: lont, łuska naboju, parowa ostroga (szef).
+- Kolejna załoga: Brazylia (Bractwo Kajmana).

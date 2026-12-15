@@ -24,7 +24,7 @@ export type Owoc = 'jablko' | 'sliwka' | 'winogrono' | 'marchewka' | 'brokul' | 
   | 'sadza' | 'rdzawy_pancerzyk' | 'zebatki' | 'sprezyna' | 'blona_skrzydla' | 'koci_was' | 'mosiezny_zawor' | 'zab_skrzyniaka'
   | 'zywica' | 'twarda_kora' | 'serce_debu' | 'skora_niedzwiedzia' | 'pazur_niedzwiedzia' | 'kiel_niedzwiedzia' | 'skora_bagniaka' | 'perla_bagna' | 'kiel_dzika' | 'karapaks' | 'szczypce'
   | 'kolec' | 'rdzen_kamiennika' | 'rog_kozicy' | 'pazur_szpona' | 'pioro_sepa' | 'futro_sniezne'
-  | 'skora_weza' | 'luska_trzcinowa' | 'skorupa_kraba' | 'szronowy_krysztal' | 'zarzacy_wegielek' | 'zarowy_tryb'
+  | 'skora_weza' | 'luska_trzcinowa' | 'skorupa_kraba' | 'szronowy_krysztal' | 'zarzacy_wegielek' | 'zarowy_tryb' | 'lont' | 'luska_naboju' | 'parowa_ostroga'
   | 'galazka_borowego' | 'plotno_baby_wodnej' | 'sierp_poludnicy' | 'oko_licha';
 export type Grupa = 'owoce' | 'warzywa' | 'grzyby' | 'drewno' | 'surowce' | 'mikstury' | 'kamienie';
 
@@ -95,6 +95,9 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   skorupa_kraba: { nazwa: 'skorupa kraba', mnoga: 'skorupy kraba', wielu: 'skorup kraba', cena: 12, jadalne: false, grupa: 'surowce' },
   szronowy_krysztal: { nazwa: 'szronowy kryształ', mnoga: 'szronowe kryształy', wielu: 'szronowych kryształów', cena: 40, jadalne: false, grupa: 'surowce' },
   zarowy_tryb: { nazwa: 'żarowy tryb', mnoga: 'żarowe tryby', wielu: 'żarowych trybów', cena: 140, jadalne: false, grupa: 'surowce' },
+  lont: { nazwa: 'lont', mnoga: 'lonty', wielu: 'lontów', cena: 9, jadalne: false, grupa: 'surowce' },
+  luska_naboju: { nazwa: 'łuska naboju', mnoga: 'łuski nabojów', wielu: 'łusek nabojów', cena: 6, jadalne: false, grupa: 'surowce' },
+  parowa_ostroga: { nazwa: 'parowa ostroga', mnoga: 'parowe ostrogi', wielu: 'parowych ostróg', cena: 140, jadalne: false, grupa: 'surowce' },
   zarzacy_wegielek: { nazwa: 'żarzący się węgielek', mnoga: 'żarzące się węgielki', wielu: 'żarzących się węgielków', cena: 30, jadalne: false, grupa: 'surowce' },
   galazka_borowego: { nazwa: 'gałązka Borowego', mnoga: 'gałązki Borowego', wielu: 'gałązek Borowego', cena: 250, jadalne: false, grupa: 'surowce' },
   plotno_baby_wodnej: { nazwa: 'płótno Baby Wodnej', mnoga: 'płótna Baby Wodnej', wielu: 'płócien Baby Wodnej', cena: 220, jadalne: false, grupa: 'surowce' },

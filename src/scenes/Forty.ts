@@ -8,7 +8,7 @@ import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
 import { planujFort, type Fort, type GrupaFortu } from '../forty/plan';
 import { terenFortu } from '../forty/teren';
-import { rysujWoz, rysujMaszyne, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
+import { rysujWoz, rysujMaszyne, rysujDrezyne, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
 import { wymiaryMuru, wsunWartownikow } from '../siedliska/muryRegionow';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { strojKsiegi } from '../chibi/StworyChibi';
@@ -161,13 +161,13 @@ export class Forty {
 
   /** Rozmowa z wartą: ich ziemia, wstęp wzbroniony – chyba że quest pozwala; można też zaatakować. */
   private rozmowaZWarta(f: Fort) {
-    const tryby = f.fort.zaloga === 'tryby', z = tr(ZALOGI[f.fort.zaloga].nazwa);
+    const Z = ZALOGI[f.fort.zaloga], z = tr(Z.nazwa);
     if (this.pozwolenie(f)) {
-      this.host.rozmowa({ title: tr(FORT_TEKSTY.wartaTytul(tryby)), text: tr(FORT_TEKSTY.wartaWpuszcza(tryby)), buttons: [tr(FORT_TEKSTY.wartaDzieki)], kto: null, onChoose: () => {} });
+      this.host.rozmowa({ title: tr(Z.teksty.wartaTytul), text: tr(Z.teksty.wartaWpuszcza), buttons: [tr(FORT_TEKSTY.wartaDzieki)], kto: null, onChoose: () => {} });
       return;
     }
     this.host.rozmowa({
-      title: tr(FORT_TEKSTY.wartaTytul(tryby)), text: tr(FORT_TEKSTY.wartaZakaz(z, tryby)), buttons: [tr(FORT_TEKSTY.wartaOdchodze), tr(FORT_TEKSTY.wartaAtak)], zamknij: 0, kto: null,
+      title: tr(Z.teksty.wartaTytul), text: tr(Z.teksty.wartaZakaz(z)), buttons: [tr(FORT_TEKSTY.wartaOdchodze), tr(FORT_TEKSTY.wartaAtak)], zamknij: 0, kto: null,
       onChoose: (i) => { if (i === 1) this.rozgniewaj(f, this.scene.time.now); },
     });
   }
@@ -259,7 +259,7 @@ export class Forty {
       const seed = hashLochu(`${f.id}:rada`);
       lochy.dodajSiedliskowe({
         id: `${f.id}:rada`, rodzaj: 'dom', x: drzwi.x, y: drzwi.y, seed, nazwa: tr(FORT_TEKSTY.nazwaRady(tr(ZALOGI[f.fort.zaloga].nazwa))),
-        dom: { frakcja: f.fort.zaloga === 'tryby' ? 'krasnoludy' : 'bandyci', pieter: Math.min(3, Math.max(2, b.levels || 1)), piwnica: true, klasa: 3, rings: b.rings, drzwi, adres: b.addresses[0] },
+        dom: { frakcja: ZALOGI[f.fort.zaloga].frakcja, pieter: Math.min(3, Math.max(2, b.levels || 1)), piwnica: true, klasa: 3, rings: b.rings, drzwi, adres: b.addresses[0] },
       });
     }
   }
@@ -283,20 +283,23 @@ export class Forty {
     const F = f.fort, obrazy: Phaser.GameObjects.Image[] = [];
     obrazy.push(this.obraz('fort-woz', rysujWoz(), F.sklad.x, F.sklad.y));
     let maszyna: Phaser.GameObjects.Image | null = null;
-    if (F.zaloga === 'tryby') {
-      for (let k = 0; k < 4; k++) this.tekstura(`fort-maszyna${k}`, rysujMaszyne(k, false));
-      this.tekstura('fort-maszyna-stoi', rysujMaszyne(0, true));
-      const r = rysujMaszyne(0, false);
-      maszyna = this.obraz('fort-maszyna0', r, F.maszyna.x, F.maszyna.y);
+    const skarb = ZALOGI[F.zaloga].skarb;
+    if (skarb === 'wozownia') obrazy.push(this.obraz('fort-wozownia', rysujWozownie(), F.maszyna.x, F.maszyna.y));
+    else {
+      // Ciepła maszyna albo drezyna parowa: 4 klatki pracy i jedna wygaszona.
+      const rys = skarb === 'drezyna' ? rysujDrezyne : rysujMaszyne;
+      for (let k = 0; k < 4; k++) this.tekstura(`fort-${skarb}${k}`, rys(k, false));
+      this.tekstura(`fort-${skarb}-stoi`, rys(0, true));
+      maszyna = this.obraz(`fort-${skarb}0`, rys(0, false), F.maszyna.x, F.maszyna.y);
       obrazy.push(maszyna);
-    } else obrazy.push(this.obraz('fort-wozownia', rysujWozownie(), F.maszyna.x, F.maszyna.y));
+    }
     if (F.schody) obrazy.push(this.obraz('fort-schody', rysujSchody(), F.schody.x, F.schody.y + 2));
     const kol = ZALOGI[F.zaloga].proporzec;
     for (let k = 0; k < 3; k++) this.tekstura(`fort-proporzec-${F.zaloga}-${k}`, rysujProporzec(kol, k));
     for (const w of f.wieze) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), w.x + 3, w.y - 20).setDepth(w.y + 40));
     for (const b of f.bramy.slice(0, 2)) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), b.x - b.ny * (b.szer / 2 + 1.5), b.y + b.nx * (b.szer / 2 + 1.5) - 14).setDepth(b.y + 30));
     // Droga wartowników: korona muru (kamień – bliżej wewnętrznej krawędzi, za blankami) albo ganek za palisadą.
-    const wsun = wsunWartownikow(F.mur ?? (F.zaloga === 'tryby' ? 'kamien' : 'bale')) / G;
+    const wsun = wsunWartownikow(F.mur ?? ZALOGI[F.zaloga].mur) / G;
     const sciezka: number[] = [], dl: number[] = [0];
     for (let i = 0; i < f.obrys.length; i += 2) {
       const vx = f.obrys[i], vy = f.obrys[i + 1], dx = f.x - vx, dy = f.y - vy, L = Math.hypot(dx, dy) || 1;
@@ -342,7 +345,7 @@ export class Forty {
   private ruszWartownikow(f: Fort, p: Postawione, dt: number, now: number) {
     const wolny = this.wyzwolony(f);
     const pr = pracowniaChibi(this.scene.textures), N = FORT.naMurze;
-    const hz = wymiaryMuru(f.fort.mur ?? (f.fort.zaloga === 'tryby' ? 'kamien' : 'bale')).chodnik / G;
+    const hz = wymiaryMuru(f.fort.mur ?? ZALOGI[f.fort.zaloga].mur).chodnik / G;
     const view = this.scene.cameras.main.worldView;
     for (const w of p.wartownicy) {
       if (wolny) { w.img.setVisible(false); continue; }
@@ -421,10 +424,11 @@ export class Forty {
       if (!p.maszyna) continue;
       const f = this.lista.find((q) => q.id === id)!;
       const stoi = this.wyzwolony(f) || session.daily[`fortMaszyna:${f.id}`]?.d === String(session.nonce);
-      if (stoi) { p.maszyna.setTexture('fort-maszyna-stoi'); continue; }
+      const skarb = ZALOGI[f.fort.zaloga].skarb, drezyna = skarb === 'drezyna';
+      if (stoi) { p.maszyna.setTexture(`fort-${skarb}-stoi`); continue; }
       const k = Math.floor(now / 220) % 4;
-      if (k !== p.klatka) { p.klatka = k; p.maszyna.setTexture(`fort-maszyna${k}`); }
-      if (now > p.dym) { p.dym = now + 700 + Math.random() * 600; this.klab(p.maszyna.x + 2, p.maszyna.y - 22); }
+      if (k !== p.klatka) { p.klatka = k; p.maszyna.setTexture(`fort-${skarb}${k}`); }
+      if (now > p.dym) { p.dym = now + 700 + Math.random() * 600; this.klab(p.maszyna.x + (drezyna ? -15 : 2), p.maszyna.y - (drezyna ? 20 : 22)); }
     }
   }
 
@@ -461,16 +465,16 @@ export class Forty {
         id: `fort:${f.id}:sklad`, x: F.sklad.x, y: F.sklad.y, kind: 'use', label: tr(FORT_TEKSTY.sklad), krotko: tx('Uwolnij wóz', 'Free the cart'), range: 30,
         run: () => this.wezNagrode(f, 'fortSklad', grupa('sklad'), FORT.nagroda.sklad, tr(FORT_TEKSTY.skladOk), tr(FORT_TEKSTY.skladPusty)),
       });
-      const tryby = F.zaloga === 'tryby';
+      const ZT = ZALOGI[F.zaloga].teksty;
       if (Math.hypot(F.maszyna.x - px, F.maszyna.y - py) < R) out.push({
-        id: `fort:${f.id}:maszyna`, x: F.maszyna.x, y: F.maszyna.y, kind: 'use', label: tr(tryby ? FORT_TEKSTY.maszyna : FORT_TEKSTY.wozownia), krotko: tryby ? tx('Zatrzymaj', 'Stop it') : tx('Odzyskaj', 'Recover'), range: 30,
-        run: () => this.wezNagrode(f, 'fortMaszyna', grupa('maszyna'), FORT.nagroda.maszyna, tr(tryby ? FORT_TEKSTY.maszynaOk : FORT_TEKSTY.wozowniaOk), tr(FORT_TEKSTY.maszynaStraz)),
+        id: `fort:${f.id}:maszyna`, x: F.maszyna.x, y: F.maszyna.y, kind: 'use', label: tr(ZT.skarb), krotko: tr(ZT.skarbKrotko), range: 30,
+        run: () => this.wezNagrode(f, 'fortMaszyna', grupa('maszyna'), FORT.nagroda.maszyna, tr(ZT.skarbOk), tr(ZT.skarbStraz)),
       });
       // Warta pokojowa: rozmowa z najbliższym strażnikiem; zamknięte wrota: AKCJA (otwórz z pozwoleniem, inaczej warta mówi „nie”).
       if (!this.wyzwolony(f) && !this.wrogi(f)) {
         let best: Straznik | null = null, bd = 22 * M;
         for (const e of this.straznicy(f)) { const d = Math.hypot(e.x - px, e.y - py); if (d < bd) { bd = d; best = e; } }
-        if (best) out.push({ id: `fort:${f.id}:warta`, x: best.x, y: best.y, kind: 'talk', label: tr(FORT_TEKSTY.wartaTytul(F.zaloga === 'tryby')), krotko: tx('Porozmawiaj', 'Talk'), range: 44, run: () => this.rozmowaZWarta(f) });
+        if (best) out.push({ id: `fort:${f.id}:warta`, x: best.x, y: best.y, kind: 'talk', label: tr(ZT.wartaTytul), krotko: tx('Porozmawiaj', 'Talk'), range: 44, run: () => this.rozmowaZWarta(f) });
         for (const [i, b] of f.bramy.entries()) {
           const st = this.bramaStan(f, i);
           if (st.stan === 'rozbita' || Math.hypot(b.x - px, b.y - py) > 12 * M) continue;

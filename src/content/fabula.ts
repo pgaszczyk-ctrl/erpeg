@@ -24,6 +24,8 @@ export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada'
   | 'waz_pnaczowy' | 'trzcinowy_lowca' | 'krab_brzegowy' | 'szronowy_upior' | 'goracznik'
   // Forty (etap 6): Klan Żarowych Trybów.
   | 'krasnolud_wartownik' | 'krasnolud_kusznik' | 'krasnolud_majster' | 'krasnolud_wodz'
+  // Forty Ameryki Północnej (etap 6, załogi świata): Parowi Rabusie z Doliny.
+  | 'rabus_zabijaka' | 'rabus_rewolwerowiec' | 'rabus_dynamitard' | 'rabus_herszt'
   | 'borowy' | 'baba_wodna' | 'poludnica' | 'licho';
 
 /**

@@ -483,6 +483,14 @@ function helmEq(add, h, hy, hr) {
     add(p => Math.max(Math.abs(Math.hypot(p[0], p[2] + 0.1) - R) - 0.45, Math.abs(p[1] - cy) - 0.8), 'eqH', { wzor: 'klejnotyEq', cy });
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.26, x = Math.sin(a) * R, z = Math.cos(a) * R - 0.1;
       add(stozek([x, cy + 0.6, z], [x, cy + 2.0, z], 0.55, 0.2), 'eqH'); add(sph([x, cy + 2.15, z], 0.35), 'eqH'); }
+  } else if (k === 'kowbojski') {
+    // Kapelusz z Doliny (Parowi Rabusie): rondo trochę szersze od głowy, podwinięte po bokach, wgnieciona główka z opaską.
+    const ry = hy + hr * 0.52;
+    add(elip([0, ry, 0.25], [hr * 1.18, 0.32, hr * 1.12]), 'eqH');
+    add(elip([hr * 1.02, ry + 0.35, 0.2], [0.38, 0.4, hr * 0.8]), 'eqH');
+    add(elip([-hr * 1.02, ry + 0.35, 0.2], [0.38, 0.4, hr * 0.8]), 'eqH');
+    add(p => Math.max(cyl([0, ry + 1.0, -0.05], hr * 0.7, 0.95)(p), -(Math.abs(p[0]) * 0.5 + 0.3 - (p[1] - (ry + 1.85)))), 'eqH');
+    add(cyl([0, ry + 0.38, -0.05], hr * 0.73, 0.28), 'eqHz');
   } else if (k === 'cylinder') {
     add(elip([0, hy + hr * 0.55, 0], [hr * 1.3, 0.4, hr * 1.3]), 'eqH');
     add(cyl([0, hy + hr + 0.2, -0.1], hr * 0.72, 2.2), 'eqH', { wzor: 'pasCylEq', cy: hy + hr - 2.0 });

@@ -136,6 +136,12 @@ export const DOM_FRAKCJE: Record<import('./przejete').Frakcja, { potwory: Rodzaj
     nazwa: { pl: 'Dom rady krasnoludów', en: 'The dwarves’ council house' },
     wejscie: { pl: 'Okute drzwi, nad nimi mosiężny tryb. Ze środka dochodzi szum pieca i stukanie młotków – tu Klan Żarowych Trybów trzyma zapasy i swoich najlepszych.\n\nWejść do środka?', en: 'Iron-bound doors under a brass cog. A stove roars inside and hammers tap – the Glowcog Clan keeps its stores and its best here.\n\nGo in?' },
   },
+  // Fort Ameryki Pn.: dom rady i mur Parowych Rabusiów z Doliny.
+  rabusie: {
+    potwory: ['rabus_zabijaka', 'rabus_zabijaka', 'rabus_rewolwerowiec'], straznik: 'rabus_dynamitard', obstawa: ['rabus_zabijaka', 'rabus_rewolwerowiec'],
+    nazwa: { pl: 'Dom rady Rabusiów z Doliny', en: 'The Valley Robbers’ council house' },
+    wejscie: { pl: 'Nad drzwiami przybita podkowa i mosiężny gwizdek parowy. Ze środka czuć proch i kawę z puszki, ktoś tasuje karty – tu Rabusie z Doliny dzielą łupy.\n\nWejść do środka?', en: 'A horseshoe and a brass steam whistle are nailed over the door. Inside it smells of gunpowder and tin-can coffee, and someone shuffles cards – here the Valley Robbers split their loot.\n\nGo in?' },
+  },
   bandyci: {
     potwory: ['bandyta', 'bandyta', 'bandyta'], straznik: 'herszt', obstawa: ['bandyta', 'bandyta'],
     nazwa: { pl: 'Dom zajęty przez bandytów', en: 'House taken by bandits' },

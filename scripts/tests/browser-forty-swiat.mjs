@@ -81,6 +81,44 @@ try {
   await game((phone) => { const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0]; const w = s.city.reachableNear(b.x + b.nx * 30, b.y + b.ny * 30); s.player.setPosition(w.x, w.y); s.cameras.main.setZoom(phone ? 3 : 4); s.fogView.setVisible(false); }, phone);
   await page.waitForTimeout(9000);
   await shot('brama');
+  // Parowi Rabusie (Ameryka Pn.): plansza modeli, drezyna z bliska, dynamit z płomieniami.
+  if (info.zaloga === 'rabusie') {
+    const rodzaje = ['rabus_zabijaka', 'rabus_rewolwerowiec', 'rabus_dynamitard', 'rabus_herszt'];
+    for (let i = 0; i < 60; i++) { if (await game((r) => r.every((k) => window.__game.scene.getScene('game').obrazStwora(k)), rodzaje)) break; await page.waitForTimeout(500); }
+    await game((r) => {
+      const s = window.__game.scene.getScene('game'), d = document.createElement('div');
+      d.id = 'plansza'; d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#d8c8a0;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:28px;padding:30px;font:13px sans-serif';
+      for (const k of r) { const u = s.obrazStwora(k); const f = document.createElement('figure'); f.style.cssText = 'margin:0;text-align:center';
+        const im = new Image(); im.src = u; im.onload = () => { im.style.width = im.naturalWidth * 3 + 'px'; }; im.style.imageRendering = 'pixelated';
+        f.append(im, Object.assign(document.createElement('figcaption'), { textContent: k })); d.append(f); }
+      document.body.append(d);
+    }, rodzaje);
+    await page.waitForTimeout(600);
+    await shot('rabusie');
+    await game(() => document.getElementById('plansza').remove());
+    // Drezyna parowa przed największym domem (pracuje: dźwignia się kołysze, z komina dym).
+    await game((phone) => { const s = window.__game.scene.getScene('game'), m = window.__fort.fort.maszyna; s.cameras.main.stopFollow(); s.cameras.main.setZoom(phone ? 4 : 6); s.cameras.main.centerOn(m.x, m.y - 8); s.city.ensure(m.x, m.y, 200); }, phone);
+    await czekaj(() => window.__game.scene.getScene('game').textures.exists('fort-drezyna0'), null, 30000);
+    await page.waitForTimeout(5000);
+    await shot('drezyna');
+    // Dynamitard bez fortu obok (wrogi): zapowiedź na nim, laska leci, wybuch zostawia płomienie.
+    await game(() => {
+      const s = window.__game.scene.getScene('game'), b = window.__fort.bramy[0];
+      const w = s.city.reachableNear(b.x + b.nx * 90, b.y + b.ny * 90); s.player.setPosition(w.x, w.y); s.cameras.main.startFollow(s.player, true, 0.15, 0.15); s.cameras.main.setZoom(4);
+      const t = s.toast.bind(s); window.__toasty = window.__toasty ?? []; s.toast = (x, ms) => { window.__toasty.push(x); t(x, ms); };
+      const e = s.spawnEnemy(w.x + 18, w.y, undefined, 'rabus_dynamitard'); e.temp = true; e.lowiskoHome = { x: w.x + 18, y: w.y, r: 200 }; e.lastProvokedAt = s.time.now; window.__x = e;
+    });
+    await czekaj(() => { const ai = window.__game.scene.getScene('game').wilki.get(window.__x); return ai?.stan === 'zapowiedz' && ai.atak === 'rzut'; }, null, 40000);
+    await page.waitForTimeout(400);
+    await shot('dynamit-zapowiedz');
+    await czekaj(() => (window.__game.scene.getScene('game').wilki.get(window.__x)?.strefy ?? []).some((z) => z.ogien), null, 20000);
+    await game(() => { const s = window.__game.scene.getScene('game'), z = s.wilki.get(window.__x).strefy.find((q) => q.ogien); s.player.setPosition(z.x + z.r * 0.75, z.y + 1); s.cameras.main.setZoom(6); });
+    await czekaj(() => window.__toasty.some((t) => /dynamicie/.test(t)), null, 8000);
+    await page.waitForTimeout(300);
+    await shot('dynamit-ogien');
+    await game(() => { const s = window.__game.scene.getScene('game'); s.wilki.get(window.__x)?.destroy(); s.wilki.delete(window.__x); window.__x.destroy(); s.enemies = s.enemies.filter((e) => e.active); });
+    console.log('Rabusie: plansza, drezyna, dynamit OK');
+  }
   // Cały fort z góry.
   await game((phone) => { const s = window.__game.scene.getScene('game'), f = window.__fort; s.cameras.main.stopFollow(); s.cameras.main.setZoom(phone ? 1.5 : 2); s.cameras.main.centerOn(f.x, f.y); s.city.ensure(f.x, f.y, 400); }, phone);
   await page.waitForTimeout(8000);
@@ -90,6 +128,9 @@ try {
   if (info.schody) {
     await game(() => { const s = window.__game.scene.getScene('game'), q = window.__fort.fort.schody; const w = s.city.reachableNear(q.x, q.y + 6); s.player.setPosition(w.x, w.y); s.inCombat = () => false; const d = s.dialog.bind(s); s.dialog = (req) => { s.dialog = d; setTimeout(() => req.onChoose(0), 50); }; void s.wejdzNaMur(window.__fort); });
     await czekaj(() => { const s = window.__game.scene.getScene('game'); return s?.city.loch?.mur && s.scene.isActive() && s.loch; }, null, 120000);
+    const naMurze = await game(() => { const s = window.__game.scene.getScene('game'); return { id: s.city.id, kinds: [...new Set(s.enemies.map((e) => e.kindId))] }; });
+    console.log('na murze', JSON.stringify(naMurze));
+    if (info.zaloga === 'rabusie') { assert.match(naMurze.id, /:h3r/, 'mur rabusiów – frakcja rabusie'); assert.ok(naMurze.kinds.every((k) => k.startsWith('rabus_')), 'na murze tylko rabusie'); }
     await game(() => { const s = window.__game.scene.getScene('game'); for (const e of [...s.enemies]) e.destroy(); s.enemies = []; s.fogView?.setVisible?.(false); });
     await page.waitForTimeout(2500);
     await shot('mur');

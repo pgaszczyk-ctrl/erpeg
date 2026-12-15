@@ -86,12 +86,14 @@ type Atak = 'doskok' | 'klin' | 'skok' | 'rzut' | 'taran' | 'tupniecie' | 'rogi'
 /** Sztuczki zapowiadane NA stworze (poza, energia, czerwona mgiełka), nigdy znakiem na ziemi (decyzja właściciela 13.12.2026). */
 const NA_STWORZE: Atak[] = ['siec', 'kopanie', 'budzenie', 'zaslona', 'pancerz', 'wezwanie'];
 
-interface Strefa { szron?: boolean; korzenie?: boolean; typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
+interface Strefa { ogien?: boolean; tik?: number; obr?: number; szron?: boolean; korzenie?: boolean; typ: 'siec' | 'kaluza' | 'zaslona'; x: number; y: number; r: number; od: number; do: number; trzymala?: boolean; spowolnienie: number; rdza?: boolean; kolor?: 'sadza' | 'para' | 'kurz' }
 
 interface Pocisk {
   x: number; y: number; vx: number; vy: number; zostalo: number; obrazenie: number; r: number;
   /** Kłąb sieci: leci do punktu i tam staje się siecią (nie rani). */
   siec?: { x: number; y: number };
+  /** Laska dynamitu (rabusie, etap 6): leci do punktu, tam wybucha i zostawia płonącą plamę. */
+  wybuch?: { x: number; y: number };
 }
 
 const M = PX_PER_M;
@@ -129,6 +131,7 @@ export class StworAI {
   private szadzPowiedziana = false;
   private syczal = false;
   private strefy: Strefa[] = [];
+  private ogienPowiedziany = false;
   private gotoweOd: Partial<Record<Atak, number>> = {};
   /** Wezwanie: ile razy już wołał; od kiedy walczy (nie woła w pierwszej chwili). */
   private wezwano = 0;
@@ -803,7 +806,12 @@ export class StworAI {
         if (P.rodzaj === 'dystans') {
           const v = P.rzut.predkosc * M;
           const origin = this.h.origin?.(s, 'ThrowOrigin', now) ?? { x: s.x + dir.x * 4, y: s.y + dir.y * 4 };
-          this.pociski.push({ x: origin.x, y: origin.y, vx: dir.x * v, vy: dir.y * v, zostalo: P.rzut.zasiegM * M, obrazenie: P.rzut.obrazenie, r: P.rzut.promienM * M + 3 });
+          if (P.sztuczki?.kaluza?.typ === 'ogien') {
+            // Dynamit: leci łukiem w miejsce, gdzie bohater stoi teraz (koniec zapowiedzi) – wystarczy odejść.
+            const tx = p.x, ty = p.y, d = Math.min(P.rzut.zasiegM * M, Math.max(1, Math.hypot(tx - origin.x, ty - origin.y)));
+            const ux = (tx - origin.x) / Math.max(1, Math.hypot(tx - origin.x, ty - origin.y)), uy = (ty - origin.y) / Math.max(1, Math.hypot(tx - origin.x, ty - origin.y));
+            this.pociski.push({ x: origin.x, y: origin.y, vx: ux * v, vy: uy * v, zostalo: d, obrazenie: P.rzut.obrazenie, r: P.rzut.promienM * M + 3, wybuch: { x: origin.x + ux * d, y: origin.y + uy * d } });
+          } else this.pociski.push({ x: origin.x, y: origin.y, vx: dir.x * v, vy: dir.y * v, zostalo: P.rzut.zasiegM * M, obrazenie: P.rzut.obrazenie, r: P.rzut.promienM * M + 3 });
         }
         break;
     }
@@ -1163,6 +1171,20 @@ export class StworAI {
         this.rysujChmure(this.gfxChmury, z, now, Math.min(zostalo, (now - z.od) / 300));
         return true;
       }
+      if (z.typ === 'kaluza' && z.ogien) {
+        // Płonąca plama po dynamicie: parzy co chwilę i spowalnia; broń lodu ją gasi.
+        if (w && zyw === 'mroz') { this.h.toast?.(SZTUCZKI_TEKSTY.ogienZgaszony, 1600); return false; }
+        if (w) {
+          this.h.spowolnij(z.spowolnienie, 250);
+          if (now >= (z.tik ?? 0)) {
+            z.tik = now + 700;
+            if (!this.ogienPowiedziany) { this.ogienPowiedziany = true; this.h.toast?.(SZTUCZKI_TEKSTY.ogien, 1800); }
+            this.h.hurt(new Phaser.Math.Vector2(z.x, z.y), z.obr ?? 1, false);
+          }
+        }
+        this.rysujOgien(g, z, now, zostalo);
+        return true;
+      }
       if (z.typ === 'kaluza') {
         if (z.szron) {
           if (w && zyw === 'ogien') { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
@@ -1197,6 +1219,21 @@ export class StworAI {
       else this.rysujSiec(g, z, zostalo, wloczka);
       return true;
     });
+  }
+
+  /** Płomienie po dynamicie: osmalona ziemia, migoczące języki ognia i iskry (całe piksele świata). */
+  private rysujOgien(g: Phaser.GameObjects.Graphics, z: Strefa, now: number, a: number) {
+    g.fillStyle(0x2a1e18, 0.55 * a);
+    g.fillEllipse(z.x, z.y, z.r * 2, z.r * 1.5);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const k = i * 2.39 + 0.5, rr = z.r * (0.15 + 0.7 * (((i * 53) % 10) / 10));
+      const x = Math.round(z.x + Math.cos(k) * rr), y = Math.round(z.y + Math.sin(k) * rr * 0.7);
+      const h = 2 + Math.round(2.5 * (0.5 + 0.5 * Math.sin(now / 110 + i * 1.7)));
+      g.fillStyle(0xd8401a, 0.85 * a); g.fillRect(x - 1, y - h, 3, h);
+      g.fillStyle(0xf8a030, 0.9 * a); g.fillRect(x, y - h + 1, 1, h - 1);
+      if ((Math.floor(now / 140) + i) % 4 === 0) { g.fillStyle(0xffe08a, a); g.fillRect(x, y - h - 2, 1, 1); }
+    }
   }
 
   /** Chmura Zasłony: kłęby (sadza czarna, para jasnoszara, kurz brązowawy), dość gęste, żeby stwory w środku były cieniem. */
@@ -1254,6 +1291,23 @@ export class StworAI {
     this.pociski = this.pociski.filter((q) => {
       const krok = Math.hypot(q.vx, q.vy) * dt;
       const n = Math.max(1, Math.ceil(krok / 3));
+      if (q.wybuch) {
+        // Laska dynamitu: leci do punktu (nad przeszkodami), tam wybucha – rani w promieniu i zostawia ogień.
+        q.x += q.vx * dt; q.y += q.vy * dt; q.zostalo -= krok;
+        if (q.zostalo <= 0) {
+          const now = this.h.scene.time.now, k = this.P.sztuczki?.kaluza;
+          if (Math.hypot(p.x - q.wybuch.x, p.y - q.wybuch.y) <= q.r) { this.h.hurt(new Phaser.Math.Vector2(q.wybuch.x, q.wybuch.y), q.obrazenie, false); this.poTrafieniu(false); }
+          this.h.sounds?.at('chestnut-hit', 0, this.audible);
+          this.pyl(q.wybuch.x, q.wybuch.y, 0xf0a040);
+          if (k) this.strefy.push({ typ: 'kaluza', ogien: true, x: q.wybuch.x, y: q.wybuch.y + 1, r: k.promienM * M, od: now, do: now + k.trwaMs, spowolnienie: k.spowolnienie, tik: now + 500, obr: 1 });
+          return false;
+        }
+        const t = this.h.scene.time.now;
+        g.fillStyle(0x1e1a24, 1); g.fillRect(Math.round(q.x) - 2, Math.round(q.y - 5) - 1, 5, 3);
+        g.fillStyle(0xc0302a, 1); g.fillRect(Math.round(q.x) - 1, Math.round(q.y - 5), 3, 1);
+        g.fillStyle(t % 200 < 100 ? 0xffe08a : 0xf8a030, 1); g.fillRect(Math.round(q.x) + 2, Math.round(q.y - 7), 1, 1);
+        return true;
+      }
       if (q.siec) {
         // Kłąb sieci: leci łukiem nad przeszkodami do punktu i tam rozpina się w sieć.
         q.x += q.vx * dt; q.y += q.vy * dt; q.zostalo -= krok;

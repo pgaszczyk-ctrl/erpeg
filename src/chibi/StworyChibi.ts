@@ -18,6 +18,8 @@ const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
 /** The Mechanical Gladiator (Arena stand-in rival, robot Elzet 10): bronze knight with a shield and amber eyes. */
 export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' });
 const KRASNOLUD = { skora: '#e2a880', wlosy: '#b05a24', mundur: '#7a5a2a', spodnie: '#3e3028', czapka: '#5a4a3a' };
+const RABUS = { skora: '#d8a070', wlosy: '#4a3020', mundur: '#6a4a2e', spodnie: '#3a4a5a' };
+const KAPELUSZ_DOLINY = { typ: 'helm', ksztalt: 'kowbojski', kolor: '#7a5a34', zdobienie: '#3a2a1a' } as const;
 const BANDYTA = { skora: '#e0a878', wlosy: '#3a2a22', mundur: '#5a3a2a', spodnie: '#2a2a30' };
 const HERSZT = { skora: '#d99a6a', wlosy: '#2a2020', mundur: '#4a2a22', spodnie: '#1f1f26', czapka: '#2a2226', plaszcz: '#8a2a24' };
 export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
@@ -89,6 +91,11 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   krasnolud_kusznik: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#6a4a2a', mundur: '#4a5a3a' }, broda: 1, helm: 1, helmTyp: 'kaszkiet', eq: { bron: NA_POSTACI.kusza }, pas: 1, kolorOczu: '#3a2a1a' }), wys: 0.76, bron: true },
   krasnolud_majster: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#3a2a22', mundur: '#6a3a22', spodnie: '#3a2a22' }, broda: 2, podwiniete: 1, dol: 1, eq: { bron: NA_POSTACI.kilof }, naramiennik: 1, kolorOczu: '#3a2a1a' }), wys: 0.82, bron: true },
   krasnolud_wodz: { o: C({ kolory: { ...KRASNOLUD, wlosy: '#d8d0c0', mundur: '#8a2a1e', plaszcz: '#a8742a' }, broda: 2, plaszcz: 1, dol: 1, helm: 1, naramiennik: 1, eq: { bron: NA_POSTACI.siekiera, helm: NA_POSTACI.helm_rogaty }, kolorOczu: '#ff9a30' }), wys: 0.9, bron: true },
+  // Forty Ameryki Pn. (etap 6, załogi świata): Parowi Rabusie z Doliny – kapelusze, chusty, długie płaszcze, mosiądz.
+  rabus_zabijaka: { o: C({ kolory: RABUS, szal: 1, kolDod: { szal: '#b03a2a' }, eq: { helm: KAPELUSZ_DOLINY, bron: { ...NA_POSTACI.zelazny, dl: 0.6 } }, pas: 1, mankiet: 1, podwiniete: 1 }), wys: 1, bron: true },
+  rabus_rewolwerowiec: { o: C({ kolory: { ...RABUS, mundur: '#3a3a44', plaszcz: '#a88a5a' }, plaszcz: 1, dol: 1, szal: 1, kolDod: { szal: '#2a4a6a' }, eq: { helm: { ...KAPELUSZ_DOLINY, kolor: '#2a2428', zdobienie: '#c8922a' }, bron: NA_POSTACI.pistolet_parowy }, pas: 1 }), wys: 1, bron: true },
+  rabus_dynamitard: { o: C({ kolory: { ...RABUS, wlosy: '#7a4a2a', mundur: '#8a6a3a', spodnie: '#4a3a2a' }, podwiniete: 1, dol: 1, szal: 1, kolDod: { szal: '#c0302a' }, eq: { helm: NA_POSTACI.skorzany_helm, bron: NA_POSTACI.kilof }, naramiennik: 1, pas: 1 }), wys: 1.02, bron: true },
+  rabus_herszt: { o: C({ kolory: { ...RABUS, wlosy: '#2a2226', mundur: '#6a1e22', plaszcz: '#2a2428', spodnie: '#2a2a30' }, plaszcz: 1, dol: 1, naramiennik: 1, eq: { helm: { typ: 'helm', ksztalt: 'cylinder', kolor: '#1e1a20', zdobienie: '#c8922a' }, bron: { typ: 'bron', ksztalt: 'kostur', kolor: '#2a2226', kolor2: '#2a2226', zdobienie: '#c8922a' } }, kolorOczu: '#e8b048' }), wys: 1.1, bron: true },
   wodnik: { o: C({ kolory: { skora: '#4a9a8a', wlosy: '#2b6a6a', mundur: '#2b5a6a', spodnie: '#1f3a4a' }, pletwa: 1, bron: 'kostur', kolorOczu: '#ffe04a', bezRumiencow: true }), wys: 1, czar: true },
 };
 

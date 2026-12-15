@@ -5511,7 +5511,7 @@ export class GameScene extends Phaser.Scene {
       nazwa: tr(FORT_TEKSTY.mur(tr(ZALOGI[F.zaloga].nazwa))), kamien: (F.mur ?? ZALOGI[F.zaloga].mur) === 'kamien', styl: F.mur ?? ZALOGI[F.zaloga].mur,
     };
     zapamietajMur(seed, d);
-    const frakcja = F.zaloga === 'tryby' ? 'krasnoludy' as const : 'bandyci' as const;
+    const frakcja = ZALOGI[F.zaloga].frakcja;
     this.zejdzDoLochu({ id: `${f.id}:mur`, rodzaj: 'dom', x: F.schody.x, y: F.schody.y, seed, nazwa: d.nazwa, mur: true, dom: { frakcja, pieter: 1, piwnica: false, klasa: 3, rings: [], drzwi: { x: F.schody.x, y: F.schody.y } } });
   }
 

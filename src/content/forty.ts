@@ -87,13 +87,15 @@ export const FORT = {
  * najbliższego punktu. Kratka z pilotem nie dostaje zwykłego fortu. 1: zwarta zabudowa przy bocznej ulicy na południe
  * od Nałęczowskiej; 2: domy przy rowach melioracyjnych w dolinie Ciemięgi (północny skraj).
  */
-export const FORT_PILOTAZ: { id: string; mapa: string; lat: number; lon: number; zaloga: 'tryby' | 'choragwie' }[] = [
+export const FORT_PILOTAZ: { id: string; mapa: string; lat: number; lon: number; zaloga: Zaloga }[] = [
   // Atlas: miejsce 1 = Klan Żarowych Trybów, miejsce 2 = Bractwo Czarnej Chorągwi.
   { id: 'milocin-1', mapa: 'lublin', lat: 51.272, lon: 22.31, zaloga: 'tryby' },
   { id: 'milocin-2', mapa: 'lublin', lat: 51.288, lon: 22.312, zaloga: 'choragwie' },
 ];
 
-export type Zaloga = 'tryby' | 'choragwie';
+export type Zaloga = 'tryby' | 'choragwie' | 'rabusie';
+
+type T = { pl: string; en: string };
 
 export interface OpisZalogi {
   waga: number;
@@ -110,6 +112,18 @@ export interface OpisZalogi {
   proporzec: string;
   /** Gdzie na świecie ta załoga obsadza forty (brak = wszędzie). Właściciel, 14.12.2026: krasnoludy tylko w Europie. */
   obszar?: (lat: number, lon: number) => boolean;
+  /** Obszar świata, który ta załoga ma na wyłączność (Wolne Chorągwie stoją tylko tam, gdzie nikt go nie ma). */
+  region?: ObszarSwiata;
+  /** Mieszkańcy domu rady i muru (content/lochy.ts DOM_FRAKCJE). */
+  frakcja: import('./przejete').Frakcja;
+  /** Co stoi przed największym domem: ciepła maszyna, wozownia z ładunkiem, drezyna parowa (src/forty/rysunki.ts). */
+  skarb: 'maszyna' | 'wozownia' | 'drezyna';
+  /** Rekwizyt przy skarbie (siedliska/rysunki.ts). */
+  rekwizyt: 'zwoje' | 'lup';
+  teksty: {
+    wartaTytul: T; wartaZakaz: (z: string) => T; wartaWpuszcza: T;
+    skarb: T; skarbKrotko: T; skarbOk: T; skarbStraz: T;
+  };
 }
 
 /** Europa geograficzna, z grubsza (lon, lat): od Azorów i Islandii po Ural, bez Afryki Północnej, Anatolii,
@@ -180,14 +194,51 @@ export const ZALOGI: Record<Zaloga, OpisZalogi> = {
   tryby: {
     waga: 0.62, nazwa: { pl: 'Klan Żarowych Trybów', en: 'the Glowcog Clan' },
     warta: ['krasnolud_wartownik'], strzelec: 'krasnolud_kusznik', majster: 'krasnolud_majster', szef: 'krasnolud_wodz', obstawa: 'krasnolud_wartownik',
-    mur: 'kamien', proporzec: '#c06a2a', obszar: wEuropie,
+    mur: 'kamien', proporzec: '#c06a2a', obszar: wEuropie, frakcja: 'krasnoludy', skarb: 'maszyna', rekwizyt: 'zwoje',
+    teksty: {
+      wartaTytul: { pl: 'Wartownik klanu', en: 'Clan sentry' },
+      wartaZakaz: (z) => ({ pl: `Stój, wędrowcze! To ziemia – ${z}. Obcym wstęp wzbroniony, brama zostaje zamknięta. Idź swoją drogą, a nikt cię nie tknie.`, en: `Halt, traveller! This is the land of ${z}. No outsiders – the gate stays shut. Go your way and no one will touch you.` }),
+      wartaWpuszcza: { pl: 'Starszyzna wie o tobie. Przechodź – brama otworzy się, gdy jej dotkniesz.', en: 'The elders know of you. Pass – the gate will open at your hand.' },
+      skarb: { pl: 'Ciepła maszyna', en: 'Warm machine' }, skarbKrotko: { pl: 'Zatrzymaj', en: 'Stop it' },
+      skarbOk: { pl: 'Zakręcasz zawór i wyciągasz rozgrzany rdzeń – maszyna stygnie z sykiem.', en: 'You close the valve and pull out the glowing core – the machine cools with a hiss.' },
+      skarbStraz: { pl: 'Majster i kusznik nie dadzą ci podejść.', en: 'The foreman and the crossbowman won’t let you near.' },
+    },
   },
   choragwie: {
     waga: 0.38, nazwa: { pl: 'Wolne Chorągwie', en: 'the Free Banners' },
     warta: ['bandyta'], strzelec: 'bandyta', majster: 'herszt', szef: 'wielki_herszt', obstawa: 'bandyta',
-    mur: 'bale', proporzec: '#8a2a24',
+    mur: 'bale', proporzec: '#8a2a24', frakcja: 'bandyci', skarb: 'wozownia', rekwizyt: 'lup',
+    // Wszędzie tam, gdzie obszar świata nie ma jeszcze własnej załogi.
+    obszar: (lat, lon) => !REGIONY_ZALOG.has(obszarSwiata(lat, lon)),
+    teksty: {
+      wartaTytul: { pl: 'Wartownik Chorągwi', en: 'Banner sentry' },
+      wartaZakaz: (z) => ({ pl: `Hola! Teren – ${z}. Obcych nie wpuszczamy. Zawracaj, póki proszę grzecznie.`, en: `Oi! This is ${z} ground. No strangers allowed. Turn back while I'm still asking nicely.` }),
+      wartaWpuszcza: { pl: 'Herszt mówił, że przyjdziesz. Właź, tylko bez sztuczek.', en: 'The chief said you’d come. Get in – and no tricks.' },
+      skarb: { pl: 'Wozownia z ładunkiem', en: 'Coach house with the cargo' }, skarbKrotko: { pl: 'Odzyskaj', en: 'Recover' },
+      skarbOk: { pl: 'Odzyskujesz ładunek z wozowni.', en: 'You recover the cargo from the coach house.' },
+      skarbStraz: { pl: 'Herszt i jego ludzie nie dadzą ci podejść.', en: 'The chief and his men won’t let you near.' },
+    },
+  },
+  // Ameryka Północna (właściciel 15.12.2026 przyjął propozycję docs/atlas/ETAP6_zalogi_swiata.md): banda z Doliny –
+  // parowe pistolety, dynamit, herszt w cylindrze; skarbem jest drezyna parowa z łupem.
+  rabusie: {
+    waga: 1, nazwa: { pl: 'Parowi Rabusie z Doliny', en: 'the Steam Robbers of the Valley' },
+    warta: ['rabus_zabijaka'], strzelec: 'rabus_rewolwerowiec', majster: 'rabus_dynamitard', szef: 'rabus_herszt', obstawa: 'rabus_zabijaka',
+    mur: 'bale', proporzec: '#b08a2a', region: 'ameryka_pn', obszar: (lat, lon) => obszarSwiata(lat, lon) === 'ameryka_pn',
+    frakcja: 'rabusie', skarb: 'drezyna', rekwizyt: 'lup',
+    teksty: {
+      wartaTytul: { pl: 'Wartownik z Doliny', en: 'Valley lookout' },
+      wartaZakaz: (z) => ({ pl: `Stój, przybyszu. To ziemia – ${z}. Brama zamknięta, a moi chłopcy mają parę w lufach. Zawracaj, póki dzień ładny.`, en: `Hold it, stranger. This here’s ${z} land. The gate’s shut and my boys have steam in their barrels. Turn back while the day’s still nice.` }),
+      wartaWpuszcza: { pl: 'Szef mówił, że będziesz. Wchodź – i trzymaj ręce tam, gdzie je widzę.', en: 'The boss said you’d come. Come in – and keep your hands where I can see them.' },
+      skarb: { pl: 'Drezyna parowa z łupem', en: 'Steam handcar with the loot' }, skarbKrotko: { pl: 'Zabierz łup', en: 'Take the loot' },
+      skarbOk: { pl: 'Zakręcasz zawór drezyny i zdejmujesz plandekę – łup jest twój.', en: 'You shut the handcar’s valve and pull off the tarp – the loot is yours.' },
+      skarbStraz: { pl: 'Dynamitard i rewolwerowiec nie dadzą ci podejść.', en: 'The dynamiter and the gunslinger won’t let you near.' },
+    },
   },
 };
+
+/** Obszary świata, które mają już własną załogę (reszta – Wolne Chorągwie). */
+const REGIONY_ZALOG = new Set<ObszarSwiata>(['ameryka_pn']);
 
 /** Teksty fortu (PL/EN). */
 export const FORT_TEKSTY = {
@@ -196,11 +247,6 @@ export const FORT_TEKSTY = {
   sklad: { pl: 'Skład części', en: 'Parts store' },
   skladPusty: { pl: 'Wóz pilnują jeszcze strażnicy.', en: 'The cart is still guarded.' },
   skladOk: { pl: 'Uwalniasz zatrzymany wóz – w skrzyni zostało coś dla ciebie.', en: 'You free the held cart – something in the crate is yours.' },
-  maszyna: { pl: 'Ciepła maszyna', en: 'Warm machine' },
-  wozownia: { pl: 'Wozownia z ładunkiem', en: 'Coach house with the cargo' },
-  maszynaStraz: { pl: 'Majster i kusznik nie dadzą ci podejść.', en: 'The foreman and the crossbowman won’t let you near.' },
-  maszynaOk: { pl: 'Zakręcasz zawór i wyciągasz rozgrzany rdzeń – maszyna stygnie z sykiem.', en: 'You close the valve and pull out the glowing core – the machine cools with a hiss.' },
-  wozowniaOk: { pl: 'Odzyskujesz ładunek z wozowni.', en: 'You recover the cargo from the coach house.' },
   rada: { pl: 'Dom rady', en: 'Council house' },
   radaWejdz: { pl: 'Wejdź do domu rady', en: 'Enter the council house' },
   radaOpis: (z: string) => ({ pl: `Dom rady – tu ${z} trzyma zapasy i swoich najlepszych. Wejdziesz?`, en: `The council house – ${z} keep their stores and their best here. Go in?` }),
@@ -211,14 +257,8 @@ export const FORT_TEKSTY = {
   wyzwolonyZnak: { pl: 'Fort jest wolny – do twojego następnego wejścia do gry.', en: 'The fort is free – until you next enter the game.' },
   nazwaRady: (z: string) => ({ pl: `Dom rady (${z})`, en: `Council house (${z})` }),
   mur: (z: string) => ({ pl: `Mur fortu (${z})`, en: `Fort wall (${z})` }),
-  // Warta pokojowa (właściciel 14.12.2026): nie atakuje, dopóki nikt jej nie zaatakuje; mówi, że to ich ziemia.
-  wartaTytul: (tryby: boolean) => (tryby ? { pl: 'Wartownik klanu', en: 'Clan sentry' } : { pl: 'Wartownik Chorągwi', en: 'Banner sentry' }),
-  wartaZakaz: (z: string, tryby: boolean) => (tryby
-    ? { pl: `Stój, wędrowcze! To ziemia – ${z}. Obcym wstęp wzbroniony, brama zostaje zamknięta. Idź swoją drogą, a nikt cię nie tknie.`, en: `Halt, traveller! This is the land of ${z}. No outsiders – the gate stays shut. Go your way and no one will touch you.` }
-    : { pl: `Hola! Teren – ${z}. Obcych nie wpuszczamy. Zawracaj, póki proszę grzecznie.`, en: `Oi! This is ${z} ground. No strangers allowed. Turn back while I'm still asking nicely.` }),
-  wartaWpuszcza: (tryby: boolean) => (tryby
-    ? { pl: 'Starszyzna wie o tobie. Przechodź – brama otworzy się, gdy jej dotkniesz.', en: 'The elders know of you. Pass – the gate will open at your hand.' }
-    : { pl: 'Herszt mówił, że przyjdziesz. Właź, tylko bez sztuczek.', en: 'The chief said you’d come. Get in – and no tricks.' }),
+  // Warta pokojowa (właściciel 14.12.2026): nie atakuje, dopóki nikt jej nie zaatakuje; mówi, że to ich ziemia –
+  // słowa warty i skarbu są w ZALOGI[…].teksty.
   wartaOdchodze: { pl: 'Odchodzę', en: 'I’ll go' },
   wartaAtak: { pl: '⚔ Atakuj', en: '⚔ Attack' },
   wartaDzieki: { pl: 'Dziękuję', en: 'Thank you' },

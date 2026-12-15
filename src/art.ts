@@ -1048,7 +1048,7 @@ export const GOODS_TEX = {
   pazur_niedzwiedzia: 'goods-pazur_niedzwiedzia', kiel_niedzwiedzia: 'goods-kiel_niedzwiedzia', skora_bagniaka: 'goods-skora_bagniaka', perla_bagna: 'goods-perla_bagna',
   kiel_dzika: 'goods-kiel_dzika', karapaks: 'goods-karapaks', szczypce: 'goods-szczypce',
   kolec: 'goods-kolec', rdzen_kamiennika: 'goods-rdzen_kamiennika', rog_kozicy: 'goods-rog_kozicy', pazur_szpona: 'goods-pazur_szpona', pioro_sepa: 'goods-pioro_sepa', futro_sniezne: 'goods-futro_sniezne',
-  skora_weza: 'goods-skora_weza', luska_trzcinowa: 'goods-luska_trzcinowa', skorupa_kraba: 'goods-skorupa_kraba', szronowy_krysztal: 'goods-szronowy_krysztal', zarzacy_wegielek: 'goods-zarzacy_wegielek', zarowy_tryb: 'goods-zarowy_tryb', galazka_borowego: 'goods-galazka_borowego', plotno_baby_wodnej: 'goods-plotno_baby_wodnej', sierp_poludnicy: 'goods-sierp_poludnicy', oko_licha: 'goods-oko_licha',
+  skora_weza: 'goods-skora_weza', luska_trzcinowa: 'goods-luska_trzcinowa', skorupa_kraba: 'goods-skorupa_kraba', szronowy_krysztal: 'goods-szronowy_krysztal', zarzacy_wegielek: 'goods-zarzacy_wegielek', zarowy_tryb: 'goods-zarowy_tryb', lont: 'goods-lont', luska_naboju: 'goods-luska_naboju', parowa_ostroga: 'goods-parowa_ostroga', galazka_borowego: 'goods-galazka_borowego', plotno_baby_wodnej: 'goods-plotno_baby_wodnej', sierp_poludnicy: 'goods-sierp_poludnicy', oko_licha: 'goods-oko_licha',
 } as const;
 
 /** Trophies (atlas stage 2a): 8×8 pictures from rows of letters ('.' = empty, k = outline). */
@@ -1090,6 +1090,9 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   skorupa_kraba: { rys: ['.k....k.', 'kok..kok', '.kkkkkk.', 'kooooook', 'kossooso', '.kooook.', 'k.k..k.k', '........'], pal: { o: '#c8502a', s: '#f08a5a' } },
   szronowy_krysztal: { rys: ['...kk...', '..kook..', '.kosook.', '.koosok.', '.kosook.', '..kook..', '...kk...', '........'], pal: { o: '#a8d8f0', s: '#ffffff' } },
   zarowy_tryb: { rys: ['..k..k..', '.kmmmmk.', 'kmmoommk', '.mossom.', '.mossom.', 'kmmoommk', '.kmmmmk.', '..k..k..'], pal: { k: '#2a2226', m: '#c8922a', o: '#7a4a1a', s: '#ff8a30' } },
+  lont: { rys: ['......y.', '.....kok', '....kok.', '...kok..', 'kkkok...', 'kssk....', 'kssk....', '.kk.....'], pal: { o: '#8a6a3a', s: '#c0302a', y: '#ffd060' } },
+  luska_naboju: { rys: ['........', '...kk...', '..kook..', '..kosk..', '..kosk..', '..kosk..', '.kkkkkk.', '........'], pal: { o: '#c8922a', s: '#f0d070' } },
+  parowa_ostroga: { rys: ['.k...k..', '..kok...', '.kosokk.', '..kokook', '.k.ko.ok', '....k.ok', '.....kok', '......k.'], pal: { o: '#c8922a', s: '#e8e0d0' } },
   zarzacy_wegielek: { rys: ['........', '..kkkk..', '.kossok.', 'ksyysook', 'kosyyosk', '.kossok.', '..kkkk..', '........'], pal: { o: '#2a2226', s: '#e05a20', y: '#ffd060' } },
   galazka_borowego: { rys: ['.....kk.', '....kssk', '.kk.kook', 'kssk.ko.', 'koook.k.', '.kkook..', '...kok..', '..kk....'], pal: { o: '#6a4a2a', s: '#5a9a3a' } },
   plotno_baby_wodnej: { rys: ['kkkkkkkk', 'koooooko', 'kossoook', 'kooossok', 'kosoooso', 'koooooko', '.k.k.k.k', '........'], pal: { o: '#d8e4e8', s: '#6a9ab0' } },

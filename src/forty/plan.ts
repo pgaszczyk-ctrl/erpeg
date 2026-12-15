@@ -634,7 +634,7 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
   const rekwizyty: Rekwizyt[] = [];
   const rek = (x: number, y: number, rodzaj: Rekwizyt['rodzaj']) => { if (wolne(x, y, 1.5, 2.5) && !naDrodze(x, y, 1.5 * M)) rekwizyty.push({ x, y, rodzaj, seed: (seed + rekwizyty.length * 31) >>> 0 }); };
   for (const [dx, dy, rodz] of [[-6, -3, 'skrzynia'], [-6, 1, 'beczka'], [6, -4, 'skrzynia'], [-3, 5, 'zwoje']] as const) rek(sklad.x + dx * M, sklad.y + dy * M, rodz);
-  for (const [dx, dy, rodz] of [[-4, 0, 'rury'], [4, 1, zaloga === 'tryby' ? 'zwoje' : 'lup']] as const) rek(maszyna.x + dx * M, maszyna.y + dy * M, rodz);
+  for (const [dx, dy, rodz] of [[-4, 0, 'rury'], [4, 1, Z.rekwizyt]] as const) rek(maszyna.x + dx * M, maszyna.y + dy * M, rodz);
 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = 0; i < obrys.length; i += 2) { x0 = Math.min(x0, obrys[i]); y0 = Math.min(y0, obrys[i + 1]); x1 = Math.max(x1, obrys[i]); y1 = Math.max(y1, obrys[i + 1]); }

@@ -10,7 +10,7 @@
 //  Sprawdzanie braków: node --experimental-strip-types scripts/sprawdz-miniatury.mjs
 // ============================================================================
 
-export type KsztaltHelmu = 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder';
+export type KsztaltHelmu = 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder' | 'kowbojski';
 export type KsztaltBroni = 'wielki_miecz' | 'mlot' | 'topor' | 'lina' | 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
 export type KsztaltDrugiej = 'tarcza_okragla' | 'tarcza_herbowa' | 'kula' | 'ksiega' | 'kolczan';
 export type KsztaltZbroi = 'skora' | 'kolczuga' | 'szata' | 'plaszcz';

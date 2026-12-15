@@ -127,6 +127,9 @@ for (const plik of pliki) {
     const s = sprawdz(f), ll = city.toLatLon(f.x, f.y);
     const z = f.fort.zaloga;
     if (z === 'tryby' && !wEuropie(ll.lat, ll.lon)) { console.log('BŁĄD', nazwa, f.id, 'krasnoludy poza Europą'); bledow++; }
+    // Każda załoga tylko w swoim obszarze (planer sprawdza środek skupiska, test środek fortu – sąsiedztwo granicy pomijamy).
+    const zO = ZALOGI[z].obszar;
+    if (zO && !zO(ll.lat, ll.lon)) { console.log('BŁĄD', nazwa, f.id, 'załoga', z, 'poza swoim obszarem', obszarSwiata(ll.lat, ll.lon)); bledow++; }
     // Mur wg obszaru świata (krasnoludy zawsze kamień); planer liczy go od środka skupiska, test od środka fortu.
     if (f.fort.mur !== stylMuru(z, ll) && f.fort.mur !== stylMuru(z, null)) { console.log('BŁĄD', nazwa, f.id, 'mur', f.fort.mur, 'a obszar', obszarSwiata(ll.lat, ll.lon)); bledow++; }
     console.log(`  ${ll.lat.toFixed(4)},${ll.lon.toFixed(4)} ${ZALOGI[z].nazwa.pl} · mur ${f.fort.mur} (${obszarSwiata(ll.lat, ll.lon)}) | ${s}`);

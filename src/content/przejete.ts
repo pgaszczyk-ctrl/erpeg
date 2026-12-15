@@ -3,7 +3,10 @@
 // brud i śmieci dookoła, dym. Wejście jak do lochu: wnętrze z obrysu OSM (src/loch/dom.ts, content/lochy.ts DOM).
 
 /** Kto zajął budynek. Nowy okupant = nowy wpis w FRAKCJE (+ jego wygląd w gen/przejete.ts). */
-export type Frakcja = 'chochliki' | 'bandyci' | 'krasnoludy';
+export type Frakcja = 'chochliki' | 'bandyci' | 'krasnoludy' | 'rabusie';
+
+/** Litera frakcji w id lochu domu (src/loch/mapa.ts). */
+export const LITERA_FRAKCJI: Record<Frakcja, string> = { chochliki: 'c', bandyci: 'b', krasnoludy: 'k', rabusie: 'r' };
 
 export interface OpisFrakcji {
   /** Udział wśród zajętych budynków (wagi, nie muszą się sumować do 1). */
@@ -24,6 +27,8 @@ export const FRAKCJE: Record<Frakcja, OpisFrakcji> = {
   bandyci: { waga: 1, nazwa: { pl: 'bandyci', en: 'bandits' }, deski: 0.55, zar: 0, ton: '#1e1c1a', dym: 0x4a4744 },
   // Krasnoludy (forty, etap 6): tylko dom rady i mur fortu – nigdy nie zajmują zwykłych domów (waga 0).
   krasnoludy: { waga: 0, nazwa: { pl: 'krasnoludy', en: 'dwarves' }, deski: 0, zar: 0.5, ton: '#3a2a1a', dym: 0x6a5a4a },
+  // Parowi Rabusie z Doliny (forty Ameryki Pn.): też tylko dom rady i mur.
+  rabusie: { waga: 0, nazwa: { pl: 'rabusie z Doliny', en: 'valley robbers' }, deski: 0.4, zar: 0.2, ton: '#2a1e18', dym: 0x5a524a },
 };
 
 export const PRZEJETE = {

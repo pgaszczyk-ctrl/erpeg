@@ -1,6 +1,6 @@
 // Rekwizyty fortu rysowane kodem (px generatora, światło z NW, obrys jak u budynków): wóz ze skrzyniami w składzie,
 // ciepła maszyna krasnoludów (mosiężny kocioł z trybem i żarzącym się okienkiem; zatrzymana – ciemna), wozownia
-// z ładunkiem (chorągwie), schody na mur i proporzec na wieży. Kotwica (kx, ky) = punkt na ziemi.
+// z ładunkiem (chorągwie), drezyna parowa (rabusie), schody na mur i proporzec na wieży. Kotwica (kx, ky) = punkt na ziemi.
 import { nowy, hex, hash, ustaw, obrysuj, ciemniej, jasniej, mieszaj, OBRYS, type Obraz } from '../gen/wspolne';
 import { wielokat, zKolumn, type Kolumna } from '../siedliska/rysunki';
 
@@ -65,6 +65,49 @@ export function rysujMaszyne(klatka: number, stoi: boolean): Rysunek {
   ustaw(o, 12 + (stoi ? -1 : 1), 14, hex('#a02020'));
   obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
   return { o, kx: 20, ky: 42 };
+}
+
+/**
+ * Drezyna parowa (Parowi Rabusie z Doliny): krótki odcinek toru na podkładach, platforma na kołach, mały pionowy kocioł
+ * z kominem na jednym końcu, dźwignia pompy pośrodku (kołysze się co klatkę), skrzynia z łupem pod plandeką na drugim;
+ * `stoi` = wygaszona (dźwignia w poziomie, okienko ciemne).
+ */
+export function rysujDrezyne(klatka: number, stoi: boolean): Rysunek {
+  const o = nowy(58, 44);
+  // Podkłady i szyny.
+  for (let x = 2; x < 56; x += 6) prost(o, x, 36, 4, 5, (xx, y) => (y === 36 ? DREWNO[3] : xx === x ? DREWNO[2] : DREWNO[1]));
+  for (const y of [37, 40]) for (let x = 0; x < 58; x++) ustaw(o, x, y, y === 37 ? ZELAZO[2] : ZELAZO[1]);
+  // Koła (z boku, na szynie).
+  for (const kx of [14, 42]) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+    const d = Math.hypot(x, y), a = Math.atan2(y, x) + (stoi ? 0 : klatka * 0.8);
+    if (d < 4.5) ustaw(o, kx + x, 33 + y, d > 3.3 ? ZELAZO[0] : d < 1.2 ? MOSIADZ[2] : Math.abs(Math.sin(a * 2)) < 0.3 ? ZELAZO[2] : ZELAZO[1]);
+  }
+  // Platforma (deski z mosiężną listwą).
+  prost(o, 6, 26, 46, 4, (x, y) => (y === 26 ? DREWNO[3] : y === 29 ? MOSIADZ[1] : (x - 6) % 7 === 0 ? DREWNO[0] : DREWNO[2]));
+  // Kocioł (pionowy walec) z kominem na lewym końcu.
+  for (let y = 10; y < 26; y++) for (let x = 8; x < 20; x++) {
+    const u = (x - 8) / 12;
+    let c = MIEDZ[u < 0.2 ? 3 : u < 0.55 ? 2 : u < 0.85 ? 1 : 0];
+    if (y % 5 === 0) c = MOSIADZ[1];
+    ustaw(o, x, y, c);
+  }
+  prost(o, 11, 2, 5, 8, (x, y) => (y === 2 ? ZELAZO[2] : ZELAZO[x < 13 ? 2 : 1]));
+  prost(o, 10, 1, 7, 2, () => ZELAZO[0]);
+  const zar = stoi ? [hex('#2a2224'), hex('#3a3034')] : klatka % 2 ? [hex('#ffb040'), hex('#ff7a20')] : [hex('#ffd070'), hex('#ff9030')];
+  prost(o, 11, 19, 6, 4, (x, y) => (y === 19 || x === 11 || x === 16 || y === 22 ? ZELAZO[0] : zar[(x + y) % 2]));
+  // Dźwignia pompy: słupek i belka kołysząca się (4 klatki).
+  prost(o, 27, 16, 3, 10, (x) => ZELAZO[x === 27 ? 2 : 1]);
+  const kat = stoi ? 0 : [-0.32, -0.12, 0.32, 0.12][klatka % 4];
+  for (let t = -11; t <= 11; t++) {
+    const x = Math.round(28.5 + Math.cos(kat) * t), y = Math.round(15 + Math.sin(kat) * t);
+    ustaw(o, x, y, MOSIADZ[2]); ustaw(o, x, y + 1, MOSIADZ[0]);
+  }
+  for (const t of [-11, 11]) { const x = Math.round(28.5 + Math.cos(kat) * t), y = Math.round(15 + Math.sin(kat) * t); prost(o, x - 1, y - 2, 3, 2, () => DREWNO[1]); }
+  // Skrzynia z łupem pod plandeką (wystaje złoto) na prawym końcu.
+  prost(o, 36, 16, 14, 10, (x, y) => (y === 16 || x === 36 ? DREWNO[3] : x === 49 ? DREWNO[0] : y === 21 ? ZELAZO[1] : DREWNO[2]));
+  for (let y = 11; y < 17; y++) for (let x = 37; x < 50; x++) if (y > 12 || (x > 39 && x < 47)) ustaw(o, x, y, y < 14 && x > 41 && x < 46 ? MOSIADZ[3] : (x + y) % 7 === 0 ? hex('#7a6a50') : hex('#a89a78'));
+  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
+  return { o, kx: 29, ky: 39 };
 }
 
 /** Wozownia z ładunkiem (Wolne Chorągwie): daszek na słupach, pod nim skrzynie pod plandeką. */

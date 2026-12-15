@@ -2025,7 +2025,7 @@ export class LochWnetrze {
     // najwyższe piętro (strych) dzieli się z pająkami; reszta domu należy do okupanta (DOM_FRAKCJE).
     const B = OBSADA.dom;
     // Dom rady i mur fortu (etap 6) to budynki samej osady – bez domieszki szczurów, pająków i rdzawców.
-    const zwykly = !!p.dom && p.dom.frakcja !== 'krasnoludy' && !p.mur;
+    const zwykly = !!p.dom && FRAKCJE[p.dom.frakcja].waga > 0 && !p.mur;
     const piwnica = zwykly && p.poziom === 0;
     const strych = zwykly && p.dom!.pieter >= 2 && p.poziom === p.dom!.pieter;
     const parter = zwykly && p.poziom === 1;

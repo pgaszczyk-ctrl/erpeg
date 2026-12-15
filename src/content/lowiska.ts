@@ -178,7 +178,7 @@ export interface Sztuczki {
   podzial?: { progi: number[]; rodzaj: import('./fabula').RodzajWroga };
   /** Kałuża: przy wynurzeniu (WY) albo po ataku zostaje strefa – błoto spowalnia, rdza tępi broń szybciej (tryby ze zużyciem);
    *  ogień i lód (żywioł broni bohatera) je osuszają/utwardzają. */
-  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number; typ?: 'bloto' | 'rdza' | 'szron'; coMs?: number };
+  kaluza?: { promienM: number; trwaMs: number; spowolnienie: number; typ?: 'bloto' | 'rdza' | 'szron' | 'ogien'; coMs?: number };
   /** Zasłona (etap 2b): chmura sadzy/pary/kurzu w miejscu bohatera (albo wokół stwora – `naSobie`) – w środku ekran ciemnieje
    *  na `trwaMs`; wyjdź z chmury. Broń piorunu ją rozprasza. Zapowiedź: stwór nabiera powietrza / trzepie skrzydłami. */
   zaslona?: { odM: number; zasiegM: number; zapowiedzMs: number; promienM: number; trwaMs: number; coMs: number; kolor: 'sadza' | 'para' | 'kurz'; naSobie?: boolean };

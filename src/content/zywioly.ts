@@ -54,6 +54,11 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   szronowy_upior: { mroz: 0, ogien: 1.75, swiatlo: 1.5, fizyczny: 0.75 },
   // Krasnoludy: mosiężne pancerze – piorun przechodzi, ogień ich nie rusza (żyją przy piecach).
   krasnolud_wartownik: { ogien: 0.6, piorun: 1.4 },
+  // Parowi Rabusie: przywykli do prochu i ognia, ale nie do mrozu; mosiężne pistolety przewodzą piorun.
+  rabus_zabijaka: { mroz: 1.3 },
+  rabus_rewolwerowiec: { mroz: 1.3, piorun: 1.3 },
+  rabus_dynamitard: { ogien: 0.5, mroz: 1.4 },
+  rabus_herszt: { ogien: 0.7, mroz: 1.3, fizyczny: 0.9 },
   krasnolud_kusznik: { ogien: 0.6, piorun: 1.4 },
   krasnolud_majster: { ogien: 0.5, piorun: 1.5 },
   krasnolud_wodz: { ogien: 0.5, piorun: 1.4, fizyczny: 0.9 },
