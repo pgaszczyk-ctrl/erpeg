@@ -456,7 +456,7 @@ function show(host: CharacterHost) {
       head.append(icon, el('div', 'c-card-name', nazwa));
       card.append(head, el('div', 'c-card-desc', 'esencja' in sl ? slotLabel(sl)
         : sl.goods === 'kamienie' ? tx('Kamienie z pola. Kto potrafi je zbadać?', 'Field stones. Who can examine them?')
-        : tx('Możesz sprzedać w sklepie.', 'You can sell these at a shop.')));
+        : tx('W sklepie wybierzesz rodzaj i liczbę sztuk.', 'Choose the type and quantity at a shop.')));
     }
     const head = card.querySelector<HTMLElement>('.c-card-head')!;
     const opis = el('div', 'k-opis');
@@ -566,7 +566,13 @@ function show(host: CharacterHost) {
     for (const m of ['talizman', 'talizman2', 'talizman3'] as Miejsce[]) tal.append(cell(m));
     const bag = el('div', 'sl-grid sl-bag');
     for (let i = 0; i < PLECAK.miejsc; i++) bag.append(slotCell(gear.bag[i] ?? null, { zone: 'bag', i }));
-    // Premium rows hidden until Premium exists (owner, 15 Dec 2026).
+    const blokada = el('div', 'k-zablokowane');
+    blokada.title = tx('10 zablokowanych miejsc', '10 locked slots');
+    blokada.setAttribute('role', 'img');
+    blokada.setAttribute('aria-label', blokada.title);
+    for (let i = 0; i < 10; i++) blokada.append(el('span'));
+    blokada.append(el('b'));
+    bag.append(blokada);
     lewa.append(doll, tal);
     const glowkaPlecaka = el('div', 'k-bag-head');
     glowkaPlecaka.append(el('div', 'k-sub', `Plecak ${gear.bag.length}/${PLECAK.miejsc}`));

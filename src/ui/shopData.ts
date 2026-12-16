@@ -1,6 +1,6 @@
 import { UMIEJETNOSCI, type Przedmiot } from '../content/przedmioty';
 import { itemPictureUrl, itemLargeUrl, goodsPicture, rzeczUrl } from './itemIcon';
-import type { Grupa } from '../content/sklepy';
+import { OWOCE, type Owoc } from '../content/sklepy';
 import { condition, item, type Slot } from '../inventory';
 import { bagSaleOffer } from '../shopSales';
 import { esencja } from '../content/esencje';
@@ -20,6 +20,8 @@ export interface ShopEntry {
   description: string;
   stats?: [string, string][];
   price?: number;
+  /** When set, price is per piece. */
+  maxQuantity?: number;
   diamonds?: boolean;
   action?: string;
   /** Shown in the selling list, with an explanation instead of a sale. */
@@ -52,10 +54,11 @@ export function shopItem(p: Przedmiot, index: number, price: number): ShopEntry 
   };
 }
 
-export function shopGoods(g: Grupa, index: number, name: string, count: number, value: number): ShopEntry {
-  return { id: `sell:${g}`, index, name, category: 'supplies', picture: goodsPicture(g),
-    description: 'Kupiec odkupi całą tę grupę z plecaka.', stats: [['Liczba', String(count)]],
-    price: value, action: 'SPRZEDAJ' };
+export function shopGoods(kind: Owoc, index: number, count: number): ShopEntry {
+  const good = OWOCE[kind];
+  return { id: `sell:${kind}`, index, name: good.nazwa, category: 'supplies', picture: goodsPicture(kind),
+    description: '', stats: [['Za sztukę', `${good.cena} monet`]], badge: String(count),
+    price: good.cena, maxQuantity: count, action: 'SPRZEDAJ' };
 }
 
 export function shopBagItem(slot: Exclude<Slot, { goods: unknown }>, index: number, bagIndex: number): ShopEntry {

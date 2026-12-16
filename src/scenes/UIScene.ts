@@ -96,7 +96,7 @@ export class UIScene extends Phaser.Scene {
   private accessibleDialog?: HTMLElement;
   private get hasDialog() { return !!this.dialogBox || !!this.shop || !!this.accessibleDialog; }
   private dialogButtons: { rect: Phaser.GameObjects.Rectangle; index: number; scrollable: boolean }[] = [];
-  private dialogChoose?: (i: number) => void;
+  private dialogChoose?: DialogRequest['onChoose'];
   /** The open dialog's safe way out for Escape/Space (DialogRequest.zamknij), else its last button. */
   private dialogZamknij?: number;
   // A dialog too tall for the screen (openGameMenu, long quest/riddle text…): its text + buttons scroll below
@@ -719,7 +719,7 @@ export class UIScene extends Phaser.Scene {
       this.closeDialog();
       resetTouch();
       this.dialogChoose = d.onChoose;
-      this.shop = showShop(d, i => this.chooseShop(i));
+      this.shop = showShop(d, (i, quantity) => this.chooseShop(i, quantity));
       return;
     }
     if (d.accessible) { this.showAccessibleDialog(d); return; }
@@ -1430,11 +1430,11 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
-  private chooseShop(index: number) {
+  private chooseShop(index: number, quantity?: number) {
     const shop = this.shop;
     if (!shop) return;
     const revision = shop.revision;
-    this.dialogChoose?.(index);
+    this.dialogChoose?.(index, quantity);
     // Stock refresh updates the same window. A quest/service may replace it with a dialog.
     if (this.shop === shop && shop.revision === revision) this.closeDialog();
     resetTouch();

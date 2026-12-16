@@ -695,17 +695,6 @@ export function fruitValue() {
   return goodsSlots().reduce((v, s) => v + (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0), 0);
 }
 
-/** Removes all goods from the backpack; returns their value in coins. */
-export function sellAllFruit() {
-  // Potions are kept: „Sprzedaj wszystko” is for harvests, a supply of potions is sold only on purpose.
-  // Unknown stones too: they wait to be analysed.
-  const keep = (g: Grupa) => g === 'mikstury' || g === 'kamienie';
-  const v = goodsSlots().reduce((a, s) => a + (keep(s.goods) ? 0 : groupSlotValue(s)), 0);
-  gear.bag = gear.bag.filter((s) => !('goods' in s) || keep(s.goods));
-  return v;
-}
-const groupSlotValue = (s: Goods) => (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0);
-
 // ---------------------------------------------------------------- healing potions (goods of the group 'mikstury')
 
 /** Healing potions in the backpack. */
@@ -774,8 +763,8 @@ export function groupValue(g: Grupa) {
   return goodsSlots().reduce((v, s) => v + (s.goods === g ? (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, c]) => a + c * OWOCE[f].cena, 0) : 0), 0);
 }
 
-/** Sells every thing of one group from the backpack; returns the coins. */
-export function sellGroup(g: Grupa) {
+/** Only Grandma's fruit dialogue takes the whole harvest. Shops use sellGoodsKind. */
+export function sellGroup(g: 'owoce') {
   const v = groupValue(g);
   gear.bag = gear.bag.filter((s) => !('goods' in s) || s.goods !== g);
   return v;

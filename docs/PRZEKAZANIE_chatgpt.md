@@ -1,3 +1,10 @@
+## 16.12.2026 — TEST, sprzedaż jednego rodzaju towaru i dwa szare rzędy
+
+- W sklepie, na straganie i u mechanika wybierz jeden rodzaj, następnie liczbę sztuk (domyślnie 1, przyciski −/+ lub wpisanie liczby). Cena na przycisku jest sumą. Plecak nadal grupuje towary. Osobny dialog Grażynki o owocach bez zmian.
+- `src/shopSales.ts`, `inventory.ts`, `scenes/GameScene.ts`, `scenes/UIScene.ts`, `ui/shopData.ts`, `ui/shop.ts` i `shop.css`. Sprzedaż obejmuje wyłącznie wybrany rodzaj, również w kilku stosach. Ilości ułamkowe, niedodatnie i przekraczające zapas są odrzucane.
+- `ui/character.ts`, `ui/kartaEkwipunku.css`. Pod 20 aktywnymi miejscami jest 10 szarych pól z kłódką bez napisu. Bez zmian zapisów, bazy i wersji produkcyjnej.
+- Kompilacja TEST na wycinku Rur i 124 mapach miast, tsc, Vite, `scripts/tests/shop-sales.mjs`, `browser-shop-mobile.mjs` w Chromium 1280×800 i 390×844. Sprawdzone saldo, stan drewna i chrustu, sprzedaż z dwóch stosów, talizman, sprzedaż u straganiarza, sprzęt i układ plecaka. W `browser-karta-ekwipunku.mjs` zaktualizowano oczekiwany wygląd. Bez testu na fizycznym telefonie.
+
 ## 16.12.2026 — TEST i PROD 1.123, przewrót przy ziemi
 
 - `src/chibi/LudzikChibi.ts` i `rysownik.ts` rysują osiem faz przewrotu z przysiadem. Na czas obrotu postać chowa przedmioty z dłoni. Najniższy piksel ciała opiera się o cień. Podskok i sprint bez zmian.
