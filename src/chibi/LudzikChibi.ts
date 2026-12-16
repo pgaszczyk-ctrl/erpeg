@@ -410,6 +410,10 @@ export class LudzikChibi {
     p.klatka(this.strojO, this.katIdx(this.kat - q * Math.PI / 2), 0, 50);
     for (const krok of [16, 4]) for (let k = 0; k < CHIBI.katy; k += krok) {
       const pr = krok === 16 ? 5 : 3;
+      if (krok === 16) {
+        const przewrot = this.z({ przewrot: true });
+        for (let i = 0; i < 8; i++) p.klatka(przewrot, k, i / 8, i === 0 ? 6 : 4.7);
+      }
       p.klatka(this.strojO, k, 0, pr + 0.5);
       for (const f of [0, 0.25, 0.5, 0.75]) {
         p.klatka(this.z({ chod: 1 }), k, f, pr);
@@ -720,8 +724,10 @@ export class LudzikChibi {
     const luk = 4 * t * (1 - t);
     if (unik) {
       yaw = Math.atan2(player.unikX, player.unikY);
-      o = this.z({ bieg: 1, pochyl: 0.22 });
-      faza = player.unikTyp === 0 ? 0.25 : Math.floor(t * 8) % 4 / 4;
+      const roll = player.unikTyp === 0;
+      o = roll ? this.z({ przewrot: true }) : this.z({ bieg: 1, pochyl: 0.22 });
+      // Hold the initial squat and return to it before standing.
+      faza = roll ? (Math.round(Phaser.Math.Clamp((t - .1) / .8, 0, 1) * 8) % 8) / 8 : Math.floor(t * 8) % 4 / 4;
     }
     const q = kamera?.quarter ?? 0;
     if (this.stronaSmugi !== q) {
@@ -738,7 +744,7 @@ export class LudzikChibi {
     if (unik) {
       const bok = Math.round(k / 8) * 8 % CHIBI.katy;
       kl = p.klatka(o, bok, faza, 44) ?? this.najblizsza(o, bok, faza, 16);
-      if (player.unikTyp === 0) kl = p.klatka(this.z({ przycup: 1, pochyl: 0.49, sy: 0.78 }), bok, 0, 45) ?? kl;
+      if (!kl && player.unikTyp === 0) kl = p.klatka(o, bok, 0, 45) ?? this.najblizsza(o, bok, 0, 16);
     } else if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
       const a = Math.PI / 2 - cc.kat;
       const ruch = idzie ? this.pozaKroku(o, krok, a) : o;
@@ -802,19 +808,15 @@ export class LudzikChibi {
     if (unik) {
       const {x: ux, y: uy} = rotate(player.unikX, player.unikY, q);
       const roll = player.unikTyp === 0, skok = player.unikTyp === 1;
-      const h = (roll ? 2 : skok ? 10 : 1.6) * luk;
-      // The centre of the tucked body follows the arc. Contact with the map stays at the feet.
-      const srodek = roll ? 6.5 : 0;
-      const off = rotate(0, -srodek - h, -q);
-      this.image.setPosition(player.x + off.x, player.y + off.y);
-      if (roll) {
-        this.image.setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI - srodek / sc) / kl.h);
-        this.image.setRotation((ux < -0.01 ? -1 : 1) * Math.PI * 2 * t*t*(3-2*t));
-      } else if (skok) this.image.setRotation(ux * (t - .5) * luk * .8);
+      if (!roll) {
+        const off = rotate(0, -(skok ? 10 : 1.6) * luk, -q);
+        this.image.setPosition(player.x + off.x, player.y + off.y);
+        if (skok) this.image.setRotation(ux * (t - .5) * luk * .8);
+      }
       const g = this.ped ??= this.scene.add.graphics();
       g.setDepth(player.depth - .02);
       const stopa = rotate(0, 8 * SKALA_POSTACI, -q);
-      g.fillStyle(0x20172a, .26).fillEllipse(player.x+stopa.x,player.y+stopa.y,10 - luk * 3,3);
+      g.fillStyle(0x20172a, .26).fillEllipse(player.x+stopa.x,player.y+stopa.y,roll ? 11 : 10 - luk * 3,3);
       if (!roll && !skok) for (let i=-2; i<=2; i++) {
         const d = 3 + ((i+2)*3 + t*8) % 6, len = luk * (16 - 3*Math.abs(i));
         const start = rotate(-ux*d-uy*i*2.7, -uy*d+ux*i*2.7 - 2, -q);

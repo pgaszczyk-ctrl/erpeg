@@ -59,10 +59,10 @@ try{for(const mobile of [false,true]){
  await page.waitForSelector('[data-skrot=unik]');
  await page.screenshot({path:'work/celowanie/opcje-'+mobile+'.png'});
  const key=k=>page.locator('[data-skrot='+k+']');
- assert.equal(await key('unik').inputValue(),'F');
+ assert.equal(await key('unik').inputValue(),'Shift');
  assert.equal(await key('lecz').inputValue(),'Q');
  await key('unik').selectOption('R');
- assert.equal(await key('obrot').inputValue(),'F');
+ assert.equal(await key('obrot').inputValue(),'Shift');
  await click('.k-valve');
  await page.waitForFunction(()=>!document.querySelector('#character')&&window.__game.scene.isActive('game'));
  const tex=await page.evaluate(()=>{
@@ -96,13 +96,35 @@ try{for(const mobile of [false,true]){
  }
  const anim=await page.evaluate(()=>anim);
  console.log('poses',anim.length, JSON.stringify(anim.slice(-3)));
- assert.ok(anim.some(a=>a.mode===0&&Math.abs(a.angle)>0.1));
+ assert.ok(anim.some(a=>a.mode===0));
+ assert.ok(anim.filter(a=>a.mode===0).every(a=>a.angle===0&&a.h===0),'no sprite spin or vertical lift');
+ // Inspect every pose independently of display refresh rate. Its opaque outline must meet the shadow.
+ const roll=await page.evaluate(()=>{
+   const p=sc.player,a=sc.ludzik3d,now=sc.time.now;
+   const frames=[];
+   p.unikTyp=0;
+   for(let i=0;i<=8;i++){
+     p.unikStart=now-(.1+i*.1)*340;p.unikDo=p.unikStart+340;
+     a.update(p,0);
+     const img=a.image,c=img.texture.getSourceImage(),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+     let j=c.width*c.height-1;
+     while(j>=0&&data[j*4+3]<128)j--;
+     const ground=img.y+(Math.floor(j/c.width)+1-img.displayOriginY)*img.scaleY;
+     frames.push({key:img.texture.key,gap:ground-p.y-img.getData('chibiStopa')*img.scaleY});
+   }
+   p.unikDo=0;p.unikTyp=2;
+   return frames;
+ });
+ console.log('roll',roll);
+ assert.ok(roll.every(f=>Math.abs(f.gap)<.01),'grounded throughout roll');
+ assert.equal(new Set(roll.map(f=>f.key)).size,8);
+ assert.equal(roll[0].key,roll[8].key,'finish crouched');
  assert.ok(anim.some(a=>a.mode===1&&a.h>4));
  assert.ok(anim.some(a=>a.mode===2&&a.lines>15));
  await click('.tel-portret');
  await click('[data-strona=opcje]');
  await click('.k-opcje section:last-child button');
- assert.equal(await key('unik').inputValue(),'F');
+ assert.equal(await key('unik').inputValue(),'Shift');
  await click('.k-opcje section:first-child button:first-of-type');
  await page.waitForFunction(()=>window.__game.scene.getScene('ui').hasDialog);
  await page.keyboard.press('Escape');

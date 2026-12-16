@@ -1,6 +1,6 @@
 import { tx } from './i18n';
 
-const domyslne = { unik: 'F', lecz: 'Q', moc: 'H', akcja: 'E', obrot: 'R' };
+const domyslne = { unik: 'Shift', lecz: 'Q', moc: 'H', akcja: 'E', obrot: 'R' };
 type Ruch = keyof typeof domyslne;
 const ruchy = Object.keys(domyslne) as Ruch[];
 const dostepne = [...'EFGHKLNOPQRTUVXBY1234567890', 'Shift'];
