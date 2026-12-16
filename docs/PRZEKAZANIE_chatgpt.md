@@ -11,6 +11,10 @@
 - Kontrola indeksów wykazała nieunikalne imiona. Zawężona migracja wiąże NOWE zweryfikowane zgłoszenia z player_id; stare niezweryfikowane pozostają tylko dla admina, bez zgadywania właściciela. Regresja obejmuje dwie postacie o tym samym imieniu, role anon, limit trzech zgłoszeń/dzień i złe współrzędne. Draft produkcyjny zawiera także nowy klient portów; TypeScript/Vite i PC/telefon przeszły w osobnym worktree z patchami 1.042/1.043 i przygotowanymi mapami.
 - PRODUKCJA, WERSJA i produkcja/ bez zmian: potrzebna jawna zgoda na release według AGENTS.md. Gotowy draft poprawki auth/admina przechodzi próbę zastosowania do przypiętej produkcji. Opis ustawień właściciela i nadal otwartych ryzyk (ekonomia, Arena, limity API, PKCE, izolacja TEST) w docs/BEZPIECZENSTWO_2026-11-04.md. Nie traktować tej partii jako kompletnego zabezpieczenia gry.
 
+## 16.12.2026 — Proceduralne zmiany na całym świecie
+
+- W AGENTS.md i CLAUDE.md zapisano decyzję właściciela. Podane miejsca służą do testów wspólnych reguł. Sprawdzaj też przykład w innym kraju i zgłaszaj braki danych. Sprawdzono zgodność wpisów. Zmiana dotyczy tylko dokumentacji.
+
 ## 2026-11-04 — cieńsze obrysy budynków i zaznaczenie interakcji
 
 - Właściciel wskazał zbyt ciężkie obrysy budynków i za duże ramki postaci/wejść na zrzucie gry.
