@@ -43,7 +43,7 @@ export interface ShopHandle {
   destroy: () => void;
 }
 
-export function showShop(initial: DialogRequest, choose: (i: number) => void): ShopHandle {
+export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose']): ShopHandle {
   let request = initial;
   let selected = request.shop!.entries[0]?.id;
   let selectedCategory: string | undefined;
@@ -161,16 +161,48 @@ export function showShop(initial: DialogRequest, choose: (i: number) => void): S
       detail.append(hero, el('h3', '', entry.name));
       const stats = el('dl', 's26-stats');
       for (const [label, value] of entry.stats ?? []) stats.append(el('dt', '', label), el('dd', '', value));
-      detail.append(stats, el('p', 's26-description', entry.description));
+      detail.append(stats);
+      if (entry.description) detail.append(el('p', 's26-description', entry.description));
       const pay = (entry.price === undefined ? '' : `${number(entry.price)} ${entry.diamonds ? entry.price === 1 ? 'DIAMENT' : 'DIAMENTÓW' : 'MONET'}`)
         + (entry.costNote ? ` + ${entry.costNote}` : '');
+      let quantity = 1;
       const action = button('', 's26-action', () => {
         if (performance.now() - lastAction < 350) return;
-        lastAction = performance.now(); choose(entry.index);
+        lastAction = performance.now(); choose(entry.index, quantity);
       }); action.dataset.focus = 'action'; action.dataset.action = entry.id;
       action.append(el('strong', '', entry.action ?? (selling ? 'SPRZEDAJ' : 'KUP')), el('span', '', pay));
       action.disabled = !!entry.disabledReason;
       if (entry.disabledReason) detail.append(el('p', 's26-description', entry.disabledReason));
+      if (entry.maxQuantity !== undefined) {
+        const max = entry.maxQuantity;
+        const row = el('div', 's26-quantity');
+        const field = el('input');
+        field.type = 'number';
+        field.inputMode = 'numeric';
+        field.min = '1';
+        field.max = String(max);
+        field.value = '1';
+        field.setAttribute('aria-label', 'Liczba sztuk do sprzedaży');
+        const minus = button('−', '', () => set(quantity - 1));
+        const plus = button('+', '', () => set(quantity + 1));
+        minus.setAttribute('aria-label', 'Odejmij sztukę');
+        plus.setAttribute('aria-label', 'Dodaj sztukę');
+        const total = action.querySelector('span')!;
+        const update = () => {
+          quantity = field.valueAsNumber;
+          const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= max;
+          action.disabled = !valid || !!entry.disabledReason;
+          minus.disabled = !valid || quantity <= 1;
+          plus.disabled = !valid || quantity >= max;
+          total.textContent = valid ? `${number(quantity * entry.price!)} MONET` : `1–${max} szt.`;
+        };
+        const set = (n: number) => { field.value = String(n); update(); };
+        field.oninput = update;
+        field.onfocus = () => field.select();
+        row.append(minus, field, el('span', '', '/ ' + max), plus);
+        detail.append(row);
+        update();
+      }
       detail.append(action);
     } else if (!selling && category === 'ammo' && ammunition.length) {
       const hero = el('div', 's26-hero-image'); hero.append(image(itemAssetUrl(ammunition[0])));
@@ -183,7 +215,7 @@ export function showShop(initial: DialogRequest, choose: (i: number) => void): S
     const exit = button('WYJDŹ', 's26-exit', () => choose(handle.lastIndex)); exit.dataset.focus = 'exit';
     // Keep the action outside the scrollable description, including on short landscape screens.
     const info = el('div', 's26-info');
-    [...detail.children].filter(e => !e.classList.contains('s26-action')).forEach(e => info.append(e));
+    [...detail.children].filter(e => !e.matches('.s26-action, .s26-quantity')).forEach(e => info.append(e));
     detail.prepend(info);
     right.append(detail, notice, exit); body.append(left, right);
     box.append(head, bar, subtitle, body);
@@ -204,7 +236,7 @@ export function showShop(initial: DialogRequest, choose: (i: number) => void): S
   // Keep keyboard focus in this window; normal arrow/Tab/Enter button navigation stays native.
   const key = (e: KeyboardEvent) => {
     if (e.key !== 'Tab') return;
-    const focusable = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), summary')].filter(e => e.getClientRects().length);
+    const focusable = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), input, summary')].filter(e => e.getClientRects().length);
     const first = focusable[0], last = focusable.at(-1);
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }

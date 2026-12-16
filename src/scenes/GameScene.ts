@@ -29,12 +29,12 @@ import { CITY_SCENARIOS, isWithdrawnCityQuest } from '../content/questy/scenario
 import { lang } from '../i18n';
 import { legacyText, dialogueMetadata } from '../content/questy/text';
 import { shopItem, shopGoods, shopBagItem, type ShopEntry, type ShopPresentation } from '../ui/shopData';
-import { sellBagItem } from '../shopSales';
+import { sellBagItem, sellGoodsKind } from '../shopSales';
 import { SKALA_POSTACI, W } from '../skala';
 import Phaser from 'phaser';
 import { InteractionSelection, type InteractionTarget } from '../interaction';
 import { InteractionOutline } from '../interactionOutline';
-import { itemPictureUrl, goodsPicture, itemTexture, itemAssetUrl } from '../ui/itemIcon';
+import { itemPictureUrl, itemTexture, itemAssetUrl } from '../ui/itemIcon';
 import { report } from '../errlog';
 import { BIBLIOTEKA_ZAGADKI } from '../content/zagadki';
 import { TEX, PLAYER_TEX, makePlayerTexture, GOODS_TEX, artScale, peakTexture } from '../art';
@@ -124,7 +124,7 @@ import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, PLECAK, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
-  weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, groupValue, sellGroup, imbueOf, addEssence,
+  weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
@@ -427,7 +427,7 @@ export interface DialogRequest {
   grozny?: number;
   /** Show the text at once (menus), not letter by letter. */
   natychmiast?: boolean;
-  onChoose: (index: number) => void;
+  onChoose: (index: number, quantity?: number) => void;
 }
 
 interface Shot {
@@ -7673,12 +7673,7 @@ export class GameScene extends Phaser.Scene {
       picture: itemPictureUrl(id), description: 'Mechanik przywróci sprzętowi pełną wytrzymałość.',
       stats: [['Wytrzymałość', `${condition(id)!.left}/${condition(id)!.max}`]],
       price: repairCost(id), action: 'NAPRAW', refresh: true,
-    })) : tab === 1 ? goods.map((f, index) => ({
-      id: `sell:${f}`, index, name: OWOCE[f].nazwa, category: 'supplies', picture: goodsPicture(f),
-      description: 'Mechanik odkupi cały zapas tego surowca z plecaka.',
-      stats: [['Liczba', String(fruitCount(f))], ['Za sztukę', `${OWOCE[f].cena} monet`]],
-      price: fruitCount(f) * OWOCE[f].cena, action: 'SPRZEDAJ', refresh: true,
-    })) : przepisy.map((r, index) => ({
+    })) : tab === 1 ? goods.map((f, index) => ({ ...shopGoods(f, index, fruitCount(f)), refresh: true })) : przepisy.map((r, index) => ({
       id: `talizman:${r.przedmiot}`, index, name: item(r.przedmiot)!.nazwa, category: 'magic',
       picture: itemPictureUrl(r.przedmiot), icon: '🔩', description: item(r.przedmiot)!.opis ?? '',
       stats: [[tx('Trofea', 'Trophies'), skladniki(r)]],
@@ -7686,20 +7681,19 @@ export class GameScene extends Phaser.Scene {
       disabledReason: brakuje(r) ? tx('Brakuje trofeów: ', 'Missing trophies: ') + skladniki(r) : undefined,
     }));
     const text = tab === 0 ? 'Napraw sprzęt u mechanika. Jeśli jest sprawny, naprawa nie jest potrzebna.'
-      : tab === 1 ? `Mechanik skupuje rudę żelaza po ${OWOCE.ruda_zelaza.cena} monet, rudę miedzi po ${OWOCE.miedz.cena}, węgiel po ${OWOCE.wegiel.cena} i drewno po ${OWOCE.drewno.cena} monet za sztukę.`
+      : tab === 1 ? 'Mechanik skupuje rudy żelaza i miedzi, węgiel oraz drewno.'
       : tx('Mechanik złoży talizman z trofeów stworów i twojej dopłaty. Trofea sprzedasz też w każdym sklepie.', 'The mechanic will put a talisman together from creature trophies and your payment. Any shop also buys trophies.');
     this.shopDialog(p, {
       title: `Warsztat — ${p.name}`, text,
       tabs: { labels: ['NAPRAW', 'SPRZEDAJ', tx('WYTWÓRZ', 'MAKE')], active: tab, colors: [0x2f6f9f, 0x3fa34d, 0x9a6a2a] },
       buttons: [...entries.map(e => e.name), 'Wyjdź'],
-      onChoose: i => {
+      onChoose: (i, quantity = 1) => {
         if (i < 0) return this.openWorkshop(p, -1 - i);
         if (i >= entries.length) return;
         if (tab === 0) this.repairItem(fixes[i]);
         else if (tab === 1) {
-          const f = goods[i], n = fruitCount(f);
-          if (!n || !takeFruit(f, n)) return;
-          const value = n * OWOCE[f].cena;
+          const value = sellGoodsKind(goods[i], quantity);
+          if (!value) return;
           earn(value); this.emitHud(); this.save(); this.toast(`Sprzedane za ${value} monet!`);
         } else this.wytworzTalizman(przepisy[i]);
       },
@@ -8902,8 +8896,8 @@ export class GameScene extends Phaser.Scene {
       shop: { id: p.id, banner: /decathlon/i.test(p.name) ? 'decathlon' : 'kupiec_01', subtitle, entries,
         sellsAmmo: p.kind === 'shop' || p.kind === 'merchant',
         emptyText: p.kind === 'workshop' ? subtitle : undefined },
-      onChoose: (i) => {
-        req.onChoose(i);
+      onChoose: (i, quantity) => {
+        req.onChoose(i, quantity);
         if (entries.find(e => e.index === i)?.refresh) refresh();
       },
     });
@@ -9046,22 +9040,21 @@ export class GameScene extends Phaser.Scene {
     const tabs = { labels: ['🛒 Kupuj', '💰 Sprzedaj'], active: tab, colors: [0x2f6f9f, 0x3fa34d] };
     const switchTab = (i: number) => i < 0 && this.openShop(p, -1 - i);
     if (tab === 1) {
-      // All backpack contents live under Sell, one group or item at a time (owner, 15 Dec 2026: no „sell everything”).
-      const groups = (Object.keys(GRUPY) as Grupa[]).filter((g) => groupCount(g) > 0);
-      const lines = groups.map((g) => `${GRUPY[g].ikona} ${GRUPY[g].nazwa} ×${groupCount(g)} – ${groupValue(g)} monet`);
-      const all: string[] = [];
+      const stock = goodsByKind();
+      const kinds = (Object.keys(stock) as Owoc[]).filter(f => (stock[f] ?? 0) > 0 && OWOCE[f]?.cena > 0);
+      const goods = kinds.map((f, i) => shopGoods(f, i, stock[f]!));
       const bagItems = gear.bag.flatMap((slot, bagIndex) => 'goods' in slot ? [] : [{ slot, bagIndex }]);
-      const bagEntries = bagItems.map(({ slot, bagIndex }, i) => shopBagItem(slot, all.length + groups.length + i, bagIndex));
+      const bagEntries = bagItems.map(({ slot, bagIndex }, i) => shopBagItem(slot, goods.length + i, bagIndex));
       const przyWlazie = p.id.startsWith('wlaz:') ? tx('Straganiarz skupuje towar – na bilet się przyda. ', 'The trader buys goods – handy for a ticket. ') : '';
-      const text = groups.length || bagItems.length ? `${przyWlazie}Co sprzedajesz? Masz ${session.coins} monet.` : 'Plecak jest pusty. Kupiec skupuje zbiory i zwykły sprzęt.';
+      const text = goods.length || bagItems.length ? `${przyWlazie}Co sprzedajesz? Masz ${session.coins} monet.` : 'Plecak jest pusty. Kupiec skupuje zbiory i zwykły sprzęt.';
       this.shopDialog(p, {
         title, text, tabs,
-        buttons: [...all, ...lines, ...bagEntries.map(e => e.name), 'Wyjdź'],
-        onChoose: (i) => {
+        buttons: [...goods, ...bagEntries].map(e => e.name).concat('Wyjdź'),
+        onChoose: (i, quantity = 1) => {
           if (i < 0) return switchTab(i);
           let v = 0;
-          if (groups[i - all.length]) v = sellGroup(groups[i - all.length]);
-          else if (bagItems[i - all.length - groups.length]) v = sellBagItem(bagItems[i - all.length - groups.length].slot);
+          if (kinds[i]) v = sellGoodsKind(kinds[i], quantity);
+          else if (bagItems[i - goods.length]) v = sellBagItem(bagItems[i - goods.length].slot);
           else return;
           if (v <= 0) { this.openShop(p, 1); return; }
           earn(v);
@@ -9070,10 +9063,7 @@ export class GameScene extends Phaser.Scene {
           this.save();
           this.openShop(p, 1);
         },
-      }, [
-        ...groups.map((g, i) => shopGoods(g, i + all.length, GRUPY[g].nazwa, groupCount(g), groupValue(g))),
-        ...bagEntries,
-      ], () => this.openShop(p, 1), 'Sprzedaj zbiory i sprzęt ze swojego plecaka.');
+      }, [...goods, ...bagEntries], () => this.openShop(p, 1), 'Wybierz towar i liczbę sztuk.');
       return;
     }
     // Grandma Grażynka's garden tools wait at the shop nearest her village.
@@ -10269,7 +10259,7 @@ export class GameScene extends Phaser.Scene {
         shop: req.shop ? { ...req.shop, entries: [...req.shop.entries,
           ...extras.map(([name], i): ShopEntry => ({ id: `place:extra:${i}`, index: at + i, name,
             category: 'services', description: 'Porozmawiaj o tym miejscu.', action: 'ROZMAWIAJ' }))] } : undefined,
-        onChoose: (i) => (i >= at && i < at + extras.length ? extras[i - at][1]() : orig.onChoose(i >= at + extras.length ? i - extras.length : i)),
+        onChoose: (i, quantity) => (i >= at && i < at + extras.length ? extras[i - at][1]() : orig.onChoose(i >= at + extras.length ? i - extras.length : i, quantity)),
       };
     }
     req = { ...req, title: legacyText(req.title), text: legacyText(req.text), buttons:req.buttons.map(legacyText) };
@@ -10282,7 +10272,7 @@ export class GameScene extends Phaser.Scene {
     note(`okno: ${req.title} | ${req.text.slice(0, 70)}`);
     this.game.events.emit('dialog', {
       ...req,
-      onChoose: (i: number) => {
+      onChoose: (i: number, quantity?: number) => {
         note(`→ ${req.buttons[i] ?? i}`);
         consumeAttack(); // the tap/key that closed the dialog shouldn't swing the sword
         // …nor, a moment later, start the same talk again.
@@ -10290,7 +10280,7 @@ export class GameScene extends Phaser.Scene {
         // Nobody attacks during a talk (the scene is paused), nor right after it.
         this.noHurtUntil = this.game.loop.time + 1500;
         this.scene.resume();
-        req.onChoose(i);
+        req.onChoose(i, quantity);
       },
     } satisfies DialogRequest);
   }

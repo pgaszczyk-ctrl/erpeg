@@ -29,7 +29,9 @@ for(const [width,height] of [[864,390],[390,844],[1280,800],[740,330]]) {
   const bag=i=>'#character [data-zone=bag][data-key="'+i+'"]';
   const nos='[data-akcja=nos],[data-akcja=plecak]',kosz='[data-akcja=wyrzuc]';
   const gdzie=()=>page.locator(nos).getAttribute('data-akcja');
-  assert.equal(await page.locator('.k-premium').count(),0);
+  assert.equal(await page.locator('.k-zablokowane span').count(),10);
+  assert.equal(await page.locator('.k-zablokowane [data-zone],.k-zablokowane button').count(),0);
+  assert(await page.locator('.k-zablokowane').isVisible());
   assert.equal(await page.locator('.sl-bag [data-zone=bag]').count(),20);
   await click(bag(1));
   await page.waitForTimeout(300);

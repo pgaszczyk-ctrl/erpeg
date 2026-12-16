@@ -1,10 +1,10 @@
-import { condition, gear, item, zablokowany, type Slot } from './inventory';
+import { condition, gear, item, takeFruit, zablokowany, type Slot } from './inventory';
 import { tx } from './i18n';
-import { SKUP_SPRZETU } from './content/sklepy';
+import { OWOCE, SKUP_SPRZETU, type Owoc } from './content/sklepy';
 
 /** Only ordinary priced items can be resold; rewards and premium goods retain their existing rules. */
 export function bagSaleOffer(slot: Slot): { price: number; reason?: string } {
-  if ('goods' in slot) return { price: 0, reason: 'Zbiory sprzedawaj według grupy.' };
+  if ('goods' in slot) return { price: 0, reason: 'Wybierz rodzaj i liczbę sztuk.' };
   if (!('item' in slot)) return { price: 0, reason: 'Kupiec nie skupuje esencji. Zachowaj ją do nasycenia broni.' };
   const p = item(slot.item);
   if (!p) return { price: 0, reason: 'Kupiec nie zna tego przedmiotu.' };
@@ -23,4 +23,11 @@ export function sellBagItem(slot: Slot): number {
   if (at < 0 || price <= 0) return 0;
   gear.bag.splice(at, 1);
   return price;
+}
+
+/** One kind per sale, even when a stack holds several kinds or the stock spans stacks. */
+export function sellGoodsKind(kind: Owoc, quantity: number): number {
+  const price = OWOCE[kind]?.cena;
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || !(price > 0)) return 0;
+  return takeFruit(kind, quantity) ? quantity * price : 0;
 }

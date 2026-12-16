@@ -1,4 +1,5 @@
 # Exp-lore (formerly Erpeg): notes for Claude
+- TEST (16 Dec 2026) — Shops, merchants and mechanics sell one kind of goods at a time. Quantity defaults to 1, total updates before confirmation. shopSales.sellGoodsKind uses takeFruit across stacks. Keep the 20 live bag slots and 10 grey placeholders with a lock only, no label.
 - 1.123 (16 Dec 2026) — Dodge defaults to Shift. Keep saved bindings. Ground roll uses eight tucked 3D poses in LudzikChibi and rysownik. Anchor each silhouette to the ground. Jump and sprint keep their previous motion.
 - 1.122 (16 Dec 2026) — Portrait opens the bag directly. Character → Opcje includes former side actions and local key rebinding in src/skroty.ts (Shift dodge, Q heal, H skill, E interact, R rotate). Assigning a used key swaps bindings. Money sits on the right, leaders have bold gold names.
 - StworyChibi uses a boot atlas for first frames and two strides before directional animations arrive. Regenerate with node scripts/start-stworow.mjs when changing presets/rendering. Horse carts start on the first scene tick near bus stops.
