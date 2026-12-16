@@ -2,6 +2,9 @@
 
 **Read `CLAUDE.md` first.** It is the full, up-to-date description of the game: what lives where in the code, the owner's decisions and every rule. This file only repeats the rules that must never be broken, plus the git workflow for the handover.
 
+## World generation
+- **Procedural worldwide by default (owner, 16 Dec 2026).** Implement every world change through shared, data-driven rules across all supported maps worldwide. Treat places named in requests as test cases. Keep city names, country checks, coordinates, fixed geometry and individual OSM IDs out of feature activation. Respect local terrain, climate, habitats and available data. Only scope content to a specific place when the owner explicitly requests it (e.g. a local quest or unique landmark). Verify the example and an independent location in another country. Report any gaps in data or testing and label a local pilot as incomplete.
+
 ## Who you work for
 - The owner does not program. They write in Polish: answer in Polish, plainly, without jargon.
 - Verify every change yourself before reporting it: `npm run build` (typecheck + build), then `npx vite build && npx vite preview` and a Playwright check/screenshot (also at phone size, e.g. 390×844). Vite dev mode is currently broken (circular import), so use build + preview.
