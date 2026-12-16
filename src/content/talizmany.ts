@@ -19,6 +19,8 @@ export const LAMPA_TALIZMANU = 0.25;
 
 export const PRZEPISY_TALIZMANOW: PrzepisTalizmanu[] = [
   { przedmiot: 'latarenka_blon', skladniki: [{ co: 'blona_skrzydla', ile: 4 }, { co: 'sadza', ile: 2 }], zloto: 80 },
+  { przedmiot: 'naszyjnik_swietlikow', skladniki: [{ co: 'wloczka', ile: 6 }, { co: 'zywica', ile: 4 }, { co: 'blona_skrzydla', ile: 4 }], zloto: 220 },
+  { przedmiot: 'serce_arkionu', skladniki: [{ co: 'rdzen_kamiennika', ile: 2 }, { co: 'perla_bagna', ile: 2 }, { co: 'szronowy_krysztal', ile: 3 }], zloto: 800 },
   { przedmiot: 'szczurzy_naszyjnik', skladniki: [{ co: 'szczurzy_zab', ile: 8 }], zloto: 40 },
   { przedmiot: 'kocie_oko', skladniki: [{ co: 'koci_was', ile: 4 }], zloto: 60 },
   { przedmiot: 'zebaty_bieg', skladniki: [{ co: 'zebatki', ile: 5 }], zloto: 100 },

@@ -42,7 +42,7 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, testVehicle, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
-import { CelowanieReczne, roznicaKata } from '../walka/celowanieReczne';
+import { CelowanieReczne, roznicaKata, naciagLuku, zasiegNaciagu, szansaZLuku } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
 import { RZUTY } from '../chibi/choreografia';
@@ -52,7 +52,7 @@ import { touchInput, keyboardDir, consumeAttack, attackAim, resetTouch, resetKey
 import { loadingGame, loadingMapError } from '../ui/loadingMap';
 import { letGo } from '../guard';
 import { Player, PLAYER } from '../objects/Player';
-import { Slime, ENEMY_KINDS, PREDKOSC_WROGOW } from '../objects/Slime';
+import { Slime, type Trafienie, ENEMY_KINDS, PREDKOSC_WROGOW } from '../objects/Slime';
 import { CityMap, PX_PER_M } from '../map/CityMap';
 import { GoryFiltr } from '../map/GoryFiltr';
 import { GORY } from '../content/gory';
@@ -128,7 +128,7 @@ import {
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
-import { hold, mouse, cancelPress, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, worldInteraction, type WorldInteraction } from '../controls';
+import { hold, mouse, cancelPress, consumeRelease, consumeHeal, consumeInteraction, consumeStrong, consumeUnik, worldInteraction, type WorldInteraction } from '../controls';
 import { Forest, Orchards, StreetEnemies, Training, SPORTY_TEX, type SportNpc, type Station, type ForestSpot, type FruitTree } from './Ambient';
 import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
@@ -430,6 +430,7 @@ export interface DialogRequest {
 }
 
 interface Shot {
+  naciag?: number;
   sprite: Phaser.GameObjects.Image;
   /** Ammunition this shot carries (it sticks in the first creature it hits and may come back as loot). */
   strzala?: Amunicja;
@@ -603,6 +604,36 @@ export class GameScene extends Phaser.Scene {
   private bubbles: Phaser.GameObjects.Image[] = [];
   /** Enemies don't hurt the hero until then (right after a dialog). */
   private noHurtUntil = 0;
+  private przebiegUniku = 0;
+  private wektorUniku = new Phaser.Math.Vector2();
+  private static readonly UNIK = { czas: 200, ochrona: 150, przerwa: 3000, metry: 4, koszt: 0.1 };
+
+  private kosztUniku() {
+    return this.nabor?.trening ? 0 : maxStaminy(poziomPostaci(session.exp)) * GameScene.UNIK.koszt;
+  }
+
+  private ruchUniku(now: number, blokada: boolean) {
+    const p = this.player, u = GameScene.UNIK;
+    const zadany = consumeUnik();
+    if (blokada || p.isDead || this.travelling || this.leaving || (this.wSieci && now < this.wSieci.do)) {
+      p.unikDo = 0;
+      return;
+    }
+    if (zadany && now >= p.kolejnyUnik) {
+      const koszt = this.kosztUniku();
+      if (koszt && !wydajStamine(koszt, poziomPostaci(session.exp))) return;
+      this.wektorUniku.copy(p.vel);
+      if (!this.wektorUniku.lengthSq()) this.wektorUniku.copy(p.facing).negate();
+      this.wektorUniku.normalize().scale(u.metry * PX_PER_M * 1000 / u.czas);
+      this.przebiegUniku = 0;
+      p.unikDo = now + u.czas;
+      p.odpornyDo = now + u.ochrona;
+      this.noHurtUntil = Math.max(this.noHurtUntil, p.odpornyDo);
+      p.kolejnyUnik = now + u.przerwa;
+      this.dustPuff();
+      this.emitZasoby();
+    }
+  }
   /** A fresh start (login, resurrection, the power stone): enemies can't hurt for OCHRONA_MS; the hero blinks. */
   private protectUntil = 0;
   private schodzenieDoLochu = false;
@@ -938,6 +969,10 @@ export class GameScene extends Phaser.Scene {
       ciemno: () => this.city.loch ? 1 : Math.max(1 - (this.fogView?.daylight ?? 1), weather.kind === 'czysto' ? 0 : weather.cloud * 0.55),
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
+    this.celLuku = this.ostatnioTrafiony = undefined;
+    const zapamietaj = (t: Trafienie) => { if (t.fx.bohater) this.ostatnioTrafiony = t.cel; };
+    this.events.on('trafienie', zapamietaj);
+    this.events.once('shutdown', () => this.events.off('trafienie', zapamietaj));
     this.slady = new SladyStop(this, (x,y) => this.kameraTerenu?.relief?.delta(x,y));
     this.kamieniePolne = !this.city.loch && !demo.on ? new KamieniePolne(this, this.city) : undefined;
     this.ptaki = !this.city.loch ? new Ptaki(this, this.city, () => (this.fogView?.daylight ?? 1) > 0.25) : undefined;
@@ -1897,7 +1932,21 @@ export class GameScene extends Phaser.Scene {
     this.ruch?.krok(this.player, dt, now, !pieszo);
     const bx = this.player.x;
     const by = this.player.y;
-    this.moveActor(this.player, dt);
+    if (live()) this.ruchUniku(now, !pieszo || bezCelowania);
+    if (this.player.unikDo > 0) {
+      // Sample every map pixel, even in a slow frame. Stop at a wall, never skip it.
+      const u = GameScene.UNIK;
+      const elapsed = Phaser.Math.Clamp(now - (this.player.unikDo - u.czas), 0, u.czas);
+      const step = (elapsed - this.przebiegUniku) / 1000;
+      this.przebiegUniku = elapsed;
+      if (elapsed === u.czas) this.player.unikDo = 0;
+      const n = Math.max(1, Math.ceil(this.wektorUniku.length() * step));
+      for (let i = 0; i < n; i++) {
+        const x = this.player.x + this.wektorUniku.x * step / n, y = this.player.y + this.wektorUniku.y * step / n;
+        if (!this.freeFeet(x, y + FEET.dy)) { this.player.unikDo = 0; break; }
+        this.player.setPosition(x, y);
+      }
+    } else this.moveActor(this.player, dt);
     this.krokAtaku = { x: this.player.x - bx, y: this.player.y - by };
     this.ruch?.kamera(this.player, dt);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
@@ -2664,7 +2713,11 @@ export class GameScene extends Phaser.Scene {
     if (!live()) return;
     const lvl = poziomPostaci(session.exp);
     const u = this.umiejetnosc();
+    const cel = this.celPaska(), kosztUniku = this.kosztUniku();
     ustawZasobyHud({
+      unik: { czas: Math.max(0, this.player.kolejnyUnik - this.time.now) / GameScene.UNIK.przerwa,
+        stac: zasoby.s >= kosztUniku && testVehicle === 'pieszo', koszt: kosztUniku },
+      cel: cel && { nazwa: cel.nazwaWalki.replace(/\s+/g, ' '), hp: cel.udzialZycia },
       s: zasoby.s, sMax: maxStaminy(lvl), m: zasoby.m, mMax: maxMany(lvl),
       magia: this.handSkill() === 'magia', wyczerpany: wyczerpany(lvl), bezpiecznie: this.bezpiecznie,
       umiej: u, aktywna: u.id,
@@ -2897,7 +2950,7 @@ export class GameScene extends Phaser.Scene {
         // range, whichever way the hero faces (report #3, like Tibia's target).
         let dir = { x: Math.cos(swingAim), y: Math.sin(swingAim) };
         const c = this.clickWorld;
-        const naKlik = c && this.enemies.filter((e) => !e.isDead && !e.peaceful && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
+        const naKlik = c && this.enemies.filter((e) => this.moznaTrafic(e) && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
           .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
         if (naKlik) { const d = Math.hypot(naKlik.x - this.player.x, naKlik.y - this.player.y) || 1; dir = { x: (naKlik.x - this.player.x) / d, y: (naKlik.y - this.player.y) / d }; }
         this.fireShot(ranged, dir, false, now, true, !naKlik, c ? WALKA.celowanieStopnie : WALKA.celAutoStopnie);
@@ -3446,17 +3499,22 @@ export class GameScene extends Phaser.Scene {
 
   private dropFruit(x: number, y: number, fruit: Owoc, od?: { x: number; y: number }, opozn = 0) {
     const tex = GOODS_TEX[fruit];
+    const obraz = (px: number, py: number) => {
+      const img = this.add.image(px, py, tex);
+      const limit = OWOCE[fruit].grupa === 'surowce' ? 8 / Math.max(1, img.width, img.height) : Infinity;
+      return img.setScale(Math.min(artScale(tex), limit));
+    };
     if (od) {
       // Loot from a creature: pops out of the body like gold.
       przygotujLup(this);
-      const item = this.add.image(x, y, tex).setScale(artScale(tex)).setDepth(y);
+      const item = obraz(x, y).setDepth(y);
       item.setData('kind', `fruit:${fruit}`);
       this.wyrzucLup(item, od, opozn, false);
       return;
     }
     const tx = x + (Math.random() - 0.5) * 16;
     const ty = y + 4 + Math.random() * 8;
-    const item = this.add.image(x, y - 10, tex).setScale(artScale(tex)).setDepth(ty);
+    const item = obraz(x, y - 10).setDepth(ty);
     item.setData('kind', `fruit:${fruit}`);
     // Falls from the crown to the ground, then can be picked up.
     this.tweens.add({ targets: item, x: tx, y: ty, duration: 280, ease: 'Bounce.Out', onComplete: () => this.pickups.push(item) });
@@ -4896,10 +4954,12 @@ export class GameScene extends Phaser.Scene {
       let img = 'item' in sl ? this.upuscPrzedmiot(at.x, at.y, sl.item, od, 0, true) : undefined;
       if (!img) {
         przygotujLup(this);
-        const key = 'goods' in sl ? GOODS_TEX[Object.keys(sl.counts)[0] as Owoc]
+        const owoc = 'goods' in sl ? Object.keys(sl.counts)[0] as Owoc : undefined;
+        const rozmiar = owoc && OWOCE[owoc]?.grupa === 'surowce' ? 8 : 10;
+        const key = owoc ? GOODS_TEX[owoc]
           : 'esencja' in sl ? `item-esencja_${sl.esencja}` : undefined;
         img = this.add.image(at.x, at.y, key && this.textures.exists(key) ? key : TEX.questItem)
-          .setOrigin(.5, .8).setDisplaySize(10, 10).setDepth(at.y);
+          .setOrigin(.5, .8).setDisplaySize(rozmiar, rozmiar).setDepth(at.y);
         this.wyrzucLup(img, od, 0, false);
       }
       img.setData('kind', 'zKufra').setData('zKufra', sl).setData('gotowyAt', gotowyAt);
@@ -8078,6 +8138,22 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ ranged
 
+  private celLuku?: Enemy;
+  private ostatnioTrafiony?: Slime;
+  private celPaska() {
+    const widac = (e: Enemy) => e.active && e.visible && !e.isDead && !e.nietykalny && !e.inAir && !e.peaceful
+      && !e.podZiemia && !e.kukla && e.alpha > 0.3 && this.cameras.main.worldView.contains(e.x, e.y);
+    if (this.celLuku && widac(this.celLuku)) return this.celLuku;
+    let cel: Enemy | undefined, min = Infinity;
+    for (const e of this.enemies) {
+      if (e.walkaDo <= this.time.now || !widac(e)) continue;
+      if (e === this.ostatnioTrafiony) return e;
+      const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+      if (d < min) { cel = e; min = d; }
+    }
+    return cel;
+  }
+
   private readonly celowanieReczne = new CelowanieReczne();
   private bronCelowania: string | null = null;
   private przerwanieCelowania = 0;
@@ -8142,6 +8218,7 @@ export class GameScene extends Phaser.Scene {
   /** Press and hold to aim, let go to shoot (bow or magic). */
   private updateRanged(now: number, zajety: boolean, weapon: Przedmiot | null, aim: { x: number; y: number } | null) {
     const r = consumeRelease();
+    this.celLuku = undefined;
     this.aimLine.clear();
     if (zajety || this.player.isDead || this.travelling || this.leaving || this.story.busy || this.przerwanieCelowania !== hold.przerwania || this.bronCelowania !== gear.equip.bron) return;
     // Holding: a golden ring fills around the hero; full = the strong attack is ready.
@@ -8158,15 +8235,27 @@ export class GameScene extends Phaser.Scene {
         this.aimLine.strokePath();
       }
     }
-    // New controls (walka/live.ts): bow and magic shoot by dragging ATTACK – the nearest enemy in a fan that way
-    // (WALKA.wachlarzLuku 45°, WALKA.wachlarzMagii 100°).
+    // The bow follows the pointer immediately. The body turns separately. Magic keeps its fan.
     const lukNowy = !!weapon && live();
     const magia = weapon?.rodzaj === 'magia';
     const wachlarz = magia ? WALKA.wachlarzMagii : WALKA.wachlarzLuku;
-    if (aim && lukNowy) {
+    if (aim && lukNowy && !magia) {
+      const t = naciagLuku(performance.now() - hold.start);
+      const dir = this.aimDirection() ?? aim;
+      const range = zasiegNaciagu(this.shotRange('luk'), t);
+      const a = this.analizaCelu(dir, 'luk', false, wachlarz / 2, false, range, true);
+      this.celLuku = a.cel?.e;
+      const x = this.player.x, y = this.player.y, u = a.kierunek.x, v = a.kierunek.y;
+      const ex = x + u * range, ey = y + v * range, g = this.aimLine;
+      const kolor = t === 1 ? 0xffd24b : 0xfff4d2;
+      g.lineStyle(2.2, 0x24182a, 0.55).lineBetween(x, y, ex, ey);
+      g.lineStyle(0.9, kolor, 0.95).lineBetween(x, y, ex, ey);
+      g.fillStyle(kolor, 1).fillTriangle(ex, ey, ex - 5*u - 2.5*v, ey - 5*v + 2.5*u, ex - 5*u + 2.5*v, ey - 5*v - 2.5*u);
+      if (a.cel) g.lineStyle(1, kolor, 0.85).strokeCircle(a.cel.x, a.cel.y, (a.cel.e?.size ?? 4) + 2);
+    } else if (aim && lukNowy) {
       // Only a faint cone: the shot goes to the nearest enemy inside it.
-      const range = this.shotRange(magia ? 'magia' : 'luk'), h = (wachlarz / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
-      const px = this.player.x, py = this.player.y, kolor = magia ? 0x9be7ff : 0xffffff;
+      const range = this.shotRange('magia'), h = (wachlarz / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
+      const px = this.player.x, py = this.player.y, kolor = 0x9be7ff;
       this.aimLine.fillStyle(kolor, 0.08).lineStyle(1, kolor, 0.18);
       this.aimLine.beginPath();
       this.aimLine.moveTo(px, py);
@@ -8209,12 +8298,12 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-    // New controls, bow and magic: only a drag of the attack button (or the held mouse) shoots – nearest in the fan that way.
+    // The attack stick requires a drag. A mouse hold can stay still.
     if (lukNowy && !r.dragged && r.mode !== 'mouse') return;
     if (now - this.lastShot < cooldown(skill)) return;
-    const dir = pokazany ?? this.player.facing;
+    const dir = lukNowy && !magia ? this.dirFor(r.mode, r.dx, r.dy, r.dragged) : pokazany ?? this.player.facing;
     if (lukNowy) {
-      this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, true, true);
+      this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, magia, true, magia ? undefined : naciagLuku(r.held));
       return;
     }
     this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now, true, true, WALKA.celowanieStopnie, false, true);
@@ -8591,7 +8680,7 @@ export class GameScene extends Phaser.Scene {
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     if (now - this.lastShot < cooldown(skill)) return;
     const c = this.clickWorld;
-    const naKlik = c && this.enemies.filter((e) => !e.isDead && !e.peaceful && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
+    const naKlik = c && this.enemies.filter((e) => this.moznaTrafic(e) && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
       .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
     if (naKlik) {
       const d = Math.hypot(naKlik.x - this.player.x, naKlik.y - this.player.y) || 1;
@@ -8599,7 +8688,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const zasieg = this.swingReach();
-    const foe = this.enemies.filter((e) => !e.isDead && !e.peaceful && !e.inAir && e.visible && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= zasieg + e.size)
+    const foe = this.enemies.filter((e) => this.moznaTrafic(e) && e.visible && Math.hypot(e.x - this.player.x, e.y - this.player.y) <= zasieg + e.size)
       .sort((a, b) => Number(!!a.kukla) - Number(!!b.kukla) || Math.hypot(a.x - this.player.x, a.y - this.player.y) - Math.hypot(b.x - this.player.x, b.y - this.player.y))[0];
     if (!foe) return;
     const d = Math.hypot(foe.x - this.player.x, foe.y - this.player.y) || 1;
@@ -8628,13 +8717,16 @@ export class GameScene extends Phaser.Scene {
    * between); if another creature stands on the line first, that one is what the arrow really hits, so it is the target.
    * `odrzucone` = hostile creatures that are NOT available, each with the reason (too far / wall / off to the side).
    */
-  private analizaCelu(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie, najblizszy = false) {
-    const range = this.shotRange(skill, strong);
+  private moznaTrafic(e: Enemy) {
+    return e.active && !e.isDead && !e.inAir && !e.peaceful && !e.nietykalny && !e.podZiemia;
+  }
+
+  private analizaCelu(dir: { x: number; y: number }, skill: 'luk' | 'magia', strong = false, stopnie = WALKA.celowanieStopnie, najblizszy = false, range = this.shotRange(skill, strong), os = false) {
     const maxCos = Math.cos((stopnie * Math.PI) / 180);
     const px = this.player.x, py = this.player.y;
     type Pkt = { x: number; y: number; e?: Enemy };
     const points: Pkt[] = [];
-    for (const e of this.enemies) if (!e.isDead && !e.peaceful && e.visible && !e.inAir) points.push({ x: e.x, y: e.y, e });
+    for (const e of this.enemies) if (this.moznaTrafic(e) && e.visible) points.push({ x: e.x, y: e.y, e });
     for (const st of this.training.targetsOf(skill)) points.push({ x: st.x, y: st.y - 7 * SKALA_POSTACI });
     // A real opponent always wins over a dummy or a training station, and among opponents the nearest one
     // (owner, 8 Dec 2026: in the bow defence round the arrows kept going at the dummy).
@@ -8651,13 +8743,13 @@ export class GameScene extends Phaser.Scene {
       const cos = (dx * dir.x + dy * dir.y) / d;
       if (cos < maxCos) { if (t.e) odrzucone.push({ x: t.x, y: t.y, powod: 'bok', d }); continue; }
       const tier = cwiczebnyCel(t) ? 1 : 0;
-      const score = najblizszy || tier === 0 ? d : d * (2 - cos);
+      const score = os ? 1 - cos + d * 1e-9 : najblizszy || tier === 0 ? d : d * (2 - cos);
       if (tier < bestTier || (tier === bestTier && score < bestScore)) { bestTier = tier; bestScore = score; best = t; bestDir = { x: dx / d, y: dy / d }; }
     }
     // Another creature on the line before the target takes the arrow.
     if (best) {
       const d = Math.hypot(best.x - px, best.y - py);
-      const przed = this.enemies.filter((e) => !e.isDead && !e.inAir && !e.peaceful && e.visible && e !== best!.e
+      const przed = this.enemies.filter((e) => this.moznaTrafic(e) && e.visible && e !== best!.e
         && Math.hypot(e.x - px, e.y - py) < d && distToSegment(e.x, e.y, px, py, best!.x, best!.y) < e.size + 3)
         .sort((x, y) => Math.hypot(x.x - px, x.y - py) - Math.hypot(y.x - px, y.y - py))[0];
       if (przed) best = { x: przed.x, y: przed.y, e: przed };
@@ -8666,10 +8758,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** An arrow or a spell from the weapon in hand, flying in `dir` (or straight at a target near that way, aimAssist). */
-  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false, kierowany = false) {
+  private fireShot(weapon: Przedmiot, dir: { x: number; y: number }, strong: boolean, now: number, sound = true, assist = true, stopnie = WALKA.celowanieStopnie, najblizszy = false, kierowany = false, naciag?: number) {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-    if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy).kierunek;
+    const max = this.shotRange(skill, strong);
+    const range = this.bliskiZasieg || (naciag === undefined ? max : zasiegNaciagu(max, naciag));
+    if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy, range, naciag !== undefined).kierunek;
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
     const ammo = ammoOf(weapon);
@@ -8711,7 +8805,6 @@ export class GameScene extends Phaser.Scene {
     if (skill === 'magia') this.oprawa?.dlon(this.player.x + dir.x * 4, this.player.y - 7 + dir.y * 2);
     if (sound) this.combatAudio.at(shotSound(skill, strong || this.bezKosztuStrzalu), 0, () => !this.player.isDead && !this.leaving);
     this.prolog?.shot(skill);
-    const range = this.bliskiZasieg || this.shotRange(skill, strong);
     const kula = skill === 'magia' ? this.kulaOgniaStrzalu : 0;
     const spec = this.rodzajSpecjalu, arkan = spec === 'mocny_czar' && skill === 'magia', belt = spec === 'belt';
     if (arkan) efekty.teksturaKuliArkanu(this, 'kula-arkanu');
@@ -8728,7 +8821,7 @@ export class GameScene extends Phaser.Scene {
     if (belt) sprite.setScale(0.75).setTint(0xcfd6dc);
     if (kula) { sprite.setScale(0.6); this.oprawa?.sledzOgien(sprite); }
     else this.oprawa?.sledz(sprite, skill === 'magia', strong);
-    this.shots.push({ sprite, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
+    this.shots.push({ sprite, naciag, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
       vx: dir.x * speed, vy: dir.y * speed, left: range, damage: shotDamage(weapon, Math.random) * (strong ? strongFactor(skill) : 1) * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
@@ -8767,12 +8860,13 @@ export class GameScene extends Phaser.Scene {
         shot.y += shot.vy / speed * step / n;
         shot.left = Math.max(0, shot.left - step / n);
         if (this.city.buildingAt(shot.x, shot.y) !== undefined) { done = true; wTeren = true; break; }
-        const foe = this.enemies.filter(e => !e.isDead && !e.inAir && !e.peaceful && !shot.missed.has(e)
+        const foe = this.enemies.filter(e => this.moznaTrafic(e) && !shot.missed.has(e)
           // The body / falling animation must never extend the shot's actual range.
           && Math.hypot(e.x - shot.originX, e.y - shot.originY) <= shot.range + 1e-7
           && distToSegment(e.x, e.y, ox, oy, shot.x, shot.y) < e.size + 3)
           .sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
-        if (foe && !shot.wybuch && Math.random() >= hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - (shot.celnoscMinus ?? 0))) {
+        const baza = foe ? hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - (shot.celnoscMinus ?? 0)) : 0;
+        if (foe && !shot.wybuch && Math.random() >= szansaZLuku(baza, shot.naciag ?? 0, !!foe.cwiczebny)) {
           shot.missed.add(foe);
           this.practiced(shot.skill);
           this.missText(foe.x, foe.y, foe.kind.scale);
@@ -8784,7 +8878,7 @@ export class GameScene extends Phaser.Scene {
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
-          const instant = shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
+          const instant = !foe.cwiczebny && shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
           const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol };
           const hpPrzed = foe.hp;
           const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe);

@@ -5,8 +5,8 @@ import { GEN_DOTS as G } from './ziemia09';
 import { MGLA } from '../content/mgla';
 import { lampaBonus } from '../inventory';
 
-// Makieta ma 122 piksele grafiki promienia. Miejsce na przyszłe premie talizmanów.
-export function zasiegLampy(bonus = 0) { return 122 / G * 0.9 * (1 + bonus); }
+// Połowa dawnego promienia. Premia z założonych talizmanów dotyczy tylko bohatera.
+export function zasiegLampy(bonus = 0) { return 61 / G * 0.9 * (1 + bonus); }
 const TAU = Math.PI * 2, N = 720;
 const C = Float32Array.from({ length: N }, (_, i) => Math.cos(i * TAU / N));
 const S = Float32Array.from({ length: N }, (_, i) => Math.sin(i * TAU / N));
@@ -68,16 +68,16 @@ export class Noc {
   private lastX = NaN;
   private lastY = NaN;
   private lastDark = -1;
-  private lastSide = 0;
+  private lastRadius = 0;
   private static id = 0;
   constructor(private scene: Phaser.Scene, private city: CityMap, private mapa: MapRenderer) {}
 
-  update(now: number, cam: Phaser.Cameras.Scene2D.Camera, hero: { x:number; y:number; facing:{x:number} }, dark: number) {
+  update(now: number, cam: Phaser.Cameras.Scene2D.Camera, hero: { x:number; y:number }, dark: number) {
     if (dark < 0.002 || this.city.loch) { this.img?.setVisible(false); return; }
     const v = cam.worldView;
     if (!v.width || !v.height) return;
     const x = Math.round(hero.x*G)/G, y = Math.round(hero.y*G)/G;
-    const side = hero.facing.x < -0.1 ? -1 : 1;
+    const r = zasiegLampy(lampaBonus());
     const scale = Math.min(G, 1050/(v.width+48), 850/(v.height+48));
     const w = Math.ceil((v.width+48)*scale), h = Math.ceil((v.height+48)*scale);
     if (!this.tex || !this.img) {
@@ -86,11 +86,11 @@ export class Noc {
       this.scene.events.once('shutdown', () => { this.img?.destroy(); this.scene.textures.remove(tex); });
     }
     const im = this.img, tex = this.tex;
-    const still = x === this.lastX && y === this.lastY && side === this.lastSide;
+    const still = x === this.lastX && y === this.lastY;
     const fits = im.visible && tex.width === w && tex.height === h &&
       v.x >= im.x+5 && v.y >= im.y+5 && v.right <= im.x+im.displayWidth-5 && v.bottom <= im.y+im.displayHeight-5;
-    if (fits && dark === this.lastDark && now - this.lastDraw < (still ? 245 : 32)) return;
-    this.lastX = x; this.lastY = y; this.lastSide = side; this.lastDark = dark;
+    if (fits && r === this.lastRadius && dark === this.lastDark && now - this.lastDraw < (still ? 245 : 32)) return;
+    this.lastX = x; this.lastY = y; this.lastRadius = r; this.lastDark = dark;
     this.lastDraw = now;
     const ox = Math.floor(v.x-24), oy = Math.floor(v.y-24);
     if (tex.width !== w || tex.height !== h) tex.setSize(w,h);
@@ -110,7 +110,6 @@ export class Noc {
       blask(g,l.szczytX,l.szczyt,19,'0,0,0',0.72);
     }
     for (const q of windows) blask(g,q.x/G,q.y/G,12,'0,0,0',0.48);
-    const r = zasiegLampy(lampaBonus());
     promienie(this.d,this.city,this.mapa,x,y,r);
     g.save();
     g.beginPath();
@@ -144,12 +143,6 @@ export class Noc {
     g.globalCompositeOperation = 'destination-out';
     blask(g,x,y-1,10,'0,0,0',0.95,1.3);
     g.globalCompositeOperation = 'source-over';
-    // Mała mosiężna lampa przy dłoni, widoczna również gdy kamera jest oddalona.
-    const a = x+side*5, b = y+1;
-    blask(g,a,b,8,'255,174,55',0.48);
-    g.fillStyle='#4b2a1c'; g.fillRect(a-1.75,b-2.5,3.5,5); g.fillRect(a-1,b-3.5,2,1);
-    g.fillStyle='#ffae3d'; g.fillRect(a-1.25,b-1.75,2.5,3.5);
-    g.fillStyle='#fff7bd'; g.fillRect(a-0.75,b-1.25,1.5,2.5);
     // Ta sama krótka, bursztynowa faza co w makiecie. Znika przy pełnej nocy.
     if (dark < 1) {
       g.fillStyle = 'rgba(183,66,34,' + (0.32*(1-dark)) + ')';

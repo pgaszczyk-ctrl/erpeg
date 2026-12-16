@@ -52,6 +52,7 @@ export interface Przedmiot {
    * 'celnosc' = łatwiej trafić (CELNOSC_PRZEDMIOTU punktów procentowych, Zegarek czeladnika),
    * 'obrona' = talizman liczony do obrony jak zbroja (jego `moc`, Filtr aetherowy).
    */
+  premiaSwiatla?: number;
   efekt?: 'swiatlo' | 'pioruny' | 'szczescie' | 'szybkosc' | 'zycie' | 'celnosc' | 'obrona' | 'lampa';
   /**
    * The item's own power (`efekt`) works only from this level of its weapon skill (owner, 24 Nov 2026: an unskilled
@@ -209,7 +210,11 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'karabin_trybunal', nazwa: 'Karabin „Trybunał”', miejsce: 'bron', rodzaj: 'luk', amunicja: 'naboje', moc: 16, cena: 0, wytrzymalosc: 1600, opis: 'Parowy karabin wyborowy. Wyrok zapada z daleka.' },
   // Elzet 10 (owner's quest, 30 Oct 2026; content/elzet.ts): the robot's gifts. Numbers temporary.
   // Talizmany z trofeów (atlas, etap 2b; przepisy: content/talizmany.ts, warsztat mechanika → „Wytwórz”).
-  { id: 'latarenka_blon', get nazwa() { return tx('Latarenka z błon', 'Membrane lantern'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'lampa', get opis() { return tx('Błony gacka napięte na drucie, w środku tli się sadza. Twoja lampa świeci nocą o 25% dalej.', 'Bat membranes on a wire frame with soot glowing inside. Your lamp reaches 25% further at night.'); } },
+  { id: 'latarenka_blon', get nazwa() { return tx('Latarenka z błon', 'Membrane lantern'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'lampa', get opis() { return tx('Błony gacka napięte na drucie, w środku tli się sadza. Nocą widzisz o 25% dalej.', 'Bat membranes on a wire frame with soot glowing inside. You see 25% farther at night.'); } },
+  { id: 'naszyjnik_swietlikow', get nazwa() { return tx('Naszyjnik świetlików', 'Firefly necklace'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'lampa', premiaSwiatla: 0.5,
+    get opis() { return tx('W kroplach żywicy migoczą świetliki. Nocą widzisz o 50% dalej.', 'Fireflies flicker in drops of resin. You see 50% farther at night.'); } },
+  { id: 'serce_arkionu', get nazwa() { return tx('Serce Arkionu', 'Heart of Arkion'); }, miejsce: 'talizman', moc: 0, cena: 0, jakosc: 3, efekt: 'lampa', premiaSwiatla: 1,
+    get opis() { return tx('Kryształ pulsuje w rytmie twojego serca. Podwaja promień światła w nocy.', 'The crystal pulses with your heartbeat. Doubles your light radius at night.'); } },
   { id: 'szczurzy_naszyjnik', get nazwa() { return tx('Szczurzy naszyjnik', 'Rat-tooth necklace'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', get opis() { return tx('Sznurek szczurzych zębów. Potwory i bandy dają 10% więcej monet.', 'A string of rat teeth. Monsters and gangs give 10% more coins.'); } },
   { id: 'kocie_oko', get nazwa() { return tx('Kocie oko', 'Cat’s eye'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'celnosc', get opis() { return tx('Kocie wąsy splecione wokół szkiełka. Trafiasz pewniej (+10% trafień).', 'Cat whiskers woven round a glass bead. You hit more surely (+10% hits).'); } },
   { id: 'zebaty_bieg', get nazwa() { return tx('Zębaty bieg', 'Cog gear'); }, miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', get opis() { return tx('Pięć zębatek żuka w małym mechanizmie. Chodzisz o 4% szybciej.', 'Five beetle cogs in a little mechanism. You walk 4% faster.'); } },

@@ -64,6 +64,8 @@ const STROJE: Record<string, Record<string, unknown>> = {
   urzednik: { styl: 'A', kolory: { skora: '#e8b48e', wlosy: '#c8c4bc', ...MUNDUR }, fryz: 'krotkie', mankiet: 1 },
   trener: { styl: 'A', kolory: { skora: '#c68b62', wlosy: '#2a2020', ...MUNDUR }, fryz: 'jez', podwiniete: 1, pas: 1, bron: 'miecz', tarcza: 1 },
   rekrut_m: { styl: 'A', kolory: { skora: '#e8b48e', wlosy: '#7a4a2a', ...MUNDUR }, fryz: 'krotkie', podwiniete: 1, pas: 1, bron: 'miecz' },
+  kamil: { styl: 'A', kolory: { skora: '#c5885c', wlosy: '#28212a', ...MUNDUR }, fryz: 'jez', naramiennik: 1, bron: 'miecz' },
+  rafal: { styl: 'A', kolory: { skora: '#f1bf97', wlosy: '#e1ab52', ...MUNDUR }, fryz: 'krotkie', mankiet: 1, bron: 'miecz' },
   rekrut_k: { styl: 'A', plec: 'k', kolory: { skora: '#f1c7a5', wlosy: '#2a2226', ...MUNDUR }, fryz: 'kucyk', podwiniete: 1, pas: 1, bron: 'miecz' },
 };
 const H_DOROSLY = 24;
@@ -93,6 +95,7 @@ class Partner {
   private gfx: Phaser.GameObjects.Graphics;
   trafienia = 0;
   odpadl = false;
+  pauzaDo = 0;
   readonly maxHp: number;
   private pas?: { c: Pt; n: Pt; r?: number; faza: number; skok: number; kier: number; t0: number };
   constructor(private n: NaborStrazy, readonly s: Aktor, readonly tryb: Tryb, private o: { hp: number; prog?: number; cios: number; odstepMs: number; predkosc: number; zasieg: number; pas?: { c: Pt; n: Pt; r?: number } }, onProg?: () => void) {
@@ -112,7 +115,7 @@ class Partner {
   }
   private mysl(now: number) {
     const s = this.s, p = this.n.h.player;
-    if (this.stan === 'koniec' || this.odpadl) { s.vel.set(0, 0); this.gfx.clear(); return; }
+    if (this.stan === 'koniec' || this.odpadl || now < this.pauzaDo) { s.vel.set(0, 0); this.gfx.clear(); return; }
     if (this.tryb === 'tarcza') {
       // Runs round the square (owner, 7 Dec 2026: „trener musi biegać dookoła areny”), now and then turning back.
       const P = this.pas!, R = P.r ?? 6 * M;
@@ -170,6 +173,11 @@ export class NaborStrazy {
   private partnerzy: Partner[] = [];
   private runda: null | { tryb: 'sparing' | 'dwojka' | 'tarcza' | 'obrona'; pula: number } = null;
   private odliczanie = 0;
+  private katObrony = 0;
+  get trening() {
+    return !!this.runda || (this.s?.status === 'aktywny' && this.tutaj &&
+      (this.s.etap === 'kukla' || this.s.etap.startsWith('luk_')) && this.blisko(this.plac, NABOR.placWyjscieM * M));
+  }
   private licznik?: HTMLDivElement;
   private wskazowkaMocny = false;
   private ostatniEtap = '';
@@ -485,7 +493,7 @@ export class NaborStrazy {
     // Tadeusz and Julka spar each other from the start, away from the dummy (owner, 7 Dec 2026),
     // unless they are the hero's opponents right now.
     if (!this.runda || (this.runda.tryb !== 'obrona' && this.runda.tryb !== 'dwojka')) this.paraSparingowa();
-    if (!this.kukla?.active && this.runda?.tryb !== 'tarcza') this.postawKukle();
+    if (!this.kukla?.active && this.runda?.tryb !== 'tarcza' && this.runda?.tryb !== 'obrona') this.postawKukle();
   }
   /**
    * The training square looks like one (owner, 7 Dec 2026: „NPC w krzakach, nie widać co się dzieje… narysuj arenę
@@ -606,6 +614,14 @@ export class NaborStrazy {
       if (s.tarcza >= NABOR.tarczaLuk) this.h.scene.time.delayedCall(0, () => { if (this.runda?.tryb === 'tarcza') this.koniecTarczy(); });
     } else if (this.runda.tryb === 'obrona' && strzala && !p.odpadl) {
       p.trafienia++;
+      p.s.segmentyTreningu = NABOR.obronaTrafien - p.trafienia;
+      p.s.vel.set(0, 0);
+      if (p.trafienia >= NABOR.obronaTrafien) {
+        // Exclude the recruit immediately, even for the next arrow of this frame.
+        // Destroy after the hit event returns to Slime.hit.
+        p.odpadl = p.s.nietykalny = p.s.peaceful = true;
+        p.s.setVisible(false);
+      } else p.pauzaDo = this.h.scene.time.now + 500;
     } else if (this.runda.tryb === 'dwojka' && wrecz && !this.wskazowkaMocny) {
       this.wskazowkaMocny = true;
       this.h.toast(this.dotyk ? tx('⚡ Mocny atak: przycisk specjalny obok ATAKU. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: the special button next to ATTACK. It uses stamina – see the tube by the portrait.') : tx('⚡ Mocny atak: Q. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: Q. It uses stamina – see the tube by the portrait.'), 6500);
@@ -647,7 +663,8 @@ export class NaborStrazy {
     const a = this.h.spawn(at.x, at.y) as Aktor;
     a.cwiczebny = true;
     a.roam = 0;
-    a.setData('chibiStwor', { o: STROJE[stroj], wys: 1, bron: true });
+    a.setData('chibiStwor', { o: STROJE[stroj], wys: H_DOROSLY / 20, bron: true, npc: true });
+    if (tryb === 'obrona') a.segmentyTreningu = NABOR.obronaTrafien;
     Object.defineProperty(a, 'nazwaWalki', { get: () => nazwa });
     const p = new Partner(this, a, tryb, o, onProg);
     this.partnerzy.push(p);
@@ -691,7 +708,7 @@ export class NaborStrazy {
     const o = { hp, prog: Math.round(hp * NABOR.dwojkaOdpada), cios: NABOR.rekrutCios, odstepMs: 2300, predkosc: this.predkosc(0.45), zasieg: 3 * M };
     const odpada = (kto: string) => () => {
       const p = this.partnerzy.find((q) => q.stan === 'koniec' && !q.odpadl);
-      if (p) { p.odpadl = true; p.s.setAlpha(0.5); }
+      if (p) { p.odpadl = true; this.h.usun(p.s); }
       this.h.toast(tx(`${kto} odpada!`, `${kto} steps out!`), 2500);
       if (this.partnerzy.every((q) => q.odpadl)) this.koniecDwojki();
     };
@@ -742,36 +759,45 @@ export class NaborStrazy {
   }
 
   private startObrona() {
-    const s = this.s!;
-    const hero = { x: this.h.player.x, y: this.h.player.y };
-    const range = this.h.shotRange();
-    const R0 = Phaser.Math.Clamp(range * 0.85, 10 * M, 18 * M);
-    // At most half the reference imp's speed, and never so fast that eight clean shots can't be made in time.
-    const cd = cooldown('luk') / 1000;
-    const vImp = STWORY_AI.chochlik.predkosc * M * NABOR.obronaPredkosc;
-    const v = Math.min(vImp, R0 / (NABOR.obronaTrafien * 4 * cd * NABOR.obronaZapas));
+    if (!this.plac || this.runda || this.s?.etap !== 'luk_obrona') return;
+    this.wyczysc();
+    this.narysowane = '';
+    this.s.blokadaDo = undefined; // Legacy saves may still have the former five-minute lock.
     this.runda = { tryb: 'obrona', pula: 100 };
-    this.wyczysc(); this.narysowane = '';
-    const imiona: [string, string][] = [['Tadeusz', 'rekrut_m'], ['Julka', 'rekrut_k'], ['Kamil', 'rekrut_m'], ['Rafał', 'rekrut_m']];
-    const a0 = Math.random() * Math.PI * 2;
-    imiona.forEach(([kto, stroj], i) => {
-      let at: Pt | null = null;
-      for (let k = 0; k < 16 && !at; k++) {
-        const a = a0 + (i / 4) * Math.PI * 2 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.2;
-        for (const f of [1, 0.85, 0.7]) {
-          const q = { x: hero.x + Math.cos(a) * R0 * f, y: hero.y + Math.sin(a) * R0 * f };
-          if (wolne(this.h.city, q.x, q.y)) { at = q; break; }
-        }
-      }
-      this.spawnPartner(at ?? { x: hero.x + (i - 1.5) * 8, y: hero.y - R0 }, stroj, kto, 'obrona', { hp: 1e9, cios: 0, odstepMs: 0, predkosc: v, zasieg: 0 });
-    });
-    this.h.toast(tx(`Podejście ${s.podejscia + 1}/${NABOR.obronaPodejsc}. Dwa trafienia wyłączają rekruta!`, `Try ${s.podejscia + 1}/${NABOR.obronaPodejsc}. Two hits put a recruit out!`), 3500);
+    this.h.player.setPosition(this.plac.x, this.plac.y);
+    this.h.player.vel.set(0, 0);
+    this.h.player.kolejnyUnik = 0;
+    this.odliczanie = this.h.scene.time.now + 3000;
+    this.katObrony = Math.random() * Math.PI * 2;
+  }
+
+  private dolaczRekruta() {
+    const i = this.partnerzy.length;
+    const [kto, stroj] = [['Tadeusz', 'rekrut_m'], ['Julka', 'rekrut_k'], ['Kamil', 'kamil'], ['Rafał', 'rafal']][i];
+    const c = this.plac!, hero = this.h.player;
+    const R = Phaser.Math.Clamp(this.h.shotRange() * 0.85, 10 * M, (NABOR.placOgrodzenieM - 2) * M);
+    const kat = this.katObrony + [0, Math.PI, Math.PI / 2, -Math.PI / 2][i];
+    // Choose a clear entry on the ring, never directly underneath a moving hero.
+    let at = c, best = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      const a = kat + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12;
+      const p = this.miejsceNa(Math.cos(a) * R / M, Math.sin(a) * R / M);
+      const d = Math.hypot(p.x - hero.x, p.y - hero.y);
+      const score = Math.min(d, R) - k * 0.2 - (this.partnerzy.some(q => !q.odpadl && Math.hypot(q.s.x-p.x, q.s.y-p.y) < 6*M) ? R : 0);
+      if (score > best) { at = p; best = score; }
+      if (score >= R - 0.01) break;
+    }
+    const cd = cooldown('luk') / 1000;
+    const vmax = Math.min(STWORY_AI.chochlik.predkosc * M * NABOR.obronaPredkosc,
+      R / (NABOR.obronaTrafien * 4 * cd * NABOR.obronaZapas));
+    const predkosc = vmax * (this.s!.podejscia >= NABOR.obronaUlatwieniePo ? NABOR.obronaSpowolnienie : 1);
+    const p = this.spawnPartner(at, stroj, kto, 'obrona', { hp: 1e9, cios: 0, odstepMs: 0, predkosc, zasieg: 0 });
+    p.s.walkaDo = Infinity;
   }
 
   private krokRundy(now: number) {
     const r = this.runda!, s = this.s!, c = this.plac!;
     const hero = this.h.player;
-    if (now < this.odliczanie) { for (const p of this.partnerzy) p.s.vel.set(0, 0); return; }
     // Leaving the square ends the try without counting it.
     if (Math.hypot(hero.x - c.x, hero.y - c.y) > NABOR.placWyjscieM * M) {
       this.runda = null;
@@ -782,29 +808,22 @@ export class NaborStrazy {
       return;
     }
     if (r.tryb !== 'obrona') return;
-    // Contact is settled before the last hit of the same update (design).
-    const kontakt = this.partnerzy.some((p) => !p.odpadl && Math.hypot(p.s.x - hero.x, p.s.y - hero.y) < p.s.size + 6);
+    if (now < this.odliczanie) return;
+    for (const p of this.partnerzy) if (p.odpadl && p.s.active) this.h.usun(p.s);
+    while (this.partnerzy.length < 4 && this.partnerzy.filter(p => !p.odpadl).length < 2) this.dolaczRekruta();
+    const kontakt = now >= hero.odpornyDo && this.partnerzy.some(p => !p.odpadl &&
+      Math.hypot(p.s.x - hero.x, p.s.y - hero.y) < p.s.size + 6);
     if (kontakt) {
-      s.podejscia++;
-      if (s.podejscia >= NABOR.obronaPodejsc) {
-        this.runda = null;
-        this.zabierzAktorow();
-        void this.zmien(() => { s.blokadaDo = serverNow() + NABOR.obronaPrzerwaMin * 60_000; }, () => this.mowTrener(tx(`Odpocznij, wróć za jakiś czas i spróbujemy znowu. Najwcześniej o ${this.godzina(s.blokadaDo!)}.`, `Rest, come back in a while and we will try again. At ${this.godzina(s.blokadaDo!)} at the earliest.`), tx('Dobrze', 'All right'), () => {}));
-        return;
-      }
-      this.cichoZapisz();
-      this.h.toast(tx(`Dotknęli cię! Podejście ${s.podejscia + 1}/${NABOR.obronaPodejsc} za chwilę…`, `They reached you! Try ${s.podejscia + 1}/${NABOR.obronaPodejsc} in a moment…`), 2500);
-      this.zabierzAktorow();
       this.runda = null;
-      this.odliczanie = now + 2500;
-      this.h.scene.time.delayedCall(2500, () => { if (this.s?.etap === 'luk_obrona' && !this.zniszczony) this.startObrona(); });
+      this.zabierzAktorow();
+      this.narysowane = '';
+      s.podejscia++;
+      this.cichoZapisz();
+      const tekst = s.podejscia === NABOR.obronaUlatwieniePo
+        ? tx('Spokojnie, rekrucie. Poćwiczmy dystans. Julka, chłopaki, trochę wolniej!', 'Easy, recruit. Practise keeping your distance. Julka, boys, slow down a little!')
+        : tx('Złapali cię! Gdy podejdą blisko, zrób unik.', 'They caught you! Dodge when they get close.');
+      this.mowTrener(tekst, tx('Jeszcze raz', 'Try again'), () => this.startObrona(), tx('Później', 'Later'));
       return;
-    }
-    for (const p of this.partnerzy) if (!p.odpadl && p.trafienia >= NABOR.obronaTrafien) {
-      p.odpadl = true;
-      p.s.vel.set(0, 0);
-      p.s.setAlpha(0.45);
-      p.s.nietykalny = true;
     }
     if (this.partnerzy.every((p) => p.odpadl)) {
       this.runda = null;
@@ -814,16 +833,16 @@ export class NaborStrazy {
     }
   }
 
-  private godzina(ms: number) {
-    return new Date(ms - (serverNow() - Date.now())).toLocaleTimeString(tx('pl-PL', 'en-GB'), { hour: '2-digit', minute: '2-digit' });
-  }
-
   private tekstLicznika(): string | null {
     const s = this.s!;
     if (!this.blisko(this.plac, NABOR.placWyjscieM * M)) return null;
     if (this.runda?.tryb === 'sparing' || this.runda?.tryb === 'dwojka') return `🛡 ${tx('Sparing – stop przy połowie życia', 'Sparring – stops at half your life')}`;
     if (this.runda?.tryb === 'tarcza') return `🎯 ${tx('Tarcza', 'Shield')} ${s.tarcza}/${NABOR.tarczaLuk} · ${tx('strzały ćwiczebne', 'practice arrows')}`;
-    if (this.runda?.tryb === 'obrona') return `🏹 ${tx('Podejście', 'Try')} ${s.podejscia + 1}/${NABOR.obronaPodejsc} · ${tx('wyłączeni', 'out')} ${this.partnerzy.filter((p) => p.odpadl).length}/4`;
+    if (this.runda?.tryb === 'obrona') {
+      const sek = Math.ceil((this.odliczanie - this.h.scene.time.now) / 1000);
+      if (sek > 0) return `🏹 ${sek}`;
+      return `🏹 ${tx('Podejście', 'Try')} ${s.podejscia + 1} · ${tx('wyłączeni', 'out')} ${this.partnerzy.filter((p) => p.odpadl).length}/4`;
+    }
     if (s.etap === 'kukla') return `🗡 ${tx('Kukła', 'Dummy')} ${s.kuklaMiecz}/${NABOR.kuklaMiecz}`;
     if (s.etap === 'luk_kukla') return `🏹 ${tx('Kukła', 'Dummy')} ${s.kuklaLuk}/${NABOR.kuklaLuk} · ${tx('strzały ćwiczebne', 'practice arrows')}`;
     if (s.etap === 'luk_cwicz') return `🏹 ${tx('Łuk', 'Bow')}: ${tx('poziom', 'level')} ${skillLevel('luk')} / ${(s.lukBaza ?? 1) + 1}`;
@@ -1095,11 +1114,7 @@ export class NaborStrazy {
       if (!lukCwiczenieZaliczone(s.lukBaza, skillLevel('luk'), MAKS_POZIOM, s.tarczaExtra, NABOR.tarczaZaPoziom)) return this.mowTrener(tx('Jeszcze trochę postrzelaj do kukły.', 'Shoot at the dummy a bit more.'), tx('Dobrze', 'All right'), () => {});
       return void this.zmien(() => przejdz(s, 'luk_cwicz', 'luk_obrona'), () => this.mowObrona());
     }
-    if (e === 'luk_obrona') {
-      if (s.blokadaDo && serverNow() < s.blokadaDo) return this.mowTrener(tx(`Odpocznij. Spróbujemy znowu o ${this.godzina(s.blokadaDo)}. Możesz w tym czasie robić co innego.`, `Rest. We will try again at ${this.godzina(s.blokadaDo)}. Feel free to do other things meanwhile.`), tx('Dobrze', 'All right'), () => {});
-      if (s.blokadaDo) return void this.zmien(() => { s.blokadaDo = undefined; s.podejscia = 0; }, () => this.mowObrona());
-      return this.mowObrona();
-    }
+    if (e === 'luk_obrona') return this.mowObrona();
     this.mowTrener(tx('Masz swoje zadanie. Strzałka i dziennik pokazują następny krok.', 'You have your task. The arrow and the journal show the next step.'), tx('Dobrze', 'All right'), () => {});
   }
   private poDwojce() {
@@ -1108,12 +1123,14 @@ export class NaborStrazy {
       () => this.mowTrener(tx('Będzie z ciebie jako-taki strażnik. Potrenuj jeszcze chwilę na kukle, ja wypiszę dokumenty.', 'You will make a so-so guard. Practise on the dummy for a while, I will write up your papers.'), tx('Dobrze', 'All right'), () => {}));
   }
   private mowObrona() {
-    this.mowTrener(tx(`Tadeusz, Julka, zawołajcie jeszcze Kamila i Rafała. ${session.name}, nie pozwól im się zbliżyć! Dwa trafienia wyłączają każdego.`, `Tadeusz, Julka, call Kamil and Rafał too. ${session.name}, don't let them get close! Two hits put each one out.`), tx('Gotów', 'Ready'), () => this.startObrona(), tx('Za chwilę', 'In a moment'));
+    this.mowTrener(tx('Tadeusz i Julka ruszą pierwsi. Potem Kamil i Rafał. Traf każdego dwa razy i nie daj się dotknąć. Unik (Shift lub but obok ATAKU) jest tu darmowy.',
+      'Tadeusz and Julka first, then Kamil and Rafał. Hit each twice without getting touched. Dodge for free with Shift or the boot by ATTACK.'),
+      tx('Gotów', 'Ready'), () => this.startObrona(), tx('Za chwilę', 'In a moment'));
   }
   private wskazowkaLuku() {
     return this.dotyk
-      ? tx(`Pięć trafień w kukłę. Przesuń ATAK w stronę kukły – blady stożek pokaże, gdzie poleci strzała – i puść. Strzały są ćwiczebne, twoich ${NABOR.strzaly} zostaje.`, `Five hits on the dummy. Drag ATTACK towards the dummy – the pale cone shows where the arrow goes – and let go. These are practice arrows; your ${NABOR.strzaly} stay.`)
-      : tx(`Pięć trafień w kukłę. Kliknij kukłę myszką (albo przytrzymaj przycisk myszy i przeciągnij w jej stronę – blady stożek pokaże, gdzie poleci strzała). Strzały są ćwiczebne, twoich ${NABOR.strzaly} zostaje.`, `Five hits on the dummy. Click the dummy (or hold the mouse button and drag towards it – the pale cone shows where the arrow goes). These are practice arrows; your ${NABOR.strzaly} stay.`);
+      ? tx('Traf kukłę pięć razy. Przeciągnij ATAK w jej stronę. Im dłużej trzymasz, tym dalej i celniej strzelisz. Puść, gdy grot będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Drag ATTACK towards it. Hold for more range and accuracy. Release when the tip turns gold. Practice arrows are free.')
+      : tx('Traf kukłę pięć razy. Przytrzymaj mysz na celu, żeby zwiększyć zasięg i celność. Puść, gdy grot będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Hold the mouse over it to increase range and accuracy. Release when the tip turns gold. Practice arrows are free.');
   }
 
   // ---------------------------------------------------------------- branch C dungeon
@@ -1171,7 +1188,7 @@ export class NaborStrazy {
     };
     const [pl, en, gdzie] = T[s.etap];
     let text = tx(pl, en);
-    if (s.etap === 'luk_obrona' && s.blokadaDo && serverNow() < s.blokadaDo) text = tx(`Odpocznij – trener czeka od ${this.godzina(s.blokadaDo)}.`, `Rest – the trainer is ready at ${this.godzina(s.blokadaDo)}.`);
+
     if (!this.tutaj) return { id: NABOR_ID, main: true, title, text: `${text} — ${tx('kontynuuj w', 'continue in')} ${s.miasto}`, pos: null, color: '#ffd76a' };
     // Over the training field the arrow hides (the counter at the top tells what to do).
     const pos = this.runda ? null : gdzie === 'trener' ? (this.plac ? this.trenerMiejsce : null) : gdzie ? this.punkt(gdzie) : null;

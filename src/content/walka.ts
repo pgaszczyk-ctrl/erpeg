@@ -72,11 +72,11 @@ export const WALKA = {
   celowanieStopnie: 60,
   /**
    * Łuk w nowym sterowaniu (właściciel 5.12.2026): strzela się, przesuwając przycisk ataku w stronę celu – strzała
-   * leci w najbliższego wroga w wachlarzu o tej szerokości (cały kąt) wokół tego kierunku. Samo stuknięcie ataku
+   * leci do celu najbliżej osi w wachlarzu o tej szerokości (cały kąt) wokół tego kierunku. Samo stuknięcie ataku
    * działa tylko na wroga tuż obok (zasięg broni krótkiej): na zmianę strzał z bliska i cios łukiem, za `bliskiMnoznik`
    * obrażeń strzały.
    */
-  wachlarzLuku: 45,
+  wachlarzLuku: 20,
   /** Magia działa tak samo jak łuk (właściciel 6.12.2026), tylko naprowadzanie łapie wroga w szerszym wachlarzu. */
   wachlarzMagii: 100,
   bliskiMnoznik: 0.5,

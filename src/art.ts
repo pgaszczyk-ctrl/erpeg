@@ -1036,7 +1036,7 @@ export const GOODS_TEX = {
   // ikony12 A1 (64×64, loaded in BootScene), shown at 1/5 on the ground.
   chrust: 'item-chrust',
   // From dragons (content/smoki.ts): a code-drawn scale until the artist's icon.
-  luska: 'goods-luska', ruda_zelaza: 'item-ruda_zelaza', miedz: 'item-miedz', wegiel: 'item-wegiel', kiel: 'goods-kiel', mikstura: 'item-mikstura',
+  luska: 'goods-luska', ruda_zelaza: 'goods-ruda_zelaza', miedz: 'goods-miedz', wegiel: 'goods-wegiel', kiel: 'goods-kiel', mikstura: 'item-mikstura',
   // Field stones (owner, 7 Dec 2026): a code-drawn grey lump (scenes/KamieniePolne.ts) until the artist's icon.
   kamien: 'goods-kamien',
   // Trophies of the bestiary (atlas stage 2a): code-drawn 8×8 until the artist's icons.
@@ -1096,6 +1096,9 @@ const TROFEA_RYS: Record<string, { rys: string[]; pal: Record<string, string> }>
   luska_kajmana: { rys: ['........', '.kkkkkk.', 'kosososk', 'ksosoook', 'kosososk', '.ksooosk', '..kkkk..', '........'], pal: { o: '#4a7a3a', s: '#8ab05a' } },
   zab_kajmana: { rys: ['........', '..kkkk..', '.koooosk', '.kooosk.', '..kosk..', '..kok...', '...k....', '........'], pal: { o: '#f0e8d0', s: '#c8b890' } },
   zloty_kiel_kajmana: { rys: ['.kkkkkk.', 'kyyyyysk', '.kyyysk.', '.kyyysk.', '..kysk..', '..kysk..', '...kk...', '........'], pal: { y: '#f0c040', s: '#a87a20' } },
+  ruda_zelaza: { rys: ['...kkk..','..khhok.','.khsook.','kksoosok','khsohssk','kssoosdk','.kdddkk.','..kkk...'], pal: { h: '#eef3ed', s: '#97a1ae', d: '#49536a', o: '#aa603a' } },
+  miedz: { rys: ['..kkk...', '.khhokk.', 'khoohhok','koodoook','.kshodk.', '.koodsk.', '..kkdk..','....k...'], pal: { h: '#ffe2a1', o: '#ea8f47', d: '#9e482b', s: '#51ab93' } },
+  wegiel: { rys: ['........','..kkk...', '.khsdkk.', 'kssddhsk','kdddssdk','kdsddddk','.kkddkk.','...kk...'], pal: { h: '#adb9cc', s: '#50566e', d: '#29283a' } },
   zarzacy_wegielek: { rys: ['........', '..kkkk..', '.kossok.', 'ksyysook', 'kosyyosk', '.kossok.', '..kkkk..', '........'], pal: { o: '#2a2226', s: '#e05a20', y: '#ffd060' } },
   galazka_borowego: { rys: ['.....kk.', '....kssk', '.kk.kook', 'kssk.ko.', 'koook.k.', '.kkook..', '...kok..', '..kk....'], pal: { o: '#6a4a2a', s: '#5a9a3a' } },
   plotno_baby_wodnej: { rys: ['kkkkkkkk', 'koooooko', 'kossoook', 'kooossok', 'kosoooso', 'koooooko', '.k.k.k.k', '........'], pal: { o: '#d8e4e8', s: '#6a9ab0' } },
@@ -1448,7 +1451,7 @@ function drawCombatExtras(scene: Phaser.Scene) {
 }
 
 /** Textures replaced by the artist's pictures (drawn 3× bigger): shown at this scale. */
-const ART_SCALE = new Map<string, number>([['item-chrust', 0.2]]);
+const ART_SCALE = new Map<string, number>([['item-chrust', 1 / 8]]);
 /** How much to shrink a sprite of this texture (1/3 for the artist's big pictures, else 1). */
 /** Vegetables from the fields that have no drawn icon: the artist's ripe plant (public/uprawy), NEAREST, half size. */
 export const CROP_ICONS = ['ziemniak', 'kapusta', 'burak', 'dynia'];

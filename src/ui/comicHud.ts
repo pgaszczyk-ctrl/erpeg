@@ -34,7 +34,7 @@ html body.hud-comic-a #hud-ster .hs-atak{width:112px;height:116px;background-ima
 html body.hud-comic-a #hud-ster .hs .nub{box-sizing:border-box;width:48px;height:48px;margin:-24px 0 0 -24px;border:3px solid #19171b;background:#514d49;box-shadow:inset 0 3px 0 #99938a,0 2px 0 #171519}
 html body.hud-comic-a #hud-ster .hs-atak.on{filter:brightness(1.14) drop-shadow(0 2px 0 #19171b)}
 html body.hud-comic-a #hud-ster small{font:900 11px/1.05 'Alegreya Sans','Trebuchet MS',sans-serif;letter-spacing:.4px;background:#272224;border:2px solid #171519;padding:2px 5px;bottom:-12px;color:#fff0bf;text-shadow:1px 2px #171519;max-width:112px;text-align:center;white-space:normal}
-html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${roundUrl}}
+html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-unik,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${roundUrl}}
 html body.hud-comic-a #hud-ster .hs-akcja{background-image:${roundUrl};width:58px;height:61px;bottom:calc(187px + env(safe-area-inset-bottom))}
 html body.hud-comic-a #hud-ster .hs-spec{width:76px;height:79px;bottom:calc(57px + env(safe-area-inset-bottom))}
 html body.hud-comic-a #hud-ster .hs-spec>span:first-child{font-size:30px;filter:drop-shadow(1px 2px 0 #19171b)}

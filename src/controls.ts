@@ -33,6 +33,13 @@ export function consumeInteraction() {
   interakcja = null;
   return i;
 }
+let unik = false;
+export function requestUnik() { unik = true; }
+export function consumeUnik() {
+  const zadany = unik;
+  unik = false;
+  return zadany;
+}
 let strongRequest = false;
 /** The strong attack / skill button or Q since the last call. */
 export function consumeStrong() {
@@ -256,6 +263,7 @@ export function resetKeys() {
 }
 
 export function resetTouch() {
+  unik = false;
   worldInteraction.orbit?.reset();
   interakcja = null;
   lastTap = null;
@@ -460,6 +468,8 @@ export function installTouchControls(el: HTMLElement) {
         if (!e.repeat) healRequest = true;
       } else if (live() && code === 'KeyE') {
         if (!e.repeat) requestInteraction();
+      } else if (live() && (code === 'ShiftLeft' || code === 'ShiftRight')) {
+        if (!e.repeat) requestUnik();
       } else if (live() && code === 'KeyQ') {
         if (!e.repeat) strongRequest = true;
       } else if (ATTACK_KEYS.has(code)) {

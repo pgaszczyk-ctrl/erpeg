@@ -697,6 +697,7 @@ export class LudzikChibi {
       faza = Math.floor((now % 2800) / 700) / 4;
     }
     const kamera = this.kameraTerenu();
+    if (now < player.unikDo && !cc) o = { ...o, pochyl: 0.41, sy: 0.82, wykrok: 1.4 };
     const q = kamera?.quarter ?? 0;
     if (this.stronaSmugi !== q) {
       this.smuga.length = 0;

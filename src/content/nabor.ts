@@ -44,12 +44,11 @@ export const NABOR = {
   miksturyKrypta: 4,
   /** Branch B: the trainer wants this krzepa. */
   bKrzepa: 3,
-  /** Bow defence: four recruits at this share of the reference imp's speed; two hits each; five tries in a row. */
+  /** Two active at a time, two arrows each. */
   obronaPredkosc: 0.5,
   obronaTrafien: 2,
-  obronaPodejsc: 5,
-  /** After the last failed defence try the trainer is ready again after this many minutes (owner, 8 Dec 2026: 5, not an hour). */
-  obronaPrzerwaMin: 5,
+  obronaUlatwieniePo: 3,
+  obronaSpowolnienie: 0.8,
   /** …but never so fast that the hero can't shoot them all in time (seconds of reserve per needed shot). */
   obronaZapas: 1.6,
   /** Arrows given with the bow (A) and Łuk Strażnika Marcina (C). */
