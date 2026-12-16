@@ -2936,7 +2936,7 @@ export class GameScene extends Phaser.Scene {
     const ranged = rangedWeapon();
     // Fighting = an enemy near the hero: then the swing is for it, never for trees, fruit or vegetables (owner, 6 Oct 2026).
     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);
-    const drill = !!this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
+    const drill = !!this.training.stationAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
     // A bow or wand in hand: a tap shoots (unless it lands on a character, a door, a tree or a vegetable).
     // New controls: trees, fruit and vegetables answer only ACT (owner, 30 Nov 2026: „atak służy tylko do walki”).
     const zbieraAtakiem = !live();
@@ -8873,7 +8873,7 @@ export class GameScene extends Phaser.Scene {
         } else if (this.training.hitAt(shot.x, shot.y, 8, shot.skill)) {
           done = true;
           this.practiced(shot.skill);
-        } else if (this.training.anyAt(shot.x, shot.y, 6)) done = true;
+        } else if (this.training.stationAt(shot.x, shot.y, 6)) done = true;
         else if (this.loch?.uderzSciane(shot.x, shot.y)) done = true;
       }
       const u = 1 - shot.left / shot.range;
