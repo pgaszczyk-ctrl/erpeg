@@ -1234,30 +1234,31 @@ export class Training {
     return false;
   }
 
-  /** The station of that kind hit at (x, y), if any; it wobbles. */
-  hitAt(x: number, y: number, reach: number, kind: StationKind): Station | null {
+  /** Checking range or a projectile blocked by the wrong target must not animate a hit. */
+  stationAt(x: number, y: number, reach: number, kind?: StationKind): Station | null {
     for (const s of this.active) {
-      if (s.kind !== kind || Math.hypot(s.x - x, s.y - 7 * SKALA_POSTACI - y) > reach) continue;
-      const img = s.sprite;
-      if (img?.texture.has('1')) {
-        // The artist's frames: hit (leans back) → coming back → standing.
-        img.setFrame('1');
-        this.scene.time.delayedCall(TRENING.klatkaMs * 2, () => img.active && img.setFrame('2'));
-        this.scene.time.delayedCall(TRENING.klatkaMs * 4, () => img.active && img.setFrame('0'));
-      } else if (img) this.scene.tweens.add({ targets: img, angle: { from: -8, to: 8 }, duration: 50, yoyo: true, onComplete: () => img.setAngle(0) });
-      return s;
+      if (kind && s.kind !== kind) continue;
+      if (Math.hypot(s.x - x, s.y - 7 * SKALA_POSTACI - y) <= reach) return s;
     }
     return null;
+  }
+
+  /** Animate only confirmed contact with the matching training station. */
+  hitAt(x: number, y: number, reach: number, kind: StationKind): Station | null {
+    const s = this.stationAt(x, y, reach, kind);
+    if (!s) return null;
+    const img = s.sprite;
+    if (img?.texture.has('1')) {
+      // The artist's frames: hit (leans back) → coming back → standing.
+      img.setFrame('1');
+      this.scene.time.delayedCall(TRENING.klatkaMs * 2, () => img.active && img.setFrame('2'));
+      this.scene.time.delayedCall(TRENING.klatkaMs * 4, () => img.active && img.setFrame('0'));
+    } else if (img) this.scene.tweens.add({ targets: img, angle: { from: -8, to: 8 }, duration: 50, yoyo: true, onComplete: () => img.setAngle(0) });
+    return s;
   }
 
   /** Stations of one kind near the hero (where to aim a bow or a spell). */
   targetsOf(kind: StationKind): Station[] {
     return [...this.active].filter((s) => s.kind === kind);
-  }
-
-  /** Any station of any kind (projectiles hitting the wrong one just stop). */
-  anyAt(x: number, y: number, reach: number): Station | null {
-    for (const s of this.active) if (Math.hypot(s.x - x, s.y - 7 * SKALA_POSTACI - y) <= reach) return s;
-    return null;
   }
 }

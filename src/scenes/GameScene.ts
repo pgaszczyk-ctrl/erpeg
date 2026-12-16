@@ -2501,9 +2501,6 @@ export class GameScene extends Phaser.Scene {
       if (this.interactChain(w, false, false)) return;
       // Nothing at the tap: maybe right by the hero.
       if (!near && this.interactChain(this.player.hitPoint(), false, false)) return;
-      // A training station (dummy, target, crystal): the place to change sword/bow skills.
-      if (this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 2.5, 'miecz') || this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 2.5, 'luk'))
-        this.wyborUmiejetnosci(['miecz', 'luk'], '🎯 Ośrodek treningowy');
       return;
     }
     // Too far: say so if there is something to talk to or go into there.
@@ -2553,8 +2550,6 @@ export class GameScene extends Phaser.Scene {
     if(this.home)add('home',this.homeAt,'enter',tx('Dom','Home'),()=>{if(!this.inCombat()){session.at=null;this.save();this.openHome();}});
     for(const st of this.stalls)add(`stall:${st.p.id}:${st.x}`,st,'use',st.p.name,()=>this.openShop(st.p,st.p.id.startsWith('wlaz:')?1:0));
     for(const v of this.pociagi?.interactionVehicles()??[])add(`train:${v.p.id}:${v.img.x}`,v.img,'use',v.p.name,()=>this.openCoach(v.p));
-    const drill=this.training.hitAt(this.player.x,this.player.y,this.swingReach()*2.5,'miecz')??this.training.hitAt(this.player.x,this.player.y,this.swingReach()*2.5,'luk');
-    if(drill)add(`training:${drill.x}:${drill.y}`,drill,'use',tx('Ośrodek treningowy','Training ground'),()=>this.wyborUmiejetnosci(['miecz','luk'],'🎯 '+tx('Ośrodek treningowy','Training ground')));
     for(const w of this.wozy)add(`coach:${w.p.id}`,w.img,'use',w.p.name,()=>this.openCoach(w.p));
     for(const a of this.artillery?.interactionStops()??[])add(`artillery:${a.stop.id}`,a,a.metro?'enter':'use',a.stop.name,()=>this.otworzStacje(a.stop));
     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
@@ -2941,7 +2936,7 @@ export class GameScene extends Phaser.Scene {
     const ranged = rangedWeapon();
     // Fighting = an enemy near the hero: then the swing is for it, never for trees, fruit or vegetables (owner, 6 Oct 2026).
     const fighting = !!this.nearestFoe(this.swingReach(strong ? WALKA.zasiegMiecz : 1) * 1.5);
-    const drill = !!this.training.hitAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
+    const drill = !!this.training.stationAt(this.player.x, this.player.y, this.swingReach() * 1.5, ranged ? (ranged.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz');
     // A bow or wand in hand: a tap shoots (unless it lands on a character, a door, a tree or a vegetable).
     // New controls: trees, fruit and vegetables answer only ACT (owner, 30 Nov 2026: „atak służy tylko do walki”).
     const zbieraAtakiem = !live();
@@ -3973,11 +3968,10 @@ export class GameScene extends Phaser.Scene {
     this.dialog({
       title: `⚖ ${T.sedzia}`,
       text: T.powitanie.replace('{wpisowe}', String(ARENA.wpisowe)).replace('{nagroda}', String(ARENA.nagroda)),
-      buttons: [`⚔ Walka na Arenie Cechu (${ARENA.wpisowe} 💰)`, '🏆 Ranking Areny', ...(live() ? ['🎯 Trening krzepy i celności'] : []), 'Do widzenia'],
+      buttons: [`⚔ Walka na Arenie Cechu (${ARENA.wpisowe} 💰)`, '🏆 Ranking Areny', 'Do widzenia'],
       onChoose: (i) => {
         if (i === 0) this.arenaRywal();
         else if (i === 1) this.arenaRanking();
-        else if (i === 2 && live()) this.wyborUmiejetnosci(['miecz', 'luk'], `⚖ ${T.sedzia}`);
       },
     });
   }
@@ -8479,39 +8473,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Training places (stadium judge, training stations, a library) used to let the player pick the special attack.
-   * Now it comes from the equipment (owner, 24 Nov 2026), so they explain what the hero has and what changes it.
-   */
-  private wyborUmiejetnosci(bronie: Umiejetnosc[], title: string) {
-    const u = this.umiejetnosc();
-    const linie = bronie.includes('magia')
-      ? [
-          `🔮 ${umiejetnoscOId('krag').nazwa}: różdżka bez niczego w drugiej ręce.`,
-          `🔥 ${umiejetnoscOId('wachlarz').nazwa}: różdżka + szklana kula.`,
-          `✨ ${umiejetnoscOId('mocny_czar').nazwa}: różdżka + księga zaklęć.`,
-          `❄ ${umiejetnoscOId('lodowa_fala').nazwa}: kryształowy kostur.`,
-        ]
-      : [
-          `🌀 ${umiejetnoscOId('zamach').nazwa}: miecz jednoręczny z wolną drugą ręką.`,
-          `🌀 ${umiejetnoscOId('wir').nazwa}: miecz dwuręczny, młot lub topór.`,
-          `⚡ ${umiejetnoscOId('seria').nazwa}: Rope Dart.`,
-          `🛡 ${umiejetnoscOId('tarcza').nazwa}: miecz + tarcza.`,
-          `💥 ${umiejetnoscOId('mocny').nazwa}: szabla albo karabela.`,
-          `🪨 ${umiejetnoscOId('ziemia').nazwa}: siekiera albo kilof.`,
-          `🎯 ${umiejetnoscOId('przebicie').nazwa}: łuk.`,
-          `🏹 ${umiejetnoscOId('salwa').nazwa}: łuk + kołczan.`,
-          `🔩 ${umiejetnoscOId('belt').nazwa}: kusza.`,
-          `💨 ${umiejetnoscOId('parowy').nazwa}: pistolet parowy.`,
-        ];
-    this.dialog({
-      title,
-      text: `Atak pod złotym przyciskiem (${skroty.moc}) zależy od tego, co trzymasz w rękach. Zmień broń albo to, co masz w drugiej ręce, a zmieni się też atak.\n\n${linie.join('\n')}\n\nTeraz masz: ${u.ikona} ${u.nazwa}.`,
-      buttons: ['Rozumiem'],
-      onChoose: () => {},
-    });
-  }
-
-  /**
    * Mocny atak (report #10): a short, visible swing in a wide arc before the hero – everyone in it takes ×MOCNY.mnoznik,
    * a knock-back and a short stun. It lands because it is wide, not because it never misses.
    */
@@ -8912,7 +8873,7 @@ export class GameScene extends Phaser.Scene {
         } else if (this.training.hitAt(shot.x, shot.y, 8, shot.skill)) {
           done = true;
           this.practiced(shot.skill);
-        } else if (this.training.anyAt(shot.x, shot.y, 6)) done = true;
+        } else if (this.training.stationAt(shot.x, shot.y, 6)) done = true;
         else if (this.loch?.uderzSciane(shot.x, shot.y)) done = true;
       }
       const u = 1 - shot.left / shot.range;
@@ -9229,19 +9190,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Libraries teach magic and sell magic items. */
-  private openLibrary(p: CityPlace, wSrodku = false) {
-    // New controls test: magic skills are changed only here (owner: „biblioteki w przypadku magów”).
-    if (live() && !wSrodku) {
-      return this.dialog({
-        title: `📚 ${p.name}`,
-        text: 'Cicha czytelnia, a za regałami sala ćwiczeń skupienia. W co się zagłębisz?',
-        buttons: ['📚 Wejdź do biblioteki', '🎯 Ćwicz skupienie', 'Wyjdź'],
-        onChoose: (i) => {
-          if (i === 0) this.openLibrary(p, true);
-          else if (i === 1) this.wyborUmiejetnosci(['magia'], `📚 ${p.name}`);
-        },
-      });
-    }
+  private openLibrary(p: CityPlace) {
     const offers = gear.magic ? this.offers('biblioteka') : [];
     const learn = gear.magic ? [] : [`Naucz się magii – ${NAUKA_MAGII} monet`];
     const left = BIBLIOTEKA_ZAGADKI.naSesje - session.libRiddles;
@@ -9284,7 +9233,7 @@ export class GameScene extends Phaser.Scene {
           });
         }
         if (i === at + (surveyBtn ? 1 : 0)) return this.libraryRiddle(p);
-        if (mapBtn && i === at + (surveyBtn ? 1 : 0) + 1) return this.buyTravellerMap(() => this.openLibrary(p, true), `Bibliotekarka – ${p.name}`);
+        if (mapBtn && i === at + (surveyBtn ? 1 : 0) + 1) return this.buyTravellerMap(() => this.openLibrary(p), `Bibliotekarka – ${p.name}`);
         if (learn.length && i === 0) {
           if (session.coins < NAUKA_MAGII) {
             this.toast(`Za mało monet – nauka kosztuje ${NAUKA_MAGII}.`);
@@ -9300,7 +9249,7 @@ export class GameScene extends Phaser.Scene {
         const o = offers[i - learn.length];
         if (o) this.buy(o);
       },
-    }, entries, () => this.openLibrary(p, true), 'Księgi, magia i opowieści z dalekich wypraw.');
+    }, entries, () => this.openLibrary(p), 'Księgi, magia i opowieści z dalekich wypraw.');
   }
 
   /** A librarian's riddle: at most BIBLIOTEKA_ZAGADKI.naSesje per session, one try each. */
