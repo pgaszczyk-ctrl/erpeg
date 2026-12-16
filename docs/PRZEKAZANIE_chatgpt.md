@@ -1,3 +1,9 @@
+## 16.12.2026 — TEST i PROD 1.123, przewrót przy ziemi
+
+- `src/chibi/LudzikChibi.ts` i `rysownik.ts` rysują osiem faz przewrotu z przysiadem. Na czas obrotu postać chowa przedmioty z dłoni. Najniższy piksel ciała opiera się o cień. Podskok i sprint bez zmian.
+- `src/scenes/GameScene.ts` skraca odnowienie wszystkich uników do 1500 ms i ochronę do pierwszych 100 ms ruchu. Dystans 9 m, czas ruchu 340 ms. `src/skroty.ts` domyślnie przypisuje Shift, zachowuje zapisane skróty. Wersja w `src/version.ts` i pin `PRODUKCJA`.
+- Kompilacje TEST i PROD. Playwright na komputerze i w emulacji 390×844. `browser-plecak.mjs` sprawdza kontakt wszystkich ośmiu klatek z podłożem, pozostałe animacje, zamianę klawiszy i reset. `browser-trening-unik.mjs` sprawdza czas ochrony, odnowienie, dystans, przeszkodę i trening. Bez prób na fizycznym telefonie.
+
 ## 16.12.2026 — TEST i PROD 1.122, plecak, unik, ładowanie świata
 
 - Wydanie obejmuje też opisane niżej poprawki treningu, walki, nocy i łupów. Bez zmian gry sieciowej i bazy. Wersja w `src/version.ts`, następny commit ustawia `PRODUKCJA`.

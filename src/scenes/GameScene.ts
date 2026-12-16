@@ -609,7 +609,7 @@ export class GameScene extends Phaser.Scene {
   private noHurtUntil = 0;
   private przebiegUniku = 0;
   private wektorUniku = new Phaser.Math.Vector2();
-  private static readonly UNIK = { czas: 340, ochrona: 250, przerwa: 3000, metry: 9, koszt: 0.1 };
+  private static readonly UNIK = { czas: 340, ochrona: 100, przerwa: 1500, metry: 9, koszt: 0.1 };
 
   private kosztUniku() {
     return this.nabor?.trening ? 0 : maxStaminy(poziomPostaci(session.exp)) * GameScene.UNIK.koszt;

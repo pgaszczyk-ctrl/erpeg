@@ -49,13 +49,14 @@ try{for(const mobile of [false,true]){
  assert.deepEqual(setup.icons,[true,true]);
  assert.deepEqual(setup.sizes,[8,8,8,8]);
  assert.deepEqual(setup.radii,[1,1.25,1.5,2,2.5].map(t=>27.45*t));
- const dodge=async()=>mobile?page.locator('.hs-unik').tap():page.keyboard.press('f');
+ const dodge=async()=>mobile?page.locator('.hs-unik').tap():page.keyboard.press('Shift');
  await dodge();
  await page.waitForFunction(()=>sc.player.kolejnyUnik>0 && !sc.player.unikDo);
- const dash=await page.evaluate(()=>{const p=sc.player; const t=p.kolejnyUnik; document.querySelector(".hs-unik").dispatchEvent(new PointerEvent("pointerdown"));sc.ruchUniku(t-500,false);return {x:p.x,t,cd:t-p.odpornyDo,still:p.kolejnyUnik};});
+ const dash=await page.evaluate(()=>{const p=sc.player; const t=p.kolejnyUnik; document.querySelector(".hs-unik").dispatchEvent(new PointerEvent("pointerdown"));sc.ruchUniku(t-500,false);return {x:p.x,t,cd:t-p.unikStart,guard:p.odpornyDo-p.unikStart,still:p.kolejnyUnik};});
  console.log('dash',setup.x-dash.x,dash.cd);
  assert.ok(Math.abs(setup.x-dash.x-9*1.92)<1e-5);
- assert.ok(Math.abs(dash.cd-2750)<1e-6);
+ assert.ok(Math.abs(dash.cd-1500)<1e-6);
+ assert.ok(Math.abs(dash.guard-100)<1e-6);
  assert.equal(dash.still,dash.t);
  await page.evaluate(()=>{
    const p=sc.player; p.kolejnyUnik=0;

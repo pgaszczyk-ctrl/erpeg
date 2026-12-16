@@ -288,6 +288,7 @@ function model(o, faza) {
       dlon[0] += sx * Math.abs(skret) * .42;
     }
     const pz = chwytOburacz(o, ty, sx) ?? (o.poza ? pozaReki(o.poza, sx, ty) : null);
+    if (o.przewrot) dlon = [sx * 2.4, ty + .35, 3.2];
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
     if (A) {
       const rekaMat = zb && zb.ksztalt !== 'skora' ? 'eqZ' : 'mundur';
@@ -726,6 +727,14 @@ const KOLOR_MAT = k => ({
 // ---------- render ----------
 // zwraca {w, h, px: Uint8ClampedArray, ox, oy} – stopy w (ox, oy)
 function renderuj(o, yaw, faza, H) {
+  // Fold the knees and arms around the torso, then roll the model around the hips.
+  // Keep the original outfit intact for the next frame and stow long equipment while tucked.
+  if (o.przewrot) {
+    const kat = .35 + 2 * Math.PI * faza, pivot = 7.5;
+    o = { ...o, bron: undefined, tarcza: false, eq: { ...o.eq, bron: undefined, druga: undefined },
+      przysiad: 1, przycup: 1, pochyl: kat, sy: .8,
+      unos: pivot * (1 - .8 * Math.cos(kat)), wypad: -pivot * Math.sin(kat) };
+  }
   const e = o.portret ? .21 : E;
   const B = [0,Math.sin(e),Math.cos(e)], U = [0,Math.cos(e),-Math.sin(e)];
   const s = H / 20;
@@ -877,7 +886,15 @@ function renderuj(o, yaw, faza, H) {
     return { x: s * w0, y: -s * (y * U[1] + w2 * U[2]), z: y * B[1] + w2 * B[2] };
   };
   const ostrze = m.ostrze ? { kontakt: !!o.poza?.kontakt, koniec: rzutOstrza(m.ostrze.koniec), srodek: rzutOstrza(m.ostrze.srodek) } : undefined;
-  return { w: W, h: HH, px, ox, oy, ostrze, lina: m.lina ? rzutOstrza(m.lina) : undefined };
+  // The supporting point changes from boots to shoulder to back. Anchor the visible
+  // silhouette to the contact shadow once per cached frame, including bulky outfits.
+  let grunt = oy;
+  if (o.przewrot) {
+    for (let i = W * HH - 1; i >= 0; i--) {
+      if (px[i * 4 + 3] >= 128) { grunt = Math.floor(i / W) + 1; break; }
+    }
+  }
+  return { w: W, h: HH, px, ox, oy: grunt, ostrze, lina: m.lina ? rzutOstrza(m.lina) : undefined };
 }
 
 // fasety „low-poly”: normalna przyciągnięta do 8 kierunków × 4 pochyleń
