@@ -85,8 +85,7 @@ try {
           const mob=window.testMob, label=mob.podpis;
           const aligned=label.visible && Math.cos(c.rotation+label.rotation)>.9999 &&
             Math.hypot(label.x-mob.x,label.y-mob.y)<.01 && label.list.includes(mob.pasek) &&
-            label.list.includes(mob.napis) && mob.napis.y < -8 && mob.napis.x===0 &&
-            mob.napis.text.includes('★★');
+            label.list.length === 1 && mob.pasek.alpha === 0.5 && mob.nazwaWalki.includes('★★');
           const combat=bubbles.length===2 && bubbles.some(b=>b.name.startsWith('comic-miss')) &&
             bubbles.some(b=>b.name.startsWith('comic-hit')) &&
             bubbles.every(b=>b.active && Math.cos(c.rotation+b.rotation)>.9999 && b.first.y<0);

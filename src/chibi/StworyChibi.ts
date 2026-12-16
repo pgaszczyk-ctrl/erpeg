@@ -13,7 +13,7 @@ import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 import { bezPajakow } from '../ustawieniaGracza';
 import { NA_POSTACI } from '../content/naPostaci';
 
-type Stroj = { o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
+type Stroj = { npc?: boolean; o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
 const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
 /** The Mechanical Gladiator (Arena stand-in rival, robot Elzet 10): bronze knight with a shield and amber eyes. */
 export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' });
@@ -222,8 +222,13 @@ export class StworyChibi {
       const k = this.katIdx(yaw);
       const { o, faza, pr } = this.poza(a, st, now);
       const kl = this.p.klatka(o, k, faza, pr, H, 'S') ?? this.najblizsza(o, k, faza, H)
-        ?? (a.isDead ? undefined : this.p.ma(st.o, k, 0, H, 'S') ?? this.najblizsza(st.o, k, 0, H)) ?? s?.ostatnia;
-      if (!kl) continue;
+        ?? (a.isDead ? undefined : this.p.ma(st.o, k, 0, H, 'S') ?? this.najblizsza(st.o, k, 0, H)) ?? s?.ostatnia
+        ?? (st.npc ? this.p.klatka(st.o, 0, 0, 30, H, 'N') : undefined);
+      if (!kl) {
+        if (st.npc) a.setCrop(0, 0, 0, 0); // Hide the generic bandit until this NPC's first frame.
+        continue;
+      }
+      if (!s && st.npc) a.setCrop();
       if (!s) {
         s = { saved: { texture: a.texture.key, frame: a.frame.name, sx: a.scaleX, sy: a.scaleY, ox: a.originX, oy: a.originY, flip: a.flipX }, yaw, k };
         this.stany.set(a, s);

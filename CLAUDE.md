@@ -1,4 +1,9 @@
 # Exp-lore (formerly Erpeg): notes for Claude
+- TEST 16 Dec 2026 — In live 2.5D the top bar shows the target (aimed, last hit, nearest fighting). Only 50% opacity HP remains overhead. See Slime, GameScene and hudLive.
+- Night has no hand lamp. Base radius halved, worn `lampa` bonuses add up to +150% max (Latarenka z błon +25%, Naszyjnik świetlików +50%, Serce Arkionu +100%). Craft at the mechanic. Ground materials capped at 8 px, ores drawn in art.ts.
+- Manual bow shots have a 20° assist cone, prefer the axis and draw from 55% range to full over 650 ms. Full draw recovers half the miss chance, all of it on a practice target. The line reacts immediately, the body turns at 1440°/s. Magic keeps the previous fan.
+- On foot, Shift or the boot dodges 4 m in 200 ms, protected for 150 ms, cooldown 3 s, costs 10% max stamina (free at recruitment training). Uses movement direction or backs away at rest. Q still activates the equipment skill.
+- NaborStrazy keeps 24 px chibis across sparring. Defence starts at centre with countdown, no dummy, two recruits at once. One arrow pauses a recruit for 500 ms, the second removes them before contact. Immediate retry, 20% slower from the fourth attempt, old lock ignored.
 
 - (15 Dec 2026, owner: „kopacze bardzo mocne… homing missile tylko lider, zwykłe prosto; 2× słabiej na 1 gwiazdce; od razu test i prod, nie zmieniaj numerka”; on test + prod, still 1.121) Ordinary kopacz goes straight underground to where the hero stood when it burrowed (StworAI `celPod`), only stary_kopacz homes (`kopanie.naprowadzany`); ProfilWynurzenie `slabszyNaPoziomie1` 0.5 for both: at Slime.poziomWroga ≤ 1 life (rescaleLife) and every blow (StworAI `rana`/`oslab`) are halved. Test scripts/tests/browser-kopacze-slabsze.mjs.
 - 1.121 (15 Dec 2026, owner: „Wrzuć na produkcję”) = the Kufer comic restyle below on production too.

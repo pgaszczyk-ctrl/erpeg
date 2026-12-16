@@ -24,7 +24,7 @@ export const ITEM_PICTURES = [
   ...SPRZET_SZEFA,
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
   // Order 53 (13 Dec 2026): talismans made from trophies in the workshop.
-  'latarenka_blon', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
+  'latarenka_blon', 'naszyjnik_swietlikow', 'serce_arkionu', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
 ];
 // Vehicle pictures already load with MATERIAL_PICTURES; recognise them as backpack/shop items.
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
@@ -76,6 +76,7 @@ export function phaserItemUrl(id: string) {
 
 /** Detailed illustrations released in 1.015, without resampling the original files. */
 export function itemAssetUrl(id: string) {
+  if (id === 'naszyjnik_swietlikow' || id === 'serce_arkionu') return `items/${id}.svg`;
   if (HD.has(id)) return `items_hd/${id}.png`;
   if (id === 'skorzana_zbroja') return 'proby31/skorzana_zbroja.png';
   return id === 'skorzany_helm' ? 'sklepy/skorzany_helm.png' : `items/${id}.png`;

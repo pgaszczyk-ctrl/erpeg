@@ -52,9 +52,9 @@ async function otworz(viewport) {
 try {
   const { page, errors } = await otworz({ width: 900, height: 600 });
   const center = await page.evaluate(() => {
-    const s = window.testScena, p = s.player, kat = s.aimDirection.bind(s);
+    const s = window.testScena, p = s.player;
     window.testOs = { x: 1, y: 0 };
-    s.aimDirection = () => kat() && window.testOs;
+    s.dirFor = () => window.testOs;
     const prowadz = s.prowadzCelowanie.bind(s);
     s.prowadzCelowanie = (bron, zajety) => prowadz(bron, zajety, 1 / 60);
     p.face(1, 0);
@@ -87,9 +87,9 @@ try {
   await page.mouse.up();
   await page.waitForFunction(() => window.testStrzaly.length === 1);
   const [pierwszy] = await page.evaluate(() => window.testStrzaly);
-  assert.deepEqual(pierwszy.os, mid);
+  assert.deepEqual(pierwszy.os, { x: -1, y: 0 });
   assert.ok(mid.x > 0.9 && mid.y > 0);
-  assert.ok(pierwszy.pocisk.x > 0 && pierwszy.amunicja === 1);
+  assert.ok(pierwszy.pocisk.x < 0 && pierwszy.amunicja === 1);
   assert.equal(pierwszy.wariant, 'w_miejscu');
   await page.waitForFunction(() => window.testScena.celowanieReczne.chod === 1 && !window.testScena.celowanieReczne.poza);
 

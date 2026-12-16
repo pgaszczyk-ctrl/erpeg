@@ -1,6 +1,8 @@
 export type Kierunek = { x: number; y: number };
 
 export const CELOWANIE = {
+  obrotLukuNaS: 1440 * Math.PI / 180,
+  naciagMs: 650,
   obrotNaS: 480 * Math.PI / 180,
   uniesienieS: 0.19,
   ustalenieS: 0.075,
@@ -8,6 +10,19 @@ export const CELOWANIE = {
   zwalnianieS: 0.14,
   powrotS: 0.12,
 };
+
+export function naciagLuku(ms: number) {
+  return Math.max(0, Math.min(1, ms / CELOWANIE.naciagMs));
+}
+
+export function zasiegNaciagu(max: number, naciag: number) {
+  return max * (0.55 + 0.45 * naciag);
+}
+
+// Pełny naciąg usuwa losowe pudło na placu, poza nim odzyskuje połowę szansy na pudło.
+export function szansaZLuku(baza: number, naciag: number, trening: boolean) {
+  return baza + (1 - baza) * naciag * (trening ? 1 : 0.5);
+}
 
 export type PozaCelowania = {
   kat: number;
@@ -42,11 +57,12 @@ export class CelowanieReczne {
     }
     const p = this.poza;
     const d = cel.x || cel.y ? roznicaKata(p.kat, Math.atan2(cel.y, cel.x)) : 0;
-    const krok = CELOWANIE.obrotNaS * dt;
+    const predkosc = rodzaj === 'luk' ? CELOWANIE.obrotLukuNaS : CELOWANIE.obrotNaS;
+    const krok = predkosc * dt;
     p.kat = roznicaKata(0, p.kat + Math.max(-krok, Math.min(krok, d)));
     p.uniesienie = Math.min(1, p.uniesienie + dt / CELOWANIE.uniesienieS);
     // Settle alongside the last part of the turn, immediately reacting to new input.
-    p.ustalenie = Math.abs(d) <= krok + CELOWANIE.obrotNaS * CELOWANIE.ustalenieS
+    p.ustalenie = Math.abs(d) <= krok + predkosc * CELOWANIE.ustalenieS
       ? Math.min(1, p.ustalenie + dt / CELOWANIE.ustalenieS) : 0;
     return this.kierunek = { x: Math.cos(p.kat), y: Math.sin(p.kat) };
   }

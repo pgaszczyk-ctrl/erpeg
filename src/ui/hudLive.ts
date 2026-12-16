@@ -6,7 +6,7 @@
 //    teleskopRurki/ustawRurki – owner: „użyj tego HUD-u, tylko dodaj 2 rurki”, no life flask);
 //  - the movement joystick stays a Phaser drawing bottom-left (UIScene), fixed in place.
 // Plain HTML outside #game, so taps on it never reach the joystick or the map.
-import { pressAttack, dragAttack, releaseAttack, cancelPress, requestStrong, requestHeal, requestInteraction } from '../controls';
+import { pressAttack, dragAttack, releaseAttack, cancelPress, requestUnik, requestStrong, requestHeal, requestInteraction } from '../controls';
 import { tx } from '../i18n';
 import { naEkranie } from '../obrot';
 import { ustawRurki } from './hudTeleskop';
@@ -25,6 +25,8 @@ export interface LiveHudView {
 }
 
 export interface LiveZasoby {
+  cel?: { nazwa: string; hp: number };
+  unik: { czas: number; stac: boolean; koszt: number };
   s: number;
   sMax: number;
   m: number;
@@ -77,6 +79,16 @@ const CSS = `
 html body.hud-kompakt #hud-ster .hs-amm{bottom:2px;font-size:11px;line-height:14px}
 #hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
+#hud-ster .hs-cel{position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(222px,calc(100% - 255px));box-sizing:border-box;padding:2px 7px 5px;
+  color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:800 14px/18px 'Alegreya Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hud-ster .hs-cel:empty{display:none}
+body:has(#hud-ster:not(.off) .hs-cel:not(:empty)) #hud .hud-money.top{visibility:hidden}
+#hud-ster .hs-cel:after{content:"";display:block;height:4px;background:linear-gradient(to right,#ef6653 var(--hp),#100f18 var(--hp));border:1px solid #14111b}
+#hud-ster .hs-unik{right:calc(202px + env(safe-area-inset-right));bottom:calc(145px + env(safe-area-inset-bottom));width:57px;height:59px;background:#30485b;border:2px solid #f0ca87}
+#hud-ster .hs-unik svg{width:63%;height:63%;pointer-events:none}
+#hud-ster .hs-unik .hs-cd{border-radius:50%}
+@media (max-height:420px),(orientation:portrait) and (pointer:coarse){#hud-ster .hs-unik{right:calc(239px + env(safe-area-inset-right));bottom:calc(106px + env(safe-area-inset-bottom));width:50px;height:52px}}
+html body.hud-kompakt #hud-ster .hs-unik{right:calc(var(--kr) + 137px * var(--k));bottom:calc(var(--kb) + 86px * var(--k));width:calc(50px * var(--k));height:calc(53px * var(--k))}
 #hud-ster .hs-spec{right:calc(${154 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));bottom:calc(50px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:26px;
   border:2px solid #f0ca87;background:radial-gradient(circle at 40% 35%,#3a5c55,#1d3833);box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #hud-ster .hs-lecz{right:calc(${62 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));bottom:calc(242px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:22px;
@@ -133,6 +145,7 @@ let puscDrazekAtaku: (() => void) | undefined;
 let cyklDrazkaAtaku: AbortController | undefined;
 let el: {
   atak: HTMLButtonElement; nub: HTMLElement; atakImg: HTMLImageElement; atakTxt: HTMLElement; atakAmm: HTMLElement;
+  cel: HTMLElement; unik: HTMLButtonElement; unikCd: HTMLElement;
   spec: HTMLButtonElement; specIk: HTMLElement; specSmall: HTMLElement; specCd: HTMLElement; specKoszt: HTMLElement;
   picker: HTMLDivElement; slider: HTMLInputElement;
   akcja: HTMLButtonElement; akcjaNapis: HTMLElement;
@@ -232,6 +245,18 @@ export function zamontujHudLive() {
   atak.addEventListener('pointercancel', up);
   atak.addEventListener('lostpointercapture', up);
 
+  const cel = document.createElement('div');
+  cel.className = 'hs-cel';
+  const unik = mk('hs-unik', tx('Unik (Shift)', 'Dodge (Shift)'));
+  unik.innerHTML = `<svg viewBox="0 0 36 36" aria-hidden="true" fill="#ffdb80" stroke="#1b1522" stroke-width="2.1" stroke-linejoin="round">
+    <path d="M17 4l12 5-6 10 3 4 6 1 1 6H14l-5-6 8-11-3-3Z"/><path d="M11 22l6 5h15M15 14l9 4M17 10l10 4" fill="none"/>
+    <path d="M3 9h8M1 15h9M3 21h4" stroke="#fff1bc" stroke-width="2.5"/></svg>`;
+  const unikCd = document.createElement('span');
+  unikCd.className = 'hs-cd';
+  const podpis = document.createElement('small');
+  podpis.textContent = tx('UNIK', 'DODGE');
+  unik.append(unikCd, podpis);
+  unik.addEventListener('pointerdown', e => { e.preventDefault(); requestUnik(); });
   const spec = mk('hs-spec', 'Umiejętność (Q)');
   const specIk = document.createElement('span');
   if (comicHud) specIk.className = 'hs-icon';
@@ -286,9 +311,9 @@ export function zamontujHudLive() {
     const u = ostatnieZasoby?.wybor?.[Number(slider.value)];
     if (u) ostatnieZasoby?.wybierz?.(u.id);
   });
-  ster.append(picker, spec, lecz, akcja, atak);
+  ster.append(cel, picker, spec, unik, lecz, akcja, atak);
   document.body.append(ster);
-  el = { atak, nub, atakImg, atakTxt, atakAmm, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
+  el = { cel, unik, unikCd, atak, nub, atakImg, atakTxt, atakAmm, spec, specIk, specSmall, specCd, specKoszt, picker, slider, lecz, leczIk, leczN, akcja, akcjaNapis };
 }
 
 let miernik: SVGElement | null = null, miernikWyp: SVGPathElement | null = null, miernikTxt: SVGTextElement | null = null;
@@ -373,6 +398,16 @@ export function ustawHudLive(v: LiveHudView) {
 let ostatnieZasoby: LiveZasoby | null = null;
 export function ustawZasobyHud(z: LiveZasoby) {
   ostatnieZasoby = z;
+  if (el) {
+    const nazwa = z.cel?.nazwa ?? '';
+    if (el.cel.textContent !== nazwa) el.cel.textContent = nazwa;
+    if (z.cel) el.cel.style.setProperty('--hp', Math.round(z.cel.hp * 100) + '%');
+    const u = z.unik;
+    el.unikCd.style.setProperty('--cd', Math.round(u.czas * 100) + '%');
+    el.unik.classList.toggle('nie', !u.stac);
+    el.unik.setAttribute('aria-disabled', String(!u.stac || u.czas > 0));
+    el.unik.title = el.unik.ariaLabel = tx('Unik (Shift)', 'Dodge (Shift)') + ' · ' + (u.koszt ? tx('10% sił', '10% stamina') : tx('za darmo', 'free'));
+  }
   ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany });
   if (!el) return;
   if (comicHud) {

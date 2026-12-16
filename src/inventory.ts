@@ -254,7 +254,11 @@ export function luckyCoins(n: number) {
 
 /** Lamp reach bonus from worn 'lampa' talismans (atlas stage 2b: Latarenka z błon). */
 export function lampaBonus() {
-  return TALIZMANY.filter((m) => item(gear.equip[m])?.efekt === 'lampa').length * LAMPA_TALIZMANU;
+  const bonus = TALIZMANY.reduce((sum, m) => {
+    const t = item(gear.equip[m]);
+    return sum + (t?.efekt === 'lampa' ? t.premiaSwiatla ?? LAMPA_TALIZMANU : 0);
+  }, 0);
+  return Math.min(1.5, bonus);
 }
 
 /** Walking bonus from worn speed talismans (+SZYBKOSC_TALIZMANU each). */

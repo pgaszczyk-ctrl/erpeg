@@ -372,40 +372,47 @@ export class Slime extends Phaser.GameObjects.Sprite {
   /** Shadow on the ground under the creature (owner, 7 Oct 2026: „dodaj cień pod stworami”). */
   private shadow?: Phaser.GameObjects.Image;
 
-  /** Name and life bar over the creature, only in a fight (report #13): from the first blow either way, gone a few
+  /** Life bar over the creature, only in a fight (report #13): from the first blow either way, gone a few
    *  seconds after the fight. Life max = its life until the first blow (spawners adjust hp after the constructor). */
   rescaleLife(ratio: number) {
     this.mnoznikHp *= ratio;
     this.hp *= ratio;
     this.hpMax *= ratio;
-    this.napis?.setText(this.nazwaWalki);
   }
   private hpMax = 0;
+  segmentyTreningu?: number;
+  get udzialZycia() {
+    return this.segmentyTreningu !== undefined ? this.segmentyTreningu / 2
+      : Math.max(0, Math.min(1, this.hp / (this.hpMax || this.hp || 1)));
+  }
   private trafiony = false;
   walkaDo = 0;
   private podpis?: Phaser.GameObjects.Container;
   private pasek?: Phaser.GameObjects.Graphics;
-  private napis?: Phaser.GameObjects.Text;
   private updatePasek(time: number) {
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
     const show = time < this.walkaDo && !this.isDead && this.visible && !this.inAir && this.alpha > 0.3;
     if (!show) { this.podpis?.setVisible(false); return; }
     if (!this.pasek) {
-      this.pasek = this.scene.add.graphics();
-      this.napis = this.scene.add.text(0, 0, this.nazwaWalki, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '6px', align: 'center', resolution: 4, color: '#fff2d0', stroke: '#1e1a24', strokeThickness: 2 }).setOrigin(0.5, 1);
-      // Both parts share a local, screen-up axis around the enemy, including stars.
-      this.podpis = this.scene.add.container(this.x, this.y, [this.pasek, this.napis]).setDepth(1_000_100);
+      this.pasek = this.scene.add.graphics().setAlpha(0.5);
+      this.podpis = this.scene.add.container(this.x, this.y, [this.pasek]).setDepth(1_000_100);
       this.podpis.setData('nadGlowa', this);
       this.once(Phaser.GameObjects.Events.DESTROY, () => this.podpis?.destroy());
     }
     this.podpis!.setPosition(this.x, this.y).setVisible(true);
     const top = -Math.max(10, this.displayHeight * (this.model3d ? 0.62 * POWIEKSZENIE_3D : this.hd ? 0.62 : 0.7));
     const w = Math.max(14, Math.min(40, this.displayWidth * 0.8)), h = 2;
-    const share = Math.max(0, Math.min(1, this.hp / this.hpMax));
+    const share = this.udzialZycia;
     const g = this.pasek.clear(); // over tree crowns and roofs: a fight is never hidden
-    g.fillStyle(0x1e1a24, 0.85).fillRect(-w / 2 - 1, Math.round(top) - 1, w + 2, h + 2);
-    g.fillStyle(share > 0.5 ? 0x6fd36b : share > 0.25 ? 0xf0c040 : 0xe0483e, 1).fillRect(-w / 2, Math.round(top), Math.max(1, Math.round(w * share)), h);
-    this.napis!.setPosition(0, Math.round(top) - 1);
+    // Nie nakładaj półprzezroczystego wypełnienia na tło.
+    const filled = Math.max(1, Math.round(w * share)), y = Math.round(top);
+    g.fillStyle(0x1e1a24, 1).fillRect(-w / 2 - 1, y - 1, w + 2, 1).fillRect(-w / 2 - 1, y + h, w + 2, 1)
+      .fillRect(-w / 2 - 1, y, 1, h).fillRect(-w / 2 + filled, y, w - filled + 1, h);
+    g.fillStyle(share > 0.5 ? 0x6fd36b : share > 0.25 ? 0xf0c040 : 0xe0483e, 1);
+    if (this.segmentyTreningu !== undefined) {
+      g.fillRect(-w / 2, y, w / 2 - 0.6, h);
+      if (share > 0.5) g.fillRect(0.6, y, w / 2 - 0.6, h);
+    } else g.fillRect(-w / 2, y, filled, h);
   }
 
   private updateShadow() {
@@ -534,6 +541,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
   /** Returns true if this hit killed the slime. `fx` only says how it looks and sounds (weapon, strong, critical). */
   hit(from: Phaser.Math.Vector2, now: number, damage = 1, fx: TrafienieFx = {}): boolean {
     if (this.isDead || this.inAir || this.nietykalny || this.podZiemia) return false;
+    if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
     this.trafiony = true;
     this.walkaDo = now + 5000;
     // Elements and resistances (content/zywioly.ts): ×0 immune … ×2 weak.

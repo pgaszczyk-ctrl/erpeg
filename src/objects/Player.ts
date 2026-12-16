@@ -52,6 +52,9 @@ export class Player extends Phaser.GameObjects.Sprite {
   reach = 1;
   private invulnerableUntil = 0;
   stunnedUntil = 0;
+  unikDo = 0;
+  odpornyDo = 0;
+  kolejnyUnik = 0;
 
   /** `texture`/`anim`: the player's own drawn hero ('hero-me' / 'me'), or the default one. */
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string = TEX.hero, private anim = 'hero') {
@@ -116,7 +119,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   /** Returns true if damage was taken. */
   /** `pace` < 1: the attacker may strike again sooner (a berserker's 1/1.5). */
   hurt(from: Phaser.Math.Vector2, now: number, damage = 1, pace = 1): boolean {
-    if (now < this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace) || this.isDead) return false;
+    if (now < this.odpornyDo || now < this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace) || this.isDead) return false;
     // The potion's bonus heart goes first.
     const przed = this.hp + this.extra;
     const fromExtra = Math.min(this.extra, damage);
