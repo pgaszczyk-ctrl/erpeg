@@ -52,32 +52,16 @@ try {
   console.log('start', JSON.stringify({ poziom: st0.poziom, portret: st0.portret }));
   assert(st0.portret, 'painted portrait in the medallion');
   await page.screenshot({ path: `work/teleskop-${tag}-zwiniety.png` });
-  // Open: mid-way and fully out.
   await tap('#hud-tel .tel-portret');
-  await page.waitForTimeout(140);
-  const srodek = await g(() => window.__teleskop());
-  await page.screenshot({ path: `work/teleskop-${tag}-w-ruchu.png` });
-  console.log('w ruchu', JSON.stringify(srodek));
-  assert(srodek.t > 0 && !srodek.otwarta, 'mid-way while opening');
-  await page.waitForTimeout(400);
-  const otw = await g(() => window.__teleskop());
-  console.log('otwarty', JSON.stringify(otw));
-  assert.equal(otw.otwarta, true);
-  assert.deepEqual(otw.kola.map((k) => k.top), ['66px', '112px', '158px', '204px'], 'final positions 46 px apart');
-  await page.screenshot({ path: `work/teleskop-${tag}-otwarty.png` });
-  // Plecak → Kufer; the column folds.
-  await tap('#hud-tel .tel-kolo:nth-of-type(2)');
-  await page.waitForTimeout(700);
+  await page.waitForSelector('#character .k-bag-head');
+  assert.equal(await page.locator('#hud-tel .tel-kolo').count(),0);
+  assert.equal(await page.locator('[data-strona=opcje]').count(),1);
   const kufer = await g(() => !!document.querySelector('.k-box, #character, .k-wrap'));
   console.log('kufer', kufer);
   assert(kufer, 'Plecak opened the Kufer');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(600);
-  assert.equal((await g(() => window.__teleskop())).t, 0, 'folded after the choice');
-  // Auto-fold after 4 s.
-  await tap('#hud-tel .tel-portret');
-  await page.waitForTimeout(4700);
-  assert.equal((await g(() => window.__teleskop())).t, 0, 'folded by itself after 4 s');
+  assert.equal(await page.locator('#character').count(),0);
   // Hurt: still no life on the HUD.
   await g(() => { const s = window.__game.scene.getScene('game'); s.player.hp = 3; s.emitHud(); });
   await page.waitForTimeout(500);

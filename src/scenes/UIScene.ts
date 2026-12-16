@@ -1,3 +1,4 @@
+import { klawisz, skroty } from '../skroty';
 import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
 import { mierzScene } from '../odcinki';
 import type { RysunekKamienia } from '../kamienie/rysunek';
@@ -190,7 +191,7 @@ export class UIScene extends Phaser.Scene {
     this.createTouchControls();
     const kt=(this.scene.get('game') as GameScene).kameraTerenu;
     mountHud({
-      obrot: kt ? { label:tx('Obróć kamerę (R)','Rotate camera (R)'), turn:()=>kt.turn(), quarter:kt.quarter } : undefined,
+      obrot: kt ? { label:tx('Obróć kamerę','Rotate camera') + ' (' + skroty.obrot + ')', turn:()=>kt.turn(), quarter:kt.quarter } : undefined,
       heal: () => (this.scene.get('game') as GameScene).healButton?.(),
       character: () => this.openCharacter('eq'),
       quests: () => this.openCharacter('quests'),
@@ -241,7 +242,7 @@ export class UIScene extends Phaser.Scene {
       if ((e.key === 'm' || e.key === 'M') && !document.getElementById('menu') && !this.hasDialog) {
         this.openMap();
       }
-      if (e.key.toLowerCase() === 'r' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !document.getElementById('menu') && !this.hasDialog) {
+      if (klawisz(e) === skroty.obrot && !isCharacterOpen() && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !document.getElementById('menu') && !this.hasDialog) {
         document.querySelector<HTMLButtonElement>('#hud .hud-rotate')?.click();
       }
       if ((e.key === 'z' || e.key === 'Z') && !document.getElementById('menu') && !this.hasDialog) {
@@ -291,7 +292,7 @@ export class UIScene extends Phaser.Scene {
 
     if (!window.matchMedia('(pointer: coarse)').matches) {
       const hint = this.add
-        .text(this.view.width / 2, this.view.height - 12, (() => { const r = rangedWeapon(); const pl = r ? (r.rodzaj === 'magia' ? 'czar' : 'strzał') : 'miecz', en = r ? (r.rodzaj === 'magia' ? 'spell' : 'shot') : 'sword'; return tx(`WASD / strzałki – ruch    SPACJA lub klik – ${pl}    Q – mocny atak    E – akcja`, `WASD / arrows – move    SPACE or click – ${en}    Q – strong attack    E – action`); })(), {
+        .text(this.view.width / 2, this.view.height - 12, (() => { const r = rangedWeapon(); const pl = r ? (r.rodzaj === 'magia' ? 'czar' : 'strzał') : 'miecz', en = r ? (r.rodzaj === 'magia' ? 'spell' : 'shot') : 'sword'; return tx(`WASD / strzałki – ruch    SPACJA lub klik – ${pl}    ${skroty.moc} – umiejętność    ${skroty.akcja} – akcja    ${skroty.unik} – unik`, `WASD / arrows – move    SPACE or click – ${en}    ${skroty.moc} – skill    ${skroty.akcja} – action    ${skroty.unik} – dodge`); })(), {
           fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 4,
         })
         .setOrigin(0.5, 1);
@@ -565,7 +566,7 @@ export class UIScene extends Phaser.Scene {
     }
     if (low && !this.lowWarned) {
       this.lowWarned = true;
-      this.toast(live() ? '❤ Mało życia! Wyjdź z czerwonej mgły – tam życie wraca – albo naciśnij zielony przycisk Lecz (H).' : s!.potions > 0 || s!.heal ? (teleskop() ? '❤ Mało życia! Uciekaj od potworów!' : '❤ Mało życia! Dotknij okrągłego przycisku u dołu ekranu, żeby się uleczyć – albo uciekaj!') : '❤ Mało życia! Uciekaj od potworów!', 3500);
+      this.toast(live() ? tx(`❤ Mało życia! Wyjdź z czerwonej mgły lub użyj leczenia (${skroty.lecz}).`, `❤ Low health! Leave the red mist or heal (${skroty.lecz}).`) : s!.potions > 0 || s!.heal ? (teleskop() ? '❤ Mało życia! Uciekaj od potworów!' : '❤ Mało życia! Dotknij okrągłego przycisku u dołu ekranu, żeby się uleczyć – albo uciekaj!') : '❤ Mało życia! Uciekaj od potworów!', 3500);
     } else if (!low) this.lowWarned = false;
   }
 
@@ -1195,7 +1196,7 @@ export class UIScene extends Phaser.Scene {
     if (loadingGame()) return;
     if (this.shop) return;
     if (!this.hasDialog && !this.overlay && !teleskop() && onMenuButton(x, y)) {
-      this.openGameMenu();
+      this.openCharacter('eq');
       return;
     }
     if (!this.hasDialog || this.accessibleDialog) return;
@@ -1233,6 +1234,17 @@ export class UIScene extends Phaser.Scene {
     this.sleepWorld();
     toggleCharacter({
       page,
+      opcje: [
+        [tx('Ustawienia gry', 'Game settings'), () => this.openSettingsMenu()],
+        [tx('Aparat', 'Camera'), () => this.takePhoto()],
+        [testVehicle !== 'pieszo' ? tx('Zsiądź', 'Dismount') : tx('Pojazd', 'Vehicle'), () => {
+          if (testVehicle !== 'pieszo') setTestVehicle('pieszo');
+          else if (hasTestVehicle('hulajnoga')) setTestVehicle('hulajnoga');
+          else if (hasTestVehicle('rower')) setTestVehicle('rower');
+          else this.toast(tx('Pojazd kupisz w sklepie sportowym.', 'Get a vehicle at a sports shop.'),3000);
+        }],
+        [tx('Menu i wyjście z gry', 'Menu and exit'), () => this.openGameMenu()],
+      ],
       goodsIcon: (f) => goodsPicture(f) ?? (f in GOODS_TEX ? this.iconOf(GOODS_TEX[f as Owoc]) : undefined),
       obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
       onClose: (drops) => {

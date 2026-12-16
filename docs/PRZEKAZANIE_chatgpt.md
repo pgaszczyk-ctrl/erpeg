@@ -1,3 +1,11 @@
+## 16.12.2026 — TEST i PROD 1.122, plecak, unik, ładowanie świata
+
+- Wydanie obejmuje też opisane niżej poprawki treningu, walki, nocy i łupów. Bez zmian gry sieciowej i bazy. Wersja w `src/version.ts`, następny commit ustawia `PRODUKCJA`.
+- `ui/hudTeleskop.ts`, `ui/character.ts`, `ui/kartaEkwipunku.css`, `ui/hud.ts`, `ui/hudLive.ts`. Portret otwiera plecak, dawne akcje są w Opcjach. Waluty po prawej również na PC. Nazwa lidera pogrubiona i złota.
+- `skroty.ts`, `controls.ts`, sceny UI, gry i naboru. F unik, Q leczenie, H umiejętność, E interakcja, R obrót. Zmiana pięciu skrótów lokalnie, zajęte zamieniają się miejscami. Unik do 9 m w 340 ms z ochroną 250 ms. Obrót, skok i sprint z kreskami w `Player.ts` i `LudzikChibi.ts`.
+- `chibi/`, `BootScene.ts`, `scripts/start-stworow.mjs`. Atlas startowy z tych samych modeli co animacje docelowe. Priorytet kroków. Wozy ruszają po aktywacji sceny. `workerGrafiki.ts`, `map/` wznawiają przerwane prace, ograniczają oczekiwanie i nie wyrzucają widocznych fragmentów mapy z powodu limitu.
+- Sprawdzone kompilacje TEST i PROD, celowanie, stan naboru, `browser-trening-unik`, `browser-plecak` na PC i emulowanym telefonie (w tym awarie obu workerów), `browser-wozy` w Lublinie. Do dalszej obserwacji na fizycznych telefonach płynność i zaniki grafiki po długiej sesji oraz przy słabej sieci. Poprzednie parametry uniku poniżej są historyczne.
+
 ## 16.12.2026 — TEST, trening i czytelność walki
 
 - `src/objects/Slime.ts`, `src/scenes/GameScene.ts`, `ui/hudLive.ts` i `comicHud.ts` pokazują jeden cel u góry. Nad głowami tylko półprzezroczyste HP. Cel wskazany łukiem ma pierwszeństwo, potem ostatnio trafiony i najbliższy walczący.

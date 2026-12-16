@@ -56,52 +56,42 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
   await cdp.detach();
  }
 
- // Existing collapsible menu still opens and closes from the portrait.
  await page.locator('.tel-portret').click();
- await page.waitForFunction(()=>document.querySelector('.tel-portret').getAttribute('aria-expanded')==='true');
- await page.waitForTimeout(350);
- assert(await page.locator('.tel-kolo').first().isVisible());
+ await page.waitForSelector('#character .k-bag-head');
+ assert.equal(await page.locator('.tel-kolo').count(),0);
  await page.screenshot({path:`work/comic-hud/${name}-open.png`});
- await page.locator('.tel-portret').click();
+ await page.keyboard.press('Escape');
  await page.waitForTimeout(350);
- // Skills are actual existing game abilities, gated by weapon level. Selecting never casts or resets cooldown.
- await g(()=>{window.__gear.skills.miecz=1000;window.__game.scene.getScene('game').emitZasoby();});
- assert(await page.locator('.hs-picker').isVisible());
+ // Equipment supplies the skill. Verify both the new default key and the button against its cooldown.
  await page.waitForFunction(()=>window.__zasoby.czas-window.__zasoby.mocnyAt>=2.5,null,{timeout:60000});
  const before=await g(()=>({s:window.__zasoby.s,at:window.__zasoby.mocnyAt}));
- const slider=page.locator('.hs-picker input');await slider.focus();await page.keyboard.press('End');
- assert.equal(await g(()=>window.__session.umiej.miecz),'zamach');
- assert.equal(await g(()=>window.__zasoby.mocnyAt),before.at);
- assert((await g(()=>window.__zasoby.s))>=before.s-.01);
- await page.keyboard.press('Home');assert.equal(await g(()=>window.__session.umiej.miecz),'mocny');
- // Click skill and check shared cooldown, switch, then try to cast the other one immediately.
- await slider.blur();await page.locator('.hs-spec').click({force:true});
+ if(mobile)await page.locator('.hs-spec').tap();else await page.keyboard.press('h');
  await page.waitForFunction(v=>window.__zasoby.s<v-10,before.s,{timeout:10000});
  const paid=await g(()=>({s:window.__zasoby.s,at:window.__zasoby.mocnyAt}));
- await slider.focus();await page.keyboard.press('End');await slider.blur();await page.locator('.hs-spec').click({force:true});
- assert.equal(await g(()=>window.__zasoby.mocnyAt),paid.at,'selector cannot bypass cooldown');
+ await page.locator('.hs-spec').click({force:true});
+ assert.equal(await g(()=>window.__zasoby.mocnyAt),paid.at,'cannot bypass cooldown');
  assert(await g(()=>window.__zasoby.s)>paid.s-1);
  await page.waitForTimeout(1000);
- const cd=await page.locator('.hs-cd').evaluate(e=>e.style.getPropertyValue('--cd'));
+ const cd=await page.locator('.hs-spec .hs-cd').evaluate(e=>e.style.getPropertyValue('--cd'));
  assert(parseFloat(cd)>0&&parseFloat(cd)<100,'visible progressive cooldown');
  // Real enemy hit path: rounded damage, misses and lethal overkill, one popup per accepted hit.
  const burst=await g(()=>{
   const s=window.__game.scene.getScene('game'),p=s.player;
   const e=s.spawnEnemy(p.x+12,p.y,'comic-fixture','wilk');e.brain=()=>e.vel.set(0,0);window.__comicVictim=e;
   const hp=e.hp;e.hit(p,s.time.now,2.5);s.missText(p.x-15,p.y);
-  return {hp,bubbles:s.children.list.filter(o=>o.name?.startsWith('comic-')).map(o=>o.name)};
+  return {hp,remaining:e.hp,bubbles:s.children.list.filter(o=>o.name?.startsWith('comic-')).map(o=>o.name)};
  });
  assert(burst.bubbles.includes('comic-hit:3'));assert(burst.bubbles.includes('comic-miss:PUDŁO'));
  await page.screenshot({path:`work/comic-hud/${name}-combat.png`});
  await g(()=>{const s=window.__game.scene.getScene('game');window.__comicVictim.hit(s.player,s.time.now,10000);});
- assert(await g(()=>window.__game.scene.getScene('game').children.list.some(o=>o.name==='comic-hit:8')),'overkill shows actual remaining HP');
+ assert(await page.evaluate(hp=>window.__game.scene.getScene('game').children.list.some(o=>o.name==='comic-hit:'+Math.round(hp)+(hp>=10?'!':'')),burst.remaining),'overkill shows actual remaining HP');
  await page.waitForTimeout(1300);
  assert.equal(await g(()=>window.__game.scene.getScene('game').children.list.filter(o=>o.name?.startsWith('comic-hit:')||o.name?.startsWith('comic-miss:')).length),0,'effects removed');
  if(mobile)assert(await g(()=>window.__game.scene.getScene('ui').joyBase.texture.key==='comic-joystick'));
  if(name==='upright')assert(await page.locator('html').evaluate(e=>e.classList.contains('exp-obrot')),'portrait page rotated');
- const boxes=await page.locator('.hs-atak,.hs-spec,.hs-lecz,.hs-picker').evaluateAll(nodes=>nodes.filter(e=>!e.hidden).map(e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}));
+ const boxes=await page.locator('.hs-atak,.hs-spec,.hs-lecz,.hs-unik').evaluateAll(nodes=>nodes.filter(e=>!e.hidden).map(e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}}));
  for(const b of boxes)assert(b.x>=0&&b.y>=0&&b.x+b.w<=width+1&&b.y+b.h<=height+1,'controls within physical screen');
- assert(saves.length>0,'selection persisted through existing save');assert.deepEqual(errors,[]);
+ assert.deepEqual(errors,[]);
  results.push({name,boxes,cd,saves:saves.length,errors});await context.close();console.log('PASS',name);
 }
 await writeFile('work/comic-hud/results.json',JSON.stringify(results,null,2));

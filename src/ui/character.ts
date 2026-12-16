@@ -1,3 +1,4 @@
+import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
 import { esencja } from '../content/esencje';
 import { stronaKsiegiStworow } from './ksiegaStworow';
@@ -104,13 +105,13 @@ function kodPostaci() {
 
 let open: HTMLDivElement | null = null;
 
-type Page = 'kufer' | 'postac' | 'wyglad' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory';
+type Page = 'kufer' | 'postac' | 'wyglad' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory' | 'opcje';
 /** Narrow screens (the trunk's three columns would stack): each column gets a tab of its own. */
 const narrow = () => window.matchMedia('(max-width: 960px)').matches;
 const pages = (): [Page, string, string][] =>
   narrow()
-    ? [['postac', '🎒', 'Postać'], ['wyglad', '✂️', 'Wygląd'], ['stan', '⚙️', 'Statystyki'], ['zadania', '📜', 'Dziennik'], ['ksiega', '📖', 'Księga'], ['stwory', '🐾', tx('Stwory', 'Creatures')]]
-    : [['kufer', '🧳', 'Kufer'], ['wyglad', '✂️', 'Wygląd'], ['zadania', '📜', 'Dziennik zadań'], ['ksiega', '📖', 'Księga osiągnięć'], ['stwory', '🐾', tx('Księga stworów', 'Bestiary')]];
+    ? [['postac', '🎒', 'Postać'], ['wyglad', '✂️', 'Wygląd'], ['stan', '⚙️', 'Statystyki'], ['zadania', '📜', 'Dziennik'], ['ksiega', '📖', 'Księga'], ['stwory', '🐾', tx('Stwory', 'Creatures')], ['opcje','⚙',tx('Opcje','Options')]]
+    : [['kufer', '🧳', 'Kufer'], ['wyglad', '✂️', 'Wygląd'], ['zadania', '📜', 'Dziennik zadań'], ['ksiega', '📖', 'Księga osiągnięć'], ['stwory', '🐾', tx('Księga stworów', 'Bestiary')], ['opcje','⚙',tx('Opcje','Options')]];
 /** The same page on the current screen width (Kufer ↔ Postać/Stan/Zasoby). */
 // Owner, 27 Oct 2026: Statystyki and Zasoby left too much empty room as separate tabs – on narrow
 // screens they share one tab, side by side when there is room (`.k-cols2`), else one under the other.
@@ -197,6 +198,7 @@ export interface CharacterHost {
   showQuestOnMap?: (id: string) => void;
   tent?: TentAction;
   /** Open here (HUD: the character button, gold → Zasoby, the quest line → the quest log). */
+  opcje?: [string, () => void][];
   page?: 'eq' | 'gold' | 'quests';
   /** A goods kind's picture (the game's own textures), for the drum counters. */
   goodsIcon?: (f: Owoc | Grupa) => string | undefined;
@@ -871,6 +873,7 @@ function show(host: CharacterHost) {
       t.append(el('span', 'k-tab-ic', icon), el('span', 'k-tab-l', label));
       t.setAttribute('aria-pressed', String(id === page));
       t.dataset.strona = id;
+      t.title = t.ariaLabel = label;
       t.onclick = () => {
         page = id;
         probaKsiegi = 0;
@@ -895,6 +898,17 @@ function show(host: CharacterHost) {
       }
       else if (page === 'zasoby') body.append(sectionZasoby());
       else if (page === 'zadania') pageZadania();
+      else if (page === 'opcje') {
+        const panel = el('div', 'k-opcje'), lista = el('section');
+        lista.append(el('h3', '', tx('Gra', 'Game')));
+        for (const [tekst, akcja] of host.opcje ?? []) {
+          const b = el('button', '', tekst);
+          b.onclick = () => { closeCharacter(); akcja(); };
+          lista.append(b);
+        }
+        panel.append(lista, ustawieniaKlawiszy());
+        body.append(panel);
+      }
       else if (page === 'stwory') {
         const proba = probaKsiegi++;
         body.append(stronaKsiegiStworow(host, () => { if (open && page === 'stwory') render(); }, proba));

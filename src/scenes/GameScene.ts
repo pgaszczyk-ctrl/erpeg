@@ -1,3 +1,4 @@
+import { skroty } from '../skroty';
 import { dodaj, odcinek, mierzScene } from '../odcinki';
 import { obrazKatalogu, profilSkrzyni } from '../content/katalog';
 import { ponawiajZasoby } from '../ladowanieZasobow';
@@ -148,7 +149,7 @@ import { podSzybem, poziomSzybu, poziomyGlebi, wyrwaDomu } from '../loch/glebia'
 import { wygladDomu, zapamietajObrys } from '../loch/dom';
 import { podloga, hashLochu } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
-import { SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
+import { KSIEGA, SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
 import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
@@ -472,7 +473,9 @@ type Challenge =
   | { kind: 'kukly'; npc: SportNpc; a: Station; b: Station; step: 'a' | 'b' | 'back'; hits: number; start: number; until: number }
   | { kind: 'wyscig'; npc: SportNpc; name: string; from: { x: number; y: number }; to: { x: number; y: number }; rival: Phaser.GameObjects.Sprite; start: number; rivalMs: number; path: number[]; cum: number[] };
 
+const LIDERZY = new Set([...KSIEGA.flatMap(k => k.elity), 'koziol', 'smok', 'upior', 'herszt', 'wielki_herszt']);
 type Enemy = Slime & {
+  lider?: boolean;
   /** A dragon's kind (content/smoki.ts); the story's dragon is 'cien'. */
   gatunek?: GatunekId;
   missionId?: string; temp?: boolean; folkQuest?: boolean; carrier?: boolean; ambient?: boolean; peaceful?: boolean; fleeUntil?: number; duel?: { folk: Folk; dmg: number };
@@ -606,7 +609,7 @@ export class GameScene extends Phaser.Scene {
   private noHurtUntil = 0;
   private przebiegUniku = 0;
   private wektorUniku = new Phaser.Math.Vector2();
-  private static readonly UNIK = { czas: 200, ochrona: 150, przerwa: 3000, metry: 4, koszt: 0.1 };
+  private static readonly UNIK = { czas: 340, ochrona: 250, przerwa: 3000, metry: 9, koszt: 0.1 };
 
   private kosztUniku() {
     return this.nabor?.trening ? 0 : maxStaminy(poziomPostaci(session.exp)) * GameScene.UNIK.koszt;
@@ -624,7 +627,12 @@ export class GameScene extends Phaser.Scene {
       if (koszt && !wydajStamine(koszt, poziomPostaci(session.exp))) return;
       this.wektorUniku.copy(p.vel);
       if (!this.wektorUniku.lengthSq()) this.wektorUniku.copy(p.facing).negate();
-      this.wektorUniku.normalize().scale(u.metry * PX_PER_M * 1000 / u.czas);
+      this.wektorUniku.normalize();
+      p.unikX = this.wektorUniku.x;
+      p.unikY = this.wektorUniku.y;
+      p.unikStart = now;
+      p.unikTyp = (p.unikTyp + 1) % 3;
+      this.wektorUniku.scale(u.metry * PX_PER_M * 1000 / u.czas);
       this.przebiegUniku = 0;
       p.unikDo = now + u.czas;
       p.odpornyDo = now + u.ochrona;
@@ -1286,7 +1294,8 @@ export class GameScene extends Phaser.Scene {
         const e = this.spawnEnemy(sp.x, sp.y, undefined, sp.kind, true);
         e.ambient = true;
         // They stand at their spot; they only come out when they see the hero.
-        e.roam = g.boss === 'out' && sp.kind === g.kind.herszt ? 40 : 12;
+        e.lider = g.boss === 'out' && sp.kind === g.kind.herszt;
+        e.roam = e.lider ? 40 : 12;
         e.leash = { x: g.x, y: g.y, r: g.r };
         if (sp.berserk) e.makeBerserk(BERSERKER.zycie, BERSERKER.auraKolor, BERSERKER.mrugMs, BERSERKER.predkosc);
         return e;
@@ -1354,6 +1363,7 @@ export class GameScene extends Phaser.Scene {
           (sp, p) => {
             const e = this.spawnEnemy(sp.x, sp.y, undefined, sp.kind, true);
             e.lowisko = true;
+            e.lider = !!(p.szef || p.warstwa === 'rdzen') && p.spots?.[0] === sp;
             // Settlements (src/siedliska): stronger residents in big camps, some berserkers – same bestiary, EXP and loot.
             if (sp.moc && sp.moc !== 1) { e.power = (e.power ?? 1) * sp.moc; e.hp = Math.max(1, Math.round(e.hp * sp.moc)); }
             if (sp.berserk) e.makeBerserk(BERSERKER.zycie * (sp.moc ?? 1), BERSERKER.auraKolor, BERSERKER.mrugMs, BERSERKER.predkosc);
@@ -1842,6 +1852,7 @@ export class GameScene extends Phaser.Scene {
       // The hero's and people's frames are computed under the loading cover too (owner, 7 Dec 2026: after loading
       // nobody was visible – the frames only started once the cover was gone); firstViewReady waits for them.
       this.ludzik3d?.update(this.player, dt);
+      this.stworyChibi?.update(this.enemies, now);
       this.ludzieChibi?.update();
       // The cannon keeps turning/firing while the trip is held.
       if(artilleryTransit.active)this.artillery?.animate(now);
@@ -1937,8 +1948,10 @@ export class GameScene extends Phaser.Scene {
       // Sample every map pixel, even in a slow frame. Stop at a wall, never skip it.
       const u = GameScene.UNIK;
       const elapsed = Phaser.Math.Clamp(now - (this.player.unikDo - u.czas), 0, u.czas);
-      const step = (elapsed - this.przebiegUniku) / 1000;
-      this.przebiegUniku = elapsed;
+      // Fast push-off, controlled landing. Integrate the curve so 30 and 120 fps cover the same distance.
+      const dystans = elapsed * (1.55 - 0.55 * elapsed / u.czas);
+      const step = (dystans - this.przebiegUniku) / 1000;
+      this.przebiegUniku = dystans;
       if (elapsed === u.czas) this.player.unikDo = 0;
       const n = Math.max(1, Math.ceil(this.wektorUniku.length() * step));
       for (let i = 0; i < n; i++) {
@@ -2717,7 +2730,7 @@ export class GameScene extends Phaser.Scene {
     ustawZasobyHud({
       unik: { czas: Math.max(0, this.player.kolejnyUnik - this.time.now) / GameScene.UNIK.przerwa,
         stac: zasoby.s >= kosztUniku && testVehicle === 'pieszo', koszt: kosztUniku },
-      cel: cel && { nazwa: cel.nazwaWalki.replace(/\s+/g, ' '), hp: cel.udzialZycia },
+      cel: cel && { nazwa: cel.nazwaWalki.replace(/\s+/g, ' '), hp: cel.udzialZycia, lider: !!cel.lider || cel.okaz || LIDERZY.has(cel.kindId) },
       s: zasoby.s, sMax: maxStaminy(lvl), m: zasoby.m, mMax: maxMany(lvl),
       magia: this.handSkill() === 'magia', wyczerpany: wyczerpany(lvl), bezpiecznie: this.bezpiecznie,
       umiej: u, aktywna: u.id,
@@ -4672,8 +4685,13 @@ export class GameScene extends Phaser.Scene {
       ];
       const pozy = [{}, ...ZACHOWANIA.flatMap((z) => z.kroki.map(([pz]) => pz))];
       const start = () => {
-        if (!this.sys.isActive() && !this.sys.isPaused()) return;
-        const kl = pr.klatka(o, k, 0, 4, H, 'Z');
+        // During Scene.create Phaser is still CREATING. Wait for the first clock tick.
+        const v = this.cameras.main.worldView;
+        if (!v.width || Math.abs(v.centerX-plan.x)>v.width/2+260 || Math.abs(v.centerY-plan.y)>v.height/2+260) {
+          this.time.delayedCall(800, start);
+          return;
+        }
+        const kl = pr.klatka(o, k, 0, 27, H, 'Z');
         if (!kl) { this.time.delayedCall(250, start); return; }
         img = this.add.image(plan.x, plan.y, kl.klucz).setScale(0.5).setOrigin(kl.ox / kl.w, kl.oy / kl.h).setDepth(plan.glebia);
         this.wozy = this.wozy.filter((w) => w.img.active);
@@ -4693,10 +4711,12 @@ export class GameScene extends Phaser.Scene {
       };
       const zyj = () => {
         if (!img?.active) return;
+        const v = this.cameras.main.worldView;
+        if (!v.contains(plan.x, plan.y)) { this.time.delayedCall(1600, zyj); return; }
         const t = zrob(ZACHOWANIA[Math.floor(Math.random() * ZACHOWANIA.length)]);
         this.time.delayedCall(t + W.przerwaMs[0] + Math.random() * (W.przerwaMs[1] - W.przerwaMs[0]), zyj);
       };
-      start();
+      this.time.delayedCall(1, start);
     });
   }
 
@@ -8485,7 +8505,7 @@ export class GameScene extends Phaser.Scene {
         ];
     this.dialog({
       title,
-      text: `Atak pod złotym przyciskiem (Q) zależy od tego, co trzymasz w rękach. Zmień broń albo to, co masz w drugiej ręce, a zmieni się też atak.\n\n${linie.join('\n')}\n\nTeraz masz: ${u.ikona} ${u.nazwa}.`,
+      text: `Atak pod złotym przyciskiem (${skroty.moc}) zależy od tego, co trzymasz w rękach. Zmień broń albo to, co masz w drugiej ręce, a zmieni się też atak.\n\n${linie.join('\n')}\n\nTeraz masz: ${u.ikona} ${u.nazwa}.`,
       buttons: ['Rozumiem'],
       onChoose: () => {},
     });
@@ -9799,7 +9819,7 @@ export class GameScene extends Phaser.Scene {
         if (live()) {
           if (this.goalHinted !== rm.m.id) {
             this.goalHinted = rm.m.id;
-            this.toast(tx(`👆 Jesteś na miejscu – naciśnij AKCJA lub E, żeby: ${rm.m.tytul}`, `👆 You are here – press ACT or E to: ${rm.m.tytul}`), 3200);
+            this.toast(tx(`👆 Jesteś na miejscu – naciśnij AKCJA lub ${skroty.akcja}, żeby: ${rm.m.tytul}`, `👆 You are here – press ACT or E to: ${rm.m.tytul}`), 3200);
           }
           continue;
         }

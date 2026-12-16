@@ -74,7 +74,7 @@ function placesOfTile(tx: number, ty: number, lang: 'pl' | 'en') {
   if (!p) {
     p = (async () => {
       const file = await worldFile();
-      const t = await file.getZxy(ZL, tx, ty);
+      const t = await file.getZxy(ZL, tx, ty, AbortSignal.timeout?.(9000));
       if (!t) return [];
       const vt = new VectorTile(new PbfReader(new Uint8Array(t.data)));
       const l = vt.layers.places;
@@ -381,7 +381,7 @@ function worldLoader(map: CityMap): WorldLoader {
   const convert = async (tx: number, ty: number): Promise<RawTile> => {
     const out: RawTile = { a: [], l: [], b: [], p: [], k: [], q: [], o: [] };
     const file = await worldFile();
-    const t = await file.getZxy(Z, tx, ty);
+    const t = await file.getZxy(Z, tx, ty, AbortSignal.timeout?.(14000));
     if (!t) return out;
     const vt = new VectorTile(new PbfReader(new Uint8Array(t.data)));
     const lon0 = lonOf(tx), lon1 = lonOf(tx + 1), lat0 = latOf(ty), lat1 = latOf(ty + 1);

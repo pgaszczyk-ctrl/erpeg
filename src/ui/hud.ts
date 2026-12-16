@@ -5,7 +5,7 @@ import { demo } from '../demo';
 import { obracajMonete, zatrzymajMonete } from './monetaPortretu';
 import { createMachineV5 } from './hudMachineV5';
 import { createReservoirHud } from './hudReservoir';
-import { MAPA_GLADKA, lupaGladka, SAKIEWKA_GLADKA, DIAMENT_GLADKI, zamontujTeleskop, odmontujTeleskop, twarzTeleskopu, ustawTeleskop, teleskopAwatar, teleskopPortret, teleskopWidoczny, teleskopRurki, type AkcjaTeleskopu } from './hudTeleskop';
+import { MAPA_GLADKA, lupaGladka, SAKIEWKA_GLADKA, DIAMENT_GLADKI, zamontujTeleskop, odmontujTeleskop, twarzTeleskopu, ustawTeleskop, teleskopAwatar, teleskopPortret, teleskopWidoczny, teleskopRurki } from './hudTeleskop';
 import { live } from '../walka/live';
 import { hudKompakt, zastosujKompakt, pokazNaChwile } from './kompakt';
 import { zamontujHudLive, odmontujHudLive, hudLiveWidoczny, ustawHudLive } from './hudLive';
@@ -462,15 +462,7 @@ export function mountHud(on: HudHandlers) {
   if (teleskop()) {
     // No machine at the bottom: the column at the top left does its work.
     m.style.display = 'none';
-    zamontujTeleskop({
-      akcja: (a: AkcjaTeleskopu) => {
-        if (a === 'menu') on.menu?.();
-        else if (a === 'plecak') on.character();
-        else if (a === 'aparat') on.camera();
-        else if (telPojazd) on.vehicle?.(telPojazd);
-        else on.brakPojazdu?.();
-      },
-    });
+    zamontujTeleskop(on.character);
     if (avatar) teleskopAwatar(avatar.src, avatar.sx, avatar.sy, avatar.sw, avatar.sh);
     if (live()) teleskopRurki(true);
   }
@@ -513,14 +505,8 @@ export function unmountHud() {
 /** Room the telescopic HUD takes at the top left (margin + portrait + EXP tube + a gap), phone CSS px. */
 const L_TELESKOPU = 12 + 56 + 8;
 
-/** The telescopic HUD's transport button: what it rides, and whether riding now. */
-let telPojazd: 'rower' | 'hulajnoga' | null = null;
-let telJedzie = false;
-
 /** Compact HUD has one socket: available scooter, bicycle, or an inactive bicycle. */
 export function setHudVehicles(rower: boolean, hulajnoga: boolean, active: 'pieszo' | 'rower' | 'hulajnoga', hulajnogaGotowa = hulajnoga) {
-  telPojazd = hulajnoga && hulajnogaGotowa ? 'hulajnoga' : rower ? 'rower' : null;
-  telJedzie = active !== 'pieszo';
   if (!parts) return;
   const key = `${rower}:${hulajnoga}:${active}:${hulajnogaGotowa}`;
   if (key === lastVehicles) return;
@@ -590,12 +576,6 @@ function layout() {
     border: '1px solid #b8893b', font: "700 11px/12px 'Pixelify Sans', monospace",
   });
   if (machineV5) machineV5.layout();
-  // The purse and diamonds: on a phone under the plaque; on a computer alone at the top edge, centred over the hero.
-  const top = !window.matchMedia('(pointer: coarse)').matches;
-  if (top && parts.money.parentElement !== root) root?.append(parts.money);
-  if (!top && parts.money.parentElement !== parts.p) parts.p.insertBefore(parts.money, parts.quest);
-  parts.money.classList.toggle('top', top);
-  parts.money.style.top = top ? `${M}px` : '';
   // The ☰ button top left, or the telescopic HUD's portrait + EXP tube there.
   // On a narrow phone (320 px) the plaque doesn't fit beside the tubes: it goes under them, right of the button column.
   const ciasno = teleskop() && window.innerWidth - M - L_TELESKOPU < 190;
@@ -630,7 +610,6 @@ export function setHud(v: HudView) {
   if (live()) ustawHudLive({ hp: v.hp, maxHp: v.maxHp, extra: v.extra, zatruty: v.zatruty, potions: v.potions, fruit: v.fruit, noHeal: v.noHeal, bron: v.bron });
   if (teleskop()) ustawTeleskop({
     expShare: v.expShare, poziom: v.poziom ?? 1,
-    pojazd: { ikona: telPojazd === 'hulajnoga' ? 'hulajnoga' : 'welocyped', jedzie: telJedzie, brak: !telPojazd },
   });
   const money = `${v.coins}|${v.diamonds}`;
   if (money !== lastMoney) {

@@ -1,13 +1,11 @@
+import { tx } from '../i18n';
 import { comicHud } from './comicHud';
 
 // The telescopic HUD with the glass EXP reservoir (artist 39-G004/39-G005 „zbiornik_v3.1”, owner 18 Oct 2026; live
 // mode). Everything at the top left, nothing in the thumb's zone at the bottom: the hero's portrait
 // inside a brass ring whose glass chamber holds the EXP liquid (its share of the chamber's area = the share of EXP to
 // the next level), the level plate under it. On a phone the liquid's surface stays level with the ground while the
-// phone tilts (device orientation, a little inertia). A tap on the portrait slides four round buttons out downwards,
-// one from under the other like the segments of a telescope (Menu → Plecak/Kufer → Aparat → Pojazd). A tap only
-// opens; a button acts on the next tap, once the column has stopped. It folds back in reverse order after 4 s idle or
-// after a choice. Life shows in the tubes beside the portrait (live mode).
+// phone tilts. The portrait opens the backpack directly.
 // Plain HTML outside #game, so no tap on it ever reaches the joystick or the map.
 
 const BASE = (import.meta.env.BASE_URL || '/') + 'hud/zbiornik/';
@@ -18,14 +16,8 @@ const L = {
   /** The level plate: a small dark-glass pill with a brass rim like the purse on the right (owner, 19 Oct 2026: the
    * number didn't fit the artist's tiny light plate and floated over it), hanging from the ring's bottom. */
   poziom: { x: 15, y: 51, w: 26, h: 14 },
-  /** Hit areas 44×44 (x 6), the 36×36 picture 4 px inside, the icon 8 px inside that. Closer than the artist's layout
-   * (owner, 18 Oct 2026: „odległości od kulek są za duże”): 10 px between the pictures, bridged by a pipe joint. */
-  kolo: { x: 6, hit: 44, art: 36, wciecie: 4, ikona: 20, ikonaOd: 8, pierwszeY: 66, skok: 46 },
-  lacznik: { x: 24, w: 8, h: 16 },
   /** Phone margin from the screen's corner (plus the safe area). */
   margines: { x: 12, y: 16 },
-  start: 55,
-  ruch: 120,
 };
 /** The reservoir texture: 168×168, centre 84, chamber radii 56–74, portrait radius 47. */
 const N = 168;
@@ -35,26 +27,9 @@ const RO = 74;
 const RP = 47;
 /** The comic frame's inside (its gold rim is a 6–10 px stroke at radius 77). */
 const RK = 71;
-const CALOSC = L.start * 3 + L.ruch;
-const ZWIN_PO_MS = 4000;
-
-export type AkcjaTeleskopu = 'menu' | 'plecak' | 'aparat' | 'transport';
-const AKCJE: { a: AkcjaTeleskopu; ikona: string; nazwa: string }[] = [
-  { a: 'menu', ikona: 'ikona_menu', nazwa: 'Menu i ustawienia' },
-  { a: 'plecak', ikona: 'ikona_plecak', nazwa: 'Plecak – postać i ekwipunek' },
-  { a: 'aparat', ikona: 'ikona_aparat', nazwa: 'Aparat – zrób zdjęcie' },
-  { a: 'transport', ikona: 'ikona_welocyped', nazwa: 'Pojazd' },
-];
-
-export interface TeleskopObsluga {
-  akcja(a: AkcjaTeleskopu): void;
-}
-
 export interface TeleskopStan {
   expShare: number;
   poziom: number;
-  /** The transport button: which picture, ridden now, or nothing to ride. */
-  pojazd: { ikona: 'welocyped' | 'hulajnoga'; jedzie: boolean; brak: boolean };
 }
 
 const CSS = `
@@ -67,14 +42,6 @@ const CSS = `
 #hud-tel button { position: absolute; padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer; pointer-events: auto;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #hud-tel button:focus-visible { outline: 2px solid #f1e3c2; outline-offset: 1px; border-radius: 50%; }
-#hud-tel .tel-kolo { width: 44px; height: 44px; }
-#hud-tel .tel-kolo[data-ukryty] { pointer-events: none; visibility: hidden; }
-#hud-tel .tel-kolo .tlo { left: 4px; top: 4px; width: 36px; height: 36px; }
-#hud-tel .tel-kolo .ik { left: 12px; top: 12px; width: 20px; height: 20px; }
-#hud-tel .tel-kolo.wcisniety .ik { top: 13px; }
-#hud-tel .tel-kolo[data-brak] .ik { opacity: 0.55; }
-#hud-tel .tel-lacz { position: absolute; overflow: hidden; width: 8px; }
-#hud-tel .tel-lacz img { left: 0; top: 0; width: 8px; height: 16px; }
 #hud-tel .tel-poziom { position: absolute; width: 26px; height: 14px; display: flex; align-items: center; justify-content: center;
   font: 800 10px/1 'Alegreya Sans', sans-serif; color: #ffe2a0; padding: 0 0 0.5px; font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 0.5px 0 #000a; border-radius: 999px;
@@ -150,14 +117,11 @@ body.hud-teleskop #test-badge { top: auto; bottom: calc(4px + env(safe-area-inse
 
 let root: HTMLDivElement | null = null;
 let stan: TeleskopStan | null = null;
-let obsl: TeleskopObsluga | null = null;
 const el: {
-  kola: { b: HTMLButtonElement; tlo: HTMLImageElement; ik: HTMLImageElement }[];
-  lacz: HTMLDivElement[];
   zbiornik?: HTMLCanvasElement;
   poziom?: HTMLDivElement;
   portret?: HTMLButtonElement;
-} = { kola: [], lacz: [] };
+} = {};
 
 /** Pictures, loaded once. */
 const obrazy = new Map<string, HTMLImageElement>();
@@ -175,102 +139,7 @@ const gotowy = (n: string) => {
   const i = obraz(n);
   return i.complete && i.naturalWidth > 0;
 };
-function img(n: string, cls = '') {
-  const i = document.createElement('img');
-  i.src = `${BASE}${n}.png`;
-  i.alt = '';
-  i.draggable = false;
-  if (cls) i.className = cls;
-  return i;
-}
-
-// ------------------------------------------------------------------ the telescope's motion
-
-/** 0 = folded, CALOSC = fully out; `kierunek` +1 opening, −1 folding, 0 still. */
-let t = 0;
-let kierunek: 1 | -1 | 0 = 0;
-let ostatniaKlatka = 0;
-let raf = 0;
-let zwin = 0;
-/** The time a button may act: never the tap that opened the column (owner's rule: no action from the opening touch). */
-let otwartoOd = 0;
-const easeOutCubic = (u: number) => 1 - (1 - u) ** 3;
 const bezRuchu = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Where button i's hit area stands at the telescope's time t: slides from under the one above (the portrait for the first). */
-function polozenie(i: number, czas: number) {
-  const u = Math.min(1, Math.max(0, (czas - i * L.start) / L.ruch));
-  const cel = L.kolo.pierwszeY + i * L.kolo.skok;
-  const zrodlo = i === 0 ? (L.portret - L.kolo.hit) / 2 : L.kolo.pierwszeY + (i - 1) * L.kolo.skok;
-  return { y: Math.round(zrodlo + (cel - zrodlo) * easeOutCubic(u)), u };
-}
-
-function ustawKolumne() {
-  const otwarta = t >= CALOSC;
-  let gornyDol = L.poziom.y + L.poziom.h; // bottom of the level plate under the portrait / the picture above
-  el.kola.forEach((k, i) => {
-    const { y, u } = polozenie(i, t);
-    k.b.style.top = `${y}px`;
-    if (u > 0) k.b.removeAttribute('data-ukryty');
-    else k.b.setAttribute('data-ukryty', '');
-    k.b.tabIndex = otwarta ? 0 : -1;
-    k.b.setAttribute('aria-hidden', String(!otwarta));
-    // The pipe joint between the picture above and this one, centred in the gap with its ends under both rims; it
-    // shows only while there is a gap (the buttons, drawn over it, hide the rest).
-    const gora = y + L.kolo.wciecie;
-    const luz = gora - gornyDol;
-    const sr = (gora + gornyDol) / 2;
-    Object.assign(el.lacz[i].style, { top: `${Math.round(sr - L.lacznik.h / 2)}px`, height: `${luz > 0 && u > 0 ? L.lacznik.h : 0}px` });
-    gornyDol = gora + L.kolo.art;
-  });
-  root?.classList.toggle('otwarta', otwarta);
-  el.portret?.setAttribute('aria-expanded', String(t > 0 && kierunek !== -1));
-}
-
-function klatka(teraz: number) {
-  const dt = Math.min(50, teraz - ostatniaKlatka);
-  ostatniaKlatka = teraz;
-  t = Math.min(CALOSC, Math.max(0, t + kierunek * dt));
-  ustawKolumne();
-  if ((kierunek === 1 && t >= CALOSC) || (kierunek === -1 && t <= 0)) {
-    kierunek = 0;
-    raf = 0;
-    return;
-  }
-  raf = requestAnimationFrame(klatka);
-}
-
-function rusz(k: 1 | -1) {
-  kierunek = k;
-  if (bezRuchu()) {
-    t = k === 1 ? CALOSC : 0;
-    kierunek = 0;
-    ustawKolumne();
-    return;
-  }
-  if (!raf) {
-    ostatniaKlatka = performance.now();
-    raf = requestAnimationFrame(klatka);
-  }
-}
-
-function odliczZwiniecie() {
-  window.clearTimeout(zwin);
-  zwin = window.setTimeout(() => zwinTeleskop(), ZWIN_PO_MS);
-}
-
-export function rozwinTeleskop() {
-  otwartoOd = performance.now() + 60;
-  rusz(1);
-  odliczZwiniecie();
-}
-
-export function zwinTeleskop() {
-  window.clearTimeout(zwin);
-  if (t > 0) rusz(-1);
-}
-
-const rozwiniety = () => (t > 0 && kierunek !== -1) || kierunek === 1;
 
 // ------------------------------------------------------------------ the liquid's tilt (phones only)
 
@@ -345,9 +214,8 @@ function zapytajOCzujniki() {
 
 // ------------------------------------------------------------------ building it
 
-export function zamontujTeleskop(on: TeleskopObsluga) {
+export function zamontujTeleskop(otworzPlecak: () => void) {
   odmontujTeleskop();
-  obsl = on;
   if (!document.getElementById('hud-tel-css')) {
     const st = document.createElement('style');
     st.id = 'hud-tel-css';
@@ -358,58 +226,14 @@ export function zamontujTeleskop(on: TeleskopObsluga) {
   root = document.createElement('div');
   root.id = 'hud-tel';
   const stop = (b: HTMLElement) => b.addEventListener('pointerdown', (e) => e.stopPropagation());
-  // Joints first (behind the buttons), then the buttons, each upper one over the one sliding out from under it.
-  for (let i = 0; i < 4; i++) {
-    const d = document.createElement('div');
-    d.className = 'tel-lacz';
-    d.style.left = `${L.lacznik.x}px`;
-    d.append(img('lacznik'));
-    el.lacz.push(d);
-  }
-  root.append(...el.lacz);
-  el.kola = AKCJE.map((a, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'tel-kolo';
-    b.setAttribute('aria-label', a.nazwa);
-    b.title = a.nazwa;
-    b.style.left = `${L.kolo.x}px`;
-    b.style.zIndex = String(10 - i);
-    const tlo = img('przycisk_normalny', 'tlo');
-    const ik = img(a.ikona, 'ik');
-    b.append(tlo, ik);
-    stop(b);
-    b.addEventListener('pointerdown', () => {
-      if (b.dataset.brak === undefined) {
-        b.classList.add('wcisniety');
-        tlo.src = `${BASE}przycisk_wcisniety.png`;
-      }
-    });
-    const pusc = () => {
-      b.classList.remove('wcisniety');
-      odswiezKola();
-    };
-    b.addEventListener('pointerup', pusc);
-    b.addEventListener('pointerleave', pusc);
-    b.addEventListener('pointercancel', pusc);
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (t < CALOSC || kierunek !== 0 || performance.now() < otwartoOd) return;
-      zwinTeleskop();
-      obsl?.akcja(a.a);
-    });
-    return { b, tlo, ik };
-  });
-  root.append(...el.kola.map((k) => k.b));
-
   // The portrait with its reservoir: one canvas, drawn from the artist's layers.
   const p = document.createElement('button');
   p.type = 'button';
   p.className = 'tel-portret';
   Object.assign(p.style, { left: '0px', top: '0px', width: `${L.portret}px`, height: `${L.portret}px`, zIndex: '20', borderRadius: '50%' });
-  p.setAttribute('aria-label', 'Menu postaci');
-  p.title = 'Menu postaci';
-  p.setAttribute('aria-expanded', 'false');
+  p.setAttribute('aria-label', tx('Plecak', 'Backpack'));
+  p.title = tx('Plecak', 'Backpack');
+  p.setAttribute('aria-haspopup', 'dialog');
   const zb = document.createElement('canvas');
   Object.assign(zb.style, { left: '0px', top: '0px', width: `${L.portret}px`, height: `${L.portret}px` });
   el.zbiornik = zb;
@@ -418,8 +242,7 @@ export function zamontujTeleskop(on: TeleskopObsluga) {
   p.addEventListener('click', (e) => {
     e.stopPropagation();
     zapytajOCzujniki();
-    if (rozwiniety()) zwinTeleskop();
-    else rozwinTeleskop();
+    otworzPlecak();
   });
   el.portret = p;
 
@@ -431,12 +254,7 @@ export function zamontujTeleskop(on: TeleskopObsluga) {
 
   root.append(p, poz);
   document.body.append(root);
-  root.addEventListener('pointerdown', () => { if (rozwiniety()) odliczZwiniecie(); });
   if (!komiksowyPortret()) for (const n of WARSTWY) obraz(n);
-  for (const n of ['przycisk_wcisniety', 'przycisk_aktywny', 'przycisk_niedostepny', 'ikona_hulajnoga']) obraz(n);
-  t = 0;
-  kierunek = 0;
-  ustawKolumne();
   uklad();
   window.addEventListener('resize', uklad);
   wlaczCzujniki();
@@ -523,14 +341,10 @@ export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zat
 export function odmontujTeleskop() {
   rurki.hp = rurki.st = undefined;
   window.removeEventListener('resize', uklad);
-  window.clearTimeout(zwin);
-  if (raf) cancelAnimationFrame(raf);
-  raf = 0;
   wylaczCzujniki();
   root?.remove();
   root = null;
-  el.kola = [];
-  el.lacz = [];
+  el.portret = undefined;
   el.zbiornik = undefined;
   document.body.classList.remove('hud-teleskop');
 }
@@ -553,7 +367,6 @@ export const szerokoscTeleskopu = () => (root ? root.getBoundingClientRect().rig
 export function teleskopWidoczny(tryb: 'on' | 'dim' | 'off') {
   root?.classList.toggle('off', tryb === 'off');
   root?.classList.toggle('dim', tryb === 'dim');
-  if (tryb !== 'on') zwinTeleskop();
 }
 
 // ------------------------------------------------------------------ the reservoir (artist's renderer.js, in TypeScript)
@@ -707,26 +520,7 @@ function rysujZbiornik() {
 // ------------------------------------------------------------------ what it shows
 
 let ostatniPoziom = 0;
-let ostatnieKola = '';
 let ostatniExp = -1;
-
-function odswiezKola() {
-  if (!stan) return;
-  const v = stan.pojazd;
-  const k = el.kola[3];
-  if (!k) return;
-  k.ik.src = `${BASE}ikona_${v.ikona}.png`;
-  if (v.brak) k.b.dataset.brak = '';
-  else delete k.b.dataset.brak;
-  const nazwa = v.brak ? 'Nie masz pojazdu' : v.jedzie ? `Zsiądź z ${v.ikona === 'welocyped' ? 'roweru' : 'hulajnogi'}` : `Wsiądź na ${v.ikona === 'welocyped' ? 'rower' : 'hulajnogę'}`;
-  k.b.setAttribute('aria-label', nazwa);
-  k.b.title = nazwa;
-  for (const [i, x] of el.kola.entries()) {
-    if (x.b.classList.contains('wcisniety')) continue;
-    const plik = i === 3 ? (v.brak ? 'przycisk_niedostepny' : v.jedzie ? 'przycisk_aktywny' : 'przycisk_normalny') : 'przycisk_normalny';
-    if (!x.tlo.src.endsWith(`${plik}.png`)) x.tlo.src = `${BASE}${plik}.png`;
-  }
-}
 
 export function ustawTeleskop(v: TeleskopStan) {
   stan = v;
@@ -736,11 +530,6 @@ export function ustawTeleskop(v: TeleskopStan) {
   if (Math.abs(v.expShare - ostatniExp) > 0.001) {
     ostatniExp = v.expShare;
     rysujZbiornik();
-  }
-  const klucz = `${v.pojazd.ikona}|${v.pojazd.jedzie}|${v.pojazd.brak}`;
-  if (klucz !== ostatnieKola) {
-    ostatnieKola = klucz;
-    odswiezKola();
   }
 }
 
@@ -768,10 +557,8 @@ export function teleskopAwatar(src: CanvasImageSource | null, sx: number, sy: nu
   rysujZbiornik();
 }
 
-/** For tests: the column's time and buttons, the liquid's angle and level. */
 export const teleskopStan = () => ({
-  t, kierunek, otwarta: t >= CALOSC, kat, poziom: ostatniPoziom, portret: !!portretObraz,
-  kola: el.kola.map((k) => ({ top: k.b.style.top, ukryty: k.b.hasAttribute('data-ukryty') })),
+  kat, poziom: ostatniPoziom, portret: !!portretObraz,
   /** Tests: the reservoir's picture. */
   obraz: () => el.zbiornik?.toDataURL() ?? '',
   /** Tests on a desktop: pretend the phone is tilted (degrees of the surface on screen). */

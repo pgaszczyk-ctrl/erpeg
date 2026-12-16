@@ -470,6 +470,8 @@ interface Chunk {
   /** Latest request whose pixels have reached the canvas texture. */
   paintedVer?: number;
   error?: Error;
+  proby?: number;
+  ponowPo?: number;
   /** Overhaul 09: the tree crowns standing in this chunk (sprites, sorted by depth with the characters). */
   crowns?: Korona[];
   /** Overhaul 09: steam puffs from the platform pipes and gauges. */
@@ -878,14 +880,16 @@ export class MapRenderer {
       const widac = cx >= vx0 && cx <= vx1 && cy >= vy0 && cy <= vy1;
       want.push([cx, cy, (cx - mx) ** 2 + (cy - my) ** 2 + (widac ? 0 : 1000)]);
     }
+    // The prefetch budget must never exclude a chunk required by firstViewReady().
+    const limit = Math.max(MAX_CHUNKS, (vx1-vx0+1)*(vy1-vy0+1));
     if (srodowiskoTest2()) {
       // Prioritize the visible terrain; prefetch must fit the existing pixel budget.
       const visible = ([x, y]: [number, number, number]) => x >= Math.floor(v.x / CHUNK) && x <= Math.floor(v.right / CHUNK) && y >= Math.floor(v.y / CHUNK) && y <= Math.floor(v.bottom / CHUNK);
       want.sort((a, b) => Number(visible(b)) - Number(visible(a)) || a[2] - b[2]);
-      want.length = Math.min(want.length, MAX_CHUNKS);
+      want.length = Math.min(want.length, limit);
     } else {
       want.sort((a, b) => a[2] - b[2]);
-      want.length = Math.min(want.length, MAX_CHUNKS);
+      want.length = Math.min(want.length, limit);
     }
     const keep = new Set(want.map(([x, y]) => `${x},${y}`));
 
@@ -893,7 +897,7 @@ export class MapRenderer {
     for (const [k, c] of this.chunks) {
       if (keep.has(k)) continue;
       const [x, y] = k.split(',').map(Number);
-      if (x < cx0 - 1 || x > cx1 + 1 || y < cy0 - 1 || y > cy1 + 1 || this.chunks.size > MAX_CHUNKS) {
+      if (x < cx0 - 1 || x > cx1 + 1 || y < cy0 - 1 || y > cy1 + 1 || this.chunks.size > limit) {
         c.img.setVisible(false);
         this.dropCrowns(c);
         this.chunks.delete(k);
@@ -903,7 +907,7 @@ export class MapRenderer {
     }
 
     // Spare textures beyond what the cap allows go back to the graphics card's memory.
-    while (this.free.length && this.chunks.size + this.free.length > MAX_CHUNKS) {
+    while (this.free.length && this.chunks.size + this.free.length > limit) {
       const c = this.free.pop()!;
       this.dropCrowns(c);
       c.img.destroy();
@@ -913,6 +917,7 @@ export class MapRenderer {
     for (const [x, y] of want) {
       const k = `${x},${y}`;
       const juz = this.chunks.get(k);
+      if (juz?.ponowPo && performance.now() < juz.ponowPo) continue;
       if (juz && !this.stale.has(k)) continue;
       // Wyjście z lochu (punkt 5 worka, 5 XII 2026): każdy doładowany kafelek mapy oznacza kawałki jako stare, a worker nie
       // umie porzucić zlecenia – przemalowanie kawałka, który jeszcze czeka na swój wynik, tylko dokładało zleceń
@@ -920,7 +925,7 @@ export class MapRenderer {
       if (juz && WYGLAD_09 && !juz.error && juz.paintedVer !== juz.ver) continue;
       if (budget-- <= 0) break;
       // At the cap with nothing spare: reuse the farthest chunk the view doesn't need.
-      if (!this.chunks.has(k) && !this.free.length && this.chunks.size >= MAX_CHUNKS) {
+      if (!this.chunks.has(k) && !this.free.length && this.chunks.size >= limit) {
         let far: string | null = null;
         let best = -1;
         for (const ck of this.chunks.keys()) {
@@ -953,7 +958,8 @@ export class MapRenderer {
     for (let x = Math.floor(v.x / CHUNK); x <= Math.floor(v.right / CHUNK); x++) {
       for (let y = Math.floor(v.y / CHUNK); y <= Math.floor(v.bottom / CHUNK); y++) {
         const key = `${x},${y}`, c = this.chunks.get(key);
-        if (c?.error) throw c.error;
+        if (c?.error && !c.ponowPo && !c.img.visible) throw c.error;
+        if (c?.error && c.img.visible && !c.ponowPo) continue;
         if (!c || !c.img.visible || this.stale.has(key) || (WYGLAD_09 && c.paintedVer !== c.ver)) return false;
       }
     }
@@ -983,7 +989,9 @@ export class MapRenderer {
     }
     const fresh = chunk.key !== k;
     chunk.key = k;
+    if (fresh) chunk.proby = 0;
     chunk.error = undefined;
+    chunk.ponowPo = undefined;
     const x0 = cx * CHUNK;
     const y0 = cy * CHUNK;
     const ctx = chunk.tex.getContext();
@@ -1029,7 +1037,13 @@ export class MapRenderer {
         this.wykoncz(c, x0, y0, ver, { stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
-        if (c.key === k && c.ver === ver) c.error = error instanceof Error ? error : new Error(String(error));
+        if (!zywe()) return;
+        c.error = error instanceof Error ? error : new Error(String(error));
+        c.proby = (c.proby ?? 0) + 1;
+        if (c.proby <= 2) {
+          c.ponowPo = performance.now() + 400 * c.proby;
+          this.stale.add(k);
+        }
       });
       return;
     }
@@ -1074,6 +1088,7 @@ export class MapRenderer {
         x0:x0-24,y0:y0-24,x1:x0+CHUNK+24,y1:y0+CHUNK+24
       }).lines,x0,y0,CHUNK,trackWidth));
     }
+    c.proby = 0;
     c.paintedVer = ver;
   }
 
