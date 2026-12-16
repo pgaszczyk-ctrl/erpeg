@@ -1,11 +1,18 @@
 // node --experimental-strip-types scripts/tests/celowanie-reczne.mjs
 import assert from 'node:assert/strict';
-import { CELOWANIE, CelowanieReczne, roznicaKata } from '../../src/walka/celowanieReczne.ts';
+import { CELOWANIE, CelowanieReczne, roznicaKata, naciagLuku, zasiegNaciagu, szansaZLuku } from '../../src/walka/celowanieReczne.ts';
 
 const kat = a => a * Math.PI / 180;
 const dir = a => ({ x: Math.cos(kat(a)), y: Math.sin(kat(a)) });
 const blisko = (x, y, tolerancja = 1e-8) => assert.ok(Math.abs(x - y) <= tolerancja, `${x} ≈ ${y}`);
 
+for (const ms of [0, 200, 400, 650, 2000]) {
+  const t = Math.min(650, ms) / 650;
+  blisko(naciagLuku(ms), t);
+  blisko(zasiegNaciagu(100, t), 55 + 45*t);
+  blisko(szansaZLuku(0.7,t,true), 0.7+0.3*t);
+  blisko(szansaZLuku(0.7,t,false), 0.7+0.15*t);
+}
 for (const fps of [30, 60, 120]) {
   const dt = 1 / fps;
   for (const stopnie of [90, 180]) {
@@ -15,7 +22,7 @@ for (const fps of [30, 60, 120]) {
       cel.aktualizuj(1, 'luk_rekruta', 'luk', dir(stopnie), dir(0), dt);
       klatki++;
     } while (Math.abs(roznicaKata(cel.poza.kat, kat(stopnie))) > 1e-8);
-    blisko(klatki * dt, kat(stopnie) / CELOWANIE.obrotNaS, dt);
+    blisko(klatki * dt, kat(stopnie) / CELOWANIE.obrotLukuNaS, dt);
     const strzal = cel.pusc(1, 'luk_rekruta');
     blisko(strzal.x, dir(stopnie).x);
     blisko(strzal.y, dir(stopnie).y);

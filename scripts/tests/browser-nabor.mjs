@@ -12,13 +12,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const mobile = process.env.TELEFON === '1', lang = process.env.JEZYK || 'pl', fix = process.env.ZASTEPCZE === '1';
 const tag = `${fix ? 'zast' : 'lublin'}-${mobile ? 'tel' : 'pc'}-${lang}`;
 const [LAT, LON] = (process.env.LL || '51.2465,22.5590').split(',').map(Number);
-const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] }).catch(async (e) => { await new Promise((r) => server.httpServer.close(r)); throw e; });
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] }).catch(async (e) => { await new Promise((r) => server.httpServer.close(r)); throw e; });
 await mkdir('work/nabor', { recursive: true });
 const ring = [0, 0, 5760, 0, 0, 5760, -5760, 0];
-const map = { unitsPerM: 1.92, w: 3000, h: 3000, bounds: { minLat: 51.2, maxLat: 51.3, minLon: 22.4, maxLon: 22.5 }, boundary: [ring], areas: [['paved', ring]], lines: [['minor', 0, [0, 2880, 5760, 0], 'Test road']], buildings: [], pois: [], towns: [['Lublin', 2880, 2880]] };
+const map = { unitsPerM: 1.92, w: 3000, h: 3000, bounds: { minLat: 51.2, maxLat: 51.3, minLon: 22.4, maxLon: 22.5 }, boundary: [ring], areas: [['grass', ring]], lines: [['minor', 0, [0, 2880, 5760, 0], 'Test road']], buildings: [], pois: [], towns: [['Lublin', 2880, 2880]] };
 let saved = { coins: 0, story: { st: 'start', walked: 0 }, flagi: {}, bag: [], equip: { bron: 'kijek', zbroja: 'skorzana_zbroja_jakosc0' }, language: lang }, exp = 0;
 const errors = [];
 const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 800 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, locale: lang === 'pl' ? 'pl-PL' : 'en-US' });
+if (fix) await context.route('**/map/world.json', r => r.fulfill({ json: { lublin: [], towns: [], edges: [] } }));
 if (fix) await context.route('**/map/lublin.json', (r) => r.fulfill({ json: map }));
 await context.route('**/*.supabase.co/**', (route) => {
   const name = new URL(route.request().url()).pathname.split('/').pop(), req = route.request().postDataJSON() ?? {};
@@ -75,7 +76,7 @@ const zrzut = (n) => page.screenshot({ path: `work/nabor/${tag}-${n}.png` });
 try {
   await go();
   // Start spot: a reachable point near the asked lat/lon, then a fresh character with the offer.
-  const start = await ev(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon), q = s.city.reachableNear(p.x, p.y); return { x: q.x, y: q.y }; }, [LAT, LON]);
+  const start = fix ? { x: 2880, y: 2880 } : await ev(([lat, lon]) => { const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(lat, lon), q = s.city.reachableNear(p.x, p.y); return { x: q.x, y: q.y }; }, [LAT, LON]);
   saved.story = { st: 'start', walked: 0, nabor: { wersja: 2, status: 'oferta', etap: 'oferta', mapa: '', miasto: '', miejsca: {}, kuklaMiecz: 0, kuklaLuk: 0, tarcza: 0, tarczaExtra: 0, podejscia: 0, nagrody: [], oczekujace: [], pozyczone: [], papiery: [], galezie: [] } };
   saved.tu = { m: 'lublin', x: start.x, y: start.y, s: 1.92 };
   const t0 = Date.now();
@@ -234,45 +235,62 @@ try {
   await page.waitForTimeout(1500); await zrzut('6-tarcza');
   // The trainer runs round the square and the dummy is gone, so aiming catches only him (owner, 7 Dec 2026).
   const biegA = await page.evaluate(() => { const n = window.__game.scene.getScene('game').nabor; const t = n.partnerzy[0].s; return { kukla: !!n.kukla?.active, x: t.x, y: t.y }; });
-  await page.waitForTimeout(1200);
-  const biegB = await page.evaluate(() => { const t = window.__game.scene.getScene('game').nabor.partnerzy[0].s; return { x: t.x, y: t.y }; });
   assert.equal(biegA.kukla, false, 'no dummy during the shield round');
-  assert.ok(Math.hypot(biegB.x - biegA.x, biegB.y - biegA.y) > 4, 'the trainer runs');
+  // A random turn can bring the trainer back to the same point between two snapshots.
+  await page.waitForFunction(a => {
+    const t = window.__game.scene.getScene('game').nabor.partnerzy[0].s;
+    return Math.hypot(t.x - a.x, t.y - a.y) > 4;
+  }, biegA, { timeout: 10000 });
   await traf('tarcza', 'strzala', 5);
   await czekajEtap('luk_cwicz'); await czekajDialog(/tarcza musi|shield has to/); await choose(0);
   await ev(() => { window.__gear.skills.luk += 5000; });
   await page.waitForTimeout(400);
   d = await pogadaj('trener'); await czekajEtap('luk_obrona'); d = await czekajDialog(/Kamila|Kamil/); await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona');
-  await page.waitForTimeout(800); await zrzut('7-obrona');
-  // Aim priority (owner, 8 Dec 2026): with the dummy nearer, the arrow still goes at the nearest recruit.
-  const celObrony = await ev(() => {
-    const s = window.__game.scene.getScene('game'), n = s.nabor, k = n.kukla, ps = n.partnerzy.map((p) => p.s);
-    if (!k?.active) return { brakKukly: true };
-    s.player.setPosition(k.x - 12, k.y);
-    const daleki = ps[0], bliski = ps[1];
-    daleki.setPosition(s.player.x - 60, s.player.y); bliski.setPosition(s.player.x - 40, s.player.y + 4);
-    for (const p of ps.slice(2)) p.setPosition(s.player.x - 70, s.player.y - 30);
-    const a = s.analizaCelu({ x: 1, y: 0 }, 'luk', false, 180, true);
-    return { brakKukly: false, kukla: a.cel?.e === k, bliski: a.cel?.e === bliski };
+  await ev(() => {
+    const s = window.__game.scene.getScene('game');
+    if (s.nabor.odliczanie <= s.time.now || s.nabor.partnerzy.length) throw Error('no countdown');
   });
-  if (!celObrony.brakKukly) { assert.equal(celObrony.kukla, false, 'the dummy is not the target while a recruit is in range'); assert.equal(celObrony.bliski, true, 'the nearest recruit is the target'); }
-  console.log('aim in defence round', celObrony);
-  // Five contacts → the lock for 5 minutes.
-  for (let i = 0; i < 5; i++) {
-    await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.runda?.tryb === 'obrona' && window.__game.scene.getScene('game').nabor.partnerzy.length === 4, null, { timeout: 15000 });
-    await ev(() => { const s = window.__game.scene.getScene('game'), p = s.nabor.partnerzy[0].s; p.setPosition(s.player.x + 2, s.player.y); });
-    await page.waitForFunction((n) => window.__game.scene.getScene('game').nabor.s.podejscia >= n, i + 1, { timeout: 8000 });
+  await zrzut('7-obrona');
+  const czekajNaPare = () => page.waitForFunction(() => {
+    const n = window.__game.scene.getScene('game').nabor;
+    return n.runda?.tryb === 'obrona' && n.partnerzy.length === 2;
+  });
+  let speed = 0;
+  for (let i = 1; i <= 3; i++) {
+    await czekajNaPare();
+    speed = await ev(() => {
+      const s = window.__game.scene.getScene('game'), n = s.nabor;
+      if (n.kukla?.active) throw Error('dummy in defence');
+      n.partnerzy[0].s.setPosition(s.player.x + 2, s.player.y);
+      return n.partnerzy[0].o.predkosc;
+    });
+    await czekajDialog(i < 3 ? /Złapali|caught/ : /wolniej|slow down/);
+    assert.equal((await N()).podejscia, i);
+    assert.equal((await N()).blokadaDo, undefined);
+    await choose(0);
   }
-  d = await czekajDialog(/Odpocznij|Rest/); await choose(0);
-  const blok = (await N()).blokadaDo;
-  assert(blok > Date.now() + 4 * 60_000 && blok <= Date.now() + 5 * 60_000 + 5000, 'lock = 5 minutes');
-  d = await pogadaj('trener'); assert.match(d.text, /Spróbujemy znowu|try again/); await choose(0);
-  await ev(() => { window.__game.scene.getScene('game').nabor.s.blokadaDo = Date.now() - 1000; });
-  d = await pogadaj('trener'); await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.podejscia === 0 && !window.__game.scene.getScene('game').nabor.zajety);
-  d = await czekajDialog(/Kamila|Kamil/); await choose(0);
-  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.partnerzy.length === 4);
-  await traf('obrona', 'strzala', 2);
+  await czekajNaPare();
+  assert.equal(await ev(() => window.__game.scene.getScene('game').nabor.partnerzy[0].o.predkosc), speed * 0.8);
+  await page.waitForTimeout(500);
+  await zrzut('8-para');
+  for (let i = 0; i < 4; i++) {
+    const check = await ev(i => {
+      const s = window.__game.scene.getScene('game'), n = s.nabor, e = n.partnerzy[i].s;
+      const active = n.partnerzy.filter(p => p.s.active).length;
+      const hit = () => e.hit(s.player.getCenter(), s.time.now, 1, { rodzaj: 'strzala', bohater: true });
+      hit();
+      const half = e.udzialZycia === 0.5 && n.partnerzy[i].pauzaDo > s.time.now;
+      hit();
+      const ghost = s.analizaCelu({x:1,y:0}, 'luk', false, 180).cel?.e === e;
+      return { active, half, ghost, hidden: !e.visible };
+    }, i);
+    assert.deepEqual(check, { active: i === 3 ? 1 : 2, half: true, ghost: false, hidden: true });
+    if (i < 3) await page.waitForFunction(i => {
+      const n = window.__game.scene.getScene('game').nabor;
+      return !n.partnerzy[i].s.active && n.partnerzy.length === Math.min(4, i+3);
+    }, i);
+  }
   await czekajEtap('luk_dokument'); await czekajDialog(/dokument|document/); await choose(0);
   d = await pogadaj('urzednik'); await choose(0);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.status === 'ukonczony' && !window.__game.scene.getScene('game').nabor.zajety);

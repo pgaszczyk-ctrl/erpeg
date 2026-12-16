@@ -1,3 +1,12 @@
+## 16.12.2026 — TEST, trening i czytelność walki
+
+- `src/objects/Slime.ts`, `src/scenes/GameScene.ts`, `ui/hudLive.ts` i `comicHud.ts` pokazują jeden cel u góry. Nad głowami tylko półprzezroczyste HP. Cel wskazany łukiem ma pierwszeństwo, potem ostatnio trafiony i najbliższy walczący.
+- `walka/celowanieReczne.ts`, `content/walka.ts`. Wskaźnik pokazuje zasięg i kierunek strzały, złoty grot po 650 ms. Pomoc w celowaniu obejmuje po 10° na stronę. Pełny naciąg na treningu wyłącza losowe pudło. W świecie odzyskuje połowę szansy na pudło. Zostają kolizje i kliknięcie.
+- `controls.ts`, `objects/Player.ts`, `chibi/LudzikChibi.ts`. Shift lub but, 4 m, 200 ms, ochrona przez 150 ms, 3 s odnowienia, koszt 10% maksymalnych sił poza treningiem. Gdy stoisz, odskok w tył. Przeszkody sprawdzane co piksel.
+- `scenes/NaborStrazy.ts`, `content/nabor.ts`, `chibi/StworyChibi.ts`. Ten sam strój i wysokość w walce, bez zastępczego bandyty. Środek placu, odliczanie, Tadeusz i Julka, potem Kamil i Rafał. Dwa segmenty HP, pauza 0,5 s, po drugim trafieniu rekrut znika przed rozliczeniem kontaktu. Bez czekania po porażce, od czwartej próby tempo −20%. Stare blokady pomijane.
+- `map/Noc.ts`, `content/przedmioty.ts`, `content/talizmany.ts`, `inventory.ts`, `ui/itemIcon.ts`, `public/items/*.svg`. Promień 27,45 zamiast 54,9, bez kwadratu przy dłoni. U mechanika Naszyjnik świetlików (+50%, 220 złota i trofea) i Serce Arkionu (+100%, 800 złota i trofea). Maksymalnie +150% od nowej podstawy. `art.ts` rysuje węgiel, miedź i rudę na ziemi w 8×8.
+- Kontrola lokalna w `scripts/tests/`. Typy, kompilacja Vite TEST, celowanie-reczne, nabor-stan, browser-celowanie (mysz i dotyk) oraz browser-trening-unik (1280×800 i 390×844, atrapy mapy i konta). Weryfikacja obejmuje promienie, wielkości materiałów, odskok i przeszkodę, pełny naciąg, bezpłatną strzałę i wymianę rekrutów do dokumentu. Do oceny w grze na urządzeniu pozostają wygoda i balans. Bez zmiany PRODUKCJA, bazy i trybu online.
+
 ## 15.12.2026 — TEST, prosta broń i kościany pancerz
 
 - src/content/przedmioty.ts, sprzetZLupu.ts, naPostaci.ts, umiejetnosci.ts, inventory, walka/efektySpecjalne i chibi. Od Krzepy 1, bez żywiołów, zawsze żółta jakość. Miecz 7, topór 8, młot 9, buzdygan 8, kamień na sznurku 5. Kościany hełm 4 i zbroja 8 obrony. Sklep nie wystawia, skup i naprawy działają. Nowe ikony i miniatury w public/items i items_hd. W ui/character karta ekwipunku korzysta z tego samego stroju co mapa, z pamięcią ostatniego podglądu. Zakładka Wygląd nadal pokazuje fryzurę.
