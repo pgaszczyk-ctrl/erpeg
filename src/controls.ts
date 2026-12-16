@@ -1,3 +1,4 @@
+import { klawisz, skroty } from './skroty';
 // On-screen touch controls, read by the player alongside the keyboard.
 //
 // Touches are handled with native DOM events instead of Phaser pointers:
@@ -458,19 +459,19 @@ export function installTouchControls(el: HTMLElement) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (menuOpen() || typingInField(e)) return;
+      if (menuOpen() || typingInField(e) || document.getElementById('character') || e.ctrlKey || e.metaKey || e.altKey) return;
       const code = e.code || e.key;
       if (KEY_DIRS[code]) {
         heldKeys.add(code);
         activity.last = performance.now();
         e.preventDefault();
-      } else if (code === 'KeyH') {
+      } else if (live() ? klawisz(e) === skroty.lecz : code === 'KeyH') {
         if (!e.repeat) healRequest = true;
-      } else if (live() && code === 'KeyE') {
+      } else if (live() && klawisz(e) === skroty.akcja) {
         if (!e.repeat) requestInteraction();
-      } else if (live() && (code === 'ShiftLeft' || code === 'ShiftRight')) {
+      } else if (live() && klawisz(e) === skroty.unik) {
         if (!e.repeat) requestUnik();
-      } else if (live() && code === 'KeyQ') {
+      } else if (live() && klawisz(e) === skroty.moc) {
         if (!e.repeat) strongRequest = true;
       } else if (ATTACK_KEYS.has(code)) {
         if (!e.repeat) {

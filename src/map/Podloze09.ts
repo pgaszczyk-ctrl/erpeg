@@ -1,3 +1,4 @@
+import { WorkerGrafiki } from '../workerGrafiki';
 import type { Okno } from '../gen/budynki';
 import type { Rodzaj } from '../gen';
 import type { Area, Line } from './CityMap';
@@ -268,7 +269,10 @@ export async function wczytajRysunkiUpraw(): Promise<Record<string, Sprite>> {
   const { rysunki } = await import('./rysunki09');
   await Promise.all(WARZYWA_RYSUNKI.flatMap((u) => FAZY_RYSUNKOW.map((f) => new Promise<void>((ok) => {
     const img = new Image();
+    const timeout = window.setTimeout(() => { img.onload = img.onerror = null; ok(); }, 8000);
     img.onload = () => {
+      window.clearTimeout(timeout);
+      try {
       const c = document.createElement('canvas');
       c.width = img.width;
       c.height = img.height;
@@ -276,9 +280,9 @@ export async function wczytajRysunkiUpraw(): Promise<Record<string, Sprite>> {
       g.drawImage(img, 0, 0);
       const d = g.getImageData(0, 0, img.width, img.height);
       out[`${u}_${f}`] = { o: { w: img.width, h: img.height, px: new Uint32Array(d.data.buffer.slice(0)) }, bx: Math.floor(img.width / 2), by: img.height - 1 };
-      ok();
+      } finally { ok(); }
     };
-    img.onerror = () => ok();
+    img.onerror = () => { window.clearTimeout(timeout); ok(); };
     img.src = rysunki[`uprawa_${u}_${f}`];
   }))));
   return out;
@@ -295,7 +299,10 @@ export async function wczytajOzdoby(): Promise<Record<string, Sprite>> {
   const { rysunki } = await import('./rysunki09');
   await Promise.all(Object.entries(OZDOBY_PLIKI).map(([n, k]) => new Promise<void>((ok) => {
     const img = new Image();
+    const timeout = window.setTimeout(() => { img.onload = img.onerror = null; ok(); }, 8000);
     img.onload = () => {
+      window.clearTimeout(timeout);
+      try {
       const w = Math.floor(img.width / k);
       for (let f = 0; f < k; f++) {
         const c = document.createElement('canvas');
@@ -306,9 +313,9 @@ export async function wczytajOzdoby(): Promise<Record<string, Sprite>> {
         const d = g.getImageData(0, 0, w, img.height);
         out[k > 1 ? `${n}#${f}` : n] = { o: { w, h: img.height, px: new Uint32Array(d.data.buffer.slice(0)) }, bx: Math.floor(w / 2), by: img.height - 1 };
       }
-      ok();
+      } finally { ok(); }
     };
-    img.onerror = () => ok();
+    img.onerror = () => { window.clearTimeout(timeout); ok(); };
     img.src = rysunki[n];
   })));
   return out;
@@ -323,8 +330,9 @@ export interface OpcjeZlecenia {
   waga?: () => number;
 }
 
+type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number };
 class ZiemiaWTle {
-  private workery: Worker[] = [];
+  private workery: WorkerGrafiki<WynikMapy>[] = [];
   private czeka = new Map<number, (g: Gotowe) => void>();
   private nr = 0;
   private kolej = 0;
@@ -337,8 +345,8 @@ class ZiemiaWTle {
       const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
       const ile = Math.max(1, Math.min(mem <= 4 ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1));
       for (let i = 0; i < ile; i++) {
-        const w = new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' });
-        w.onmessage = (e: MessageEvent<{ nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number }>) => {
+        const w = new WorkerGrafiki<WynikMapy>(() => new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' }), data => {
+          const e = { data };
           if (e.data.bud) {
             const ok = this.budynki.get(e.data.nr);
             this.budynki.delete(e.data.nr);
@@ -360,7 +368,7 @@ class ZiemiaWTle {
           if (idx !== undefined) this.zajete[idx] = Math.max(0, this.zajete[idx] - 1);
           queueMicrotask(() => this.pompuj());
           gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, okna: e.data.okna, wyrzuty: e.data.wyrzuty, computeMs: e.data.computeMs });
-        };
+        });
         this.workery.push(w);
       }
     } catch {
@@ -390,9 +398,15 @@ class ZiemiaWTle {
     }
     const nr = ++this.nr;
     const w = this.workery[worker ?? this.kolej++ % this.workery.length];
-    return new Promise((ok) => {
+    return new Promise((ok, nie) => {
       this.budynki.set(nr, ok);
-      w.postMessage({ nr, budynek: b, noc, miasto });
+      w.zlec(nr, { nr, budynek: b, noc, miasto }, () => {
+        this.budynki.delete(nr);
+        try {
+          const g = obrazBudynku(b, noc, miasto);
+          ok({ obraz: naPlotno(g.obraz.px.slice(), g.obraz.w), x0: g.x0, y0: g.y0, okna:g.okna, wyrzuty:g.para.filter(z=>z.okres) });
+        } catch (e) { nie(e); }
+      });
     });
   }
 
@@ -401,9 +415,9 @@ class ZiemiaWTle {
     if (!this.workery.length) return Promise.reject(new Error('bez Web Workera'));
     const nr = ++this.nr;
     const w = this.workery[this.kolej++ % this.workery.length];
-    return new Promise((ok) => {
+    return new Promise((ok, nie) => {
       this.pojazdy.set(nr, ok);
-      w.postMessage({ nr, pojazd: typ, kat });
+      w.zlec(nr, { nr, pojazd: typ, kat }, () => { this.pojazdy.delete(nr); nie(new Error('Brak klatki pojazdu')); });
     });
   }
 
@@ -411,7 +425,7 @@ class ZiemiaWTle {
   ustawRysunki(r: Record<string, Sprite>, ozdoby: Record<string, Sprite> = {}) {
     ustawRysunkiUpraw(r);
     ustawOzdoby(ozdoby);
-    for (const w of this.workery) w.postMessage({ rysunki: r, ozdoby });
+    for (const w of this.workery) w.przygotuj({ rysunki: r, ozdoby });
   }
 
   /**
@@ -447,17 +461,30 @@ class ZiemiaWTle {
         this.wymiar.set(nr, q.z.N);
         this.workerZlecenia.set(nr, i);
         this.zajete[i] = (this.zajete[i] ?? 0) + 1;
-        this.workery[i].postMessage({ nr, ...q.z }, [q.z.ids.buffer]);
+        this.workery[i].zlec(nr, { nr, ...q.z }, () => {
+          this.czeka.delete(nr);
+          this.wymiar.delete(nr);
+          this.workerZlecenia.delete(nr);
+          this.zajete[i]--;
+          if (q.opcje.zywe && !q.opcje.zywe()) q.nie(new Error(ODRZUCONE));
+          else {
+            try { q.ok(this.lokalnie(q.z)); }
+            catch (e) { q.nie(e instanceof Error ? e : new Error(String(e))); }
+          }
+          this.pompuj();
+        });
       }
     }
   }
 
+  private lokalnie(z: Zlecenie): Gotowe {
+    const start = performance.now();
+    const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(z);
+    return { ziemia: naPlotno(px,z.N), drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now()-start };
+  }
+
   policz(z: Zlecenie, opcje: OpcjeZlecenia = {}): Promise<Gotowe> {
-    if (!this.workery.length) {
-      const start = performance.now();
-      const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(z);
-      return Promise.resolve({ ziemia: naPlotno(px, z.N), drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now() - start });
-    }
+    if (!this.workery.length) return Promise.resolve(this.lokalnie(z));
     return new Promise((ok, nie) => {
       this.kolejka.push({ z, ok, nie, opcje });
       this.pompuj();

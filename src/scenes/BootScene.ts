@@ -1,3 +1,4 @@
+import startStworow from '../chibi/start-stworow.png?url';
 import { startSession, trescSerwera } from '../quests';
 import { ponawiajZasoby } from '../ladowanieZasobow';
 import Phaser from 'phaser';
@@ -40,6 +41,7 @@ export class BootScene extends Phaser.Scene {
 
   preload() {
     ponawiajZasoby(this);
+    this.load.spritesheet('start-stworow', startStworow, {frameWidth:48,frameHeight:48});
     const { width, height } = this.scale;
     this.loadingText = this.add
       .text(width / 2, height / 2, LADOWANIE[0], { fontFamily: 'monospace', fontSize: `${18 * OSTROSC}px`, color: '#ffffff', align: 'center', wordWrap: { width: width - 40 * OSTROSC } })

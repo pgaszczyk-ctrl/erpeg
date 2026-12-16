@@ -1,3 +1,4 @@
+import { skroty } from '../skroty';
 // „Nabór do straży” – the start tutorial v2 for new characters (design docs/EXP-LORE_samouczek.md, commit 585580a;
 // owner 6 Dec 2026, TEST first). One class owns the whole story: places (src/nabor/miejsca.ts), the people standing
 // there, the training square (dummy, trainer, recruits), the post's decision and the bow path. Numbers in
@@ -624,7 +625,7 @@ export class NaborStrazy {
       } else p.pauzaDo = this.h.scene.time.now + 500;
     } else if (this.runda.tryb === 'dwojka' && wrecz && !this.wskazowkaMocny) {
       this.wskazowkaMocny = true;
-      this.h.toast(this.dotyk ? tx('⚡ Mocny atak: przycisk specjalny obok ATAKU. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: the special button next to ATTACK. It uses stamina – see the tube by the portrait.') : tx('⚡ Mocny atak: Q. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: Q. It uses stamina – see the tube by the portrait.'), 6500);
+      this.h.toast(this.dotyk ? tx('⚡ Mocny atak: przycisk specjalny obok ATAKU. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: the special button next to ATTACK. It uses stamina – see the tube by the portrait.') : tx('⚡ Mocny atak: ' + skroty.moc + '. Zużywa siły – patrz rurkę przy portrecie.', '⚡ Strong attack: ' + skroty.moc + '. It uses stamina – see the tube by the portrait.'), 6500);
     }
   }
 
@@ -950,7 +951,7 @@ export class NaborStrazy {
     const nazwy = s.pozyczone.map((id) => item(id)?.nazwa ?? id);
     const lista = nazwy.length > 1 ? `${nazwy.slice(0, -1).join(', ')} ${tx('i', 'and')} ${nazwy[nazwy.length - 1]}` : nazwy[0] ?? '';
     this.dlg({ title: tx('🎒 Sprzęt straży', '🎒 Guard kit'), text: tx(`Dostajesz: ${lista}. To sprzęt straży, oddasz go po szkoleniu.`, `You receive: ${lista}. It is guard kit – you return it after training.`) + (s.oczekujace.length ? tx('\n\nPlecak jest pełny – resztę odbierzesz u straży.', '\n\nYour backpack is full – collect the rest from the guard.') : ''),
-      buttons: [tx('Rozumiem', 'Understood')], onChoose: () => this.h.toast(this.dotyk ? tx('Chodzisz lewym joystickiem. Przy rozmówcy naciśnij AKCJA.', 'Walk with the left joystick. Near a person, press ACT.') : tx('Chodzisz WASD lub strzałkami. Przy rozmówcy naciśnij E albo go kliknij.', 'Walk with WASD or arrow keys. Near a person, press E or click them.'), 6500) });
+      buttons: [tx('Rozumiem', 'Understood')], onChoose: () => this.h.toast(this.dotyk ? tx('Chodzisz lewym joystickiem. Przy rozmówcy naciśnij AKCJA.', 'Walk with the left joystick. Near a person, press ACT.') : tx('Chodzisz WASD lub strzałkami. Przy rozmówcy naciśnij ' + skroty.akcja + ' albo go kliknij.', 'Walk with WASD or arrow keys. Near a person, press ' + skroty.akcja + ' or click them.'), 6500) });
   }
   /** Once per device, when gear first has to be changed: where the backpack is. */
   private podpowiedzPlecaka() {
@@ -1105,7 +1106,7 @@ export class NaborStrazy {
       // Owner, 8 Dec 2026: the trainer first explains arrows and aiming, one short window each.
       s.nagrody.push('luk_wstep');
       return this.mowTrener(tx('Z łukiem jest inaczej niż z mieczem.\n\nPo pierwsze – strzały. Musisz mieć strzały. Kupisz, zrobisz czy dostaniesz – twoja sprawa.', 'A bow is different from a sword.\n\nFirst – arrows. You need arrows. Buy them, make them or get them – your business.'), tx('Dalej', 'Next'),
-        () => this.mowTrener(tx('Po drugie – celowanie. Stoisz dalej, naciągasz, celujesz i puszczasz.', 'Second – aiming. You stand further back, draw, aim and release.'), tx('Dalej', 'Next'),
+        () => this.mowTrener(tx('Po drugie – celowanie. Przeciągnij przycisk ATAK lub przytrzymaj mysz. Gdy grot zmieni kolor na złoty, puść.', 'Second – aiming. Drag ATTACK or hold the mouse button. Release when the arrow tip turns gold.'), tx('Dalej', 'Next'),
           () => this.mowTrener(tx('Z bliska możesz nim wymachiwać jak kijem, ale po co ci wtedy łuk?\n\nNo, do dzieła, trenujemy.', 'Up close you can swing it like a stick, but then why have a bow?\n\nRight, to work – we train.'), tx('Trenujemy', "Let's train"), pokaz)));
     }
     if (e === 'luk_kukla') return this.mowTrener(this.wskazowkaLuku(), tx('Dobrze', 'All right'), () => {});
@@ -1123,8 +1124,8 @@ export class NaborStrazy {
       () => this.mowTrener(tx('Będzie z ciebie jako-taki strażnik. Potrenuj jeszcze chwilę na kukle, ja wypiszę dokumenty.', 'You will make a so-so guard. Practise on the dummy for a while, I will write up your papers.'), tx('Dobrze', 'All right'), () => {}));
   }
   private mowObrona() {
-    this.mowTrener(tx('Tadeusz i Julka ruszą pierwsi. Potem Kamil i Rafał. Traf każdego dwa razy i nie daj się dotknąć. Unik (Shift lub but obok ATAKU) jest tu darmowy.',
-      'Tadeusz and Julka first, then Kamil and Rafał. Hit each twice without getting touched. Dodge for free with Shift or the boot by ATTACK.'),
+    this.mowTrener(tx('Tadeusz i Julka ruszą pierwsi. Potem Kamil i Rafał. Traf każdego dwa razy i nie daj się dotknąć. Unik (' + skroty.unik + ' lub but obok ATAKU) jest tu darmowy.',
+      'Tadeusz and Julka first, then Kamil and Rafał. Hit each twice without getting touched. Dodge for free with ' + skroty.unik + ' or the boot by ATTACK.'),
       tx('Gotów', 'Ready'), () => this.startObrona(), tx('Za chwilę', 'In a moment'));
   }
   private wskazowkaLuku() {

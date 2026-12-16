@@ -53,6 +53,10 @@ export class Player extends Phaser.GameObjects.Sprite {
   private invulnerableUntil = 0;
   stunnedUntil = 0;
   unikDo = 0;
+  unikStart = 0;
+  unikTyp = -1;
+  unikX = 0;
+  unikY = 0;
   odpornyDo = 0;
   kolejnyUnik = 0;
 

@@ -1,3 +1,4 @@
+import { skroty } from '../skroty';
 // The controls of the new-controls test (walka/live.ts, owner 26 Oct 2026), laid out like the new exp-lore:
 //  - bottom right an ATTACK stick: a tap attacks (the nearest enemy), dragging aims (a bow/wand shows the aim line),
 //    letting go attacks that way; held still long enough it is the strong blow;
@@ -25,7 +26,7 @@ export interface LiveHudView {
 }
 
 export interface LiveZasoby {
-  cel?: { nazwa: string; hp: number };
+  cel?: { nazwa: string; hp: number; lider: boolean };
   unik: { czas: number; stac: boolean; koszt: number };
   s: number;
   sMax: number;
@@ -80,9 +81,9 @@ html body.hud-kompakt #hud-ster .hs-amm{bottom:2px;font-size:11px;line-height:14
 #hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
 #hud-ster .hs-cel{position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(222px,calc(100% - 255px));box-sizing:border-box;padding:2px 7px 5px;
-  color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:800 14px/18px 'Alegreya Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:500 14px/18px 'Alegreya Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hud-ster .hs-cel:empty{display:none}
-body:has(#hud-ster:not(.off) .hs-cel:not(:empty)) #hud .hud-money.top{visibility:hidden}
+#hud-ster .hs-cel.lider{font-weight:900;color:#ffda74;-webkit-text-stroke:.35px currentColor}
 #hud-ster .hs-cel:after{content:"";display:block;height:4px;background:linear-gradient(to right,#ef6653 var(--hp),#100f18 var(--hp));border:1px solid #14111b}
 #hud-ster .hs-unik{right:calc(202px + env(safe-area-inset-right));bottom:calc(145px + env(safe-area-inset-bottom));width:57px;height:59px;background:#30485b;border:2px solid #f0ca87}
 #hud-ster .hs-unik svg{width:63%;height:63%;pointer-events:none}
@@ -247,7 +248,7 @@ export function zamontujHudLive() {
 
   const cel = document.createElement('div');
   cel.className = 'hs-cel';
-  const unik = mk('hs-unik', tx('Unik (Shift)', 'Dodge (Shift)'));
+  const unik = mk('hs-unik', tx('Unik', 'Dodge') + ' (' + skroty.unik + ')');
   unik.innerHTML = `<svg viewBox="0 0 36 36" aria-hidden="true" fill="#ffdb80" stroke="#1b1522" stroke-width="2.1" stroke-linejoin="round">
     <path d="M17 4l12 5-6 10 3 4 6 1 1 6H14l-5-6 8-11-3-3Z"/><path d="M11 22l6 5h15M15 14l9 4M17 10l10 4" fill="none"/>
     <path d="M3 9h8M1 15h9M3 21h4" stroke="#fff1bc" stroke-width="2.5"/></svg>`;
@@ -257,7 +258,7 @@ export function zamontujHudLive() {
   podpis.textContent = tx('UNIK', 'DODGE');
   unik.append(unikCd, podpis);
   unik.addEventListener('pointerdown', e => { e.preventDefault(); requestUnik(); });
-  const spec = mk('hs-spec', 'Umiejętność (Q)');
+  const spec = mk('hs-spec', tx('Umiejętność', 'Skill') + ' (' + skroty.moc + ')');
   const specIk = document.createElement('span');
   if (comicHud) specIk.className = 'hs-icon';
   const specCd = document.createElement('span');
@@ -272,7 +273,7 @@ export function zamontujHudLive() {
     requestStrong();
   });
 
-  const lecz = mk('hs-lecz', 'Lecz (H)');
+  const lecz = mk('hs-lecz', tx('Lecz', 'Heal') + ' (' + skroty.lecz + ')');
   const leczIk = document.createElement('span');
   if (comicHud) leczIk.className = 'hs-icon';
   const leczN = document.createElement('span');
@@ -285,7 +286,7 @@ export function zamontujHudLive() {
     requestHeal();
   });
 
-  const akcja = mk('hs-akcja', tx('Interakcja (E): rozmowa / wejście', 'Interact (E): talk / enter'));
+  const akcja = mk('hs-akcja', tx('Interakcja', 'Interact') + ' (' + skroty.akcja + ')');
   const akcjaIk = document.createElement('span'); akcjaIk.className = 'hs-icon';
   akcjaIk.innerHTML = comicIcon('interact');
   const akcjaSmall = document.createElement('small'); akcjaSmall.textContent = tx('AKCJA', 'ACT');
@@ -392,7 +393,7 @@ export function ustawHudLive(v: LiveHudView) {
   el.lecz.classList.toggle('ukryj', v.noHeal || v.hp >= v.maxHp);
   el.lecz.title = el.lecz.ariaLabel = v.hp >= v.maxHp ? tx('Leczenie: pełne życie', 'Heal: full health')
     : v.noHeal ? tx('Leczenie: za mało owoców i brak mikstur', 'Heal: not enough fruit and no potions')
-    : tx('Leczenie', 'Heal');
+    : tx('Leczenie', 'Heal') + ' (' + skroty.lecz + ')';
 }
 
 let ostatnieZasoby: LiveZasoby | null = null;
@@ -401,12 +402,13 @@ export function ustawZasobyHud(z: LiveZasoby) {
   if (el) {
     const nazwa = z.cel?.nazwa ?? '';
     if (el.cel.textContent !== nazwa) el.cel.textContent = nazwa;
+    el.cel.classList.toggle('lider', !!z.cel?.lider);
     if (z.cel) el.cel.style.setProperty('--hp', Math.round(z.cel.hp * 100) + '%');
     const u = z.unik;
     el.unikCd.style.setProperty('--cd', Math.round(u.czas * 100) + '%');
     el.unik.classList.toggle('nie', !u.stac);
     el.unik.setAttribute('aria-disabled', String(!u.stac || u.czas > 0));
-    el.unik.title = el.unik.ariaLabel = tx('Unik (Shift)', 'Dodge (Shift)') + ' · ' + (u.koszt ? tx('10% sił', '10% stamina') : tx('za darmo', 'free'));
+    el.unik.title = el.unik.ariaLabel = tx('Unik', 'Dodge') + ' (' + skroty.unik + ')' + ' · ' + (u.koszt ? tx('10% sił', '10% stamina') : tx('za darmo', 'free'));
   }
   ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany });
   if (!el) return;
@@ -422,7 +424,7 @@ export function ustawZasobyHud(z: LiveZasoby) {
   const cost = z.cost === undefined ? '' : ` · ${tx('Koszt', 'Cost')} ${z.cost} (${resource})`;
   const reason = !z.stac ? ` · ${z.magia ? tx('Za mało many', 'Not enough mana') : tx('Za mało sił', 'Not enough stamina')}` : '';
   const wait = !z.gotowy && z.cooldownLeft ? ` · ${tx('Odnowienie', 'Ready in')} ${z.cooldownLeft} s` : '';
-  el.spec.title = el.spec.ariaLabel = `${z.umiej.nazwa} (Q)${cost}${reason}${wait}`;
+  el.spec.title = el.spec.ariaLabel = `${z.umiej.nazwa} (${skroty.moc})${cost}${reason}${wait}`;
   const choices = z.wybor ?? [];
   el.picker.hidden = !comicHud || choices.length < 2;
   el.slider.max = String(Math.max(0, choices.length - 1));
@@ -439,5 +441,5 @@ export function ustawZasobyHud(z: LiveZasoby) {
 export function ustawInterakcjeHud(ready: boolean, label?: string, krotko?: string) {
   el?.akcja.classList.toggle('gotowa', ready);
   if (el) { const n = ready && krotko ? krotko : ''; if (el.akcjaNapis.textContent !== n) el.akcjaNapis.textContent = n; el.akcjaNapis.hidden = !n; }
-  if(el) el.akcja.title=el.akcja.ariaLabel=label??tx('Podejdź do celu interakcji','Approach an interaction target');
+  if(el) el.akcja.title=el.akcja.ariaLabel=(label??tx('Podejdź do celu interakcji','Approach an interaction target')) + ' (' + skroty.akcja + ')';
 }

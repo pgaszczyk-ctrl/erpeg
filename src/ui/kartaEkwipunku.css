@@ -64,7 +64,7 @@
   #character .k-wrap .k-card .c-card-icon {display:none}
 }
 /* A portrait phone is rotated by obrot.ts. Use its actual play area. */
-html.exp-obrot #character .k-tabs {grid-template-columns:repeat(6,minmax(0,1fr))}
+html.exp-obrot #character .k-tabs {grid-template-columns:repeat(7,minmax(0,1fr))}
 html.exp-obrot #character .k-tab {height:42px;flex-direction:row;gap:4px;font-size:13px}
 html.exp-obrot #character .k-valve {width:39px;height:39px}
 html.exp-obrot #character .k-top {padding:7px 14px 0}
@@ -72,7 +72,7 @@ html.exp-obrot #character #k-postac {padding:8px 10px}
 html.exp-obrot #character #k-postac>.k-plate,html.exp-obrot #character .k-podpowiedz {display:none}
 html.exp-obrot #character .k-lewa {--sl:clamp(30px,calc((var(--obr-h) - 190px)/4.4),52px);align-self:stretch;justify-content:center}
 @media (max-width:740px) and (orientation:landscape) {
-  #character .k-tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  #character .k-tabs {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
   #character .k-tabs .k-tab {justify-content:center;padding:0 2px;font-size:12px;gap:2px}
   #character .k-top {padding:6px 12px 0}
   #character .k-wrap {grid-template-columns:minmax(0,.91fr) minmax(0,.84fr) minmax(0,1.15fr)}
@@ -107,3 +107,20 @@ html.exp-obrot #character .k-lewa {--sl:clamp(30px,calc((var(--obr-h) - 190px)/4
 #character .k-card .k-akcja[data-akcja=wyrzuc] {background:#b5462e;color:#fff1cf;
   box-shadow:inset 0 2px 0 #e07a5c,inset 0 -3px 0 #7a2a1a,2px 2px 0 rgba(0,0,0,.5)}
 #character .k-card .k-akcja:enabled:active {transform:translate(1px,1px)}
+
+#character .k-opcje{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,4vw,48px);max-width:740px;margin:0 auto;padding:10px 12px}
+#character .k-opcje h3{margin:0 0 10px;color:#ffe1a0;font-size:21px}
+#character .k-opcje label{display:flex;align-items:center;justify-content:space-between;color:#fff0ca;font-size:17px;font-weight:700;gap:8px}
+#character .k-opcje button,#character .k-opcje select{font:700 16px 'Alegreya Sans',sans-serif;min-height:36px;border:2px solid #211711;background:#dfac59;color:#241a16;border-radius:6px;box-shadow:inset 0 2px #f4d38b;cursor:pointer;margin:2px 0 5px}
+#character .k-opcje button{width:100%}
+#character .k-opcje select{min-width:76px;text-align:center}
+#character .k-opcje button:hover,#character .k-opcje select:hover{background:#ffcf77}
+#character .k-opcje p{color:#f1d8ae;font-size:14px;line-height:1.2;margin:5px 0}
+@media(max-width:540px){html:not(.exp-obrot) #character .k-opcje{grid-template-columns:1fr}}
+@media(max-width:740px){#character .k-tabs .k-tab-l{display:none}}
+
+html.exp-obrot #character .k-opcje{padding:3px 12px}
+html.exp-obrot #character .k-opcje h3{margin-bottom:3px;font-size:18px}
+html.exp-obrot #character .k-opcje button,html.exp-obrot #character .k-opcje select{margin:1px 0;min-height:33px}
+html.exp-obrot #character .k-opcje p{margin:3px 0;font-size:12px}
+@media(min-height:750px){html.exp-obrot #character .k-tabs .k-tab-l{display:inline;font-size:11px}}

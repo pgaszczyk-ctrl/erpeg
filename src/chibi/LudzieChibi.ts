@@ -117,7 +117,6 @@ export function ludzieChibi(): boolean {
 
 export class LudzieChibi {
   private sloty = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, Slot>();
-  private znane = new Set<string>();
   private p;
   private nastepnySkan = 0;
   private kandydaci: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[] = [];
@@ -153,17 +152,6 @@ export class LudzieChibi {
   }
 
   private katIdx(yaw: number) { const n = KIERUNKI; return ((((Math.round((yaw / (Math.PI * 2)) * n)) % n) + n) % n) * KROK_K; }
-
-  /** An outfit's movement frames in the background, once. */
-  private zamow(st: Stroj) {
-    const id = JSON.stringify(st.o) + st.H;
-    if (this.znane.has(id)) return;
-    this.znane.add(id);
-    for (let k = 0; k < CHIBI.katy; k += KROK_K) {
-      this.p.klatka(st.o, k, 0, 0.6, st.H, 'N');
-      for (const f of [0, 0.25, 0.5, 0.75]) this.p.klatka(Object.assign({}, st.o, { chod: 1 }), k, f, 0.3, st.H, 'N');
-    }
-  }
 
   private najblizsza(o: Record<string, unknown>, k: number, faza: number, H: number) {
     const n = CHIBI.katy;
@@ -209,8 +197,8 @@ export class LudzieChibi {
       // Prioritize one usable frame per visible outfit, before filling the walking atlas.
       // Keep the source sprite visible until the replacement exists.
       if (!s.ostatnia) this.p.klatka(s.stroj.o, 0, 0, 26, s.stroj.H, 'N');
-      else this.zamow(s.stroj);
-      const idzie = now - s.stoi < 160;
+
+      const idzie = d > .01 || now - s.stoi < 220;
       // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
       const patrz = a.getData?.('chibiPatrz') as { x: number; y: number } | undefined;
       if (patrz) s.yaw = Math.atan2(patrz.x - a.x, patrz.y - a.y);
@@ -234,7 +222,9 @@ export class LudzieChibi {
       }
       const faza = idzie ? Math.floor((s.droga * CHIBI.cyklNaPx) % 1 * 4) / 4 : 0;
       const o = idzie ? Object.assign({}, s.stroj.o, { chod: 1 }) : s.stroj.o;
-      kl ??= this.p.klatka(o, k, faza, 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
+      if (idzie) for (const f of [.25,.75]) this.p.klatka(o,k,f,15,s.stroj.H,'N');
+      kl ??= this.p.klatka(o, k, faza, idzie ? 13 : 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
+        ?? (idzie ? this.najblizsza(o,k,faza < .5 ? .25 : .75,s.stroj.H) : undefined)
         ?? this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
       if (!kl) { s.img.setVisible(false); continue; }
       if (!s.ostatnia) a.setCrop(0, 0, 0, 0);

@@ -1,3 +1,4 @@
+import { WorkerGrafiki } from '../workerGrafiki';
 // The hero as a small „clay” chibi drawn by code (owner, 24 Nov 2026: „jebiemy się z tymi postaciami 3d… glina…
 // ludzik 20 pixeli super, ataki są świetne, wdrażamy live”; mock-up: claude.ai artifact 7i5WNdz2cJ4ZaQwRMFGcv6).
 // The figure is a handful of 3D primitives (spheres, capsules, rounded boxes – chibi/rysownik.ts) ray-traced pixel by
@@ -15,7 +16,7 @@ import { gear, item } from '../inventory';
 import { testVehicle, hasTestVehicle } from '../testTransport';
 import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
-import { czubek, kula, E, punktyCiecia, rzutKontaktu } from './rysownik';
+import { renderuj, czubek, kula, E, punktyCiecia, rzutKontaktu } from './rysownik';
 import { rotate } from '../map/obrot';
 import type { KameraTerenu } from '../map/KameraTerenu';
 import { postepCiecia, torCiecia, type Ciecie, RZUTY, ruchLiny, pozaOburacz, type RuchOburacz, pozaMiecza, sytuacjaCiosu, wybierzCiecie, wybierzStrzal, type WariantMiecza, type WariantLuku } from './choreografia';
@@ -167,9 +168,9 @@ type Efekt = { typ: string; t0: number; zyc: number; x: number; y: number; vx?: 
 interface Zadanie { id: number; klucz: string; o: Record<string, unknown>; yaw: number; faza: number; pr: number; H: number }
 
 /** One shared pool of workers and the frame cache (several scenes may show the hero). */
+type WynikChibi = (Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) | {id: number; failed: true};
 class Pracownia {
-  private workers: Worker[] = [];
-  private wolne: Worker[] = [];
+  private wolne: WorkerGrafiki<WynikChibi>[] = [];
   private kolejka: Zadanie[] = [];
   private bledne = new Set<string>();
   private wToku = new Map<number, Zadanie>();
@@ -196,13 +197,13 @@ class Pracownia {
   textures?: Phaser.Textures.TextureManager;
   constructor() {
     for (let i = 0; i < CHIBI.workerow; i++) {
-      const w = new Worker(new URL('./chibi.worker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e) => this.odbierz(w, e.data);
-      this.workers.push(w);
+      const w: WorkerGrafiki<WynikChibi> = new WorkerGrafiki<WynikChibi>(
+        () => new Worker(new URL('./chibi.worker.ts', import.meta.url), { type: 'module' }),
+        data => this.odbierz(w, data), 10000);
       this.wolne.push(w);
     }
   }
-  private odbierz(w: Worker, d: (Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) | {id: number; failed: true}) {
+  private odbierz(w: WorkerGrafiki<WynikChibi>, d: WynikChibi) {
     const z = this.wToku.get(d.id);
     this.wToku.delete(d.id);
     this.wolne.push(w);
@@ -236,7 +237,22 @@ class Pracownia {
       const z = this.kolejka.shift()!;
       if (this.gotowe.has(z.klucz)) continue;
       this.wToku.set(z.id, z);
-      this.wolne.pop()!.postMessage({ id: z.id, o: z.o, yaw: z.yaw, faza: z.faza, H: z.H });
+      const w = this.wolne.pop()!;
+      w.zlec(z.id, z, () => {
+        // If workers are blocked, do not rasterize speculative poses on the main thread.
+        if (z.pr < 3) {
+          this.wToku.delete(z.id);
+          this.wolne.push(w);
+          this.pompuj();
+          return;
+        }
+        let d: WynikChibi;
+        try {
+          const r = renderuj(z.o,z.yaw,z.faza,z.H);
+          d = { ...r, id: z.id, px: r.px.buffer };
+        } catch { d = {id:z.id,failed:true}; }
+        this.odbierz(w,d);
+      });
     }
   }
   /** The frame if ready, else asks for it (priority pr: higher first). */
@@ -299,6 +315,7 @@ export class LudzikChibi {
   obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
+  private ped?: Phaser.GameObjects.Graphics;
   private skala = 1;
   private kat = 0;
   private faza = 0;
@@ -610,6 +627,7 @@ export class LudzikChibi {
     const riding = testVehicle !== 'pieszo' && hasTestVehicle(testVehicle);
     const now = this.scene.time.now;
     if (this.ubierz()) this.zamowRuch();
+    this.ped?.clear();
     if (riding || player.isDead) { this.smuga.length = 0; this.cios = undefined; this.schowaj(player); return; }
     const poprzedni = this.ostatnio;
     this.ostatnio = { x: player.x, y: player.y };
@@ -697,7 +715,14 @@ export class LudzikChibi {
       faza = Math.floor((now % 2800) / 700) / 4;
     }
     const kamera = this.kameraTerenu();
-    if (now < player.unikDo && !cc) o = { ...o, pochyl: 0.41, sy: 0.82, wykrok: 1.4 };
+    const unik = now < player.unikDo;
+    const t = unik ? (now - player.unikStart) / (player.unikDo - player.unikStart) : 0;
+    const luk = 4 * t * (1 - t);
+    if (unik) {
+      yaw = Math.atan2(player.unikX, player.unikY);
+      o = this.z({ bieg: 1, pochyl: 0.22 });
+      faza = player.unikTyp === 0 ? 0.25 : Math.floor(t * 8) % 4 / 4;
+    }
     const q = kamera?.quarter ?? 0;
     if (this.stronaSmugi !== q) {
       this.smuga.length = 0;
@@ -710,7 +735,11 @@ export class LudzikChibi {
     const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
     let kl: Klatka | undefined;
-    if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
+    if (unik) {
+      const bok = Math.round(k / 8) * 8 % CHIBI.katy;
+      kl = p.klatka(o, bok, faza, 44) ?? this.najblizsza(o, bok, faza, 16);
+      if (player.unikTyp === 0) kl = p.klatka(this.z({ przycup: 1, pochyl: 0.49, sy: 0.78 }), bok, 0, 45) ?? kl;
+    } else if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
       const a = Math.PI / 2 - cc.kat;
       const ruch = idzie ? this.pozaKroku(o, krok, a) : o;
       const f = idzie ? Math.floor(this.faza * 4) / 4 : 0;
@@ -769,6 +798,31 @@ export class LudzikChibi {
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
     this.image.setTexture(kl.klucz).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI) / kl.h)
       .setPosition(player.x, player.y).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
+    this.image.setRotation(0);
+    if (unik) {
+      const {x: ux, y: uy} = rotate(player.unikX, player.unikY, q);
+      const roll = player.unikTyp === 0, skok = player.unikTyp === 1;
+      const h = (roll ? 2 : skok ? 10 : 1.6) * luk;
+      // The centre of the tucked body follows the arc. Contact with the map stays at the feet.
+      const srodek = roll ? 6.5 : 0;
+      const off = rotate(0, -srodek - h, -q);
+      this.image.setPosition(player.x + off.x, player.y + off.y);
+      if (roll) {
+        this.image.setOrigin(kl.ox / kl.w, (kl.oy - 16 * SKALA_POSTACI - srodek / sc) / kl.h);
+        this.image.setRotation((ux < -0.01 ? -1 : 1) * Math.PI * 2 * t*t*(3-2*t));
+      } else if (skok) this.image.setRotation(ux * (t - .5) * luk * .8);
+      const g = this.ped ??= this.scene.add.graphics();
+      g.setDepth(player.depth - .02);
+      const stopa = rotate(0, 8 * SKALA_POSTACI, -q);
+      g.fillStyle(0x20172a, .26).fillEllipse(player.x+stopa.x,player.y+stopa.y,10 - luk * 3,3);
+      if (!roll && !skok) for (let i=-2; i<=2; i++) {
+        const d = 3 + ((i+2)*3 + t*8) % 6, len = luk * (16 - 3*Math.abs(i));
+        const start = rotate(-ux*d-uy*i*2.7, -uy*d+ux*i*2.7 - 2, -q);
+        const x=player.x+start.x, y=player.y+start.y;
+        g.lineStyle(i%2 ? .75 : 1, i%2 ? 0xffcb69 : 0xfff4db, .85*luk)
+          .lineBetween(x,y,x-player.unikX*len,y-player.unikY*len);
+      }
+    }
     if (this.ostatniaKlatka !== kl) {
       p.trzymaj(kl);
       if (this.ostatniaKlatka) p.zwolnij(this.ostatniaKlatka);
@@ -898,6 +952,7 @@ export class LudzikChibi {
     this.ostatniaKlatka = undefined;
     this.efektyG?.destroy();
     this.ziemiaG?.destroy();
+    this.ped?.destroy();
     this.image = undefined;
   }
 }

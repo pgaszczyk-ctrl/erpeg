@@ -950,7 +950,7 @@ export class CityMap {
           const get = () =>
             this.world
               ? this.world(box)
-              : fetch(`${this.tileBase}${cx}_${cy}.json`).then((res) => {
+              : fetch(`${this.tileBase}${cx}_${cy}.json`, { signal: AbortSignal.timeout?.(14000) }).then((res) => {
                   if (!res.ok) throw new Error(`Nie udało się wczytać kawałka mapy (${res.status})`);
                   return res.json() as Promise<RawTile>;
                 });
