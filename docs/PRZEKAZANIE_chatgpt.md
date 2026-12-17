@@ -1,3 +1,8 @@
+## 17.12.2026 · Wydanie 1.125 · TEST i produkcja
+
+- Na prośbę właściciela pełna wersja 01–11, 07b i F2. TEST 3564d48a ma to samo drzewo co lokalne a6e0f46c. Wydanie cee7d9f3 zmienia tylko WERSJA na 1.125. PRODUKCJA wskazuje ten commit. Poprzedni pin 9731680f50652d1306dedf6b76eb3026323119be. Bez łatek produkcja/ i bez zmian SQL. Na gałęzi zachowano automatyczną aktualizację próbki OSM Tatr f2d4815c.
+- Lokalnie Node 24, budowy TEST i produkcyjna, indeksy (4569 odkryć w Lublinie, 124 mapy miejscowości), Vite Preview. Sprawdzono interakcje, naukę, ruch z bronią, bandytów, sprzedaż w sklepie, trening, poziomy, bród, stada, wodospady, wieże, dekoracje i forty. Wersja produkcyjna uruchomiona w Chromium na komputerze i w emulacji 390 × 844. Pomiar na fizycznym telefonie nadal otwarty, szczególnie pierwszy nocny marsz i wyjście z katakumb. Szczegóły w docs/regresja-11.md.
+
 ## 17.12.2026 · Lokalnie 11 · Regresja 2,5D
 
 - Kod gry z 2fb25723 (01–10, 07b, F2). TEST zweryfikowany na 89d3adb3. Bez zmian mechanik, SQL lub publikacji. [Wyniki, różnice i ograniczenia](regresja-11.md).

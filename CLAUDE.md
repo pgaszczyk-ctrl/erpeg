@@ -1,4 +1,5 @@
 # Exp-lore (formerly Erpeg): notes for Claude
+- 1.125 (17 Dec 2026) — Full release 01–11 with 07b and F2. Shared procedural discoveries, crossings, fords, waterfalls and herds. See docs/regresja-11.md and docs/PRZEKAZANIE_chatgpt.md for coverage and device checks.
 - Local F2, 17 Dec 2026 — 01–10 together. Rebuild maps with Node 24. Local indices and streamed surface maps use map/planOdkryc.ts. Preserve the 674 old four-field entries and lub: flags. New disc: keys belong to geographic cells.
 - Local 07 + 07b — map/poziomy.ts assembles tagged road structures. Keep the near arch, far wall, lighting and separate portal fades in CrossingView. Use the same axis key for collision and save. Optional regional inputs and checks in docs/PRZEKAZANIE_chatgpt.md.
 - Local 02 restored from the 16 Dec diff. Only eligible tree actions intercept ACT. Selected NPC names appear after 1.25 s.
