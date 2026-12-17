@@ -1,14 +1,14 @@
 BBOX 19.80,49.15,20.15,49.33
--rw-r--r-- 1 runner runner 4.6M Sep 27 09:44 data/tatry-osm.geojsonseq.gz
-hiking routes: 29680
-paths: 50492
-paths with trail_visibility: 5785
-paths with sac_scale: 28285
-peaks: 482
-nodes with ele: 624
-saddles: 300
+-rw-r--r-- 1 runner runner 5.1M Dec 17 08:04 data/tatry-osm.geojsonseq.gz
+hiking routes: 29782
+paths: 50801
+paths with trail_visibility: 5790
+paths with sac_scale: 28344
+peaks: 483
+nodes with ele: 631
+saddles: 304
 alpine huts: 105
-aerialways: 476
+aerialways: 480
 scree: 94387
 bare_rock: 129125
 shrub (kosodrzewina): 0
@@ -24,8 +24,9 @@ shrub (kosodrzewina): 0
      35 colour=blue
      33 osmc:symbol=black:white:black_bar
      31 colour=black
-      3 osmc:symbol=red:white::EB
+      2 osmc:symbol=red:white::EB:red
       2 osmc:symbol=blue:blue::E3:yellow
+      1 osmc:symbol=red:white::EB
       1 osmc:symbol=red:red:white_corner
       1 osmc:symbol=green:white:green_backslash
       1 osmc:symbol=blue:white::SzM:blue
@@ -113,7 +114,8 @@ name=Butorowy%20%Wierch	name=Gubałówka
 name=Mała%20%Zawiesista%20%Turnia	ele=1180
 name=Niżnia%20%Zawiesista%20%Turnia	name=Kończysta%20%Turnia
 name=Zawiesista%20%Turnia	name=Zadnia%20%Kończysta
-paste: write error: Broken pipe
+paste: Broken pipe
+grep: write error: Broken pipe
 
 == huts ==
 name=Schronisko%20%PTTK%20%Hala%20%Kondratowa
