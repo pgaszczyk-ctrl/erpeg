@@ -8,6 +8,7 @@ curl -sSfL -o "$WORK/m.pbf" https://download.geofabrik.de/europe/poland/malopols
 osmium extract -b "$BBOX" -s smart "$WORK/m.pbf" -o "$WORK/t.pbf"
 osmium tags-filter "$WORK/t.pbf" \
   r/route=hiking,foot w/highway=path,footway,track,steps \
+  n/waterway=waterfall w/waterway=stream,river \
   n/natural=peak,saddle,cave_entrance,spring nwr/natural=scree,bare_rock,shrub,wood,water,glacier,cliff,ridge,arete \
   nwr/tourism=alpine_hut,wilderness_hut,viewpoint,information nwr/amenity=shelter \
   w/aerialway nwr/aerialway=station w/landuse=forest,meadow \

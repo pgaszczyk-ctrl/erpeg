@@ -94,7 +94,12 @@ let licznik = 0;
 
 /** Tall-building pictures kept over a dungeon visit (like MapRenderer's ZAPAS): one surface map, used once. */
 let ZAPAS_BUD: { mapa: string; m: Map<number, { b: Budynek09; noc: boolean; g: ObrazBudynku }> } | null = null;
-const tenSam = (a: Budynek09, b: Budynek09) => a.widok === b.widok && a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.szron === b.szron && a.h === b.h && a.r.length === b.r.length;
+const teSameWieze = (a: Budynek09, b: Budynek09) => a.wieze === b.wieze ||
+  (a.wieze?.length === b.wieze?.length && a.wieze!.every(({x,y,r}, i) => {
+    const t = b.wieze![i];
+    return t.x === x && t.y === y && t.r === r;
+  }));
+const tenSam = (a: Budynek09, b: Budynek09) => teSameWieze(a,b) && a.widok === b.widok && a.forma === b.forma && a.swiatynia === b.swiatynia && a.snieg === b.snieg && a.szron === b.szron && a.h === b.h && a.r.length === b.r.length;
 
 export class Wysokie {
   *okna() {
@@ -212,12 +217,12 @@ export class Wysokie {
       if (!w) {
         const dol=this.dol(b);
         const xs=b.r.filter((_,i)=>!(i&1)),ys=b.r.filter((_,i)=>i&1);
-        const m=b.h+36,G=GEN_DOTS;
+        const m=b.h+(b.wieze?.length ? 178 : 36),G=GEN_DOTS;
         const bounds={x0:(Math.min(...xs)-m)/G,y0:(Math.min(...ys)-m)/G,x1:(Math.max(...xs)+m)/G,y1:(Math.max(...ys)+m)/G};
         w = { b, bounds, noc, refs: new Set(), czeka: false, x0: 0, y0: 0, w: 0, h: 0, dol, para: [], miasto };
         this.wszystkie.set(id, w);
         if(b.widok===undefined || this.blisko(w,this.scene.cameras.main.worldView,36))this.licz(id, w, miasto);
-      } else if (w.b.widok !== b.widok || w.b.forma !== b.forma || w.b.swiatynia !== b.swiatynia || w.b.snieg !== b.snieg || w.b.szron !== b.szron || w.b.przejety?.frakcja !== b.przejety?.frakcja) {
+      } else if (!teSameWieze(w.b,b) || w.b.widok !== b.widok || w.b.forma !== b.forma || w.b.swiatynia !== b.swiatynia || w.b.snieg !== b.snieg || w.b.szron !== b.szron || w.b.przejety?.frakcja !== b.przejety?.frakcja) {
         // Its roof form became known later (its place's building arrives with the tile): drawn again.
         w.b = b;w.next=undefined;
         if (!w.czeka) this.licz(id, w, miasto);
@@ -271,7 +276,7 @@ export class Wysokie {
       const xs = w.b.r.filter((_, i) => i % 2 === 0), ys = w.b.r.filter((_, i) => i % 2 === 1);
       // While its image is being drawn, use the footprint plus walls and roof decorations.
       const x0 = w.im ? w.x0 / G : (Math.min(...xs) - w.b.h * 0.35 - 40) / G;
-      const y0 = w.im ? w.y0 / G : (Math.min(...ys) - w.b.h - 80) / G;
+      const y0 = w.im ? w.y0 / G : (Math.min(...ys) - w.b.h - (w.b.wieze?.length ? 178 : 80)) / G;
       const x1 = w.im ? (w.x0 + w.w) / G : (Math.max(...xs) + 40) / G;
       const y1 = w.im ? (w.y0 + w.h) / G : (Math.max(...ys) + 40) / G;
       if (x1 <= view.x || x0 >= view.right || y1 <= view.y || y0 >= view.bottom) continue;

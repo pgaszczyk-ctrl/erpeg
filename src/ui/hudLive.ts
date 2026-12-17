@@ -96,6 +96,7 @@ html body.hud-kompakt #hud-ster .hs-unik{right:calc(var(--kr) + 137px * var(--k)
   border:2px solid #e8a3a0;background:radial-gradient(circle at 40% 35%,#7d2a26,#3d1210);box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #hud-ster .hs-akcja{right:calc(102px + env(safe-area-inset-right));bottom:calc(168px + env(safe-area-inset-bottom));width:56px;height:56px;
  border:2px solid #f0ca87;background:radial-gradient(circle at 40% 35%,#54705a,#243d32);box-shadow:0 4px 14px #0006}
+#hud-ster .hs-akcja:disabled{pointer-events:none}
 #hud-ster .hs-akcja.gotowa{filter:brightness(1.25) drop-shadow(0 0 5px #ffd36a)}
 #hud-ster .hs-akcja:active{filter:brightness(1.3)}
 #hud-ster .hs-akcja .hs-icon{width:70%;height:70%;display:grid;place-items:center;pointer-events:none}
@@ -291,6 +292,7 @@ export function zamontujHudLive() {
   akcjaIk.innerHTML = comicIcon('interact');
   const akcjaSmall = document.createElement('small'); akcjaSmall.textContent = tx('AKCJA', 'ACT');
   const akcjaNapis = document.createElement('span'); akcjaNapis.className = 'hs-anapis'; akcjaNapis.hidden = true;
+  akcja.disabled = true;
   akcja.append(akcjaIk, akcjaSmall, akcjaNapis);
   // Native button click supports touch, mouse and Enter without sending a weapon press.
   akcja.addEventListener('click', e => { e.preventDefault(); requestInteraction(); });
@@ -439,6 +441,7 @@ export function ustawZasobyHud(z: LiveZasoby) {
 
 /** The label and availability describe the one selected world object used by E and ACT. */
 export function ustawInterakcjeHud(ready: boolean, label?: string, krotko?: string) {
+  if (el && el.akcja.disabled === ready) el.akcja.disabled = !ready;
   el?.akcja.classList.toggle('gotowa', ready);
   if (el) { const n = ready && krotko ? krotko : ''; if (el.akcjaNapis.textContent !== n) el.akcjaNapis.textContent = n; el.akcjaNapis.hidden = !n; }
   if(el) el.akcja.title=el.akcja.ariaLabel=(label??tx('Podejdź do celu interakcji','Approach an interaction target')) + ' (' + skroty.akcja + ')';

@@ -44,10 +44,19 @@ export class Explored {
   private chunks = new Map<string, Uint8Array>(); // 1 byte per cell (0/1)
   dirty = false;
 
+  // Adjacent fog pixels and successive ray steps usually share a 64×64 block.
+  private lastX = NaN;
+  private lastY = NaN;
+  private lastChunk?: Uint8Array;
+
   private chunk(cx: number, cy: number, create: boolean) {
+    if (cx === this.lastX && cy === this.lastY && (this.lastChunk || !create)) return this.lastChunk;
     const k = `${cx},${cy}`;
     let c = this.chunks.get(k);
     if (!c && create) this.chunks.set(k, (c = new Uint8Array(CHUNK_CELLS * CHUNK_CELLS)));
+    this.lastX = cx;
+    this.lastY = cy;
+    this.lastChunk = c;
     return c;
   }
 
@@ -89,6 +98,8 @@ export class Explored {
 
   load(data: { s: number; chunks: Record<string, string> } | undefined) {
     this.chunks.clear();
+    this.lastX = NaN;
+    this.lastChunk = undefined;
     if (!data) return;
     const k = PX_PER_M / (data.s || PX_PER_M);
     for (const [key, v] of Object.entries(data.chunks)) {
@@ -362,24 +373,7 @@ export class FogView {
     }
     mc.closePath();
     mc.fill();
-    // A building in sight is seen whole: its roof and walls, plus a few px of ground around it
-    // (MGLA.odScian), so the fog's edge doesn't jitter right on the wall as the hero moves.
-    mc.lineJoin = 'round';
-    mc.lineWidth = (2 * MGLA.odScian) / FOG_RES;
-    for (const b of buildings) {
-      const h = this.podZiemia ? 0 : wallHeight(b) * (WALLS_UP ? -1 : 1);
-      for (const dy of [0, h / 2, h]) {
-        const dx = dy * WALL_SKEW;
-        mc.beginPath();
-        for (const r of b.rings) {
-          mc.moveTo((r[0] + dx - ox) / FOG_RES, (r[1] + dy - oy) / FOG_RES);
-          for (let i = 2; i < r.length; i += 2) mc.lineTo((r[i] + dx - ox) / FOG_RES, (r[i + 1] + dy - oy) / FOG_RES);
-          mc.closePath();
-        }
-        mc.fill('evenodd');
-        if (MGLA.odScian > 0) mc.stroke();
-      }
-    }
+    this.drawBuildings(mc, buildings, ox, oy, W, H);
     ctx.globalCompositeOperation = 'destination-out';
     const blur = MGLA.miekkaKrawedz / FOG_RES;
     if (blur > 0) {
@@ -395,5 +389,57 @@ export class FogView {
     ctx.globalCompositeOperation = 'source-over';
     this.tex.refresh();
     this.img.setPosition(ox, oy);
+  }
+
+  // Keep just one sheet of wall silhouettes per scene. Moving by one fog cell translates
+  // the sheet by whole texture pixels. The vision polygon and the blur still update as usual.
+  private walls = document.createElement('canvas');
+  private wallsX = 0;
+  private wallsY = 0;
+  private outlines = new Map<Building, { rings: Building['rings']; height: number }>();
+
+  private drawBuildings(mask: CanvasRenderingContext2D, buildings: Iterable<Building>, ox: number, oy: number, w: number, h: number) {
+    const list = Array.from(buildings);
+    if (!list.length) return;
+    const height = (b: Building) => this.podZiemia ? 0 : wallHeight(b) * (WALLS_UP ? -1 : 1);
+    const sheet = this.walls;
+    const pad = 16;
+    const dx = (ox - this.wallsX) / FOG_RES, dy = (oy - this.wallsY) / FOG_RES;
+    if (dx >= 0 && dy >= 0 && dx + w <= sheet.width && dy + h <= sheet.height &&
+        list.length === this.outlines.size && list.every(b => {
+          const saved = this.outlines.get(b);
+          return saved && saved.rings === b.rings && saved.height === height(b);
+        })) {
+      mask.drawImage(sheet, -dx, -dy);
+      return;
+    }
+
+    if (sheet.width !== w + 2 * pad) sheet.width = w + 2 * pad;
+    if (sheet.height !== h + 2 * pad) sheet.height = h + 2 * pad;
+    this.wallsX = ox - pad * FOG_RES;
+    this.wallsY = oy - pad * FOG_RES;
+    this.outlines.clear();
+    const mc = sheet.getContext('2d')!;
+    mc.clearRect(0, 0, sheet.width, sheet.height);
+    // A building in sight is seen whole: its roof and walls, plus a few px of ground around it
+    // (MGLA.odScian), so the fog's edge doesn't jitter right on the wall as the hero moves.
+    mc.lineJoin = 'round';
+    mc.lineWidth = (2 * MGLA.odScian) / FOG_RES;
+    for (const b of list) {
+      const h = height(b);
+      this.outlines.set(b, { rings: b.rings, height: h });
+      for (const dy of [0, h / 2, h]) {
+        const dx = dy * WALL_SKEW;
+        mc.beginPath();
+        for (const r of b.rings) {
+          mc.moveTo((r[0] + dx - this.wallsX) / FOG_RES, (r[1] + dy - this.wallsY) / FOG_RES);
+          for (let i = 2; i < r.length; i += 2) mc.lineTo((r[i] + dx - this.wallsX) / FOG_RES, (r[i + 1] + dy - this.wallsY) / FOG_RES);
+          mc.closePath();
+        }
+        mc.fill('evenodd');
+        if (MGLA.odScian > 0) mc.stroke();
+      }
+    }
+    mask.drawImage(sheet, -pad, -pad);
   }
 }

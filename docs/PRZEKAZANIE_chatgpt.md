@@ -1,9 +1,84 @@
+## 17.12.2026 · Lokalnie 11 · Regresja 2,5D
+
+- Kod gry z 2fb25723 (01–10, 07b, F2). TEST zweryfikowany na 89d3adb3. Bez zmian mechanik, SQL lub publikacji. [Wyniki, różnice i ograniczenia](regresja-11.md).
+- scripts/tests/browser-odkrycia.mjs mierzy również przerwy bez usług i wczytuje lokalny zapis bez pól poziomu. Wymusza nowy dokument przy ponownym logowaniu, ponieważ sama zmiana fragmentu URL pozostawiała otwarty dialog poprzedniej próby. scripts/tests/tatry-11.ts sprawdza obie odnogi, szlak i stada. scripts/tests/porownaj-fps.mjs porównuje surowe czasy z testu 01 i odrzuca m.in. różne trasy.
+- Node 24, VITE_TEST=1 npm run build, Vite build i preview, testy Node i Playwright. Grodzka, trzy pary na komputerze. Rozgrywka bez rozruchu p95 33,3 → 34,2 ms, 366/7152 → 368/7077 klatek ponad 33 ms. Duży rozrzut. Do weryfikacji pierwszy marsz nocą na fizycznym telefonie z zimnym buforem danych.
+
+## 17.12.2026 · F2 · Wspólny odbiór 2,5D
+
+- Lokalnie 01–10 od ba17229d. Kopia F w backup/F-0d1ecfa9. Przywrócono oryginalny 01, z 02–03 wydzielono wyłącznie 02 (brak lokalnego a812eb6), zachowano późniejszy 03 i dołączono 07b. Przeniesiono reguły z TEST 89d3adb3. Starsze wpisy poniżej opisują etapy sprzed integracji.
+- Node 24, VITE_TEST=1 npm run build. Indeksy trzeba odbudować, bez SQL. Źródła lokalne dostarczają spans i odkryciaPx. Wspólne planowanie wymaga drogi i zabudowy, odsuwa punkty od usług i atrakcji. 674 stare wpisy Lublina przechowuje data/odkrycia-05.json. Nie odnawiać ich identyfikatorów. Questy i zabytki pozostają miejscowe.
+- Zasilanie opcjonalne dla obszarów z ubytkami tagów PMTiles. Wyeksportuj drogi z wycinka OSM poleceniem `osmium export region.osm.pbf -f geojsonseq | gzip > data/levels/region.geojsonseq.gz` po utworzeniu katalogu. Zawsze używaj pełnych geometrii. npm run map buduje world.json i komórki po 0,1°. Gra pobiera potrzebne komórki, bez wywołań OSM. Bez oznaczenia mostu lub tunelu sama wysokość nie aktywuje poziomu. Niepewne cięcia zostają na dawnej obsłudze. Zakres długości osi 14–2000 m, jeden pierścień sąsiednich kafelków w kierunku cięć. Najazdy używają dostępnej wysokości w chwili składania, przy jej braku działa profil geometryczny. Złożone węzły poza zakresem.
+- Zbuduj każdy z testów `world-f2`, `levels-f2`, `habitats-f2` przez `npx rolldown scripts/tests/NAZWA.ts --platform node --format esm --file .cache/NAZWA.mjs`. Uruchom `node .cache/world-f2.mjs berlin singapur barcelona`, pozostałe bez argumentów. Dla Christchurch i weryfikacji koryt w Islandii i Oregonie ustaw WORLD_URL na archiwum gry z Range. Test siedlisk pobiera Terrarium, można ustawić TERRAIN_URL. Po zbudowaniu gry uruchom z Playwright `CANVAS=1 F2=smoke DEVICE=desktop node scripts/tests/browser-poziomy.mjs`. F2=perf mierzy trzy przejścia przez granicę kafelka. F2=movie zapisuje ujęcia do OUTPUT.
+- Berlin, Singapur, Barcelona, Christchurch miały kolejno 2, 6, 5, 3 nowe interakcje na trasie. Najdłuższa przerwa wśród samych nowych punktów wyniosła 157,7 s. 8/8 przejść zagranicznych i 8/8 w Nowym Targu. W Berlinie po rozgrzewce p95 F → F2 wyniosło 30,2 → 26,7 ms, ponad 33 ms miało 53/1492 → 41/1546 klatek. W G powtórzyć na nowych wycinkach poza pilotami, także na fizycznym telefonie z zimnym buforem danych.
+
+## 16.12.2026 · Lokalnie 07b · Wloty tunelu DK47
+
+- Poprawka do e7ea3a16, bez publikacji. CrossingView rysuje bliższy łuk i dalszy murek z cieniem według obrotu kamery. Odsłanianie wiaduktu nie usuwa już portali. TrawaPrzod pomija kamienne dojścia.
+- W poziomy.ts odległość od bliższego końca wyznacza osobno widoczność korytarza (0–6 m) i przyciemnienie tła (5–15 m). Bez zmian tempa, kolizji i formatu zapisu.
+- Testy scripts/tests/poziomy.mjs i browser-poziomy.mjs obejmują oświetlenie obu wejść, zawracanie, przejście po powierzchni i wznowienie z lokalną atrapą zapisu. VITE_TEST=1 npm run build z aktualnym ekstraktem Lublina, powtórny Vite build, preview i Chromium Canvas 390 × 844. Sprawdzone cztery obroty kamery. Bez fizycznego telefonu.
+- Po rozgrzewce 900 klatek w tunelu, średnio 59,1 FPS, p50/p95/p99 16,7/18,4/27,0 ms, 5 klatek ponad 33 ms. Film z osobnego przebiegu przy 30 kl./s. Poprawka nałożona próbnie na kopię 9433e295, testy poziomów, brodu i TypeScript przeszły.
+
+## 16.12.2026 · Lokalnie 07 · Nowy Targ
+
+- Baza chatgpt/praca a0640fd6 po 06. TEST claude/bold-gauss-peehzd ba17229d bez zmian. Bez publikacji, migracji i nowego formatu indeksu.
+- src/map/poziomy.ts, world.ts, CityMap.ts. W sektorze w:49.5000,20.0000 połączone osie z danych © OpenStreetMap contributors (ODbL, https://www.openstreetmap.org/copyright). DK47 z 899255017 i 899255018 nad Ludźmierską 1098844354, tunel 1017143697. Archiwum world-20261103.pmtiles łączy jezdnie i powtarza część tunelu na sąsiednim kaflu. Stały profil całego obiektu zapobiega zmianie na granicy. Poziomy −1/0/+1 opisują kolejność. Umowna wysokość pomostu 7 m, najazdy 42,5 i 31,25 m na podstawie miejsca i różnicy terenu w Terrarium. Po zmianie geometrii OSM sprawdzić osie i podpory. Pozostałe mosty zachowują poprzedni wygląd.
+- MapRenderer i CrossingView składają arkady oraz oświetlony korytarz z fragmentów tekstury. GameScene, Player, LudzikChibi oddzielają rzut od kolizji stóp. Poziom zmienia się przy przekroczeniu końca osi. Pilot utrzymuje przeciwników, przedmioty i NPC na powierzchni. Na osobnym poziomie nie wybiera się celów i nie prowadzi walki. Zapis tu.level, wznowienie i stan awaryjny w quests, travel, update, api. Stare zapisy bez poziomu pozostają na powierzchni.
+- VITE_TEST=1 npm run build, ponowny Vite build i preview, Node 24 scripts/tests/{poziomy,world-identity,world-platform}.mjs. Dwa wcześniejsze testy VM wymagały udostępnienia AbortSignal używanego przez loader. scripts/tests/browser-poziomy.mjs na rzeczywistym archiwum przez lokalny serwer Range, z atrapą API graczy. Osiem przejść, ruch przy obu krawędziach, unik, impuls, odblokowanie, interakcje i wznowienie po zalogowaniu na obu poziomach. Bez telefonu fizycznego ani zapisu na serwerze.
+- Płynność po wczytaniu 4108 linii, Chromium Canvas 390 × 844, 90 klatek rozgrzewki i 900 odstępów preupdate na trasę. Do powtórzenia FPS=1 DEVICE=pion CANVAS=1, dla bazy dodatkowo BUILD_DIR. Film z osobnego przebiegu, krok 1/30 s przy zwykłej prędkości gry.
+
+| Przejście | FPS | p50 ms | p95 ms | p99 ms | >33 ms |
+|---|---:|---:|---:|---:|---:|
+| Ludźmierska 06 | 58,4 | 16,7 | 18,9 | 28,0 | 5 |
+| Ludźmierska 07 | 58,8 | 16,7 | 18,3 | 26,1 | 7 |
+| DK47 na wiadukcie 07 | 59,3 | 16,7 | 17,3 | 24,4 | 6 |
+| Tunel 07 | 58,4 | 16,7 | 18,1 | 33,8 | 10 |
+
+## 16.12.2026 · Lokalnie 06 · Tablice, pranie i dekoracje
+
+- Baza chatgpt/praca 6f4e02b (03–05), TEST ba17229. Bez publikacji. Indeks Lublina odbudowany lokalnie, brak zmiany formatu. Nie nakładać ponownie 03–05.
+- GameScene, art, map/oznaczenia i Odkrycia. Tablica ma dwie czytelne strony, kąt względem drogi ograniczony ze względu na kartkę, stopy, cień i warianty podłoża. Szyldy odkryć mają głębokość i sortowanie od podstawy. Krótki znacznik wyboru u stóp. Po obrocie działa też trafienie w górną część tablicy.
+- MapRenderer przechowuje plan z map/podworka z danymi fragmentu. Sznurki na dwóch własnych podporach i zwykłe płoty na trawie w pobliżu domów z adresem. Jest to przybliżenie funkcji podwórka. Sprawdzamy prześwit dla całego odcinka. Brak nowych kolizji. map/sznurki współdzieli klatki i aktualizuje tylko widoczne pranie. Istniejące rury i ograniczenie pary w Korony bez zmian.
+- Przejrzano 49-G001 i historię docs/worek-na-pozniej.md. Nie znaleziono tam wymagania o praniu. Zakres wynika ze zlecenia 06. Bez zmian generatora dachów.
+- Node 24, VITE_TEST=1 npm run build, ponowny Vite build i preview, node scripts/tests/dekoracje.mjs (42 fragmenty, kolizje i obroty), odkrycia-lublin i browser-odkrycia jak w docs/odkrycia-lublin.md. Trzy trasy bez blokad, 674 punkty, najdłuższa przerwa 98,7 s. Skrytka i zapis nagrody OK. Konto lokalne, ruch usług przechwycony. Chromium 1280 × 800 i emulacja 390 × 844. Lato bez śniegu, zima 16 cm. Tablica (13212, 9242), sznur (10153, 11628), skrytka (9476, 12185). Ujęcia 0° i 90°, dodatkowo obrót tablicy przez wszystkie strony w przeglądarce z WebGL i otwarcie E.
+- Zana, Canvas 390 × 844, 3 × 12 s po 3 s rozgrzewki, te same trasy i indeks na obu lokalnych buildach TEST. Odstępy requestAnimationFrame w ms. Pierwsze okno nadal ma przycięcia. Bez miarodajnego wniosku o przyspieszeniu na urządzeniach graczy.
+
+| Wersja | Próba | p50 | p95 | p99 | >33 ms / klatki | Maks. |
+|---|---|---:|---:|---:|---:|---:|
+| 05 | 1 | 16,6 | 24,3 | 69,0 | 18 / 668 | 250,5 |
+| 05 | 2 | 16,7 | 21,1 | 30,5 | 7 / 711 | 70,6 |
+| 05 | 3 | 16,7 | 20,5 | 27,2 | 5 / 709 | 85,5 |
+| 06 | 1 | 16,6 | 25,8 | 56,6 | 18 / 666 | 232,9 |
+| 06 | 2 | 16,6 | 20,8 | 27,9 | 4 / 716 | 60,0 |
+| 06 | 3 | 16,7 | 20,8 | 24,9 | 5 / 717 | 78,3 |
+
+Dodatkowo nieruchomy widok podwórka z (10131, 11646), lato, wiatr 4 m/s, 12 s po wczytaniu. Przed 16,6 / 21,5 / 50,7 ms i 10 z 690 powyżej 33 ms. Po 16,6 / 20,1 / 25,0 ms i 4 z 714. Widoczne trzy klatki prania. Jedna próba na wersję. Brak pomiaru na fizycznym telefonie.
+
+## 16.12.2026 · Lokalnie 05 · Odkrywanie Lublina
+
+- Na bazie TEST ba17229 z aktualnymi 03 i 04. Odbudować indeks. Bez publikacji. Nowe punkty powstają w scripts/split-map i scripts/tablice/odkrycia. CityMap, GameScene i Odkrycia odpowiadają za widoczność, ochronę i jednorazowe nagrody.
+- Build TEST, testy odkryć, wyboru interakcji, wież nauki i sprzedaży. Chromium na pełnym indeksie Lublina, 3 trasy, najdłuższa przerwa 98,7 s. Metoda, zakres, wyniki i ograniczenia w docs/odkrycia-lublin.md.
+
+## 16.12.2026 · Lokalnie 03 · TEST ba17229
+Ruch i bandyci wyodrębnione z lokalnych zmian 02–03. Bez etapu 02. LudzikChibi, choreografia i rysownik przewidują kolejne fazy kroku także przy zwrocie. Slime rysuje trójkąt i kontur. GameScene, Ambient, Scenki, Etapy i Lowiska pilnują 18 m od NPC na powierzchni. Bez zmian treningu, prologu i lochów.
+Build TEST na wycinku Lublina, tsc, browser-ruch-walka i browser-ruch-bandyci OK. Pięć zamachów, 57 próbek ruchu co 50 ms, 0 postojów, 24–42 z ostrzem w różnych przebiegach, przy braku pozy zwykły krok. Próba na wyciszonej mapie testowej. Miecz jednoręczny i dwuręczny dodatkowo po 20 próbek biegu z powrotem do kroku, bez postoju. Przy szybkiej zmianie innych klas broni przed wygenerowaniem klatek widoczna bywa nieruchoma poza. Bez zmian ich czasów i choreografii. Także strzał w ruchu na telefonie. Test browser-strzal-w-ruchu pobiera środek joysticka z UIScene i czeka na zakończenie lotu zamiast stałych 1200 ms. Stary test nie przechodził również na ba17229. Bez publikacji.
+## 16.12.2026 — EXP-LORE 01, lokalnie od TEST ba17229d
+
+- W `src/forty/plan.ts` i `src/forty/teren.ts` wykluczenie blisko domu przed dużymi zapytaniami i pobieranie samych budynków. Przy pierwszym marszu w dzień koszt fortów w najdłuższej klatce spadł z 738 do 173 ms. Na wycinku Miłocina pięć planów bez zmian. W `scripts/tests/forty-plan.ts` poprawiono drugie planowanie dla nazwanych fortów pilotażowych.
+- W `src/map/Fog.ts` ponowne użycie maski ścian i ostatniego bloku odkrycia. Na tych samych kadrach Grodzkiej mediana rysowania mgły w Canvas 2D spadła z 3,0 do 0,4 ms. Widoczność nadal aktualizuje się w tym samym rytmie.
+- `scripts/tests/browser-fps-lublin.mjs` mierzy marsz w obie strony i powtórkę, walkę i powrót z katakumb. `scripts/tests/fog-cache.mjs` sprawdza zmianę geometrii, kamery i wczytanie stanu. `scripts/tests/fps-pauses.mjs` ładuje teraz rzeczywiste funkcje z odcinki.ts. Wcześniej kończył się błędem braku nowaKlatka.
+- Sprawdzone lokalnie na danych centrum Lublina, Chromium 390×844, kompilacja TEST, tsc, Vite, testy pamięci mgły i pauz. Wyniki i ograniczenia w `docs/fps-lublin.md`. Przed zagęszczaniem potrzebna ta sama próba na fizycznym telefonie z pełną mapą. Bez publikacji, zmian produkcji i bazy.
+
 ## 16.12.2026 — TEST, sprzedaż jednego rodzaju towaru i dwa szare rzędy
 
 - W sklepie, na straganie i u mechanika wybierz jeden rodzaj, następnie liczbę sztuk (domyślnie 1, przyciski −/+ lub wpisanie liczby). Cena na przycisku jest sumą. Plecak nadal grupuje towary. Osobny dialog Grażynki o owocach bez zmian.
 - `src/shopSales.ts`, `inventory.ts`, `scenes/GameScene.ts`, `scenes/UIScene.ts`, `ui/shopData.ts`, `ui/shop.ts` i `shop.css`. Sprzedaż obejmuje wyłącznie wybrany rodzaj, również w kilku stosach. Ilości ułamkowe, niedodatnie i przekraczające zapas są odrzucane.
 - `ui/character.ts`, `ui/kartaEkwipunku.css`. Pod 20 aktywnymi miejscami jest 10 szarych pól z kłódką bez napisu. Bez zmian zapisów, bazy i wersji produkcyjnej.
 - Kompilacja TEST na wycinku Rur i 124 mapach miast, tsc, Vite, `scripts/tests/shop-sales.mjs`, `browser-shop-mobile.mjs` w Chromium 1280×800 i 390×844. Sprawdzone saldo, stan drewna i chrustu, sprzedaż z dwóch stosów, talizman, sprzedaż u straganiarza, sprzęt i układ plecaka. W `browser-karta-ekwipunku.mjs` zaktualizowano oczekiwany wygląd. Bez testu na fizycznym telefonie.
+
+## 16.12.2026 · Lokalnie 04 · TEST ba17229
+Biblioteki i przedszkola. Generator dachySwiatyn, swiatynie, MapRenderer, ziemia09, Wysokie i nauka dobierają do narożników 0–2 wieże. Obrys i wejście zostają. GameScene i ui/shop pokazują szyld, rozmowę i naukę u naukowca, kupno i sprzedaż. build-map i world zachowują rodzaj przedszkola. Starsze dane korzystają z nazwy i ISCED. Po wdrożeniu odbudować indeks map.
+VITE_TEST=1 npm run build na wycinku Lublina, tsc, Vite, shop-sales, browser-nauka i wieze-nauki OK. 844×390 i 390×844, filie 2, 24, 15 × cztery kierunki, otwarcie szyldem, nauka, zakładki i quiz. Test generatora na sześciu obrysach z EXP-LORE_biblioteki_OSM.html i pięciu przypadkach kontrolnych. Marsylia z makiety, bez pobierania świata na żywo. Bez zmian serwera i publikacji.
 
 ## 16.12.2026 — TEST i PROD 1.123, przewrót przy ziemi
 
@@ -1125,3 +1200,25 @@ Kontrola: TypeScript i Vite build poprawne; zbudowana gra w Playwright z prawdzi
 ## 27 XI 2026 — plan silnika, punkt 1: mikstura za złoto
 
 Alchemik sprzedaje gotową miksturę (domyślnie 60 złota, panel ⚙ Ustawienia → Leczenie). Zakup, warzenie i zapis korzystają z dotychczasowego licznika mikstur. Zmiany w `GameScene.ts`, `sklepy.ts`, `ustawienia.ts` i `settings.ts`. Przeszły `VITE_TEST=1 npm run build` oraz `browser-alchemik.mjs` w Vite Preview na komputerze (PL) i telefonie (EN, zmieniona cena). Następny punkt: apteki jako alchemicy.
+
+## 16.12.2026 · 08 · Bród (lokalnie)
+
+CityMap, GameScene, Player, LudzikChibi i Brod. Woda 35/18/10% do 2/4/8 m, dalej blokada. Test node scripts/tests/brod.mjs (12/16/18 m, skos, powrót, unik, styk i poziomy), poziomy.mjs, build i lokalny Chromium. 16 m w 6,78 s przy 60 km/h. Rzeka próbna tylko w teście. Bez zmiany indeksu i zapisu.
+
+## 16.12.2026 · 09 · Progi wodospadów (lokalnie)
+
+CityMap, GameScene, Wodospady, progi. Blokada w poziomie gruntu, także przy uniku. Generowanie poza grą: python scripts/wodospady.py allCountries.zip data/tatry-osm.geojsonseq.gz iceland.osm.pbf slovenia.osm.pbf (pyosmium, można podać planetę albo inne regiony). Źródła indeksu 16.12.2026: GeoNames https://download.geonames.org/export/dump/allCountries.zip CC BY 4.0, przetworzone FLLS. © OpenStreetMap contributors ODbL https://www.openstreetmap.org/copyright z repo i Geofabrik 15.12.2026. 9159 rekordów przed dopasowaniem i deduplikacją, niepełne pokrycie. Wysokość nieznana daje umowną skalę grafiki. Zweryfikowany build i testy brod, progi, wodospady-osm, poziomy, world-platform, world-identity. Chromium i rzeczywisty world-20261103: Siklawa (oba nurty, ścieżka), Skógafoss (Islandia).
+
+Kontrola 09 po próbie światowej — CityMap. Nachylenie mierzone między brzegami samo nie tworzy blokady w korycie, skała i lodowiec zachowują reguły. Test progi.mjs dodaje strumień o spadku 1,5, skałę i suchą skarpę. W Chromium 390×844, okolica Skógafoss, próbny pas 16 m w 6,83 i 6,82 s czasu gry, most bez zanurzenia. Dodatkowy koszt rysowania w Brod.update średnio 0,06–0,11 ms. Pomiar obejmuje przygotowanie poleceń Canvas, bez kompozycji obrazu.
+
+## 16.12.2026 · 10 · Stada w górach (lokalnie)
+
+GameScene i BootScene, map/stada, StadaGorskie, chibi/rysownik i stada.png. Stada neutralne nie wchodzą do AI walki ani do zapisu. Pamięć do 96 ostatnich pól danej mapy, po usunięciu z pamięci odtwarzany jest układ z ziarna. Bez symulacji poza okolicą widoku. W oddali krok 160/320 ms, blisko co klatkę lub 50 ms po spadku wydajności.
+
+Zasięg jest przybliżony. GLW3 (2010), Gilbert i in., CC0, https://doi.org/10.7910/DVN/BLWPZN, plik 5_Sh_2010_Da.tif. Przyjęto min. 25 sztuk w jednej z 9 komórek regionu 0,25°. Dla kozic minimum 4 rekordy w polu agregacji GBIF. Dane z 16.12.2026, adres https://api.gbif.org/v2/map/occurrence/density/0/0/0.mvt?taxonKey=5220170&srs=EPSG:3857&bin=square&squareSize=1 oraz identycznie dla 5220171. Regeneracja przez node scripts/zasieg-stad.mjs 5_Sh_2010_Da.tif 5220170.mvt 5220171.mvt, Python z GDAL i NumPy. Zwykła kompilacja korzysta z gotowego zasiegu i atlasu. Źródła zewnętrzne nie są potrzebne w pętli gry.
+
+Build VITE_TEST=1 i testy stada.mjs, browser-stada.mjs. Uruchomienie lokalne Chromium Canvas 960×600 bez nagrywania, ABBA, po 458 klatek. W dwóch próbach p95 17,9 ms bez stada i 17,1–17,2 ms z 25 poruszającymi się owcami (ustawienie do pomiaru na tym samym terenie). Aktualizacja stada p95 0,2 ms. Przy 4× wolniejszym CPU ok. 22–30 FPS, 25/25 w legalnych miejscach. Film z naturalnej generacji na rzeczywistych kafelkach Alp Julijskich, podejście i spłoszenie, przejście poza zasięg i powrót kontrolowane w teście. Dla ujęcia kozic przyspieszono bohatera na podejściu. W rejonie Skógafoss brak stad kozic.
+
+## 17 XII 2026 · F2, integracja
+
+Odzyskano 01 z 7a3e3ebd oraz wyłącznie drzewa, rozmowy i ich testy 02 z EXP-LORE_02-03.patch. Zachowano późniejsze zmiany 03–10, w tym strefy NPC i pozycje etykiet bibliotek.

@@ -7,6 +7,9 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { CityMap, PX_PER_M } from '../src/map/CityMap.ts';
 import { tablice } from './tablice/tablice.mjs';
+import { gunzipSync } from 'node:zlib';
+import { structures } from './levels.mjs';
+import { odkrycia } from './tablice/odkrycia.mjs';
 import { osobliwosci } from './tablice/osobliwosci.mjs';
 
 const SRC = '.cache/lublin-full.json';
@@ -14,7 +17,7 @@ const OUT = 'public/map/lublin.json';
 const DIR = 'public/map/lublin';
 const TILE_M = 1000;
 
-const newest = Math.max(statSync(SRC).mtimeMs, statSync(new URL(import.meta.url)).mtimeMs, statSync(new URL('./tablice/tablice.mjs', import.meta.url)).mtimeMs, statSync(new URL('./tablice/osobliwosci.mjs', import.meta.url)).mtimeMs, statSync('data/tablice-miejscowosci.json').mtimeMs, statSync(new URL('../src/map/CityMap.ts', import.meta.url)).mtimeMs);
+const newest = Math.max(statSync('scripts/levels.mjs').mtimeMs, statSync('src/map/planOdkryc.ts').mtimeMs, statSync('data/odkrycia-05.json').mtimeMs, statSync('scripts/tablice/odkrycia.mjs').mtimeMs, statSync('src/content/miejscaPamieci.ts').mtimeMs, statSync(SRC).mtimeMs, statSync(new URL(import.meta.url)).mtimeMs, statSync(new URL('./tablice/tablice.mjs', import.meta.url)).mtimeMs, statSync(new URL('./tablice/osobliwosci.mjs', import.meta.url)).mtimeMs, statSync('data/tablice-miejscowosci.json').mtimeMs, statSync(new URL('../src/map/CityMap.ts', import.meta.url)).mtimeMs);
 if (existsSync(OUT) && statSync(OUT).mtimeMs > newest) {
   console.log('tiles: up to date');
   process.exit(0);
@@ -72,7 +75,11 @@ for (const l of city.lines) {
 const area = JSON.parse(readFileSync(new URL('./lublin-area.json', import.meta.url), 'utf8'));
 const boards = tablice(city, area.centre, { src: 'data/lublin-osm.geojsonseq.gz', nazwa: 'Lublin', miejscowosci: 'data/tablice-miejscowosci.json' });
 // Odd places for the boards' scouting notes (ruins, water towers, mills…).
-const osobliwe = osobliwosci(city, 'data/lublin-osm.geojsonseq.gz');
+const rows = gunzipSync(readFileSync('data/lublin-osm.geojsonseq.gz')).toString('utf8').split('\n');
+const osobliwe = osobliwosci(city, rows);
+city.osobliwe.push(...osobliwe.map(([x,y,rodzaj,nazwa])=>({x,y,rodzaj,nazwa})));
+const odkryciaPx = odkrycia(city, JSON.parse(readFileSync('data/odkrycia-05.json','utf8')));
+console.log('Odkrycia:', odkryciaPx.length);
 // Towns a start address can name (villages come from the addresses in the game).
 const towns = [['Lublin', area.centre], ...area.extra.map((t) => [t.name, t])].map(([name, t]) => {
   const p = city.fromLatLon(t.lat, t.lon);
@@ -109,6 +116,7 @@ const index = {
   streets,
   tablice: boards,
   osobliwe,
+  odkryciaPx, spans:structures(rows),
   towns,
 };
 const json = JSON.stringify(index);

@@ -127,11 +127,12 @@ export class Lowiska {
     private czasAktywny: () => number,
     /** Komunikat przy wejściu w mocniejszą warstwę. */
     private powiedz: (t: string) => void = () => {},
+    private przyNpc: (x: number, y: number) => boolean = () => false,
   ) {}
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * M;
-    return this.avoid.some((pt) => Math.abs(pt.x - x) < d && Math.abs(pt.y - y) < d && Math.hypot(pt.x - x, pt.y - y) < d);
+    return this.przyNpc(x, y) || this.avoid.some((pt) => Math.abs(pt.x - x) < d && Math.abs(pt.y - y) < d && Math.hypot(pt.x - x, pt.y - y) < d);
   }
 
   private otwarte(x: number, y: number) {
@@ -671,7 +672,8 @@ export class Lowiska {
     }
     for (const i of p.alive) {
       if (p.members.has(i)) continue;
-      p.members.set(i, this.spawn(p.spots![i], p));
+      const spot = p.spots![i];
+      if (!this.przyNpc(spot.x, spot.y)) p.members.set(i, this.spawn(spot, p));
     }
   }
 

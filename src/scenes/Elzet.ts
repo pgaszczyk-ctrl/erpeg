@@ -1,3 +1,4 @@
+import { live } from '../walka/live';
 import Phaser from 'phaser';
 import { TEX } from '../art';
 import { tr } from '../i18n';
@@ -413,7 +414,7 @@ export class Elzet {
     }
     const imie = k >= KROK.szuka && !session.flagi.elzet_bez_robota ? ELZET.imie : 'Robot';
     this.napis = sc.add.text(at.x, at.y - 30 * SKALA_POSTACI, imie, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
-      .setOrigin(0.5, 1).setDepth(1_150_000);
+      .setOrigin(0.5, 1).setDepth(1_150_000).setVisible(!live());
   }
 
   private usunNpc() {
@@ -427,7 +428,7 @@ export class Elzet {
     const s = this.npc!;
     const widac = this.h.widac(s.x, s.y);
     s.setVisible(widac).setDepth(s.y);
-    this.napis?.setVisible(widac).setPosition(s.x, s.y - 30 * SKALA_POSTACI);
+    this.napis?.setVisible(widac && !live()).setPosition(s.x, s.y - 30 * SKALA_POSTACI);
     // Steam from the pipe on its back while it sits (and now and then later).
     if (widac && now >= this.paraAt) {
       this.paraAt = now + (k < KROK.walka1 ? 380 : 1400) + Math.random() * 300;
@@ -485,7 +486,7 @@ export class Elzet {
 
   interactionTarget() {
     const s=this.npc; if(!s||!this.talkAt(s.x,s.y,1))return null;
-    return {id:'elzet',x:s.x,y:s.y,kind:'talk' as const,label:'Porozmawiaj: Robot',run:()=>this.rozmowa()};
+    return {id:'elzet',x:s.x,y:s.y,kind:'talk' as const,label:this.napis?.text ?? 'Robot',run:()=>this.rozmowa()};
   }
 
   /** A talk with the robot when it stands within `r` of (x, y). */

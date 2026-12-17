@@ -76,7 +76,7 @@ export interface SaveData {
   /** The last hotel slept in: the next login starts there (none: at home). */
   at?: { m: string; x: number; y: number; s: number } | null;
   /** New controls test (walka/live.ts): where the hero stood at the last save – the next login starts there. */
-  tu?: { m: string; x: number; y: number; s: number } | null;
+  tu?: { crossing?: string; level?: number; m: string; x: number; y: number; s: number } | null;
   /** Stamina and mana (content/zasoby.ts). */
   zasoby?: { s: number; m: number };
   /** The skill chosen per weapon kind at a training place (content/umiejetnosci.ts). */
@@ -177,6 +177,8 @@ export interface PlayerInfo {
 
 /** What the game remembers of an unfinished session (sent every few seconds). */
 export interface Snapshot {
+  crossing?: string;
+  level?: number;
   /** Pixels per metre the positions are in. */
   s?: number;
   /** The map: 'lublin' (or missing) or a town id. */

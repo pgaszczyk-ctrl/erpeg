@@ -43,9 +43,12 @@ console.log(`fortów: ${forty.length}, czas ${(czas / 1000).toFixed(1)} s`);
 // Ten sam fort drugi raz (nowa mapa, nowy teren).
 {
   const c2 = new CityMap(full), t2 = terenFortu(c2);
-  for (const f of forty.slice(0, 6)) {
-    const [cx, cy] = f.id.split(':fort:')[1].split(',').map(Number);
-    const g = planujFort(c2.id, cx, cy, t2, M, dom);
+  // Pilot IDs contain a name instead of grid coordinates. Replay their original seed and location.
+  for (const f of [...forty.filter(f => !piloty.includes(f)).slice(0, 6), ...piloty]) {
+    const pilot = FORT_PILOTAZ.find(p => f.id === `${c2.id}:fort:pilot-${p.id}`);
+    const q = pilot && { ...c2.fromLatLon(pilot.lat, pilot.lon), id: pilot.id, zaloga: pilot.zaloga };
+    const [cx, cy] = q ? [Math.floor(q.x / K), Math.floor(q.y / K)] : f.id.split(':fort:')[1].split(',').map(Number);
+    const g = planujFort(c2.id, cx, cy, t2, M, dom, q);
     if (!g || JSON.stringify(g.obrys) !== JSON.stringify(f.obrys) || JSON.stringify(g.fort.grupy) !== JSON.stringify(f.fort.grupy)) blad('inny fort przy drugim planowaniu', f.id);
   }
 }

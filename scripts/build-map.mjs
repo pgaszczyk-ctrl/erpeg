@@ -245,7 +245,7 @@ for (const f of features) {
   if (!fp || !insideCity(proj(fp))) continue;
 
   const poi = poiOf(t);
-  if (poi) pois.push({ kind: poi[0], name: poi[1], p: proj(centroidLL(g)), a: address(t), isced: t['isced:level'] });
+  if (poi) pois.push({ kind: poi[0], name: poi[1], p: proj(centroidLL(g)), a: address(t), isced: t.amenity === 'kindergarten' ? 'kindergarten' : t['isced:level'] });
   if (t.amenity === 'post_office' || t.amenity === 'post_box' || t.amenity === 'parcel_locker') posts.push(proj(centroidLL(g)));
 
   if (g.type === 'Point') {

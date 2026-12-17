@@ -59,7 +59,12 @@ export class TrawaPrzod {
   /** Call every frame after the hero has moved. */
   update(hx: number, hy: number, heroDepth: number, widac: boolean) {
     if (this.zniszczony) return;
-    if (!widac || this.city.loch) { this.img.setVisible(false); this.klucz = ''; return; }
+    // Portal paving is drawn over the ground chunks. Do not repaint the buried tufts over the hero.
+    if (!widac || this.city.loch || this.city.crossings?.tunnelPaving(hx, hy + 8 * SKALA_POSTACI)) {
+      this.img.setVisible(false);
+      this.klucz = '';
+      return;
+    }
     const fx = Math.round(hx * GEN_DOTS), fy = Math.round((hy + 8 * SKALA_POSTACI) * GEN_DOTS);
     const pora = this.host.pora(hx, hy), sn = Math.round(this.host.snieg(hx, hy) * 20), szron = this.host.szron();
     const klucz = `${fx},${fy},${pora},${sn},${szron}`;

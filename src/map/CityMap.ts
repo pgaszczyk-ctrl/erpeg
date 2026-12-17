@@ -3,6 +3,7 @@
 // Holds all features in world pixels, a spatial grid for fast lookups,
 // collision tests, address search and spawn-point picking.
 
+import type { Crossings } from './poziomy';
 import type { Terrain } from './terrain';
 
 /**
@@ -75,7 +76,7 @@ export interface Area extends Box {
 /** Smallest width of a passage through a building (m). */
 const PRZEJSCIE_M = 4;
 
-export interface Line extends Box { kind: string; pts: number[]; width: number; bridge: boolean; pass: boolean; name: string | null; id: number }
+export interface Line extends Box { elevated?: boolean; kind: string; pts: number[]; width: number; bridge: boolean; pass: boolean; name: string | null; id: number }
 export interface Building extends Box {
   /** Additive metadata for test2, separate from the existing gameplay ID. */
   architecture?: { sourceId: string; osmId?: string; idSource: 'osm' | 'feature' | 'geometry'; tags: Record<string,string> };
@@ -95,7 +96,15 @@ export interface Building extends Box {
   misa?: number[];
 }
 
+export type RodzajOdkrycia = 'zawor' | 'depesza' | 'zapasy' | 'poczta';
+export interface Odkrycie extends Box {
+  x: number; y: number; id: string; typ: RodzajOdkrycia; ulica: string; seed: number;
+}
+
+export type SourceSpan = [1|-1,string,number,[number,number][]];
 type RawMap = {
+  spans?: SourceSpan[];
+  odkryciaPx?: [number, number, RodzajOdkrycia, string, string?][];
   unitsPerM: number;
   bounds: { minLat: number; maxLat: number; minLon: number; maxLon: number };
   w: number;
@@ -163,6 +172,8 @@ function skalujPlan(p: PlanMiasta, sp: number): PlanMiasta {
 }
 
 export type RawTile = {
+  spans?: import('./poziomy').Span[];
+  neighbours?: [number,number][];
   townM?: number;
   a: [number, string, ...number[][]][];
   l: [number, string, number, number[], string | 0][];
@@ -575,6 +586,11 @@ class Grid<T extends Box> {
   }
 }
 
+// Tolerance in metres for roundoff on either half of an exactly 16 m ford.
+export function wadeFactor(depth:number) {
+  return depth<=0 ? 1 : depth<=2+1e-7 ? .35 : depth<=4+1e-7 ? .18 : depth<=8+1e-7 ? .10 : 0;
+}
+
 export class CityMap {
   readonly width: number;
   readonly height: number;
@@ -594,6 +610,16 @@ export class CityMap {
   readonly minX: number;
   readonly minY: number;
   readonly places: Place[] = [];
+  readonly serviceSites: {x:number;y:number}[] = [];
+  readonly odkrycia = new Grid<Odkrycie>([]);
+  addDiscovery(x:number,y:number,typ:RodzajOdkrycia,ulica:string,id=`lub:${x}:${y}`,a=x,b=y) {
+    const r=24*PX_PER_M;
+    this.odkrycia.add({x,y,typ,ulica,id,seed:(Math.imul(a,31)^b)>>>0,x0:x-r,y0:y-r,x1:x+r,y1:y+r});
+  }
+  przyOdkryciu(x: number, y: number) {
+    for (const p of this.odkrycia.at(x, y))
+      if ((x - p.x) ** 2 + (y - p.y) ** 2 < (24 * PX_PER_M) ** 2) return p;
+  }
   /** Buildings with a name (for address search by name). */
   private named: Building[] = [];
 
@@ -605,6 +631,24 @@ export class CityMap {
   private world: WorldLoader | null = null;
   /** World maps: heights of the ground (hill shading, steep slopes, slower uphill). */
   terrain: Terrain | null = null;
+  crossings?: Crossings;
+  readonly sourceSpans:SourceSpan[];
+  waterfalls: import('./progi').Fall[] = [];
+
+  // A solid lip across the entire channel including both margins. Extend it
+  // over mapped water only, so a nearby dry footpath remains available.
+  atFall(x:number,y:number,level=0) {
+    if(level)return false;
+    for(const f of this.waterfalls){
+      const dx=x-f.x,dy=y-f.y;
+      if(Math.abs(dx*f.vx+dy*f.vy)>2*PX_PER_M)continue;
+      const across=Math.abs(dx*f.vy-dy*f.vx);
+      if(across>f.half+2*PX_PER_M && (across>f.half+12*PX_PER_M || !this.waterDepth(x,y,0,true)))continue;
+      if(this.lineGrid.at(x,y).some(l=>l.bridge&&!l.elevated&&distToPolyline(l.pts,x,y)<=l.width/2))continue;
+      return true;
+    }
+    return false;
+  }
   private placeListeners = new Set<(p: Place[]) => void>();
   private loadedTiles = new Set<number>();
   private pendingTiles = new Map<number, Promise<void>>();
@@ -649,8 +693,10 @@ export class CityMap {
 
   constructor(raw: RawMap, id = 'lublin') {
     this.id = id;
+    this.sourceSpans=raw.spans??[];
     // Pixel values in the map files are at PLIK_PX_PER_M.
     const sp = PX_PER_M / PLIK_PX_PER_M;
+    for (const [a,b,typ,ulica,key] of raw.odkryciaPx ?? []) this.addDiscovery(a*sp,b*sp,typ,ulica,key ?? `lub:${a}:${b}`,a,b);
     for (const [name, x, y] of raw.towns ?? []) this.namedTowns.push({ name, x: x * sp, y: y * sp });
     for (const [x, y, rodzaj, nazwa] of raw.osobliwe ?? []) this.osobliwe.push({ x: x * sp, y: y * sp, rodzaj, nazwa });
     if (raw.tablice) {
@@ -781,7 +827,21 @@ export class CityMap {
     const a: Area = { kind, rings: abs, id, ...bbox(abs[0]) };
     this.areas.push(a);
     this.areaGrid.add(a);
+    if(kind==='water')this.banks=undefined;
     if (kind === 'pitch') this.newPitches.push(a);
+  }
+
+  markCrossings(box:Box) {
+    const c=this.crossings;
+    if(!c)return;
+    const r=Math.max(box.x1-box.x0,box.y1-box.y0)/2,axes=c.nearby((box.x0+box.x1)/2,(box.y0+box.y1)/2,r);
+    if(!axes.size)return;
+    for(const l of this.lineGrid.query(box)){
+      if(!ROAD_KINDS.has(l.kind))continue;
+      if(c.matches(l.pts,1,1)||(!l.bridge&&c.matches(l.pts,1,-1)))l.elevated=true;
+    }
+    for(const a of axes)c.clearRoads(a,(x,y)=>this.lineGrid.at(x,y).some(l=>
+      !l.elevated && (ROAD_KINDS.has(l.kind)||l.kind==='rail'||l.kind==='tram') && distToPolyline(l.pts,x,y)<l.width/2+3*PX_PER_M));
   }
 
   private addLine(id: number, kind: string, flags: number, pts: number[], name: string | 0) {
@@ -789,7 +849,7 @@ export class CityMap {
     this.haveLine.add(id);
     const abs = decode(pts, this.k);
     const width = (LINE_WIDTH_M[kind] ?? 3) * PX_PER_M;
-    const l: Line = { kind, pts: abs, width, bridge: !!(flags & 1), pass: !!(flags & 2), name: name || null, id, ...bbox(abs, width / 2 + 2) };
+    const l: Line = { kind, pts: abs, width, elevated: !!(flags & 8), bridge: !!(flags & 1), pass: !!(flags & 2), name: name || null, id, ...bbox(abs, width / 2 + 2) };
     this.lines.push(l);
     this.lineGrid.add(l);
   }
@@ -996,6 +1056,7 @@ export class CityMap {
     // unloaded tile counts as blocked – so every door fell back into the middle of its roof.
     this.loadedTiles.add(cx * 100000 + cy);
     if (t.p?.length) {
+      for(const [,,x,y] of t.p)this.serviceSites.push({x,y});
       const added = t.p.map(([kind, name, x, y, rel]) => { const pl = this.addPlace(kind, name, x, y, 0, `${kind}:${Math.round(x / this.k)}:${Math.round(y / this.k)}`); if (pl && rel) {
         if (kind === 'school') pl.isced = rel;
         if (kind === 'church') pl.religia = rel;
@@ -1399,7 +1460,7 @@ export class CityMap {
     if (sd) return sd;
     let path = false;
     for (const l of this.lineGrid.at(x, y)) {
-      if (!ROAD_KINDS.has(l.kind) || distToPolyline(l.pts, x, y) > l.width / 2) continue;
+      if (l.elevated || !ROAD_KINDS.has(l.kind) || distToPolyline(l.pts, x, y) > l.width / 2) continue;
       // A street outside built-up land is a rutted cart road: walked like a dirt track.
       if (PAVED_ROADS.has(l.kind)) return (l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor') && this.zabudowa(x, y) < 0.5 ? 'sciezka' : 'asfalt';
       path = true;
@@ -1508,16 +1569,74 @@ export class CityMap {
     return undefined;
   }
 
-  isBlocked(x: number, y: number, ignoreBuildings = false): boolean {
+  // Only the hero may wade. Spawn points, AI and loot keep the dry-land test.
+  private banks?: {x:number;y:number;edges:number[]};
+
+  /** Nearby outline in absolute map px. Ignore clipped edges inside another
+   * tile's water (including coincident seams), but keep islands. */
+  private bankDistance(x:number,y:number) {
+    const m=PX_PER_M, r=10*m;
+    if (!this.banks || Math.abs(x-this.banks.x)>r || Math.abs(y-this.banks.y)>r) {
+      const box={x0:x-2*r,y0:y-2*r,x1:x+2*r,y1:y+2*r};
+      const edges:number[]=[];
+      for (const a of this.areaGrid.query(box)) if(a.kind==='water') for(const ring of a.rings) {
+        for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+          const ax=ring[j],ay=ring[j+1],bx=ring[i],by=ring[i+1];
+          if(Math.max(ax,bx)<box.x0||Math.min(ax,bx)>box.x1||Math.max(ay,by)<box.y0||Math.min(ay,by)>box.y1)continue;
+          const dx=bx-ax,dy=by-ay,d=dx*dx+dy*dy;
+          if(d)edges.push(ax,ay,dx,dy,d);
+        }
+      }
+      this.banks={x,y,edges};
+    }
+    const e=this.banks.edges;
+    let best=r*r;
+    for(let i=0;i<e.length;i+=5){
+      const dx=e[i+2],dy=e[i+3];
+      const t=Math.max(0,Math.min(1,((x-e[i])*dx+(y-e[i+1])*dy)/e[i+4]));
+      const a=e[i]+dx*t,b=e[i+1]+dy*t,d=(a-x)**2+(b-y)**2;
+      if(d>=best)continue;
+      const k=.0001/Math.sqrt(e[i+4]);
+      if(this.areaOfKindAt(a-dy*k,b+dx*k,BLOCKING_AREAS) && this.areaOfKindAt(a+dy*k,b-dx*k,BLOCKING_AREAS))continue;
+      best=d;
+    }
+    return Math.sqrt(best);
+  }
+
+  /** Centre of the feet, never a corner or the character's image origin.
+   * Mapped banks take precedence over a schematic river centreline. */
+  waterDepth(x:number,y:number,level=0,wetOnly=false) {
+    if(level)return 0;
+    const lines=this.lineGrid.at(x,y);
+    let depth=0;
+    if(this.areaOfKindAt(x,y,BLOCKING_AREAS))depth=wetOnly ? PX_PER_M : this.bankDistance(x,y);
+    else for(const l of lines) if(l.kind==='river'||l.kind==='stream')
+      depth=Math.max(depth,l.width/2-distToPolyline(l.pts,x,y));
+    if(!depth)return 0;
+    for(const l of lines) if(!l.elevated && (l.bridge || ROAD_KINDS.has(l.kind)||l.kind==='rail'||l.kind==='tram')
+      && distToPolyline(l.pts,x,y)<=l.width/2) return 0;
+    return depth/PX_PER_M;
+  }
+
+  heroFree(x: number, y: number, hw: number, hh: number) {
+    const depth = this.waterDepth(x, y);
+    if (this.atFall(x, y) || !wadeFactor(depth)) return false;
+    return !(this.isBlocked(x-hw, y-hh, false, depth) || this.isBlocked(x+hw, y-hh, false, depth) ||
+      this.isBlocked(x-hw, y+hh, false, depth) || this.isBlocked(x+hw, y+hh, false, depth));
+  }
+
+  // An omitted depth is the classic dry-ground test for NPCs, spawns and loot.
+  isBlocked(x: number, y: number, ignoreBuildings = false, heroDepth?: number): boolean {
     if (x < this.minX || y < this.minY || x > this.width || y > this.height || !this.insideCity(x, y)) return true;
     // Not loaded yet: nobody walks there until it is.
     if (this.tileSet && !this.loadedTiles.has(this.tileKey(x, y)) && this.tileSet.has(this.tileKey(x, y))) return true;
+    if (this.crossings?.pillar(x,y) || (heroDepth === undefined && this.atFall(x,y))) return true;
     if (this.przeszkoda && this.przeszkoda(x, y)) return true;
     const lines = this.lineGrid.at(x, y);
     let onBridge = false;
     let onPassage = false;
     for (const l of lines) {
-      if (!(l.bridge || l.pass)) continue;
+      if (l.elevated || !(l.bridge || l.pass)) continue;
       const d = distToPolyline(l.pts, x, y);
       if (l.bridge && d <= l.width / 2) onBridge = true;
       // A gateway through a building: at least PRZEJSCIE_M wide whatever the path's class, so the hero's feet box
@@ -1526,7 +1645,8 @@ export class CityMap {
     }
     if (!ignoreBuildings && !onPassage && this.buildingAt(x, y)) return true;
     if (onBridge) return false;
-    if (this.terrain && this.roughOffPath(x, y)) return true;
+    if (this.terrain && this.roughOffPath(x, y, !!heroDepth)) return true;
+    if (heroDepth !== undefined) return false;
     // Water blocks, but a road or path over it always wins: many bridges,
     // footbridges and culverts aren't marked as bridges in the map data, and
     // paths on river banks brush the (drawn wider) river.
@@ -1542,7 +1662,7 @@ export class CityMap {
   /** Is (x, y) on a road or path (one of `lines`)? */
   private onRoad(lines: Line[], x: number, y: number) {
     // 2 m beyond the drawn edge: a narrow footbridge left the hero's feet a 3 px wide strip over a river (report 64).
-    for (const l of lines) if (ROAD_KINDS.has(l.kind) && distToPolyline(l.pts, x, y) <= l.width / 2 + 2 * PX_PER_M) return true;
+    for (const l of lines) if (!l.elevated && ROAD_KINDS.has(l.kind) && distToPolyline(l.pts, x, y) <= l.width / 2 + 2 * PX_PER_M) return true;
     // Railway bridges too (bug report 65): the tracks over water can be walked along, a little wider than the track bed.
     for (const l of lines) if ((l.kind === 'rail' || l.kind === 'tram') && distToPolyline(l.pts, x, y) <= l.width / 2 + 1.5 * PX_PER_M) return true;
     return false;
@@ -1570,9 +1690,11 @@ export class CityMap {
   }
 
   /** World maps: a cliff (GORY.urwisko), or rock/ice, and not on (or right by) a path or road. */
-  private roughOffPath(x: number, y: number) {
+  private roughOffPath(x: number, y: number, inWater = false) {
     const t = this.terrain!;
-    let rough = t.slopeAt(x, y) > t.maxSlope;
+    // A height sample spanning opposite banks can make a stream look vertical.
+    // Preserve actual rock and ice as well as explicitly mapped waterfall lips.
+    let rough = !inWater && t.slopeAt(x, y) > t.maxSlope;
     if (!rough && t.rockOnlyPaths)
       for (const a of this.areaGrid.at(x, y))
         if (ROUGH_AREAS.has(a.kind) && x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInRings(a.rings, x, y)) {

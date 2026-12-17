@@ -327,6 +327,37 @@ export class Slime extends Phaser.GameObjects.Sprite {
     return this.hp <= 0;
   }
 
+  private ostrzezenie?: Phaser.GameObjects.Container;
+  private kontur?: Phaser.GameObjects.Sprite;
+
+  /** Visible before aggro, with the same sprite frame and an upright, high-contrast warning sign. */
+  oznaczBandyte(hostile: boolean) {
+    const view = this.scene.cameras.main.worldView;
+    const show = hostile && this.visible && !this.isDead && !this.inAir && this.alpha > .3 &&
+      this.x > view.left - 40 && this.x < view.right + 40 && this.y > view.top - 40 && this.y < view.bottom + 40;
+    if (!show) {
+      this.ostrzezenie?.setVisible(false);
+      this.kontur?.setVisible(false);
+      return;
+    }
+    if (!this.ostrzezenie) {
+      const g = this.scene.add.graphics();
+      g.setScale(.8);
+      g.fillStyle(0x211423).fillTriangle(0, -6, -6.5, 5, 6.5, 5);
+      g.fillStyle(0xffedb5).fillTriangle(0, -4.5, -5, 4, 5, 4);
+      g.fillStyle(0x271323).fillRect(-.72, -1.6, 1.44, 3).fillRect(-.72, 2, 1.44, 1.3);
+      this.ostrzezenie = this.scene.add.container(this.x, this.y, [g]).setDepth(1_000_101).setData('nadGlowa', this);
+      this.kontur = this.scene.add.sprite(this.x, this.y, this.texture.key, this.frame.name)
+        .setTint(0xff6845).setTintMode(Phaser.TintModes.FILL);
+      this.once('destroy', () => { this.ostrzezenie?.destroy(); this.kontur?.destroy(); });
+    }
+    this.ostrzezenie.setPosition(this.x, this.y).setVisible(true);
+    (this.ostrzezenie.first as Phaser.GameObjects.Graphics).setPosition(0, -Math.max(14, this.displayHeight * .74) - 9);
+    this.kontur!.setTexture(this.texture.key, this.frame.name).setFlip(this.flipX, this.flipY)
+      .setOrigin(this.originX, this.originY).setPosition(this.x, this.y).setDepth(this.depth - .02)
+      .setScale(this.scaleX * 1.13, this.scaleY * 1.1).setVisible(true).setAlpha(this.alpha);
+  }
+
   /** Turns it into a berserker: less life and a blinking red aura behind it. */
   makeBerserk(zycie: number, auraKolor: number, mrugMs: number, predkosc = 1) {
     this.berserk = true;
@@ -611,6 +642,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
     });
 
     if (this.isDead) {
+      this.ostrzezenie?.setVisible(false);
+      this.kontur?.setVisible(false);
       this.modelDeathAt = now;
       this.vel.set(0, 0);
       this.scene.tweens.add({

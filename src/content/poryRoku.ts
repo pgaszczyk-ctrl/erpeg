@@ -71,6 +71,5 @@ export function sezonOwocow(lat: number, f = chwilaRoku()): boolean {
 export const grzybyWLesie = (lat: number) => poraRoku(lat) !== 'zima';
 
 export const TEKSTY_POR = {
-  pozaSezonem: { pl: '🍂 Bez owoców – urosną od maja', en: '🍂 No fruit – it grows back from May' },
   grzybyJaskinia: { pl: '🍄 Zimowe grzyby! Zimą rosną tylko w jaskiniach', en: '🍄 Winter mushrooms! In winter they grow only in caves' },
 };

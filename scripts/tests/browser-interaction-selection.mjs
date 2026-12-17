@@ -8,8 +8,10 @@ const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTAB
 await mkdir('work/interactions',{recursive:true});
 try {
  for(const phone of [false,true]) {
-  const context=await browser.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'pl-PL'}:{viewport:{width:1280,height:720},locale:'pl-PL'});
+  const context=await browser.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'pl-PL',reducedMotion:'reduce'}:{viewport:{width:1280,height:720},locale:'pl-PL',reducedMotion:'reduce'});
   if(process.env.STATIC_FILES==='1')await context.route('http://127.0.0.1:4173/**',r=>{const p=new URL(r.request().url()).pathname;try{const data=readFileSync('dist'+(p==='/'?'/index.html':p));const ext=p.split('.').at(-1);return r.fulfill({body:data,contentType:({js:'application/javascript',css:'text/css',json:'application/json',png:'image/png',webp:'image/webp',svg:'image/svg+xml'})[ext]??(p==='/'?'text/html':'application/octet-stream')});}catch{return r.fulfill({status:404,body:''});}});
+  await context.addInitScript(()=>{localStorage.setItem('exp-wyglad-pokazany:jam','1');Element.prototype.requestFullscreen=async()=>{};});
+  await context.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:4173/')?r.continue():r.abort());
   const ring=[0,0,6000,0,0,6000,-6000,0];
   await context.route('**/map/lublin.json',r=>r.fulfill({json:{unitsPerM:1.92,w:6000,h:6000,bounds:{minLat:51.2,maxLat:51.3,minLon:22.4,maxLon:22.5},boundary:[ring],areas:[['paved',ring]],lines:[['minor',0,[0,3000,6000,0],'Test']],buildings:[],pois:[],towns:[['Lublin',3000,3000]]}}));
   await context.route('**/map/world.json',r=>r.fulfill({json:{lublin:[],towns:[],edges:[]}}));
@@ -71,28 +73,45 @@ try {
    assert(state.label.includes(id==='place:focus-door'?'Piwnica':id.endsWith('a')?'Strażnik':'Kronikarz'),'label matches object');
    return state;
   };
+  const names=await page.evaluate(()=>{
+    const s=window.__game.scene.getScene('game'), result=[];
+    const pick=(id,age)=>{
+      const t=s.etapy.interactionTargets().find(t=>t.id===id);
+      s.player.setPosition(t.x,t.y+6); s.interactionSelection.pick(t); s.updateInteractionTarget();
+      s.odWyboru=s.time.now-age;s.updateInteractionTarget();
+      result.push([s.interactionLabel.text,s.interactionLabel.alpha,s.interactionLabel.visible]);
+    };
+    pick('giver:focus-a',1200);
+    const b=s.etapy.interactionTargets().find(t=>t.id==='giver:focus-b');
+    s.player.setPosition(b.x,b.y+6); s.interactionSelection.pick(b); s.updateInteractionTarget();
+    result.push(s.time.now-s.odWyboru);
+    pick(b.id,1375); pick(b.id,1500);
+    s.player.x+=100;s.updateInteractionTarget();result.push(s.imieCelu);
+    return result;
+  });
+  assert.deepEqual(names,[['Strażnik',0,false],0,['Kronikarz',.5,true],['Kronikarz',1,true],null]);
   // First inspect each person through the same hit test used by native controls.
   for(const id of ['giver:focus-a','giver:focus-b','place:focus-door']) {
    await focus(id);
    const mark=await page.evaluate(()=>{
     const s=window.__game.scene.getScene('game'),g=s.interactionMark;
     let edges=0;const boxes=[];
-    const line=g.lineTo,box=g.strokeRoundedRect;
+    const line=g.lineTo,box=g.strokeEllipse;
     g.lineTo=function(...args){edges++;return line.apply(this,args);};
-    g.strokeRoundedRect=function(...args){boxes.push(args.slice(2,4));return box.apply(this,args);};
-    try{s.updateInteractionTarget();}finally{g.lineTo=line;g.strokeRoundedRect=box;}
+    g.strokeEllipse=function(...args){boxes.push(args.slice(2,4));return box.apply(this,args);};
+    try{s.updateInteractionTarget();}finally{g.lineTo=line;g.strokeEllipse=box;}
     return {edges,boxes};
    });
    if(id.startsWith('giver:')){
     assert(mark.edges>10,'person highlight follows visible sprite edges');
     assert.equal(mark.boxes.length,0,'person has no rectangular frame');
    }else{
-    assert.equal(mark.boxes.length,1,'entrance keeps a single rounded frame');
-    assert(mark.boxes[0][0]<=12&&mark.boxes[0][1]<=12,'entrance marker fits doorway');
+    assert(mark.edges>10 || mark.boxes.length===1,'entrance has a sprite outline or a ground ellipse');
+    if(mark.boxes.length)assert(mark.boxes[0][0]<=12&&mark.boxes[0][1]<=12,'entrance marker fits doorway');
    }
    await page.screenshot({path:`work/interactions/${phone?'phone':'desktop'}-${id.replaceAll(':','-')}.png`});
    const before=await page.evaluate(()=>window.__focusOpened.length);
-   if(phone)await page.locator('.hs-akcja').click({force:true});else await page.keyboard.press('e');
+   if(phone)await page.locator('.hs-akcja').tap();else await page.keyboard.press('e');
    await page.waitForFunction(expected=>window.__focusOpened.at(-1)===expected,id.replace('giver:','').replace('place:',''),{timeout:10000});
    assert.equal(await page.evaluate(()=>window.__focusOpened.at(-1)),id.replace('giver:','').replace('place:',''),'Action/E exact highlighted callback');
    assert.equal(await page.evaluate(()=>window.__focusOpened.length),before+1,'exactly one callback');

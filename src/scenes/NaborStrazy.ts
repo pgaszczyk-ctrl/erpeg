@@ -1,3 +1,4 @@
+import { live } from '../walka/live';
 import { skroty } from '../skroty';
 // „Nabór do straży” – the start tutorial v2 for new characters (design docs/EXP-LORE_samouczek.md, commit 585580a;
 // owner 6 Dec 2026, TEST first). One class owns the whole story: places (src/nabor/miejsca.ts), the people standing
@@ -434,7 +435,8 @@ export class NaborStrazy {
     this.obiekty.push(sp);
     const t = sc.add.text(at.x, at.y - 17, nazwa, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '6px', resolution: 4, color: '#fff2d0', backgroundColor: '#241d29', padding: { x: 2, y: 1 } }).setOrigin(0.5, 1).setDepth(at.y + 100);
     this.obiekty.push(t);
-    this.podpisy.push(t);
+    if (live() && !stroj.startsWith('rekrut_')) t.setVisible(false);
+    else this.podpisy.push(t);
     if (wolanie) {
       const w = sc.add.text(at.x, at.y - 27, wolanie, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4, color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(0.5, 1).setDepth(at.y + 101);
       piszWTekscie(w, wolanie);
@@ -869,7 +871,7 @@ export class NaborStrazy {
     if (!s || this.zajety || this.zniszczony || !this.tutaj || this.runda) return [];
     const out: InteractionTarget[] = [];
     const add = (id: string, at: Pt | null, nazwa: string, priority: boolean, run: () => void) => {
-      if (at) out.push({ id: `nabor:${id}`, ...at, kind: 'talk', label: tx('Porozmawiaj: ', 'Talk: ') + nazwa, range: 14 * M, priority, run });
+      if (at) out.push({ id: `nabor:${id}`, ...at, kind: 'talk', label: nazwa, range: 14 * M, priority, run });
     };
     if (s.status === 'oferta' || s.status === 'odmowa') add('dowodca', this.dowodcaMiejsce, tx('Dowódca naboru', 'Recruitment commander'), s.status === 'oferta', () => this.oferta());
     if (s.status !== 'aktywny') return out;

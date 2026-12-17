@@ -224,7 +224,7 @@ function model(o, faza) {
   // The foot is planted at full stride, then clears the floor as it passes the other boot.
   const przejscie = chod ? Math.cos(faza * Math.PI * 2) : 0;
   const bob = -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : 0.7) - 0.28 : -0.46 * oddech) - (o.przycup ? 0.7 : 0);
-  const nogaL = chod ? sw * (bieg ? 2.85 : bok ? 0.63 : 1.92) * tyl : 0, nogaP = -nogaL;
+  const nogaL = chod ? sw * (bok ? (bieg ? .9 : .63) : bieg ? 2.85 : 1.92) * tyl : 0, nogaP = -nogaL;
   const podL = Math.max(0, przejscie) * (bieg ? 1.85 : 1.1), podP = Math.max(0, -przejscie) * (bieg ? 1.85 : 1.1);
   const skret = chod && !o.poza ? sw * (bieg ? 0.84 : 0.54) : 0;
   const opoznienieDodatkow = chod ? Math.sin((faza - 0.15) * 2 * Math.PI) * (bieg ? 0.85 : 0.42) : 0;
@@ -237,7 +237,8 @@ function model(o, faza) {
 
   // buty i nogi
   for (const [strona, krok, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
-    const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * 1.85;
+    // A planted lunge must not overpower the alternating stride of a moving swordsman.
+    const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * (chod && o.poza?.typ === 'ostrze' ? .45 : 1.85);
     const sx = strona + Math.sign(strona) * .9 * przysiad + (CHWYTY[eq.bron?.ksztalt] ? Math.sign(strona) * .5 : 0) + bok * sw * (strona * bok > 0 ? 1.2 : 0.45) + (o.poza?.typ === 'luk' && !chod ? Math.sign(strona) * 0.28 : 0);
     if (A) {
       add(rbox([sx, 0.95 + dy, 0.35 + dz], [1.25, 0.95, 1.6], 0.75), 'buty');
@@ -1692,21 +1693,49 @@ function modelStwora(o, faza) {
       extra = { oczyX: 0.4, oczyY: 0.05, twarz: ['kamien'], oczySzer: 2, oczyWys: 1, kolorOczu: '#ffb43a' };
     }
     extra = Object.assign({ kolory: { kamien: '#8e8a82', kamienCiemny: '#5e5a54', plamka: '#6e6a62', mech: '#6a8a3a', zar: '#ffb43a' } }, extra);
+  } else if (g === 'owca') {
+    // Neutral flock. The wool silhouette is built from overlapping locks.
+    const by=5.1+(chod?.45*Math.abs(cw):0), nibble=o.pasie||0;
+    add(elip([0,by,-.5],[3.3,3.1,4.7]),'welna');
+    for(let i=0;i<5;i++)for(const sx of [-1,1]){
+      const z=2.8-i*1.53;
+      add(sph([sx*2.15,by+.6+.23*Math.cos(i),z],1.45),'welna');
+      add(sph([sx*1.12,by+2.3,z],1.38),'welna');
+    }
+    const hc=[o.spojrzenie||0,by+2.45-nibble*5.2,4.15+nibble*.85];
+    hy=hc[1];hr=2.31;
+    add(kaps([0,by,2.4],hc,1.8),'welna');
+    add(sph(hc,hr),'pysk',{glowa:hc,hr});
+    add(elip([hc[0],hy-.78,hc[2]+1.5],[1.45,1.2,1.25]),'nos');
+    for(const sx of [-1,1]){
+      add(elip([hc[0]+sx*2.52,hy+.58,hc[2]],[1.22,.68,.74]),'pysk');
+      add(sph([hc[0]+sx*.93,hy+1.85,hc[2]+.32],1.2),'welna');
+      add(sph([hc[0]+sx,hy+.15,hc[2]+2.02],.46),'oko');
+    }
+    add(sph([hc[0],hy+2,hc[2]+.7],1.32),'welna');
+    add(sph([0,by+.1,-5],1.04),'welna');
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      const a=chod?Math.sin((faza+(sx*sz>0?.5:0))*Math.PI*2):0;
+      const foot=[sx*1.6,.62+Math.max(0,a),sz*2.55+a*1.38];
+      add(kaps([sx*1.6,by-1,sz*2.55],foot,.72),'pysk');
+      add(sph(foot,.8),'kopyto');
+    }
+    extra={kolory:{welna:'#fff1d2',pysk:'#614942',nos:'#927269',kopyto:'#28202b',oko:'#1e1821'},twarz:[],bezRumiencow:true};
   } else if (g === 'kozica') {
     // Kozica skalna (fala B): smukłe ciało, cienkie nogi, krótkie haczykowate rogi, ciemny pas przez pysk.
     // Zamach = łeb nisko, przednia noga tupie; cios = wyskok do przodu.
     const bob = chod ? Math.abs(cw) * 0.5 : 0;
     const by = 6.2 + bob;
     add(elip([0, by, -0.4], [2.2, 2.2, 4.2]), 'futro', { wzor: 'brzuch', by });
-    const hc = [0, by + 3.0 - (zam ? 2.4 : 0), 4.2 + (cios ? 1.6 : 0)];
+    const hc = [o.spojrzenie || 0, by + 3.0 - (zam ? 2.4 : 0) - (o.pasie || 0)*6.8, 4.2 + (cios ? 1.6 : 0) + (o.pasie || 0)];
     hy = hc[1]; hr = 1.9;
     add(kaps([0, by + 1.0, 3.0], hc, 1.0), 'futro');
     add(sph(hc, hr), 'futro', { glowa: hc, hr });
-    add(elip([0, hy - 0.6, hc[2] + 1.4], [0.9, 0.9, 1.3]), 'pysk');
+    add(elip([hc[0], hy - 0.6, hc[2] + 1.4], [0.9, 0.9, 1.3]), 'pysk');
     for (const sx of [-1, 1]) {
-      lancuch(add, [[sx * 0.7, hy + 1.6, hc[2] - 0.2], [sx * 0.8, hy + 3.2, hc[2] - 0.4], [sx * 0.8, hy + 3.8, hc[2] - 1.4]], 0.36, 0.18, 'rog', { cienka: 1 });
-      add(elip([sx * 1.6, hy + 1.0, hc[2] - 0.6], [0.8, 0.4, 0.3]), 'futroJasne');
-      add(elip([sx * 0.9, hy - 0.2, hc[2] + 1.1], [0.25, 0.8, 0.9]), 'futroCiemne');
+      lancuch(add, [[hc[0] + sx * 0.7, hy + 1.6, hc[2] - 0.2], [hc[0] + sx * 0.8, hy + 3.2, hc[2] - 0.4], [hc[0] + sx * 0.8, hy + 3.8, hc[2] - 1.4]], 0.36, 0.18, 'rog', { cienka: 1 });
+      add(elip([hc[0] + sx * 1.6, hy + 1.0, hc[2] - 0.6], [0.8, 0.4, 0.3]), 'futroJasne');
+      add(elip([hc[0] + sx * 0.9, hy - 0.2, hc[2] + 1.1], [0.25, 0.8, 0.9]), 'futroCiemne');
     }
     for (const [sx, sz, f] of [[-1, 2.8, 0], [1, 2.8, 0.5], [-1, -3.2, 0.5], [1, -3.2, 0]]) {
       const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 1.0 : (zam && sx > 0 && sz > 0 ? Math.max(0, Math.sin(faza * Math.PI * 4)) * 1.6 : 0);

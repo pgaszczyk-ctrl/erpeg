@@ -1,3 +1,4 @@
+import stada from '../chibi/stada.png?url';
 import startStworow from '../chibi/start-stworow.png?url';
 import { startSession, trescSerwera } from '../quests';
 import { ponawiajZasoby } from '../ladowanieZasobow';
@@ -41,6 +42,7 @@ export class BootScene extends Phaser.Scene {
 
   preload() {
     ponawiajZasoby(this);
+    this.load.spritesheet('stada', stada, {frameWidth:48,frameHeight:48});
     this.load.spritesheet('start-stworow', startStworow, {frameWidth:48,frameHeight:48});
     const { width, height } = this.scale;
     this.loadingText = this.add

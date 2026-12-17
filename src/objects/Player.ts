@@ -34,6 +34,10 @@ export function createHeroAnims(scene: Phaser.Scene) {
 export class Player extends Phaser.GameObjects.Sprite {
   /** Velocity in px/s; GameScene moves the player with map collisions. */
   vel = new Phaser.Math.Vector2();
+  structure?: import("../map/poziomy").Axis;
+  level: import("../map/poziomy").Level = 0;
+  immersion = 0; // visual waterline in map pixels
+  lift = 0; // projected px only, never fed back to movement
   hp = PLAYER.maxHp;
   /** Life never drops below this (1 during the recruit prologue: a tutorial must not kill). */
   minHp = 0;
@@ -123,6 +127,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   /** Returns true if damage was taken. */
   /** `pace` < 1: the attacker may strike again sooner (a berserker's 1/1.5). */
   hurt(from: Phaser.Math.Vector2, now: number, damage = 1, pace = 1): boolean {
+    if (this.level) return false; // current opponents live on the surface
     if (now < this.odpornyDo || now < this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace) || this.isDead) return false;
     // The potion's bonus heart goes first.
     const przed = this.hp + this.extra;

@@ -5,6 +5,9 @@
 // coachmen use. Each map is rebuilt only when its data or the script changed.
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import {readSpans, regional} from './levels.mjs';
+import { CityMap } from '../src/map/CityMap.ts';
+import { odkrycia } from './tablice/odkrycia.mjs';
 import { cpus } from 'node:os';
 
 const run = (args) =>
@@ -33,8 +36,9 @@ await new Promise((ok, no) => {
 });
 
 mkdirSync('public/map', { recursive: true });
+const levels=regional();
 if (!existsSync('data/towns.json')) {
-  writeFileSync('public/map/world.json', JSON.stringify({ lublin: [], towns: [], edges: [] }));
+  writeFileSync('public/map/world.json', JSON.stringify({ lublin: [], towns: [], edges: [], levels }));
   console.log('towns: no region data yet (run the "Fetch Lublin map data" workflow)');
   process.exit(0);
 }
@@ -48,6 +52,12 @@ const worker = async () => {
     const t = towns[next++];
     const out = await run(['--src', `data/towns/${t.id}.geojsonseq.gz`, '--out', `public/map/towns/${t.id}.json`, '--bbox', t.bbox.join(',')]);
     if (!out.includes('up to date')) built++;
+    const path = `public/map/towns/${t.id}.json`;
+    const raw = JSON.parse(readFileSync(path,'utf8'));
+    const entries = odkrycia(new CityMap({...raw,odkryciaPx:[]},t.id));
+    const spans=readSpans(`data/towns/${t.id}.geojsonseq.gz`);
+    if(JSON.stringify(raw.odkryciaPx)!==JSON.stringify(entries)||JSON.stringify(raw.spans)!==JSON.stringify(spans))
+      writeFileSync(path,JSON.stringify({...raw,odkryciaPx:entries,spans}));
   }
 };
 await Promise.all(Array.from({ length: Math.max(1, cpus().length) }, worker));
@@ -55,7 +65,7 @@ console.log(`towns: ${towns.length} town maps (${built} rebuilt)`);
 
 const rail = existsSync('data/rail.json') ? JSON.parse(readFileSync('data/rail.json', 'utf8')) : { edges: [] };
 writeFileSync('public/map/world.json', JSON.stringify({
-  lublin: plan.lublin,
+  lublin: plan.lublin, levels,
   towns: towns.map(({ id, name, stations, bbox }) => ({ id, name, stations, bbox })),
   edges: rail.edges,
 }));

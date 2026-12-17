@@ -41,7 +41,7 @@ export function terenFortu(city: CityMap, wyklucz: (b: Building) => boolean = ()
     budynki(r) {
       miejsca();
       const out: BudynekFortu[] = [];
-      for (const b of city.query(r).buildings) {
+      for (const b of city.buildingsIn(r)) {
         if (b.open || !b.rings.length) continue;
         let q = cache.get(b);
         if (!q) {
@@ -64,12 +64,13 @@ export function terenFortu(city: CityMap, wyklucz: (b: Building) => boolean = ()
     },
     ileBudynkow(x, y, r) {
       let n = 0;
-      for (const b of city.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).buildings) if (Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y) < r) n++;
+      for (const b of city.buildingsIn({ x0: x - r, y0: y - r, x1: x + r, y1: y + r })) if (Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y) < r) n++;
       return n;
     },
+    // Zachowaj kolejność sumowania z CityMap.query przy progach powierzchni.
     udzial(x, y, r) {
       let a = 0;
-      for (const b of city.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).buildings) {
+      for (const b of city.buildingsIn({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).sort((a, b) => a.id - b.id)) {
         if (b.open || !b.rings.length || Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y) >= r) continue;
         let m = pola.get(b);
         if (m === undefined) pola.set(b, (m = pole(b.rings[0]) / (M * M)));

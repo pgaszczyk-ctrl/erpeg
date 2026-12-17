@@ -106,7 +106,7 @@ export const session = {
   /** The map the hero is on: 'lublin' or a town id (a coachman takes them there). */
   mapId: 'lublin',
   /** Where the hero appears after a coach ride (the station on the new map). */
-  arrive: null as { x: number; y: number } | null,
+  arrive: null as { crossing?: string; level?: number; x: number; y: number } | null,
   /** Bank deposits (content/banki.ts). */
   lokaty: [] as NonNullable<SaveData['lokaty']>,
   story: { st: 'start', walked: 0 } as Story,
@@ -133,7 +133,7 @@ export const session = {
   /** Load point: the last hotel (map and position); null = home. */
   at: null as { m: string; x: number; y: number } | null,
   /** New controls test: where the hero stood at the last save (walka/live.ts, point 7). */
-  tu: null as { m: string; x: number; y: number } | null,
+  tu: null as { crossing?: string; level?: number; m: string; x: number; y: number } | null,
   /** Skill chosen per weapon kind (content/umiejetnosci.ts). */
   umiej: {} as Record<string, string>,
   /** A ride under way (journey.ts), shown until it arrives. */
@@ -336,7 +336,7 @@ export function startSession(r: LoginResult, remember = true) {
   const at = p.save.at;
   session.at = at ? { m: at.m, x: (at.x * PX_PER_M) / (at.s || PX_PER_M), y: (at.y * PX_PER_M) / (at.s || PX_PER_M) } : null;
   const tu = p.save.tu;
-  session.tu = tu ? { m: tu.m, x: (tu.x * PX_PER_M) / (tu.s || PX_PER_M), y: (tu.y * PX_PER_M) / (tu.s || PX_PER_M) } : null;
+  session.tu = tu ? { crossing: tu.crossing, level: tu.level, m: tu.m, x: (tu.x * PX_PER_M) / (tu.s || PX_PER_M), y: (tu.y * PX_PER_M) / (tu.s || PX_PER_M) } : null;
   session.umiej = p.save.umiej && typeof p.save.umiej === 'object' ? { ...p.save.umiej } : {};
   profesja.id = p.save.profesja === 'rycerz' || p.save.profesja === 'lowca' || p.save.profesja === 'mag' ? p.save.profesja : null;
   session.jazda = p.save.jazda ?? null;
@@ -402,7 +402,7 @@ export function saveNow(hp: number) {
   const data: SaveData = {
     language: lang, questResults:session.questResults, coins: session.coins, hp, missions, fog: session.fog, fogs: zmienioneMgly(), fogsCzesc: true, lokaty: session.lokaty, story: session.story, diamenty: session.diamenty, flagi: session.flagi, byl: session.byl, mikstury: session.mikstury, bezStrzalki: session.bezStrzalki, mapyPodroznika: session.mapyPodroznika, namioty: session.namioty, etap: session.etap, fabula: session.fabula,
     at: session.at && { m: session.at.m, x: Math.round(session.at.x), y: Math.round(session.at.y), s: PX_PER_M },
-    tu: session.tu && { m: session.tu.m, x: Math.round(session.tu.x), y: Math.round(session.tu.y), s: PX_PER_M },
+    tu: session.tu && { crossing: session.tu.crossing, level: session.tu.level, m: session.tu.m, x: session.tu.level ? session.tu.x : Math.round(session.tu.x), y: session.tu.level ? session.tu.y : Math.round(session.tu.y), s: PX_PER_M },
     zasoby: zapiszZasoby(), umiej: session.umiej, profesja: profesja.id,
     artilleryHero:session.artilleryHero, jazda: session.jazda, gen, ...saveGear(), stats: session.stats, chest: session.chest, riddles: session.riddles, seen: session.seen, daily: session.daily, look: TEST ? session.productionLook : session.look,
   };

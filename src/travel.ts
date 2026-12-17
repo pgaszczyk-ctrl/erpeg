@@ -5,7 +5,7 @@ import { PIES, MARTIN } from './content/postacie';
 import { addVillageCamps, pickHotels } from './hotels';
 import { session } from './quests';
 import { Terrain } from './map/terrain';
-import { worldMap, worldOrigin } from './map/world';
+import { worldMap, worldOrigin, installCrossings, setLevelSources } from './map/world';
 import { worldMapId, surfaceBindingMatches, registerSurfaceRegion } from './map/worldRules';
 import { DUZE_MIASTA, POWROT, WOZNICA, POCIAG } from './content/pociagi';
 import { rng } from './rng';
@@ -55,6 +55,7 @@ export async function loadWorld() {
     next.towns.some(t => !t.bbox || t.bbox.length !== 4 || !t.bbox.every(Number.isFinite)))
     throw new Error('Nieaktualne zasady mapy świata. Odśwież grę.');
   world = next;
+  setLevelSources((next as World & {levels?:string[]}).levels??[]);
   stops.clear();
   for (const s of world.lublin) stops.set(`lublin|${s.name}`, { ...s, key: `lublin|${s.name}`, mapId: 'lublin', mapName: 'Lublin' });
   for (const t of world.towns) for (const s of t.stations) stops.set(`${t.id}|${s.name}`, { ...s, key: `${t.id}|${s.name}`, mapId: t.id, mapName: t.name });
@@ -103,6 +104,7 @@ export async function getMap(id: string) {
   if (!pending) {
     pending = CityMap.load(id === 'lublin' ? 'map/lublin.json' : `map/towns/${id}.json`, id)
       .then(city => {
+        installCrossings(city);
         if (Terrain.prepared && !location.search.includes('wzgorza='))
           city.terrain = new Terrain((x,y)=>city.toLatLon(x,y),PX_PER_M);
         rememberMap(city); return city;
@@ -134,14 +136,14 @@ export async function getSurfaceMap(lat: number, lon: number): Promise<CityMap> 
 }
 
 /** Reproject a saved position through geography; never reinterpret old pixels at a new origin. */
-export async function surfacePosition(at: { m: string; x: number; y: number }) {
+export async function surfacePosition(at: { crossing?: string; level?: number; m: string; x: number; y: number }) {
   if (jestLochem(at.m)) return { city: await getMap(at.m), at: { ...at } };
   const old = await getMap(at.m);
   const ll = old.toLatLon(at.x, at.y);
   const city = await getSurfaceMap(ll.lat, ll.lon);
   const name = mapName(at.m);
   if (worldOrigin(city.id) && name !== 'Daleko' && !name.startsWith('w:')) nameWorldMap(city.id, name);
-  return { city, at: { m: city.id, ...city.fromLatLon(ll.lat, ll.lon) } };
+  return { city, at: { crossing:at.crossing,level: at.level, m: city.id, ...city.fromLatLon(ll.lat, ll.lon) } };
 }
 
 /** Keep money, progress, quest anchors and actual geographic positions during unification. */
@@ -153,7 +155,7 @@ async function normalizeSurfaceState() {
   const a = session.abandoned;
   if (a && !jestLochem(a.m ?? 'lublin')) {
     const old = await getMap(a.m ?? 'lublin');
-    const { city, at } = await surfacePosition({ m: old.id, x: a.x, y: a.y });
+    const { city, at } = await surfacePosition({ m: old.id, x: a.x, y: a.y, level:a.level, crossing:a.crossing });
     for (const e of a.enemies ?? []) {
       const ll = old.toLatLon(e.x, e.y);
       Object.assign(e, city.fromLatLon(ll.lat, ll.lon));
@@ -268,7 +270,7 @@ export async function enterWorld(game: Phaser.Game) {
       at = null; // that map is gone: home
     }
   }
-  session.arrive = at ? { x: at.x, y: at.y } : null;
+  session.arrive = at ? { x: at.x, y: at.y, crossing:"crossing" in at && typeof at.crossing==="string"?at.crossing:undefined, level: "level" in at && typeof at.level === "number" ? at.level : undefined } : null;
   const intro = loadingGame();
   const a = session.abandoned;
   const start = a?.enemies?.length && (a.m ?? 'lublin') === city.id && !session.immortal
@@ -280,7 +282,7 @@ export async function enterWorld(game: Phaser.Game) {
   });
   await prepareMap(city);
   // A far city's platform could be an island between tracks (saved before this was checked): walk-out spot.
-  if (at && !back && worldOrigin(city.id) && session.arrive) session.arrive = city.reachableNear(session.arrive.x, session.arrive.y);
+  if (at && !back && worldOrigin(city.id) && session.arrive && !city.crossings?.restore(session.arrive.level,session.arrive.x,session.arrive.y+5,session.arrive.crossing)) session.arrive = city.reachableNear(session.arrive.x, session.arrive.y);
   game.registry.set('city', city);
   const scene = game.scene.getScene('game') as GameScene;
   const created = intro || artilleryTransit.active ? new Promise<void>((resolve) => scene.events.once('create', resolve)) : Promise.resolve();

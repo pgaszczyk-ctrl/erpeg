@@ -24,7 +24,7 @@ function rodzaj(t) {
 export function osobliwosci(city, src) {
   const out = [];
   const r = (v) => Math.round(v * 10) / 10;
-  for (const line of gunzipSync(readFileSync(src)).toString('utf8').split('\n')) {
+  for (const line of Array.isArray(src) ? src : gunzipSync(readFileSync(src)).toString('utf8').split('\n')) {
     if (!/historic|ruins|man_made|abandoned|viewpoint|bunker/.test(line)) continue;
     let f;
     try { f = JSON.parse(line.replace(/^\x1e/, '')); } catch { continue; }

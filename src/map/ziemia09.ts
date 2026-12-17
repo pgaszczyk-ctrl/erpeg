@@ -48,6 +48,7 @@ export interface Budynek09 {
   /** Pixel delta on a render-only copy. Original height and footprint stay canonical. */
   podniesienie?: number;
   widok?:number;
+  wieze?: import('./nauka').Wieza[];
   r: number[];
   dziury: number[][];
   h: number;
@@ -263,6 +264,7 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
   // Build from the rotated footprint, then put the painted pixels and light sources
   // back in map space. The regular camera will turn them upright at display time.
   const g=fasada({...b,r:ring(b.r,q),dziury:b.dziury.map(a=>ring(a,q)),
+    wieze:b.wieze?.map(t => ({ ...t, ...rotate(t.x,t.y,q) })),
     drzwi:b.drzwi?ring(b.drzwi,q) as [number,number]:undefined},noc,miasto);
   const a=rotate(g.x0,g.y0,-q),d=rotate(g.x0+g.obraz.w,g.y0+g.obraz.h,-q);
   const x0=Math.min(a.x,d.x), y0=Math.min(a.y,d.y);
@@ -301,7 +303,7 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
   const steampunk = poziomSteampunku(miasto, poleM2(b.r), b.seed);
   const Z = b.przejety;
   const wallH = b.h + (b.podniesienie ?? 0);
-  const klucz = `${wallH}|${b.widok??0}|${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
+  const klucz = `${b.wieze?.map(t => [t.x,t.y,t.r]) ?? ''}|${wallH}|${b.widok??0}|${b.swiatynia ?? ''}${b.forma ?? ''}|${Z?.frakcja ?? ''}|${R.id}|${plaski ? 1 : 0}|${b.seed}|${b.h}|${b.poziom ?? ''}|${dach}|${sciana}|${noc ? 1 : 0}|${b.snieg ?? 0}|${b.szron ?? 0}|${steampunk}|${b.drzwi ?? ''}|${b.r.length}|${b.r[0]},${b.r[1]}`;
   let gotowy = pamiec.get(klucz);
   if (gotowy) { pamiec.delete(klucz); pamiec.set(klucz, gotowy); }
   else {
@@ -316,11 +318,22 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
     // An irregular or big building keeps its ordinary roof; the form stands only on its most regular part.
     // Belfries and little turrets always stand on a part of an ordinary roof.
     const naCzesci = obrot === 'dzwonnica' || obrot === 'wiezyczka';
-    const czesc = obrot && obrot !== 'antena' && (naCzesci || prostokatnosc(b.r) < 0.85 || (b.dziury?.length ?? 0) > 0 || wymiaryDachu(b.r, obrot).rKolo >= rMaksFormy(obrot) * 1.25)
+    const czesc = !b.wieze && obrot && obrot !== 'antena' && (naCzesci || prostokatnosc(b.r) < 0.85 || (b.dziury?.length ?? 0) > 0 || wymiaryDachu(b.r, obrot).rKolo >= rMaksFormy(obrot) * 1.25)
       ? czescRegularna(b.r, rMaksFormy(obrot)) : null;
     if (naCzesci && !czesc) b = { ...b, forma: undefined };
     gotowy = budynek(b.r, b.swiatynia ? opcjeSwiatyni(op, b.swiatynia) : czesc ? { ...op, komin: false, steampunk: 0 } : obrot ? opcjeObrotowe(op, obrot) : ksztalt ? opcjeKsztaltu(op, ksztalt) : op);
-    if (!b.swiatynia && (obrot || ksztalt)) {
+    if (!b.swiatynia && b.wieze) {
+      // Only a roof ornament. Preserve the building, the door and the visibility mask below.
+      for (const {x, y, r} of [...b.wieze].sort((a,b) => a.y-b.y)) {
+        const g: ReturnType<typeof budynek> = gotowy;
+        const circle = Array.from({length: 16}, (_, i) => i * Math.PI / 8)
+          .flatMap(a => [x - g.x0 + r*Math.cos(a), y - g.y0 + r*Math.sin(a)]);
+        const t = brylaNaDachu(g.obraz, circle, 'biblioteka', b.seed, undefined, { skos: SKOS, sciana: MATERIALY[sciana]?.tony });
+        const x0 = g.x0 - t.lewo, y0 = g.y0 - t.gora;
+        const steam = t.para.map(([u,v,rozmiar]) => ({ x:x0+u, y:y0+v, rozmiar, okres:6, faza:hash(b.seed,x,y)*10, czas:1.2 }));
+        gotowy = {...g, obraz:t.obraz, x0, y0, para:[...g.para,...steam]};
+      }
+    } else if (!b.swiatynia && (obrot || ksztalt)) {
       const g0 = gotowy;
       const wlasny = (czesc ?? b.r).map((v, i) => v - (i % 2 ? g0.y0 : g0.x0));
       // Towers lean like the walls (skos) and take the building's own wall colour for their drums.

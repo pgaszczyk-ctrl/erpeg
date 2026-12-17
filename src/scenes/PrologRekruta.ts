@@ -1,3 +1,4 @@
+import { live } from '../walka/live';
 import { ZNAK_ZADANIA } from '../ui/pisanie';
 import Phaser from 'phaser';
 import { piszWTekscie } from '../ui/pisanie';
@@ -235,6 +236,7 @@ export class PrologRekruta {
     if(tex.startsWith('hd-'))fitHd(sprite);
     else if(tex===TEX.target)sprite.setOrigin(.5,1);
     this.objects.push(sprite);
+    if (live() && tex !== TEX.target) return;
     const text = this.h.scene.add.text(at.x,at.y-17,name,{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',resolution:4,color:'#fff2d0',backgroundColor:'#241d29',padding:{x:2,y:1}}).setOrigin(.5,1).setDepth(at.y+100);
     this.objects.push(text);
     this.nameplates.set(`prolog:${k}`, text);
@@ -308,7 +310,7 @@ export class PrologRekruta {
     for(const k of ['mentor','outpost','ambush','library'] as AnchorKind[]) {
       const at=this.point(k); if(!at||!this.interactionAt(at.x,at.y))continue;
       const name=k==='mentor'?tx('Starszy strażnik','Senior guard'):k==='outpost'?tx('Dyżurny straży','Duty officer'):k==='ambush'?tx('Łucznik','Archer'):tx('Bibliotekarz','Librarian');
-      out.push({id:`prolog:${k}`, ...at, kind:'talk', label:tx('Porozmawiaj: ','Talk: ')+name, range:14*PX_PER_M,priority:(k==='outpost' && this.state?.stage==='letter_deliver') || (k==='mentor' && this.state?.stage==='letter_return'),run:()=>this.interact(at)});
+      out.push({id:`prolog:${k}`, ...at, kind:'talk', label:name, range:14*PX_PER_M,priority:(k==='outpost' && this.state?.stage==='letter_deliver') || (k==='mentor' && this.state?.stage==='letter_return'),run:()=>this.interact(at)});
     }
     const practice=this.state?.stage==='bow_trial'&&this.local&&this.point('bowPractice');
     if(practice)out.push({id:'prolog:practice',...practice,kind:'use',range:14*PX_PER_M,label:tx('Użyj: Cel treningowy','Use: Practice target'),run:()=>this.interact(practice)});

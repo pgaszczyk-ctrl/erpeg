@@ -1,4 +1,8 @@
+import { CrossingView } from "./CrossingView";
+import { miejsceNauki, wiezeNauki } from './nauka';
 import { rotate } from './obrot';
+import { podworka, type Podworko } from './podworka';
+import { postaw, wiatr, type Ozdoba } from './sznurki';
 import type { Rzezba } from './Rzezba';
 import { pathField, pathFields } from './glebiaSciezek';
 import { profil } from './skarpy';
@@ -461,6 +465,7 @@ Object.assign(window, { __czasyKawalkow: czasyKawalkow, __czasyCalosci: czasyCal
 export interface Latarnia { x: number; y: number; szczytX: number; szczyt: number }
 type Stojacy={x:number;y:number;name:string;frame:number};
 interface Chunk {
+  podworka?: Ozdoba[];
   dodatki?:Phaser.GameObjects.Image[];
   key: string;
   tex: Phaser.Textures.CanvasTexture;
@@ -486,7 +491,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { podworka?: Podworko[]; stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -507,6 +512,7 @@ export interface Uprawa09 { id: string; x: number; y: number; veg: string; /** T
 
 
 export class MapRenderer {
+  readonly crossingView?: CrossingView;
   /** Read-only ground crop for architecture shadow colours. No terrain pixels are rewritten. */
   groundSample(x:number,y:number,width:number,height:number):Uint8ClampedArray|null {
     const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
@@ -582,9 +588,10 @@ export class MapRenderer {
       this.wazneIle = m.places.length;
       this.wazne = [];
       for (const p of m.places) {
-        const k = p.kind === 'library' ? 'biblioteka' : p.kind === 'university' ? 'obserwatorium' : p.kind === 'school' ? 'dzwonnica' : p.kind === 'station' && !/autobus|bus/i.test(p.name) ? 'dworzec'
+        const k = miejsceNauki(p) ? 'biblioteka' : p.kind === 'university' ? 'obserwatorium' : p.kind === 'school' ? 'dzwonnica' : p.kind === 'station' && !/autobus|bus/i.test(p.name) ? 'dworzec'
           : p.kind === 'office' && /ratusz|urz[aą]d miasta|town ?hall|rathaus|h[oô]tel de ville|municipio|ayuntamiento|radnice|ratu[šs]/i.test(p.name) ? 'ratusz' : null;
-        if (k) this.wazne.push({ p, k });
+        if (k === 'biblioteka') this.wazne.unshift({ p, k });
+        else if (k) this.wazne.push({ p, k });
       }
     }
     if (!b.open) {
@@ -675,6 +682,7 @@ export class MapRenderer {
   }
 
   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
+    if (map.crossings && !architectureOnly) this.crossingView = new CrossingView(scene,map.crossings);
     this.korony = new Korony(scene);
     this.korony.snieg = (x, y) => this.sniegW(x, y);
     this.korony.pora = (x, y) => this.poraW(x, y);
@@ -715,6 +723,7 @@ export class MapRenderer {
 
   /** Frees the chunk textures (the scene is going away). */
   destroy() {
+    this.crossingView?.destroy();
     if (WYGLAD_09 && !this.map.loch && this.sniegKlucz) {
       const kawalki = new Map<string, { obraz: HTMLCanvasElement; dane: DaneKawalka; stary: boolean }>();
       for (const [k, c] of this.chunks) {
@@ -1034,7 +1043,8 @@ export class MapRenderer {
         if(this.rotatable)this.collecting={x0,y0,list:stojace};
         try{odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));}
         finally{this.collecting=undefined;}
-        this.wykoncz(c, x0, y0, ver, { stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        const yards = this.architectureOnly ? [] : podworka(this.map,x0,y0,CHUNK,ready.drzewa,order.rury ?? [],GEN_DOTS,[...stojace,...latarnie]);
+        this.wykoncz(c, x0, y0, ver, { podworka: yards, stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (!zywe()) return;
@@ -1073,6 +1083,7 @@ export class MapRenderer {
     this.dropCrowns(c);
     c.wysokie = wysokieNowe;
     c.dane = d;
+    c.podworka = d.podworka?.map(p => postaw(this.scene,p,this.direction,this.sniegW(p.x,p.y)>.25));
     c.dodatki=d.stojace?.map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
     c.crowns = odcinek('kawalek-korony', () => d.drzewa.map((t) => this.korony.make(t)));
     c.steam = [...d.para.map(([px, py]) => this.korony.steam(px, py)), ...d.fale.map(([px, py]) => this.korony.fala(px, py)), ...d.wyrzuty.map((z) => this.korony.wyrzut(z))];
@@ -1096,6 +1107,8 @@ export class MapRenderer {
   private dropCrowns(c: Chunk) {
     if (c.wysokie) this.wysokie.pusc(c, c.wysokie);
     c.wysokie = undefined;
+    if (c.podworka) for (const o of c.podworka) o.img.destroy();
+    c.podworka = undefined;
     for(const im of c.dodatki??[])im.destroy();
     c.dodatki=undefined;
     c.zbior = undefined;
@@ -1164,6 +1177,9 @@ export class MapRenderer {
   updateTrees(now: number, dt: number, cam: Phaser.Cameras.Scene2D.Camera, punkty: { x: number; y: number }[], relief?: Rzezba) {
     if (this.map.loch) return;
     if (WYGLAD_09) {
+      for (const c of this.chunks.values()) if (c.podworka) {
+        for (const o of c.podworka) wiatr(o,now,this.direction,cam.worldView,weather.wind);
+      }
       this.korony.update(now, dt, cam.worldView, punkty);
       this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y, relief);
     }
@@ -1224,7 +1240,7 @@ export class MapRenderer {
     const perony = peronyWOkolicy(m, { x0: x0 - 60, y0: y0 - 60, x1: x0 + CHUNK + 60, y1: y0 + CHUNK + 60 });
     // Siedliska (obóz z palisadą…) sięgające kawałka – z zapasem na korony drzew i cienie (te same w każdym kawałku).
     const siedl = m.siedliska.filter((sd) => sd.ramka.x1 > x0 - 40 && sd.ramka.x0 < x0 + CHUNK + 40 && sd.ramka.y1 > y0 - 20 && sd.ramka.y0 < y0 + CHUNK + 60);
-    const kinds = mapaRodzajow(wide.areas, wide.lines, trackWidth, outside ? (g) => {
+    const kinds = mapaRodzajow(wide.areas, m.crossings ? wide.lines.filter(l=>!l.elevated) : wide.lines, trackWidth, outside ? (g) => {
       g.beginPath();
       g.rect(x0 - 30, y0 - 30, CHUNK + 60, CHUNK + 60);
       for (const r of m.boundary) {
@@ -1253,6 +1269,9 @@ export class MapRenderer {
       const k = ksztalt09(b);
       const zabytek = this.zabytekCovers(b);
       const przejety = !hl && !zabytek ? this.zaniedbanie(b) : undefined;
+      const forma = przejety ? undefined : this.formaBudynku(b, k.poziomy);
+      const wieze = forma === 'biblioteka' ? wiezeNauki(b, m.places, m, trackWidth)
+        .map(t => ({ x: t.x * G, y: t.y * G, r: t.r * G })) : undefined;
       return {
         widok:this.rotatable?this.direction:undefined,
         przejety,
@@ -1261,14 +1280,14 @@ export class MapRenderer {
         dziury: b.rings.slice(1).map((r) => r.map((v) => v * G)),
         h: k.poziomy * k.poziom,
         poziom: k.poziom,
-        osobno: !this.architectureOnly && !zabytek && (this.rotatable || k.poziomy >= POZIOMY.osobnoOd),
+        osobno: !this.architectureOnly && !zabytek && (this.rotatable || !!wieze?.length || k.poziomy >= POZIOMY.osobnoOd),
         id: b.id,
         seed: b.seed,
         drzwi: b.door ? [b.door.x * G, b.door.y * G] as [number, number] : undefined,
         hl: hl ? [hl.roof, hl.wall] as [string, string] : undefined,
         region: this.regionBudynku(b),
         swiatynia: this.swiatyniaBudynku(b),
-        forma: przejety ? undefined : this.formaBudynku(b, k.poziomy),
+        forma, wieze,
         snieg: this.sniegDachu(b),
         szron: szron || undefined,
       };
@@ -1331,7 +1350,7 @@ export class MapRenderer {
   private mostyKawalka(lines: Line[], x0: number, y0: number, klimat: string, lat: number): Most[] {
     const out: Most[] = [];
     for (const l of lines) {
-      if (!l.bridge || l.kind === 'rail' || l.kind === 'tram' || l.kind === 'platform' || l.kind === 'river' || l.kind === 'stream' || l.kind === 'ditch') continue;
+      if (l.elevated || !l.bridge || l.kind === 'rail' || l.kind === 'tram' || l.kind === 'platform' || l.kind === 'river' || l.kind === 'stream' || l.kind === 'ditch') continue;
       if (l.x1 < x0 - 12 || l.y1 < y0 - 12 || l.x0 > x0 + CHUNK + 24 || l.y0 > y0 + CHUNK + 24) continue;
       const n = l.pts.length / 2, mi = Math.floor(n / 2) * 2;
       const zb = this.map.loch ? 1 : this.map.zabudowa(l.pts[mi], l.pts[mi + 1]);

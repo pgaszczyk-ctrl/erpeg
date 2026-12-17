@@ -49,6 +49,8 @@ export function wybierzCiecie(sytuacja: SytuacjaCiosu, ostatnie: readonly Warian
 // Existing gameplay resolves a melee blow immediately. These frames begin at contact and show the follow-through.
 const PROGI = [.14, .3, .48, .64, .82, 1];
 const ULAMEK = [0, .16, .32, .50, .68, .84, 1];
+// Sample all six distinct poses inside their time windows, including the shorter contact.
+export const PROBKI_MIECZA = [0, .15, .32, .51, .72, .9] as const;
 export function pozaMiecza(wariant: WariantMiecza, postep: number) {
   const { klatki, slad } = MIECZ[wariant];
   // Snap through contact, then let the weight settle. Keep the spin on its full clock.

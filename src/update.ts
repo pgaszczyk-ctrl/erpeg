@@ -14,29 +14,29 @@ export const NOWA_WERSJA_CO_MIN = 30;
 
 const KEY = 'exp-wznow';
 
-interface Resume { n: string; m: string; x: number; y: number; s: number; t: number }
+interface Resume { crossing?: string; level?: number; n: string; m: string; x: number; y: number; s: number; t: number }
 
 /** The game scene's side of it (GameScene.reloadForUpdate). */
 type Host = Phaser.Scene & { reloadForUpdate?: () => Promise<string | null> };
 
 /** Remembers where to come back after the reload (this tab only, a few minutes). */
-export function keepResume(name: string, m: string, x: number, y: number) {
+export function keepResume(name: string, m: string, x: number, y: number, level?: number, crossing?:string) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ n: name, m, x: Math.round(x), y: Math.round(y), s: PX_PER_M, t: Date.now() } satisfies Resume));
+    sessionStorage.setItem(KEY, JSON.stringify({ n: name, m, level, crossing, x: level ? x : Math.round(x), y: level ? y : Math.round(y), s: PX_PER_M, t: Date.now() } satisfies Resume));
   } catch {
     // No storage: the game starts at the load point as usual.
   }
 }
 
 /** The spot to come back to after an update reload (once), or null. */
-export function takeResume(name: string): { m: string; x: number; y: number } | null {
+export function takeResume(name: string): { crossing?: string; level?: number; m: string; x: number; y: number } | null {
   try {
     const raw = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
     if (!raw) return null;
     const r = JSON.parse(raw) as Resume;
     if (r.n !== name || r.s !== PX_PER_M || Date.now() - r.t > 10 * 60_000) return null;
-    return { m: r.m, x: r.x, y: r.y };
+    return { crossing:r.crossing,level:r.level, m: r.m, x: r.x, y: r.y };
   } catch {
     return null;
   }

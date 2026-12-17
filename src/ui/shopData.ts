@@ -32,7 +32,7 @@ export interface ShopEntry {
 }
 export interface ShopPresentation {
   id: string;
-  banner: 'decathlon' | 'kupiec_01';
+  banner: 'decathlon' | 'kupiec_01' | 'naukowiec';
   subtitle: string;
   sellsAmmo?: boolean;
   emptyText?: string;

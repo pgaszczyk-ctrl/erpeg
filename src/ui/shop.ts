@@ -73,7 +73,9 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     head.append(title, close);
     const bar = el('div', 's26-bar');
     const tabs = el('div', 's26-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Kupowanie i sprzedaż');
-    const selling = request.tabs?.active === 1;
+    const science = data.banner === 'naukowiec';
+    const selling = request.tabs?.active === (science ? 2 : 1);
+    if (science) tabs.setAttribute('aria-label', 'Naukowiec i sklep');
     const aktywna = request.tabs?.active ?? 0;
     (request.tabs?.labels.map(label => label.replace(/^[^\p{L}\p{N}]+/u, '').toUpperCase()) ?? [request.shop?.entries.some(e => e.id.startsWith('make:')) ? 'WYTWÓRZ' : 'KUPUJ', 'SPRZEDAJ']).forEach((name, i) => {
       const active = aktywna === i;
@@ -93,10 +95,33 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     const subtitle = el('p', 's26-subtitle', data.subtitle);
     const body = el('div', 's26-body');
     const left = el('div', 's26-left');
-    const banner = el('picture', 's26-banner');
-    const mobile = el('source'); mobile.media = '(max-width: 700px)'; mobile.srcset = `sklepy/${data.banner}_telefon.png`;
-    const bannerImg = image(`sklepy/${data.banner}_poziomy.png`); bannerImg.alt = data.banner === 'decathlon' ? 'Decathlon wypalony w drewnianym szyldzie' : 'Kupiec przy swoim towarze';
-    banner.append(mobile, bannerImg); left.append(banner);
+    if (science && aktywna === 0) {
+      // Actions use the dialog's callbacks directly. They never enter stock or inventory.
+      const photo = image('portrety/bohater_14.webp');
+      photo.alt = 'Naukowiec w okularach';
+      const speaker = el('div', 's26-speaker');
+      speaker.append(photo, el('p', '', request.text));
+      const actions = el('div', 's26-choices');
+      request.buttons.slice(0,-1).forEach((label, i) => {
+        const b = button(label.replace(/^[^\p{L}\p{N}]+/u,''), 's26-action', () => choose(i));
+        b.dataset.focus = 'choice:'+i;
+        actions.append(b);
+      });
+      const notice = el('p','s26-message',message);
+      notice.setAttribute('role','status');
+      actions.append(notice);
+      const panel = el('div','s26-science');
+      panel.append(speaker,actions);
+      box.append(head,bar,panel);
+      if (focusKey) box.querySelector<HTMLButtonElement>('.s26-tab.on')?.focus({preventScroll:true});
+      return;
+    }
+    if (!science) {
+      const banner = el('picture', 's26-banner');
+      const mobile = el('source'); mobile.media = '(max-width: 700px)'; mobile.srcset = `sklepy/${data.banner}_telefon.png`;
+      const bannerImg = image(`sklepy/${data.banner}_poziomy.png`); bannerImg.alt = data.banner === 'decathlon' ? 'Decathlon wypalony w drewnianym szyldzie' : 'Kupiec przy swoim towarze';
+      banner.append(mobile, bannerImg); left.append(banner);
+    }
     const assortment = el('section', 's26-assortment');
     assortment.append(el('h3', '', selling ? 'Skup' : 'Asortyment'));
     const row = el('div', 's26-stock-row');

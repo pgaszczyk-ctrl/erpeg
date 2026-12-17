@@ -243,10 +243,10 @@ function sprobuj(id: string, seed: number, start: BudynekFortu, domy: BudynekFor
   if (wybrane.size < F.minDomow) return null;
   const lista = [...wybrane];
   const sx = lista.reduce((a, b) => a + srodek(b).x, 0) / lista.length, sy = lista.reduce((a, b) => a + srodek(b).y, 0) / lista.length;
-  // 2. Odludzie i dom gracza.
+  // 2. Najpierw odległość od domu. Dla odrzuconych skupisk nie skanuj zabudowy w promieniu 1–2 km.
+  if (dom && Math.hypot(dom.x - sx, dom.y - sy) < F.odDomuKm * 1000 * M) return null;
   const liczba = F.odludzie.every(([rM, maks]) => t.ileBudynkow(sx, sy, rM * M) <= maks);
   if (!liczba && !(o?.udzial && t.udzial && F.odludzieUdzial.every(([rM, maks]) => t.udzial!(sx, sy, rM * M) <= maks))) return null;
-  if (dom && Math.hypot(dom.x - sx, dom.y - sy) < F.odDomuKm * 1000 * M) return null;
   if (t.zakazane(sx, sy)) return null;
   if (o && !o.drogie()) return null;
 

@@ -159,17 +159,24 @@ export class Etapy {
     return interactionSpot(origin, people, doors, (x,y) => this.host.city.isFree(x,y,5,5), skrotKamery(), (x,y)=>this.host.city.reachesFar(x,y,50));
   }
 
+  /** Positions only, without building quest actions during enemy updates. */
+  ludzie() {
+    const osoby: { x: number; y: number }[] = [...this.givers.values()];
+    for (const l of this.live.values()) if (l.at) osoby.push(l.at);
+    return osoby;
+  }
+
   /** Concrete callbacks: a neighbouring mission can never intercept a selected person's dialogue. */
   interactionTargets(): InteractionTarget[] {
     const out: InteractionTarget[] = [];
     for (const [id,g] of this.givers) out.push({id:`giver:${id}`, x:g.x, y:g.y, kind:'talk',
-      label:tx('Porozmawiaj: ','Talk: ')+g.imie, run:()=>this.host.talkMission(g.rm)});
+      label:g.imie, run:()=>this.host.talkMission(g.rm)});
     for (const [id,l] of this.live) {
       if (!l.at) continue;
       const rm = this.rms.find(r=>r.m.id===id);
       if (!rm) continue;
       const z = zadanieOf(rm.m);
-      out.push({id:`stage:${l.key}`, x:l.at.x, y:l.at.y, kind:'talk', label:tx('Porozmawiaj: ','Talk: ')+l.at.imie,
+      out.push({id:`stage:${l.key}`, x:l.at.x, y:l.at.y, kind:'talk', label:l.at.imie,
         run:()=>{ if(SPOT.has(z.typ)){l.armed=false;this.fire(rm,z,l);} else this.host.dialog({ ...z.dialogueMeta,title:z.postac?.imie??rm.m.tytul,text:z.tekst||z.cel,buttons:[tx('Dobrze','All right')],onChoose:()=>{} }); }});
     }
     for (const rm of this.rms) {
@@ -426,6 +433,7 @@ export class Etapy {
       s.setTint(0x9fd0ff).setAlpha(0.6).setData('chibiTint', 0x9fd0ff);
       sc.tweens.add({ targets: s, alpha: 0.35, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
+    if (live()) return [s]; // GameScene displays the selected name after a short delay.
     const name = sc.add.text(x, y - 24 * SKALA_POSTACI, p.imie, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_150_000);
     return [s, name];
   }

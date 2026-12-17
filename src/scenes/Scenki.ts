@@ -35,6 +35,7 @@ export interface ScenkiHost {
   nagroda(sc: Scenka): void;
   /** Punkty do omijania przy planowaniu. */
   omijaj(x: number, y: number): boolean;
+  przyNpc?(x: number, y: number): boolean;
 }
 
 interface Aktywna {
@@ -199,6 +200,7 @@ export class Scenki {
     for (const i of a.zywi) {
       if (a.czlonkowie.has(i)) continue;
       const q = i === 0 ? sc.elita : sc.czlonkowie[i - 1];
+      if (this.host.przyNpc?.(q.x, q.y)) continue;
       a.czlonkowie.set(i, this.host.spawn(q.kind, q.x, q.y, home, i === 0, sc.id));
     }
   }
@@ -214,6 +216,7 @@ export class Scenki {
       if (!this.planer.zaplanowane(x, y) && !this.city.ready({ x0: x * K - m, y0: y * K - m, x1: (x + 1) * K + m, y1: (y + 1) * K + m })) continue;
       const sc = this.planer.kratka(x, y);
       if (!sc) continue;
+      if (!this.aktywne.has(sc.id) && [sc, sc.elita, ...sc.czlonkowie].some(p => this.host.przyNpc?.(p.x, p.y))) continue;
       widziane.add(sc.id);
       if (!this.aktywne.has(sc.id)) this.aktywne.set(sc.id, this.pokaz(sc));
     }
@@ -221,7 +224,7 @@ export class Scenki {
       if (!widziane.has(id)) { this.schowaj(a); this.aktywne.delete(id); continue; }
       const sc = a.sc, d = Math.hypot(sc.x - px, sc.y - py);
       const czysta = this.stan.czyste.has(id);
-      if (!czysta && d < SCENKI.aktywacjaM * M) this.spawnGrupy(a);
+      if (!czysta && d < SCENKI.aktywacjaM * M && !this.host.przyNpc?.(sc.x, sc.y)) this.spawnGrupy(a);
       else if (d > SCENKI.despawnM * M) for (const [i, m] of [...a.czlonkowie]) if (this.host.despawn(m)) a.czlonkowie.delete(i);
       // Trop: podpowiedź raz na scenkę, gdy bohater mija ślad.
       if (!czysta && !this.stan.podpowiedziane.has(id)) {

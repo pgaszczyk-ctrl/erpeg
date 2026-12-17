@@ -95,7 +95,9 @@ export class Orchards {
   /** Trees planted by hand (the QR demo), shown whatever the ground. */
   private planted: FruitTree[] = [];
 
-  constructor(private scene: Phaser.Scene, private city: CityMap) {}
+  constructor(private scene: Phaser.Scene, private city: CityMap, private sezon: (x: number, y: number) => boolean) {}
+
+  dostepne(t: FruitTree) { return t.left > 0 && this.sezon(t.x, t.y); }
 
   plant(x: number, y: number, fruit: Owoc, left: number): FruitTree {
     const t: FruitTree = { id: `p:${this.planted.length}`, x, y, fruit, left };
@@ -140,6 +142,9 @@ export class Orchards {
         t.sprite?.destroy();
         t.sprite = undefined;
         this.active.delete(t);
+      } else {
+        const frame = this.dostepne(t) ? 'full' : 'bare';
+        if (t.sprite && t.sprite.frame.name !== frame) t.sprite.setFrame(frame);
       }
     }
     const { areas } = this.city.query({ x0: px - NEAR, y0: py - NEAR, x1: px + NEAR, y1: py + NEAR });
@@ -151,12 +156,12 @@ export class Orchards {
         if (t.sprite || Math.hypot(t.x - px, t.y - py) > NEAR) continue;
         if (WYGLAD_09 && list === this.planted) {
           const d = drzewo09Tekstura(this.scene, t.fruit);
-          t.sprite = this.scene.add.image(t.x, t.y, d.key, t.left > 0 ? 'full' : 'bare').setOrigin(d.ox, d.oy).setScale(1 / GEN_DOTS).setDepth(t.y);
+          t.sprite = this.scene.add.image(t.x, t.y, d.key, this.dostepne(t) ? 'full' : 'bare').setOrigin(d.ox, d.oy).setScale(1 / GEN_DOTS).setDepth(t.y);
           this.active.add(t);
           continue;
         }
         t.sprite = this.scene.add
-          .image(t.x, t.y, TREE_TEX[t.fruit]!, t.left > 0 ? 'full' : 'bare')
+          .image(t.x, t.y, TREE_TEX[t.fruit]!, this.dostepne(t) ? 'full' : 'bare')
           .setOrigin(0.5, 0.92)
           .setScale(artScale(TREE_TEX[t.fruit]!))
           .setDepth(t.y);
@@ -199,7 +204,7 @@ export class Orchards {
 
   /** Fruit trees standing within `r` of (x, y) (for the ACT button). */
   near(x: number, y: number, r: number): FruitTree[] {
-    return [...this.active].filter((t) => Math.hypot(t.x - x, t.y - y) <= r);
+    return [...this.active].filter((t) => Math.hypot(t.x - x, t.y - y) <= r && this.dostepne(t));
   }
 
   /** Shakes the tree and takes one fruit off it; false when it's bare. */
@@ -207,7 +212,7 @@ export class Orchards {
     if (t.sprite) {
       this.scene.tweens.add({ targets: t.sprite, angle: { from: -6, to: 6 }, duration: 60, yoyo: true, repeat: 1, onComplete: () => t.sprite?.setAngle(0) });
     }
-    if (t.left <= 0) return false;
+    if (!this.dostepne(t)) return false;
     t.left--;
     if (t.left === 0) t.sprite?.setFrame('bare');
     return true;
@@ -501,7 +506,7 @@ export class StreetEnemies {
     private density = 1,
     /** Per-login seed: new gangs every time. */
     private seed = 0,
-    private events: { bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
+    private events: { przyNpc?: (x: number, y: number) => boolean; bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
   ) {
     // Mist taken off the display list isn't destroyed by the scene's shutdown: do it here.
     scene.events.once('shutdown', () => { for (const g of this.gangs) if (g.fog?.zdjeta) this.dropMist(g); });
@@ -509,7 +514,7 @@ export class StreetEnemies {
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
-    if (punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
+    if (this.events.przyNpc?.(x, y) || punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
     return this.avoid.some((p) => Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d);
   }
 
@@ -684,15 +689,21 @@ export class StreetEnemies {
         }
         this.tell(g);
         if (!g.alive.size && g.boss === 'none') {
-          g.boss = 'out';
-          const p = this.city.isFree(g.x, g.y, 6, 6) ? { x: g.x, y: g.y } : this.city.freeNear(g.x, g.y);
-          g.bossObj = this.spawn({ x: p.x, y: p.y, kind: g.kind.herszt }, g);
-          this.spawnEscort(g, p);
-          this.events.bossOut(g);
+          this.tryBoss(g);
         }
         return;
       }
     }
+  }
+
+  // A passer-by may have reached a planned point. Retry without marking the boss as spawned.
+  private tryBoss(g: Gang) {
+    const p = this.city.isFree(g.x, g.y, 6, 6) ? g : this.city.freeNear(g.x, g.y);
+    if (this.events.przyNpc?.(p.x, p.y)) return;
+    g.boss = 'out';
+    g.bossObj = this.spawn({ x: p.x, y: p.y, kind: g.kind.herszt }, g);
+    this.spawnEscort(g, p);
+    this.events.bossOut(g);
   }
 
   /** The boss's guards: one more per level threshold the hero has passed; from a higher level one may be a berserker. */
@@ -705,6 +716,7 @@ export class StreetEnemies {
       const a = (i / Math.max(1, n)) * Math.PI * 2 + Math.PI / 4;
       const x = at.x + Math.cos(a) * 16, y = at.y + Math.sin(a) * 12;
       const p = this.city.isFree(x, y, 4, 4) ? { x, y } : this.city.freeNear(x, y);
+      if (this.events.przyNpc?.(p.x, p.y)) continue;
       this.spawn(this.forNow({ x: p.x, y: p.y, kind: this.kindAt(p.x, p.y), berserk: i === berserk }, 1000 + i, g), g);
     }
   }
@@ -735,16 +747,19 @@ export class StreetEnemies {
       } else if (g.fog) this.dropMist(g);
       if (g.clearedAt) continue;
       // Walking into a territory: say how many are there.
-      if (d < g.r && g.spots && !g.said) this.tell(g);
+      if (d < g.r && g.spots && !g.said && !this.events.przyNpc?.(px, py)) this.tell(g);
       const near = d < g.r + 350 * PX_PER_M;
       if (near) {
         if (!g.spots) {
           if (!this.city.ready({ x0: g.x - g.r, y0: g.y - g.r, x1: g.x + g.r, y1: g.y + g.r })) continue;
           this.makeSpots(g);
         }
+        if (g.boss === 'none' && g.spots?.length && !g.alive.size) this.tryBoss(g);
         for (const i of g.alive) {
           if (g.members.has(i)) continue;
-          g.members.set(i, this.spawn(this.forNow(g.spots![i], i, g), g));
+          const spot = g.spots![i];
+          if (this.events.przyNpc?.(spot.x, spot.y)) continue;
+          g.members.set(i, this.spawn(this.forNow(spot, i, g), g));
         }
       } else if (d > g.r + 700 * PX_PER_M) {
         // Far away: the members go home (unless chasing), still alive for later.

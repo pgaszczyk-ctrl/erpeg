@@ -18,7 +18,7 @@ class VectorTile {
 }
 const state = { at: null, tu: null, abandoned: null, gen: {}, story: {}, byl: [], coins: 123, missions: { done: 'done' } };
 let rejectIndex = false;
-const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, setTimeout, VectorTile, PbfReader: class {},
+const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, setTimeout, AbortSignal, VectorTile, PbfReader: class {},
   PMTiles: class { async getZxy(z, x, y) { return z === fixture.z && x === fixture.x && y === fixture.y ? { data: new ArrayBuffer(0) } : null; } },
   Terrain: class { maxSlope = 1; slopeAt() { return 0; } async load() {} },
   SZOPY: { usunM2: 30, przejscieM2: 60, domyslniePieter: 2 }, session: state,
@@ -31,7 +31,7 @@ const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, s
     return { ok: true, json: async () => raw };
   },
 });
-for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/map/world.ts', 'src/travel.ts'])
+for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts', 'src/map/world.ts', 'src/travel.ts'])
   vm.runInContext(source(p), ctx, { filename: p });
 ctx.useWorldSource({});
 await ctx.loadWorld();

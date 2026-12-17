@@ -28,6 +28,7 @@ const BLACHY: Record<string, number[]> = {
 const TYNK = P(['#7e7868', '#a49c88', '#c6bea8', '#ddd6c2', '#f1ecdc']);
 const CEGLA = P(['#4e2723', '#6e362c', '#8a4836', '#a5644a', '#bc7c5c']);
 const OKNO = hex('#2c2c3a');
+const hexOkna = hex('#568692');
 const TARCZA = hex('#f4efe0');
 
 type Strefa = 'polac' | 'beben' | 'kopula' | 'spirala' | 'zegar' | 'helm' | 'maszt' | 'kula' | 'dzwon';
@@ -79,14 +80,15 @@ const FORMY: Record<RodzajDachu, Forma> = {
   },
   // Library: a slate roof rising into a round tower wound with a brass spiral, ending in a patinated spire.
   biblioteka: {
-    wys: 2.5, rMaks: 30, szczyt: 'kula', polacDo: 0.1,
-    polac: (s) => [BLACHY.lupek, BLACHY.miedz, BLACHY.patyna][Math.floor(hash(s, 61, 3) * 3)],
-    kopula: () => BLACHY.patyna,
+    wys: 12.5, rMaks: 13, szczyt: 'kula', polacDo: .06,
+    polac: () => BLACHY.mosiadz,
+    kopula: (s) => hash(s, 61, 3) < .5 ? BLACHY.patyna : BLACHY.miedz,
     profil: (t) => {
-      if (t < 0.1) return { s: lerp(1, 0.4, t / 0.1), k: lerp(0, 1, t / 0.1), z: 'polac' };
-      if (t < 0.64) return { s: 0.4, k: 1, z: 'spirala' };
-      if (t < 0.67) return { s: lerp(0.4, 0.47, (t - 0.64) / 0.03), k: 1, z: 'helm' };
-      return { s: 0.47 * (1 - (t - 0.67) / 0.33), k: 1, z: 'helm' };
+      if (t < .06) return { s: lerp(1, .72, t/.06), k: 1, z: 'polac' };
+      if (t < .73) return { s: .72, k: 1, z: 'spirala' };
+      if (t < .76) return { s: lerp(.72, 1, (t-.73)/.03), k: 1, z: 'helm' };
+      const u = (t-.76)/.24;
+      return { s: (1-u)**1.55, k: 1, z: 'helm' };
     },
   },
   // University: an observatory dome of patinated copper on a low drum, the telescope's slit facing south.
@@ -204,9 +206,11 @@ export function dachSwiatyni(o: Obraz, pierscien: number[], rodzaj: RodzajDachu,
   const kolor = new Uint32Array(o.w * o.h);
   const Lx = -0.55, Ly = -0.45, Lz = 0.7;
   const krokT = 0.22 / Math.max(8, H);
+  const stopien = (kat: number,t: number) => (Math.floor(kat*36)/36 + (t-.06)/.67*4 + .65)%1;
   const punkt = (k: number, t: number) => {
     const { s, k: okr } = F.profil(t);
-    const r = s * ((1 - okr) * rho[k] + okr * rKolo);
+    const schody = rodzaj === 'biblioteka' && rKolo>8 && t>.06 && t<.73 && stopien(k/KATY,t)<.12;
+    const r = (schody ? .97 : s) * ((1 - okr) * rho[k] + okr * rKolo);
     const a = (k / KATY) * Math.PI * 2;
     return [cx + Math.cos(a) * r, cy + Math.sin(a) * r, t * H];
   };
@@ -250,10 +254,19 @@ export function dachSwiatyni(o: Obraz, pierscien: number[], rodzaj: RodzajDachu,
           break;
         }
         case 'spirala': {
-          // A brass band wound round the plastered tower, narrow windows between the turns.
-          const fsp = (kat * 1 + t * 5 + 10) % 1;
-          const okno = Math.abs(((kat * 8) % 1) - 0.5) < 0.07 && fsp > 0.45 && fsp < 0.75;
-          kolor[id] = fsp < 0.22 ? ton(BLACHY.mosiadz, jas + 0.15) : okno ? OKNO : ton(TYNK, jas * 0.9 + 0.1);
+          // Round, brass-rimmed portholes, vertical plumbing and a stepped external gallery.
+          const large = rKolo > 8, floor = (t-.06)/.67 * (large ? 4 : 2);
+          const u = ((kat*4+.39)%1-.5) * 1.13*rKolo;
+          const v = (floor%1-.54)*.67*H/(large ? 4 : 2);
+          const d = Math.hypot(u,v) / Math.max(1.75,rKolo*.29);
+          const pipe = Math.abs(kat-.155)*rKolo*4.5;
+          const stair = stopien(kat,t);
+          const brass = BLACHY.mosiadz;
+          kolor[id] = pipe < 1.6 ? brass[pipe < .5 ? 4 : 1]
+            : large && stair < .12 ? brass[stair < .05 ? 4 : 1]
+            : large && stair < .35 && (stair > .31 || (kat*18)%1 < .12) ? ton(brass)
+            : d < .52 ? hexOkna : d < .77 ? OKNO : d < 1.12 ? ton(brass, jas+.15)
+            : floor%1 < .04 ? ton(BLACHY.miedz) : ton(TYNKS, jas*.85+.12);
           break;
         }
         case 'zegar': {

@@ -141,3 +141,24 @@
 #shop .s26-quantity input:invalid{border-color:#a43628}
 #shop .s26-quantity span{white-space:nowrap;font-size:16px}
 @media(max-height:600px),(max-width:700px){#shop .s26-quantity{gap:4px;margin:0}#shop .s26-quantity button{width:38px}}
+
+/* The first merchant tab has dialogue buttons in place of the item grid. */
+#shop .s26-science{display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:16px;margin:16px 12px 0;overflow:auto;min-height:0}
+#shop .s26-speaker{text-align:center;font-size:19px;line-height:1.35;color:#f6deb1;align-self:start}
+#shop .s26-speaker img{display:block;width:100%;height:clamp(110px,29dvh,260px);object-fit:contain;object-position:bottom;border-bottom:4px ridge #ac834c;background:radial-gradient(ellipse at bottom,#805934,transparent 71%)}
+#shop .s26-speaker p{margin:12px auto;max-width:34ch}
+#shop .s26-choices{display:grid;gap:10px}
+#shop .s26-choices .s26-action{font-size:18px;min-height:56px;margin:0;padding:7px 21px;line-height:1.16}
+@media(max-width:700px),(max-height:600px){
+ #shop .s26-science{margin:8px 0 0;gap:10px;align-items:start}
+ #shop .s26-speaker{font-size:16px}
+ #shop .s26-choices .s26-action{font-size:16px;min-height:46px;border-width:4px}
+}
+@media(max-width:540px) and (orientation:portrait){
+ html:not(.exp-obrot) #shop .s26-science{display:block;padding:0 6px 6px}
+ html:not(.exp-obrot) #shop .s26-speaker img{height:clamp(100px,21dvh,185px)}
+}
+
+html.exp-obrot #shop .s26-speaker img{height:clamp(86px,34dvw,164px)}
+#shop .s26-choices .s26-message:empty{display:none}
+#shop .s26-choices{padding-bottom:4px}

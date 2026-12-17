@@ -11,10 +11,13 @@ import { lang } from '../i18n';
 import { PMTiles, type Source, type RangeResponse } from 'pmtiles';
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
+import { discoveryPlan } from './planOdkryc';
+import { punktPamieci } from '../content/miejscaPamieci';
+import { Crossings, type Span } from './poziomy';
 import { Terrain } from './terrain';
 import { WORLD_ARCHIVE } from './worldRules';
 import { SZOPY } from '../content/budynki';
-import { CityMap, PX_PER_M, type Building, type Place, type RawTile, type WorldLoader } from './CityMap';
+import { CityMap, PX_PER_M, type Building, type Place, type SourceSpan, type RawTile, type WorldLoader } from './CityMap';
 
 /** The bucket holding the immutable world map archives (not stored in the repository). */
 export const WORLD_BASE = 'https://pub-e885d1b5314941a1bc22df18bed8e25d.r2.dev';
@@ -43,11 +46,44 @@ export function useWorldSource(src: Source) {
 }
 export type { Source, RangeResponse };
 
+function projectSpans(map:CityMap,rows:SourceSpan[]):Span[]{
+  return rows.map(([level,kind,layer,path])=>({level,kind,layer,pts:path.map(([lon,lat])=>map.fromLatLon(lat,lon))}));
+}
+export function installCrossings(map:CityMap){
+  const c=map.crossings=new Crossings(PX_PER_M,(x,y)=>map.toLatLon(x,y));
+  map.onTile(box=>map.markCrossings(box));
+  if(map.sourceSpans.length){
+    c.add(projectSpans(map,map.sourceSpans));
+    if(map.lines.length)map.markCrossings({x0:map.minX,y0:map.minY,x1:map.width,y1:map.height});
+  }
+}
+
+const bins=new Set<string>(),supplements=new Map<string,Promise<SourceSpan[]>>();
+export function setLevelSources(keys:string[]){bins.clear();for(const k of keys)bins.add(k)}
+async function supplement(map:CityMap,north:number,west:number,south:number,east:number){
+  const jobs:Promise<SourceSpan[]>[]=[];
+  if(!bins.size)return [];
+  for(let x=Math.floor(west*10);x<=Math.floor(east*10);x++)for(let y=Math.floor(south*10);y<=Math.floor(north*10);y++){
+    const key=x+'_'+y;
+    if(!bins.has(key))continue;
+    let job=supplements.get(key);
+    if(!job){
+      job=fetch('map/levels/'+key+'.json').then(r=>{if(!r.ok)throw Error('Missing levels');return r.json() as Promise<SourceSpan[]>});
+      if(supplements.size>=16)supplements.delete(supplements.keys().next().value!);
+      supplements.set(key,job);
+    }
+    jobs.push(job.catch(()=>{supplements.delete(key);return []}));
+  }
+  return projectSpans(map,(await Promise.all(jobs)).flat());
+}
+
 /** Low-level projection, also used to read old saves. New arrivals use travel.getSurfaceMap. */
 export function worldMap(lat: number, lon: number) {
   const id = `w:${lat.toFixed(4)},${lon.toFixed(4)}`;
   return CityMap.world(id, { lat, lon }, (map) => {
+    installCrossings(map);
     map.terrain = new Terrain((x, y) => map.toLatLon(x, y), PX_PER_M);
+    map.onTile(discoveryPlan(map,PX_PER_M,punktPamieci));
     return worldLoader(map);
   });
 }
@@ -261,6 +297,9 @@ function placeKind(p: Record<string, unknown>): Place['kind'] | null {
   const kind = String(p.kind ?? '');
   const detail = String(p.kind_detail ?? '');
   if (kind === 'car_repair' || detail === 'car_repair') return 'workshop';
+  const source=String(p.amenity??detail);
+  if (source==='library')return 'library';
+  if (source==='kindergarten'||source==='preschool'||kind==='preschool')return 'school';
   const named = !!p.name;
   switch (kind) {
     case 'supermarket': return 'shop';
@@ -430,15 +469,30 @@ function worldLoader(map: CityMap): WorldLoader {
     });
     const named: { pts: number[][]; name: string }[] = [];
     each('roads', (f, i, pr) => {
-      if (f.type !== 2 || f.properties.is_tunnel) return;
+      if (f.type !== 2) return;
       const p = f.properties;
       // Rails: only the main lines – sidings, yards and spurs made freight yards look like a giant station.
       const side = p.service === 'yard' || p.service === 'siding' || p.service === 'spur' || p.service === 'crossover';
       const kind = p.kind === 'rail' ? (p.kind_detail === 'tram' ? 'tram' : p.kind_detail === 'rail' && !side ? 'rail' : null) : ROAD[String(p.kind_detail ?? p.kind)];
       if (!kind) return;
-      const flags = p.is_bridge ? 1 : 0;
+      const yes=(v:unknown)=>v===true||v===1||v==='1'||v==='yes';
+      const tunnel=yes(p.is_tunnel)||yes(p.tunnel)||p.brunnel==='tunnel';
+      const bridge=yes(p.is_bridge)||yes(p.bridge)||p.brunnel==='bridge';
+      const layer=Number(p.layer??(bridge?1:-1));
       f.loadGeometry().forEach((g, j) => {
         const pts = g.map(pr);
+        if(bridge!==tunnel && kind!=='rail'&&kind!=='tram'&&kind!=='platform'&&kind!=='steps'&&
+           Number.isFinite(layer)&&(bridge?layer>=0:layer<=0)&&g.length>=2){
+          const cut=(v:typeof g[number])=>{
+            const dx=v.x<0?-1:v.x>f.extent?1:0,dy=v.y<0?-1:v.y>f.extent?1:0;
+            if(dx||dy)(out.neighbours??=[]).push([tx+dx,ty+dy]);
+            return !!(dx||dy);
+          };
+          (out.spans??=[]).push({level:bridge?1:-1,kind,layer,cutA:cut(g[0]),cutB:cut(g[g.length-1]),
+            pts:pts.map(([x,y])=>({x:x*k,y:y*k}))});
+        }
+        if(tunnel)return;
+        const flags=bridge?1:0;
         out.l.push([idOf(2, i * 8 + (j & 7)), kind, flags, flat(pts), (p.name as string) || 0]);
         if (p.name && kind !== 'rail' && kind !== 'tram') named.push({ pts, name: String(p.name) });
       });
@@ -514,12 +568,14 @@ function worldLoader(map: CityMap): WorldLoader {
       const kind = placeKind(f.properties);
       if (!kind) return;
       const [x, y] = pr(f.loadGeometry()[0][0]);
-      const fallback = f.properties.kind === 'pharmacy'
+      const preschool=kind==='school'&&[f.properties.kind,f.properties.amenity,f.properties.kind_detail]
+          .some(k=>k==='kindergarten'||k==='preschool');
+      const fallback = preschool ? (lang==='pl'?'Przedszkole':'Preschool') : f.properties.kind === 'pharmacy'
         ? (lang === 'pl' ? 'Apteka' : 'Pharmacy')
         : (lang === 'pl' ? DEFAULT_NAME[kind] : DEFAULT_NAME_EN[kind]);
       const name = (f.properties[lang === 'pl' ? 'name:pl' : 'name:en'] as string) || (f.properties.name as string) || fallback || kind;
       if (kind === 'school') {
-        out.p!.push([kind, name, x * k, y * k, String(f.properties['isced:level'] ?? f.properties.kind_detail ?? '')]);
+        out.p!.push([kind, name, x * k, y * k, preschool ? 'kindergarten' : String(f.properties['isced:level'] ?? f.properties.kind_detail ?? '')]);
         return;
       }
       out.p!.push(kind === 'church' && f.properties.kind_detail ? [kind, name, x * k, y * k, String(f.properties.kind_detail)] : [kind, name, x * k, y * k]);
@@ -559,16 +615,25 @@ function worldLoader(map: CityMap): WorldLoader {
     const a = { lat: Math.max(...rogi.map((r) => r.lat)), lon: Math.min(...rogi.map((r) => r.lon)) };
     const b = { lat: Math.min(...rogi.map((r) => r.lat)), lon: Math.max(...rogi.map((r) => r.lon)) };
     const parts: Promise<RawTile>[] = [];
+    const used=new Set<number>();
+    const extra=supplement(map,a.lat,a.lon,b.lat,b.lon);
+    const getPart=(tx:number,ty:number)=>{
+        if(tx<0||ty<0||tx>=n||ty>=n||used.has(tx*n+ty))return;
+        used.add(tx*n+ty);
+        const key=tx*n+ty;
+        let job=done.get(key);
+        if(!job){
+          job=convert(tx,ty);
+          if(done.size>=48)done.delete(done.keys().next().value!);
+          done.set(key,job);
+          job.catch(()=>done.delete(key));
+        }
+        return job;
+    };
     for (let tx = tileX(a.lon); tx <= tileX(b.lon); tx++)
       for (let ty = tileY(a.lat); ty <= tileY(b.lat); ty++) {
-        const key = tx * n + ty;
-        let job = done.get(key);
-        if (!job) {
-          job = convert(tx, ty);
-          done.set(key, job);
-          job.catch(() => done.delete(key));
-        }
-        parts.push(job);
+        const part=getPart(tx,ty);
+        if(part)parts.push(part);
       }
     const lat = (a.lat + b.lat) / 2, lon = (a.lon + b.lon) / 2;
     const nn = 2 ** ZL;
@@ -577,6 +642,22 @@ function worldLoader(map: CityMap): WorldLoader {
     const towns = Promise.all([-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy =>
       placesOfTile((cx + dx + nn) % nn, cy + dy, lang))));
     const [all, nearby] = await Promise.all([Promise.all(parts), towns.catch(() => null), map.terrain?.load(box)]);
+    // A clipped span must have both portals before it can replace the old
+    // surface bridge. Look one source tile beyond the requested box only
+    // in the actual cut directions. Missing continuations stay flat.
+    const halo=all.flatMap(t=>t.neighbours??[]).map(([x,y])=>getPart(x,y)).filter((p):p is Promise<RawTile>=>!!p);
+    const adjacent=await Promise.all(halo.map(p=>p.catch(()=>null)));
+    const margin=250*PX_PER_M;
+    const relevant=(s:Span)=>{
+      const x=s.pts.map(p=>p.x),y=s.pts.map(p=>p.y);
+      return Math.min(...x)<box.x1+margin && Math.max(...x)>box.x0-margin &&
+             Math.min(...y)<box.y1+margin && Math.max(...y)>box.y0-margin;
+    };
+    const primary=[...await extra,...all.flatMap(t=>t.spans??[])].filter(relevant);
+    const cuts=primary.flatMap(s=>[...(s.cutA?[s.pts[0]]:[]),...(s.cutB?[s.pts.at(-1)!]:[])]);
+    const spans=primary.concat(adjacent.flatMap(t=>t?.spans??[]).filter(s=>relevant(s)||
+      cuts.some(p=>s.pts.some(q=>Math.abs(p.x-q.x)<120*PX_PER_M&&Math.abs(p.y-q.y)<120*PX_PER_M))));
+    if(spans.length)map.crossings!.add(spans,{heightAt:(x,y)=>map.terrain?.heightAt?.(x,y)??NaN});
     const townM = nearby === null ? 0 : Math.min(20000, ...nearby.flat().filter(p => p.size !== 'village').map(p =>
       Math.hypot((p.lat - lat) * 111320, (p.lon - lon) * 111320 * Math.cos(lat * Math.PI / 180)) - p.r));
     // Places belong to the game tile they stand in (each is added once).

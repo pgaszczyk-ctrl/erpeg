@@ -150,7 +150,7 @@ export function brylaNaDachu(obraz: Obraz, pierscien0: number[], forma: RodzajDa
     }
   } else if (forma === 'biblioteka') {
     // The spiral tower breathes a little steam from a brass pipe under its cone.
-    const y0 = szczyt + Math.round(H * 0.38), x0 = Math.round(nizej(H * 0.38) + rKolo * 0.38);
+    const y0 = szczyt + Math.round(H * .29), x0 = Math.round(nizej(H * .29) + rKolo * .68);
     for (let k = 0; k < 5; k++) { put(x0 - k * SK, y0 - k, MOS[k === 4 ? 4 : 2]); put(x0 + 1 - k * SK, y0 - k, MOS[1]); }
     para.push([Math.round(x0 - 6 * SK), y0 - 6, 16]);
     obrysujNowe(out, przed);
