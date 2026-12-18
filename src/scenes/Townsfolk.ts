@@ -10,6 +10,7 @@ import { GAZETA } from '../content/gazeta';
 import { LUDZIE_W_DESZCZU } from '../content/pogoda';
 import { rng } from '../rng';
 import { rownolegla } from '../gen';
+import type { RuchUliczny, Ucieczka } from './RuchUliczny';
 import { Walker } from './FixedNpcs';
 
 // People strolling along the cobbled (car) streets: 2 per 200 m. Most only
@@ -40,6 +41,7 @@ export interface Folk {
   gone?: boolean;
   /** Waiting for the hero to bring back what imps stole (stands still). */
   waiting?: boolean;
+  ucieczka?: Ucieczka;
   pauseCheckAt?: number;
   restingUntil?: number;
   /** An umbrella over the head in the rain (drawn by code until the artist's one). */
@@ -224,7 +226,7 @@ export class Townsfolk {
   /** The weather changed: people strolling around are made again (fewer and with umbrellas in the rain, or back out after it). */
   rethink() {
     for (const f of [...this.active]) {
-      if (f.away || f.waiting || f.route || f.gone) continue;
+      if (f.away || f.waiting || f.route || f.gone || f.ucieczka || f.sprite?.visible) continue;
       f.sprite?.destroy();
       f.sprite = undefined;
       f.umbrella?.destroy();
@@ -257,7 +259,7 @@ export class Townsfolk {
     return g;
   }
 
-  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean) {
+  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean, ruch: RuchUliczny) {
     if (this.noc !== this.byloCiemno) {
       this.byloCiemno = this.noc;
       this.rethink();
@@ -281,7 +283,9 @@ export class Townsfolk {
       for (let cy = c0y; cy <= c1y; cy++) {
         for (let cx = c0x; cx <= c1x; cx++) {
           for (const f of this.folkOf(cx, cy)) {
-            if (this.active.has(f) || Math.abs(f.x - px) > NEAR || Math.abs(f.y - py) > NEAR) continue;
+            if (f.gone || this.active.has(f) || Math.abs(f.x - px) > NEAR || Math.abs(f.y - py) > NEAR) continue;
+            // A new cell must not introduce a pedestrian into a patrol or a restored group.
+            if (!f.waiting && f.role !== 'gazeciarz' && !f.ucieczka && (!ruch.bezpiecznie(f.x, f.y) || !ruch.pozaWalka(f))) continue;
             if (this.noc && !f.waiting && !f.route && f.role !== 'gazeciarz' &&
                 hash(f.id + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000) continue;
             // In the rain fewer people are out (always the same ones stay at home).
@@ -305,16 +309,23 @@ export class Townsfolk {
         continue;
       }
       const ox = f.x, oy = f.y;
-      if (f.route && f.cum) {
+      if (!f.waiting && f.role !== 'gazeciarz' && ruch.ewakuuj(f, dt, now)) {
+        // Keep rendering and animating the same sprite throughout the evacuation.
+      } else if (f.route && f.cum) {
         // On an errand: along the streets to the place, then in through the door.
-        f.along = (f.along ?? 0) + SPEED * 1.4 * dt;
+        const along = (f.along ?? 0) + SPEED * 1.4 * dt;
         const total = f.cum[f.cum.length - 1];
         let i = 1;
-        while (i < f.cum.length - 1 && f.cum[i] < f.along) i++;
-        const t = Math.max(0, Math.min(1, (f.along - f.cum[i - 1]) / ((f.cum[i] - f.cum[i - 1]) || 1)));
-        f.x = f.route[(i - 1) * 2] + (f.route[i * 2] - f.route[(i - 1) * 2]) * t;
-        f.y = f.route[(i - 1) * 2 + 1] + (f.route[i * 2 + 1] - f.route[(i - 1) * 2 + 1]) * t;
-        if (f.along >= total) {
+        while (i < f.cum.length - 1 && f.cum[i] < along) i++;
+        const t = Math.max(0, Math.min(1, (along - f.cum[i - 1]) / ((f.cum[i] - f.cum[i - 1]) || 1)));
+        const x = f.route[(i - 1) * 2] + (f.route[i * 2] - f.route[(i - 1) * 2]) * t;
+        const y = f.route[(i - 1) * 2 + 1] + (f.route[i * 2 + 1] - f.route[(i - 1) * 2 + 1]) * t;
+        if (ruch.przejscie(f, { x, y })) {
+          f.x = x;
+          f.y = y;
+          f.along = along;
+        }
+        if ((f.along ?? 0) >= total) {
           f.gone = true;
           const s = f.sprite;
           this.scene.tweens.add({ targets: s, alpha: 0, duration: 500, onComplete: () => s.setVisible(false) });
@@ -338,7 +349,7 @@ export class Townsfolk {
           if (!this.noc && this.city.areaKindsAt(f.x, f.y).includes('plaza')) f.restingUntil = now + 2400;
         }
         if (now >= (f.restingUntil ?? 0)) {
-          f.walker.step(dt);
+          f.walker.stepSafe(dt, (a, b) => ruch.przejscie(a, b));
           f.x = f.walker.x;
           f.y = f.walker.y;
         }
@@ -362,6 +373,11 @@ export class Townsfolk {
     }
   }
 
+  // Fog and sprite visibility must never decide whether a spawn is safe.
+  naUlicy() {
+    return [...this.active].filter(f => !f.away && !f.gone);
+  }
+
   peopleEnRoute3d() { return [...this.active].filter(f=>!f.away&&!f.gone&&f.route&&f.sprite?.visible); }
   interactionPeople() { return [...this.active].filter(f=>!f.away&&!f.gone&&!f.route&&f.sprite?.visible); }
 
@@ -373,6 +389,8 @@ export class Townsfolk {
 
   /** Off to a place along the streets (after telling the hero about it). */
   sendTo(f: Folk, route: number[]) {
+    const start = f.ucieczka?.slad[0] ?? f;
+    route = [start.x, start.y, ...route];
     const cum = [0];
     for (let i = 2; i < route.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(route[i] - route[i - 2], route[i + 1] - route[i - 1]));
     f.route = route;

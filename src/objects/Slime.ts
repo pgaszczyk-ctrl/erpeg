@@ -1,6 +1,8 @@
+import { kolorWroga, mniejRuchu, rysujPasekHp } from '../ui/paskiHp';
 import { rotate } from '../map/obrot';
 import Phaser from 'phaser';
-import { tx } from '../i18n';
+import { lang, tx } from '../i18n';
+import { kartaRodzaju } from '../content/bestiariusz';
 import { comicHud } from '../ui/comicHud';
 import { comicBurst } from '../ui/comicBurst';
 import { ODPORNOSCI, NIEWRAZLIWOSC_DO_POZIOMU, ODPORNOSC_POCZATKUJACEGO, mnoznikZywiolu, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from '../content/zywioly';
@@ -168,6 +170,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
   vel = new Phaser.Math.Vector2();
   hp: number;
   huntStars = 0;
+  restored?: boolean;
+  power?: number;
   ignoresTraveller = false;
   poziomLochu = 0;
   skokBandytow = false;
@@ -180,8 +184,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
   get poziomWroga() { return Math.max(1, this.poziomLochu || this.huntStars); }
 
   get nazwaWalki() {
+    const karta = lang === 'en' ? kartaRodzaju(this.kindId) : undefined;
+    const imie = karta?.rodzaje.length === 1 ? karta.nazwa() : this.kind.name;
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
-      : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.okaz ? tx('Okaz · ', 'Trophy · ') + this.kind.name : this.kind.name;
+      : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.okaz ? tx('Okaz · ', 'Trophy · ') + imie : imie;
     const stars = Math.min(5, this.poziomLochu || this.huntStars);
     return stars ? '★'.repeat(stars) + '\n' + nazwa : nazwa;
   }
@@ -239,6 +245,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private aura?: Phaser.GameObjects.Sprite;
   /** The shared GLB renderer replaces only this actor's picture. */
   model3d = false;
+  wysokoscChibi = 0;
   modelDeathMs = 1250;
   modelHitAt = -Infinity;
   modelDeathAt = -Infinity;
@@ -327,35 +334,38 @@ export class Slime extends Phaser.GameObjects.Sprite {
     return this.hp <= 0;
   }
 
-  private ostrzezenie?: Phaser.GameObjects.Container;
   private kontur?: Phaser.GameObjects.Sprite;
+  private static readonly IMPULS_MS = 420;
+  private wykryl = false;
+  private impulsDo = 0;
 
-  /** Visible before aggro, with the same sprite frame and an upright, high-contrast warning sign. */
-  oznaczBandyte(hostile: boolean) {
+  /** Bandyta wyróżnia się już na patrolu. Inne stwory zaznaczamy podczas pościgu. */
+  oznaczWroga(hostile: boolean) {
+    const wykryl = hostile && this.chasing;
+    const now = this.scene.time.now;
+    if (wykryl && !this.wykryl) this.impulsDo = now + Slime.IMPULS_MS;
+    this.wykryl = wykryl;
     const view = this.scene.cameras.main.worldView;
-    const show = hostile && this.visible && !this.isDead && !this.inAir && this.alpha > .3 &&
-      this.x > view.left - 40 && this.x < view.right + 40 && this.y > view.top - 40 && this.y < view.bottom + 40;
-    if (!show) {
-      this.ostrzezenie?.setVisible(false);
+    if (!hostile || (!wykryl && this.kindId !== 'bandyta') || !this.visible || this.isDead ||
+        this.inAir || this.alpha <= .3 || this.x < view.left - 40 || this.x > view.right + 40 ||
+        this.y < view.top - 40 || this.y > view.bottom + 40) {
       this.kontur?.setVisible(false);
       return;
     }
-    if (!this.ostrzezenie) {
-      const g = this.scene.add.graphics();
-      g.setScale(.8);
-      g.fillStyle(0x211423).fillTriangle(0, -6, -6.5, 5, 6.5, 5);
-      g.fillStyle(0xffedb5).fillTriangle(0, -4.5, -5, 4, 5, 4);
-      g.fillStyle(0x271323).fillRect(-.72, -1.6, 1.44, 3).fillRect(-.72, 2, 1.44, 1.3);
-      this.ostrzezenie = this.scene.add.container(this.x, this.y, [g]).setDepth(1_000_101).setData('nadGlowa', this);
+    if (!this.kontur) {
       this.kontur = this.scene.add.sprite(this.x, this.y, this.texture.key, this.frame.name)
-        .setTint(0xff6845).setTintMode(Phaser.TintModes.FILL);
-      this.once('destroy', () => { this.ostrzezenie?.destroy(); this.kontur?.destroy(); });
+        .setTintMode(Phaser.TintModes.FILL);
+      // Renderer Canvas pomija tint. Rozjaśniamy obrys bez tworzenia tekstur dla kolejnych klatek.
+      if (this.scene.game.renderer.type === Phaser.CANVAS) this.kontur.setBlendMode(Phaser.BlendModes.ADD);
+      this.once('destroy', () => this.kontur?.destroy());
     }
-    this.ostrzezenie.setPosition(this.x, this.y).setVisible(true);
-    (this.ostrzezenie.first as Phaser.GameObjects.Graphics).setPosition(0, -Math.max(14, this.displayHeight * .74) - 9);
-    this.kontur!.setTexture(this.texture.key, this.frame.name).setFlip(this.flipX, this.flipY)
+    const impuls = wykryl && now < this.impulsDo && !(mniejRuchu && mniejRuchu.matches)
+      ? Math.sin(Math.PI * (this.impulsDo - now) / Slime.IMPULS_MS) : 0;
+    this.kontur.setTexture(this.texture.key, this.frame.name).setFlip(this.flipX, this.flipY)
       .setOrigin(this.originX, this.originY).setPosition(this.x, this.y).setDepth(this.depth - .02)
-      .setScale(this.scaleX * 1.13, this.scaleY * 1.1).setVisible(true).setAlpha(this.alpha);
+      .setRotation(this.rotation).setTint(impuls > .25 ? 0xfff6b8 : 0xff784d)
+      .setScale(this.scaleX * (1.13 + .15 * impuls), this.scaleY * (1.1 + .12 * impuls))
+      .setVisible(true).setAlpha(this.alpha);
   }
 
   /** Turns it into a berserker: less life and a blinking red aura behind it. */
@@ -410,11 +420,30 @@ export class Slime extends Phaser.GameObjects.Sprite {
     this.hp *= ratio;
     this.hpMax *= ratio;
   }
+
+  private zycieUstalone = false;
+  ustalZycie(ratio: number) {
+    // AI bywa tworzone ponownie np. przy cywilu. Życie należy do stwora.
+    if (this.zycieUstalone) return;
+    this.zycieUstalone = true;
+    if (this.restored) {
+      // Heartbeat zapisuje już rannego wroga i jego moc, ale nie maksimum paska.
+      this.hpMax = Math.max(this.hp, this.kind.hp * this.mnoznikHp * (this.power ?? 1) * ratio);
+      this.trafiony = true;
+      return;
+    }
+    const baza = this.trafiony ? this.hpMax : this.hp;
+    this.hpMax = baza * ratio;
+    this.hp = this.hpMax - (baza - this.hp);
+  }
   private hpMax = 0;
   segmentyTreningu?: number;
   get udzialZycia() {
     return this.segmentyTreningu !== undefined ? this.segmentyTreningu / 2
       : Math.max(0, Math.min(1, this.hp / (this.hpMax || this.hp || 1)));
+  }
+  get kolorZycia() {
+    return kolorWroga(this.udzialZycia, this.segmentyTreningu === undefined ? this.hp : Infinity);
   }
   private trafiony = false;
   walkaDo = 0;
@@ -422,7 +451,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private pasek?: Phaser.GameObjects.Graphics;
   private updatePasek(time: number) {
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
-    const show = time < this.walkaDo && !this.isDead && this.visible && !this.inAir && this.alpha > 0.3;
+    const show = time < this.walkaDo && !this.isDead && this.udzialZycia > 0 && this.visible && !this.inAir && this.alpha > 0.3;
     if (!show) { this.podpis?.setVisible(false); return; }
     if (!this.pasek) {
       this.pasek = this.scene.add.graphics().setAlpha(0.5);
@@ -431,19 +460,9 @@ export class Slime extends Phaser.GameObjects.Sprite {
       this.once(Phaser.GameObjects.Events.DESTROY, () => this.podpis?.destroy());
     }
     this.podpis!.setPosition(this.x, this.y).setVisible(true);
-    const top = -Math.max(10, this.displayHeight * (this.model3d ? 0.62 * POWIEKSZENIE_3D : this.hd ? 0.62 : 0.7));
-    const w = Math.max(14, Math.min(40, this.displayWidth * 0.8)), h = 2;
-    const share = this.udzialZycia;
-    const g = this.pasek.clear(); // over tree crowns and roofs: a fight is never hidden
-    // Nie nakładaj półprzezroczystego wypełnienia na tło.
-    const filled = Math.max(1, Math.round(w * share)), y = Math.round(top);
-    g.fillStyle(0x1e1a24, 1).fillRect(-w / 2 - 1, y - 1, w + 2, 1).fillRect(-w / 2 - 1, y + h, w + 2, 1)
-      .fillRect(-w / 2 - 1, y, 1, h).fillRect(-w / 2 + filled, y, w - filled + 1, h);
-    g.fillStyle(share > 0.5 ? 0x6fd36b : share > 0.25 ? 0xf0c040 : 0xe0483e, 1);
-    if (this.segmentyTreningu !== undefined) {
-      g.fillRect(-w / 2, y, w / 2 - 0.6, h);
-      if (share > 0.5) g.fillRect(0.6, y, w / 2 - 0.6, h);
-    } else g.fillRect(-w / 2, y, filled, h);
+    const top = -Math.max(10, this.wysokoscChibi ? this.wysokoscChibi * .62 * POWIEKSZENIE_3D : this.displayHeight * (this.hd ? .62 : .7));
+    const w = Math.max(14, Math.min(40, (this.wysokoscChibi || this.displayWidth) * .8));
+    rysujPasekHp(this.pasek.clear(), 0, Math.round(top), w, this.udzialZycia, this.kolorZycia, 0, this.segmentyTreningu !== undefined);
   }
 
   private updateShadow() {
@@ -642,7 +661,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     });
 
     if (this.isDead) {
-      this.ostrzezenie?.setVisible(false);
+      this.podpis?.setVisible(false);
       this.kontur?.setVisible(false);
       this.modelDeathAt = now;
       this.vel.set(0, 0);

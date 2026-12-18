@@ -8,7 +8,7 @@ import { POJAZDY } from './content/sklepy';
 export type TestVehicle = 'pieszo' | 'rower' | 'hulajnoga';
 export let testVehicle: TestVehicle = 'pieszo';
 export const hasTestVehicle = (vehicle: Exclude<TestVehicle, 'pieszo'>) => gear.bag.some(s =>
-  'item' in s && s.item === (vehicle === 'rower' ? 'rower' : 'hulajnoga_parowa'));
+  s && 'item' in s && s.item === (vehicle === 'rower' ? 'rower' : 'hulajnoga_parowa'));
 export const setTestVehicle = (vehicle: TestVehicle) => {
   testVehicle = vehicle === 'pieszo' || hasTestVehicle(vehicle) ? vehicle : 'pieszo';
 };

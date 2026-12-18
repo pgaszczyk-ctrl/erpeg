@@ -5,6 +5,7 @@
 // (ARENA.jednostka of them to a half-heart), hit chance, block and armour from the ghost's snapshot.
 
 import Phaser from 'phaser';
+import { kolorGracza, kolorWroga, rysujPasekHp } from '../ui/paskiHp';
 import type { Player } from '../objects/Player';
 import { PLAYER } from '../objects/Player';
 import type { Slime } from '../objects/Slime';
@@ -484,13 +485,11 @@ export class ArenaWalka {
   private rysujPaski() {
     const g = this.paski, e = this.h.rywal, p = this.h.player;
     g.clear();
-    const pasek = (x: number, y: number, f: number, kolor: number) => {
-      const w = 22;
-      g.fillStyle(0x1e1a24, 1).fillRect(x - w / 2 - 1, y - 1, w + 2, 4);
-      g.fillStyle(0x4a3a3a, 1).fillRect(x - w / 2, y, w, 2);
-      g.fillStyle(kolor, 1).fillRect(x - w / 2, y, Math.max(0, w * Phaser.Math.Clamp(f, 0, 1)), 2);
-    };
-    if (e.active && !e.isDead) pasek(e.x, e.y - 24, e.hp / this.hp0, 0xe05a3a);
-    pasek(p.x, p.y - 24, p.hp / PLAYER.maxHp, 0x6fd06a);
+    if (e.active && !e.isDead) {
+      const f = e.hp / this.hp0;
+      rysujPasekHp(g, e.x, e.y - 24, 22, f, kolorWroga(f, e.hp));
+    }
+    const f = p.hp / PLAYER.maxHp;
+    rysujPasekHp(g, p.x, p.y - 24, 22, f, kolorGracza(f, this.h.scene.time.now), p.extra / PLAYER.maxHp);
   }
 }

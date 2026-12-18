@@ -11,7 +11,7 @@ import { resetTouch } from './controls';
 /** Trips away shorter than this (owner, 2 Nov 2026: „nawet na 10 sekund”) don't ask and keep the music on. */
 const POWROT_OD_MS = KROTKIE_WYJSCIE_MS;
 
-type GraScena = Phaser.Scene & { inCombat?: () => boolean; leave?: () => Promise<void>; poPowrocie?: () => void };
+type GraScena = Phaser.Scene & { inCombat?: () => boolean; leave?: () => Promise<void> };
 
 export function pilnujPowrotu(game: Phaser.Game) {
   let ukrytoO = 0;
@@ -43,7 +43,6 @@ export function pilnujPowrotu(game: Phaser.Game) {
     document.getElementById('powrot')?.remove();
     resetTouch();
     if (obudzic && !game.loop.running) game.loop.wake();
-    (game.scene.getScene('game') as GraScena | null)?.poPowrocie?.();
     wstrzymajMuzyke(false);
   }
 

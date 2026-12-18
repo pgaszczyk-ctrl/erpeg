@@ -7,6 +7,7 @@ import { formatCzasKrotki, formatCzasPodrozy } from '../czasPodrozy';
 import Phaser from 'phaser';
 import { PX_PER_M, distToPolyline, type CityMap, type Line } from '../map/CityMap';
 import { miejscowosciWokol, type Miejscowosc } from '../map/world';
+import { screenOctant } from '../map/obrot';
 import { osemka } from '../drogowskazy/Drogowskazy';
 import { hash } from '../gen/wspolne';
 import { lang, tx } from '../i18n';
@@ -22,8 +23,8 @@ export const KAMIENIE = {
   zabudowaMaks: 0.3,
   /** Plan wokół bohatera (m), zdejmowanie dalej niż 1,3 × tyle. */
   widacM: 900,
-  /** Napis nad najbliższym widocznym (m). */
-  napisM: 60,
+  /** Wczytaj cele z wyprzedzeniem (m). */
+  odczytM: 180,
   /** Miejscowości: w kierunku drogi ± tyle stopni, od–do km w linii prostej. */
   katStopnie: 45,
   odKm: 1.2,
@@ -52,10 +53,9 @@ export interface KamienMilowy {
   typ: TypKamienia;
   zdobiony: boolean;
   klimat?: string;
-  czyta?: boolean;
+  czyta?: Promise<void>;
   img?: Phaser.GameObjects.Image;
   cien?: Phaser.GameObjects.Image;
-  napis?: Phaser.GameObjects.Text;
 }
 
 /** Najbliższa miejscowość w kierunku (dx, dy) od punktu, wg odległości (miasta liczą się jako bliższe). */
@@ -86,7 +86,7 @@ export class KamienieMilowe {
   }
 
   update(hx: number, hy: number, now: number) {
-    if (now - this.ostatnio < 600) return this.napisy(hx, hy);
+    if (now - this.ostatnio < 600) return this.widocznosc();
     this.ostatnio = now;
     const K = this.K, R = KAMIENIE.widacM * PX_PER_M;
     for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++)
@@ -95,9 +95,9 @@ export class KamienieMilowe {
       const d = Math.hypot(k.x - hx, k.y - hy);
       if (d < R * 1.3 && !k.img) this.postaw(k);
       else if (d >= R * 1.3 && k.img) this.zdejmij(k);
-      if (k.img && !k.cele && !k.czyta && d < KAMIENIE.napisM * 3 * PX_PER_M) void this.czytaj(k);
+      if (k.img && d < KAMIENIE.odczytM * PX_PER_M) void this.wczytajCele(k);
     }
-    this.napisy(hx, hy);
+    this.widocznosc();
   }
 
   private planuj(cx: number, cy: number) {
@@ -140,9 +140,14 @@ export class KamienieMilowe {
     this.puste.add(key);
   }
 
+  /** A jump into reach can precede the next 600 ms proximity check. Reuse an in-flight lookup. */
+  wczytajCele(k: KamienMilowy) {
+    if (k.cele) return;
+    return k.czyta ??= this.czytaj(k);
+  }
+
   /** Miejscowości w obie strony drogi (kafle świata; na mapie Lublina też jej własne miejscowości). */
   private async czytaj(k: KamienMilowy) {
-    k.czyta = true;
     const ll = this.city.toLatLon(k.x, k.y);
     if (!Number.isFinite(ll.lat)) { k.cele = []; return; }
     let lista: { nazwa: string; lat: number; lon: number; size: Miejscowosc['size'] }[] = [];
@@ -159,7 +164,6 @@ export class KamienieMilowe {
     // Czasem tylko jedna nazwa (bliższa).
     if (cele.length > 1 && hash(Math.round(k.x), Math.round(k.y), 995) < KAMIENIE.jednaNazwa) cele.splice(cele[0].km <= cele[1].km ? 1 : 0, 1);
     k.cele = cele;
-    k.napis?.destroy(); k.napis = undefined;
   }
 
   private postaw(k: KamienMilowy) {
@@ -177,13 +181,13 @@ export class KamienieMilowe {
   }
 
   private zdejmij(k: KamienMilowy) {
-    k.img?.destroy(); k.cien?.destroy(); k.napis?.destroy();
-    k.img = k.cien = k.napis = undefined;
+    k.img?.destroy(); k.cien?.destroy();
+    k.img = k.cien = undefined;
   }
 
-  /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z km i strzałkami. */
-  zblizenie(k: KamienMilowy): RysunekKamienia {
-    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`, kier: c.kier }));
+  /** Zbliżenie kamienia: kształt, skała klimatu, ozdoby albo goła skała, nazwy z czasem i strzałkami. */
+  zblizenie(k: KamienMilowy, quarter = 0): RysunekKamienia {
+    const wiersze = (k.cele ?? []).map((c) => ({ tekst: `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`, kier: screenOctant(c.kier, quarter) }));
     return rysujKamien(k.typ, k.klimat, (Math.round(k.x) * 7919 + Math.round(k.y) * 104729) | 0, wiersze, k.zdobiony);
   }
 
@@ -192,22 +196,11 @@ export class KamienieMilowe {
     return (k.cele ?? []).map((c) => tx(`${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][0]})`, `${c.nazwa} – ${formatCzasPodrozy(c.km * 1000)} (${KIERUNKI[c.kier][1]})`));
   }
 
-  private napisy(hx: number, hy: number) {
-    const R = KAMIENIE.napisM * PX_PER_M;
-    let naj: KamienMilowy | null = null, nd = R;
+  private widocznosc() {
     for (const k of this.kamienie.values()) {
       if (!k.img) continue;
       k.img.setVisible(this.host.widac(k.x, k.y - 3));
       k.cien!.setVisible(k.img.visible);
-      const d = Math.hypot(k.x - hx, k.y - hy);
-      if (d < nd && k.img.visible && k.cele?.length) { nd = d; naj = k; }
-    }
-    for (const k of this.kamienie.values()) if (k !== naj && k.napis) { k.napis.destroy(); k.napis = undefined; }
-    if (naj && !naj.napis) {
-      const k = naj;
-      const tekst = (k.cele ?? []).map((c) => `${c.nazwa} ${formatCzasKrotki(c.km * 1000)}`).join('  ·  ');
-      k.napis = this.scene.add.text(k.x, k.y - 24, tekst, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center' })
-        .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);
     }
   }
 

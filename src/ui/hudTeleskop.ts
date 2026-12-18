@@ -1,3 +1,4 @@
+import { cssHp, jasnyHp, kolorGracza, maloHp, pulsHp } from './paskiHp';
 import { tx } from '../i18n';
 import { comicHud } from './comicHud';
 
@@ -50,7 +51,7 @@ const CSS = `
     inset 0 0.5px 0 rgba(255,236,190,0.2), inset 0 -3px 4px rgba(0,0,0,0.35), 0 1.5px 3px rgba(0,0,0,0.4); box-sizing: border-box; pointer-events: none; z-index: 21; }
 
 /* New-controls test (walka/live.ts, owner 26 Oct 2026: „użyj tego HUD-u, tylko dodaj 2 rurki”): two thin glass tubes right
-   of the portrait – life (red, a potion's bonus blue on top) and stamina (gold; mana blue with a magic weapon) – fed by a
+   of the portrait – life (green to yellow, a potion's bonus blue on top) and stamina (gold; mana blue with a magic weapon) – fed by a
    short brass pipe from the ring. Code-drawn until the artist's version (order 43-P001). */
 #hud-tel .tel-rurki { position: absolute; left: 58px; top: 2px; width: 30px; height: 62px; pointer-events: none; display: none; }
 #hud-tel.rurki .tel-rurki { display: block; }
@@ -58,15 +59,21 @@ const CSS = `
   background: linear-gradient(90deg, rgba(20,14,10,0.92), rgba(48,38,32,0.88) 45%, rgba(20,14,10,0.92));
   box-shadow: 0 0 0 1px #2a1a0c, 0 0 0 2px #c9953f, 0 0 0 2.5px #7a5220, 0 1.5px 3px rgba(0,0,0,0.45); }
 #hud-tel .tel-rura i { position: absolute; left: 0; right: 0; bottom: 0; transition: height .15s linear; }
-#hud-tel .tel-rura.hp i.p { background: linear-gradient(90deg, #7d0e0a, #e33a2c 45%, #ff7a64 60%, #9a150f); }
-#hud-tel .tel-rura.hp.zatruty i.p { background: linear-gradient(90deg, #2f5a14, #7fc84a 45%, #b8ec84 60%, #3a6a18); }
+#hud-tel .tel-rura.hp i.p { background-color: var(--zycie); background-image: linear-gradient(90deg, #0005, transparent 45%, #fff5 60%, #0004); }
+#hud-tel .tel-rura.hp.zatruty .ik::before { content: '☠︎'; clip-path:none; background:none; width:auto; height:auto; font: bold 11px/12px sans-serif; color: #e6ff97; text-shadow: 0 0 2px #190e21; }
+@keyframes puls-zycia { 50% { background-color: ${cssHp(jasnyHp)}; } }
+@media (prefers-reduced-motion:no-preference) {
+  #hud-tel .tel-rura.hp.malo i.p { animation: puls-zycia ${pulsHp}ms ease-in-out infinite; }
+}
+@media (prefers-reduced-motion:reduce) { #hud-tel .tel-rura i { transition: none; } }
 #hud-tel .tel-rura.hp i.b { background: linear-gradient(90deg, #1d4f9c, #4aa3ff 50%, #1d4f9c); }
 #hud-tel .tel-rura.st i.p { background: linear-gradient(90deg, #8a5a0c, #f0b429 45%, #ffe48a 60%, #a8700f); }
 #hud-tel .tel-rura.st.mana i.p { background: linear-gradient(90deg, #1d3f8c, #3d8fe0 45%, #bfe6ff 60%, #1d4f9c); }
 #hud-tel .tel-rura.st.slabo i.p { background: linear-gradient(90deg, #8e2c10, #d2552a 45%, #ffb08a 60%, #8e2c10); }
 #hud-tel .tel-rura::after { content: ''; position: absolute; left: 2px; top: 3px; width: 2px; bottom: 3px; border-radius: 1px; background: rgba(255,255,255,0.28); }
 #hud-tel .tel-rura .ik { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 7px; line-height: 8px; z-index: 2; filter: drop-shadow(0 0 1px #000); pointer-events: none; }
-#hud-tel .tel-rura.hp .ik::before { content: '❤'; color: #fff; }
+#hud-tel .tel-rura.hp .ik::before { content: ''; display: block; width: 8px; height: 7px; margin: auto; background:#fff;
+  clip-path:polygon(0 15%,15% 15%,15% 0,40% 0,40% 15%,60% 15%,60% 0,85% 0,85% 15%,100% 15%,100% 55%,50% 100%,0 55%); }
 #hud-tel .tel-rura.st .ik::before { content: '⚡'; }
 #hud-tel .tel-rura.st.mana .ik::before { content: '💧'; }
 #hud-tel .tel-rura .kreski { position: absolute; inset: 0; background: repeating-linear-gradient(180deg, transparent 0 9px, rgba(255,226,160,0.35) 9px 10px); }
@@ -325,10 +332,13 @@ export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zat
   if (v.hp !== undefined && v.hpMax) {
     const f = Math.max(0, Math.min(1, v.hp / v.hpMax));
     const e = Math.max(0, Math.min(1 - f, (v.extra ?? 0) / v.hpMax));
-    rurki.hpP!.style.height = `${f * 100}%`;
-    Object.assign(rurki.hpB!.style, { bottom: `${f * 100}%`, height: `${e * 100}%` });
+    rurki.hp.style.setProperty('--zycie', cssHp(kolorGracza(f)));
+    rurki.hp.classList.toggle('malo', maloHp(f));
+    rurki.hpP!.style.height = f > 0 ? `max(3px, ${f * 100}%)` : '0%';
+    Object.assign(rurki.hpB!.style, { bottom: rurki.hpP!.style.height, height: `${e * 100}%` });
     rurki.hp.classList.toggle('zatruty', !!v.zatruty);
-    rurki.hp.title = `Życie ${Math.round((v.hp / 2) * 10) / 10} / ${v.hpMax / 2}`;
+    rurki.hp.title = tx('Życie', 'Health') + ` ${Math.round((v.hp / 2) * 10) / 10} / ${v.hpMax / 2}`
+      + (v.zatruty ? tx(' · Zatrucie', ' · Poisoned') : '');
   }
   if (v.s !== undefined && v.sMax) {
     rurki.stP!.style.height = `${Math.max(0, Math.min(1, v.s / v.sMax)) * 100}%`;

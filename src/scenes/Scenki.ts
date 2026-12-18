@@ -32,7 +32,7 @@ export interface ScenkiHost {
   /** true = usunięty (nie walczy). */
   despawn(e: unknown): boolean;
   toast(t: string, ms?: number): void;
-  nagroda(sc: Scenka): void;
+  nagroda(sc: Scenka): boolean;
   /** Punkty do omijania przy planowaniu. */
   omijaj(x: number, y: number): boolean;
   przyNpc?(x: number, y: number): boolean;
@@ -264,13 +264,18 @@ export class Scenki {
 
   private final(a: Aktywna) {
     const sc = a.sc, o = OPISY_SCENEK[sc.typ];
+    if (this.aktywne.get(sc.id) !== a || this.stan.odebrane.has(sc.id)) return;
     if (!this.stan.czyste.has(sc.id)) {
       // Grupa nigdy nie podeszła (np. bohater dobiegł szybciej niż spawn) – obudź ją.
-      if (!a.zywi || a.zywi.size) { this.spawnGrupy(a); this.host.toast(tr(o.zaWczesnie), 2400); return; }
+      this.spawnGrupy(a);
+      this.host.toast(tr(o.zaWczesnie), 2400);
+      return;
     }
-    if (this.stan.odebrane.has(sc.id)) return;
     this.stan.odebrane.add(sc.id);
-    this.host.nagroda(sc);
+    if (!this.host.nagroda(sc)) {
+      this.stan.odebrane.delete(sc.id); // brak suchego miejsca, można podejść z innej strony
+      return;
+    }
     a.rekwizyt.setAlpha(0.75);
   }
 

@@ -76,6 +76,8 @@ export function phaserItemUrl(id: string) {
 
 /** Detailed illustrations released in 1.015, without resampling the original files. */
 export function itemAssetUrl(id: string) {
+  if (id === 'tent:0' || id === 'namiot') return 'items/spiwor.svg';
+  if (id === 'tent:1') return 'items/super_spiwor.svg';
   if (id === 'naszyjnik_swietlikow' || id === 'serce_arkionu') return `items/${id}.svg`;
   if (HD.has(id)) return `items_hd/${id}.png`;
   if (id === 'skorzana_zbroja') return 'proby31/skorzana_zbroja.png';
@@ -129,7 +131,7 @@ export function goodsPicture(what: Owoc | Grupa): string | undefined {
   return f ? itemAssetUrl(f) : undefined;
 }
 
-/** Pictures of things that aren't items or goods (order 45 D): essence flasks `esencja_<id>`, the potion, the rolled tent. */
+/** Pictures of things that aren't items or goods (order 45 D): essence flasks `esencja_<id>`, the potion, the rolled sleeping bag. */
 export function rzeczUrl(id: 'mikstura' | 'namiot' | `esencja_${string}`): string | null {
   return HD.has(id) ? itemAssetUrl(id) : null;
 }

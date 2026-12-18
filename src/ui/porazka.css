@@ -1,0 +1,36 @@
+#loading-map[data-phase="rescue"] { z-index: 10000; background: #10202b; }
+#loading-map[data-phase="rescue"] > :not(#porazka) { display: none; }
+#porazka, #porazka canvas, #porazka::before { position: absolute; inset: 0; }
+#porazka canvas { width: 100%; height: 100%; object-fit: cover; }
+#porazka::before {
+  content: ""; z-index: 1;
+  background: radial-gradient(ellipse, #0d1c29af 15%, #08131ce0 90%);
+}
+#porazka {
+  display: grid; place-items: center;
+  font: bold clamp(17px, 3.8cqh, 26px)/1.3 var(--font-karty);
+  color: #fff3d4; text-align: center; text-shadow: 0 2px 3px #100f0e;
+}
+#porazka .pz-copy { z-index: 2; padding: 0 5%; text-wrap: balance; }
+#porazka svg {
+  display: block; width: min(41cqw, 35cqh, 214px); margin: 0 auto 1.4cqh;
+  filter: drop-shadow(0 4px 2px #100a07aa);
+}
+#porazka strong {
+  display: block; margin-bottom: 2.5cqh; color: #ffda84;
+  font: 900 min(8.7cqw, 14cqh, 104px)/1 Georgia, serif;
+  letter-spacing: .025em; paint-order: stroke fill; -webkit-text-stroke: .06em #301910;
+  text-shadow: 0 .05em #a65921, 0 .09em #301910, 0 .14em .14em #0009;
+}
+#porazka .pz-hint {
+  position: absolute; z-index: 2; bottom: max(7cqh, env(safe-area-inset-bottom));
+  font-size: clamp(14px, 3cqh, 18px); color: #f2dfbe;
+}
+#porazka[data-waiting] strong, #porazka[data-waiting] span { display: none; }
+#porazka[data-waiting] .pz-hint { bottom: 27%; font-size: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  #porazka .pz-copy { animation: pz-in .26s ease-out; }
+  #porazka[data-waiting] svg { animation: pz-pulse .9s ease-in-out infinite alternate; }
+  @keyframes pz-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes pz-pulse { to { opacity: .6; transform: translateY(-4px); } }
+}

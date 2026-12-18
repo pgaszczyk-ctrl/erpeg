@@ -1,3 +1,4 @@
+import { cssHp } from './paskiHp';
 import { skroty } from '../skroty';
 // The controls of the new-controls test (walka/live.ts, owner 26 Oct 2026), laid out like the new exp-lore:
 //  - bottom right an ATTACK stick: a tap attacks (the nearest enemy), dragging aims (a bow/wand shows the aim line),
@@ -26,7 +27,7 @@ export interface LiveHudView {
 }
 
 export interface LiveZasoby {
-  cel?: { nazwa: string; hp: number; lider: boolean };
+  cel?: { nazwa: string; hp: number; kolor: number; lider: boolean };
   unik: { czas: number; stac: boolean; koszt: number };
   s: number;
   sMax: number;
@@ -84,7 +85,10 @@ html body.hud-kompakt #hud-ster .hs-amm{bottom:2px;font-size:11px;line-height:14
   color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:500 14px/18px 'Alegreya Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hud-ster .hs-cel:empty{display:none}
 #hud-ster .hs-cel.lider{font-weight:900;color:#ffda74;-webkit-text-stroke:.35px currentColor}
-#hud-ster .hs-cel:after{content:"";display:block;height:4px;background:linear-gradient(to right,#ef6653 var(--hp),#100f18 var(--hp));border:1px solid #14111b}
+#hud-ster .hs-cel:after{content:"";display:block;height:5px;border:1px solid #100d1c;
+  clip-path:polygon(2px 0,calc(100% - 2px) 0,100% 2px,100% 5px,calc(100% - 2px) 100%,2px 100%,0 5px,0 2px);
+  background:linear-gradient(#fff5e17a 1px,transparent 1px) left/var(--hp) 100% no-repeat,
+    linear-gradient(to right,var(--kolor-hp) var(--hp),#100d1c var(--hp))}
 #hud-ster .hs-unik{right:calc(202px + env(safe-area-inset-right));bottom:calc(145px + env(safe-area-inset-bottom));width:57px;height:59px;background:#30485b;border:2px solid #f0ca87}
 #hud-ster .hs-unik svg{width:63%;height:63%;pointer-events:none}
 #hud-ster .hs-unik .hs-cd{border-radius:50%}
@@ -288,6 +292,7 @@ export function zamontujHudLive() {
   });
 
   const akcja = mk('hs-akcja', tx('Interakcja', 'Interact') + ' (' + skroty.akcja + ')');
+  akcja.removeAttribute('title'); // The accessible name follows the target without a browser tooltip.
   const akcjaIk = document.createElement('span'); akcjaIk.className = 'hs-icon';
   akcjaIk.innerHTML = comicIcon('interact');
   const akcjaSmall = document.createElement('small'); akcjaSmall.textContent = tx('AKCJA', 'ACT');
@@ -402,10 +407,14 @@ let ostatnieZasoby: LiveZasoby | null = null;
 export function ustawZasobyHud(z: LiveZasoby) {
   ostatnieZasoby = z;
   if (el) {
-    const nazwa = z.cel?.nazwa ?? '';
+    const cel = z.cel && z.cel.hp > 0 ? z.cel : undefined;
+    const nazwa = cel?.nazwa ?? '';
     if (el.cel.textContent !== nazwa) el.cel.textContent = nazwa;
-    el.cel.classList.toggle('lider', !!z.cel?.lider);
-    if (z.cel) el.cel.style.setProperty('--hp', Math.round(z.cel.hp * 100) + '%');
+    el.cel.classList.toggle('lider', !!cel?.lider);
+    if (cel) {
+      el.cel.style.setProperty('--hp', `max(4px, ${cel.hp * 100}%)`);
+      el.cel.style.setProperty('--kolor-hp', cssHp(cel.kolor));
+    }
     const u = z.unik;
     el.unikCd.style.setProperty('--cd', Math.round(u.czas * 100) + '%');
     el.unik.classList.toggle('nie', !u.stac);
@@ -444,5 +453,9 @@ export function ustawInterakcjeHud(ready: boolean, label?: string, krotko?: stri
   if (el && el.akcja.disabled === ready) el.akcja.disabled = !ready;
   el?.akcja.classList.toggle('gotowa', ready);
   if (el) { const n = ready && krotko ? krotko : ''; if (el.akcjaNapis.textContent !== n) el.akcjaNapis.textContent = n; el.akcjaNapis.hidden = !n; }
-  if(el) el.akcja.title=el.akcja.ariaLabel=(label??tx('Podejdź do celu interakcji','Approach an interaction target')) + ' (' + skroty.akcja + ')';
+  if (el) {
+    const name = ready ? label ?? tx('Interakcja', 'Interact') : tx('Podejdź do celu interakcji', 'Approach an interaction target');
+    const accessible = name + ' (' + skroty.akcja + ')';
+    if (el.akcja.ariaLabel !== accessible) el.akcja.ariaLabel = accessible;
+  }
 }

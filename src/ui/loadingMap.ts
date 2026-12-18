@@ -347,12 +347,14 @@ export async function demoIntro(lat: number, lon: number, mapReady: Promise<void
 }
 
 /** Reveal after the actual terrain has rendered, even if the flight is still moving. */
-export async function revealLoadedGame() {
+export async function revealLoadedGame(checkView?: () => Promise<void>) {
   const r = root();
   if (!r || r.hidden || finished || r.dataset.phase === 'error') return;
   atlas?.terrainReady();
   const pending = atlasFlight;
   if (pending) await pending;
+  // A phone can rotate during the last part of the flight. Confirm the new viewport before fading.
+  if (checkView && pending === atlasFlight && !finished && loadingGame()) await checkView();
   if (pending !== atlasFlight || r.hidden || finished || !loadingGame()) return;
   r.dataset.phase = 'revealing';
   resetTouch();

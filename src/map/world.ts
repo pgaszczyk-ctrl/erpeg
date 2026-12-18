@@ -264,7 +264,7 @@ const ROAD: Record<string, string | null> = {
 const LANDUSE: Record<string, string> = {
   forest: 'forest', wood: 'forest', scrub: 'scrub', grass: 'grass', grassland: 'grass', meadow: 'grass',
   recreation_ground: 'grass', village_green: 'grass', heath: 'grass', park: 'park', garden: 'park',
-  cemetery: 'cemetery', allotments: 'allotments', farmland: 'farmland', orchard: 'farmland', vineyard: 'farmland',
+  cemetery: 'cemetery', allotments: 'allotments', farmland: 'farmland', orchard: 'orchard', vineyard: 'farmland',
   pitch: 'pitch', stadium: 'pitch', track: 'pitch', playground: 'playground', parking: 'parking',
   pedestrian: 'plaza', platform: 'platform', wetland: 'wetland', marsh: 'wetland', swamp: 'wetland',
   bare_rock: 'rock', scree: 'rock', shingle: 'rock', glacier: 'glacier', sand: 'sand', beach: 'sand', dune: 'sand',

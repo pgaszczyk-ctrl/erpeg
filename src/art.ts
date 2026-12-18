@@ -715,25 +715,18 @@ function drawArrow(scene: Phaser.Scene, key: string = TEX.arrow, color = '#f7c53
 function drawHome(scene: Phaser.Scene) {
   {
     const { tex, ctx } = canvasTexture(scene, TEX.home, 26, 24);
-    // Roof, drawn as widening rows.
-    for (let r = 0; r < 10; r++) {
-      const w = 6 + r * 2;
-      px(ctx, 13 - w / 2, r, w, 1, OUTLINE);
-      if (r > 0) px(ctx, 13 - w / 2 + 1, r, w - 2, 1, r % 3 === 0 ? '#a8432f' : '#c75b4a');
-    }
-    px(ctx, 18, 1, 3, 5, OUTLINE);
-    px(ctx, 19, 2, 1, 4, '#8d6e63');
-    // Walls, door and a window.
-    px(ctx, 3, 10, 20, 13, OUTLINE);
-    px(ctx, 4, 10, 18, 12, '#f3e2a0');
-    px(ctx, 10, 14, 6, 8, OUTLINE);
-    px(ctx, 11, 15, 4, 7, '#8a5a2b');
-    px(ctx, 14, 18, 1, 1, '#f7c531');
-    px(ctx, 5, 13, 4, 4, OUTLINE);
-    px(ctx, 6, 14, 2, 2, '#9be7ff');
-    px(ctx, 17, 13, 4, 4, OUTLINE);
-    px(ctx, 18, 14, 2, 2, '#9be7ff');
-    px(ctx, 2, 22, 22, 2, '#6d6560');
+    // Leave the doorway transparent, including the space around the handle.
+    const light = '#ffefbf';
+    const frame = (x: number, y: number, w: number, h: number, thickness: number, color: string) => {
+      px(ctx, x, y, w, thickness, color);
+      px(ctx, x, y + h - thickness, w, thickness, color);
+      px(ctx, x, y, thickness, h, color);
+      px(ctx, x + w - thickness, y, thickness, h, color);
+    };
+    frame(5, 0, 16, 24, 4, OUTLINE);
+    frame(6, 1, 14, 22, 2, light);
+    px(ctx, 12, 12, 6, 4, OUTLINE);
+    px(ctx, 13, 13, 4, 2, light);
     tex.refresh();
   }
   {

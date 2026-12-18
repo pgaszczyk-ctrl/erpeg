@@ -299,17 +299,21 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
   // zamiast płatów z uproszczonego wielokąta (właściciel 5.10.2026: „okrągły budynek mógłby być piękny”).
   const stozek = okragly(pierscienie[0], pierscienie.length);
   type Kraw = { ax: number; ay: number; ux: number; uy: number; L: number; nx: number; ny: number; p: number; n: number };
-  const E: Kraw[] = [];
-  geo.forEach((r, ri) => {
-    const m = r.length / 2, baza = E.length;
-    let area = 0; for (let i = 0; i < m; i++) { const ax = r[2 * i], ay = r[2 * i + 1], bx = r[(2 * i + 2) % r.length], by = r[(2 * i + 3) % r.length]; area += ax * by - bx * ay; }
-    const s = (area > 0 ? 1 : -1) * (ri === 0 ? 1 : -1);
-    for (let i = 0; i < m; i++) {
-      const ax = r[2 * i], ay = r[2 * i + 1], bx = r[(2 * i + 2) % r.length], by = r[(2 * i + 3) % r.length];
-      const L = Math.hypot(bx - ax, by - ay) || 1; const ux = (bx - ax) / L, uy = (by - ay) / L;
-      E.push({ ax, ay, ux, uy, L, nx: uy * s, ny: -ux * s, p: baza + ((i + m - 1) % m), n: baza + ((i + 1) % m) });
-    }
-  });
+  function krawedzie(geo:number[][]) {
+    const E: Kraw[] = [];
+    geo.forEach((r, ri) => {
+      const m = r.length / 2, baza = E.length;
+      let area = 0; for (let i = 0; i < m; i++) { const ax = r[2 * i], ay = r[2 * i + 1], bx = r[(2 * i + 2) % r.length], by = r[(2 * i + 3) % r.length]; area += ax * by - bx * ay; }
+      const s = (area > 0 ? 1 : -1) * (ri === 0 ? 1 : -1);
+      for (let i = 0; i < m; i++) {
+        const ax = r[2 * i], ay = r[2 * i + 1], bx = r[(2 * i + 2) % r.length], by = r[(2 * i + 3) % r.length];
+        const L = Math.hypot(bx - ax, by - ay) || 1; const ux = (bx - ax) / L, uy = (by - ay) / L;
+        E.push({ ax, ay, ux, uy, L, nx: uy * s, ny: -ux * s, p: baza + ((i + m - 1) % m), n: baza + ((i + 1) % m) });
+      }
+    });
+    return E;
+  }
+  const E=krawedzie(geo);
   // Łuki (rotundy, zaokrąglone narożniki): ściany pod łagodnym kątem do sąsiadek cieniujemy płynnie,
   // normalna przechodzi wzdłuż ściany od średniej z poprzednią do średniej z następną (bez widocznych płatów).
   const LAGODNIE = 0.8;
@@ -374,20 +378,80 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
   };
   const D = MATERIALY[op.dach], S = MATERIALY[op.sciana];
   const SP = op.steampunk ?? 0;
-  // rury na ścianach: [indeks krawędzi, położenie wzdłuż] – ściany widoczne (południe/wschód), dłuższe niż 14 px
+  // Plan przęseł wzdłuż rzeczywistych ścian, także od strony dziedzińca.
+  // Wygładzona bryła służy wyłącznie do cieniowania połaci.
+  const sciany = geo === pierscienie ? E : krawedzie(pierscienie);
+  const L = Math.max(10, op.poziom ?? modelH), NP = Math.max(1, Math.round(modelH / L));
+  const lokal = op.sciana.startsWith('hl_');
+  const drewno = S.wzor === 'deski';
+  const szach = !lokal && !PLASKI && S.wzor === 'gladki' && hash(op.seed, 3, 11) < 0.38;
+  const okiennice = !lokal && !PLASKI && !szach && hash(op.seed, 5, 13) < 0.38;
+  const luk = !szach && !drewno && (lokal || hash(op.seed, 7, 37) < .35);
+  const rytm = L * (lokal ? 1.24 : szach ? 1.36 : 1 + .35 * hash(op.seed, 6, 25));
+  const dw = Math.max(7, Math.round(L * .53)) | 1, dh = Math.round(L * .8);
+  const drew = ['#30202a','#573125','#87482c','#b47542'].map(hex);
+  const kam = ['#423741','#726561','#ad9880','#e3cda4'].map(hex);
+  const listwa = szach || drewno ? drew : kam;
+  const zaluzja = (op.seed & 1 ? ['#27413c','#53745c'] : ['#692f28','#a85737']).map(hex);
+  const biel = hex('#e2eef5'), cien = hex('#272130');
+  let drzwiI1 = -1, drzwiU = 0, minD = Infinity;
+  // Punkt gry leży przed murem. Rzutujemy go na jedną krawędź, nigdy na szyld.
+  if (op.drzwi) {
+    const [x,y] = op.drzwi;
+    sciany.forEach((e,i) => {
+      const dx=x-e.ax, dy=y-e.ay, u=Math.max(0, Math.min(e.L,dx*e.ux+dy*e.uy));
+      const d=(dx-u*e.ux)**2+(dy-u*e.uy)**2;
+      if (d < minD) { minD=d; drzwiI1=i; drzwiU=u; }
+    });
+  }
+  // Punkt na tej samej pionowej osi ma stałe x − sk*y. Koszyki ograniczają
+  // wyszukiwanie do ścian, które przecinają dany pas obrazu.
+  const pasy: number[][] = Array.from({length:Math.ceil((W+Hh*Math.abs(sk))/8)+2},()=>[]);
+  const pas = (x:number,y:number) => Math.floor(((x-x0)+sk*(y0+Hh-y))/8);
+  const plany = sciany.map((e,i) => {
+    const wid = e.ny + sk*e.nx;
+    if (wid > .01) {
+      const a=pas(e.ax,e.ay), b=pas(e.ax+e.ux*e.L,e.ay+e.uy*e.L);
+      for (let j=Math.min(a,b);j<=Math.max(a,b);j++) pasy[j]?.push(i);
+    }
+    const ramka = Math.max(5,Math.round(L*(lokal ? .65 : szach ? .45 : .5))) | 1;
+    const margines = e.L >= 23 ? 3 : 2;
+    const szer = e.L-2*margines;
+    const liczba = szer < ramka+3 ? 0 : Math.max(1, Math.min(Math.floor(szer/(ramka+5)),Math.round(szer/rytm)));
+    const krok = szer/(liczba || 1);
+    const t = e.nx < -.35 ? 3 : e.nx > .35 ? 1 : 2;
+    const baza=S.tony[t], fuga=mieszaj(baza,S.tony[t-1],.46);
+    return {wid,ramka,margines,liczba,krok,baza,fuga,odw:1/(e.ux-sk*e.uy),
+      cien:mieszaj(baza,cien,.45), blask:mieszaj(baza,kam[3],.54)};
+  });
+  const przeswit = (i:number,u:number) => {
+    const p=plany[i];
+    return (i!==drzwiI1 || Math.abs(u-drzwiU)>dw/2+5) &&
+      (!p.liczba || Math.abs((u-p.margines)%p.krok-p.krok/2)>p.ramka/2+2);
+  };
+  // Rury są przy słupkach, losowane raz z pełnej listy ścian, przed testem widoczności.
   const rury: [number, number, boolean][] = [];
-  { const R = rng(op.seed * 7 + 3), wid = E.map((e, i) => [e, i] as const).filter(([e]) => (e.ny > 0.5 || e.nx > 0.5) && e.L > 14);
-    const ile = SP >= 3 ? 4 : SP === 2 ? 2 : (SP === 1 || op.rura) ? 1 : 0;
-    for (let k = 0; k < ile && wid.length; k++) { const [e, i] = wid[Math.floor(R() * wid.length)]; rury.push([i, 3 + Math.floor(R() * (e.L - 8)), SP >= 2 && R() < 0.6]); } }
-  let drzwiI1 = -1;
-  if (op.drzwi) { najblizsze(op.drzwi[0], op.drzwi[1]); drzwiI1 = i1; }
+  if (SP || op.rura) {
+    const R=rng(op.seed*7+3), miejsca:[number,number][]=[];
+    plany.forEach((p,i)=>{
+      if(sciany[i].L<18)return;
+      for(let j=0;j<=p.liczba;j++){
+        const u=p.margines+j*p.krok;
+        if(przeswit(i,u))miejsca.push([i,u]);
+      }
+    });
+    const ile=SP>=3?4:SP===2?2:1;
+    for(let k=0;k<ile && miejsca.length;k++){
+      const [i,u]=miejsca.splice(Math.floor(R()*miejsca.length),1)[0], zawor=SP>=2&&R()<.6;
+      if(plany[i].wid>.25)rury.push([i,u-1.5,zawor]);
+    }
+  }
   const o = nowy(W, Hh);
   const kind = new Uint8Array(W * Hh); // 1 dach, 2 ściana
-  const sOf = new Int16Array(W * Hh);
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
     const x = x0 + i, y = y0 + j;
     if (dachMaska[j * W + i]) { kind[j * W + i] = 1; continue; }
-    for (let s = 1; s <= H; s++) if (inFP(Math.round(x - s * sk), y - s)) { kind[j * W + i] = 2; sOf[j * W + i] = s; break; }
+    for (let s = 1; s <= H; s++) if (inFP(Math.round(x - s * sk), y - s)) { kind[j * W + i] = 2; break; }
   }
   const K = (i: number, j: number) => (i < 0 || j < 0 || i >= W || j >= Hh ? 0 : kind[j * W + i]);
   const kalenica: number[] = [];
@@ -400,11 +464,17 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
     if (lista) lista.push(i); else szyby.set(id, [i]);
   };
   let maxD = 0; const dd = new Float32Array(W * Hh);
-  const qI1 = new Int32Array(W * Hh), qI2 = new Int32Array(W * Hh), qD1 = new Float64Array(W * Hh), qD2 = new Float64Array(W * Hh);
-  for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1) { najblizsze(x0 + i + 0.5, y0 + j + 0.5); const k = j * W + i; qI1[k] = i1; qI2[k] = i2; qD1[k] = d1; qD2[k] = d2; const d = d1; dd[j * W + i] = d; maxD = Math.max(maxD, d); }
+  const os=E.reduce((a,b)=>a.L>=b.L?a:b);
+  const spoiny=D.tony.map((c,i)=>mieszaj(c,D.tony[Math.max(i-1,0)],.52));
+  const refleks=D.tony.map((c,i)=>mieszaj(c,D.tony[Math.min(i+1,4)],.47));
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {
     const k = kind[j * W + i]; if (!k) continue;
     const x = x0 + i, y = y0 + j; let c: number;
+    if(k===1){
+      najblizsze(x+.5,y+.5);
+      dd[j*W+i]=d1;
+      maxD=Math.max(maxD,d1);
+    }
     if (k === 1 && stozek) {
       const dx = x + 0.5 - stozek.cx, dy = y + 0.5 - stozek.cy, r = Math.hypot(dx, dy) || 0.01;
       const nx = dx / r, ny = dy / r, d = Math.max(0, stozek.r - r);
@@ -418,50 +488,91 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
       c = D.tony[t];
       if (r < 1.2) c = D.krawedz; // szpic
     } else if (k === 1) {
-      const k = j * W + i, q = { i1: qI1[k], i2: qI2[k], d1: qD1[k], d2: qD2[k] }, e = E[q.i1], d = q.d1;
+      // Przy wklęsłym rogu obie odległości do wspólnego końca są
+      // identyczne na całym wycinku. Kosz wyznacza przecięcie połaci.
+      let e=E[i1], eb=E[i2], d=d1, druga=d2;
+      if(d2-d1<1e-6 && (e.p===i2 || e.n===i2)){
+        const a=(e.ax-x-.5)*e.nx+(e.ay-y-.5)*e.ny;
+        const b=(eb.ax-x-.5)*eb.nx+(eb.ay-y-.5)*eb.ny;
+        if(a>0 && b>0){
+          if(a<b){e=E[i2];eb=E[i1];}
+          d=Math.max(a,b);
+          druga=d+Math.abs(a-b);
+        }
+      }
       const [gnx, gny] = gladkaNormalna(e, x + 0.5, y + 0.5);
       const lum = -(gnx * 0.6 + gny * 0.8);
       let t = lum > 0.45 ? 4 : lum > 0.05 ? 3 : lum > -0.45 ? 2 : 1;
       const along = (x + 0.5 - e.ax) * e.ux + (y + 0.5 - e.ay) * e.uy;
-      switch (D.wzor) {
-        // Spokojne rzędy (co 4 px) i rzadkie spoiny tylko w środku rzędu: duże płaskie plamy, czytelne z daleka.
-        case 'dachowka': if (Math.floor(d) % 4 === 3) t = Math.max(0, t - 1); else if (Math.floor(d) % 4 === 1 && Math.floor(along + Math.floor(d / 4) * 3) % 6 === 0 && d > 1) t = Math.max(0, t - 1); break;
-        case 'lupek': if (Math.floor(d) % 3 === 2 || (Math.floor(d) % 3 === 0 && Math.floor(along + (Math.floor(d / 3) % 2) * 3 + 400) % 6 === 0)) t = Math.max(0, t - 1); break;
-        case 'gont': if (Math.floor(d) % 3 === 2 || (Math.floor(d) % 3 === 0 && Math.floor(along + (Math.floor(d / 3) % 3) * 2) % 5 === 0)) t = Math.max(0, t - 1); break;
-        case 'blacha': if (Math.floor(along) % 4 === 0) t = Math.min(4, t + 1); break;
-      }
-      c = D.tony[t];
-      if (PLASKI) { // dach płaski (wysokie budynki): attyka – jasny brzeg, ciemny pas cienia pod nią, papa z lekką fakturą, świetliki
-        const P = op.dachPlaski && MATERIALY[op.dachPlaski] ? MATERIALY[op.dachPlaski].tony : DACHY_PLASKIE[op.seed % DACHY_PLASKIE.length];
-        c = d < 1.5 ? P[4] : d < 2.5 ? (lum > 0.05 ? P[3] : P[0]) : d < 3.5 && lum > 0.05 ? P[1] : (!op.dachPlaski && hash(x >> 1, y >> 1, op.seed) < 0.08 ? P[3] : P[2]);
-        if (!op.dachPlaski && d > 6 && Math.floor(x / 9) % 3 === 0 && Math.floor(y / 6) % 4 === 1 && (x % 9) < 4 && (y % 6) < 3) c = (y % 6) === 0 ? P[4] : SZYBA[1];
+      // Łączenia w płaszczyźnie połaci. Rzędy ton w ton, tylko wybrane
+      // dachówki łapią światło. Żadnej regularnej siatki punktów.
+      const polac=D.tony[t], rzad=D.wzor==='gont'?4:D.wzor==='lupek'?5:6;
+      const r=Math.floor(d/rzad), pasmo=Math.floor(d)%rzad;
+      if (PLASKI) {
+        const P = op.dachPlaski && MATERIALY[op.dachPlaski] ? MATERIALY[op.dachPlaski].tony : DACHY_PLASKIE[op.seed & 3];
+        c=d<1.6 ? P[4] : d<2.8 ? (lum>0 ? P[2] : P[0]) : d<5 && lum>0 ? P[1] : P[2];
+        // Jedno pasmo świetlików w osi najdłuższej ściany.
+        if(!op.dachPlaski && d>7){
+          const a=x+.5-os.ax, b=y+.5-os.ay;
+          const u=Math.floor(a*os.ux+b*os.uy), v=Math.floor(-a*os.nx-b*os.ny);
+          if(v>=10 && v<=16 && u>=20 && u<os.L-9 && u%31<15 && u-u%31+15<os.L-9){
+            const l=u%31;
+            c=v===10 || !l ? P[4] : v===16 || l===14 ? P[0] : l%5===0 ? P[1] : v===11 ? SZYBA[1] : SZYBA[0];
+          }
+        }
       } else {
-      const ea = E[q.i1], eb = E[q.i2], dot = ea.nx * eb.nx + ea.ny * eb.ny;
-      if (Math.abs(q.d1 - q.d2) < 0.75 && d > 1 && dot < LAGODNIE) c = dot < -0.5 ? D.krawedz : D.tony[Math.min(4, t + 1)]; // kalenica / naroże (na łuku bez linii)
+        c=polac;
+        if(D.wzor==='blacha'){
+          const szew=Math.floor(along+1024)%9;
+          if(szew===0)c=spoiny[t];
+          else if(szew===1)c=refleks[t];
+        } else if(D.wzor!=='gladki'){
+          if(pasmo===rzad-1)c=spoiny[t];
+          else if(pasmo===0 && hash(Math.floor((along+3*(r%2))/8),r,op.seed)<.25)c=refleks[t];
+        }
+        const ea = e, dot = ea.nx * eb.nx + ea.ny * eb.ny;
+        const roz=druga-d;
+        if(d<1.6)c=lum>0?D.tony[4]:D.tony[2];
+        else if(dot<LAGODNIE && roz<(dot<-.5?3:1.75)){
+          const jasna=lum>-(eb.nx*.6+eb.ny*.8);
+          c=roz<.85 ? D.tony[4] : jasna ? D.tony[3] : D.tony[0];
+        }
       // Azja: kalenica i naroża jako gruba, okrągła drewniana belka łącząca połacie (cieniowana jak walec, jasna strona od światła).
       const wklesly = (ea.nx * (eb.ax - ea.ax) + ea.ny * (eb.ay - ea.ay)) > 0; // kosz (wklęsły narożnik) – bez belki
       const wSrodku = (e: Kraw) => { const t = (x + 0.5 - e.ax) * e.ux + (y + 0.5 - e.ay) * e.uy; return t > 0.5 && t < e.L - 0.5; };
       if (op.azja && d > 2.5 && dot < LAGODNIE && !wklesly && (wSrodku(ea) || wSrodku(eb))) {
-        const roz = Math.abs(q.d1 - q.d2), pol = dot < -0.5 ? 3.2 : 2.4;
+        const roz = (druga-d), pol = dot < -0.5 ? 3.2 : 2.4;
         if (roz < pol) {
           const tt = roz / pol, jasna = -(ea.nx * 0.6 + ea.ny * 0.8) > -(eb.nx * 0.6 + eb.ny * 0.8);
           c = tt > 0.78 ? DREWNO_AZJA[0] : tt < 0.22 ? DREWNO_AZJA[3] : jasna ? DREWNO_AZJA[2] : DREWNO_AZJA[1];
           if (dot < -0.5) kalenica.push(i, j);
         }
       }
-      if (dot > -0.5 && dot < 0.5 && Math.abs(q.d1 - q.d2) < 0.75 && ((ea.nx * (eb.ax - ea.ax) + ea.ny * (eb.ay - ea.ay)) > 0)) c = D.tony[0]; // kosz (wklęsły narożnik L/U)
+      if (dot > -0.5 && dot < 0.5 && (druga-d) < 0.75 && ((ea.nx * (eb.ax - ea.ax) + ea.ny * (eb.ay - ea.ay)) > 0)) c = D.tony[0]; // kosz (wklęsły narożnik L/U)
       }
       // Obrys domknięty także po skosie (na ukośnych krawędziach nie wychodzi przerywany).
     } else {
-      const s = sOf[j * W + i], hh = modelH === H ? H - s : Math.round((H - s) * modelH / H), px = x - s * sk, py = y - s;
-      najblizsze(px + 0.5, py + 0.5); const q = { i1 }, e = E[q.i1];
-      let t = e.nx < -0.35 ? 3 : e.nx > 0.35 ? 1 : 2;
-      const along = (px - e.ax) * e.ux + (py - e.ay) * e.uy;
-      if (S.wzor === 'cegla') { if (hh % 3 === 0 || (Math.floor(along + (Math.floor(hh / 3) % 2) * 2) % 4 === 0 && hash(Math.floor(along), hh, 7) < 0.6)) t = Math.max(0, t - 1); }
-      else if (S.wzor === 'deski') { if (Math.floor(along) % 3 === 0) t = Math.max(0, t - 1); }
-      else if (S.wzor === 'kamien') { if ((hh % 4 === 0) || Math.floor(along + (Math.floor(hh / 4) % 2) * 3) % 6 === 0) t = Math.max(0, t - 1); }
-      // gładki tynk bez losowych jasnych kropek (z daleka migotały jak szum)
-      c = S.tony[t];
+      // Rozwiązujemy rzut ściany w środku piksela. Przy nakładających się
+      // skrzydłach wygrywa pierwsza powierzchnia za krawędzią widocznego dachu.
+      const X=x+.5, Y=y+.5;
+      let s=H+1, along=0, sc=-1;
+      const kandydaci=pasy[pas(X,Y)];
+      for(let n=0;n<kandydaci.length;n++){
+        const a=kandydaci[n], e=sciany[a];
+        const u=(X-e.ax-sk*(Y-e.ay))*plany[a].odw;
+        if(u<0 || u>=e.L)continue;
+        const z=Y-e.ay-e.uy*u;
+        if(z>=0 && z<s){s=z; along=u; sc=a;}
+      }
+      // Schodkowy obrys maski może wystawać o piksel poza ścianę.
+      if(sc<0 || s>H){o.px[j*W+i]=S.tony[0];continue;}
+      const hh=Math.min(modelH-1,Math.floor((H-s)*modelH/H)), q={i1:sc}, e=sciany[sc], plan=plany[sc];
+      const al=Math.floor(along);
+      c=plan.baza;
+      if(S.wzor==='cegla' || S.wzor==='kamien'){
+        const h=S.wzor==='cegla'?4:5, r=Math.floor(hh/h);
+        if(hh%h===0 || (al+4*(r%2))%(2*h+1)===0)c=plan.fuga;
+      } else if(drewno && al%5===0)c=plan.fuga;
       let okno = false;
       if (op.poziom === undefined) { // stary układ: rzędy małych okien co 7 px wysokości, co 7 px wzdłuż ściany, z dala od narożników
         const pietra = H >= 14 ? 2 : 1;
@@ -477,51 +588,90 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
         }
         if (op.drzwi) { const [dx, dy] = op.drzwi; if (drzwiI1 === q.i1) { const da = (dx - e.ax) * e.ux + (dy - e.ay) * e.uy; if (Math.abs(along - da) <= 2 && hh <= 6) { c = hh === 6 || Math.abs(along - da) > 1.5 ? hex('#3a2416') : hex('#6a4426'); okno = true; } } }
       } else {
-      // ——— poziomy gry (decyzja właściciela 6.10): 1–3 piętra OSM = jeden duży poziom; okna wielkie jak dla bohatera ———
-      const L = Math.max(10, op.poziom), NP = Math.max(1, Math.round(modelH / L));
-      const f = Math.min(NP - 1, Math.floor(hh / L)), hl = hh - f * L;
-      const ww = Math.max(4, Math.round(L * 0.4)), wh = Math.max(5, Math.round(L * 0.55)), wb = Math.round(L * 0.24) + (f === 0 ? 1 : 0);
-      const pt = Math.max(ww + 6, Math.round(L * 1.15)), off = op.seed % pt, al = Math.floor(along);
-      const m = (((al + off) % pt) + pt) % pt, wx = Math.floor((pt - ww) / 2), u = m - wx, v = hl - wb, nr = Math.floor((al + off) / pt);
-      // Ściany wschodnia/zachodnia widać jako wąski skośny pasek: okna wyglądały tam jak białe kreski (szum).
-      const okCale = al - u > 2 && al - u + ww < e.L - 2 && Math.abs(e.nx) < 0.6;
-      const ciemnaSciana = S.wzor === 'cegla' || S.wzor === 'kamien' || S.wzor === 'deski';
-      const RAMA = ciemnaSciana ? hex('#e6dcc6') : hex('#4e3424'), BELKA = [hex('#3a2618'), hex('#5a3c26')];
-      const szach = !PLASKI && S.wzor === 'gladki' && hash(op.seed, 3, 11) < 0.45; // mur pruski (karczma)
-      const okiennice = !PLASKI && !szach && L <= 21 && hash(op.seed, 5, 13) < 0.5, OKIENNICA = [hex('#2f4a36'), hex('#3f6046'), hex('#6a3a2a'), hex('#8a4c34')];
-      const ok = op.seed % 2 ? 0 : 2;
-      // drzwi (parter): łukowe, z desek, w kamiennej opasce – okna obok drzwi znikają
-      let przyDrzwiach = false;
-      if (op.drzwi && f === 0 && drzwiI1 === q.i1) {
-        const [dx, dy] = op.drzwi;
-        const da = (dx - e.ax) * e.ux + (dy - e.ay) * e.uy, dw = Math.max(5, Math.round(L * 0.5)) | 1, dh = Math.round(L * 0.8), du = along - (da - dw / 2);
-        if (Math.abs(al - u + ww / 2 - da) < (ww + dw) / 2 + 3) przyDrzwiach = true;
-        const lukY = dh - dw / 2, wDrzwiach = (pd: number) => du >= -pd && du < dw + pd && (hh < lukY || Math.hypot(du - (dw - 1) / 2, hh - lukY) <= dw / 2 + pd);
-        if (wDrzwiach(1)) { okno = true; c = wDrzwiach(0) ? (Math.floor(du) % 3 === 0 ? BELKA[0] : hex('#6a4426')) : S.tony[4];
-          if (wDrzwiach(0) && Math.floor(du) === dw - 2 && hh === Math.round(dh * 0.45)) c = MOSIADZ[3]; if (hh === 0) c = hex('#8a847c'); } }
-      if (!okno) {
-        if (hh <= 1) c = hh === 0 ? hex('#4c4848') : hex('#6a6462'); // cokół
-        else if (f < NP - 1 && hl === L - 1) c = S.tony[0]; // gzyms między poziomami
-        else if (f < NP - 1 && hl === L - 2) c = S.tony[4];
-        if (szach && hh > 1 && !(u >= -1 && u <= ww && v >= -1 && v <= wh)) { // belki: poziome na granicach, słupki przy oknach, zastrzały między nimi
-          const gx = m - (wx + ww + 2), g = pt - ww - 4;
-          if (hl <= 1 || hl >= L - 2 || u === -2 || u === ww + 1) c = BELKA[hl <= 1 || u === -2 ? 0 : 1];
-          else if (g >= 4 && gx >= 0 && gx < g && Math.abs(((nr % 2 ? gx : g - 1 - gx) / (g - 1)) * (L - 4) - (hl - 2)) < 0.9) c = BELKA[0];
+        const p=plan, f=Math.min(NP-1,Math.floor(hh/L)), hl=hh-f*L;
+        const ww=p.ramka, wb=Math.max(3,Math.round(.22*L));
+        const wh=L-wb-3, v=hl-wb;
+        const nr=Math.floor((along-p.margines)/p.krok);
+        const mid=p.margines+(nr+.5)*p.krok;
+        const u=Math.floor(along-mid+ww/2);
+        const wejscie=sc===drzwiI1 && f===0;
+        const naroze=Math.min(along,e.L-along);
+        const snieg=op.snieg && (op.snieg>.65 || hash(nr,sc,op.seed)<op.snieg);
+        const belka=Math.abs(along-mid)>p.krok/2-1;
+        if(naroze<2.6 && e.L>=10) {
+          c=szach ? drew[1] : naroze<1 ? p.cien : hh%4===0 ? p.fuga : p.blask;
+        } else if(szach && p.liczba && belka)c=drew[1];
+        else if(szach && p.liczba && hl>1 && hl<L-2){
+          const a=Math.abs(along-mid);
+          if(a>ww/2+1 && Math.abs(a-(p.krok/2-1-(p.krok-ww-4)*hl/(2*L)))<.75)c=drew[1];
+        } else if(!szach && p.liczba>=4 && belka && naroze>4){
+          const sekcja=Math.round((along-p.margines)/p.krok);
+          if(sekcja%3===0)c=along>mid?p.blask:p.cien;
         }
-        if (okiennice && okCale && !przyDrzwiach && v >= 0 && v < wh && (u === -3 || u === -2 || u === ww + 1 || u === ww + 2)) c = OKIENNICA[ok + (v % 2 ? 0 : 1)];
-        if (okCale && !(przyDrzwiach && f === 0)) {
-          if (u >= 0 && u < ww && v >= 0 && v < wh) { okno = true;
-            const bul = SP >= 2 && f >= 1 && hash(nr, f, op.seed + 5) < 0.3;
-            zanotuj(q.i1, nr, f, j * W + i);
-            if (bul) { const d = Math.hypot(u - (ww - 1) / 2, v - (wh - 1) / 2), r = Math.min(ww, wh) / 2; c = d > r ? c : d > r - 1.3 ? MOSIADZ[u + v < ww ? 3 : 1] : op.noc ? SWIATLO[0] : SZYBA[d < r * 0.5 && u < ww / 2 ? 1 : 0]; if (d > r) okno = false; }
-            else if (op.przejety) c = u === 0 || u === ww - 1 || v === 0 || v === wh - 1 ? (hash(u + nr, v + f, op.seed + 77) < 0.2 ? hex('#1a1418') : hex('#3a2c22')) : oknoPrzejete(u, wh - 1 - v, ww, wh, nr, f, op.seed, op.przejety, !!op.noc);
-            else if (u === 0 || u === ww - 1 || v === 0 || v === wh - 1 || u === ww >> 1 || v === Math.floor(wh * 0.55)) c = RAMA;
-            else { const swieci = !!op.noc && hash(nr, q.i1 * 101 + f, op.seed + 157) < 0.30; c = swieci ? (u + (wh - v) < 5 ? SWIATLO[1] : SWIATLO[0]) : (u - 1 + (wh - 2 - v) < 3 ? SZYBA[1] : SZYBA[0]); }
-          } else if (v === -1 && u >= -1 && u <= ww) c = S.tony[4]; // parapet
-          else if (v === -2 && u >= 0 && u < ww) c = S.tony[0];
-          else if (v === wh && u >= -1 && u <= ww) c = ciemnaSciana ? S.tony[0] : S.tony[1]; // nadproże
+
+        // Cokół, gzyms z podcięciem, krawędź pokrycia i cień okapu.
+        if(hh<3)c=hh===0?kam[0]:hh===1?kam[1]:kam[2];
+        else if(hl===0)c=snieg?biel:listwa[2];
+        else if(hl===L-1)c=f===NP-1?D.tony[0]:listwa[3];
+        else if(hl===L-2)c=f===NP-1?cien:p.cien;
+        else if(hl===L-3)c=p.cien;
+        if(s<1+OK)c=D.tony[0];
+        else if(s<2+OK)c=cien;
+
+        // Wąskie widoczne boki tracą szprosy przed utratą całego okna.
+        const otwor=p.wid*ww>=3.3 && nr>=0 && nr<p.liczba &&
+          (!wejscie || Math.abs(mid-drzwiU)>(ww+dw)/2+2);
+        if(otwor && u>=-3 && u<ww+3 && v>=-2 && v<=wh){
+          const kra = Math.min(u,ww-1-u);
+          const bul = !lokal && !op.przejety && SP>=2 && f>0 && hash(nr,sc+f,op.seed+5)<.2;
+          const skos = luk && v>=wh-2 ? v-wh+2 : 0;
+          if(bul){
+            const r=Math.min(ww,wh)/2, d=(u-(ww-1)/2)**2+(v-(wh-1)/2)**2;
+            if(d<=(r+1)**2){
+              okno=true;
+              if(d>r*r)c=cien;
+              else if(d>(r-1.3)**2)c=u<v?MOSIADZ[3]:MOSIADZ[1];
+              else {
+                zanotuj(sc,nr,f,j*W+i);
+                c=op.noc && hash(nr,sc*101+f,op.seed+157)<.3 ? SWIATLO[0] : SZYBA[u<ww/2 && v>=wh/2?1:0];
+              }
+            }
+          } else if(kra>=-1 && v===-1)c=snieg?biel:listwa[3];
+          else if(kra>=0 && v===-2)c=p.cien;
+          else if(kra>=0 && v===wh)c=luk && kra===ww>>1 ? kam[3] : listwa[2];
+          else if(v>=0 && v<wh){
+            if(kra< -1 && okiennice && p.krok>=ww+7)c=zaluzja[v===1 || v===wh-2 ? 0 : 1];
+            else if(kra===-1)c=u<0?p.cien:p.blask;
+            else if(kra>=skos){
+              okno=true;
+              const podzial = p.wid*ww>=5.2 && u===(ww>>1) && (!lokal || f>0 || v<wh-3);
+              if(kra===skos || v===0 || v===wh-1)c=kra===skos && u>0 && v<wh-1 ? listwa[1] : cien;
+              else if(op.przejety)c=oknoPrzejete(u,wh-1-v,ww,wh,nr,f,op.seed,op.przejety,!!op.noc);
+              else if(podzial || (wh>=8 && v===wh-4 && p.wid>.64))c=lokal?kam[2]:listwa[1];
+              else {
+                zanotuj(sc,nr,f,j*W+i);
+                const odbicie=v<wh-2 && (v-u>=wh-6 || (lokal && u+v===ww-1));
+                const swieci=op.noc && hash(nr,sc*101+f,op.seed+157)<.30;
+                c=(swieci?SWIATLO:SZYBA)[odbicie?1:0];
+              }
+            }
+          }
         }
-      }
+        if(wejscie){
+          const a=along-drzwiU, r=dw/2, z=hh+.5-(dh-r);
+          const d=z<=0 ? Math.abs(a) : Math.sqrt(a*a+z*z);
+          if(d<r+2){
+            okno=true;
+            const kol=Math.floor(a+r);
+            if(hh<=1)c=hh===0?kam[1]:kam[3];
+            else if(d>=r+1)c=a<0 || z>1 ? kam[3] : kam[1];
+            else if(d>=r-1)c=cien;
+            else if(kol===dw-3 && hh===Math.round(dh*.43))c=MOSIADZ[3];
+            else if(kol===dw-3 && hh===Math.round(dh*.43)-1)c=drew[0];
+            else if(hh===3 || hh===dh-4)c=drew[1];
+            else c=drew[kol%3===0?1:a<0?3:2];
+          }
+        }
       }
       // rura
       for (const [ei, ra, zawor] of rury) if (ei === q.i1 && along >= ra && along < ra + 3) { c = MOSIADZ[along < ra + 1 ? 3 : along < ra + 2 ? 2 : 0]; if (hh % 5 === 2) c = MOSIADZ[0]; if (zawor && hh === Math.floor(H / 2)) c = hex('#b2453a'); if (zawor && hh === Math.floor(H / 2) + 1 && along < ra + 1) c = hex('#ece6d6'); okno = true; }
@@ -529,15 +679,15 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
       if (op.poziom === undefined && okno && SP >= 2 && c !== MOSIADZ[0] && c !== MOSIADZ[1] && c !== MOSIADZ[3]) { const m = Math.floor(along + (op.seed % 5)) % 7, f = H >= 14 && hh > 9 ? 1 : 0, lo = 3 + f * 7;
         if (hh >= lo && hh <= lo + 3 && m >= 2 && m <= 4 && hash(Math.floor((along + (op.seed % 5)) / 7), f, op.seed + 5) < 0.3) { const cx = 3, cy = lo + 1.5, d = Math.hypot(m - cx, hh - cy); c = d > 1.2 ? MOSIADZ[2] : (op.noc ? SWIATLO[0] : SZYBA[1]); } }
       if (!okno && K(i, j - 1) === 1) c = S.tony[0];
-      if (hh === 0) c = S.tony[0];
+      if (hh === 0 && !okno) c = S.tony[0];
       if (op.przejety && !okno) c = sadza(c, along, hh, modelH, q.i1, op.seed);
       // Ivy climbing from the ground in patches along the wall (in the wall's own coordinates, so it leans with it).
-      if (op.bluszcz && hh > 0) {
+      if (op.bluszcz && hh > 0 && !okno) {
         const pas = Math.floor((along + q.i1 * 31) / 6), plama = hash(pas, q.i1, op.seed + 41);
         if (plama < op.bluszcz) {
           const gora = modelH * (0.3 + 0.7 * hash(pas, 2, op.seed + 43)) + (hash(Math.floor(along), 3, op.seed) - 0.5) * 4;
           const lisc = hash(Math.floor(along), hh, op.seed + 47);
-          if (hh < gora && lisc > (okno ? 0.82 : 0.22) + (hh / gora) * 0.25) c = BLUSZCZ[Math.floor(hash(Math.floor(along / 2), Math.floor(hh / 2), op.seed + 53) * 4) % 4];
+          if (hh < gora && lisc > 0.22 + (hh / gora) * 0.25) c = BLUSZCZ[Math.floor(hash(Math.floor(along / 2), Math.floor(hh / 2), op.seed + 53) * 4) % 4];
         }
       }
     }
@@ -553,17 +703,30 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
   if (op.szron) oszronDach(o, kind, x0, y0, op.szron);
   obwodkaGladka(o, kind, W, Hh, x0, y0, pierscienie, H, sk, dachPierscienie);
   if (op.azja) laczenaAzja(o, kind, W, Hh, mask, kalenica);
-  if (op.komin && maxD > 6) { // komin ceglany w ok. 1/3 od lewej-góry
-    let best = -1, bx = 0, by = 0;
-    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1 && dd[j * W + i] > 3 && dd[j * W + i] < maxD - 1.5) { const sc = -Math.abs(i - W * 0.4) - Math.abs(j - Hh * 0.3) + hash(i, j, op.seed) * 6; if (sc > best) { best = sc; bx = i; by = j; } }
-    const C = MATERIALY.cegla.tony;
-    for (let j = -5; j <= 0; j++) for (let i = 0; i < 4; i++) {
-      const c = j === -5 ? OBRYS : i === 0 ? C[3] : i === 3 ? C[1] : j === -4 ? C[0] : C[2];
-      const yy = by + j, xx = bx + i; if (yy >= 0 && xx < W) o.px[yy * W + xx] = (i === 0 || i === 3) && j > -5 ? mieszaj(c, OBRYS, i === 3 ? 0.5 : 0) : c;
-    }
-  }
   const para: [number, number, number][] = [];
   const put = (i: number, j: number, c: number) => { if (i >= 0 && j >= 0 && i < W && j < Hh) o.px[j * W + i] = c; };
+  // Kotwy w osiach budynku, niezależne od kolejności pikseli po obrocie.
+  const kotwa = (id:number, zapas:number, wolne?:(x:number,y:number,r:number)=>boolean) => {
+    for(let n=0;n<24;n++){
+      const u=hash(id,n,op.seed+87)*os.L;
+      const v=4+hash(id,n,op.seed+88)*maxD*1.6;
+      const x=Math.floor(os.ax+u*os.ux-v*os.nx)-x0;
+      const y=Math.floor(os.ay+u*os.uy-v*os.ny)-y0;
+      if(K(x,y)===1 && dd[y*W+x]>=zapas && (!wolne || wolne(x,y,zapas*1.6)))return [x,y] as [number,number];
+    }
+    return null;
+  };
+  const komin=op.komin && maxD>6 ? kotwa(0,4) : null;
+  if(komin){
+    const [x,y]=komin, C=MATERIALY.cegla.tony;
+    for(let a=-2;a<=2;a++){
+      put(x+a,y,OBRYS);
+      for(let b=1;b<=4;b++)put(x+a,y-b,a===-2 || a===2?OBRYS:a===1?C[1]:C[3]);
+      put(x+a,y-5,C[1]);
+      put(x+a,y-6,Math.abs(a)<2?OBRYS:C[3]);
+      put(x+a,y-7,(op.snieg??0)>.4?biel:C[4]);
+    }
+  }
   /** Pionowa rura wystająca ponad dach (3 px), z kołnierzem i kolanem; opcjonalnie para z wylotu. */
   const rurka = (i: number, j: number, wys: number, wPrawo: boolean, zPara: number) => {
     for (let k = 0; k < wys; k++) { put(i - 1, j - k, OBRYS); put(i, j - k, MOSIADZ[3]); put(i + 1, j - k, MOSIADZ[2]); put(i + 2, j - k, MOSIADZ[0]); put(i + 3, j - k, OBRYS); if (k % 5 === 3) { put(i, j - k, MOSIADZ[1]); put(i + 1, j - k, MOSIADZ[1]); put(i + 2, j - k, MOSIADZ[0]); } }
@@ -573,13 +736,9 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
     if (zPara) para.push([x0 + ko, y0 + t - 1, zPara]);
   };
   // rury ze ścian wystają ponad krawędź dachu
-  if (SP >= 1) rury.forEach(([ei, ra], k) => { const e = E[ei]; const px = e.ax + e.ux * (ra + 1), py = e.ay + e.uy * (ra + 1);
+  if (SP >= 1) rury.forEach(([ei, ra], k) => { const e = sciany[ei]; const px = e.ax + e.ux * (ra + 1), py = e.ay + e.uy * (ra + 1);
     rurka(Math.round(px - x0) - 1, Math.round(py - y0), SP >= 3 ? 12 : 8, k % 2 === 0, SP >= 2 && k % 2 === 0 ? (SP >= 3 ? 32 : 24) : 0); });
-  if (op.komin && maxD > 6 && SP >= 1) { /* para z komina ceglanego: szukamy jego miejsca jeszcze raz (ten sam wybór) */
-    let best = -1, bx = 0, by = 0;
-    for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1 && dd[j * W + i] > 3 && dd[j * W + i] < maxD - 1.5) { const sc = -Math.abs(i - W * 0.4) - Math.abs(j - Hh * 0.3) + hash(i, j, op.seed) * 6; if (sc > best) { best = sc; bx = i; by = j; } }
-    para.push([x0 + bx + 2, y0 + by - 7, SP >= 3 ? 32 : SP === 2 ? 24 : 16]);
-  }
+  if(komin && SP>=1)para.push([x0+komin[0],y0+komin[1]-7,SP>=3?32:SP===2?24:16]);
   if (SP >= 1 || op.ozdoby) ozdoby();
   const RP = rng(op.seed * 61 + 5), czynne = (op.steampunk ?? 0) >= 3 ? 0.55 : 0.4;
   const zrodla: ZrodloPary[] = para.map(([x, y, r]) => { const dziala = RP() < czynne; return { x, y, rozmiar: r, okres: dziala ? 5 + RP() * 9 : 0, faza: RP() * 14, czas: 0.8 + RP() * 0.8 }; });
@@ -608,18 +767,33 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
    * 1 → 1–2 drobne, 2 → 3–5, 3 → 6–9 (w tym duże na dachu). Każda ozdoba w rzucie gry, z obrysem, światło z lewej-góry.
    */
   function ozdoby() {
-    const R = rng(op.seed * 131 + 7);
+    const wybor = rng(op.seed * 131 + 7);
+    let R=wybor, nrOzdoby=0;
     const I = hex('#2a2630'), I2 = hex('#3a3440'), I3 = hex('#55505c'), I4 = hex('#6e6878'), CZ = hex('#b2453a'), CZ2 = hex('#7a2a24'), BIEL = hex('#ece6d6'),
       MIEDZ = [hex('#5a2e18'), hex('#8a4a26'), hex('#b8683a'), hex('#d89058')], SZKLO = hex('#8ab8c8'), SZKLO2 = hex('#4a7088');
-    const pd = E.map((e, i) => ({ e, i })).filter(({ e }) => e.ny > 0.5 && e.L > 9); // ściany od południa (najlepiej widać)
-    const sciany = pd.length ? pd : E.map((e, i) => ({ e, i })).filter(({ e }) => e.nx > 0.5 && e.L > 9);
-    const dach: [number, number][] = []; for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) if (kind[j * W + i] === 1 && dd[j * W + i] > 3.5) dach.push([i, j]);
-    const zajete: [number, number][] = [];
+    const miejsca=sciany.map((e,i)=>({e,i})).filter(({e})=>e.L>=16);
+    const zajete: [number, number][] = komin ? [komin] : [];
+    let nrDachu=0;
     const wolne = (i: number, j: number, r: number) => !zajete.some(([a, b]) => Math.abs(a - i) < r && Math.abs(b - j) < r);
     /** punkt na ścianie (krawędź, położenie wzdłuż, wysokość nad ziemią) → piksel obrazu */
     const wpt = (e: typeof E[number], along: number, hh: number): [number, number] => [Math.round(e.ax + e.ux * along + (H - hh) * sk - x0), Math.round(e.ay + e.uy * along + (H - hh) - y0)];
-    const naScianie = (): [typeof E[number], number] | null => { if (!sciany.length) return null; for (let k = 0; k < 6; k++) { const { e } = sciany[Math.floor(R() * sciany.length)]; const al = 3 + R() * (e.L - 6); const [i, j] = wpt(e, al, H / 2); if (wolne(i, j, 6)) { zajete.push([i, j]); return [e, al]; } } return null; };
-    const naDachu = (r: number): [number, number] | null => { for (let k = 0; k < 10 && dach.length; k++) { const [i, j] = dach[Math.floor(R() * dach.length)]; if (wolne(i, j, r)) { zajete.push([i, j]); return [i, j]; } } return null; };
+    const naScianie = (): [Kraw, number] | null => {
+      if(!miejsca.length)return null;
+      const {e,i}=miejsca[Math.floor(R()*miejsca.length)], p=plany[i];
+      const al=p.margines+Math.floor(R()*(p.liczba+1))*p.krok;
+      if(p.wid<.6 || al<5 || al>e.L-5 || !przeswit(i,al))return null;
+      if(i===drzwiI1 && Math.abs(al-drzwiU)<dw/2+9)return null;
+      if(rury.some(([j,u])=>j===i && Math.abs(u+1.5-al)<5))return null;
+      const [x,y]=wpt(e,al,H/2);
+      if(K(x,y)!==2 || !wolne(x,y,7))return null;
+      zajete.push([x,y]);
+      return [e,al];
+    };
+    const naDachu = (r:number) => {
+      const punkt=kotwa(++nrDachu,Math.max(4,r*.75),wolne);
+      if(punkt)zajete.push(punkt);
+      return punkt;
+    };
     /** Rysunek grafika: podstawa (środek dolnej krawędzi) w (ci, cj), pod nim cień w prawo-dół (na ścianie 1 px, na dachu 3 px i ciemniej). */
     const stempel = (nazwa: string, ci: number, cj: number, naDach: boolean, sciana?: typeof E[number]): boolean => {
       const r = OZDOBY_RYS[nazwa];
@@ -747,11 +921,18 @@ export function budynek(pierscien: number[], op: OpcjeBudynku): { obraz: Obraz; 
     if (OZDOBY_RYS.bulaj && H >= 22) drobne.push(bulaj);
     const srednie = [zegar, zbiornik, poczta, kociol, wentylator, swietlik, spodZiemi, manometr];
     const duze = [luneta, kopula, zbiornikWody, antena, kominZel, anemometr, kociol];
-    const losuj = (lista: (() => void)[], n: number) => { const l = lista.slice(); for (let k = 0; k < n && l.length; k++) l.splice(Math.floor(R() * l.length), 1)[0](); };
+    const losuj = (lista: (() => void)[], n: number) => {
+      const l=lista.slice();
+      for(let k=0;k<n && l.length;k++){
+        // Pominięcie zasłoniętego zaworu nie zmienia kolejnych losowań.
+        R=rng(op.seed*131+21+nrOzdoby++);
+        l.splice(Math.floor(wybor()*l.length),1)[0]();
+      }
+    };
     if (op.ozdoby) { const mapa: Record<string, () => void> = { manometr, zawor, lampa, rurki_poziome: rurkiPoziome, rura_spod_ziemi: spodZiemi, kratka_z_para: kratka, zebatka, zegar, zbiornik_przy_scianie: zbiornik, poczta_pneumatyczna: poczta, kociol, wentylator, swietlik_zebaty: swietlik, luneta, kopula_obserwatorium: kopula, zbiornik_wody: zbiornikWody, antena_tesli: antena, komin_zelazny: kominZel, anemometr }; op.ozdoby.forEach((n) => mapa[n]?.()); return; }
-    if (SP === 1) losuj(drobne, 1 + (R() < 0.5 ? 1 : 0));
-    if (SP === 2) { losuj(srednie, 2 + Math.floor(R() * 2)); losuj(drobne, 1 + Math.floor(R() * 2)); }
-    if (SP === 3) { losuj(duze, 2 + Math.floor(R() * 2)); losuj(srednie, 2 + Math.floor(R() * 2)); losuj(drobne, 2 + Math.floor(R() * 2)); }
+    if (SP === 1) losuj(drobne, 1 + (wybor() < 0.5 ? 1 : 0));
+    if (SP === 2) { losuj(srednie, 2 + Math.floor(wybor() * 2)); losuj(drobne, 1 + Math.floor(wybor() * 2)); }
+    if (SP === 3) { losuj(duze, 2 + Math.floor(wybor() * 2)); losuj(srednie, 2 + Math.floor(wybor() * 2)); losuj(drobne, 2 + Math.floor(wybor() * 2)); }
   }
 }
 

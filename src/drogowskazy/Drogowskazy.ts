@@ -278,8 +278,8 @@ export class Drogowskazy {
       for (let y = 0; y < 6; y++) { const w = Math.round(12 * Math.sqrt(1 - ((y - 2.5) / 3.1) ** 2)); g.fillRect(12 - w, y, w * 2, 1); }
       this.scene.textures.addCanvas('drogowskaz-cien', cc)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
-    z.cien = this.scene.add.image(z.x + 1.5, z.y, 'drogowskaz-cien').setScale(0.5).setDepth(-1e7 + 2);
-    z.img = this.scene.add.image(z.x, z.y + 0.5, klucz).setOrigin(0.5, 1).setScale(0.5).setDepth(z.y);
+    z.cien = this.scene.add.image(z.x + 1.5, z.y, 'drogowskaz-cien').setScale(0.45).setDepth(-1e7 + 2);
+    z.img = this.scene.add.image(z.x, z.y + 0.5, klucz).setOrigin(0.5, 1).setScale(0.45).setDepth(z.y);
   }
 
   private zdejmij(z: Drogowskaz) {
@@ -294,6 +294,11 @@ export class Drogowskazy {
     return `⚠ ${nazwaCelu(c.s, c.kind)} – ${opisOdleglosci(c.d / PX_PER_M)} ${tx(KIERUNKI[k][0], KIERUNKI[k][1])}`;
   }
 
+  /** A modal can freeze the world before the next visibility update. Restore the warning on resume. */
+  ukryjOpis() {
+    for (const z of this.znaki.values()) z.napis?.setVisible(false);
+  }
+
   private napisy(hx: number, hy: number) {
     const R = D.napisM * PX_PER_M;
     let najblizszy: Drogowskaz | null = null, nd = R;
@@ -305,7 +310,8 @@ export class Drogowskazy {
       if (d < nd && z.img.visible) { nd = d; najblizszy = z; }
     }
     for (const z of this.znaki.values()) if (z !== najblizszy && z.napis) { z.napis.destroy(); z.napis = undefined; }
-    if (najblizszy && !najblizszy.napis) {
+    if (najblizszy?.napis) najblizszy.napis.setVisible(true);
+    else if (najblizszy) {
       const z = najblizszy;
       z.napis = this.scene.add.text(z.x, z.y - 34, this.opis(z), { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center', wordWrap: { width: 520 } })
         .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);

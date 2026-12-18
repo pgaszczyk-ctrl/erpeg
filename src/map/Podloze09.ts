@@ -53,7 +53,7 @@ function rodzajObszaru(a: Area): Rodzaj09 {
     case 'scrub': return 'zarosla';
     case 'wetland': return 'mokradlo';
     case 'water': return 'woda';
-    case 'farmland': return a.id % 2 ? 'pole_orka' : 'pole_zboze';
+    case 'farmland': return a.orchard ? 'sad' : a.id % 2 ? 'pole_orka' : 'pole_zboze';
     case 'cemetery': return 'cmentarz';
     case 'allotments': return 'laka'; // działki: łąka z drzewami owocowymi (drzewa09.ts)
     case 'pitch': return a.arena ? 'piasek' : 'trawa'; // a stadium's bowl = the Arena's sand (no trees)

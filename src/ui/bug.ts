@@ -6,7 +6,7 @@
 
 import { rpc, offline } from '../api';
 import { session } from '../quests';
-import { recentLog } from '../log';
+import { recentLog, redactCredentials } from '../log';
 import { WERSJA, WERSJA_TEST, BUILD, TEST, wersjaNapis } from '../version';
 
 export const MAX_ZNAKOW = 300;
@@ -27,7 +27,7 @@ export function askBug(context: Record<string, unknown>, shot: string | null = n
     ver.textContent = wersjaNapis();
     ver.style.cssText = 'font-size:13px;color:#c9b27a;margin:-4px 0 8px';
     const p = document.createElement('p');
-    p.textContent = 'Opisz, co się stało i co robiłeś tuż przedtem. Razem z opisem wyślemy, gdzie jesteś i co ostatnio działo się w grze.';
+    p.textContent = 'Opisz, co się stało i co robiłeś tuż przedtem. Razem z opisem wyślemy, gdzie jesteś i co ostatnio działo się w grze. Nie podawaj hasła ani kodu postaci.';
     const area = Object.assign(document.createElement('textarea'), { maxLength: MAX_ZNAKOW, rows: 5, className: 'm-input', placeholder: 'np. Po rozmowie z woźnicą zniknął mój ludzik…' });
     area.style.cssText = 'width:100%;box-sizing:border-box;resize:vertical;font-size:16px';
     const count = document.createElement('div');
@@ -59,7 +59,8 @@ export function askBug(context: Record<string, unknown>, shot: string | null = n
     cancel.onclick = () => done(false);
     box.onsubmit = async (e) => {
       e.preventDefault();
-      const text = area.value.trim();
+      const redact = (text: string) => redactCredentials(text, session.idik, session.token);
+      const text = redact(area.value.trim());
       if (!text) {
         note.textContent = 'Napisz choć kilka słów.';
         return;
@@ -73,7 +74,7 @@ export function askBug(context: Record<string, unknown>, shot: string | null = n
       };
       if (offline.demo) return done(true);
       try {
-        const sent = await rpc<boolean>('report_bug', { p_player: session.name || null, p_text: text.slice(0, MAX_ZNAKOW), p_ctx: ctx, p_log: recentLog(), p_shot: shot && attach.checked ? shot : null });
+        const sent = await rpc<boolean>('report_bug', { p_player: session.name || null, p_text: text.slice(0, MAX_ZNAKOW), p_ctx: ctx, p_log: recentLog().map(redact), p_shot: shot && attach.checked ? shot : null });
         if (!sent) {
           note.textContent = 'Za dużo zgłoszeń naraz – spróbuj za godzinę.';
           ok.disabled = false;

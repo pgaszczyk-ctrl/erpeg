@@ -4,6 +4,7 @@
 // the big cities roads lead to (with population and Polish/English names). Lublin keeps its own board data, made
 // from the full map by split-map (scripts/tablice/tablice.mjs) – the rules here are the same, only coarser.
 import type { CityMap, PlanMiasta } from '../map/CityMap';
+import { clearVerge } from '../map/planOdkryc';
 import { PX_PER_M, pointInRings } from '../map/CityMap';
 import { kafelSwiata, tilesOver } from '../map/world';
 import { krajWPunkcie } from '../kraj';
@@ -293,18 +294,22 @@ export async function planMiasta(city: CityMap, m: MiastoTablic): Promise<{ plan
   return { plan, spoty: wybrane };
 }
 
-/** A free spot for a board near a planned one: off the road first, then anything free. */
+/** City boards and danger signs share the same roadside clearance. */
+export function boardSpace(city: CityMap, x: number, y: number) {
+  return clearVerge(city,x,y) && !city.isBlocked(x,y) && city.isFree(x,y,6,4)
+    && !city.places.some(p => Math.hypot(p.door.x-x,p.door.y-y)<14);
+}
+
 export function wolneMiejsce(city: CityMap, sp: Spot) {
   const L = Math.hypot(sp.dx, sp.dy);
-  const kier: [number, number][] = L ? [[-sp.dy / L, sp.dx / L], [sp.dy / L, -sp.dx / L]] : [];
+  const seed = (Math.imul(Math.round(sp.x),31)^Math.round(sp.y)) >>> 0;
+  const side = seed & 1 ? 1 : -1;
+  const kier: [number, number][] = L ? [[-sp.dy/L*side,sp.dx/L*side],[sp.dy/L*side,-sp.dx/L*side]] : [];
   for (let a = 0; a < 8; a++) kier.push([Math.cos((a * Math.PI) / 4), Math.sin((a * Math.PI) / 4)]);
-  for (const pozaDroga of [true, false])
-    for (const odM of [8, 12, 18, 26, 36])
-      for (const [nx, ny] of kier) {
-        const x = sp.x + nx * odM * PX_PER_M, y = sp.y + ny * odM * PX_PER_M;
-        if (!city.isFree(x, y, 6, 4) || (pozaDroga && city.surfaceAt(x, y) === 'asfalt')) continue;
-        return { x: Math.round(x), y: Math.round(y) };
-      }
+  for (const odM of [8, 12, 18, 26, 36]) for (const [nx, ny] of kier) {
+    const x = Math.round(sp.x + nx * odM * PX_PER_M), y = Math.round(sp.y + ny * odM * PX_PER_M);
+    if (boardSpace(city,x,y)) return {x,y};
+  }
   return null;
 }
 

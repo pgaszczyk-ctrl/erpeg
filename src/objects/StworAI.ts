@@ -230,8 +230,11 @@ export class StworAI {
     const s = this.s, p = this.h.player, P = this.P;
     if (!this.oslabUstalone) {
       this.oslabUstalone = true;
-      const k = P.rodzaj === 'wynurzenie' ? P.slabszyNaPoziomie1 : undefined;
-      if (k && s.poziomWroga <= 1) { this.oslab = k; s.rescaleLife(k); this.hp0 = s.hp; }
+      if (P.rodzaj === 'wynurzenie' && (P.slabszyNaPoziomie1 || P.zyciePoSkalowaniu)) {
+        this.oslab = s.poziomWroga <= 1 ? P.slabszyNaPoziomie1 ?? 1 : 1;
+        s.ustalZycie(this.oslab * (P.zyciePoSkalowaniu ?? 1));
+        this.hp0 = s.hp;
+      }
     }
     this.lotPociskow(dt);
     this.strefyTick(now);

@@ -18,7 +18,10 @@ export { GLADIATOR, STROJE_STWOROW } from './strojeStworow';
 export function strojStwora(a: Slime): { st: Stroj; klucz: string } | null {
   if (a.strojChibi) return { st: a.strojChibi, klucz: JSON.stringify(a.strojChibi.o) };
   const dane = a.getData('chibiStwor') as Stroj | undefined;
-  if (dane) return { st: dane, klucz: JSON.stringify(dane.o) };
+  if (dane) {
+    const st = dane.npc ? { ...dane, o: { ...dane.o, rolaNPC: 'straz', cienStwora: true } } : dane;
+    return { st, klucz: JSON.stringify(st.o) };
+  }
   if (a.mimikra) return a.kindId === 'skrzyniak' ? { st: SKRZYNIA_ZAMKNIETA, klucz: 'skrzynia-zam' } : a.kindId === 'kamiennik' ? { st: GLAZ, klucz: 'glaz' } : { st: KOPIEC, klucz: 'kopiec' };
   // Pancerz (etap 2b): zwinięty w kulę z zębatek.
   if (a.pancerzDo > a.scene.time.now && STROJE_STWOROW[a.kindId]) {
@@ -45,7 +48,7 @@ const KIERUNKI = 32, KROK_K = CHIBI.katy / KIERUNKI;
 const HOP: [number, number][] = [[0, 1], [0, 1.03]];
 const SMIERC = [0.45, 0.95, 1.45];
 
-type Stan = { saved: { texture: string; frame: string | number; sx: number; sy: number; ox: number; oy: number; flip: boolean }; yaw: number; k: number; ostatnia?: Klatka };
+type Stan = { model: string; H: number; saved: { texture: string; frame: string | number; sx: number; sy: number; ox: number; oy: number; flip: boolean }; yaw: number; k: number; ostatnia?: Klatka };
 
 export class StworyChibi {
   private stany = new Map<Slime, Stan>();
@@ -91,9 +94,13 @@ export class StworyChibi {
     return undefined;
   }
 
+  gotowe = false;
+
   update(enemies: Slime[], now: number) {
+    this.gotowe = true;
     const view = this.scene.cameras.main.worldView;
     const widac = new Set<Slime>();
+    const obrot = ((this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?: number}).quarter ?? 0) * Math.PI / 2;
     for (const a of enemies) {
       if (!a.active || a.ownLook || a.inAir) continue;
       const sk = strojStwora(a);
@@ -106,7 +113,7 @@ export class StworyChibi {
       let s = this.stany.get(a);
       const atak = a.modelAttack && a.czasModelu(now) < a.modelAttack.end ? a.modelAttack : undefined;
       const yaw = atak ? Math.atan2(Math.cos(atak.aim), Math.sin(atak.aim)) : a.vel.lengthSq() > 1 ? Math.atan2(a.vel.x, a.vel.y) : s?.yaw ?? 0;
-      const k = this.katIdx(yaw);
+      const k = this.katIdx(yaw - obrot);
       const { o, faza, pr } = this.poza(a, st, now);
       // Request the two opposite strides first. A full 32-direction atlas per new species
       // used to compete with actors actually entering the viewport.
@@ -117,28 +124,33 @@ export class StworyChibi {
         ?? (st.npc ? this.p.klatka(st.o, 0, 0, 30, H, 'N') : undefined);
       const start = this.start.get(sk.klucz.replace(/-zw$/, ''));
       const atlas = start !== undefined && this.scene.textures.exists('start-stworow');
-      const gotowa = kl ?? (!atlas || a.isDead ? s?.ostatnia : undefined);
+      // A late worker reply must never reintroduce a spider, disguise or previous outfit.
+      const ostatnia = s?.model === sk.klucz && s.H === H ? s.ostatnia : undefined;
+      // Do not flicker back to the fixed 30° boot pose between directional frames.
+      const gotowa = kl ?? (!idzie || !atlas || a.isDead ? ostatnia : undefined);
       if (!gotowa && !atlas) {
-        if (st.npc) a.setCrop(0, 0, 0, 0);
+        if (a.visible && !a.isDead && view.contains(a.x, a.y)) this.gotowe = false;
+        a.setCrop(0, 0, 0, 0);
         continue;
       }
-      if (!s && st.npc) a.setCrop();
+      if (a.isCropped) a.setCrop();
       if (!s) {
-        s = { saved: { texture: a.texture.key, frame: a.frame.name, sx: a.scaleX, sy: a.scaleY, ox: a.originX, oy: a.originY, flip: a.flipX }, yaw, k };
+        s = { model: sk.klucz, H, saved: { texture: a.texture.key, frame: a.frame.name, sx: a.scaleX, sy: a.scaleY, ox: a.originX, oy: a.originY, flip: a.flipX }, yaw, k };
         this.stany.set(a, s);
         a.anims.stop();
         a.model3d = true;
         a.modelDeathMs = 700;
         if (a.kind.tint && a.tintTopLeft === a.kind.tint) a.clearTint();
       }
+      a.wysokoscChibi = H; // pasek HP nie powinien zmieniać wymiarów wraz z kadrem animacji
       s.yaw = yaw; s.k = k;
+      s.model = sk.klucz; s.H = H; s.ostatnia = gotowa;
       if (!gotowa) {
         const f = start! + (idzie ? (faza < .5 ? 1 : 2) : 0), sc = H / 40;
-        if (a.texture.key !== 'start-stworow' || a.frame.name !== String(f)) a.setTexture('start-stworow', f);
-        a.setScale(sc).setFlipX(a.vel.x < 0).setOrigin(.5,(34 - (8 * SKALA_POSTACI) / sc) / 48);
+        if (a.texture.key !== 'start-stworow' || Number(a.frame.name) !== f) a.setTexture('start-stworow', f);
+        a.setScale(sc).setFlipX(Math.sin(yaw - obrot) < -1e-6).setOrigin(.5,(34 - (8 * SKALA_POSTACI) / sc) / 48);
         continue;
       }
-      s.ostatnia = gotowa;
       const sc = 0.5;
       if (a.texture.key !== gotowa.klucz) a.setTexture(gotowa.klucz);
       a.setScale(sc).setFlipX(false).setOrigin(gotowa.ox / gotowa.w, (gotowa.oy - (8 * SKALA_POSTACI) / sc) / gotowa.h);
@@ -152,7 +164,9 @@ export class StworyChibi {
         if (!sk) continue;
         const st = sk.st, H = this.H(a, st);
         const { o } = this.poza(a, st, now);
-        const kl = this.p.klatka(o, s.k, 0, 25, H, 'S') ?? s.ostatnia;
+        const kl = this.p.klatka(o, s.k, 0, 25, H, 'S') ?? (sk.klucz === s.model && H === s.H ? s.ostatnia : undefined);
+        if (!kl && sk.klucz !== s.model) a.setCrop(0,0,0,0);
+        if (kl && a.isCropped) a.setCrop();
         if (kl && a.texture.key !== kl.klucz) a.setTexture(kl.klucz).setOrigin(kl.ox / kl.w, (kl.oy - (8 * SKALA_POSTACI) / 0.5) / kl.h);
       }
     }
@@ -162,9 +176,10 @@ export class StworyChibi {
   destroy() {
     for (const [a, s] of this.stany) {
       a.model3d = false;
+      a.wysokoscChibi = 0;
       if (!a.active) continue;
       const v = s.saved;
-      a.setTexture(v.texture, v.frame).setScale(v.sx, v.sy).setOrigin(v.ox, v.oy).setFlipX(v.flip);
+      a.setCrop().setTexture(v.texture, v.frame).setScale(v.sx, v.sy).setOrigin(v.ox, v.oy).setFlipX(v.flip);
       if (a.kind.tint) a.setTint(a.kind.tint);
     }
     this.stany.clear();

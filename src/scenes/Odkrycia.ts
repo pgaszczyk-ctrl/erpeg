@@ -88,11 +88,13 @@ export function zadanie(p: Odkrycie) {
 }
 
 // Small brass kiosk with a distinct pictogram and a gold quest pennant. Render once per type.
-function szyld(scene: Phaser.Scene, typ: RodzajOdkrycia, g: ReturnType<typeof grunt>, side: number) {
-  const key = 'odkrycie-' + typ + '-' + g + '-' + side;
+function szyld(scene: Phaser.Scene, typ: RodzajOdkrycia, g: ReturnType<typeof grunt>, slope: number) {
+  const key = 'odkrycie-' + typ + '-' + g + '-' + slope;
+  const side = Math.sign(slope);
   if (scene.textures.exists(key)) return key;
   const tex = scene.textures.createCanvas(key, 32, 36)!;
   const c = tex.getContext();
+  // Tilt just the case, never the socket or the map-space interaction point.
   c.translate(5, 2);
   const rect = (x: number, y: number, w: number, h: number, color: string) => {
     c.fillStyle = color;
@@ -104,6 +106,9 @@ function szyld(scene: Phaser.Scene, typ: RodzajOdkrycia, g: ReturnType<typeof gr
   rect(8, 19, 6, 10, dark);
   rect(9, 20, 2, 8, brass);
   stopa(c, 11, 30, g);
+  c.translate(11, 0);
+  c.transform(1, slope/18, 0, 1, 0, 0);
+  c.translate(-11, 0);
   // Overhanging lid, shaded side wall and enamel inset. The pictogram stays upright.
   for (let d = 3; d >= 0; d--) {
     rect(1 + side * d, 8 - d, 20, 16, d === 3 || !d ? dark : '#784339');
@@ -156,7 +161,11 @@ export class Odkrycia {
     for (const p of this.znaki.keys()) if (!blisko.has(p)) this.usun(p);
     for (const p of blisko) {
       if (this.flagi[p.id]) continue;
-      const key = szyld(this.scene, p.typ, grunt(this.city, view, p.x, p.y), (p.seed + q) & 1 ? 1 : -1);
+      const line = this.city.kierunekDrogi(p.x,p.y,48);
+      const a = line ? Math.atan2(line.dy,line.dx) : 0;
+      const bearing = a + q*Math.PI/2 + ((p.seed % 13)-6)*.025;
+      const slope = (Math.cos(2*bearing) < 0 ? -1 : 1) * (Math.abs(Math.sin(2*bearing)) > .5 ? 2 : 1);
+      const key = szyld(this.scene, p.typ, grunt(this.city, view, p.x, p.y), slope);
       const old = this.znaki.get(p);
       if (old) {
         if (old.texture.key !== key) old.setTexture(key);
@@ -165,7 +174,7 @@ export class Odkrycia {
       const img = this.scene.add
         .image(p.x, p.y, key)
         .setOrigin(0.5, 32 / 36)
-        .setScale(0.67)
+        .setScale(0.67 * .9)
         .setDepth(p.y);
       this.znaki.set(p, img);
     }

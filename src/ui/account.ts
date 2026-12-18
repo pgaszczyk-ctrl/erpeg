@@ -1,6 +1,6 @@
 import { sciezkaGry } from '../sciezka';
 import { tx } from '../i18n';
-import { emailReset, emailSignIn, emailSignUp, googleEnabled, googleSignIn, googleToken, googleUser, type GoogleSession } from '../google';
+import { emailReset, emailSignIn, emailSignUp, cancelGoogleSignIn, googleSignIn, googleToken, googleUser, type GoogleSession } from '../google';
 
 // The player account window (HTML, above the menu or the game): sign in with
 // e-mail and password, create an account, "forgot password", or Google.
@@ -32,11 +32,16 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
     root.append(box);
     document.body.append(root);
     email.focus();
+    const pending = new AbortController();
     const done = (s: GoogleSession | null) => {
+      pending.abort();
+      cancelGoogleSignIn();
       root.remove();
       resolve(s);
     };
     const run = async (btn: HTMLButtonElement, fn: () => Promise<void>) => {
+      if (pending.signal.aborted || box.getAttribute('aria-busy') === 'true') return;
+      box.setAttribute('aria-busy', 'true');
       msg.textContent = '';
       info.textContent = '';
       btn.disabled = true;
@@ -46,6 +51,7 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
         msg.textContent = (e as Error).message;
         msg.scrollIntoView({ block: 'nearest' });
       } finally {
+        box.removeAttribute('aria-busy');
         btn.disabled = false;
       }
     };
@@ -57,13 +63,13 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
       e.preventDefault();
       run(signIn, async () => {
         need(true);
-        done(await emailSignIn(email.value, pass.value));
+        done(await emailSignIn(email.value, pass.value, pending.signal));
       });
     };
     signUp.onclick = () =>
       run(signUp, async () => {
         need(true);
-        const s = await emailSignUp(email.value, pass.value);
+        const s = await emailSignUp(email.value, pass.value, pending.signal);
         if (s) return done(s);
         info.textContent = tx('📧 Wysłaliśmy e-mail z linkiem. Kliknij go, a potem wróć tutaj i zaloguj się.', "📧 We sent you an email with a link. Open it, then return here to sign in.");
       });
@@ -75,7 +81,6 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
       });
     google.onclick = () =>
       run(google, async () => {
-        if (!(await googleEnabled())) throw new Error(tx('Logowanie przez Google nie jest jeszcze włączone na serwerze gry.', "Google sign-in is currently unavailable."));
         done(await googleSignIn());
       });
     cancel.onclick = () => done(null);

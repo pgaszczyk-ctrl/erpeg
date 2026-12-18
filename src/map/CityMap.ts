@@ -67,6 +67,7 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 
 /** `id`: the feature's index in the whole map (stable across tiles; seeds use it). */
 export interface Area extends Box {
+  orchard?: boolean;
   kind: string;
   rings: number[][];
   id: number;
@@ -825,6 +826,8 @@ export class CityMap {
     this.haveArea.add(id);
     const abs = rings.map((r) => decode(r, this.k));
     const a: Area = { kind, rings: abs, id, ...bbox(abs[0]) };
+    // Keep farmland for terrain, wildlife and discovery rules, retain the OSM subtype for planting.
+    if (kind === 'orchard') { a.kind = 'farmland'; a.orchard = true; }
     this.areas.push(a);
     this.areaGrid.add(a);
     if(kind==='water')this.banks=undefined;

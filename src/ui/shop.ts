@@ -1,18 +1,18 @@
+import { headerBadge } from '../map/szyldy';
 import './shop.css';
 import { itemAssetUrl } from './itemIcon';
 import { session } from '../quests';
-import { gear, ownedAmmo } from '../inventory';
+import { gear, bagUsed, ownedAmmo } from '../inventory';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
 import type { DialogRequest } from '../scenes/GameScene';
 import type { ShopCategory, ShopEntry } from './shopData';
 
-const categories: [ShopCategory, string, string][] = [
-  ['all', 'Wszystko', 'miecz_mosiezny'], ['weapons', 'Broń', 'zelazny'],
-  ['armour', 'Ochrona', 'tarcza_okuta'], ['supplies', 'Wyposażenie', 'siekiera'],
-  ['ammo', 'Amunicja', 'strzaly'], ['magic', 'Magia', 'ksiega'], ['services', 'Usługi', 'ogniwo'],
-  ['food', 'Jedzenie', 'grupa_owoce'],
-];
-const number = (n: number) => n.toLocaleString('pl-PL');
+import { bagCells, slotCell } from './slots';
+import { naEkranie } from '../obrot';
+import { lang, tx } from '../i18n';
+import { OWOCE } from '../content/sklepy';
+
+const number = (n: number) => n.toLocaleString(lang === 'pl' ? 'pl-PL' : 'en-GB');
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
   const e = document.createElement(tag); e.className = cls; e.textContent = text; return e;
 }
@@ -22,17 +22,103 @@ function image(url: string, cls = '') {
 function button(text: string, cls: string, fn: () => void) {
   const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b;
 }
-/** A small geometric tent for goods whose commissioned art has not arrived yet. */
 function fallback(entry: ShopEntry) {
+  if (entry.id.startsWith('tent:')) return image(itemAssetUrl(entry.id));
   if (entry.icon) return el('span', 's26-food-icon', entry.icon);
-  if (entry.id.startsWith('tent:')) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 32 32'); svg.setAttribute('aria-hidden', 'true');
-    // Code-drawn placeholder, matching the existing brass/cloth colours.
-    svg.innerHTML = '<path d="M3 27 16 5 29 27Z" fill="#bc8750" stroke="#251b16" stroke-width="2"/><path d="M16 5 16 27 24 27Z" fill="#67402b"/><path d="M9 27 16 15 21 27Z" fill="#30221c"/><path d="M1 28H31M16 3V6" stroke="#d7b66b" stroke-width="2"/>';
-    return svg;
-  }
   return image(itemAssetUrl(entry.category === 'magic' ? 'ksiega' : 'ogniwo'));
+}
+
+function picture(e: ShopEntry, large = false) {
+  const url = large && e.pictureLarge || e.picture;
+  return url ? image(url, large ? 'item-hd' : '') : fallback(e);
+}
+
+function price(e: ShopEntry, n = 1) {
+  if (e.price === undefined) return '';
+  const total = e.price * n;
+  const few = total % 10 >= 2 && total % 10 <= 4 && (total % 100 < 12 || total % 100 > 14);
+  const unit = e.diamonds ? (total === 1 ? tx('diament', 'diamond') : tx(few ? 'diamenty' : 'diamentów', 'diamonds'))
+    : (total === 1 ? tx('moneta', 'coin') : tx(few ? 'monety' : 'monet', 'coins'));
+  return number(total) + ' ' + unit + (e.costNote ? ' + ' + e.costNote : '');
+}
+
+type Selection = { entries: ShopEntry[]; position?: number };
+function tradeGestures(root: HTMLElement, drop: (cell: HTMLElement, target: HTMLElement) => void) {
+  type Gesture = { id: number; x: number; y: number; time: number; cell?: HTMLElement; pane?: HTMLElement;
+    top: number; scrolling?: boolean; ghost?: HTMLElement; hot?: HTMLElement | null };
+  let drag: Gesture | undefined;
+  let suppress = false;
+  const clear = () => {
+    if (!drag) return;
+    drag.cell?.classList.remove('sl-lifted');
+    drag.ghost?.remove();
+    drag.hot?.classList.remove('s26-hot');
+    drag = undefined;
+  };
+  root.addEventListener('pointerdown', e => {
+    suppress = false;
+    if (drag || !e.isPrimary || e.button !== 0) { suppress = true; clear(); return; }
+    const t = e.target as HTMLElement;
+    const cell = t.closest<HTMLElement>('[data-entry]') ?? undefined;
+    const pane = t.closest<HTMLElement>('.s26-scroll') ?? undefined;
+    if (!cell && (!pane || e.pointerType === 'mouse')) return;
+    drag = { cell, pane, top: pane?.scrollTop ?? 0, id: e.pointerId, time: performance.now(), ...naEkranie(e.clientX, e.clientY) };
+    cell?.setPointerCapture(e.pointerId);
+  });
+  const aim = (e: PointerEvent, cell: HTMLElement) => {
+    const t = document.elementFromPoint(e.clientX, e.clientY);
+    const selector = cell.closest('.s26-vendor') ? '.s26-player'
+      : cell.dataset.zone === 'bag' ? '.s26-vendor, [data-zone="bag"]' : '.s26-vendor';
+    const target = t?.closest<HTMLElement>(selector);
+    return target && root.contains(target) && target !== cell ? target : null;
+  };
+  root.addEventListener('pointermove', e => {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    const p = naEkranie(e.clientX, e.clientY), dx = p.x - d.x, dy = p.y - d.y;
+    if (!d.ghost && !d.scrolling && Math.hypot(dx, dy) < 8) return;
+    suppress = true;
+    // A quick swipe along a scrollable list scrolls. A hold or a sideways move lifts the item.
+    if (!d.ghost && !d.scrolling && e.pointerType !== 'mouse' && d.pane && d.pane.scrollHeight > d.pane.clientHeight + 1
+        && (!d.cell || (Math.abs(dy) > Math.abs(dx) && performance.now() - d.time < 220))) d.scrolling = true;
+    if (d.scrolling && d.pane) { d.pane.scrollTop = d.top - dy; return; }
+    if (!d.cell) return;
+    if (!d.ghost) {
+      d.ghost = el('div', 's26-ghost');
+      d.ghost.append((d.cell.querySelector('.sl-pic') ?? d.cell).cloneNode(true));
+      d.cell.classList.add('sl-lifted');
+      root.append(d.ghost);
+    }
+    d.ghost.style.left = p.x + 'px';
+    d.ghost.style.top = p.y + 'px';
+    d.hot?.classList.remove('s26-hot');
+    d.hot = aim(e, d.cell);
+    d.hot?.classList.add('s26-hot');
+  });
+  root.addEventListener('pointerup', e => {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    const target = d.ghost && d.cell && aim(e, d.cell);
+    clear();
+    if (target && d.cell) drop(d.cell, target);
+  });
+  root.addEventListener('click', e => {
+    if (suppress && e.detail) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  root.oncontextmenu = e => { if ((e.target as Element).closest('[data-entry]')) e.preventDefault(); };
+  root.ondragstart = e => e.preventDefault();
+  const interrupt = () => { if (drag) suppress = true; clear(); };
+  root.addEventListener('pointercancel', interrupt);
+  root.addEventListener('lostpointercapture', interrupt);
+  window.addEventListener('blur', interrupt);
+  window.addEventListener('resize', interrupt);
+  document.addEventListener('visibilitychange', interrupt);
+  return { interrupt, destroy() {
+    clear();
+    window.removeEventListener('blur', interrupt);
+    window.removeEventListener('resize', interrupt);
+    document.removeEventListener('visibilitychange', interrupt);
+  } };
 }
 
 export interface ShopHandle {
@@ -41,242 +127,309 @@ export interface ShopHandle {
   update: (d: DialogRequest) => void;
   message: (text: string) => void;
   destroy: () => void;
+  cancel: () => boolean;
 }
 
 export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose']): ShopHandle {
   let request = initial;
-  let selected = request.shop!.entries[0]?.id;
-  let selectedCategory: string | undefined;
-  let selectedPos = 0;
+  let selected = '';
   let category: ShopCategory = 'all';
-  const compact = window.matchMedia('(max-width: 700px), (max-height: 600px)');
+  let weapons = false;
   let message = '';
   let historyEntry = true;
-  let lastAction = 0;
   const previouslyFocused = document.activeElement as HTMLElement | null;
   const root = el('div', 'm-screen s26-screen'); root.id = 'shop';
   const box = el('section', 's26-box'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-labelledby', 's26-title'); root.append(box); document.body.append(root);
+  const overlay = el('div', 's26-overlay');
+  const choices = new Map<HTMLElement, Selection>();
+  let origin: HTMLElement | null = null;
+  const cancel = () => {
+    if (!overlay.isConnected) return false;
+    overlay.remove(); box.inert = false;
+    origin?.focus({ preventScroll: true });
+    return true;
+  };
+  const gestures = tradeGestures(root, (cell, target) => {
+    const selection = choices.get(cell);
+    if (!selection || box.inert) return;
+    if (target.dataset.zone === 'bag' && selection.position !== undefined) {
+      request.shop!.moveBag?.(selection.position, Number(target.dataset.key));
+      return;
+    }
+    select(cell);
+    const entry = selection.entries[0];
+    if (!entry.disabledReason && entry.price !== undefined) confirm(selection, entry);
+  });
   history.pushState({ ...history.state, expShop: true }, '');
-  const back = () => { historyEntry = false; choose(handle.lastIndex); };
+  const back = () => {
+    if (cancel()) { history.pushState({ ...history.state, expShop: true }, ''); return; }
+    historyEntry = false; choose(handle.lastIndex);
+  };
   window.addEventListener('popstate', back);
 
-  const render = () => {
-    const data = request.shop!;
-    const focusKey = (document.activeElement as HTMLElement)?.dataset.focus;
-    const scroll = box.querySelector('.s26-stock')?.scrollTop ?? 0;
-    const categoryScroll = box.querySelector('.s26-categories')?.scrollLeft ?? 0;
+  function select(cell: HTMLElement) {
+    const choice = choices.get(cell);
+    if (!choice) return;
+    selected = cell.dataset.focus!;
+    for (const c of choices.keys()) c.setAttribute('aria-pressed', String(c === cell));
+    showCard(box.querySelector('.s26-detail')!, choice, choice.entries[0], false);
+  }
+
+  function confirm(choice: Selection, entry: ShopEntry, count = 1) {
+    if (box.inert || entry.disabledReason) return;
+    origin = document.activeElement as HTMLElement;
+    box.inert = true;
+    const panel = el('section', 's26-confirm');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', entry.name);
+    overlay.replaceChildren(panel); root.append(overlay);
+    showCard(panel, choice, entry, true, count);
+    panel.querySelector<HTMLElement>('.s26-cancel')?.focus({ preventScroll: true });
+  }
+
+  function showCard(panel: HTMLElement, choice: Selection, e: ShopEntry, pending: boolean, count = 1) {
+    panel.replaceChildren();
+    const sale = !!e.sale;
+    const label = sale ? tx('Sprzedajesz', 'Selling') : e.price === undefined || e.category === 'services' ? tx('Usługa', 'Service') : tx('Kupujesz', 'Buying');
+    const source = choice.position !== undefined ? tx('Pole ', 'Slot ') + (choice.position + 1) : tx('Zasoby', 'Resources');
+    const about = el('div', 's26-about s26-scroll');
+    about.append(el('small', '', label + (sale ? ' · ' + source : '')), el('h3', '', e.name));
+    if (e.price !== undefined) about.append(el('div', 's26-unit', price(e) + (e.category === 'ammo' ? tx(' / zestaw', ' per pack') : tx(' / szt.', ' each'))));
+    if (choice.entries.length > 1) {
+      const kinds = el('select', 's26-kind');
+      kinds.setAttribute('aria-label', tx('Rodzaj towaru', 'Kind of goods'));
+      for (const entry of choice.entries) {
+        const option = new Option(entry.name + ' × ' + entry.maxQuantity, entry.id, false, entry === e);
+        option.disabled = !!entry.disabledReason;
+        kinds.add(option);
+      }
+      kinds.onchange = () => {
+        showCard(panel, choice, choice.entries[kinds.selectedIndex], pending);
+        panel.querySelector<HTMLElement>('.s26-kind')?.focus({ preventScroll: true });
+      };
+      about.append(kinds);
+    }
+    if (pending) panel.setAttribute('aria-label', e.name);
+    const pic = el('div', 's26-hero-image');
+    pic.append(picture(e, true));
+    panel.append(pic, about);
+    const info = el('div', 's26-info s26-scroll');
+    if (e.disabledReason) info.append(el('strong', '', e.disabledReason));
+    if (!pending) {
+      const stats = el('dl', 's26-stats');
+      for (const [label, value] of e.stats ?? []) stats.append(el('dt', '', label), el('dd', '', value));
+      info.append(stats);
+      if (e.description) info.append(el('p', '', e.description));
+      panel.append(info);
+    }
+    const actions = el('div', 's26-actions');
+    const max = e.maxQuantity ?? 1;
+    const qty = el('div', 's26-quantity');
+    const field = el('input');
+    const minus = button('−', '', () => set(field.valueAsNumber - 1));
+    const plus = button('+', '', () => set(field.valueAsNumber + 1));
+    const total = el('span');
+    total.setAttribute('aria-live', 'polite');
+    const action = button('', pending ? 's26-action s26-commit' : 's26-action s26-review', () => {
+      if (!action.isConnected || action.disabled || !valid()) return;
+      if (!pending) {
+        if (e.price === undefined) choose(e.index);
+        else confirm(choice, e, field.valueAsNumber);
+        return;
+      }
+      action.disabled = true;
+      cancel();
+      choose(e.index, field.valueAsNumber);
+    });
+    action.dataset.action = e.id;
+    action.append(el('strong', '', e.disabledReason && e.sale ? tx('Nie na sprzedaż', 'Unavailable') : e.action ?? tx('Kup', 'Buy')), total);
+    const valid = () => Number.isSafeInteger(field.valueAsNumber) && field.valueAsNumber >= 1 && field.valueAsNumber <= max;
+    const update = () => {
+      action.disabled = !valid() || !!e.disabledReason;
+      minus.disabled = !valid() || field.valueAsNumber <= 1;
+      plus.disabled = !valid() || field.valueAsNumber >= max;
+      total.textContent = valid() ? price(e, field.valueAsNumber) : '1–' + max;
+    };
+    const set = (n: number) => { field.value = String(n); update(); };
+    field.type = 'number'; field.inputMode = 'numeric'; field.min = '1'; field.max = String(max);
+    field.setAttribute('aria-label', tx('Liczba sztuk', 'Quantity'));
+    minus.setAttribute('aria-label', tx('Odejmij sztukę', 'Remove one'));
+    plus.setAttribute('aria-label', tx('Dodaj sztukę', 'Add one'));
+    field.oninput = update; field.onfocus = () => field.select();
+    set(count);
+    if (e.maxQuantity !== undefined && !e.disabledReason) qty.append(minus, field, el('span', '', '/ ' + max), plus);
+    else if (pending) qty.append(el('span', '', e.category === 'ammo' ? tx('Liczba zestawów · 1', 'Packs · 1') : tx('Liczba sztuk · 1', 'Quantity · 1')));
+    if (pending) {
+      const dismiss = button(tx('Anuluj', 'Cancel'), 's26-exit s26-cancel', cancel);
+      actions.append(dismiss);
+      const sum = el('div', 's26-sum', sale ? tx('Otrzymasz', 'You receive') : tx('Zapłacisz', 'You pay'));
+      sum.append(total);
+      panel.append(qty);
+      if (e.ingredients) panel.append(el('div', 's26-ingredients', e.ingredients));
+      panel.append(sum);
+    } else actions.append(qty);
+    actions.append(action); panel.append(actions);
+  }
+
+  function render() {
+    gestures.interrupt(); cancel(); choices.clear();
+    const data = request.shop!, sales = data.sales ?? [];
+    const scroll = [...box.querySelectorAll('.s26-scroll')].map(e => e.scrollTop);
+    const focus = (document.activeElement as HTMLElement)?.dataset.focus;
     box.replaceChildren();
     const head = el('header', 's26-head');
     const title = el('h2', '', request.title.replace(/^[^\p{L}\p{N}]+/u, '')); title.id = 's26-title';
-    const close = button('×', 's26-close', () => choose(handle.lastIndex)); close.setAttribute('aria-label', 'Zamknij sklep'); close.dataset.focus = 'close';
-    head.append(title, close);
-    const bar = el('div', 's26-bar');
-    const tabs = el('div', 's26-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Kupowanie i sprzedaż');
-    const science = data.banner === 'naukowiec';
-    const selling = request.tabs?.active === (science ? 2 : 1);
-    if (science) tabs.setAttribute('aria-label', 'Naukowiec i sklep');
-    const aktywna = request.tabs?.active ?? 0;
-    (request.tabs?.labels.map(label => label.replace(/^[^\p{L}\p{N}]+/u, '').toUpperCase()) ?? [request.shop?.entries.some(e => e.id.startsWith('make:')) ? 'WYTWÓRZ' : 'KUPUJ', 'SPRZEDAJ']).forEach((name, i) => {
-      const active = aktywna === i;
-      const b = button(name, `s26-tab${active ? ' on' : ''}`, () => {
-        if (aktywna !== i) choose(-1 - i); else render();
-      });
-      b.dataset.focus = `tab:${i}`; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(active));
-      b.disabled = i === 1 && !request.tabs; if (b.disabled) b.title = 'To miejsce nie prowadzi skupu';
-      tabs.append(b);
-    });
+    if (data.badge) title.prepend(headerBadge(data.badge));
+    const close = button('×', 's26-close', () => choose(handle.lastIndex));
+    close.setAttribute('aria-label', tx('Zamknij sklep', 'Close shop')); close.dataset.focus = 'close';
     const money = el('div', 's26-money');
-    const gold = el('span'); gold.append(image('hud/zloto_16.png'), el('span', 's26-digits', number(session.coins)));
-    const diamonds = el('span'); diamonds.append(image(itemAssetUrl('diament')), el('span', 's26-digits', number(session.diamenty)));
-    money.append(gold, diamonds); money.setAttribute('aria-label', `${session.coins} monet, ${session.diamenty} diamentów`);
-    bar.append(tabs);
-    if (compact.matches) head.append(money); else bar.append(money);
-    const subtitle = el('p', 's26-subtitle', data.subtitle);
-    const body = el('div', 's26-body');
-    const left = el('div', 's26-left');
-    if (science && aktywna === 0) {
-      // Actions use the dialog's callbacks directly. They never enter stock or inventory.
-      const photo = image('portrety/bohater_14.webp');
-      photo.alt = 'Naukowiec w okularach';
-      const speaker = el('div', 's26-speaker');
-      speaker.append(photo, el('p', '', request.text));
-      const actions = el('div', 's26-choices');
-      request.buttons.slice(0,-1).forEach((label, i) => {
-        const b = button(label.replace(/^[^\p{L}\p{N}]+/u,''), 's26-action', () => choose(i));
-        b.dataset.focus = 'choice:'+i;
-        actions.append(b);
+    money.append(image('hud/zloto_16.png'), el('b', '', number(session.coins)), image(itemAssetUrl('diament')), el('b', '', number(session.diamenty)));
+    money.setAttribute('aria-label', tx(`${session.coins} monet, ${session.diamenty} diamentów`, `${session.coins} coins, ${session.diamenty} diamonds`));
+    head.append(title);
+    if (request.tabs) {
+      const tabs = el('div', 's26-tabs');
+      request.tabs.labels.forEach((name, i) => {
+        const active = request.tabs!.active === i;
+        const b = button(name, 's26-tab' + (active ? ' on' : ''), () => { if (!active) choose(-1 - i); });
+        b.dataset.focus = 'tab:' + i; b.setAttribute('aria-pressed', String(active)); tabs.append(b);
       });
-      const notice = el('p','s26-message',message);
-      notice.setAttribute('role','status');
-      actions.append(notice);
-      const panel = el('div','s26-science');
-      panel.append(speaker,actions);
-      box.append(head,bar,panel);
-      if (focusKey) box.querySelector<HTMLButtonElement>('.s26-tab.on')?.focus({preventScroll:true});
+      head.append(tabs);
+    }
+    head.append(money, close);
+    const notice = el('div', 's26-message', message);
+    notice.setAttribute('role', 'status');
+    box.append(head);
+    if (data.banner === 'naukowiec' && request.tabs?.active === 0) {
+      const panel = el('div', 's26-science');
+      const speaker = el('div', 's26-speaker s26-scroll');
+      speaker.append(image('portrety/bohater_14.webp'), el('p', '', request.text));
+      const actions = el('div', 's26-choices s26-scroll');
+      request.buttons.slice(0, -1).forEach((label, i) => actions.append(button(label, 's26-action', () => choose(i))));
+      panel.append(speaker, actions); box.append(panel, notice);
       return;
     }
-    if (!science) {
-      const banner = el('picture', 's26-banner');
-      const mobile = el('source'); mobile.media = '(max-width: 700px)'; mobile.srcset = `sklepy/${data.banner}_telefon.png`;
-      const bannerImg = image(`sklepy/${data.banner}_poziomy.png`); bannerImg.alt = data.banner === 'decathlon' ? 'Decathlon wypalony w drewnianym szyldzie' : 'Kupiec przy swoim towarze';
-      banner.append(mobile, bannerImg); left.append(banner);
+    const body = el('div', 's26-body');
+    const vendor = el('section', 's26-vendor');
+    const player = el('section', 's26-player');
+    function register(cell: HTMLElement, entries: ShopEntry[], position?: number) {
+      if (!entries.length) return;
+      entries.sort((a, b) => Number(!!a.disabledReason) - Number(!!b.disabledReason));
+      const e = entries[0];
+      choices.set(cell, { entries, position });
+      cell.dataset.entry = e.id;
+      cell.dataset.focus = position === undefined ? e.id : 'slot:' + position;
+      cell.title = entries.map(v => v.name).join(' · ');
+      cell.setAttribute('role', 'button'); cell.setAttribute('aria-label', cell.title);
+      cell.tabIndex = 0;
+      cell.onclick = () => select(cell);
+      cell.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(cell); } };
     }
-    const assortment = el('section', 's26-assortment');
-    assortment.append(el('h3', '', selling ? 'Skup' : 'Asortyment'));
-    const row = el('div', 's26-stock-row');
-    const filters = el('nav', 's26-categories'); filters.setAttribute('aria-label', 'Kategorie towarów');
-    const ammunition = data.sellsAmmo ? ownedAmmo() : [];
-    const available = categories.filter(([c]) => c === 'all' || data.entries.some(e => e.category === c)
-      || (!selling && c === 'ammo' && ammunition.length > 0));
-    if (!available.some(([c]) => c === category)) category = 'all';
-    const entries = data.entries.filter(e => category === 'all' || e.category === category);
-    // The bought thing left the offer: stay on the next thing of its kind at the same place, not on the first cell
-    // (report #23: a second „KUP” bought arrows).
-    if (!entries.some(e => e.id === selected)) {
-      const sameKind = entries.filter(e => e.category === selectedCategory);
-      selected = (sameKind[Math.min(selectedPos, sameKind.length - 1)] ?? entries[Math.min(selectedPos, entries.length - 1)] ?? entries[0])?.id;
+    const heading = el('div', 's26-line');
+    const filter = el('select');
+    filter.setAttribute('aria-label', tx('Kategoria oferty', 'Offer category'));
+    const ammo = data.sellsAmmo ? ownedAmmo() : [];
+    const categories: Record<ShopCategory, string> = {
+      all: tx('Wszystko', 'All'), weapons: tx('Broń', 'Weapons'), armour: tx('Ochrona', 'Armour'),
+      supplies: tx('Wyposażenie', 'Supplies'), ammo: tx('Amunicja', 'Ammo'), magic: tx('Magia', 'Magic'),
+      services: tx('Usługi', 'Services'), food: tx('Jedzenie', 'Food'),
+    };
+    for (const id of Object.keys(categories) as ShopCategory[]) {
+      if (id === 'all' || data.entries.some(e => e.category === id) || (id === 'ammo' && ammo.length))
+        filter.add(new Option(categories[id], id, false, category === id));
     }
-    { const cur = entries.find(e => e.id === selected); if (cur) { selectedCategory = cur.category; selectedPos = entries.filter(e => e.category === cur.category).indexOf(cur); } }
-    available.forEach(([id, name, pic]) => {
-      const b = button('', `s26-category${category === id ? ' on' : ''}`, () => { category = id; render(); });
-      b.dataset.focus = `category:${id}`; b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', String(category === id)); b.title = name;
-      b.append(image(itemAssetUrl(pic)), el('span', '', name)); filters.append(b);
-    });
-    const card = el('div', 's26-stock-card');
-    const categoryName = available.find(([id]) => id === category)![1];
-    const cardTitle = el('h4', 's26-category-title', categoryName === 'Wszystko' ? 'Wszystkie towary' : categoryName);
-    cardTitle.id = 's26-category-title'; card.setAttribute('aria-labelledby', cardTitle.id);
-    card.append(cardTitle);
-    if (!selling && ammunition.length) {
-      const quivers = el('div', 's26-quivers'); quivers.setAttribute('aria-live', 'polite');
-      quivers.setAttribute('aria-label', 'Twój zapas amunicji');
-      ammunition.forEach(k => {
-        const full = gear.ammo[k] >= STRZALY.kolczan;
-        const supply = el('div', `s26-quiver${full ? ' full' : ''}`);
-        supply.append(image(itemAssetUrl(k)), el('span', '', AMUNICJA[k].nazwa),
-          el('strong', '', `${gear.ammo[k]} / ${STRZALY.kolczan}`));
-        if (full) supply.append(el('span', 's26-quiver-full', 'PEŁNY'));
-        quivers.append(supply);
-      });
-      card.append(quivers);
+    category = filter.value as ShopCategory;
+    filter.onchange = () => {
+      category = filter.value as ShopCategory;
+      selected = '';
+      render();
+      box.querySelector<HTMLElement>('.s26-stock [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+    };
+    heading.append(el('h3', '', tx('Oferta kupca', 'Merchant')), filter);
+    vendor.append(heading);
+    if (ammo.length) {
+      const quivers = el('div', 's26-quivers');
+      for (const k of ammo) quivers.append(image(itemAssetUrl(k)), el('span', '', tx(AMUNICJA[k].nazwa,
+        { strzaly: 'Arrows', belty: 'Bolts', naboje: 'Bullets' }[k]) + ' ' + gear.ammo[k] + '/' + STRZALY.kolczan));
+      vendor.append(quivers);
     }
-    const stock = el('div', 's26-stock');
-    entries.forEach(entry => {
-      const b = button('', `s26-cell${entry.id === selected ? ' selected' : ''}`, () => {
-        selected = entry.id; render();
-      });
-      b.dataset.entry = entry.id; b.dataset.focus = entry.id; b.setAttribute('aria-label', entry.name); b.setAttribute('aria-pressed', String(entry.id === selected)); b.title = entry.name;
-      b.append(entry.picture ? image(entry.picture) : fallback(entry));
-      if (entry.badge) b.append(el('span', 's26-badge', entry.badge));
-      stock.append(b);
-    });
-    // Empty brass slots complete the grid without inventing additional merchandise.
-    for (let i = entries.length; i < Math.max(12, Math.ceil(entries.length / 6) * 6); i++) {
-      const empty = el('span', 's26-cell empty'); empty.setAttribute('aria-hidden', 'true'); stock.append(empty);
-    }
-    if (!entries.length) card.append(el('p', 's26-empty', data.emptyText ?? (selling ? 'Plecak jest pusty.'
-      : category === 'ammo' ? 'Zapas amunicji jest pełny. Nie musisz dokupować więcej.' : 'Brak towarów w tej kategorii.')));
-    card.append(stock); row.append(filters, card); assortment.append(row); left.append(assortment);
-    const right = el('div', 's26-right');
-    const detail = el('section', 's26-detail'); detail.setAttribute('aria-label', 'Szczegóły przedmiotu');
-    const entry = entries.find(e => e.id === selected);
-    if (entry) {
-      const hero = el('div', 's26-hero-image'); const big = entry.pictureLarge && entry.pictureLarge !== entry.picture; hero.append(entry.picture ? image(big ? entry.pictureLarge! : entry.picture, big ? 'item-hd' : '') : fallback(entry));
-      detail.append(hero, el('h3', '', entry.name));
-      const stats = el('dl', 's26-stats');
-      for (const [label, value] of entry.stats ?? []) stats.append(el('dt', '', label), el('dd', '', value));
-      detail.append(stats);
-      if (entry.description) detail.append(el('p', 's26-description', entry.description));
-      const pay = (entry.price === undefined ? '' : `${number(entry.price)} ${entry.diamonds ? entry.price === 1 ? 'DIAMENT' : 'DIAMENTÓW' : 'MONET'}`)
-        + (entry.costNote ? ` + ${entry.costNote}` : '');
-      let quantity = 1;
-      const action = button('', 's26-action', () => {
-        if (performance.now() - lastAction < 350) return;
-        lastAction = performance.now(); choose(entry.index, quantity);
-      }); action.dataset.focus = 'action'; action.dataset.action = entry.id;
-      action.append(el('strong', '', entry.action ?? (selling ? 'SPRZEDAJ' : 'KUP')), el('span', '', pay));
-      action.disabled = !!entry.disabledReason;
-      if (entry.disabledReason) detail.append(el('p', 's26-description', entry.disabledReason));
-      if (entry.maxQuantity !== undefined) {
-        const max = entry.maxQuantity;
-        const row = el('div', 's26-quantity');
-        const field = el('input');
-        field.type = 'number';
-        field.inputMode = 'numeric';
-        field.min = '1';
-        field.max = String(max);
-        field.value = '1';
-        field.setAttribute('aria-label', 'Liczba sztuk do sprzedaży');
-        const minus = button('−', '', () => set(quantity - 1));
-        const plus = button('+', '', () => set(quantity + 1));
-        minus.setAttribute('aria-label', 'Odejmij sztukę');
-        plus.setAttribute('aria-label', 'Dodaj sztukę');
-        const total = action.querySelector('span')!;
-        const update = () => {
-          quantity = field.valueAsNumber;
-          const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= max;
-          action.disabled = !valid || !!entry.disabledReason;
-          minus.disabled = !valid || quantity <= 1;
-          plus.disabled = !valid || quantity >= max;
-          total.textContent = valid ? `${number(quantity * entry.price!)} MONET` : `1–${max} szt.`;
-        };
-        const set = (n: number) => { field.value = String(n); update(); };
-        field.oninput = update;
-        field.onfocus = () => field.select();
-        row.append(minus, field, el('span', '', '/ ' + max), plus);
-        detail.append(row);
-        update();
+    const stock = el('div', 's26-stock s26-grid s26-scroll');
+    data.entries.forEach((e, i) => {
+      const cell = slotCell(e.itemId ? { item: e.itemId } : null, { zone: 'bag', i });
+      cell.querySelector('.sl-strzaly')?.remove(); // own ammo is already shown above the offer
+      cell.removeAttribute('data-zone'); cell.removeAttribute('data-key');
+      if (!e.itemId) {
+        cell.classList.remove('sl-empty');
+        const pic = el('span', 'sl-pic'); pic.append(picture(e)); cell.append(pic);
       }
-      detail.append(action);
-    } else if (!selling && category === 'ammo' && ammunition.length) {
-      const hero = el('div', 's26-hero-image'); hero.append(image(itemAssetUrl(ammunition[0])));
-      detail.append(hero, el('h3', '', 'Zapas pełny'), el('p', 's26-description',
-        `Masz po ${STRZALY.kolczan} sztuk posiadanej amunicji. Kolejne zakupy będą dostępne po jej zużyciu.`));
-    } else {
-      detail.append(el('h3', '', selling ? 'Pusty plecak' : 'Brak towaru'), el('p', '', data.emptyText ?? (selling ? 'W zakładce Sprzedaj pojawią się zbiory i sprzęt z twojego plecaka.' : 'Masz już najlepsze rzeczy dostępne w tym sklepie.')));
+      if (e.badge || e.category === 'ammo') cell.append(el('b', 'sl-n', e.badge ?? '+' + e.id.split(':')[2]));
+      cell.classList.toggle('dim', category !== 'all' && e.category !== category);
+      register(cell, [e]); stock.append(cell);
+    });
+    for (let i = data.entries.length; i < Math.max(10, Math.ceil(data.entries.length / 5) * 5); i++)
+      stock.append(el('div', 'sl-cell sl-empty'));
+    const portrait = image(data.banner === 'naukowiec' ? 'portrety/bohater_14.webp' : 'sklepy/kupiec_01_poziomy.png', 's26-portrait');
+    portrait.alt = data.banner === 'naukowiec' ? tx('Naukowiec', 'Scientist') : tx('Kupiec', 'Merchant');
+    vendor.append(stock, portrait);
+    const bag = el('div', 's26-grid s26-bag');
+    const cells = bagCells();
+    const line = el('div', 's26-line');
+    const toggle = button(weapons ? tx('Wszystkie', 'All items') : tx('Tylko broń', 'Weapons only'), 's26-filter', () => { weapons = !weapons; render(); });
+    toggle.setAttribute('aria-pressed', String(weapons));
+    line.append(el('h3', '', tx('Plecak', 'Backpack') + ' · ' + bagUsed() + '/' + cells.length), toggle);
+    cells.forEach((cell, i) => {
+      const slot = gear.bag[i];
+      if (slot) {
+        const entries = sales.filter(({ sale }) => sale && ('kind' in sale ? 'goods' in slot && slot.counts[sale.kind] : sale.position === i));
+        register(cell, entries, i);
+        cell.classList.toggle('dim', weapons && !entries.some(e => e.category === 'weapons' || e.category === 'magic' && e.itemId));
+      }
+      bag.append(cell);
+    });
+    const res = el('div', 's26-grid s26-resources s26-scroll');
+    for (const e of sales) {
+      if (!e.sale || !('kind' in e.sale) || OWOCE[e.sale.kind].grupa !== 'surowce') continue;
+      const cell = el('div', 'sl-cell' + (weapons ? ' dim' : ''));
+      const pic = el('span', 'sl-pic'); pic.append(picture(e)); cell.append(pic, el('b', 'sl-n', e.badge));
+      register(cell, [e]); res.append(cell);
     }
-    const notice = el('p', 's26-message', message); notice.setAttribute('role', 'status');
-    const exit = button('WYJDŹ', 's26-exit', () => choose(handle.lastIndex)); exit.dataset.focus = 'exit';
-    // Keep the action outside the scrollable description, including on short landscape screens.
-    const info = el('div', 's26-info');
-    [...detail.children].filter(e => !e.matches('.s26-action, .s26-quantity')).forEach(e => info.append(e));
-    detail.prepend(info);
-    right.append(detail, notice, exit); body.append(left, right);
-    box.append(head, bar, subtitle, body);
-    stock.scrollTop = scroll;
-    filters.scrollLeft = categoryScroll;
-    // Reveal the chosen folder without scrolling the entire shop on a phone.
-    const activeCategory = filters.querySelector<HTMLElement>('.on');
-    if (activeCategory) {
-      if (activeCategory.offsetLeft < filters.scrollLeft) filters.scrollLeft = activeCategory.offsetLeft;
-      else if (activeCategory.offsetLeft + activeCategory.offsetWidth > filters.scrollLeft + filters.clientWidth)
-        filters.scrollLeft = activeCategory.offsetLeft + activeCategory.offsetWidth - filters.clientWidth;
+    const resourcesLabel = el('div', 's26-resource-label', tx('Zasoby', 'Resources'));
+    resourcesLabel.append(el('span', '', tx(' · poza limitem', ' · separate storage')));
+    player.append(line, bag, resourcesLabel, res);
+    body.append(vendor, player);
+    const detail = el('section', 's26-detail');
+    box.append(body, detail, notice);
+    const previous = [...choices.keys()].find(c => c.dataset.focus === selected);
+    const sold = selected.startsWith('slot:') || selected.startsWith('sell:');
+    const first = previous ?? (!sold && stock.querySelector<HTMLElement>('[data-entry]:not(.dim)'));
+    if (first) select(first);
+    else detail.append(el('h3', '', sold ? tx('Wybierz przedmiot', 'Select an item') : category === 'ammo' ? tx('Zapas pełny', 'Ammo full') : data.emptyText || tx('Brak towaru', 'Out of stock')));
+    box.querySelectorAll('.s26-scroll').forEach((e, i) => { if (!e.matches('.s26-info')) e.scrollTop = scroll[i] ?? 0; });
+    if (focus) [...box.querySelectorAll<HTMLElement>('[data-focus]')].find(c => c.dataset.focus === focus)?.focus({ preventScroll: true });
+  }
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && (cancel() || root.querySelector('.s26-ghost'))) {
+      gestures.interrupt(); e.preventDefault(); e.stopPropagation(); return;
     }
-    const focused = [...box.querySelectorAll<HTMLElement>('[data-focus]')].find(e => e.dataset.focus === focusKey);
-    focused?.focus({ preventScroll: true });
-  };
-  const resize = () => render();
-  compact.addEventListener('change', resize);
-  // Keep keyboard focus in this window; normal arrow/Tab/Enter button navigation stays native.
-  const key = (e: KeyboardEvent) => {
     if (e.key !== 'Tab') return;
-    const focusable = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), input, summary')].filter(e => e.getClientRects().length);
+    const active = box.inert ? overlay : box;
+    const focusable = [...active.querySelectorAll<HTMLElement>('button:enabled,input,select,[tabindex="0"]')];
     const first = focusable[0], last = focusable.at(-1);
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-  };
-  root.addEventListener('keydown', key);
+  });
   const handle: ShopHandle = {
-    revision: 0, lastIndex: request.buttons.length - 1,
+    revision: 0, lastIndex: request.buttons.length - 1, cancel,
     update(d) {
-      const oldTab = request.tabs?.active; request = d; handle.lastIndex = d.buttons.length - 1; handle.revision++;
-      if (oldTab !== d.tabs?.active) { category = 'all'; selected = d.shop!.entries[0]?.id; message = ''; }
+      if (request.tabs?.active !== d.tabs?.active || request.shop?.id !== d.shop?.id) {
+        category = 'all'; weapons = false; message = ''; selected = '';
+      }
+      request = d; handle.lastIndex = d.buttons.length - 1; handle.revision++;
       render();
     },
     message(text) { message = text; const p = box.querySelector('.s26-message'); if (p) p.textContent = text; },
     destroy() {
-      compact.removeEventListener('change', resize);
+      gestures.destroy();
       window.removeEventListener('popstate', back); root.remove();
       if (historyEntry) { historyEntry = false; history.back(); }
       previouslyFocused?.focus({ preventScroll: true });

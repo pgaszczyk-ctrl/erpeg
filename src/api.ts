@@ -14,7 +14,7 @@ export const offline = { demo: false };
 const WRITES = new Set(['create_character', 'save_game', 'heartbeat', 'logout', 'die', 'redeem_code', 'link_google', 'quiz_answered', 'submit_player_idea']);
 
 /** `bearer`: a signed-in Google user's access token (for account functions). */
-export async function rpc<T>(fn: string, args: Record<string, unknown>, keepalive = false, bearer?: string): Promise<T> {
+export async function rpc<T>(fn: string, args: Record<string, unknown>, keepalive = false, bearer?: string, signal?: AbortSignal): Promise<T> {
   if (offline.demo && WRITES.has(fn)) return true as T;
   let res: Response;
   try {
@@ -22,7 +22,7 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, keepaliv
       method: 'POST',
       headers: { apikey: KEY, Authorization: `Bearer ${bearer ?? KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(args),
-      keepalive,
+      keepalive, signal,
     });
   } catch {
     throw new Error('Brak połączenia z serwerem gry. Sprawdź internet.');
@@ -93,7 +93,8 @@ export interface SaveData {
   /** Old saves only: fruit counts (now in the backpack). */
   fruits?: Partial<Record<import('./content/sklepy').Owoc, number>>;
   equip?: import('./inventory').Gear['equip'];
-  bag?: import('./inventory').Slot[];
+  bag?: import('./inventory').Gear['bag'];
+  resources?: import('./inventory').Goods['counts'];
   skills?: import('./inventory').Gear['skills'];
   magic?: boolean;
   stats?: Stats;
@@ -242,8 +243,16 @@ export const api = {
   /** Difficulty as an age (6/9/12/18/19): the first choice after the demo is free, later once a day (server-checked). */
   zmienTrudnosc: (token: string, age: number, pierwszy: boolean) =>
     rpc<{ ok: boolean; age?: number; blad?: 'sesja' | 'poziom' | 'dzis' }>('zmien_trudnosc', { p_token: token, p_age: age, p_pierwszy: pierwszy }),
-  save: (token: string, save: SaveData, exp: number) => rpc<boolean>('save_game', { p_token: token, p_save: save, p_exp: exp }),
-  heartbeat: (token: string, snapshot: Snapshot) => rpc<boolean>('heartbeat', { p_token: token, p_snapshot: snapshot }, true),
+  save: (token: string, save: SaveData, exp: number, signal?: AbortSignal) =>
+    rpc<boolean>('save_game', { p_token: token, p_save: save, p_exp: exp }, false, undefined, signal),
+  heartbeat: (token: string, snapshot: Snapshot, signal?: AbortSignal) =>
+    rpc<boolean>('heartbeat', { p_token: token, p_snapshot: snapshot }, true, undefined, signal),
+  // Only mark the session closed once the server confirms the final logout.
+  confirmLogout: async (token: string, signal: AbortSignal) => {
+    const ok = await rpc<boolean>('logout', { p_token: token }, false, undefined, signal);
+    if (ok === true) zamykamSesje(token);
+    return ok;
+  },
   logout: (token: string) => (zamykamSesje(token), rpc<boolean>('logout', { p_token: token })),
   /** Assigns a character (name + code) to the signed-in account (no limit since 11 Oct 2026). */
   linkGoogle: (name: string, code: string, token: string) => rpc<{ ok?: boolean }>('link_google', { p_name: name, p_idik: code }, false, token),

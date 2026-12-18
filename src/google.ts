@@ -2,18 +2,22 @@ import { lang, tx } from './i18n';
 import { RPC } from './api';
 import { sciezkaGry } from './sciezka';
 
-// Player accounts (Supabase Auth): e-mail + password, or Google. One account
-// holds up to 3 characters (link_google / my_characters on the server work
-// for any account, whatever the sign-in). The session is kept in localStorage.
-//
-// Signing in with Google opens in a separate window (a new
-// tab on phones), so the game keeps running: the window comes back to this
-// site with `?google=1` and the tokens in the address, stores them and closes
-// itself (see catchGoogleReturn, called first thing in main.ts); this tab
-// hears about it through the `storage` event.
-
+// The initiating tab alone holds the PKCE verifier. The popup carries only a
+// random channel name across the OAuth redirect, never a persisted session.
 const AUTH = RPC.url.replace('/rest/v1/rpc/', '/auth/v1');
-const KEY = 'erpeg-google';
+const KEY = sciezkaGry().startsWith('/test/') ? 'erpeg-google-test' : 'erpeg-google';
+const CHANNEL = KEY + '-return';
+const TTL = 180_000;
+let cancelPending: (() => void) | undefined;
+const cancelled = () => tx('Logowanie przez Google przerwane.', 'Google sign-in was cancelled.');
+
+function randomId() {
+  return base64url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function base64url(bytes: Uint8Array) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
 
 export interface GoogleSession {
   access_token: string;
@@ -50,41 +54,32 @@ function emailOf(jwt: string) {
   }
 }
 
-/** In the sign-in window: keep the tokens and close. True if this page was that window. */
+/** No unverified session from a URL may replace the user's account. */
 export function catchGoogleReturn(): boolean {
   const q = new URLSearchParams(location.search);
   if (!q.has('google')) return false;
-  // A link from our e-mail (templates in docs/konta-maile.md): exp-lore.app/?google=1&token_hash=…&type=…,
-  // verified here, so the e-mail never shows a supabase.co address.
+  history.replaceState(null, '', gameUrl());
   const th = q.get('token_hash'), ty = q.get('type');
-  if (th && ty) {
+  if (th && ty && ['signup', 'recovery', 'magiclink', 'email_change'].includes(ty) && !q.has('code')) {
     void verifyEmailLink(th, ty);
     return true;
   }
-  const h = new URLSearchParams(location.hash.slice(1));
-  const token = h.get('access_token');
-  const error = h.get('error_description') ?? h.get('error');
-  // Tokens and verification errors must not remain in browser history.
-  history.replaceState(null, '', `${location.origin}${sciezkaGry()}`);
-  if (token) {
-    store({ access_token: token, refresh_token: h.get('refresh_token') ?? '', expires_at: Math.floor(Date.now() / 1000) + Number(h.get('expires_in') ?? 3600), email: emailOf(token) });
-    // The "forgot password" link: set a new one here.
-    if (h.get('type') === 'recovery') {
-      newPasswordPage(token);
-      return true;
-    }
-  } else {
-    try {
-      localStorage.setItem(`${KEY}-error`, error ?? tx('Logowanie przerwane', "Sign-in cancelled"));
-    } catch {
-      // nothing to report back
-    }
-  }
-  const message = document.createElement('div');
-  message.style.cssText = 'font:18px monospace;color:#fff;background:#1b2a1b;padding:40px;text-align:center';
-  message.textContent = token ? tx('✅ Zalogowano. Wróć do gry.', "✅ Signed in. Return to the game.") : `❌ ${error ?? tx('Nie udało się zalogować.', "Could not sign in.")}`;
-  document.body.replaceChildren(message);
-  setTimeout(() => window.close(), 600);
+  const msg = document.createElement('div');
+  msg.style.cssText = PAGE;
+  msg.textContent = tx('Link do logowania jest nieaktualny. Wróć do gry i poproś o nowy.', 'This sign-in link is invalid. Return to the game and request a new one.');
+  document.body.replaceChildren(msg);
+  try {
+    const id = sessionStorage.getItem(CHANNEL);
+    sessionStorage.removeItem(CHANNEL);
+    if (!id) return true;
+    const channel = new BroadcastChannel(id);
+    const code = q.get('code');
+    const valid = code && code.length <= 2048 && q.getAll('code').length === 1 && !q.has('error') && !th;
+    channel.postMessage(valid ? code : null);
+    channel.close();
+    msg.textContent = valid ? tx('Wróć do gry, aby dokończyć logowanie.', 'Return to the game to finish signing in.') : cancelled();
+    setTimeout(() => window.close(), 650);
+  } catch { /* Leave the safe fallback visible if storage is unavailable. */ }
   return true;
 }
 
@@ -92,7 +87,6 @@ const PAGE = 'font:18px/1.5 Georgia,serif;color:#f3e6c4;background:#1b140e;min-h
 const gameUrl = () => `${location.origin}${sciezkaGry()}`;
 
 async function verifyEmailLink(tokenHash: string, type: string) {
-  history.replaceState(null, '', gameUrl());
   document.body.innerHTML = `<div style="${PAGE}"><h1 style="font-size:32px">Exp-lore</h1><p>${tx('Sprawdzam link…', 'Checking the link…')}</p></div>`;
   try {
     const r = await fetch(`${AUTH}/verify`, {
@@ -102,9 +96,9 @@ async function verifyEmailLink(tokenHash: string, type: string) {
     });
     const j = await r.json();
     if (!r.ok || !j.access_token) throw new Error(j.msg ?? j.error_description ?? 'bad link');
-    keep(j);
-    history.replaceState(null, '', gameUrl());
+    // Recovery credentials are only needed to submit the password form.
     if (type === 'recovery') return newPasswordPage(j.access_token);
+    keep(j);
     document.body.innerHTML = `<div style="${PAGE}"><h1 style="font-size:32px">Exp-lore</h1>
       <p>✅ ${tx('Konto potwierdzone! Jesteś zalogowany.', 'Account confirmed! You are signed in.')}</p>
       <p><a href="${gameUrl()}" style="display:inline-block;margin-top:12px;padding:12px 26px;border:3px double #c99b59;color:#f3e6c4;text-decoration:none;font-weight:bold">▶ ${tx('Do gry', 'Play')}</a></p></div>`;
@@ -120,6 +114,7 @@ export function googleUser(): GoogleSession | null {
 }
 
 export function googleSignOut() {
+  cancelPending?.();
   const session = read();
   store(null);
   // Capture the token before clearing local state. Revoke the account session
@@ -141,75 +136,99 @@ export async function googleEnabled(): Promise<boolean> {
   }
 }
 
-/** Opens Google sign-in and resolves once it's done (or fails). */
-export function googleSignIn(): Promise<GoogleSession> {
-  const back = `${location.origin}${sciezkaGry()}?google=1`;
-  const query = new URLSearchParams({ provider: 'google', redirect_to: back, hl: lang });
-  const url = `${AUTH}/authorize?${query}`;
-  try {
-    localStorage.removeItem(`${KEY}-error`);
-  } catch {
-    // ignore
+/** Open synchronously on the click. Only this request can complete this login. */
+export async function googleSignIn(): Promise<GoogleSession> {
+  cancelPending?.();
+  const verifier = randomId();
+  const id = randomId();
+  const channel = new BroadcastChannel(id);
+  const win = window.open('about:blank', '_blank', 'width=480,height=640');
+  if (!win) {
+    channel.close();
+    throw new Error(tx('Zezwól na okienka i spróbuj ponownie.', 'Allow pop-ups and try again.'));
   }
-  const win = window.open(url, 'erpeg-google', 'width=480,height=640');
-  return new Promise((resolve, reject) => {
-    const done = () => {
-      window.removeEventListener('storage', onStorage);
-      clearInterval(poll);
+  const before = read()?.access_token;
+  const deadline = Date.now() + TTL;
+  let cancelledLogin = false;
+  let rejectLogin!: (e: Error) => void;
+  const response = new Promise<string>((resolve, reject) => {
+    rejectLogin = reject;
+    channel.onmessage = ({ data }) => {
+      channel.onmessage = null;
+      if (typeof data === 'string' && data) resolve(data);
+      else reject(new Error(cancelled()));
     };
-    const check = () => {
-      const s = read();
-      if (s) {
-        done();
-        resolve(s);
-        return;
-      }
-      let err: string | null = null;
-      try {
-        err = localStorage.getItem(`${KEY}-error`);
-      } catch {
-        // ignore
-      }
-      if (err) {
-        done();
-        reject(new Error(err));
-      }
-    };
-    const onStorage = () => check();
-    window.addEventListener('storage', onStorage);
-    const started = Date.now();
-    const poll = setInterval(() => {
-      check();
-      if (Date.now() - started > 180_000 || (win && win.closed && !read())) {
-        done();
-        reject(new Error(tx('Logowanie przez Google przerwane.', "Google sign-in was cancelled.")));
-      }
-    }, 800);
-    if (!win) {
-      done();
-      reject(new Error(tx('Przeglądarka zablokowała okienko logowania – zezwól na okienka i spróbuj ponownie.', "Your browser blocked the sign-in window. Allow pop-ups and try again.")));
-    }
   });
+  const cancel = () => {
+    cancelledLogin = true;
+    rejectLogin(new Error(cancelled()));
+  };
+  cancelPending = cancel;
+  const timeout = setTimeout(cancel, TTL);
+  const check = () => {
+    if (cancelledLogin || Date.now() >= deadline || read()?.access_token !== before) throw new Error(cancelled());
+  };
+  try {
+    win.sessionStorage.setItem(CHANNEL, id);
+    win.opener = null;
+    const start = async () => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      if (!(await googleEnabled())) throw new Error(tx('Logowanie przez Google niedostępne.', 'Google sign-in unavailable.'));
+      check();
+      const query = new URLSearchParams({ provider: 'google', redirect_to: backUrl(), hl: lang,
+        code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 's256' });
+      win.location.replace(`${AUTH}/authorize?${query}`);
+      return response;
+    };
+    const code = await Promise.race([start(), response]);
+    check();
+    const tokens = await auth('/token?grant_type=pkce', { auth_code: code, code_verifier: verifier });
+    check();
+    if (!tokens.access_token || !tokens.refresh_token) throw new Error(cancelled());
+    return keep(tokens);
+  } finally {
+    clearTimeout(timeout);
+    if (cancelPending === cancel) cancelPending = undefined;
+    channel.close();
+    win.close();
+  }
 }
+
+export function cancelGoogleSignIn() { cancelPending?.(); }
+
+let refreshing: { token: string; promise: Promise<string | null> } | undefined;
 
 /** A valid access token (refreshed when it's about to expire), or null. */
 export async function googleToken(): Promise<string | null> {
   const s = read();
   if (!s) return null;
   if (s.expires_at - 60 > Date.now() / 1000) return s.access_token;
+  if (refreshing?.token === s.refresh_token) return refreshing.promise;
+  const promise = refresh(s);
+  refreshing = { token: s.refresh_token, promise };
+  try { return await promise; }
+  finally { if (refreshing?.promise === promise) refreshing = undefined; }
+}
+
+async function refresh(s: GoogleSession): Promise<string | null> {
+  const unchanged = () => read()?.refresh_token === s.refresh_token;
   try {
     const r = await fetch(`${AUTH}/token?grant_type=refresh_token`, {
       method: 'POST',
       headers: { apikey: RPC.headers.apikey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: s.refresh_token }),
     });
-    if (!r.ok) throw new Error();
+    if (!r.ok) {
+      if ((r.status === 400 || r.status === 401) && unchanged()) store(null);
+      return null;
+    }
     const t = await r.json();
+    if (!t.access_token || !unchanged()) return null;
     const next = { access_token: t.access_token, refresh_token: t.refresh_token ?? s.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (t.expires_in ?? 3600), email: emailOf(t.access_token) || s.email };
     store(next);
     return next.access_token;
   } catch {
-    store(null);
+    // A transient network failure should not erase a valid session.
     return null;
   }
 }
@@ -229,11 +248,11 @@ const AUTH_ERRORS: [RegExp, string, string][] = [
   [/signups not allowed|signup is disabled/i, 'Zakładanie kont jest wyłączone na serwerze gry.', 'Account registration is currently disabled.'],
 ];
 
-async function auth(path: string, body: unknown, method = 'POST', bearer?: string) {
+async function auth(path: string, body: unknown, method = 'POST', bearer?: string, signal?: AbortSignal) {
   let r: Response;
   try {
     r = await fetch(`${AUTH}${path}`, {
-      method,
+      method, signal,
       headers: { apikey: RPC.headers.apikey, 'Content-Type': 'application/json', ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}) },
       body: JSON.stringify(body),
     });
@@ -256,16 +275,19 @@ function keep(t: { access_token: string; refresh_token?: string; expires_in?: nu
 }
 
 /** Signs in with e-mail and password. */
-export async function emailSignIn(email: string, password: string): Promise<GoogleSession> {
-  return keep(await auth('/token?grant_type=password', { email: email.trim(), password }));
+export async function emailSignIn(email: string, password: string, signal?: AbortSignal): Promise<GoogleSession> {
+  const j = await auth('/token?grant_type=password', { email: email.trim(), password }, 'POST', undefined, signal);
+  signal?.throwIfAborted();
+  return keep(j);
 }
 
 /**
  * Creates an account. Signed in right away when the server doesn't ask to
  * confirm e-mails; otherwise null (a confirmation link was sent).
  */
-export async function emailSignUp(email: string, password: string): Promise<GoogleSession | null> {
-  const j = await auth(`/signup?redirect_to=${encodeURIComponent(backUrl())}`, { email: email.trim(), password });
+export async function emailSignUp(email: string, password: string, signal?: AbortSignal): Promise<GoogleSession | null> {
+  const j = await auth(`/signup?redirect_to=${encodeURIComponent(backUrl())}`, { email: email.trim(), password }, 'POST', undefined, signal);
+  signal?.throwIfAborted();
   return j.access_token ? keep(j) : null;
 }
 

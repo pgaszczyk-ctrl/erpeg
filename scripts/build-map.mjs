@@ -158,7 +158,7 @@ function areaKind(t) {
   if (t.natural === 'sand' || t.natural === 'beach' || t.leisure === 'beach_resort') return 'sand';
   if (t.landuse === 'cemetery') return 'cemetery';
   if (t.landuse === 'allotments') return 'allotments';
-  if (t.landuse === 'farmland' || t.landuse === 'orchard') return 'farmland';
+  if (t.landuse === 'farmland' || t.landuse === 'orchard') return t.landuse;
   if (t.leisure === 'pitch' || t.leisure === 'stadium' || t.leisure === 'track') return 'pitch';
   if (t.leisure === 'playground') return 'playground';
   if (t.leisure === 'park' || t.leisure === 'garden') return 'park';
@@ -169,7 +169,7 @@ function areaKind(t) {
 }
 
 // Draw order: big soft areas first, small detailed ones last.
-const AREA_ORDER = ['farmland', 'grass', 'sand', 'scrub', 'wetland', 'forest', 'park', 'allotments', 'cemetery', 'pitch', 'playground', 'parking', 'plaza', 'platform', 'water'];
+const AREA_ORDER = ['farmland', 'orchard', 'grass', 'sand', 'scrub', 'wetland', 'forest', 'park', 'allotments', 'cemetery', 'pitch', 'playground', 'parking', 'plaza', 'platform', 'water'];
 
 // ---------------------------------------------------------------- collect
 

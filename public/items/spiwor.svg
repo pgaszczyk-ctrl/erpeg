@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" shape-rendering="crispEdges">
+  <!-- Quilted roll, seen from its open end. -->
+  <path fill="#211722" d="M1 18h2v-3h2v-2h3v-2h7V9h6V8h7V6h6v2h3v3h2v14h-2v3h-3v2h-7v2h-7v1h-6v2H6v-2H3v-3H1z"/>
+  <path fill="#235055" d="M9 15v-2h7v-2h6v-1h7V8h4v2h3v3h1v11h-2v2h-3v2h-6v2h-7v1h-6V15z"/>
+  <path fill="#398879" d="M10 15h6v-4h6v-1h7V8h4v2h2v3h2v7h-5v2h-7v1h-6v2h-6z"/>
+  <path fill="#73c096" d="M10 13h6v-2h6v-1h7V8h4v2h2v3h-5v1h-7v2h-7v1h-6z"/>
+  <path fill="#ccedb0" d="M19 11h3v-1h6v2h-6v1h-3zm11-2h3v2h-3z"/>
+  <path fill="#142f3e" d="M17 25h5v-2h7v-1h5v-2h3v2h-3v2h-5v1h-7v2h-5z"/>
+  <g id="strap">
+    <path fill="#281927" d="M13 11h2V9h5v2h2v3h2v6h1v8h-1v4h-5v-9h-1v-6h-2v-3h-3z"/>
+    <path fill="#ad5732" d="M15 11h4v2h2v3h1v4h1v10h-2v-9h-1v-5h-2v-3h-3z"/>
+    <path fill="#ffb965" d="M16 11h3v2h-3zm3 2h2v3h-2z"/>
+    <path fill="#312021" d="M18 18h8v8h-8z"/>
+    <path fill="#f3aa40" d="M19 19h6v6h-6z"/>
+    <path fill="#fff2a1" d="M19 19h6v2h-6z"/>
+    <path fill="#6d3626" d="M21 21h2v2h-2z"/>
+  </g>
+  <use href="#strap" x="11" y="-3"/>
+  <path fill="#201826" d="M1 19h2v-4h3v-2h8v2h3v3h2v11h-2v3h-3v2H6v-1H3v-3H1z"/>
+  <path fill="#4a9d85" d="M3 19h2v-3h2v-1h6v2h2v2h2v9h-2v3h-2v2H7v-2H5v-2H3z"/>
+  <path fill="#97d6a5" d="M3 19h2v-3h2v-1h6v2h2v3H6v5H3z"/>
+  <path fill="#19313c" d="M5 21h2v-3h6v2h2v7h-2v3H8v-2H6v-5h2v-2h4v2H9v3h3v-2h1v4H8v-6H5z"/>
+  <path fill="#ffe1a0" d="M5 21h2v-2h5v2H8v2H7v4h2v2H7v-1H5zm4 2h3v3H9z"/>
+</svg>

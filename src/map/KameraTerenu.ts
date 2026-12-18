@@ -15,6 +15,8 @@ export class KameraTerenu {
   readonly relief?:Rzezba;
   readonly cam:Camera;
   private pending=0;
+  // The milestone modal sleeps the loop. Its compass already shows the next frame's orientation.
+  get nextQuarter(){return this.pending;}
   get quarter(){return this.cam.quarter ?? 0;}
 
   constructor(scene:Phaser.Scene,terrain:Terrain,hero:()=>{x:number;y:number}|undefined,initial=0){
@@ -51,7 +53,7 @@ export class KameraTerenu {
       if(q)for(const obj of list){
         const o=obj as Pivot & {plaski?:boolean};
         let d=o.depth;
-        if(d> -1e7 && (d<999000 || o.type==='Text')){
+        if(d> -1e7 && (d<999000 || o.type==='Text' || o.data?.get('upright'))){
           const building=o.texture?.key.startsWith('bud09-');
           if(!building && d<900000 && Math.abs(d-o.y)<120)d=(q===1?o.x:q===2?-o.y:-o.x)+(d-o.y);
           if(!building && !o.plaski && (o.originX || o.originY) && (!o.rotation || o.texture?.key.startsWith('drz09-')) &&
@@ -139,7 +141,9 @@ export class KameraTerenu {
     scene.events.once('shutdown',()=>scene.events.off('preupdate',apply));
   }
   turn(n=1){
-    return this.pending=(this.pending+n)&3;
+    this.pending=(this.pending+n)&3;
+    this.cam.emit('quarter-change', this.pending);
+    return this.pending;
   }
   screenToWorld(sx:number,sy:number){
     const c=this.cam,u=sx*OSTROSC/c.width,v=sy*OSTROSC/c.height;

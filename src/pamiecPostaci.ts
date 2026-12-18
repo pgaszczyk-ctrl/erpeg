@@ -1,41 +1,51 @@
-// The character played last on this device (owner, 26 Oct 2026: „trzymaj dane postaci w cookies, żeby
-// pozwalać po prostu kontynuować grę” – a temporary account). Name + code live in a cookie (2 years) and,
-// in case cookies are cleared or blocked, in localStorage. Playing this way is at the player's own risk:
-// saving the code or linking an e-mail/Google account is what really keeps the character.
+// "Continue" is local to this browser. Never send a character code as a cookie.
+// A separate key avoids accidental TEST writes. Only a separate origin provides isolation.
+import { sciezkaGry } from './sciezka';
 
-const KLUCZ = 'exp-postac';
-const ROK_S = 365 * 24 * 3600;
+const TESTOWA = sciezkaGry().startsWith('/test/');
+const KLUCZ = TESTOWA ? 'exp-postac-test' : 'exp-postac';
 
 export interface ZapamietanaPostac { name: string; code: string }
 
+function czytaj(raw: string | null): ZapamietanaPostac | null {
+  if (!raw) return null;
+  try {
+    const o = JSON.parse(raw) as Partial<ZapamietanaPostac>;
+    return typeof o.name === 'string' && typeof o.code === 'string' && o.name && o.code ? { name: o.name, code: o.code } : null;
+  } catch { return null; }
+}
+
+function usunStareCookie() {
+  if (TESTOWA) return;
+  try { document.cookie = 'exp-postac=; Max-Age=0; Path=/; SameSite=Lax'; } catch { /* cookies blocked */ }
+}
+
 export function zapamietajPostac(name: string, code: string) {
   if (!name || !code) return;
-  const v = encodeURIComponent(JSON.stringify({ name, code }));
+  const raw = JSON.stringify({ name, code });
   try {
-    document.cookie = `${KLUCZ}=${v}; max-age=${2 * ROK_S}; path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
-  } catch { /* cookies blocked */ }
-  try { localStorage.setItem(KLUCZ, JSON.stringify({ name, code })); } catch { /* no storage */ }
+    localStorage.setItem(KLUCZ, raw);
+    if (localStorage.getItem(KLUCZ) === raw) usunStareCookie();
+  } catch { /* Preserve any existing credential if storage is blocked. */ }
 }
 
 export function zapamietanaPostac(): ZapamietanaPostac | null {
-  const czytaj = (s: string | null | undefined) => {
-    if (!s) return null;
-    try {
-      const o = JSON.parse(s) as Partial<ZapamietanaPostac>;
-      return typeof o.name === 'string' && typeof o.code === 'string' && o.name && o.code ? { name: o.name, code: o.code } : null;
-    } catch {
-      return null;
-    }
-  };
+  let saved: ZapamietanaPostac | null = null;
+  try { saved = czytaj(localStorage.getItem(KLUCZ)); } catch { /* try legacy data */ }
+  if (TESTOWA) return saved;
   try {
-    const c = document.cookie.split('; ').find((x) => x.startsWith(`${KLUCZ}=`));
-    const z = czytaj(c ? decodeURIComponent(c.slice(KLUCZ.length + 1)) : null);
-    if (z) return z;
-  } catch { /* cookies blocked */ }
-  try { return czytaj(localStorage.getItem(KLUCZ)); } catch { return null; }
+    const cookie = document.cookie.split(/;\s*/).find(x => x.startsWith(KLUCZ + '='));
+    if (!cookie) return saved;
+    const old = czytaj(decodeURIComponent(cookie.slice(KLUCZ.length + 1)));
+    if (!old) return saved;
+    // Do not overwrite another character's only local copy during migration.
+    if (!saved || (saved.name === old.name && saved.code === old.code)) zapamietajPostac(old.name, old.code);
+    return old;
+  } catch { return saved; }
 }
 
 export function zapomnijPostac() {
-  try { document.cookie = `${KLUCZ}=; max-age=0; path=/`; } catch { /* nothing */ }
-  try { localStorage.removeItem(KLUCZ); } catch { /* nothing */ }
+  usunStareCookie();
+  try { localStorage.removeItem(KLUCZ); } catch { /* no storage */ }
+  try { sessionStorage.removeItem('erpeg-resume:' + sciezkaGry()); } catch { /* no storage */ }
 }

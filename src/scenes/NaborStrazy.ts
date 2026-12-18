@@ -337,7 +337,11 @@ export class NaborStrazy {
 
   // ---------------------------------------------------------------- frame
 
-  update(now: number) {
+  resetAttack() {
+    for (const p of this.partnerzy) if (p.stan === 'zapowiedz') p.stan = 'idzie';
+  }
+
+  update(now: number, protectedStart = false) {
     const s = this.s;
     if (!s || this.zniszczony) return;
     zablokujPrzedmioty(s.status === 'aktywny' ? s.pozyczone : []);
@@ -372,7 +376,7 @@ export class NaborStrazy {
       this.h.toast(tx('🏹 Łuk idzie ci coraz lepiej. Wróć do trenera.', '🏹 Your bow is getting better. Go back to the trainer.'), 5000);
       this.cichoZapisz();
     }
-    if (this.runda) this.krokRundy(now);
+    if (this.runda && !protectedStart) this.krokRundy(now);
     this.pokazLicznik(this.tekstLicznika());
   }
 

@@ -73,10 +73,13 @@ const previewZoom = import.meta.env?.VITE_TEST === '1' && ['rury','kasprowy'].in
 // Touch screens (compact HUD) start one step closer (owner, 29 Nov 2026: the hero was tiny next to the HUD); a choice made
 // with the magnifier is remembered as before.
 /** 0 = the usual picture, 1 = ~30 % closer, 2 = twice as close (remembered on this device). */
+let automat = false;
+export const automatycznaKamera = () => automat;
 let zoomPoziom = (() => {
   try {
     if(previewZoom)return 0;
     const zapis = localStorage.getItem(ZOOM_KEY);
+    automat = zapis === null;
     const v = Number(zapis);
     if (zapis === null && hudKompakt()) return 1;
     return v === 1 || v === 2 ? v : 0;
@@ -88,7 +91,7 @@ let zoomPoziom = (() => {
 export const przyblizenie = () => zoomPoziom > 0;
 export const poziomPrzyblizenia = () => zoomPoziom;
 /** The game camera's zoom for the usual one `z` at the current step (whole canvas px per map px). */
-export function zoomZPrzyblizeniem(z: number, krok = 1) {
+export function zoomZPrzyblizeniem(z: number, krok = 1, poziom = zoomPoziom) {
   // `krok`: the zoom is kept a multiple of it – the 09 world is painted at 2 picture px per map px, and at an odd zoom
   // each of them fell on 1.5 or 2.5 screen px: the cobbles and roofs "crawled" and flickered while walking (owner,
   // 27 Oct 2026). Every step is at least one `krok` closer than the one before.
@@ -96,17 +99,77 @@ export function zoomZPrzyblizeniem(z: number, krok = 1) {
   const gora = (v: number) => Math.max(krok, Math.ceil(v / krok) * krok);
   const z0 = dol(z);
   const z1 = Math.max(z0 + krok, gora(z0 * PRZYBLIZENIE));
-  if (zoomPoziom === 1) return z1;
-  if (zoomPoziom === 2) return Math.max(z1 + krok, gora(z0 * PRZYBLIZENIE_MOCNE));
+  if (poziom === 1) return z1;
+  if (poziom === 2) return Math.max(z1 + krok, gora(z0 * PRZYBLIZENIE_MOCNE));
   return z0;
 }
-/** The next step: 0 → 1 → 2 → 0. */
-export function nastepnePrzyblizenie() {
-  zoomPoziom = (zoomPoziom + 1) % 3;
+/** Keep the three manual steps in order. Offer auto again after one full cycle.
+ * Returning to the original step restores the default on this device. */
+export function nastepnePrzyblizenie(dopuszczaAutomat = false) {
+  const powrot = dopuszczaAutomat && !previewZoom && !automat && zoomPoziom === Number(hudKompakt());
+  if (!powrot) zoomPoziom = (zoomPoziom + 1) % 3;
+  automat = powrot;
   try {
-    if(!previewZoom)localStorage.setItem(ZOOM_KEY, String(zoomPoziom));
+    if (powrot) localStorage.removeItem(ZOOM_KEY);
+    else if (!previewZoom) localStorage.setItem(ZOOM_KEY, String(zoomPoziom));
   } catch {
     /* no storage: only for this visit */
   }
   return zoomPoziom;
+}
+
+/** One scale in canvas pixels. Only transitions may leave the terrain pixel grid. */
+export class KameraSpaceru {
+  private tryb = '';
+  private kandydat = '';
+  private trwa = 0;
+  private od = 0;
+  private czas = 0;
+  private start: number;
+  private cel: number;
+  private readonly zwykla: number;
+  private readonly spacer: number;
+  private readonly bieg: number;
+  private readonly jazda: number;
+
+  constructor(zwykla: number, siatka: number, poczatek: number) {
+    this.zwykla = zwykla;
+    const ostry = (ratio: number) => Math.round(zwykla * ratio / siatka) * siatka;
+    const marszG01 = Math.max(ostry(1.45), poczatek, hudKompakt() ? 4 * OSTROSC : 0);
+    const biegG01 = hudKompakt() && zwykla <= 2 * OSTROSC ? poczatek : ostry(1.2);
+    // Keep an integral terrain grid. For equal distances prefer the wider view.
+    const blisko = (z: number) => Math.max(siatka, Math.ceil(z / siatka - .5) * siatka);
+    this.spacer = blisko(marszG01 * 1.25);
+    this.bieg = Math.min(this.spacer, blisko(biegG01 * 1.10));
+    this.jazda = Math.max(zwykla, blisko(biegG01 * .90));
+    this.cel = this.start = poczatek;
+  }
+
+  krok(ms: number, z: number, ruch: boolean, biegnie: boolean, walka: boolean, celowanie: boolean, jazda = false) {
+    if (celowanie) return z;
+    const dt = Math.min(50, ms);
+    // A brief stop never pumps the camera. Settle into the walking view after a pause.
+    const nowy = walka ? 'walka' : jazda ? 'jazda' : ruch && biegnie ? 'bieg' : 'spacer';
+    if (nowy !== this.kandydat) {
+      this.kandydat = nowy;
+      this.trwa = 0;
+    }
+    this.trwa += dt;
+    const zwloka = walka ? 100 : this.tryb === 'walka' ? 1000 : jazda || (ruch && biegnie) ? 240 : ruch ? 380 : 850;
+    if (nowy && nowy !== this.tryb && this.trwa >= zwloka) {
+      this.tryb = nowy;
+      const cel = walka ? this.zwykla : jazda ? this.jazda : nowy === 'bieg' ? this.bieg : this.spacer;
+      if (cel !== this.cel) {
+        this.cel = cel;
+        this.start = z;
+        this.od = 0;
+        this.czas = walka ? 560 : 820;
+      }
+    }
+    if (this.od >= this.czas) return z;
+    this.od += dt;
+    if (this.od >= this.czas) return this.cel;
+    const u = this.od / this.czas;
+    return this.start + (this.cel - this.start) * u * u * (3 - 2 * u);
+  }
 }

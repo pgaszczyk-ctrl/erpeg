@@ -1,3 +1,5 @@
+import { naEkranie } from '../obrot';
+
 // Tutorial spotlight (owner, 11 Oct 2026: in the demo the apples „ate themselves" – the eating
 // dialog popped up while the player was still tapping the tree, and the tap pressed its button).
 // The rest of the screen goes dark, a pulsing ring and a pointing hand show the one control to use,
@@ -52,7 +54,8 @@ export function pokazGdzieKliknac(selector: string, text: string, onTap: () => v
     root.style.visibility = show ? 'visible' : 'hidden';
     if (rect && show) {
       const r = Math.max(rect.width, rect.height) / 2 + 10;
-      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      // The spotlight is inside the rotated page. Pointer hit tests below stay in client coordinates.
+      const { x: cx, y: cy } = naEkranie(rect.left + rect.width / 2, rect.top + rect.height / 2);
       for (const e of [dziura, ring]) Object.assign(e.style, { left: `${cx - r}px`, top: `${cy - r}px`, width: `${r * 2}px`, height: `${r * 2}px` });
       // The hand points from below-right, unless that is off the screen.
       const right = cx + r + 34 < innerWidth;

@@ -265,7 +265,7 @@ export async function loadContent() {
 export const poczatekSesji = { t: 0, exp: 0, earned: 0, kills: 0 };
 
 export function startSession(r: LoginResult, remember = true) {
-  ustawPoziomBroni(() => poziomPostaci(session.exp));
+  ustawPoziomBroni(() => poziomPostaci(session.exp), live);
   ustawPoziomPostaci(() => poziomPostaci(session.exp));
   const p = r.player;
   queueMicrotask(() => Object.assign(poczatekSesji, { t: Date.now(), exp: session.exp, earned: session.stats.earned, kills: Object.values(session.stats.kills).reduce((a, b) => a + b, 0) }));
@@ -391,7 +391,10 @@ function zmienioneMgly(): NonNullable<SaveData['fogs']> {
 
 /** Sends the current progress to the server. */
 let saveChain: Promise<unknown> = Promise.resolve();
-export function saveNow(hp: number) {
+export function saveNow(hp: number, final?: {
+  current: () => boolean;
+  retain: (retry: () => Promise<boolean>) => void;
+}) {
   session.hp = hp;
   // Keep states of story missions and of random ones still in progress.
   const gen = Object.values(session.gen).filter((m) => ['active', 'goal'].includes(session.missions[m.id]));
@@ -411,14 +414,25 @@ export function saveNow(hp: number) {
   const snapshot=structuredClone(data), token=session.token, exp=session.exp;
   const wyslane=Object.keys(data.fogs ?? {});
   session.fogsZmienione.clear();
-  const next=saveChain.catch(()=>{}).then(()=>api.save(token,snapshot,exp));
-  saveChain=next;
-  next.catch((e) => {
-    // Not saved: those maps' fog has to go with the next save.
-    for (const id of wyslane) session.fogsZmienione.add(id);
-    if (toWygasla(e)) sesjaWygasla(token);
-  });
-  return next;
+  const restoreFog = () => {
+    if (session.token === token) for (const id of wyslane) session.fogsZmienione.add(id);
+  };
+  // Retries requeue this exact snapshot, including its fog delta and original token.
+  const send = () => {
+    const next = saveChain.catch(() => {}).then(() => {
+      if (final && (!final.current() || token !== session.token)) return false;
+      // A hung earlier trunk save must not block the final request indefinitely.
+      return api.save(token, snapshot, exp, AbortSignal.timeout?.(final ? 15000 : 30000));
+    });
+    saveChain = next;
+    next.then(ok => { if (ok !== true) restoreFog(); }, e => {
+      restoreFog();
+      if (session.token === token && toWygasla(e)) sesjaWygasla(token);
+    });
+    return next;
+  };
+  final?.retain(send);
+  return send();
 }
 
 export function missionState(m: Misja): MissionState {

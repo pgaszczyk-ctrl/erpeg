@@ -434,6 +434,8 @@ export interface Gang {
   r: number;
   /** Member spots, made once the territory is loaded. */
   spots: StreetSpawn[] | null;
+  /** No safe location yet. Keep the quest ID for a retry, but no danger or fog. */
+  wstrzymany?: boolean;
   /** Indexes of spots whose member is still alive. */
   alive: Set<number>;
   /** Spawned members (spot index → enemy). */
@@ -506,7 +508,7 @@ export class StreetEnemies {
     private density = 1,
     /** Per-login seed: new gangs every time. */
     private seed = 0,
-    private events: { przyNpc?: (x: number, y: number) => boolean; bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
+    private events: { przyStalym?: (x: number, y: number) => boolean; przyNpc?: (x: number, y: number) => boolean; bossOut: (g: Gang) => void; cleared: (g: Gang) => void; stan?: (g: Gang, text: string) => void; heroLevel?: () => number; pora?: () => { mokro: boolean } } = { bossOut: () => {}, cleared: () => {} },
   ) {
     // Mist taken off the display list isn't destroyed by the scene's shutdown: do it here.
     scene.events.once('shutdown', () => { for (const g of this.gangs) if (g.fog?.zdjeta) this.dropMist(g); });
@@ -559,6 +561,20 @@ export class StreetEnemies {
 
   private nearRoad(x: number, y: number, r: number) {
     return this.city.query({ x0: x - r, y0: y - r, x1: x + r, y1: y + r }).lines.some((l) => l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor' || l.kind === 'track');
+  }
+
+  // Only for unoccupied positions. A late fixed resident must not leave a
+  // permanently unspawnable member in the gang's alive counter.
+  private zapasowe(g: Gang, i: number) {
+    const r = rng(hashStr2(g.id + ':wolne:' + i));
+    for (let t = 0; t < 32; t++) {
+      const a = r() * 2 * Math.PI, d = (0.25 + 0.6 * r()) * g.r;
+      const x = g.x + d * Math.cos(a), y = g.y + d * Math.sin(a);
+      if (i === -2 && (this.city.siedliska.some(s => Math.hypot(x-s.x, y-s.y) < g.r + 80 * PX_PER_M)
+        || this.gangs.some(h => h !== g && !h.clearedAt && Math.hypot(h.x-x, h.y-y) < 0.6 * (h.r + g.r)))) continue;
+      if (this.city.isFree(x, y, 4, 4) && !this.nearAvoid(x, y, GANG_CZLONEK_OD_DRZWI_M)
+          && !g.spots?.some(p => Math.hypot(p.x - x, p.y - y) < 10)) return { x, y };
+    }
   }
 
   /** Where the members stand, once the territory is loaded. */
@@ -629,7 +645,7 @@ export class StreetEnemies {
   blocks(x: number, y: number) {
     const now = this.scene.time.now;
     for (const g of this.gangs) {
-      if (g.clearedAt && now - g.clearedAt > GANG_POWROT_S * 1000) continue;
+      if (g.wstrzymany || (g.clearedAt && now - g.clearedAt > GANG_POWROT_S * 1000)) continue;
       if (Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r) return true;
     }
     return false;
@@ -640,7 +656,7 @@ export class StreetEnemies {
     let best: Gang | null = null;
     let bd = Infinity;
     for (const g of this.gangs) {
-      if (g.clearedAt) continue;
+      if (g.wstrzymany || g.clearedAt) continue;
       const d = Math.hypot(g.x - x, g.y - y);
       if (d > maxPx) continue;
       const w = d * (g.kind.herszt === 'wielki_herszt' ? 3 : 1);
@@ -654,12 +670,12 @@ export class StreetEnemies {
 
   /** Inside any active red mist (new controls test: outside it life and stamina come back). */
   wMgle(x: number, y: number) {
-    return this.gangs.some((g) => !g.clearedAt && Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r);
+    return this.gangs.some((g) => !g.wstrzymany && !g.clearedAt && Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r);
   }
 
   /** The active gang whose territory the point is in, if any. */
   gangAt(x: number, y: number) {
-    return this.gangs.find((g) => !g.clearedAt && Math.hypot(g.x - x, g.y - y) < g.r) ?? null;
+    return this.gangs.find((g) => !g.wstrzymany && !g.clearedAt && Math.hypot(g.x - x, g.y - y) < g.r) ?? null;
   }
 
   /** A gang member or boss was killed. */
@@ -698,7 +714,12 @@ export class StreetEnemies {
 
   // A passer-by may have reached a planned point. Retry without marking the boss as spawned.
   private tryBoss(g: Gang) {
-    const p = this.city.isFree(g.x, g.y, 6, 6) ? g : this.city.freeNear(g.x, g.y);
+    let p = this.city.isFree(g.x, g.y, 6, 6) ? g : this.city.freeNear(g.x, g.y);
+    if (this.events.przyStalym?.(p.x, p.y)) {
+      const alt = this.zapasowe(g, -1);
+      if (!alt) return;
+      p = alt;
+    }
     if (this.events.przyNpc?.(p.x, p.y)) return;
     g.boss = 'out';
     g.bossObj = this.spawn({ x: p.x, y: p.y, kind: g.kind.herszt }, g);
@@ -740,7 +761,29 @@ export class StreetEnemies {
       if (this.city.ready({ x0: cx * KM, y0: cy * KM, x1: (cx + 1) * KM, y1: (cy + 1) * KM })) this.planCell(cx, cy);
     }
     for (const g of this.gangs) {
-      const d = Math.hypot(g.x - px, g.y - py);
+      let d = Math.hypot(g.x - px, g.y - py);
+      // A neighbouring tile may have supplied a fixed resident after planning.
+      // Only unoccupied plans may move. Dormant plans cause no fog or avoidance.
+      if (!g.spots && d < g.r + 350 * PX_PER_M) {
+        const ready = () => this.city.ready({ x0:g.x-g.r, y0:g.y-g.r, x1:g.x+g.r, y1:g.y+g.r });
+        if (!ready()) continue;
+        if (this.events.przyStalym?.(g.x, g.y)) {
+          this.dropMist(g);
+          const alt = this.zapasowe(g, -2);
+          g.wstrzymany = true;
+          if (!alt) continue;
+          Object.assign(g, alt);
+          d = Math.hypot(g.x - px, g.y - py);
+          if (!ready()) continue;
+        }
+        this.makeSpots(g);
+        g.wstrzymany = !g.alive.size;
+        if (g.wstrzymany) {
+          this.dropMist(g);
+          g.spots = null;
+        }
+      }
+      if (g.wstrzymany) continue;
       // The red mist over an active territory near the hero.
       if (!g.clearedAt && d < g.r + 1500 * PX_PER_M) {
         if (!g.fog) this.makeMist(g);
@@ -750,14 +793,15 @@ export class StreetEnemies {
       if (d < g.r && g.spots && !g.said && !this.events.przyNpc?.(px, py)) this.tell(g);
       const near = d < g.r + 350 * PX_PER_M;
       if (near) {
-        if (!g.spots) {
-          if (!this.city.ready({ x0: g.x - g.r, y0: g.y - g.r, x1: g.x + g.r, y1: g.y + g.r })) continue;
-          this.makeSpots(g);
-        }
         if (g.boss === 'none' && g.spots?.length && !g.alive.size) this.tryBoss(g);
         for (const i of g.alive) {
           if (g.members.has(i)) continue;
           const spot = g.spots![i];
+          if (this.events.przyStalym?.(spot.x, spot.y)) {
+            const alt = this.zapasowe(g, i);
+            if (!alt) continue;
+            Object.assign(spot, alt);
+          }
           if (this.events.przyNpc?.(spot.x, spot.y)) continue;
           g.members.set(i, this.spawn(this.forNow(spot, i, g), g));
         }

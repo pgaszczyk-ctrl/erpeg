@@ -5,6 +5,7 @@ import type { RysunekKamienia } from '../kamienie/rysunek';
 import { rangedWeapon } from '../inventory';
 import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
+import { showAlchemist } from '../ui/alchemist';
 import { showShop, type ShopHandle } from '../ui/shop';
 import { grafemy, planPisania, ZNAK_ZADANIA } from '../ui/pisanie';
 import { bezPajakow, ustawBezPajakow, trzesienieWlaczone, ustawTrzesienie, efektGorWlaczony, ustawEfektGor, szybkoscTekstu, ustawSzybkoscTekstu, SZYBKOSCI_TEKSTU, ZNAKI_NA_S, type SzybkoscTekstu } from '../ustawieniaGracza';
@@ -93,8 +94,9 @@ export class UIScene extends Phaser.Scene {
   private hud?: HudState;
   private dialogBox?: Phaser.GameObjects.Container;
   private shop?: ShopHandle;
+  private alchemist?: ReturnType<typeof showAlchemist>;
   private accessibleDialog?: HTMLElement;
-  private get hasDialog() { return !!this.dialogBox || !!this.shop || !!this.accessibleDialog; }
+  private get hasDialog() { return !!this.dialogBox || !!this.shop || !!this.alchemist || !!this.accessibleDialog; }
   private dialogButtons: { rect: Phaser.GameObjects.Rectangle; index: number; scrollable: boolean }[] = [];
   private dialogChoose?: DialogRequest['onChoose'];
   /** The open dialog's safe way out for Escape/Space (DialogRequest.zamknij), else its last button. */
@@ -226,13 +228,17 @@ export class UIScene extends Phaser.Scene {
       if (loadingGame()) return;
       if (typingInField(e)) return;
       if (this.shop) {
-        if (e.key === 'Escape') { e.preventDefault(); this.chooseShop(this.shop.lastIndex); }
+        if (e.key === 'Escape') { e.preventDefault(); if (!this.shop.cancel()) this.chooseShop(this.shop.lastIndex); }
         return;
       }
       // An HTML window on top (code card, chest, bug report, prompt…): game keys don't reach the world under it
       // (8 Nov 2026 scan: Escape over the code card opened the game menu behind it); Escape presses its way out.
       const okno = [...document.querySelectorAll<HTMLElement>('.m-screen')].filter((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0 && getComputedStyle(o).visibility !== 'hidden').pop();
       if (okno) {
+        if (okno.id === 'kamien-milowy' && klawisz(e) === skroty.obrot && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>('#hud .hud-rotate')?.click();
+        }
         if (e.key === 'Escape') {
           const wyjscie = [...okno.querySelectorAll<HTMLButtonElement>('button')].filter((b) => /^\s*(✕|×|(zamknij|anuluj|close|cancel|ok)\b)/i.test(b.getAttribute('aria-label') || b.textContent || '')).pop();
           if (wyjscie) { e.preventDefault(); wyjscie.click(); }
@@ -398,7 +404,7 @@ export class UIScene extends Phaser.Scene {
     this.lastWarn = s.swordWarn;
     this.pickups(s);
     this.hud = s;
-    const q = s.lingering === null ? s.quests[0] : undefined;
+    const q = s.quests[0];
     setHud({
       hp: s.hp, maxHp: s.maxHp, extra: s.extra, zatruty: !!s.zatruty, expShare: s.expShare, potions: s.potions, fruit: s.fruit,
       fruitPerHeal: s.fruitPerHeal,
@@ -410,7 +416,8 @@ export class UIScene extends Phaser.Scene {
       bron: this.weaponWindow(),
       poziom: s.level,
     });
-    this.goalText.setText(s.lingering !== null ? `⏳ Bezbronny na ulicy jeszcze ${s.lingering} s…` : '');
+    const metres = Math.ceil(s.ochronaM * 10) / 10;
+    this.goalText.setText(metres ? tx(`🛡 Ochrona przez ${String(metres).replace('.', ',')} m lub do ataku`, `🛡 Protected for ${metres} m or until you attack`) : '');
     // One arrow per quest (no limit since 13 Oct 2026): more are made when needed.
     while (this.arrows.length < s.quests.length) this.arrows.push(this.add.image(0, 0, TEX.arrow).setScale(this.ui).setVisible(false));
     s.quests.forEach((q, i) => this.arrows[i]?.setTexture(arrowTexture(this, q.color)));
@@ -444,11 +451,17 @@ export class UIScene extends Phaser.Scene {
   }
 
   /** The hero's head and shoulders (standing, facing us) in the HUD's avatar frame. */
+  private portraitReady = false;
+  get hudReady() { return !!this.hud && this.portraitReady; }
+
   private heroAvatar() {
+    this.portraitReady = false;
     // The editor figure (pack 51, ui/postacEdytor.ts): its head and shoulders for every character.
     const wy = wygladGracza(session.look, session.name);
     void portretPostaci(wy).then((c) => {
-      if (!c || kluczWygladu(wygladGracza(session.look, session.name)) !== kluczWygladu(wy)) return;
+      if (kluczWygladu(wygladGracza(session.look, session.name)) !== kluczWygladu(wy)) return;
+      this.portraitReady = true; // a missing portrait uses the mounted HUD's default
+      if (!c) return;
       setHudPortrait(c.toDataURL());
       setHudAvatar(c, 0, 0, PORTRET_POSTACI_PX, PORTRET_POSTACI_PX);
     });
@@ -575,7 +588,7 @@ export class UIScene extends Phaser.Scene {
     this.lowLife(time);
     if (this.pisanie) this.piszDalej(time);
     // The HTML HUD steps aside for dialogs and the game-over screen (they sit where it is).
-    showHud(this.overlay || this.hasDialog ? 'off' : 'on');
+    showHud(this.overlay || this.hasDialog || document.getElementById('biwak') ? 'off' : 'on');
     this.updateArrow();
     this.updateTouch();
     this.unstick(time);
@@ -714,6 +727,17 @@ export class UIScene extends Phaser.Scene {
   }
 
   private showDialog(d: DialogRequest) {
+    (this.scene.get('game') as GameScene).hideInteraction();
+    if (d.alchemist) {
+      this.closeDialog();
+      resetTouch();
+      this.alchemist = showAlchemist(d.alchemist, () => {
+        this.closeDialog();
+        resetTouch();
+        d.onChoose(0);
+      });
+      return;
+    }
     if (d.shop) {
       if (this.shop) { this.dialogChoose = d.onChoose; this.shop.update(d); return; }
       this.closeDialog();
@@ -1194,7 +1218,7 @@ export class UIScene extends Phaser.Scene {
 
   private onDialogTap(x: number, y: number) {
     if (loadingGame()) return;
-    if (this.shop) return;
+    if (this.shop || this.alchemist) return;
     if (!this.hasDialog && !this.overlay && !teleskop() && onMenuButton(x, y)) {
       this.openCharacter('eq');
       return;
@@ -1273,11 +1297,17 @@ export class UIScene extends Phaser.Scene {
 
   /** A city board's map (GameScene.otworzTablice): the world sleeps meanwhile, like the map screen. */
   /** A milestone's close-up (src/ui/kamienMilowy.ts); the world sleeps meanwhile. */
-  openKamien(r: RysunekKamienia, podpowiedz: boolean, onProwadz: (i: number) => void) {
+  openKamien(draw: (quarter: number) => RysunekKamienia, loading: Promise<void> | undefined, onProwadz: (i: number) => void) {
     if (this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta() || kamienOtwarty()) return;
     touchInput.attack = false;
     this.sleepWorld();
-    pokazKamien(r, podpowiedz, onProwadz, () => this.wakeWorld());
+    const kt = (this.scene.get('game') as GameScene).kameraTerenu;
+    const rotate = document.querySelector<HTMLButtonElement>('#hud .hud-rotate');
+    const refresh = pokazKamien(() => draw(kt?.nextQuarter ?? 0), loading, onProwadz, () => {
+      kt?.cam.off('quarter-change', refresh);
+      this.wakeWorld();
+    }, kt && rotate ? () => rotate.click() : undefined);
+    kt?.cam.on('quarter-change', refresh);
   }
 
   openTablica(t: { x: number; y: number }) {
@@ -1295,6 +1325,7 @@ export class UIScene extends Phaser.Scene {
    * no drawing – the game drawing on behind them made the map screen crawl on phones, owner 5 Oct 2026).
    */
   private sleepWorld() {
+    (this.scene.get('game') as GameScene).hideInteraction();
     resetTouch();
     if (this.game.loop.running) this.game.loop.sleep();
   }
@@ -1443,6 +1474,8 @@ export class UIScene extends Phaser.Scene {
   private closeDialog() {
     this.accessibleDialog?.remove();
     this.accessibleDialog = undefined;
+    this.alchemist?.destroy();
+    this.alchemist = undefined;
     this.shop?.destroy();
     this.shop = undefined;
     this.dialogBox?.destroy(); // also destroys the scrollBox/rail graphics nested inside it

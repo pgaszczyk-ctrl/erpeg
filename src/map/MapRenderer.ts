@@ -1327,7 +1327,7 @@ export class MapRenderer {
     const peronyGen: Peron09[] = perony.map((p) => ({ os: p.os.map((v) => v * G2), tor: p.tor, szer: p.szer * G2, seed: (Math.round(p.os[0]) * 7919 + Math.round(p.os[1]) * 104729) >>> 0 }));
     // Fields and allotments reaching the chunk: whole outlines (the strips must be the same in every chunk).
     const pola: Pole09[] = wide.areas
-      .filter((a) => a.kind === 'farmland' || a.kind === 'allotments')
+      .filter((a) => (a.kind === 'farmland' && !a.orchard) || a.kind === 'allotments')
       .map((a) => ({ r: a.rings[0].map((v) => v * G2), seed: a.id, dz: a.kind === 'allotments' }));
     // Pictures laid in coloured paving (content/mozaiki.ts), those reaching the chunk.
     const mozaiki: Mozaika09[] = [];

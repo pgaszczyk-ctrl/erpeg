@@ -1,3 +1,4 @@
+import { kolorWroga, rysujPasekHp } from '../ui/paskiHp';
 import { live } from '../walka/live';
 import Phaser from 'phaser';
 import { TEX } from '../art';
@@ -134,6 +135,14 @@ class Walka {
     this.gfx = sc.add.graphics().setDepth(1_000_000);
     this.gfxPociski = sc.add.graphics().setDepth(1_000_001);
     this.pasek = sc.add.graphics().setDepth(1_150_000);
+  }
+
+  resetAttack() {
+    if (!this.trwa) return;
+    this.stan = 'idzie';
+    this.pociski.length = 0;
+    this.gfx.clear();
+    this.gfxPociski.clear();
   }
 
   get trwa() {
@@ -305,11 +314,10 @@ class Walka {
   private rysujPasek() {
     const g = this.pasek, s = this.s;
     g.clear();
-    if (!s.active || !s.visible) return;
+    if (!s.active || !s.visible || s.isDead) return;
     const w = 22, x = s.x - w / 2, y = s.y - 30 * SKALA_POSTACI * s.kind.scale;
-    g.fillStyle(0x1e1a24, 1).fillRect(x - 1, y - 1, w + 2, 4);
-    g.fillStyle(0x4a3a3a, 1).fillRect(x, y, w, 2);
-    g.fillStyle(0xe05a3a, 1).fillRect(x, y, Math.max(0, (w * s.hp) / this.maxHp), 2);
+    const f = s.hp / this.maxHp;
+    rysujPasekHp(g, s.x, y, w, f, kolorWroga(f, s.hp));
     g.fillStyle(0xf4d27a, 1).fillRect(x + w * ELZET.prog, y - 1, 1, 4);
   }
 }
@@ -362,6 +370,8 @@ export class Elzet {
     if (k === KROK.walka2) return this.pt(ELZET.naleczowska);
     return this.pt(ELZET.jezioro);
   }
+
+  resetAttack() { this.walka?.resetAttack(); }
 
   update(now: number) {
     if (this.h.player.isDead) return;

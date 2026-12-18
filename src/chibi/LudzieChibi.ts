@@ -44,7 +44,7 @@ function mieszkaniec(plec: Plec, wiek: Wiek, v: number): Stroj {
   if (wiek === 'dorosly' && plec === 'm' && n % 4 === 1) o.eq = { helm: { typ: 'helm', ksztalt: 'kapelusz', kolor: pick(['#4a3a30', '#2a2226', '#5a4a2a'], n) } };
   if (wiek === 'dorosly' && n % 5 === 2) o.szal = 1;
   for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
-  return { o: C(o), H: wiek === 'dziecko' ? H_DZIECKO : wiek === 'starszy' ? H_STARSZY : H_DOROSLY };
+  return { o: C({ rolaNPC: 'cywil', ...o }), H: wiek === 'dziecko' ? H_DZIECKO : wiek === 'starszy' ? H_STARSZY : H_DOROSLY };
 }
 
 /** The fixed characters' own clothes. */
@@ -63,10 +63,15 @@ const STALI: Record<string, Stroj> = {
   // Harbour master (ports): navy coat with brass, a captain's cap – no longer the coachman in a blue tint.
   kapitan: { o: C({ kolory: { skora: '#e0ac85', wlosy: '#d8d4cc', mundur: '#24305a', spodnie: '#1f2338', plaszcz: '#24305a', czapka: '#1a2040' }, plaszcz: 1, kolDod: { plaszcz: '#24305a' }, fryz: 'krotkie', helm: 1, helmTyp: 'kaszkiet', pas: 1 }), H: H_STARSZY },
   // The trader in the Ballway hall (HalaScene): apron over a shirt, flat cap.
-  straganiarz: { o: C({ kolory: { skora: '#e8b48e', wlosy: '#5e3e2a', mundur: '#8a5a3a', spodnie: '#3a3030', szal: '#d8c8a0', czapka: '#5a6a4a' }, helm: 1, helmTyp: 'kaszkiet', szal: 1, podwiniete: 1, pas: 1 }), H: H_DOROSLY },
+  straganiarz: { o: C({ rolaNPC: 'handel', kolory: { skora: '#e8b48e', wlosy: '#5e3e2a', mundur: '#8a5a3a', spodnie: '#3a3030', szal: '#d8c8a0', czapka: '#5a6a4a' }, helm: 1, helmTyp: 'kaszkiet', szal: 1, podwiniete: 1, pas: 1 }), H: H_DOROSLY },
   // The black-and-white dog: the wolf's body in a dog's coat.
   pies: { o: C({ stwor: 'wilk', pies: 1 }), H: Math.round(CHIBI.wysokosc * 0.62) },
 };
+
+// The pedestrian driver and the cart share the G04 art direction.
+for (const [id, st] of Object.entries(STALI)) {
+  if (id !== 'woznica' && !st.o.rolaNPC) st.o.rolaNPC = 'cywil';
+}
 
 const KIERUNKI = 8, KROK_K = CHIBI.katy / KIERUNKI;
 const hashS = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
@@ -120,14 +125,24 @@ export class LudzieChibi {
   private p;
   private nastepnySkan = 0;
   private kandydaci: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[] = [];
-  constructor(private scene: Phaser.Scene, private pomin: () => Phaser.GameObjects.GameObject[], private skalaSceny = 1) { this.p = pracowniaChibi(scene.textures); }
+  // Some spawners attach chibiLudz only after adding the sprite to the display list.
+  // Classify at update time, before the next draw, without rescanning the entire city.
+  private nowe = new Set<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image>();
+  private dodano = (a: Phaser.GameObjects.GameObject) => {
+    if (a instanceof Phaser.GameObjects.Sprite || a instanceof Phaser.GameObjects.Image) this.nowe.add(a);
+  };
+
+  constructor(private scene: Phaser.Scene, private pomin: () => Phaser.GameObjects.GameObject[], private skalaSceny = 1) {
+    this.p = pracowniaChibi(scene.textures);
+    scene.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, this.dodano);
+  }
 
   /** Who a sprite shows, from its texture key; undefined = not a person (or the hero / an enemy). */
   private strojDla(a: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image): Stroj | undefined {
     // An own outfit given by the code that made the sprite: a whole outfit ('chibiLudz', „Nabór do straży” guards)
     // or the name of a fixed character's outfit ('chibiStroj': port captain, hall trader).
     const wlasny = a.getData?.('chibiLudz') as Stroj | undefined;
-    if (wlasny) return wlasny;
+    if (wlasny) return { H: wlasny.H, o: { ...wlasny.o, rolaNPC: 'straz' } };
     const nazwany = a.getData?.('chibiStroj') as string | undefined;
     if (nazwany && STALI[nazwany]) return STALI[nazwany];
     const key = a.texture.key;
@@ -162,10 +177,11 @@ export class LudzieChibi {
     return undefined;
   }
 
-  update() {
+  update(forceScan = false) {
     const sc = this.scene, now = sc.time.now, view = sc.cameras.main.worldView;
+    const obrot = ((sc.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?: number}).quarter ?? 0) * Math.PI / 2;
     // Find new people a few times a second (the NPC modules make and destroy their sprites freely).
-    if (now >= this.nastepnySkan) {
+    if (forceScan || now >= this.nastepnySkan) {
       this.nastepnySkan = now + 300;
       const pomin = new Set(this.pomin());
       this.kandydaci = [];
@@ -175,7 +191,14 @@ export class LudzieChibi {
         if (o.getData?.('chibiObraz')) continue;
         if (this.strojDla(o)) this.kandydaci.push(o);
       }
+    } else if (this.nowe.size) {
+      const pomin = new Set(this.pomin());
+      for (const a of this.nowe) {
+        if (!a.active || a instanceof Slime || pomin.has(a) || a.getData('chibiObraz') || this.sloty.has(a)) continue;
+        if (this.strojDla(a)) this.kandydaci.push(a);
+      }
     }
+    this.nowe.clear();
     for (const a of this.kandydaci) {
       let s = this.sloty.get(a);
       if (!a.active) continue;
@@ -184,8 +207,9 @@ export class LudzieChibi {
         if (!stroj) continue;
         const img = sc.add.image(a.x, a.y, '__DEFAULT').setVisible(false).setData('chibiObraz', 1);
         const z = Math.random();
-        s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
+        s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now - 220, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
         this.sloty.set(a, s);
+        a.setCrop(0, 0, 0, 0);
       }
       const dx = a.x - s.px, dy = a.y - s.py, d = Math.hypot(dx, dy);
       if (d > 0.01 && d < 30) { s.yaw = Math.atan2(dx, dy); s.droga += d; s.stoi = now; }
@@ -194,15 +218,12 @@ export class LudzieChibi {
       const widac = a.visible && a.alpha > 0 && naEkranie;
       s.img.setVisible(widac);
       if (!widac) continue;
-      // Prioritize one usable frame per visible outfit, before filling the walking atlas.
-      // Keep the source sprite visible until the replacement exists.
-      if (!s.ostatnia) this.p.klatka(s.stroj.o, 0, 0, 26, s.stroj.H, 'N');
-
       const idzie = d > .01 || now - s.stoi < 220;
       // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
       const patrz = a.getData?.('chibiPatrz') as { x: number; y: number } | undefined;
       if (patrz) s.yaw = Math.atan2(patrz.x - a.x, patrz.y - a.y);
-      let k = this.katIdx(s.yaw);
+      let k = this.katIdx(s.yaw - (s.stroj === STALI.woznica ? 0 : obrot));
+      if (!s.ostatnia) this.p.klatka(s.stroj.o, k, 0, 26, s.stroj.H, 'N');
       let kl: Klatka | undefined;
       // Data 'chibiPoza' {typ, a} = a weapon pose (swing) while it is set; the plain frame until it is computed.
       const poza = a.getData?.('chibiPoza') as { typ: string; a: number } | undefined;
@@ -227,7 +248,6 @@ export class LudzieChibi {
         ?? (idzie ? this.najblizsza(o,k,faza < .5 ? .25 : .75,s.stroj.H) : undefined)
         ?? this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
       if (!kl) { s.img.setVisible(false); continue; }
-      if (!s.ostatnia) a.setCrop(0, 0, 0, 0);
       s.ostatnia = kl;
       const skala = 0.5 * this.skalaSceny;
       if (s.img.texture.key !== kl.klucz) s.img.setTexture(kl.klucz);
@@ -242,7 +262,7 @@ export class LudzieChibi {
     }
     for (const [a, s] of this.sloty) {
       if (a.active) continue;
-      if (a.scene && s.ostatnia) a.setCrop();
+      if (a.scene) a.setCrop();
       s.img.destroy();
       this.sloty.delete(a);
     }
@@ -263,7 +283,9 @@ export class LudzieChibi {
   }
 
   destroy() {
-    for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active && s.ostatnia) a.setCrop(); }
+    for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active) a.setCrop(); }
+    this.scene.events.off(Phaser.Scenes.Events.ADDED_TO_SCENE, this.dodano);
+    this.nowe.clear();
     this.sloty.clear();
   }
 }

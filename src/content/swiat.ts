@@ -97,7 +97,7 @@ export const MIEJSCA = {
  * wybierany po id stacji; klatki zmieniają się co `klatkaMs`.
  */
 export const WOZY = {
-  ladunki: ['pusty', 'beczki', 'worki'],
+  ladunki: ['pusty', 'maszyna', 'paczki', 'pasazerowie', 'beczki', 'worki'],
   masci: ['brazowy', 'czarny', 'szary', 'kasztan'],
   /** Koń i wóz rysowane kodem (src/chibi/rysownik.ts `zaprzeg`): skala modelu = wysokość bohatera-chibi (px klatki). */
   wysokoscModelu: 30,

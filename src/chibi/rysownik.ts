@@ -1,6 +1,7 @@
 // @ts-nocheck – port of the mock-up renderer (claude.ai artifact „Ludziki chibi”); typed wrapper in chibi/typy.ts.
 // Rysownik ludzików-chibi: małe bryły 3D (SDF) śledzone promieniem piksel po pikselu,
 // tony światła z północnego zachodu, obrys #1e1a24 – jak bryły generatora świata.
+import { WOZ, pyskKonia, skrec } from './zaprzeg.ts';
 const INK = [0x1e, 0x1a, 0x24];
 const E = 32 * Math.PI / 180; // kamera 32° z góry
 
@@ -94,7 +95,7 @@ function pozaReki(pz, sx, ty) {
 function kula(pz, ty = 6.2) { const r = pozaReki(pz, 1, ty); const d = r.dlon, w = r.w; return [d[0] + w[0] * 4.7, d[1] + w[1] * 4.7, d[2] + w[2] * 4.7]; }
 function czubek(pz, ty = 6.2) { const r = pozaReki(pz, 1, ty); const d = r.dlon, w = r.w; return [d[0] + w[0] * 7.2, d[1] + w[1] * 7.2, d[2] + w[2] * 7.2]; }
 // Hairstyles from the look editor (content/wygladPostaci.ts FryzuraChibi): simple shapes that read at 20 px.
-function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm) {
+function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm, grzywka = 0, detal = false) {
   const wlos = (a, b, r, koniec = .12) => add(stozek(a, b, r, koniec), 'wlosy');
   const warkocz = (sx, dl, r, ramie = false) => {
     const x = sx * (ramie ? 4.65 : 5.42), z = sx ? (ramie ? 2.45 : 1.15) : -4.8;
@@ -128,10 +129,14 @@ function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm) {
   // Nierówna linia nad czołem i pasma z przedziałkiem, także w widoku od tyłu.
   const krotkie = f === 'jez' || f === 'irokez' || id === 'podgolone';
   const loki = f === 'afro';
-  const promien = hr + (krotkie ? .17 : loki ? 1.1 : .53);
-  const czepek = hairCut(elip([0, hy + .46, -.48], [promien, promien * .96, promien]), krotkie ? -.08 : -.4);
+  const promien = hr + (krotkie ? (detal ? .36 : .17) : loki ? 1.1 : .53);
+  const bryla = detal && krotkie
+    ? rbox([0, hy+.5, -.34], [promien, promien*.95, promien], promien-.81)
+    : elip([0, hy+.46, -.48], [promien, promien*.96, promien]);
+  const czepek = hairCut(bryla, krotkie ? -.08 : -.4);
   add(p => czepek(p) + (loki ? .38 * Math.sin(2 * p[0]) * Math.cos(2 * p[1]) * Math.sin(2 * p[2])
-    : .16 * Math.cos(p[0] * 3 + p[2] * .46)), 'wlosy');
+    : detal ? 0 : .16 * Math.cos(p[0] * 3 + p[2] * .46)), 'wlosy',
+    { pasma: detal && !loki && !krotkie, hy });
   if (loki) return;
   if (f === 'irokez') {
     for (let i = 0; i < 5; i++) {
@@ -143,12 +148,41 @@ function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm) {
   if (id === 'warkoczyki_przy_skorze') {
     for (let i = -2; i <= 2; i++) add(elip([i * 1.5, hy + 3.2 - i * i * .22, -.8], [.68, 2.9, 4.1]), 'wlosy');
   }
-  if (f === 'jez') return;
+  if (f === 'jez') {
+    if (detal && id === 'jez') {
+      for (let i=-1; i<=1; i++) wlos([i*2,hy+4.4,.15], [i*2.35+.9,hy+6.03-i*i*.55,.72],1.05,.14);
+    }
+    return;
+  }
+  if (detal && id !== 'korona_warkocz') {
+    // Swept volume and separate tips break up the round scalp in profile and from behind.
+    const zwrot = f === 'warkocz' || id === 'kitka' ? 1 : -1;
+    const spiety = f === 'kok' || f === 'koczki' || f === 'kucyk';
+    const bok = spiety ? 6.02 : 6.3;
+    if (f === 'krotkie' && id !== 'rozczochrane') {
+      if (id === 'przedzialek_srodek') {
+        for (const sx of [-1,1]) wlos([sx*1.1,hy+4.35,1.05], [sx*4.44,hy+5.68,-.46],1.55,.29);
+      } else {
+        wlos([.4,hy+4.4,1.6], [-2.65,hy+7.28,-.89],1.98,.25);
+        wlos([-.85,hy+4.27,.64], [-5.1,hy+4.25,-1.34],1.53,.28);
+      }
+    } else if (f === 'kucyk' || f === 'warkocz' || f === 'warkocze') {
+      wlos([-.41*zwrot,hy+4.4,1.6], [zwrot*3.48,hy+6.65,-.89],1.96,.29);
+      wlos([zwrot*.85,hy+4.27,.64], [zwrot*4.89,hy+4.29,-1.34],1.51,.25);
+    } else if (f === 'bob' || f === 'dlugie') {
+      const bokGrzywki = id === 'prosta_grzywka' ? 1 : -1;
+      wlos([bokGrzywki*1.18,hy+4.66,.47], [bokGrzywki*4.7,hy+4.14,-1.1],1.77,.67);
+    }
+    if (!krotkie) {
+      wlos([zwrot*3.7,hy+2.35,1.55], [zwrot*bok+grzywka*.32,hy+.16,2.1],1.45,.21);
+      wlos([-zwrot*3.9,hy+1.6,.24], [-zwrot*(bok-.42),hy-1.42,-.8],1.27,.20);
+    }
+  }
   for (let i = -2; i <= 2; i++) {
     const x = i * 1.66, bok = Math.abs(i);
     const skos = id === 'przedzialek_srodek' ? Math.sign(i) * 1.55 : id === 'prosta_grzywka' ? 0 : -1.05;
     const dl = id === 'prosta_grzywka' ? 1.24 : 1.96 - .46 * bok + .44 * (i % 2);
-    wlos([x, hy + 3.78 - .24 * bok, 2.83 - .47 * bok], [x + skos, hy + dl, 5.26 - .36 * bok * bok], 1.28, .24);
+    wlos([x, hy + 3.78 - .24 * bok, 2.83 - .47 * bok], [x + skos + grzywka * .32, hy + dl + (detal ? 1.16 : 0), 5.26 - .36 * bok * bok], 1.28, .24);
     if (id === 'rozczochrane') wlos([x, hy + 4 - .42 * bok, -.3], [x + 1.75, hy + 6.95 - .56 * bok, .3], 1.23);
   }
   if (id === 'korona_warkocz') {
@@ -215,6 +249,7 @@ export function rzutKontaktu(o, yaw, H) {
 
 function model(o, faza) {
   const A = o.styl === 'A';
+  const npc = o.rolaNPC;
   const czesci = [];
   const add = (sdf, mat, ext) => czesci.push(Object.assign({ sdf, mat }, ext || {}));
   const sw = Math.sin(faza * Math.PI * 2), chod = o.chod || o.bieg ? 1 : 0, bieg = o.bieg ? 1 : 0;
@@ -223,11 +258,23 @@ function model(o, faza) {
   const przysiad = o.przysiad || 0;
   // The foot is planted at full stride, then clears the floor as it passes the other boot.
   const przejscie = chod ? Math.cos(faza * Math.PI * 2) : 0;
-  const bob = -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : 0.7) - 0.28 : -0.46 * oddech) - (o.przycup ? 0.7 : 0);
-  const nogaL = chod ? sw * (bok ? (bieg ? .9 : .63) : bieg ? 2.85 : 1.92) * tyl : 0, nogaP = -nogaL;
-  const podL = Math.max(0, przejscie) * (bieg ? 1.85 : 1.1), podP = Math.max(0, -przejscie) * (bieg ? 1.85 : 1.1);
+  const marsz = chod && o.cyklModelu && !o.poza && !o.przewrot && !bok && !o.krokTyl;
+  const u = marsz ? Math.asin(sw) / (2 * Math.PI) : 0;
+  // The supporting boot travels backwards at ground speed around mid-stance.
+  // Ease the approach to each extreme so the knee can flex before toe-off.
+  const podp = bieg ? .105 : .085;
+  const odcinek = Math.abs(u) - podp;
+  const wybieg = marsz ? (bieg ? 3.48 : 2.92) - podp * o.cyklModelu : 0;
+  const krok = marsz ? odcinek <= 0 ? u * o.cyklModelu :
+    Math.sign(u) * (podp * o.cyklModelu + wybieg * Math.tanh(odcinek * o.cyklModelu / wybieg)) : 0;
+  const ciezar = marsz ? Math.sin(4 * Math.PI * faza) * (bieg ? .27 : .19) : 0;
+  const bob = -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : .7) - .28 + ciezar : -.46 * oddech) - (o.przycup ? .7 : 0);
+  const nogaL = marsz ? krok : chod ? sw * (bok ? (bieg ? .9 : .63) : bieg ? 2.85 : 1.92) * tyl : 0, nogaP = -nogaL;
+  const uniesienie = marsz ? (bieg ? 2.12 : 1.4) : (bieg ? 1.85 : 1.1);
+  const podL = Math.max(0, przejscie) * uniesienie, podP = Math.max(0, -przejscie) * uniesienie;
   const skret = chod && !o.poza ? sw * (bieg ? 0.84 : 0.54) : 0;
   const opoznienieDodatkow = chod ? Math.sin((faza - 0.15) * 2 * Math.PI) * (bieg ? 0.85 : 0.42) : 0;
+  const falowanie = marsz ? Math.sin(2 * Math.PI * (faza - .27)) * (bieg ? 1.05 : .72) : 0;
   o.kolysanie = opoznienieDodatkow;
   const k = o.kolory;
   const eq = o.eq || {};
@@ -241,7 +288,7 @@ function model(o, faza) {
     const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * (chod && o.poza?.typ === 'ostrze' ? .45 : 1.85);
     const sx = strona + Math.sign(strona) * .9 * przysiad + (CHWYTY[eq.bron?.ksztalt] ? Math.sign(strona) * .5 : 0) + bok * sw * (strona * bok > 0 ? 1.2 : 0.45) + (o.poza?.typ === 'luk' && !chod ? Math.sign(strona) * 0.28 : 0);
     if (A) {
-      add(rbox([sx, 0.95 + dy, 0.35 + dz], [1.25, 0.95, 1.6], 0.75), 'buty');
+      add(rbox([sx, 0.95 + dy, 0.35 + dz], o.detalBohatera ? [1.44, 1.04, 1.83] : [1.25, 0.95, 1.6], 0.75), 'buty', { podeszwa: dy });
       const kostka = [sx, 2.0 + dy, dz * 0.6], biodro = [sx * 0.9, 4.3 + bob, 0];
       if (oddech || chod || przysiad) {
         const kolano = [sx, 3.1 + bob * 0.45 + dy * 0.55, dz * 0.45 + 0.72 * oddech + dy * 0.8 + (1.3 + dz * .45) * przysiad + (chod ? .25 : 0)];
@@ -278,6 +325,8 @@ function model(o, faza) {
   if (zb?.ksztalt === 'szata') add(A ? elip([0, ty - 2.2, 0], [3.3, 1.8, 2.5]) : rbox([0, ty - 2.2, 0], [3.2, 1.4, 2.3], 0.4), 'eqZ', { wzor: 'pola' });
   if (o.dol) add(A ? elip([0, ty - 1.9, 0], [3.4, 1.4, 2.4]) : rbox([0, ty - 1.9, 0], [3.3, 1.1, 2.2], 0.4), o.plaszcz ? 'plaszcz' : 'mundur', { wzor: 'pola' });
   // ręce
+  // Kufer: zgięty łokieć, jednoręczny miecz ukośnie przed tułowiem.
+  const mieczKufra = o.portret && o.calyStroj && !o.poza && eq.bron?.ksztalt === 'miecz';
   const rekaL = chod ? -sw * (bieg ? 2.85 : 1.95) * tyl : 0, rekaP = -rekaL;
   for (const [sx, dz, bron] of [[-1, rekaL, false], [1, rekaP, true]]) {
     const bark = [sx * 2.8, ty + 1.6 + sx * skret * .26, sx * skret];
@@ -288,17 +337,28 @@ function model(o, faza) {
       dlon[1] += n * (Math.abs(dz) * .32 + Math.max(0, dz) * .22 + bieg * .36);
       dlon[0] += sx * Math.abs(skret) * .42;
     }
-    const pz = chwytOburacz(o, ty, sx) ?? (o.poza ? pozaReki(o.poza, sx, ty) : null);
+    const pz = bron && mieczKufra
+      ? { dlon: [3.4, ty - 1.6, 2.55], w: n3([-.84, .5, .36]) }
+      : chwytOburacz(o, ty, sx) ?? (o.poza ? pozaReki(o.poza, sx, ty) : null);
+    if (o.biwak) {
+      const { ogien, reka, zdejmij, rozwin, bok } = o.biwak;
+      const siega = sx > 0 ? ogien : rozwin;
+      dlon = [sx*(3.6+2.2*siega+1.6*reka-2*bok), ty-1.4-1.3*siega+reka*(7+3*zdejmij), 1+4*siega+2*bok];
+    }
     if (o.przewrot) dlon = [sx * 2.4, ty + .35, 3.2];
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
     if (A) {
       const rekaMat = zb && zb.ksztalt !== 'skora' ? 'eqZ' : 'mundur';
       const lokiec = [(bark[0] + dlon[0]) / 2 + sx * .24, (bark[1] + dlon[1]) / 2 - .18,
         (bark[2] + dlon[2]) / 2 - (chod && !pz ? .55 + bieg * .48 : .22)];
-      if (CHWYTY[eq.bron?.ksztalt]) { lokiec[0] += sx * .72; lokiec[1] -= .85; }
-      add(kaps(bark, lokiec, 1.06), rekaMat);
+      if (CHWYTY[eq.bron?.ksztalt] || (bron && mieczKufra)) { lokiec[0] += sx * .72; lokiec[1] -= .85; }
+      add(kaps(bark, lokiec, npc ? 1.24 : 1.06), rekaMat);
+      if (npc && (o.mankiet || o.podwiniete)) {
+        const brzeg = lokiec.map((v,i) => v + .26 * (dlon[i]-v));
+        add(kaps(lokiec, brzeg, 1.14), npc === 'straz' || o.mankiet ? 'mosiadz' : 'biel');
+      }
       add(kaps(lokiec, dlon, 0.87), o.mankiet ? 'pas' : o.podwiniete && rekaMat === 'mundur' ? 'skora' : rekaMat);
-      add(sph(dlon, 0.95), 'skora');
+      add(sph(dlon, o.detalBohatera || npc ? 1.12 : 0.95), 'skora');
     } else {
       add(rbox([(bark[0] + dlon[0]) / 2, (bark[1] + dlon[1]) / 2 + 0.3, (bark[2] + dlon[2]) / 2], [0.9, 1.6, 0.9], 0.25, sx * 0.12), 'mundur');
       add(rbox(dlon, [0.95, 0.95, 0.95], 0.35), 'skora');
@@ -312,9 +372,18 @@ function model(o, faza) {
   else add(rbox(hc, [hr, hr * 0.92, hr * 0.92], 1.5), 'skora', { glowa: hc, hr });
   if (A) { add(sph([-hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); add(sph([hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); }
   // włosy
-  const hairCut = (base, niz) => p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * 0.55 : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); };
-  const kryjeWlosy = eq.helm ? (eq.helm.ksztalt === 'czaszka' || eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
-  if (A && o.fryz) fryzuraChibi(o.fryz, add, hairCut, hy, hr, o.fryzId, opoznienieDodatkow, kryjeWlosy);
+  const detalWlosow = o.detalBohatera || (npc && !o.helm && !eq.helm) || (o.portret && !!o.fryzId);
+  const hairCut = (base, niz) => p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * (detalWlosow ? .66 : .55) : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); };
+  const kryjeWlosy = o.biwak?.zdejmij > .2 ? false : eq.helm ? (eq.helm.ksztalt === 'czaszka' || eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
+  if (npc === 'bandyta') {
+    // An open hood with a high face wrap. Leave an eye slit even at H=20.
+    const kaptur = elip([0,hy+.6,-.87], [6.05,5.94,5.67]);
+    add(p => Math.max(kaptur(p), p[2]-1.45-.14*Math.abs(p[0])-.48*(p[1]-hy)), 'kaptur');
+    add(stozek([0,hy+4,-2],[-2,hy+4.9,-6.5],2.42,.4),'kaptur');
+    add(elip([0,hy-2.55,2.4],[4.86,1.98,2.85]),'szal');
+    add(stozek([-3,hy-3,-2],[-7+opoznienieDodatkow,hy-2,-4],1.27,.33),'szal');
+    kd.kaptur = '#393140'; kd.szal = '#bd3525';
+  } else if (A && o.fryz) fryzuraChibi(o.fryz, add, hairCut, hy, hr, o.fryzId ?? (npc ? o.fryz : undefined), marsz ? falowanie : opoznienieDodatkow, kryjeWlosy, falowanie, detalWlosow);
   else if (!kryjeWlosy) {
     if (A) {
       add(hairCut(sph([0, hy + 0.5, -0.35], hr + 0.5), -0.35), 'wlosy');
@@ -359,7 +428,22 @@ function model(o, faza) {
       [8.6, -2.2, 8.8, -3.3], [6.8, -2.3, 7.0, -3.4], [3.6, -3.2, 4.3, -3.9], [2.4, -5.0, 3.1, -5.5]] as number[][])
       add(stozek([0, y, z], [0, yy, zz], 0.6, 0.1), 'pletwa');
   }
+  if (npc === 'handel') {
+    // Linen apron and a projecting coin pouch.
+    add(rbox([0,ty-.75,2.03],[2.25,2.57,.48],.32),'fartuch');
+    add(elip([2.37,ty-1.6,2.1],[1.36,1.5,1.01]),'pas');
+    add(sph([2.37,ty-.79,2.92],.62),'mosiadz');
+    kd.fartuch = '#d5b17b';
+  }
+  if (npc === 'herszt' || npc === 'handel') {
+    add(cyl([0,hy+2.36,-.16],5.49,.54),npc === 'herszt' ? 'mosiadz' : 'pas');
+    if (npc === 'herszt') {
+      add(stozek([-4,hy+2.9,1],[-6.94,hy+6.6,-1],1.13,.26),'szal');
+      kd.szal = '#d44a2d';
+    }
+  }
   // ---- warstwy ekwipunku ----
+  const poczatekHelmu = czesci.length;
   if (eq.helm) helmEq(add, eq.helm, hy, hr);
   else if (o.helm) {
     if (o.helmTyp === 'kaszkiet') { // czapka z daszkiem jak u strażnika (wzór 1)
@@ -382,6 +466,13 @@ function model(o, faza) {
       }
     }
   }
+  if (o.biwak?.zdejmij) {
+    const t = o.biwak.zdejmij;
+    for (const cz of czesci.slice(poczatekHelmu)) {
+      const sdf = cz.sdf;
+      cz.sdf = p => sdf([p[0] - 6*t*t, p[1] - 5*Math.sin(t*2), p[2] - 3*t]);
+    }
+  }
   if (skret && !o.glowaSkret) o.glowaSkret = -skret * .11;
   if (o.glowaSkret) {
     const cos = Math.cos(o.glowaSkret), sin = Math.sin(o.glowaSkret);
@@ -400,8 +491,8 @@ function model(o, faza) {
     add(kaps([-1.85,ty+1.58,1.76],[-.65,ty+.54,2.04],.54),'szal');
     add(sph([1.66,ty+1.37,2.01],.48),'mosiadz');
     const wiatr = (chod ? 1.5 + bieg * 1.6 : 0) + opoznienieDodatkow;
-    add(kaps([-1.8,ty+1.7,-1.7],[-3.4+opoznienieDodatkow,ty-1.6+wiatr*.69,-3.2-wiatr],.76),'szal');
-    add(kaps([-1.8,ty+1.66,-1.78],[-2.2,ty-2.24+wiatr*.55,-2.8-wiatr],.6),'szal');
+    add(kaps([-1.8,ty+1.7,-1.7],[-3.4+opoznienieDodatkow+falowanie,ty-1.6+wiatr*.69+falowanie*.55,-3.2-wiatr-(marsz ? 1.45 : 0)],o.detalBohatera ? 1.02 : .76),'szal');
+    add(kaps([-1.8,ty+1.66,-1.78],[-2.2+falowanie*.62,ty-2.24+wiatr*.55-falowanie*.43,-2.8-wiatr],.6),'szal');
     add(rbox([-2.48,ty-.9,.41],[.86,1,1.2],.32),'pas');
     add(sph([-2.71,ty-.73,1.58],.29),'mosiadz');
   }
@@ -419,7 +510,7 @@ function model(o, faza) {
   const eb = eq.bron, ks = eb?.ksztalt;
   let ostrze;
   if (eb && o.poza && o.poza.typ === 'luk' && o._lewa && ks !== 'luk') bronStrzelecka(add, eb, o._lewa, d);
-  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty, false, o.poza?.roll);
+  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty, false, mieczKufra ? Math.PI / 2 : o.poza?.roll);
   else if (o.poza && o.poza.typ === 'luk' && o._lewa) {
     const dl = eb?.dl || 1, mb = eb ? 'eqB' : 'drewno';
     const u = o.poza.uniesienie ?? 1;
@@ -444,6 +535,16 @@ function model(o, faza) {
     const w = o._w, pt = (k) => [d[0] + w[0] * k, d[1] + w[1] * k, d[2] + w[2] * k];
     add(kaps(pt(-4.5), pt(3.6), 0.48), 'drewno', { cienka: 1 });
     add(sph(pt(4.7), 1.3), 'mosiadz');
+  } else if (npc && (o.bron === 'miecz' || o.bron === 'szabla')) {
+    // Rest the blade outside the head silhouette. Keep attack transforms intact.
+    const luk = o.bron === 'szabla';
+    const pt = a => [d[0] + a * 5.7, d[1] + a * (luk ? 1.2 + 2.8*a : 1.45), d[2] + a * 3.6];
+    add(kaps(pt(-.23),pt(.22),.46),'drewno');
+    const g = pt(.17);
+    add(kaps([g[0]-.52,g[1]+1.21,g[2]],[g[0]+.52,g[1]-1.21,g[2]],.42),'mosiadz',{cienka:1});
+    add(stozek(pt(.22),pt(.7),.67,.57),'stal',{cienka:1});
+    add(stozek(pt(.7),pt(1.09),.57,.14),'stal',{cienka:1});
+    kd.stal = '#cadfe7';
   } else if (o.bron === 'miecz') {
     add(rbox([d[0], d[1] + 0.2, d[2]], [0.35, 0.9, 0.35], 0.1), 'drewno');
     add(rbox([d[0], d[1] + 1.25, d[2]], [1.2, 0.3, 0.4], 0.15), 'mosiadz');
@@ -728,6 +829,11 @@ const KOLOR_MAT = k => ({
 // ---------- render ----------
 // zwraca {w, h, px: Uint8ClampedArray, ox, oy} – stopy w (ox, oy)
 function renderuj(o, yaw, faza, H) {
+  if (o.biwak) {
+    const zdjety = o.biwak.zdejmij === 1;
+    o = { ...o, ...o.biwak, bron: undefined, tarcza: false, helm: !zdjety && o.helm,
+      eq: { ...o.eq, bron: undefined, druga: undefined, helm: zdjety ? undefined : o.eq?.helm } };
+  }
   // Fold the knees and arms around the torso, then roll the model around the hips.
   // Keep the original outfit intact for the next frame and stow long equipment while tucked.
   if (o.przewrot) {
@@ -743,7 +849,7 @@ function renderuj(o, yaw, faza, H) {
   const margines = !o.stwor && H > 20 ? 4 : 0;
   // A lowered blade and its glow can extend several pixels below the feet.
   // Stworzy i małe postacie też: stopy wysunięte ku kamerze rzutują się pod punkt stóp – bez zapasu ucinało nogi.
-  const dol = margines ? 10 : Math.ceil(H * 0.3);
+  const dol = o.detalBohatera ? 15 : margines ? 10 : Math.ceil(H * 0.3);
   const zap = o.stwor === 'zaprzeg';
   const W = zap ? Math.ceil(H * 3.6) + 4 : Math.ceil(H * 1.7) + 4 + 2 * margines, HH = zap ? Math.ceil(H * 3.0) + 4 : Math.ceil(H * 1.4) + 4 + margines + dol;
   const ox = W / 2, oy = zap ? HH - Math.ceil(H * 1.0) - 3 : HH - 3 - dol;
@@ -761,7 +867,12 @@ function renderuj(o, yaw, faza, H) {
     if (prz) { const xx = x * cr + y * sr; y = -x * sr + y * cr; x = xx; }
     return [x, y, z]; };
   const dist = q => sdf(T(q))[0];
-  const N = o.portret ? 1 : 3; // próbki na piksel w osi
+  // The hero has 1.5× as many texels per axis. Four sub-rays give the same
+  // sampling density as the old nine. Reuse the centre ray on solid interiors.
+  const detal = o.detalBohatera;
+  // Share the G05 light and sampling pass but keep species-specific eye stamps.
+  const wyrazisty = detal || !!o.rolaNPC;
+  const N = o.portret ? 1 : wyrazisty ? 2 : 3; // próbki na piksel w osi
   const dw = [-B[0], -B[1], -B[2]];
   const promien = (X, Y) => {
     const R0 = zap ? 80 : 40;
@@ -778,21 +889,28 @@ function renderuj(o, yaw, faza, H) {
   };
   // przebieg zgrubny: jeden promień na piksel; pełne próbkowanie tylko przy sylwetce
   const zgrub = new Uint8Array(W * HH);
+  const trafienia = wyrazisty ? new Array(W * HH) : null;
   if (!o.portret)
-  for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) zgrub[py * W + px] = promien((px + 0.5 - ox) / s, (oy - py - 0.5) / s) ? 1 : 0;
+  for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
+    const hit = promien((px + 0.5 - ox) / s, (oy - py - 0.5) / s);
+    if (wyrazisty) trafienia[py * W + px] = hit;
+    zgrub[py * W + px] = hit ? 1 : 0;
+  }
   const buf = new Array(W * HH);
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
     let blisko = !!o.portret;
     for (let dy = -1; dy <= 1 && !blisko; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = px + dx, yy = py + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < HH && zgrub[yy * W + xx]) { blisko = true; break; } }
     if (!blisko) { buf[py * W + px] = null; continue; }
     if(o.portret && !o.calyStroj && (Math.abs(px-ox)>H*.55 || py>oy+10 || py<oy-H*1.14)) continue;
-    const probki = [];
-    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+    const i = py * W + px;
+    const srodek = wyrazisty && zgrub[i] && zgrub[i-1] && zgrub[i+1] && zgrub[i-W] && zgrub[i+W];
+    const probki = srodek ? [trafienia[i]] : [];
+    if (!srodek) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const hit = promien((px + (a + 0.5) / N - ox) / s, (oy - (py + (b + 0.5) / N)) / s);
       if (hit) probki.push(hit);
     }
     // cienkie rzeczy (ostrza, drzewca, cięciwy) zostają linią 1 px, nawet gdy pokrywają tylko część piksela
-    if (probki.length < (o.portret ? 1 : 4) && !(probki.length >= 2 && probki.some(h => m.czesci[h.idx].cienka))) { buf[py * W + px] = null; continue; }
+    if (probki.length < (o.portret || srodek ? 1 : wyrazisty ? 2 : 4) && !(probki.length >= (wyrazisty ? 1 : 2) && probki.some(h => m.czesci[h.idx].cienka))) { buf[py * W + px] = null; continue; }
     // materiał większościowy (oczy i drobiazgi mają pierwszeństwo)
     const ile = {};
     const mats = probki.map(h => material(h, m));
@@ -814,6 +932,20 @@ function renderuj(o, yaw, faza, H) {
     const ndl = nw[0] * L[0] + nw[1] * L[1] + nw[2] * L[2];
     let ton = ndl < -0.15 ? 0 : ndl < 0.3 ? 1 : ndl < 0.72 ? 2 : 3;
     if (!m.A && ton === 1 && ndl > 0.1) ton = 2; // klocek: mniej tonów
+    if (wyrazisty) {
+      // Strands rotate with the scalp. The broad bands stay continuous during a turn.
+      const hit = probki.find(h => h.idx === czesc);
+      const pt = cz.odwrotGlowy ? cz.odwrotGlowy(hit.p) : hit.p;
+      if (cz.pasma) {
+        const [x,y,z] = pt, h = y - cz.hy;
+        const pasmo = Math.sin(2.42*x + .45*z - .12*h + .038*h*h);
+        ton = ndl < -.06 ? 0 : ndl < .28 ? 1 : ndl < .80 ? 2 : 3;
+        if (pasmo < -.72 && h < 5.3) ton = Math.max(0,ton-1);
+        if (h < -1.6) ton = Math.max(0,ton-1);
+      }
+      if (cz.podeszwa !== undefined && pt[1] < cz.podeszwa + .44) ton = 0;
+      if (mat === 'szal') ton = Math.max(1,ton);
+    }
     buf[py * W + px] = { mat, ton, t: tt / cnt, czesc, n: nw };
   }
   // kolory + obrys
@@ -823,18 +955,36 @@ function renderuj(o, yaw, faza, H) {
     const b = buf[i]; if (!b) continue;
     const hex = kol[b.mat] || '#ff00ff';
     let c = rampa(hex)[b.ton];
+    if (wyrazisty) {
+      const wyzej = buf[i-W];
+      const cien = (b.mat === 'skora' && wyzej?.mat === 'wlosy') ||
+        (['mundur','eqZ','spodnie'].includes(b.mat) && ['wlosy','skora','pas','szal','mundur'].includes(wyzej?.mat) && wyzej.mat !== b.mat);
+      if (cien) c = rampa(hex)[Math.max(0,b.ton-1)];
+      else if (b.mat === 'wlosy' && b.ton >= 2)
+        c = przesun(c,.009,.045,b.ton === 3 ? .076 : .044);
+      else if (b.mat === 'szal') c = przesun(c,-.008,.19,.075);
+      else if (b.mat === 'buty' || b.mat === 'spodnie' || b.mat === 'mundur')
+        c = przesun(c,0,.065,b.ton >= 2 ? .085 : .028);
+      else if (b.mat === 'eqB' && b.ton >= 2) c = przesun(c,0,.04,.095);
+    }
     if(o.portret && b.mat==='wlosy' && b.ton===3 && buf[i-W]?.ton===2) c=przesun(c,0,.03,.095);
     if(o.portret && b.mat==='skora' && buf[i-W]?.mat==='wlosy') c=rampa(hex)[Math.max(0,b.ton-1)];
     if(o.portret && b.mat==='rumieniec') c=przesun(hexc(kol.skora),-.032,.08,-.095);
+    if (o.rolaNPC && b.ton >= 2 && ['stal','mosiadz','rog','futroJasne','futro','czapka'].includes(b.mat))
+      c = przesun(c,0,.06,b.ton === 3 ? .11 : .04);
     if (b.mat === 'oko' || b.mat === 'biel' || b.mat === 'usta') c = hexc(hex);
+    if (o.biwak?.blask) {
+      const f = o.biwak.blask * Math.max(0, Math.min(1, .6 + (i % W - ox)/24));
+      c = [Math.min(255,c[0]+55*f), Math.min(255,c[1]+20*f), c[2]*(1-.23*f)];
+    }
     put(i, c);
   }
   for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, b = buf[i];
     const sas = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => { const xx = x + dx, yy = y + dy; return xx < 0 || yy < 0 || xx >= W || yy >= HH ? null : buf[yy * W + xx]; });
-    if (!b) { if (sas.some(Boolean)) put(i, INK); continue; }
+    if (!b) { if (sas.some(Boolean)) put(i, wyrazisty ? [22,14,32] : INK); continue; }
     // linia wewnętrzna: sąsiad wyraźnie bliżej oka
-    const skok = sas.some(q => q && q.t < b.t - 2.2 && q.czesc !== b.czesc);
+    const skok = sas.some(q => q && q.t < b.t - (o.rolaNPC ? 3.2 : 2.2) && q.czesc !== b.czesc);
     if (skok) { const c = rampa(kol[b.mat] || '#888')[0]; put(i, [Math.round((c[0] + INK[0] * 2) / 3), Math.round((c[1] + INK[1] * 2) / 3), Math.round((c[2] + INK[2] * 2) / 3)]); }
   }
   // Poświata: przedmioty, które świecą (ostrze, kryształ, kula), dostają jasny obrys i miękką aureolę 2 px.
@@ -870,14 +1020,24 @@ function renderuj(o, yaw, faza, H) {
       const nw2 = -sy * nq[0] + cy * nq[2];
       if (nq[1] * B[1] + nw2 * B[2] < 0.12) continue;
       const ex0 = Math.floor(ox + w0 * s), ey0 = Math.floor(oy - (q[1] * U[1] + w2 * U[2]) * s);
-      const wys = o.portret ? (o.mrug ? 1 : 5) : m.oczyWys ?? 2, szer = o.portret ? 3 : m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
+      const wys = o.spi ? 1 : o.portret ? (o.mrug ? 1 : 5) : detal ? 3 : m.oczyWys ?? 2, szer = o.spi ? 2 : o.portret ? 3 : detal ? 2 : m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
+      // Resolve the nearest visible cheek pixel instead of losing an eye under the fringe.
+      let dolOka = ey0;
+      if (o.rolaNPC && !o.stwor && !o.portret) {
+        const twarzTu = y => {
+          const b = buf[y*W+ex0];
+          return b?.czesc === gi && twarz.includes(b.mat);
+        };
+        if (!twarzTu(ey0-1) && twarzTu(ey0+1)) dolOka++;
+        else if (!twarzTu(ey0) && twarzTu(ey0-1)) dolOka--;
+      }
       for (let dy = 0; dy < wys; dy++) for (let dx = 0; dx < szer; dx++) {
-        const xx = ex0 + (sx < 0 ? -dx : dx), yy = ey0 - (wys - 1) + dy;
+        const xx = ex0 + (sx < 0 ? -dx : dx), yy = dolOka - (wys - 1) + dy;
         if (xx < 0 || yy < 0 || xx >= W || yy >= HH) continue;
         const b = buf[yy * W + xx];
         if (!b || b.czesc !== gi || !twarz.includes(b.mat)) continue;
         if (o.portret && !o.mrug && dx === 2 && dy === 0) continue;
-        put(yy * W + xx, o.portret && !o.mrug && dx === 1 && dy === 1 ? [255,238,200] : hexc(m.kolorOczu || kol.oko));
+        put(yy * W + xx, ((o.portret && !o.mrug && dx === 1 && dy === 1) || (detal && !o.spi && dx === 0 && dy === 0)) ? [255,238,200] : hexc(m.kolorOczu || kol.oko));
       }
     }
   }
@@ -887,8 +1047,19 @@ function renderuj(o, yaw, faza, H) {
     return { x: s * w0, y: -s * (y * U[1] + w2 * U[2]), z: y * B[1] + w2 * B[2] };
   };
   const ostrze = m.ostrze ? { kontakt: !!o.poza?.kontakt, koniec: rzutOstrza(m.ostrze.koniec), srodek: rzutOstrza(m.ostrze.srodek) } : undefined;
-  // The supporting point changes from boots to shoulder to back. Anchor the visible
-  // silhouette to the contact shadow once per cached frame, including bulky outfits.
+  // The civilian image follows terrain, clipping, alpha and fog as a unit.
+  // Slime actors already own a shadow.
+  if (!o.cienStwora && (o.rolaNPC === 'cywil' || o.rolaNPC === 'handel' || o.rolaNPC === 'straz')) {
+    for (let y=oy-Math.ceil(1.7*s); y<=oy+Math.ceil(2.6*s); y++) {
+      for (let x=Math.floor(ox-7*s); x<=ox+7*s; x++) {
+        const i=y*W+x;
+        if (px[i*4+3]) continue;
+        const r=((x+.5-ox)/(6.9*s))**2 + ((y+.5-oy-.64*s)/(2.03*s))**2;
+        if (r<1) put(i,[24,15,38],r<.36 ? 181 : 133);
+      }
+    }
+  }
+  // Anchor the roll silhouette to the contact shadow once per cached frame.
   let grunt = oy;
   if (o.przewrot) {
     for (let i = W * HH - 1; i >= 0; i--) {
@@ -979,7 +1150,7 @@ function modelStwora(o, faza) {
   const g = o.stwor;
   let hy = 12, hr = 4.5, ty = 6, extra = {};
   if (g === 'wilk' || g === 'warg') {
-    const w = g === 'warg';
+    const w = g === 'warg', siersc = !!o.rolaNPC;
     const bob = chod ? Math.abs(cw) * 0.5 : 0;
     const by = 7.2 + bob;
     add(elip([0, by, -0.5], [w ? 3.6 : 3.1, w ? 3.3 : 2.9, 6.4]), 'futro', { wzor: 'brzuch', by });
@@ -988,10 +1159,14 @@ function modelStwora(o, faza) {
     hy = hyy; hr = w ? 3.8 : 3.3;
     const hc = [0, hyy, hz];
     add(sph(hc, hr), 'futro', { glowa: hc, hr });
-    add(elip([0, hyy - 1.0, hz + 3.0], [1.7, 1.4, 2.6]), 'pysk');
-    add(sph([0, hyy - 0.3, hz + 5.3], 0.75), 'nos');
+    if (siersc) for (const sx of [-1,1]) {
+      add(stozek([sx*1.7,hyy+.4,hz],[sx*(hr+1.25),hyy-1.42,hz-1.32],1.81,.22),'futroJasne');
+      add(stozek([sx*2,hyy+hr*.62,hz-.7],[sx*2.9,hyy+hr+1.89,hz-1.35],1.32,.15),'futroCiemne');
+    }
+    add(elip([0, hyy - 1.0, hz + 3.0], siersc ? [2,1.54,2.6] : [1.7, 1.4, 2.6]), 'pysk');
+    add(sph([0, hyy - 0.3, hz + 5.3], siersc ? 1.03 : 0.75), 'nos');
     if (cios || w) add(elip([0, hyy - 2.4, hz + 2.6], [1.4, 0.6, 2.2]), 'pysk');  // dolna szczęka (otwarta przy ciosie)
-    for (const sx of [-1, 1]) add(elip([sx * 1.9, hyy + hr * 0.95, hz - 0.6], [0.9, 1.8, 0.6]), 'futroCiemne');
+    if (!siersc) for (const sx of [-1, 1]) add(elip([sx * 1.9, hyy + hr * 0.95, hz - 0.6], [0.9, 1.8, 0.6]), 'futroCiemne');
     if (w) for (let i = 0; i < 5; i++) add(elip([0, by + 3.0 - i * 0.2, 3 - i * 2.2], [0.5, 1.4 - i * 0.12, 0.8]), 'futroCiemne');
     // Śnieżny wilk (etap 3b): ciemniejsze łaty na jasnym futrze – ruch widać na śniegu.
     if (o.snieg) for (const [x, y, z, r] of [[1.6, by + 1.8, 0.6, 1.4], [-1.8, by + 1.2, -2.6, 1.3], [0.6, by + 2.4, -4.4, 1.1], [-0.8, by + 2.6, 3.0, 1.0]]) add(elip([x, y, z], [r, r * 0.8, r * 1.2]), 'futroCiemne');
@@ -999,7 +1174,10 @@ function modelStwora(o, faza) {
       const s2 = chod ? Math.sin((faza + f) * Math.PI * 2) : 0, lift = chod ? Math.max(0, s2) * 1.2 : 0;
       const kroki = cios ? (sz > 0 ? 2.5 : -2.5) : zam ? (sz > 0 ? -0.8 : 0.8) : s2 * 2.2;
       add(kaps([sx * 1.9, by - 1.5, sz], [sx * 1.9, 1.0 + lift, sz + kroki], w ? 1.15 : 0.95), 'futro');
-      add(sph([sx * 1.9, 0.9 + lift, sz + kroki + 0.4], w ? 1.15 : 1.0), 'futroJasne');
+      if (siersc) {
+        add(elip([sx*1.9,.94+lift,sz+kroki+.62],[1.14,.96,1.54]),'futroJasne');
+        if (sz < 0) add(elip([sx*1.98,by-1.25,sz+kroki*.33],[1.48,2.62,1.9]),'futro');
+      } else add(sph([sx * 1.9, 0.9 + lift, sz + kroki + 0.4], w ? 1.15 : 1.0), 'futroJasne');
     }
     const wag = chod ? sw * 1.2 : zam ? 2 : 0;
     add(kaps([0, by + 1.2, -6.2], [wag, by + 3.2, -10], 1.1), 'futro');
@@ -1018,11 +1196,17 @@ function modelStwora(o, faza) {
     const hc = [0, hy, 0.5 + (cios ? 0.8 : 0)];
     add(sph(hc, hr), 'skora', { glowa: hc, hr });
     for (const sx of [-1, 1]) {
-      add(kaps([sx * 2.3, hy + 3.4, 0.2], [sx * 3.6, hy + 6.4, -0.8], 0.75), 'rog');
-      add(elip([sx * 5.2, hy + 0.6, 0], [1.9, 0.75, 0.55]), 'skora');
-      const krok = chod ? sw * sx * 1.4 : 0;
-      add(kaps([sx * 1.6, ty - 2.5, 0], [sx * 1.7, 1.0 + Math.max(0, sw * sx) * 0.8, krok], 0.95), 'skoraCiemna');
-      add(elip([sx * 1.7, 0.8, krok + 0.6], [1.0, 0.8, 1.4]), 'skoraCiemna');
+      if (o.rolaNPC) {
+        add(stozek([sx*2.42,hy+3.1,.2],[sx*4.66,hy+6.8,-.4],1.52,.38),'rog');
+        add(stozek([sx*4.1,hy+.23,0],[sx*7.38,hy+1.9,-.85],1.48,.33),'skoraCiemna');
+      } else {
+        add(kaps([sx * 2.3, hy + 3.4, 0.2], [sx * 3.6, hy + 6.4, -0.8], 0.75), 'rog');
+        add(elip([sx * 5.2, hy + 0.6, 0], [1.9, 0.75, 0.55]), 'skora');
+      }
+      const krok = chod ? sw * sx * (o.rolaNPC ? 2 : 1.4) : 0;
+      const podnies = o.rolaNPC && chod ? Math.max(0,cw*sx)*1.3 : 0;
+      add(kaps([sx * 1.6, ty - 2.5, 0], [sx * 1.7, 1.0 + (o.rolaNPC ? podnies : Math.max(0, sw * sx) * 0.8), krok], 0.95), 'skoraCiemna');
+      add(elip([sx * 1.7, 0.8 + podnies, krok + 0.6], o.rolaNPC ? [1.26,.86,1.62] : [1.0, 0.8, 1.4]), 'skoraCiemna');
       const rp = zam ? [sx * 3.4, ty + 4.5, -0.5] : cios ? [sx * 2.4, ty + 0.8, 4.2] : [sx * 3.8, ty - 1.2, chod ? -sw * sx * 1.2 : 0.6];
       add(kaps([sx * 2.8, ty + 1.6, 0], rp, 0.7), 'skora');
       add(sph(rp, 0.85), 'skoraCiemna');
@@ -1842,108 +2026,245 @@ function modelStwora(o, faza) {
 
 
 // ---------- zaprzęg: koń + wóz na obrotowej przedniej osi (właściciel 6.12.2026) ----------
-// Środek modelu (0,0,0) = sworzeń przedniej osi. Wóz leży wzdłuż −z, koń z hołoblami obraca się wokół sworznia
-// o kąt o.skret (radiany, + = w stronę +x), więc koń może stać prosto albo pod kątem do wozu.
-const obrocY = (sdf, piv, a) => { if (!a) return sdf; const c = Math.cos(a), s = Math.sin(a);
-  return p => { const x = p[0] - piv[0], z = p[2] - piv[2]; return sdf([piv[0] + c * x - s * z, p[1], piv[2] + s * x + c * z]); }; };
-const kolkoX = (add, c, R, mat, piasta) => {
-  add(torusX(c, R, 0.55), mat);
-  for (const a of [0, Math.PI / 3, (2 * Math.PI) / 3]) add(kaps([c[0], c[1] + Math.sin(a) * R, c[2] + Math.cos(a) * R], [c[0], c[1] - Math.sin(a) * R, c[2] - Math.cos(a) * R], 0.28), 'drewno', { cienka: 1 });
-  add(sph([c[0] + Math.sign(c[0]) * 0.3, c[1], c[2]], 0.8), piasta);
-};
+// Przód i koń obracają się wokół tej samej osi (WOZ.przod).
 const MASCI = {
   brazowy: { siersc: '#7a4a2a', grzywa: '#2e1e16', chrapy: '#5a3420' },
   czarny: { siersc: '#34303a', grzywa: '#16141a', chrapy: '#24202a' },
   szary: { siersc: '#a29d94', grzywa: '#e2ded6', chrapy: '#7a7470' },
   kasztan: { siersc: '#9a5428', grzywa: '#d8b07a', chrapy: '#6a3a1e' },
 };
+// Grupy mają własne granice. Promień poza grupą nie liczy każdej szprychy,
+// sprzączki ani pasma grzywy. Każdy punkt przeliczamy na układ konia tylko raz.
 function modelZaprzegu(o, faza) {
-  const czesci = [];
-  const a = o.skret || 0, P = [0, 0, -3];
-  const add = (sdf, mat, ext) => czesci.push(Object.assign({ sdf, mat }, ext || {}));
-  const addK = (sdf, mat, ext) => add(obrocY(sdf, P, a), mat, ext); // część skręcająca z koniem
-  const sw = Math.sin(faza * Math.PI * 2);
-  // --- wóz ---
-  add(rbox([0, 5.9, -10.5], [4.0, 0.55, 10.2], 0.25), 'deska');
-  for (const sx of [-1, 1]) add(rbox([sx * 3.75, 7.5, -10.5], [0.35, 1.5, 10.2], 0.2), 'deska', { wzor: 'deski' });
-  add(rbox([0, 7.5, -20.4], [4.0, 1.5, 0.35], 0.2), 'deska', { wzor: 'deski' });
-  add(rbox([0, 7.3, -0.6], [4.0, 1.3, 0.35], 0.2), 'deska', { wzor: 'deski' });
-  add(rbox([0, 9.6, -2.6], [3.3, 0.5, 1.4], 0.25), 'deskaCiemna'); // kozioł woźnicy
-  add(rbox([0, 11.0, -3.8], [3.3, 1.2, 0.3], 0.2), 'deskaCiemna');
-  for (const sx of [-1, 1]) add(kaps([sx * 3.75, 9.1, -1.2], [sx * 3.75, 9.1, -19.8], 0.3), 'mosiadz');
-  for (const sx of [-1, 1]) kolkoX(add, [sx * 4.75, 3.7, -15.5], 3.4, 'zelazo', 'mosiadz');
-  add(kaps([-4.6, 3.7, -15.5], [4.6, 3.7, -15.5], 0.4), 'zelazoCiemne');
-  // ładunek
-  if (o.ladunek === 'beczki') {
-    for (const [x, z] of [[-1.7, -6.5], [1.7, -6.5], [-1.7, -11.5], [1.7, -11.5], [0, -16.5]]) {
-      add(cyl([x, 8.3, z], 1.5, 1.9), 'beczka', { wzor: 'beczka', by: 8.3 });
-      add(cyl([x, 10.25, z], 1.25, 0.08), 'beczkaCiemna');
+  const czesci = [], a = o.skret || 0, c = Math.cos(a), s = Math.sin(a);
+  let ostatni;
+  const lokalny = [0,0,0];
+  const obroc = p => {
+    if (p!==ostatni) {
+      const z = p[2]-WOZ.przod;
+      lokalny[0]=c*p[0]-s*z;
+      lokalny[1]=p[1];
+      lokalny[2]=WOZ.przod+s*p[0]+c*z;
+      ostatni=p;
     }
-  } else if (o.ladunek === 'worki') {
-    for (const [x, z, y] of [[-1.8, -6, 7.6], [1.8, -6.5, 7.6], [-1.6, -11, 7.6], [1.8, -11.5, 7.6], [0, -8.8, 9.6], [-1.5, -16, 7.6], [1.6, -16.2, 7.6]])
-      add(elip([x, y, z], [1.8, 1.25, 2.3]), 'worek');
-  } else {
-    add(elip([0, 7.0, -12], [3.2, 1.2, 7.5]), 'siano');
+    return lokalny;
+  };
+  const grupa = (skreca, min, max) => {
+    const warstwy = new Map();
+    let punkt, bliskosc;
+    return (fn, mat, ext) => {
+      const key = mat + (ext?.wzor || '');
+      if (warstwy.has(key)) { warstwy.get(key).push(fn); return; }
+      const bryly = [fn];
+      warstwy.set(key,bryly);
+      const sdf = q => {
+        const p = skreca && a ? obroc(q) : q;
+        if (punkt!==q) {
+          punkt=q;
+          bliskosc=Math.max(min[0]-p[0],p[0]-max[0],min[1]-p[1],p[1]-max[1],min[2]-p[2],p[2]-max[2]);
+        }
+        if (bliskosc > .15) return bliskosc;
+        let d = bryly[0](p);
+        for (let i=1;i<bryly.length;i++) d = Math.min(d,bryly[i](p));
+        return d;
+      };
+      czesci.push({sdf, mat, ...ext});
+    };
+  };
+  const w = grupa(false,[-5.3,4,-22.6],[5.3,14,0]);
+  // Skrzynia na ramie, ciemne słupki, mosiężne okucia i kozioł.
+  w(rbox([0,7.15,-11.6],[4.65,.55,10.6],.25),'deska');
+  w(rbox([0,10.6,-3.3],[4,.65,1.7],.4),'skoraWozu');
+  w(rbox([0,11.5,-4.75],[4,1.4,.42],.24),'skoraWozu');
+  for (const z of [-21.8,-1.4]) w(rbox([0,8.9,z],[4.6,1.65,.4],.16),'deska',{wzor:'deski'});
+  for (const s of [-1,1]) {
+    const x = s*4.4;
+    w(rbox([s*2.7,5.75,-13.1],[.55,1.15,7.6],.18),'deskaCiemna');
+    w(rbox([x,8.9,-11.6],[.38,1.65,10.6],.2),'deska',{wzor:'deski'});
+    w(kaps([x,10.55,-21.9],[x,10.55,-1.4],.36),'mosiadz');
+    for (const z of [-21.4,-12,-2.1]) {
+      w(rbox([x,8.9,z],[.62,1.85,.48],.2),'deskaCiemna');
+      w(sph([s*4.85,10.25,z],.41),'mosiadz');
+    }
   }
-  // --- przednia oś, koła i hołoble (skręcają z koniem) ---
-  addK(kaps([-4.4, 3.1, -3], [4.4, 3.1, -3], 0.4), 'zelazoCiemne');
-  addK(cyl([0, 4.4, -3], 1.3, 1.0), 'zelazoCiemne');
-  for (const sx of [-1, 1]) {
-    const c = [sx * 4.45, 3.1, -3];
-    addK(torusX(c, 2.8, 0.5), 'zelazo');
-    for (const t of [0, Math.PI / 2]) addK(kaps([c[0], c[1] + Math.sin(t) * 2.8, c[2] + Math.cos(t) * 2.8], [c[0], c[1] - Math.sin(t) * 2.8, c[2] - Math.cos(t) * 2.8], 0.28), 'drewno', { cienka: 1 });
-    addK(sph([c[0] + sx * 0.3, c[1], c[2]], 0.7), 'mosiadz');
-    addK(kaps([sx * 3.5, 4.6, -1.5], [sx * 3.5, 10.6, 15.5], 0.42), 'drewno');  // hołobla
+  if (o.ladunek==='beczki') {
+    for (const [x,z] of [[-2,-8],[2,-8],[-2,-13],[2,-13],[0,-18]]) {
+      w(cyl([x,10.25,z],1.96,2.55),'beczka',{wzor:'beczka',by:10.25});
+      w(cyl([x,12.85,z],1.6,.12),'beczkaCiemna');
+    }
+  } else if (o.ladunek==='worki') {
+    for (const [x,z,y] of [[-2,-8,9],[2,-8,9],[-2,-13,9],[2,-13,9],[-2,-18,9],[2,-18,9],[0,-11,11.2],[0,-16,11.2]]) {
+      w(elip([x,y,z],[2,1.7,2.8]),'worek');
+      w(sph([x,y+1.6,z+.7],.52),'sznur');
+    }
   }
-  addK(kaps([-3.5, 4.8, -0.5], [3.5, 4.8, -0.5], 0.4), 'drewno');  // orczyk
-  // --- koń (lokalnie wzdłuż +z, środek tułowia w H) ---
-  const H = [0, 0, 11];
-  const k = (pp) => [H[0] + pp[0], pp[1], H[2] + pp[2]];
-  // Pose (owner, 6 Dec 2026: „życiowo”): o.leb 0 = head up … 1 = head down to the ground (negative = raised, snorting),
-  // o.noga 0–3 (front L/R, hind L/R) lifted by o.unies 0…1 (bent at the knee / hock), o.ogon −1…1 tail to a side.
-  const L = o.leb ?? (faza >= 0.5 ? 0.35 : 0);
-  const lerp = (u, d) => [u[0] + (d[0] - u[0]) * L, u[1] + (d[1] - u[1]) * L, u[2] + (d[2] - u[2]) * L];
-  addK(elip(k([0, 11.6, 0]), [2.9, 3.3, 7.2]), 'siersc');
-  addK(elip(k([0, 12.0, 4.6]), [2.8, 3.4, 3.0]), 'siersc');
-  addK(elip(k([0, 12.0, -4.8]), [3.0, 3.4, 3.2]), 'siersc');
-  const kark = k([0, 14.0, 6.0]);
-  const szyja = k(lerp([0, 18.6, 9.0], [0, 11.0, 12.4]));
-  addK(stozek(kark, szyja, 2.4, 1.6), 'siersc');
-  const HR = 2.35; // bigger head (owner: „trochę większą głowę”)
-  const hc = k(lerp([0, 19.8, 10.4], [0, 8.8, 14.0]));
-  const pysk = k(lerp([0, 17.6, 14.6], [0, 4.4, 15.2]));
-  addK(sph(hc, HR), 'siersc', { glowa: obrocWektor(hc, P, a), hr: HR });
-  addK(stozek(hc, pysk, 1.9, 1.35), 'siersc');
-  addK(sph(pysk, 1.4), 'chrapy');
-  const uchoA = lerp([1.0, 1.9, -0.6], [1.0, 0.8, -2.0]), uchoB = lerp([1.25, 3.9, -1.0], [1.3, 1.2, -4.0]);
-  for (const sx of [-1, 1]) addK(stozek([hc[0] + sx * uchoA[0], hc[1] + uchoA[1], hc[2] + uchoA[2]], [hc[0] + sx * uchoB[0], hc[1] + uchoB[1], hc[2] + uchoB[2]], 0.6, 0.18), 'siersc');
-  for (let i = 0; i < 7; i++) { const t = i / 6; addK(elip([kark[0], kark[1] + 1.2 + (hc[1] + 1.4 - kark[1] - 1.2) * t, kark[2] - 0.6 + (hc[2] - 1.8 - kark[2] + 0.6) * t], [0.75, 1.05, 1.15]), 'grzywa'); }
-  // Legs in two parts: front legs bend the knee forward, hind legs the hock back (a resting or stamping hoof).
-  [[-1, 4.6], [1, 4.6], [-1, -5.0], [1, -5.0]].forEach(([sx, sz], i) => {
-    const u = o.noga === i ? (o.unies ?? 0) : 0, przod = sz > 0, x = sx * 1.6;
-    const biodro = k([x, 9.6, sz]);
-    const kolano = przod ? k([x, 5.0 + 2.3 * u, sz + 0.1 + 2.6 * u]) : k([x, 5.4 + 1.6 * u, sz - 0.6 - 1.4 * u]);
-    const kopyto = przod ? k([x, 1.2 + 4.2 * u, sz + 0.3 + 0.4 * u]) : k([x, 1.2 + 4.0 * u, sz + 0.2 - 3.4 * u]);
-    addK(kaps(biodro, kolano, 0.95), 'siersc');
-    addK(kaps(kolano, kopyto, 0.75), 'siersc');
-    addK(rbox([kopyto[0], kopyto[1] - 0.65, kopyto[2] + 0.15], [0.85, 0.55, 0.95], 0.3), 'kopyto');
-  });
-  const ogon = o.ogon ?? sw * 1.2;
-  // A swish throws the tail to a side and up over the croup, so it reads from every direction.
-  const ou = Math.abs(ogon);
-  const ogonSr = k([ogon * 1.6, 11.2 + ou * 1.6, -9.4 - ou * 0.6]), ogonKon = k([ogon * 3.6, 7.0 + ou * 4.6, -10.0 - ou * 1.4]);
-  addK(stozek(k([0, 13.2, -7.6]), ogonSr, 1.05, 0.95), 'grzywa');
-  addK(stozek(ogonSr, ogonKon, 0.95, 0.5), 'grzywa');
-  // uprząż: chomąto z mosiężną gałką, popręg
-  addK(elip(k([0, 14.0, 6.2]), [2.7, 2.7, 0.8]), 'uprzaz');
-  addK(sph(k([0, 16.6, 6.0]), 0.6), 'mosiadz');
-  addK(elip(k([0, 11.6, 2.0]), [3.05, 3.45, 0.6]), 'uprzaz');
+  // Woźnica siedzi na koźle. Wspólny bufor głębokości z koniem, ładunkiem i burtami.
+  const ruchWozu = o.krokKonia ? .19*Math.sin(faza*4*Math.PI) : 0;
+  const z = WOZ.koziol, hy = WOZ.glowa+ruchWozu;
+  const d = grupa(false,[-5,6,z-5],[5,25,z+6]);
+  d(rbox([0,13.3,z],[2.25,2.25,1.65],1),'surdut');
+  d(elip([0,15.4+ruchWozu,z],[2.69,.86,2.14]),'chusta');
+  const twarz = [0,hy,z+.35];
+  d(sph(twarz,3.54),'skora');
+  d(elip([0,hy+.29,z-1.08],[3.64,3.46,2.98]),'baki');
+  d(elip([0,hy-1.47,z+3.46],[1.84,.48,.52]),'baki');
+  d(cyl([0,hy+1.94,z],4.21,.38),'rondo');
+  d(cyl([0,hy+3.04,z],3.23,1.28),'surdut');
+  d(cyl([0,hy+2.67,z],3.3,.38),'mosiadz');
+  d(cyl([0,hy+4.16,z],3.36,.27),'rondo');
+  for (const b of [-1,1]) {
+    d(elip([b*1.62,hy-.46,z+3.46],[.43,.68,.48]),'oko');
+    d(sph([b*1.22,hy+2.85,z+3.03],1.06),'mosiadz');
+    d(sph([b*1.22,hy+2.85,z+3.47],.76),'szklo');
+    d(kaps([b*1.22,12.12,z],[b*1.46,11.8,z+3.53],.96),'spodnieWozu');
+    d(kaps([b*1.46,11.55,z+3.52],[b*1.5,8.35,z+3.67],.88),'rondo');
+    d(rbox([b*1.5,7.99,z+4.17],[.94,.76,1.43],.5),'rondo');
+    d(kaps([b*2.15,14.4,z],[b*2.47,13.2,z+2.8],1.03),'surdut');
+    d(sph([b*2.36,13.3,z+3.7],.89),'rekawice');
+    const cel=skrec(b*3.4,16.3,a);
+    const wodze=grupa(false,[-21,10,-1],[21,15,19]);
+    const luk=[(b*2.36+cel.x)*.5,11.86,(z+3.7+cel.z)*.5];
+    wodze(kaps([b*2.36,13.3,z+3.7],luk,.22),'uprzaz');
+    wodze(kaps(luk,[cel.x,13,cel.z],.22),'uprzaz');
+  }
+  // Towar jest przypięty do skrzyni wozu, niezależnie od kąta przedniej osi.
+  const tyl=grupa(false,[-5.5,7,-22],[5.5,23,-6]);
+  if (o.ladunek==='paczki') {
+    for (const [x,y,z,sx,sy,sz,mat] of [
+      [0,10.6,-17.5,3.8,2.86,3.53,'skrzynka'],
+      [0,10.6,-10.05,3.76,2.86,3.45,'pakunek'],
+      [-1.12,15.2,-16.3,2.54,1.8,2.48,'pakunek'],
+      [1.32,14.85,-10.64,2.18,1.42,2.48,'poczta'],
+    ]) {
+      tyl(rbox([x,y,z],[sx,sy,sz],.33),mat);
+      const pas=mat==='skrzynka'?'deskaCiemna':'tasma';
+      for(const b of [-1,1])tyl(rbox([x,y,z+b*sz*.64],[sx+.13,sy+.14,.3],.1),pas);
+      tyl(rbox([x,y,z],[.34,sy+.15,sz+.14],.13),pas);
+      if(mat!=='skrzynka')tyl(rbox([x+sx*.52,y+sy+.1,z],[.66,.08,.91],.04),'etykieta');
+    }
+  } else if (o.ladunek==='maszyna') {
+    tyl(rbox([0,10.1,-14.5],[3.68,2.5,6.45],.55),'rondo');
+    tyl(rbox([0,13.33,-15.87],[3.14,3.25,4.14],1),'kociol');
+    tyl(cyl([0,14.83,-9.6],1.87,2.6),'miedzWozu');
+    tyl(cyl([0,17.42,-9.6],2.21,.45),'mosiadz');
+    tyl(cyl([0,17.92,-9.6],1.45,.14),'rondo');
+    for (const b of [-1,1]) {
+      const x=b*3.68;
+      tyl(torusX([x,14.35,-15.87],3.02,.66),'mosiadz');
+      tyl(sph([x+b*.2,14.35,-15.87],1.18),'miedzWozu');
+      for (let j=0;j<8;j++){
+        const dy=Math.sin(j*Math.PI/4), dz=Math.cos(j*Math.PI/4);
+        tyl(sph([x,14.35+dy*4.16,-15.87+dz*4.16],.79),'mosiadz');
+        if(j%2===0)tyl(kaps([x,14.35,-15.87],[x,14.35+dy*3,-15.87+dz*3],.34),'mosiadz');
+      }
+    }
+  } else if (o.ladunek==='pasazerowie') {
+    // Dwie ławki i podróżni po przeciwnych stronach przejścia.
+    for(const b of [-1,1]) {
+      const z=b<0?-10.42:-17.87, x=b*1.14, y=16.09+b*.46+ruchWozu;
+      tyl(rbox([0,9.64,z],[3.87,.56,1.88],.19),'deskaCiemna');
+      tyl(elip([x,12,z],[2.1,2.45,1.96]),b<0?'poczta':'kociol');
+      tyl(elip([x,13.95,z],[2.25,.78,2.19]),b<0?'tasma':'chusta');
+      tyl(sph([x,y,z],3.06),'cera');
+      tyl(elip([x-b*1.16,y+.47,z],[2.42,3.18,3.25]),b<0?'baki':'blond');
+      for(const e of [-1,1]) {
+        tyl(sph([x+b*2.81,y-.4,z+e*1.17],.41),'oko');
+        tyl(sph([x+b*1.63,11.59,z+e*1.59],.7),'cera');
+      }
+      if(b<0){
+        tyl(elip([x,y+2,z],[3.31,1.79,3.41]),'poczta');
+        tyl(sph([x,y+3.63,z],.88),'tasma');
+      }else tyl(sph([x-b*2.73,y+1.6,z],1.54),'blond');
+    }
+  }
+  // Rozstaw i promienie mierzone do zewnętrznej powierzchni obręczy.
+  for (const przod of [false,true]) {
+    const z = przod ? WOZ.przod : WOZ.tyl, R = przod ? WOZ.male : WOZ.duze;
+    const os = grupa(przod,[-7,-.1,z-R],[7,7,z+R]);
+    os(kaps([-WOZ.rozstaw,R,z],[WOZ.rozstaw,R,z],.56),'zelazoCiemne');
+    if (przod) os(cyl([0,5,z],1.85,1.7),'zelazoCiemne');
+    for (const s of [-1,1]) {
+      const x = s*WOZ.rozstaw, r = R-.56;
+      const kolo = grupa(przod,[x-1.6,-.1,z-R-.1],[x+1.6,2*R+.1,z+R+.1]);
+      kolo(torusX([x,R,z],r,.56),'zelazo');
+      // Droga każdego koła oddzielnie. Postój nie korzysta z zegara animacji.
+      const kat = -(o.drogiKol?.[(przod?2:0)+(s>0?1:0)] ?? 0)/R;
+      for (let i=0;i<3;i++) {
+        const t = kat+i*Math.PI/3, dy = Math.sin(t)*r, dz = Math.cos(t)*r;
+        kolo(kaps([x,R+dy,z+dz],[x,R-dy,z-dz],.34),'szprycha',{cienka:1});
+      }
+      kolo(sph([x+s*.42,R,z],.91),'mosiadz');
+    }
+  }
+  const dyszel = grupa(true,[-5.6,2,-5],[5.6,14,18]);
+  for (const s of [-1,1]) {
+    const x = s*4.6;
+    dyszel(kaps([x,3.3,-4],[x,5.5,.8],.53),'drewno');
+    dyszel(kaps([x,5.5,.8],[x,12.2,16.3],.47),'drewno');
+    dyszel(kaps([x,5.5,.8],[x,11,16.3],.29),'uprzaz');
+    dyszel(kaps([x,12.2,16.3],[s*3.1,13,16.3],.45),'zelazo');
+    dyszel(sph([x,12.2,16.3],.68),'mosiadz');
+  }
+  dyszel(kaps([-4.6,5.5,.8],[4.6,5.5,.8],.49),'drewno');
+
+  // Rytm czterotaktowego stępa. W podporze kopyto cofa się w układzie konia
+  // dokładnie o przebytą drogę. W spoczynku pracuje tylko wybrana noga.
+  const ruch = o.krokKonia || 0, f = faza*2*Math.PI;
+  const L = (o.leb || 0) + (ruch ? .065*Math.sin(2*f) : 0);
+  const balans = (o.unies || 0)*(o.noga%2 ? -1 : 1);
+  const b = ruch ? .33*Math.cos(f) : balans*.52;
+  const dy = ruch ? .28*Math.sin(2*f) : -.36*Math.abs(balans);
+  const tu = grupa(true,[-5.5,6,1],[5.5,18.3,20]);
+  tu(elip([b,11.95+dy,10.5],[3.78,4.14,8.3]),'siersc');
+  tu(elip([b,12.4+dy,WOZ.zad],[3.96,3.98,4.1]),'siersc');
+  tu(elip([b,12.3+dy,WOZ.lopatka],[3.66,4.45,3.61]),'siersc');
+  tu(elip([b,12+dy,12.5],[4.02,4.41,.84]),'uprzaz');
+  tu(elip([b,13.55+dy,16.6],[3.99,4,.94]),'uprzaz');
+  for (const s of [-1,1]) {
+    tu(kaps([s*3.79+b,12.1+dy,12.5],[s*3.8+b,13.4+dy,16.7],.39),'uprzaz');
+    tu(sph([s*3.94+b,13.5+dy,12.5],.52),'mosiadz');
+  }
+  for (let i=0;i<4;i++) {
+    const s = i%2 ? 1 : -1, przod = i<2, x = s*2.02;
+    const z = (przod?WOZ.lopatka:WOZ.zad)+s*(przod ? 1.24 : -1.32);
+    const t = (faza+[.75,.25,0,.5][i])%1, przelot = Math.max(0,(t-.6)/.4);
+    const u = ruch ? Math.sin(Math.PI*przelot) : o.noga===i ? o.unies : 0;
+    const krok = ruch*(t<.6 ? .3-t : -.3*Math.cos(Math.PI*przelot));
+    const noga = grupa(true,[x-2.7,-.1,z-8],[x+2.7,14.4,z+8]);
+    const kolano = [x+b*.45,5.2+1.85*u,z+krok*.5+(przod ? .15+2.65*u : -.92-1.35*u)];
+    const stopa = [x,1.3+(ruch?2.45:3.85)*u,z+krok+.22+(ruch?0:przod?-.62*u:-2.3*u)];
+    noga(stozek([x+b,11.8+dy,z],kolano,1.94,.97),'siersc');
+    noga(stozek(kolano,stopa,.89,.73),'skarpeta');
+    noga(rbox([x,stopa[1]-.65,stopa[2]+.2],[1,.65,1.21],.28),'kopyto');
+  }
+  const ogon = o.ogon ?? (ruch ? .45*Math.sin(f) : 0), un = Math.abs(ogon);
+  const kit = grupa(true,[-5,3,-2.5],[5,17,5]);
+  lancuch(kit,[[b,14.3+dy,2.8],[b+.9*ogon,12.4,.9],[ogon*2.2,8.5+un*2,.4],[ogon*4,4.75+un*4,-.45-un]],1.37,.64,'grzywa');
+  const kark = [b,14.6+dy,16.2], leb = [b,20.55-12*L,21.5+3*L], nos = pyskKonia(L);
+  const gl = grupa(true,[-5,0,12.6],[5,31,29]);
+  gl(stozek(kark,leb,3.15,2.28),'siersc');
+  gl(elip(leb,[2.86,3.01,3.18]),'siersc');
+  gl(stozek(leb,nos,2.51,1.78),'siersc');
+  gl(elip(nos,[2,1.79,1.91]),'chrapy');
+  for (const s of [-1,1]) {
+    const [x,y,z] = leb;
+    gl(stozek([x+s*1.25,y+1.6-L,z-.76],[x+s*1.88,y+4.1-3*L,z-1.25-2.5*L],.81,.23),'siersc');
+    gl(sph([x+s*2.59,y+.34,z+1.04],.67),'oko');
+    gl(sph([s*1.49,nos[1]+.28,nos[2]+1.12],.46),'kopyto');
+    gl(kaps([x+s*2.65,y+1.55,z-.8],[x+s*2.68,y-1.16,z+.26],.3),'uprzaz');
+    gl(kaps([x+s*2.68,y-1.16,z+.26],[s*1.86,nos[1]+.38,nos[2]-.26],.34),'uprzaz');
+    gl(sph([s*1.91,nos[1]+.38,nos[2]-.26],.48),'mosiadz');
+  }
+  gl(elip([0,nos[1]+.66,nos[2]-.55],[2.12,1.76,.51]),'uprzaz');
+  const wiatr = .58*ogon + .85*L;
+  lancuch(gl,[[b,16.28+dy,14.3],[b+wiatr,leb[1]+1.45,leb[2]-2.65],[b,leb[1]+2.7,leb[2]],[b+wiatr,leb[1]+2.2,leb[2]+1.9]],1.47,.85,'grzywa');
   const m = MASCI[o.masc] || MASCI.brazowy;
-  return { czesci, k: {}, A: true, hy: hc[1], hr: HR, ty: 10, bezRumiencow: true,
-    kolory: { siersc: m.siersc, grzywa: m.grzywa, chrapy: m.chrapy, kopyto: '#2a2426', uprzaz: '#3e2618', deska: '#8a5a32', deskaCiemna: '#5e3a20', drewno: '#6e4628',
-      zelazo: '#4a4a54', zelazoCiemne: '#2e2c34', beczka: '#9a6a3a', beczkaCiemna: '#6a4424', worek: '#cdb98a', siano: '#d8b85a' },
-    kolorOczu: '#1e1a24', oczyX: 0.72, oczyY: 0.1, oczyWys: 1, oczySzer: 1, twarz: ['siersc'] };
+  return {czesci,k:{},A:true,bezRumiencow:true,kolory:{...m,skora:'#f6bb88',baki:'#603128',surdut:'#245574',rondo:'#252139',
+    szklo:'#65d9df',spodnieWozu:'#694134',rekawice:'#b66b36',chusta:'#d74028',
+    skrzynka:'#ac632c',pakunek:'#e9b46b',poczta:'#a53242',tasma:'#ffdf9a',etykieta:'#fff6e2',
+    miedzWozu:'#c4622c',kociol:'#267573',cera:'#eda276',blond:'#eda43e',oko:'#161320',kopyto:'#28212a',skarpeta:ciemniej(m.siersc,-.09),
+    uprzaz:'#44261e',deska:'#a66a36',deskaCiemna:'#5c321f',drewno:'#b87a3d',szprycha:'#ca8747',skoraWozu:'#713326',
+    zelazo:'#484758',zelazoCiemne:'#2e2c34',beczka:'#ad6a36',beczkaCiemna:'#693d24',worek:'#dbc395',sznur:'#896542'}};
 }
-const obrocWektor = (v, piv, a) => { const c = Math.cos(a), s = Math.sin(a), x = v[0] - piv[0], z = v[2] - piv[2]; return [piv[0] + c * x + s * z, v[1], piv[2] - s * x + c * z]; };
 
 export { renderuj, rampa, czubek, kula, E };

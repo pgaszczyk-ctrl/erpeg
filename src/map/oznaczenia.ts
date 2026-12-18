@@ -50,7 +50,8 @@ export function stopa(c: Ctx, x: number, y: number, g: Grunt) {
 export function osTablicy(map: CityMap, x: number, y: number) {
   const l = map.kierunekDrogi(x, y, 48);
   const a = l ? Math.atan2(l.dy, l.dx) : 0.42;
-  return Math.floor(a / (Math.PI / 8)) & 3;
+  const seed = (Math.imul(Math.round(x),73856093) ^ Math.imul(Math.round(y),19349663)) >>> 0;
+  return Math.floor((a + ((seed % 11)-5)*.02) / (Math.PI / 8)) & 3;
 }
 
 export function rzutTablicy(os: number, q: number) {

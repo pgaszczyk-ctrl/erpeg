@@ -247,8 +247,9 @@ export async function enterWorld(game: Phaser.Game) {
   await normalizeSurfaceState();
   // Still on the way: the ride screen until the cart arrives (the load point is its station already).
   // New controls test (walka/live.ts): a finished ride makes the arrival station the start, not the last spot.
-  if (session.jazda) session.tu = null;
   if (session.jazda) {
+    session.tu = null;
+    session.abandoned = null;
     await syncClock();
     if (serverNow() < session.jazda.end) await showJourney(session.jazda);
     session.jazda = null;
@@ -256,8 +257,12 @@ export async function enterWorld(game: Phaser.Game) {
   let city = maps.get('lublin')!;
   // Reloaded for a new version (update.ts): back where the hero stood, once.
   const back = artilleryTransit.active ? null : takeResume(session.name);
-  // New controls test: the spot of the last save (walka/live.ts, point 7) wins over the hotel/home.
-  let at = back ?? ((live() && session.tu) || session.at);
+  // An interrupted session can be on a different map from the last quiet save.
+  const a = session.abandoned;
+  const resume = a && a.hp > 0 && !session.immortal && !jestLochem(a.m ?? 'lublin')
+    ? { ...a, m: a.m ?? 'lublin' } : null;
+  let at = back ?? resume ?? ((live() && session.tu) || session.at);
+  if (back || !resume) session.abandoned = null;
   // Saved in a dungeon (shouldn't happen – saves keep its entrance): the hotel or home instead.
   if (at && jestLochem(at.m)) at = session.at && !jestLochem(session.at.m) ? session.at : null;
   if (at) {
@@ -272,9 +277,7 @@ export async function enterWorld(game: Phaser.Game) {
   }
   session.arrive = at ? { x: at.x, y: at.y, crossing:"crossing" in at && typeof at.crossing==="string"?at.crossing:undefined, level: "level" in at && typeof at.level === "number" ? at.level : undefined } : null;
   const intro = loadingGame();
-  const a = session.abandoned;
-  const start = a?.enemies?.length && (a.m ?? 'lublin') === city.id && !session.immortal
-    ? a : session.arrive ?? { x: session.startX, y: session.startY };
+  const start = session.arrive ?? { x: session.startX, y: session.startY };
   const ll = city.toLatLon(start.x, start.y);
   if (intro) flyToGameLocation(ll.lat, ll.lon, async () => {
     const { portretPostaci, wygladGracza } = await import('./ui/postacEdytor');
@@ -289,21 +292,9 @@ export async function enterWorld(game: Phaser.Game) {
   game.scene.start('game');
   if (!intro && !artilleryTransit.active) return;
   await created;
-  const deadline = performance.now() + 60_000;
-  const ready = async () => {
-    // Query the current camera on every check, including after a phone rotation.
-    while (!scene.firstViewReady()) {
-      if (performance.now() > deadline) throw new Error('Wczytywanie trwa zbyt długo. Spróbuj ponownie.');
-      await new Promise<void>((resolve) => setTimeout(resolve, 100));
-    }
-  };
-  await ready();
-  scene.scene.setVisible(true);
-  scene.scene.setVisible(true, 'ui');
-  // Allow the completed textures to pass through a rendered frame before fading the cover.
-  await new Promise<void>((resolve) => game.events.once('postrender', resolve));
+  await scene.waitForWorld();
   await finishArtilleryRecovery();
-  await revealLoadedGame();
+  await revealLoadedGame(() => scene.waitForWorld());
   } catch(e){
     if(artilleryTransit.active&&await rollbackArtilleryRecovery()){game.scene.stop('ui');game.scene.stop('game');await enterWorld(game);return;}
     throw e;

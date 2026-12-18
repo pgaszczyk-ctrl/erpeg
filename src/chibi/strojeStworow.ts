@@ -2,7 +2,7 @@ import type { RodzajWroga } from '../content/fabula';
 import { NA_POSTACI } from '../content/naPostaci';
 
 export type Stroj = { npc?: boolean; o: Record<string, unknown>; wys: number; czworonog?: boolean; bron?: boolean; czar?: boolean };
-const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A' }, o);
+const C = (o: Record<string, unknown>) => Object.assign({ styl: 'A', rolaNPC: 'stwor' }, o);
 /** The Mechanical Gladiator (Arena stand-in rival, robot Elzet 10): bronze knight with a shield and amber eyes. */
 export const GLADIATOR = C({ kolory: { skora: '#a9b1bd', wlosy: '#5a5e66', mundur: '#9a7638', spodnie: '#5a4a2a' }, helm: 1, naramiennik: 1, tarcza: 1, bron: 'miecz', bezRumiencow: true, kolorOczu: '#ffb347' });
 const KRASNOLUD = { skora: '#e2a880', wlosy: '#b05a24', mundur: '#7a5a2a', spodnie: '#3e3028', czapka: '#5a4a3a' };
@@ -22,9 +22,9 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   upior: { o: C({ stwor: 'upior' }), wys: 1 },
   blob: { o: C({ stwor: 'blob' }), wys: 0.6 },
   koziol: { o: C({ stwor: 'koziol' }), wys: 1.05 },
-  bandyta: { o: C({ kolory: BANDYTA, kaptur: 'kaptur', szal: 1, kolDod: { szal: '#a83a2a' }, bron: 'szabla', pas: 1, mankiet: 1 }), wys: 1, bron: true },
-  herszt: { o: C({ kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'szabla', naramiennik: 1, mankiet: 1 }), wys: 1, bron: true },
-  wielki_herszt: { o: C({ kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'miecz', naramiennik: 1, tarcza: 1, mankiet: 1 }), wys: 1, bron: true },
+  bandyta: { o: C({ rolaNPC: 'bandyta', kolory: BANDYTA, kaptur: 'kaptur', szal: 1, kolDod: { szal: '#a83a2a' }, bron: 'szabla', pas: 1, mankiet: 1 }), wys: 1, bron: true },
+  herszt: { o: C({ rolaNPC: 'herszt', kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'szabla', naramiennik: 1, mankiet: 1 }), wys: 1, bron: true },
+  wielki_herszt: { o: C({ rolaNPC: 'herszt', kolory: HERSZT, plaszcz: 1, dol: 1, helm: 1, helmTyp: 'kaszkiet', bron: 'miecz', naramiennik: 1, tarcza: 1, mankiet: 1 }), wys: 1, bron: true },
   zombie: { o: C({ kolory: { skora: '#93b07c', wlosy: '#4a3a2a', mundur: '#6a5a4a', spodnie: '#3e4a5a' }, rekaPrzod: 1, kolorOczu: '#f2f0c8', bezRumiencow: true, ustaD: { y: -0.42, w: 0.18 } }), wys: 1 },
   // A townsperson who took up the hero's challenge (duel): plain clothes, bare fists.
   // Elzet 10 standing up to fight (scenes/Elzet.ts): the same bronze figure as the sitting robot.

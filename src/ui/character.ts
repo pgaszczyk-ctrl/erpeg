@@ -1,5 +1,8 @@
+import { cardName, skillRow, weaponRows } from './weaponStats';
+import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
+import { NAMIOT } from '../content/hotele';
 import { esencja } from '../content/esencje';
 import { stronaKsiegiStworow } from './ksiegaStworow';
 import { formatCzasKrotki } from '../czasPodrozy';
@@ -17,22 +20,23 @@ import { LECZENIE_OWOCAMI, OWOCE, GRUPY, type Owoc, type Grupa } from '../conten
 
 /** Goods groups opened in Kufer → Zasoby (kept while the game runs). */
 const openGroups = new Set<Grupa>();
-import { slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
+import { bagCells, slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
 import {
-  gear, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
+import { renderuj } from '../chibi/rysownik';
 import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
 import { MISJE } from '../content/fabula';
-import { prettyCode, shareCode, linkToAccount } from './codeCard';
+import { prettyCode, saveCodePicture, linkToAccount } from './codeCard';
 import { pokazGdzieKliknac } from './samouczek';
-import { wygladGracza, zlozPostac, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
+import { wygladGracza, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
 import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
 
 /**
@@ -40,15 +44,15 @@ import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
  * this, so a new player finds the code there instead of a screen before the game).
  */
 function kodPostaci() {
-  // Owner, 18 Oct 2026: smaller, narrower, quieter; one icon on the right opens the choice (send / link an account).
+  // Owner, 18 Oct 2026: smaller, narrower, quieter; one icon on the right opens the choice (save / link an account).
   const box = el('div', 'k-kod');
   if (!session.idik) return box;
   const msg = el('div', 'k-kod-msg');
   const menu = el('div', 'k-kod-menu');
   menu.hidden = true;
-  const btn = el('button', 'k-kod-btn', '📤') as HTMLButtonElement;
+  const btn = el('button', 'k-kod-btn', '🔑') as HTMLButtonElement;
   btn.type = 'button';
-  btn.title = 'Wyślij kod albo połącz postać z kontem';
+  btn.title = tx('Zapisz kod albo połącz postać z kontem', 'Save the code or link the character to your account');
   btn.setAttribute('aria-label', btn.title);
   const pozycja = (tekst: string, fn: () => void) => {
     const b = el('button', 'k-kod-opcja', tekst) as HTMLButtonElement;
@@ -57,8 +61,8 @@ function kodPostaci() {
     return b;
   };
   const pokazMenu = () => {
-    menu.replaceChildren(pozycja('📤 Wyślij sobie kod', () => void shareCode(session.name, session.idik)));
-    if (!session.konto) menu.append(pozycja('👤 Połącz z kontem e-mail', async () => {
+    menu.replaceChildren(pozycja(tx('📷 Zapisz kod na urządzeniu', '📷 Save code on this device'), () => void saveCodePicture(session.name, session.idik)));
+    if (!session.konto) menu.append(pozycja(tx('👤 Połącz z kontem e-mail', '👤 Link to an email account'), async () => {
       msg.textContent = '';
       try {
         const email = await linkToAccount(session.name, session.idik);
@@ -77,17 +81,17 @@ function kodPostaci() {
   // Hidden until tapped (owner, 26 Oct 2026): nobody reads it over the player's shoulder or from a screenshot.
   const kod = el('button', 'k-kod-code k-kod-ukryty', '•••• ••••') as HTMLButtonElement;
   kod.type = 'button';
-  kod.title = 'Pokaż kod';
-  kod.setAttribute('aria-label', 'Pokaż kod postaci');
+  kod.title = tx('Pokaż kod', 'Show code');
+  kod.setAttribute('aria-label', tx('Pokaż kod postaci', 'Show character code'));
   let widac = false;
   kod.onclick = () => {
     widac = !widac;
     kod.textContent = widac ? prettyCode(session.idik) : '•••• ••••';
     kod.classList.toggle('k-kod-ukryty', !widac);
-    kod.title = widac ? 'Ukryj kod' : 'Pokaż kod';
+    kod.title = widac ? tx('Ukryj kod', 'Hide code') : tx('Pokaż kod', 'Show code');
     kod.setAttribute('aria-label', kod.title);
   };
-  tekst.append(el('span', 'k-kod-title', '🔑 Kod postaci · dotknij, by pokazać'), kod);
+  tekst.append(el('span', 'k-kod-title', tx('🔑 Kod postaci · dotknij, by pokazać', '🔑 Character code · tap to reveal')), kod);
   const row = el('div', 'k-kod-row');
   row.append(tekst, btn);
   box.append(row, menu, msg);
@@ -105,13 +109,13 @@ function kodPostaci() {
 
 let open: HTMLDivElement | null = null;
 
-type Page = 'kufer' | 'postac' | 'wyglad' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory' | 'opcje';
+type Page = 'kufer' | 'postac' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory' | 'opcje';
 /** Narrow screens (the trunk's three columns would stack): each column gets a tab of its own. */
 const narrow = () => window.matchMedia('(max-width: 960px)').matches;
 const pages = (): [Page, string, string][] =>
   narrow()
-    ? [['postac', '🎒', 'Postać'], ['wyglad', '✂️', 'Wygląd'], ['stan', '⚙️', 'Statystyki'], ['zadania', '📜', 'Dziennik'], ['ksiega', '📖', 'Księga'], ['stwory', '🐾', tx('Stwory', 'Creatures')], ['opcje','⚙',tx('Opcje','Options')]]
-    : [['kufer', '🧳', 'Kufer'], ['wyglad', '✂️', 'Wygląd'], ['zadania', '📜', 'Dziennik zadań'], ['ksiega', '📖', 'Księga osiągnięć'], ['stwory', '🐾', tx('Księga stworów', 'Bestiary')], ['opcje','⚙',tx('Opcje','Options')]];
+    ? [['postac', '🎒', tx('Postać', 'Character')], ['stan', '⚙️', tx('Statystyki', 'Stats')], ['zadania', '📜', tx('Dziennik', 'Journal')], ['ksiega', '📖', tx('Księga', 'Book')], ['stwory', '🐾', tx('Stwory', 'Creatures')], ['opcje','⚙',tx('Opcje','Options')]]
+    : [['kufer', '🧳', tx('Kufer', 'Trunk')], ['zadania', '📜', tx('Dziennik zadań', 'Quest log')], ['ksiega', '📖', tx('Księga osiągnięć', 'Achievements')], ['stwory', '🐾', tx('Księga stworów', 'Bestiary')], ['opcje','⚙',tx('Opcje','Options')]];
 /** The same page on the current screen width (Kufer ↔ Postać/Stan/Zasoby). */
 // Owner, 27 Oct 2026: Statystyki and Zasoby left too much empty room as separate tabs – on narrow
 // screens they share one tab, side by side when there is room (`.k-cols2`), else one under the other.
@@ -154,7 +158,10 @@ export function closeCharacter() {
     historyEntry = false;
     history.back();
   }
-  if (wygladZmieniony) {
+  if (wygladZmieniony || plecakZmieniony) {
+    // The world sleeps while the trunk is open. Refresh the HUD portrait once for the final look.
+    if (wygladZmieniony) (window as unknown as { __game?: { events: { emit: (e: string) => void } } }).__game?.events.emit('hero-look');
+    plecakZmieniony = false;
     wygladZmieniony = false;
     void saveNow(hpPrzyZamknieciu()).catch(() => { /* saved with the next save point */ });
   }
@@ -180,7 +187,7 @@ export interface QuestLine {
   bezStrzalki?: boolean;
 }
 
-/** The own tent: can it go up here (why not), and pitching it. */
+/** Sleeping bag availability and hand-off to the scene. */
 export interface TentAction {
   ok: boolean;
   why: string;
@@ -199,7 +206,7 @@ export interface CharacterHost {
   tent?: TentAction;
   /** Open here (HUD: the character button, gold → Zasoby, the quest line → the quest log). */
   opcje?: [string, () => void][];
-  page?: 'eq' | 'gold' | 'quests';
+  page?: 'eq' | 'gold' | 'quests' | 'wyglad';
   /** A goods kind's picture (the game's own textures), for the drum counters. */
   goodsIcon?: (f: Owoc | Grupa) => string | undefined;
   /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
@@ -226,124 +233,139 @@ function el(tag: string, cls = '', text = '') {
 // ---------------------------------------------------------------- the editor figure (pack 51)
 /** The look was changed in this opening of the trunk (saved quietly when it closes). */
 let wygladZmieniony = false;
+let plecakZmieniony = false;
 let hpPrzyZamknieciu = () => session.hp;
 
-/** The hero's big figure (recoloured artist's layers) drawn into a canvas inside `box`. */
-function wstawPostac(box: HTMLElement, w: Wyglad = wygladGracza(session.look, session.name)) {
-  const c = document.createElement('canvas');
-  c.className = 'k-wyg-plotno';
-  c.width = 384;
-  c.height = 576;
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', tx('Twoja postać', 'Your character'));
-  box.classList.add('k-dag-modul');
-  box.append(c);
-  void zlozPostac(w).then((cala) => {
-    if (!cala || !c.isConnected) return;
-    const ctx = c.getContext('2d')!;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.clearRect(0, 0, c.width, c.height);
-    ctx.drawImage(cala, 0, 0, c.width, c.height);
-  });
-  return true;
-}
-
-// Keep one portrait across slot selections. A change of appearance or gear replaces the worker.
-let portretEq: { klucz: string; obraz: HTMLCanvasElement; worker?: Worker } | undefined;
-function wstawEkwipunek(box: HTMLElement) {
-  const o = strojPostaci(session.look, session.name, gear.equip);
-  const klucz = JSON.stringify(o);
-  box.classList.add('k-dag-modul');
-  if (portretEq?.klucz === klucz) { box.append(portretEq.obraz); return; }
-  portretEq?.worker?.terminate();
-  portretEq = undefined;
+// One canvas for the lifetime of the trunk. Keep the last frame visible while drawing,
+// with at most one job running and one (the latest choice) waiting.
+function portretEkwipunku() {
   const obraz = document.createElement('canvas');
-  obraz.style.cssText = 'width:96%;height:92%;object-fit:contain;image-rendering:pixelated';
-  const fallback = () => {
-    if (portretEq?.obraz !== obraz) return;
-    portretEq.worker?.terminate();
-    portretEq = undefined;
-    const ramka = obraz.parentElement;
-    obraz.remove();
-    if (ramka) wstawPostac(ramka);
+  const H = narrow() ? 54 : 68;
+  let worker: Worker | undefined;
+  let nr = 0, wToku = 0;
+  let klucz = '';
+  let stroj: Record<string, unknown>;
+  const rysuj = (w: number, h: number, px: Uint8ClampedArray<ArrayBuffer>) => {
+    let l = w, r = -1, t = h, b = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y*w+x)*4+3]) {
+      l = Math.min(l,x); r = Math.max(r,x); t = Math.min(t,y); b = Math.max(b,y);
+    }
+    if (r < l) return;
+    obraz.width = r - l + 1;
+    obraz.height = b - t + 1;
+    obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), -l, -t);
+    obraz.removeAttribute('aria-busy');
   };
-  box.append(obraz);
-  portretEq = { klucz, obraz };
-  try {
-    const worker = new Worker(new URL('../chibi/chibi.worker.ts', import.meta.url), { type: 'module' });
-    portretEq.worker = worker;
-    worker.onerror = fallback;
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (portretEq?.obraz !== obraz) return;
-      portretEq.worker = undefined;
-      if (data.failed) return fallback();
-      const { w, h } = data, px = new Uint8ClampedArray(data.px);
-      // Fit the painted area, so both a long blade and a short cord stay inside the frame.
-      let l = w, r = -1, t = h, b = -1;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y*w+x)*4+3]) {
-        l = Math.min(l,x); r = Math.max(r,x); t = Math.min(t,y); b = Math.max(b,y);
+  const zamknij = () => {
+    worker?.terminate();
+    worker = undefined;
+    wToku = 0;
+  };
+  const lokalnie = () => {
+    zamknij();
+    const { w, h, px } = renderuj(stroj, -.38, 0, H);
+    rysuj(w, h, px);
+  };
+  const zlec = () => {
+    if (wToku) return;
+    try {
+      if (!worker) {
+        const nowy = new Worker(new URL('../chibi/chibi.worker.ts', import.meta.url), { type: 'module' });
+        worker = nowy;
+        nowy.onerror = () => { if (worker === nowy) lokalnie(); };
+        nowy.onmessage = ({ data }) => {
+          if (worker !== nowy || data.id !== wToku) return;
+          wToku = 0;
+          if (data.id !== nr) return zlec();
+          if (data.failed) return lokalnie();
+          rysuj(data.w, data.h, new Uint8ClampedArray(data.px));
+        };
       }
-      if (r < l) return fallback();
-      obraz.width = r - l + 1;
-      obraz.height = b - t + 1;
-      obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), -l, -t);
-    };
-    worker.postMessage({ id: 0, o: { ...o, portret: true, calyStroj: true }, yaw: -.38, faza: 0, H: 76 });
-  } catch { fallback(); }
+      wToku = nr;
+      worker.postMessage({ id: nr, o: stroj, yaw: -.38, faza: 0, H });
+    } catch { lokalnie(); }
+  };
+  const wstawEkwipunek = (box: HTMLElement, bezHelmu: boolean) => {
+    if (obraz.parentElement !== box) box.append(obraz);
+    const eq = bezHelmu ? { ...gear.equip, helm: null } : gear.equip;
+    const o = strojPostaci(session.look, session.name, eq);
+    const nowy = JSON.stringify(o);
+    if (klucz === nowy) return;
+    klucz = nowy;
+    stroj = { ...o, portret: true, calyStroj: true };
+    obraz.setAttribute('aria-busy', 'true');
+    nr++;
+    zlec();
+  };
+  return { wstawEkwipunek, zamknij };
 }
 
-/** Saves the editor's choice in the look (also the copy the test server keeps for saving) and redraws the hero. */
+/** Saves the editor's choice in the look (also the copy the test server keeps for saving) and marks the HUD for refresh. */
 function ustawWyglad(w: Wyglad) {
   const wyg = { f: w.f, w: w.w, s: w.s };
   session.look = { ...session.look, wyg };
   session.productionLook = { ...session.productionLook, wyg };
   wygladZmieniony = true;
-  (window as unknown as { __game?: { events: { emit: (e: string) => void } } }).__game?.events.emit('hero-look');
 }
 
-/** The „Wygląd” tab: the big figure and three choices (hairstyle, hair colour, skin) plus a random draw. */
-function stronaWygladu(render: () => void) {
-  const s = el('section', 'k-well k-wyg');
-  s.append(el('div', 'k-plate', tx('Wygląd', 'Look')));
-  const w = wygladGracza(session.look, session.name);
-  const row = el('div', 'k-wyg-row');
-  const ramka = el('div', 'k-wyg-ramka');
-  wstawPostac(ramka, w);
-  const ster = el('div', 'k-wyg-ster');
-  const fr = FRYZURY[w.p];
-  const wybor = (nazwa: string, wartosc: string, probka: string | null, krok: (d: number) => Wyglad, cls: string) => {
-    const r = el('div', `k-wyg-wybor ${cls}`);
-    const lewo = el('button', 'c-btn k-wyg-strz', '◀') as HTMLButtonElement;
-    const prawo = el('button', 'c-btn k-wyg-strz', '▶') as HTMLButtonElement;
-    lewo.type = prawo.type = 'button';
-    lewo.setAttribute('aria-label', `${nazwa}: ${tx('poprzedni', 'previous')}`);
-    prawo.setAttribute('aria-label', `${nazwa}: ${tx('następny', 'next')}`);
-    lewo.onclick = () => { ustawWyglad(krok(-1)); render(); };
-    prawo.onclick = () => { ustawWyglad(krok(1)); render(); };
-    const srodek = el('div', 'k-wyg-opis');
-    srodek.append(el('div', 'k-wyg-nazwa', nazwa));
-    const v = el('div', 'k-wyg-wart');
-    if (probka) { const p = el('span', 'k-wyg-probka'); p.style.background = probka; v.append(p); }
-    v.append(document.createTextNode(wartosc));
-    srodek.append(v);
-    r.append(lewo, srodek, prawo);
-    return r;
+// Update the colour samples and the equipped figure in place. Preserve focus, bag cells and the active card.
+function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipunku>, otwarty: boolean) {
+  const panel = el('div', 'k-styl');
+  const ster = el('div', 'k-styl-wybory');
+  ster.id = 'k-styl-wybory';
+  const pasek = el('div', 'k-styl-pasek');
+  const przycisk = (cls: string, klik: () => void) => {
+    const b = document.createElement('button');
+    b.className = cls;
+    b.type = 'button';
+    b.onclick = klik;
+    return b;
   };
-  const kolo = (i: number, d: number, n: number) => (i + d + n) % n;
-  const fi = Math.max(0, fr.findIndex((x) => x.id === w.f));
-  ster.append(
-    wybor(tx('Fryzura', 'Hairstyle'), fryzuraWyg(w.p, w.f).nazwa(), null, (d) => ({ ...w, f: fr[kolo(fi, d, fr.length)].id }), 'k-wyg-fryzura'),
-    wybor(tx('Kolor włosów', 'Hair colour'), WLOSY_51[w.w].nazwa(), WLOSY_51[w.w].hex, (d) => ({ ...w, w: kolo(w.w, d, WLOSY_51.length) }), 'k-wyg-wlosy'),
-    wybor(tx('Kolor skóry', 'Skin colour'), SKORY_51[w.s].nazwa(), SKORY_51[w.s].hex, (d) => ({ ...w, s: kolo(w.s, d, SKORY_51.length) }), 'k-wyg-skora'),
-  );
-  const los = el('button', 'c-btn k-wyg-los', tx('🎲 Losuj', '🎲 Random')) as HTMLButtonElement;
-  los.type = 'button';
-  los.onclick = () => { ustawWyglad({ p: w.p, ...losowyWyglad(w.p) }); render(); };
-  ster.append(los, el('div', 'k-sub k-wyg-uwaga', tx('Zbroja i hełm zakryją strój i włosy w świecie gry.', 'Armour and helmets cover the clothes and hair in the world.')));
-  row.append(ramka, ster);
-  s.append(row);
-  return s;
+  let w = wygladGracza(session.look, session.name);
+  const fr = FRYZURY[w.p];
+  const zmien = (nowy: Wyglad, wlosy = true) => {
+    w = nowy;
+    ustawWyglad(w);
+    odswiez(otwarty || wlosy);
+  };
+  const ikona = (rysunek: string) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${rysunek}</svg>`;
+  const fryz = przycisk('k-wyg-fryzura', () => {
+    const i = fr.findIndex(x => x.id === w.f);
+    zmien({ ...w, f: fr[(i + 1) % fr.length].id });
+  });
+  fryz.innerHTML = ikona('<circle cx="6" cy="18" r="3.5"/><circle cx="18" cy="18" r="3.5"/><path d="M8 15 19 3M16 15 5 3" stroke-width="3"/><path d="M11 11h2" stroke="#ffe8ab"/>');
+  const wlosy = przycisk('k-wyg-wlosy', () => zmien({ ...w, w: (w.w + 1) % WLOSY_51.length }));
+  wlosy.innerHTML = ikona('<path fill="var(--barwa)" d="M2 19V9h2V6h3V4h4V2h6v2h3v3h2v12h-2v-5h-3v-4h-1v4h-4v-3L7 16H4v3z"/><path d="m6 11 4-4h3" stroke="#fff9"/>');
+  const skora = przycisk('k-wyg-skora', () => zmien({ ...w, s: (w.s + 1) % SKORY_51.length }, false));
+  skora.innerHTML = ikona('<path fill="var(--barwa)" stroke-width="1.6" d="M7 13V5h3v6-9h4v9-7h3v8-5h3v10l-4 5H9L2 13l2-2z"/><path d="M10 15h5" stroke="#fff8"/>');
+  ster.append(fryz, wlosy, skora);
+  const los = przycisk('k-wyg-los', () => zmien({ p: w.p, ...losowyWyglad(w.p) }));
+  los.setAttribute('aria-label', tx('Losuj wygląd', 'Randomise appearance'));
+  los.innerHTML = ikona('<rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-width="3" d="M6 7.5h3m6 0h3m-7.5 4.5h3M6 16.5h3m6 0h3"/>');
+  const edytuj = przycisk('k-styl-toggle', () => odswiez(!otwarty));
+  const odswiez = (aktywny: boolean) => {
+    otwarty = aktywny;
+    panel.classList.toggle('k-styl-on', aktywny);
+    edytuj.setAttribute('aria-label', aktywny ? tx('Gotowe', 'Done') : tx('Wygląd', 'Appearance'));
+    edytuj.innerHTML = ikona(aktywny
+      ? '<path stroke-width="3" d="m3 12 6 6L21 5"/>'
+      : '<path d="M12 16v7" stroke-width="4"/><ellipse cx="12" cy="9" rx="7" ry="8" fill="#a2d8d9"/><path d="m8 9 5-5m-3 9 6-6" stroke="#fff"/><path d="M8 17h8"/>');
+    if (narrow()) {
+      edytuj.setAttribute('aria-controls', ster.id);
+      edytuj.setAttribute('aria-expanded', String(aktywny));
+    }
+    fryz.setAttribute('aria-label', tx('Zmień fryzurę', 'Change hairstyle') + ' – ' + fryzuraWyg(w.p, w.f).nazwa());
+    wlosy.setAttribute('aria-label', tx('Zmień kolor włosów', 'Change hair colour') + ' – ' + WLOSY_51[w.w].nazwa());
+    skora.setAttribute('aria-label', tx('Zmień odcień skóry', 'Change skin tone') + ' – ' + SKORY_51[w.s].nazwa());
+    wlosy.style.setProperty('--barwa', WLOSY_51[w.w].hex);
+    skora.style.setProperty('--barwa', SKORY_51[w.s].hex);
+    podglad.wstawEkwipunek(pic, aktywny);
+  };
+  pasek.append(los, edytuj);
+  panel.append(ster, pasek);
+  odswiez(otwarty);
+  return panel;
 }
 
 /** Digits on drums like an old till; leading zeros dimmed. */
@@ -380,10 +402,23 @@ function show(host: CharacterHost) {
   let hp = host.hp;
   wygladZmieniony = false;
   hpPrzyZamknieciu = () => hp;
-  const { maxHp, onChange, eat, tent } = host;
+  const { maxHp, eat, tent } = host;
+  const bags = NAMIOT.rodzaje.map((kind, i) => ({
+    name: tx(kind.nazwa, kind.nazwaEn), url: itemAssetUrl(`tent:${i}`),
+    nights: session.namioty.reduce((sum, t) => sum + (t.max === kind.noclegow ? t.left : 0), 0),
+  })).filter(b => b.nights > 0);
+  const nights = session.namioty.reduce((sum, t) => sum + t.left, 0);
+  // Save once on close, even after several consecutive drags.
+  const onChange = () => { plecakZmieniony = true; host.onChange(); };
   const scrollTo = host.page === 'gold' ? 'k-zasoby' : null;
   const drops: Slot[] = [];
-  closed = () => host.onClose(drops);
+  const podglad = portretEkwipunku();
+  let skrotWygladu = host.page === 'wyglad';
+  closed = () => {
+    slider.destroy();
+    podglad.zamknij();
+    host.onClose(drops);
+  };
   const root = el('div') as HTMLDivElement;
   root.id = 'character';
   root.onclick = (e) => {
@@ -391,14 +426,14 @@ function show(host: CharacterHost) {
   };
   const box = el('div', 'k-box');
   box.setAttribute('role', 'dialog');
-  box.setAttribute('aria-label', 'Kufer');
+  box.setAttribute('aria-label', tx('Kufer', 'Trunk'));
   for (const c of ['lt', 'rt', 'lb', 'rb']) box.append(el('span', `k-rivet k-${c}`));
   const top = el('div', 'k-top');
   const tabs = el('div', 'k-tabs');
   const valve = el('button', 'k-valve') as HTMLButtonElement;
   valve.type = 'button';
-  valve.setAttribute('aria-label', 'Zamknij kufer');
-  valve.title = 'Zamknij (Esc)';
+  valve.setAttribute('aria-label', tx('Zamknij kufer', 'Close trunk'));
+  valve.title = tx('Zamknij (Esc)', 'Close (Esc)');
   // A plain ✕ on brass (owner, 18 Oct 2026: the red valve wasn't understood as „close”).
   valve.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   valve.onclick = closeCharacter;
@@ -431,8 +466,8 @@ function show(host: CharacterHost) {
     b.setAttribute('aria-label', opis);
     // Owner, 15 Dec 2026: the icon says where the item goes – a figure (put on) or a backpack (take off).
     const ikona = id === 'wyrzuc' ? '<path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15m-9 4v7m4-7v7"/>'
-      : id === 'plecak' ? '<path d="M8 7V5a4 4 0 0 1 8 0v2"/><path d="M5 11a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M8 14h8v4H8z"/>'
-      : '<circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v7M5 11l7-2 7 2M12 15l-4 6M12 15l4 6"/>';
+      : id === 'plecak' ? '<path stroke-linejoin="miter" d="M9 6V3h6v3M6 6h12v2h2v13H4V8h2zM8 13h8v5H8zM8 9h8"/>'
+      : '<path stroke-linejoin="miter" d="M10 2h4v1h1v4h-1v1h-4V7H9V3h1zM8 10h8v1h3v2h2v4h-4v-3h-1v8h-3v-5h-2v5H8v-8H7v3H3v-4h2v-2h3z"/>';
     b.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ikona + '</svg>';
     b.onclick = klik;
     return b;
@@ -449,7 +484,7 @@ function show(host: CharacterHost) {
     const zalozony = at.zone === 'eq';
     const it = 'item' in sl ? item(sl.item) : undefined;
     const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'goods' in sl ? goodsLabel(sl) : esencja(sl.esencja)?.nazwa ?? sl.esencja;
-    const card = 'item' in sl ? itemCard(sl.item) : el('div', 'c-card-body');
+    const card = 'item' in sl ? itemCard(sl.item, at.zone === 'eq' && at.m === 'dystans') : el('div', 'c-card-body');
     if (!('item' in sl)) {
       const head = el('div', 'c-card-head'), icon = el('span', 'c-card-icon');
       icon.append(slotIcon(sl));
@@ -467,14 +502,15 @@ function show(host: CharacterHost) {
     head.append(stan);
     const odswiez = (next?: Place) => { wybrany = next; onChange(); render(); };
     if (it && !it.pojazd && !it.leczenie) {
-      const przycisk = akcja(zalozony ? 'plecak' : 'nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip') : tx('Załóż', 'Equip'), () => {
+      const przycisk = akcja(zalozony ? 'plecak' : 'nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip to backpack') : tx('Załóż', 'Equip'), () => {
         if (at.zone === 'eq') {
           if (gear.equip[at.m] !== it.id) return;
+          const free = firstFreeBagSlot();
           if (!unequip(at.m)) {
             opis.replaceChildren(el('div', 'c-card-desc', tx('Plecak pełny. Najpierw zrób miejsce.', 'Backpack full. Make some room first.')));
             return;
           }
-          odswiez({zone:'bag', i:gear.bag.length-1});
+          odswiez({ zone: 'bag', i: free });
         } else if (at.zone === 'bag' && gear.bag[at.i] === sl) {
           const m = equipFromBag(at.i);
           if (m) odswiez({zone:'eq',m});
@@ -528,22 +564,8 @@ function show(host: CharacterHost) {
   };
 
   // ---------------------------------------------------------------- Kufer: Postać
-  /** The hero as a sepia daguerreotype in an arched brass frame (equipment page, bigger on the look page). */
-  const dagerotyp = () => {
-    const frame = el('div', 'k-dag');
-    const pic = el('div', 'k-dag-pic');
-    wstawEkwipunek(pic);
-    pic.setAttribute('role', 'img');
-    pic.setAttribute('aria-label', 'Twoja postać');
-    frame.append(pic);
-    return frame;
-  };
-
-
   const sectionPostac = () => {
-    const s = section('Postać', 'k-postac');
-    // Phones held sideways (owner, 26 Oct 2026): the hero on the left, the backpack on the right – one column only
-    // on tall screens. The look controls go above the hero, the item card under the backpack.
+    const s = section(tx('Postać', 'Character'), 'k-postac');
     const lewa = el('div', 'k-lewa');
     const prawa = el('div', 'k-prawa');
     const wrap = el('div', 'sl-wrap k-wrap');
@@ -560,22 +582,20 @@ function show(host: CharacterHost) {
     for (const m of ['amulet', 'bron', 'dystans'] as Miejsce[]) left.append(cell(m));
     const right = el('div', 'k-col');
     for (const m of ['helm', 'zbroja', 'buty'] as Miejsce[]) right.append(cell(m));
-    const frame = dagerotyp();
+    const frame = el('div', 'k-dag');
+    const pic = el('div', 'k-dag-pic k-dag-modul');
+    pic.setAttribute('role', 'img');
+    pic.setAttribute('aria-label', tx('Twoja postać', 'Your character'));
+    frame.append(pic);
     doll.append(left, frame, right);
     const tal = el('div', 'k-tal');
     for (const m of ['talizman', 'talizman2', 'talizman3'] as Miejsce[]) tal.append(cell(m));
     const bag = el('div', 'sl-grid sl-bag');
-    for (let i = 0; i < PLECAK.miejsc; i++) bag.append(slotCell(gear.bag[i] ?? null, { zone: 'bag', i }));
-    const blokada = el('div', 'k-zablokowane');
-    blokada.title = tx('10 zablokowanych miejsc', '10 locked slots');
-    blokada.setAttribute('role', 'img');
-    blokada.setAttribute('aria-label', blokada.title);
-    for (let i = 0; i < 10; i++) blokada.append(el('span'));
-    blokada.append(el('b'));
-    bag.append(blokada);
-    lewa.append(doll, tal);
+    bag.append(...bagCells(true));
+    lewa.append(doll, tal, panelWygladu(pic, podglad, skrotWygladu));
+    skrotWygladu = false;
     const glowkaPlecaka = el('div', 'k-bag-head');
-    glowkaPlecaka.append(el('div', 'k-sub', `Plecak ${gear.bag.length}/${PLECAK.miejsc}`));
+    glowkaPlecaka.append(el('div', 'k-sub', `${tx('Plecak', 'Backpack')} ${bagUsed()}/${PLECAK.miejsc}`));
     const pending = session.story.prolog?.pendingRewards;
     if (pending?.length) {
       const odbierz = el('button', 'c-btn', tx(`Odbierz depozyt (${pending.length})`, `Collect stored items (${pending.length})`)) as HTMLButtonElement;
@@ -590,16 +610,29 @@ function show(host: CharacterHost) {
     }
     prawa.append(glowkaPlecaka, bag);
     wrap.append(lewa, prawa, actions);
-    s.append(wrap, el('div', 'c-note k-podpowiedz', 'Przeciągaj rzeczy, żeby je założyć, zdjąć albo zamienić; esencję przeciągnij na broń.'));
-    // Gear you use rather than wear (owner, 18 Oct 2026: moved here from Statystyki).
-    // The own tent: a small button by the backpack's label (owner, 26 Oct 2026: the page mustn't scroll); when it
-    // can't go up here, a tap says why on the item card.
-    if (session.namioty.length && tent) {
-      const tb = el('button', `c-btn k-namiot${tent.ok ? '' : ' c-muted'}`, '⛺ Śpij w namiocie') as HTMLButtonElement;
+    s.append(wrap, el('div', 'c-note k-podpowiedz', tx('Przeciągaj rzeczy, żeby je założyć, zdjąć albo zamienić. Esencję przeciągnij na broń.', 'Drag items to equip, unequip or swap them. Drag an essence onto a weapon.')));
+    if (nights > 0 && tent) {
+      const sleep = tx('Śpij i zakończ grę', 'Sleep and exit');
+      const count = tx(`Noce: ${nights}`, `Nights left: ${nights}`);
+      const tb = document.createElement('button');
+      tb.className = `c-btn k-namiot${tent.ok ? '' : ' c-muted'}`;
       tb.type = 'button';
-      tb.title = 'Rozbij namiot i śpij (zapis)';
+      const icons = el('span', 'k-spiwory');
+      for (const b of bags) icons.append(Object.assign(new Image(), { src: b.url, alt: '', draggable: false }));
+      const label = el('span', '', sleep);
+      label.append(el('small', '', count));
+      tb.append(icons, label);
+      tb.title = [sleep, count, ...bags.map(b => `${b.name}: ${b.nights}`)].join(' · ');
+      tb.setAttribute('aria-label', tb.title);
       tb.onclick = () => {
-        if (!tent.ok) return komunikat(tent.why || 'Tu nie rozbijesz namiotu.');
+        if (!tb.isConnected || tb.disabled) return;
+        if (!tent.ok) {
+          const reason = el('div', 'c-actions-title', tent.why || tx('Tu nie możesz spać.', 'You cannot sleep here.'));
+          reason.setAttribute('role', 'alert');
+          actions.replaceChildren(reason);
+          return;
+        }
+        tb.disabled = true;
         closeCharacter();
         tent.pitch();
       };
@@ -623,7 +656,7 @@ function show(host: CharacterHost) {
 
   // ---------------------------------------------------------------- Kufer: Stan
   const sectionStan = () => {
-    const s = section('Statystyki');
+    const s = section(tx('Statystyki', 'Stats'));
     // The character's code lives here (owner, 18 Oct 2026), not on the equipment page.
     s.append(kodPostaci());
     const lvl = poziomPostaci(session.exp);
@@ -693,7 +726,7 @@ function show(host: CharacterHost) {
 
   // ---------------------------------------------------------------- Kufer: Zasoby
   const sectionZasoby = () => {
-    const s = section('Zasoby', 'k-zasoby');
+    const s = section(tx('Zasoby', 'Resources'), 'k-zasoby');
     const line = (icon: Node | string, name: string, n: number, width: number) => {
       const r = el('div', 'k-res');
       const ic = el('span', 'k-res-ic');
@@ -701,21 +734,21 @@ function show(host: CharacterHost) {
       r.append(ic, el('span', 'k-res-name', name), drums(n, width));
       return r;
     };
-    const gold = line('🪙', 'Złoto', session.coins, 7);
+    const gold = line('🪙', tx('Złoto', 'Gold'), session.coins, 7);
     gold.classList.add('k-gold');
     s.append(gold);
     if (session.diamenty) {
       const pic = document.createElement('img');
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl('diament')}`;
-      s.append(line(pic, 'Diamenty', session.diamenty, 4));
+      s.append(line(pic, tx('Diamenty', 'Diamonds'), session.diamenty, 4));
     }
     const obrazek = (url: string | null, zast: string) => (url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : zast);
-    s.append(line(obrazek(rzeczUrl('mikstura'), '🧪'), 'Mikstury', potionCount() + session.mikstury, 4));
+    s.append(line(obrazek(rzeczUrl('mikstura'), '🧪'), tx('Mikstury', 'Potions'), potionCount() + session.mikstury, 4));
     for (const k of ownedAmmo()) {
       const pic = document.createElement('img');
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl(k)}`;
       pic.className = 'k-res-pic';
-      s.append(line(pic, AMUNICJA[k].nazwa, gear.ammo[k], 3));
+      s.append(line(pic, tx(AMUNICJA[k].nazwa, { strzaly: 'Arrows', belty: 'Bolts', naboje: 'Bullets' }[k]), gear.ammo[k], 3));
     }
     // By group like the backpack (owner 7.10.2026: the backpack showed 24 under a carrot – all vegetables – and here
     // only 3 carrots); a tap on a group opens its kinds.
@@ -726,26 +759,37 @@ function show(host: CharacterHost) {
       const kinds = (Object.keys(OWOCE) as Owoc[]).filter((f) => OWOCE[f].grupa === g && (goods[f] ?? 0) > 0);
       if (!kinds.length) continue;
       const total = kinds.reduce((a, f) => a + (goods[f] ?? 0), 0);
-      const head = line(pic(host.goodsIcon?.(g) ?? host.goodsIcon?.(kinds[0]), '•'), `${GRUPY[g].nazwa}${kinds.length > 1 ? ' ▸' : ''}`, total, 4);
+      const expandable = g === 'surowce' || kinds.length > 1;
+      const title = tx(GRUPY[g].nazwa, groupNamesEn[g]);
+      const head = line(pic(host.goodsIcon?.(g) ?? host.goodsIcon?.(kinds[0]), '•'), `${title}${expandable ? ' ▸' : ''}`, total, 4);
       s.append(head);
-      if (kinds.length < 2) continue;
+      if (!expandable) continue;
       head.classList.add('k-res-group');
+      head.setAttribute('role', 'button');
+      head.tabIndex = 0;
+      head.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); }
+      };
       const list = el('div', 'k-res-kinds');
       list.hidden = !openGroups.has(g);
-      if (!list.hidden) head.querySelector('.k-res-name')!.textContent = `${GRUPY[g].nazwa} ▾`;
+      const updateGroup = () => {
+        head.setAttribute('aria-expanded', String(!list.hidden));
+        head.querySelector('.k-res-name')!.textContent = `${title} ${list.hidden ? '▸' : '▾'}`;
+      };
+      updateGroup();
       for (const f of kinds) {
-        const name = OWOCE[f].mnoga;
+        const name = tx(OWOCE[f].mnoga, resourceNamesEn[f]);
         list.append(line(pic(host.goodsIcon?.(f), '•'), name[0].toUpperCase() + name.slice(1), goods[f] ?? 0, 4));
       }
       head.onclick = () => {
         list.hidden = !list.hidden;
         if (list.hidden) openGroups.delete(g);
         else openGroups.add(g);
-        head.querySelector('.k-res-name')!.textContent = `${GRUPY[g].nazwa} ${list.hidden ? '▸' : '▾'}`;
+        updateGroup();
       };
       s.append(list);
     }
-    if (session.namioty.length) s.append(line(obrazek(rzeczUrl('namiot'), '⛺'), 'Noce w namiotach', session.namioty.reduce((a, t) => a + t.left, 0), 4));
+    for (const b of bags) s.append(line(obrazek(b.url, ''), b.name + tx(' · noce', ' · nights'), b.nights, 4));
     if (!Object.values(goods).some(Boolean)) s.append(el('div', 'k-sub', 'Plecak bez zbiorów: owoce, warzywa, grzyby i drewno pojawią się tu, gdy je zbierzesz.'));
     return s;
   };
@@ -893,7 +937,6 @@ function show(host: CharacterHost) {
       cols.append(sectionPostac(), sectionStan(), sectionZasoby());
       body.append(cols);
     } else if (page === 'postac') body.append(sectionPostac());
-    else if (page === 'wyglad') { dispose?.(); dispose = null; body.append(stronaWygladu(render)); }
     else {
       dispose?.();
       dispose = null;
@@ -927,26 +970,23 @@ function show(host: CharacterHost) {
 
   render();
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
-  if (!pokazKodRaz(render)) pokazWygladRaz();
+  if (!pokazKodRaz(render) && host.page !== 'gold') pokazWygladRaz(root);
 }
 
-/**
- * Owner, 25 Nov 2026: a new character's look is random; the first time the trunk opens, the „Wygląd” tab lights
- * up so the player learns where to change the hairstyle and colours.
- */
-function pokazWygladRaz() {
-  if (session.immortal || page === 'wyglad') return;
+// Wait for an equipment visit. Opening the journal or the code first must not consume this hint.
+function pokazWygladRaz(root: HTMLElement) {
+  if (session.immortal || !root.querySelector('.k-styl-toggle')) return;
   const klucz = 'exp-wyglad-pokazany:' + session.name.toLowerCase();
-  try {
-    if (localStorage.getItem(klucz)) return;
-    localStorage.setItem(klucz, '1');
-  } catch { return; }
+  try { if (localStorage.getItem(klucz)) return; } catch { return; }
   window.setTimeout(() => {
-    const tab = open?.querySelector<HTMLButtonElement>('.k-tab[data-strona="wyglad"]');
-    if (!open || !tab) return;
-    const zamknij = pokazGdzieKliknac('#character .k-tab[data-strona="wyglad"]',
-      tx('Tu zmienisz wygląd postaci: fryzurę, kolor włosów i kolor skóry.', 'Change your character\'s look here: hairstyle, hair colour and skin colour.'),
-      () => { zamknij(); zamknijPokaz = null; tab.click(); },
+    const btn = root.querySelector<HTMLButtonElement>('.k-styl-toggle');
+    if (open !== root || !btn) return;
+    try { localStorage.setItem(klucz, '1'); } catch { return; }
+    if (root.querySelector('.k-styl-on') || wygladZmieniony) return;
+    btn.scrollIntoView({ block: 'nearest' });
+    const zamknij = pokazGdzieKliknac('#character .k-styl-toggle',
+      tx('Tu zmienisz fryzurę, kolor włosów i odcień skóry.', 'Change your hairstyle, hair colour and skin tone here.'),
+      () => { zamknij(); zamknijPokaz = null; btn.click(); },
       () => { zamknij(); zamknijPokaz = null; });
     zamknijPokaz = zamknij;
   }, 350);
@@ -954,25 +994,26 @@ function pokazWygladRaz() {
 
 /**
  * Owner, 26 Oct 2026: the first time a character without an account opens the trunk, everything goes dark but the
- * button that shows and sends the code – one may play without signing in, but must keep the code somewhere.
+ * button that saves the code on the device – one may play without signing in, but must keep the code somewhere.
  */
 function pokazKodRaz(render: () => void): boolean {
   if (session.konto || !session.idik || session.immortal) return false;
   const klucz = POKAZANY_KOD + session.name.toLowerCase();
   try {
     if (localStorage.getItem(klucz)) return false;
-    localStorage.setItem(klucz, '1');
-  } catch { /* no storage: show it every time is worse than never – skip */ return false; }
-  if (narrow() && page !== 'stan') {
+  } catch { return false; }
+  if (page !== 'kufer' && page !== 'stan') {
     page = 'stan';
     render();
   }
-  const btn = () => open?.querySelector<HTMLButtonElement>('.k-kod-btn') ?? null;
+  const root = open;
+  const btn = () => root?.querySelector<HTMLButtonElement>('.k-kod-btn') ?? null;
   btn()?.scrollIntoView({ block: 'center' });
   window.setTimeout(() => {
-    if (!open || !btn()) return;
+    if (open !== root || !btn()) return;
+    try { localStorage.setItem(klucz, '1'); } catch { return; }
     const zamknij = pokazGdzieKliknac('#character .k-kod-btn',
-      'Grasz bez konta – zapisz sobie kod postaci! Tu go zobaczysz, wyślesz sobie albo połączysz postać z e-mailem lub Google.',
+      tx('Grasz bez konta. Zapisz kod postaci na swoim urządzeniu lub połącz postać z kontem.', 'Playing without an account? Save the character code on your device or link your character to an account.'),
       () => { zamknij(); zamknijPokaz = null; btn()?.click(); },
       () => { zamknij(); zamknijPokaz = null; });
     zamknijPokaz = zamknij;
@@ -991,25 +1032,14 @@ function rows(list: ([string, string] | [string, string, string])[]) {
   return out;
 }
 
-/**
- * "Atak" +7, compared with what is worn in that place now – its own row, so two swords can be told apart
- * (owner, 6 Oct 2026) without reading one packed sentence (owner, 26 Oct 2026: "bardzo nieczytelne").
- */
-function statRows(id: string): [string, string][] {
+function statRows(id: string, offHand: boolean): [string, string][] {
   const it = item(id);
-  if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet') return [];
-  if (it.obrazenia) {
-    const rows: [string, string][] = [['Obrażenia broni', it.obrazenia.join('–')]];
-    const worn = item(gear.equip[it.miejsce]);
-    if (worn?.obrazenia && worn.id !== it.id) rows.push(['Masz założone', worn.obrazenia.join('–')]);
-    return rows;
-  }
-  const what = it.miejsce === 'bron'
-    ? (it.rodzaj === 'magia' ? 'Moc czarów' : it.rodzaj ? 'Atak strzałem' : it.narzedzie ? 'Atak (narzędzie)' : 'Atak')
-    : it.miejsce === 'dystans' ? (it.rodzaj === 'magia' ? 'Moc czarów' : it.rodzaj === 'luk' ? 'Moc strzał' : 'Pancerz') : 'Pancerz';
+  if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
+  if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
+  const what = it.miejsce === 'dystans' ? (it.rodzaj === 'magia' ? 'Moc czarów' : it.rodzaj === 'luk' ? 'Moc strzał' : 'Pancerz') : 'Pancerz';
   const out: [string, string][] = [[what, what === 'Pancerz' ? String(it.moc) : `+${it.moc}`]];
   const worn = item(gear.equip[it.miejsce]);
-  if (worn && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
+  if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
     const d = it.moc - worn.moc;
     out.push(['Masz założone', `${what === 'Pancerz' ? '' : '+'}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : ', tyle samo'}`]);
   }
@@ -1023,10 +1053,11 @@ function wearRow(id: string): [string, string] | null {
   if (!c) return null;
   const it = item(id);
   const wears = session.level.zuzycie || it?.szklany;
-  if (!wears) return ['Wytrzymałość', 'nie zużywa się na tym poziomie'];
+  const label = tx('Wytrzymałość', 'Durability');
+  if (!wears && c.left > 0) return [label, tx('nie zużywa się na tym poziomie', 'no wear at this difficulty')];
   return c.left <= 0
-    ? ['Wytrzymałość', '🔧 zepsuty – napraw w sklepie (do tego czasu bije jak kijek)']
-    : ['Wytrzymałość', `${c.left} / ${c.max}${it?.szklany ? ' (potem pęknie)' : ''}`];
+    ? [label, tx('🔧 zepsuty – napraw w sklepie', '🔧 broken – repair at a shop')]
+    : [label, `${c.left} / ${c.max}${it?.szklany ? tx(' (potem pęknie)', ' (then shatters)') : ''}`];
 }
 
 /**
@@ -1035,7 +1066,7 @@ function wearRow(id: string): [string, string] | null {
  * the old single packed sentence – name, comma, a stat +1, a value – was unreadable; this is the same
  * icon/name/stats/description layout the HTML shop already uses for its item card).
  */
-function itemCard(id: string) {
+function itemCard(id: string, offHand: boolean) {
   const it = item(id);
   const card = el('div', `c-card-body${it && ['bron', 'zbroja', 'helm', 'buty'].includes(it.miejsce) ? ' weapon-card' : ''}`);
   const head = el('div', 'c-card-head');
@@ -1046,28 +1077,29 @@ function itemCard(id: string) {
   const pic = icon.querySelector('img');
   if (big && pic && big !== pic.getAttribute('src')) { pic.src = big; pic.classList.add('item-hd'); }
   if (it?.jakosc !== undefined) { const dots = qualityDots(id); if (dots) icon.append(dots); }
-  head.append(icon, el('div', 'c-card-name', it?.nazwa ?? id));
+  head.append(icon, el('div', 'c-card-name', it ? cardName(it) : id));
   card.append(head);
-  const list: ([string, string] | [string, string, string])[] = statRows(id);
+  const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
   const k = skillOfItem(id);
   // Unmet requirement = the row itself in red (owner, 3 Nov 2026: no "za niski poziom" sentence).
-  if (it?.wymaganyPoziom) list.push(['Wymaga poziomu:', String(it.wymaganyPoziom), ...(poziomTeraz() < it.wymaganyPoziom ? ['brak'] : [])] as [string, string] | [string, string, string]);
+  if (it?.wymaganyPoziom) list.push([tx('Wymaga poziomu', 'Requires level'), String(it.wymaganyPoziom), ...(poziomTeraz() < it.wymaganyPoziom ? ['brak'] : [])] as [string, string] | [string, string, string]);
   if (k && it?.miejsce === 'bron') {
     const n = it.wymaganySkill ?? 1;
-    list.push([`Wymaga ${UMIEJETNOSCI[k].dopelniacz}:`, String(n), ...(skillLevel(k) < n ? ['brak'] : [])] as [string, string] | [string, string, string]);
+    const row = skillRow(it);
+    list.push(skillLevel(k) < n ? [...row, 'brak'] : row);
   }
   // The special attack comes from the equipment (owner, 24 Nov 2026): what this item gives, or – for the weapon in
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {
     const druga = gear.equip.bron === id ? gear.equip.dystans : null;
-    if (it.oburacz) list.push(['Chwyt', 'Oburącz']);
+    if (it.oburacz) list.push([tx('Chwyt', 'Grip'), tx('Oburącz', 'Two-handed')]);
     if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
-    list.push(['Atak specjalny', umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id)).nazwa]);
+    list.push([tx('Atak specjalny', 'Special attack'), umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id)).nazwa]);
   } else if (it?.miejsce === 'dystans') {
     if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
     const reka = gear.equip.bron ? skillOfItem(gear.equip.bron) : null;
     const z = it.rodzaj === 'magia' ? 'magia' : it.rodzaj === 'luk' ? 'luk' : 'miecz';
-    if (z === 'miecz' || !reka || reka === z) list.push(['Atak specjalny', umiejetnoscOId(specjalnyZEkwipunku(z, id, gear.equip.bron)).nazwa]);
+    if (z === 'miecz' || !reka || reka === z) list.push([tx('Atak specjalny', 'Special attack'), umiejetnoscOId(specjalnyZEkwipunku(z, id, gear.equip.bron)).nazwa]);
   }
   // The item's own power (glow, lightning, the blows' element, its own special): from skill N (red until then).
   const moce = [
@@ -1085,7 +1117,7 @@ function itemCard(id: string) {
   const imb = imbueOf(id);
   if (imb) list.push([`${imb.e.ikona} ${imb.e.nazwa}`, `jeszcze ${imb.minutes} min`]);
   // What the blows carry right now (essence, else the weapon's own power), for the weapon in hand.
-  if (it?.miejsce === 'bron' && gear.equip.bron === id) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push(['Żywioł ciosów', `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
+  if (it?.miejsce === 'bron' && gear.equip.bron === id) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push([tx('Żywioł ciosów', 'Element'), `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
   if (list.length) card.append(rows(list));
   if (it?.opis) card.append(el('div', 'c-card-desc', it.opis));
   if (it?.leczenie) card.append(el('div', 'c-card-desc', `Leczy: +${it.leczenie} ${it.leczenie === 1 ? 'serce' : it.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.`));
@@ -1109,9 +1141,8 @@ function brassScroll(box: HTMLElement, body: HTMLElement) {
     const max = body.scrollHeight - body.clientHeight;
     rail.style.display = max > 4 ? '' : 'none';
     if (max <= 4) return;
-    const r = body.getBoundingClientRect(), b = box.getBoundingClientRect();
-    rail.style.top = `${r.top - b.top + 6}px`;
-    rail.style.height = `${r.height - 12}px`;
+    rail.style.top = `${body.offsetTop + 6}px`;
+    rail.style.height = `${body.offsetHeight - 12}px`;
     const free = rail.clientHeight - knob.offsetHeight;
     knob.style.transform = `translateY(${(free * body.scrollTop) / max}px) rotate(${body.scrollTop / 2}deg)`;
   };
@@ -1140,8 +1171,12 @@ function brassScroll(box: HTMLElement, body: HTMLElement) {
   });
   body.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
-  // Pictures arriving later change the height.
-  new ResizeObserver(update).observe(body);
+  const observer = new ResizeObserver(update);
+  observer.observe(body);
   requestAnimationFrame(update);
-  return { update };
+  const destroy = () => {
+    window.removeEventListener('resize', update);
+    observer.disconnect();
+  };
+  return { update, destroy };
 }

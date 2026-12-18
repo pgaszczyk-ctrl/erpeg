@@ -39,6 +39,14 @@ export class Player extends Phaser.GameObjects.Sprite {
   immersion = 0; // visual waterline in map pixels
   lift = 0; // projected px only, never fed back to movement
   hp = PLAYER.maxHp;
+  /** Remaining player-controlled path after login or rescue, independent of game time. */
+  ochronaM = 0;
+
+  krokOchrony(m: number) {
+    this.ochronaM = Math.max(0, this.ochronaM - m);
+    if (this.ochronaM < 1e-7) this.ochronaM = 0; // round-off at exactly 5 m
+  }
+
   /** Life never drops below this (1 during the recruit prologue: a tutorial must not kill). */
   minHp = 0;
   facing = new Phaser.Math.Vector2(0, 1);
@@ -127,7 +135,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   /** Returns true if damage was taken. */
   /** `pace` < 1: the attacker may strike again sooner (a berserker's 1/1.5). */
   hurt(from: Phaser.Math.Vector2, now: number, damage = 1, pace = 1): boolean {
-    if (this.level) return false; // current opponents live on the surface
+    if (this.ochronaM || this.level) return false; // current opponents live on the surface
     if (now < this.odpornyDo || now < this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace) || this.isDead) return false;
     // The potion's bonus heart goes first.
     const przed = this.hp + this.extra;
@@ -156,7 +164,7 @@ export class Player extends Phaser.GameObjects.Sprite {
 
   /** A tick of a lingering effect (burning, acid, poison): no knock-back, no blink, the potion's bonus goes first. */
   drain(n: number) {
-    if (this.isDead || n <= 0) return;
+    if (this.ochronaM || this.isDead || n <= 0) return;
     const fromExtra = Math.min(this.extra, n);
     this.extra -= fromExtra;
     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (n - fromExtra));

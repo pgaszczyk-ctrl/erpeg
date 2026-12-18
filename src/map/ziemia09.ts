@@ -7,7 +7,7 @@ import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
 import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
-import { malujMost, type Most } from '../gen';
+import { promienCienia, malujMost, type Most } from '../gen';
 import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
 import type { Rura09 } from './rury09';
@@ -33,13 +33,14 @@ export const GEN_DOTS = 2;
 export const MARGINES = 40;
 
 /** Rodzaje w mapie rodzajów: podłoża generatora i peron (dla generatora to chodnik, krawędź dorysowujemy sami). */
-export type Rodzaj09 = Rodzaj | 'peron' | 'targ';
+export type Rodzaj09 = Rodzaj | 'peron' | 'targ' | 'sad';
 export const RODZAJE: Rodzaj09[] = [
   'trawa', 'laka', 'park', 'las_lisciasty', 'las_iglasty', 'bruk', 'chodnik', 'plac', 'droga', 'piasek', 'woda',
   'pole_orka', 'pole_zboze', 'zarosla', 'parking', 'cmentarz', 'mokradlo', 'skala', 'tory', 'peron', 'targ', 'klepisko', 'bloto', 'plycizna',
   // Not drawn on the kind canvas: cobbles outside built-up land become 'trakt' in the worker (zabudowa).
-  'trakt',
+  'trakt', 'sad',
 ];
+const SAD_ID = RODZAJE.indexOf('sad');
 const BRUK_ID = RODZAJE.indexOf('bruk'), TRAKT_ID = RODZAJE.indexOf('trakt');
 const PERON_ID = RODZAJE.indexOf('peron'), TORY_ID = RODZAJE.indexOf('tory'), TARG_ID = RODZAJE.indexOf('targ');
 
@@ -216,9 +217,8 @@ function dolBudynku(b: Budynek09) {
 
 /** Cień korony: owal przesunięty w prawo-w dół od pnia (słońce z lewej-góry). */
 function cienDrzewa(t: Drzewo09, cien: Uint8Array, w: number, h: number, X0: number, Y0: number, azur = false, dl = 1) {
-  const d = drzewoZ(t.g, t.w);
   // Dłuższy cień (niskie słońce) = owal rozciągnięty w kierunku cienia, krótszy = mniejszy i bliżej pnia.
-  const r0 = d.korona.w * 0.36, rx = r0 * (0.55 + 0.45 * dl), ry = r0 * 0.45 * Math.min(1, 0.7 + 0.3 * dl), cx = t.x + r0 * 0.45 * dl - X0, cy = t.y - ry * 0.3 + r0 * 0.12 * (dl - 1) - Y0;
+  const r0 = promienCienia(t.g, t.w), rx = r0 * (0.55 + 0.45 * dl), ry = r0 * 0.45 * Math.min(1, 0.7 + 0.3 * dl), cx = t.x + r0 * 0.45 * dl - X0, cy = t.y - ry * 0.3 + r0 * 0.12 * (dl - 1) - Y0;
   for (let j = Math.floor(cy - ry); j <= cy + ry; j++) {
     if (j < 0 || j >= h) continue;
     for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
@@ -274,7 +274,17 @@ export function obrazBudynku(b: Budynek09, noc: boolean, miasto: WielkoscMiasta)
     const k=q===1?(w-1-x)*h+y:q===2?(h-1-y)*w+w-1-x:x*h+h-1-y;
     obraz.px[k]=px[y*w+x];
   }
-  const okna=g.okna.map(o=>({...o,...rotate(o.x,o.y,-q),szklo:ring(o.szklo,-q)}));
+  // Szkło przechowuje lewy górny róg piksela. Obróć jego środek
+  // tak jak przy kopiowaniu px powyżej, a nie sam wierzchołek.
+  const pol=rotate(.5,.5,-q);
+  const okna=g.okna.map(o=>{
+    const p=rotate(o.x,o.y,-q), szklo=ring(o.szklo,-q);
+    for(let i=0;i<szklo.length;i+=2){
+      szklo[i]+=pol.x-.5;
+      szklo[i+1]+=pol.y-.5;
+    }
+    return {...o,x:p.x+pol.x-.5,y:p.y+pol.y-.5,szklo};
+  });
   const para=g.para.map(o=>({...o,...rotate(o.x,o.y,-q)}));
   return {obraz,x0,y0,okna,para};
 }
@@ -322,6 +332,7 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
       ? czescRegularna(b.r, rMaksFormy(obrot)) : null;
     if (naCzesci && !czesc) b = { ...b, forma: undefined };
     gotowy = budynek(b.r, b.swiatynia ? opcjeSwiatyni(op, b.swiatynia) : czesc ? { ...op, komin: false, steampunk: 0 } : obrot ? opcjeObrotowe(op, obrot) : ksztalt ? opcjeKsztaltu(op, ksztalt) : op);
+    const przedDachem = gotowy;
     if (!b.swiatynia && b.wieze) {
       // Only a roof ornament. Preserve the building, the door and the visibility mask below.
       for (const {x, y, r} of [...b.wieze].sort((a,b) => a.y-b.y)) {
@@ -347,6 +358,27 @@ function fasada(b: Budynek09, noc: boolean, miasto: WielkoscMiasta) {
       const wlasny = b.r.map((v, i) => v - (i % 2 ? g0.y0 : g0.x0));
       const t = swiatyniaNaDachu(g0.obraz, wlasny, b.swiatynia, b.seed, b.h);
       gotowy = { ...g0, obraz: t.obraz, y0: g0.y0 - t.gora };
+    }
+    // Mansarda, wieża lub kopuła może zasłonić okno sąsiedniego skrzydła.
+    // Porównaj tylko piksele szyb, raz przy tworzeniu wpisu w pamięci.
+    if (gotowy.obraz !== przedDachem.obraz) {
+      const piksel = (g: typeof przedDachem, x: number, y: number) =>
+        g.obraz.px[(y - g.y0) * g.obraz.w + x - g.x0];
+      const koniec = gotowy;
+      koniec.okna = przedDachem.okna.filter(o => {
+        let n = 0, sx = 0, sy = 0;
+        for (let k = 0; k < o.szklo.length; k += 2) {
+          const x = o.szklo[k], y = o.szklo[k + 1];
+          if (piksel(przedDachem, x, y) !== piksel(koniec, x, y)) continue;
+          o.szklo[2 * n] = x;
+          o.szklo[2 * n + 1] = y;
+          sx += x; sy += y; n++;
+        }
+        if (n < 3) return false;
+        o.szklo.length = 2 * n;
+        o.x = sx / n; o.y = sy / n;
+        return true;
+      });
     }
     zapamietaj(klucz, gotowy);
   }
@@ -424,7 +456,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
     if (i < 0 || j < 0 || i >= S || j >= S) return null;
     const r = RODZAJE[ids2[j * S + i]];
-    return r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
+    return r === 'sad' ? 'laka' : r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
   };
   const obraz = nowy(N, N);
   const opPodloza = { klimat: z.klimat, odl, miasto };
@@ -548,7 +580,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
   const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
-    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)));
+    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
+    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID);
   const profile=z.profil;
   const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,t.x,t.y)) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);

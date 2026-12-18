@@ -215,6 +215,8 @@ export interface ProfilWynurzenie extends ProfilBaza {
     naprowadzany?: boolean };
   /** Na 1. poziomie wroga (1 gwiazdka / 1. piętro) życie i ciosy × to (kopacze: 0,5 – właściciel, 15 XII 2026). */
   slabszyNaPoziomie1?: number;
+  /** Osobny mnożnik życia po zaokrągleniach spawnera i piętra, bez wpływu na ciosy. */
+  zyciePoSkalowaniu?: number;
   klin: { zasiegM: number; polKata: number; zapowiedzMs: number; obrazenie: number };
   /** Z czego wychodzi (etap 3a): ziemia (grudki), woda (bąble – bagniak), piasek (szczypiec). */
   teren?: 'ziemia' | 'woda' | 'piasek';

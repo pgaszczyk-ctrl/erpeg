@@ -1,7 +1,9 @@
+import { freeCell, putInFreeCell } from './bag';
 import { LAMPA_TALIZMANU } from './content/talizmany';
 import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
-import { obrazeniaBroni } from './content/bron';
+import { silaStrzalu } from './content/zasoby';
+import { bazaBroni, premiaBroni, losujTrafienie, type ZakresTrafienia } from './content/bron';
 import { WALKA, WALKA_SPECJALNE, zTabeli } from './content/walka';
 import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
@@ -13,10 +15,8 @@ import type { Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
 import { ZUZYCIE, STRZALY, AMUNICJA, type Amunicja } from './content/zuzycie';
 
-// The character's things: equipped items, a 5-slot backpack, skill practice
-// and whether they learned magic. Fruit, vegetables, mushrooms and wood lie in
-// the backpack by group (one slot each, up to PLECAK.owocowNaMiejsce); how
-// many of each kind is kept only for selling (the prices differ).
+// A bag index is a permanent zero-based grid coordinate. Only null means empty.
+// Resources are counted by kind outside this grid and have no stack limit.
 
 export type Goods = { goods: Grupa; counts: Partial<Record<Owoc, number>> };
 /** An essence flask (content/esencje.ts): dragged onto a weapon it imbues it for a while. */
@@ -52,7 +52,7 @@ export function goodsLabel(s: Goods) {
 
 /** Moves as much as fits from goods slot `a` onto `b` (same group). */
 export function mergeGoods(a: Goods, b: Goods) {
-  let room = stosGrupy(b.goods) - goodsN(b);
+  let room = Math.max(0, stosGrupy(b.goods) - goodsN(b));
   for (const f of Object.keys(a.counts) as Owoc[]) {
     const take = Math.min(room, a.counts[f] ?? 0);
     if (!take) continue;
@@ -64,7 +64,10 @@ export function mergeGoods(a: Goods, b: Goods) {
 
 export interface Gear {
   equip: Record<Miejsce, string | null>;
-  bag: Slot[];
+  bag: (Slot | null)[];
+  resources: Goods;
+  /** Only for oversized legacy saves. Reclaim on the next load with free space. */
+  overflow: Slot[];
   skills: Record<Umiejetnosc, number>;
   magic: boolean;
   /** Imbued weapons: item id → essence and until when (Date.now ms). */
@@ -80,7 +83,9 @@ export const gear: Gear = freshGear();
 export function freshGear(): Gear {
   return {
     equip: { bron: 'kijek', dystans: null, zbroja: null, helm: null, buty: null, amulet: null, talizman: null, talizman2: null, talizman3: null },
-    bag: [],
+    bag: Array(PLECAK.miejsc).fill(null),
+    resources: { goods: 'surowce', counts: {} },
+    overflow: [],
     skills: { miecz: 0, luk: 0, magia: 0 },
     magic: false,
     imbue: {},
@@ -93,24 +98,69 @@ export function item(id: string | null | undefined): Przedmiot | undefined {
   return id ? PRZEDMIOTY.find((p) => p.id === id) : undefined;
 }
 
+export const firstFreeBagSlot = () => freeCell(gear.bag, PLECAK.miejsc);
+export const bagFull = () => firstFreeBagSlot() < 0;
+export const bagUsed = () => gear.bag.reduce((n, slot) => n + (slot ? 1 : 0), 0);
+
+export function isResource(slot: Slot | null): slot is Goods & { goods: 'surowce' } {
+  return !!slot && 'goods' in slot && slot.goods === 'surowce';
+}
+
+function collectResources(g: Gear, counts: Goods['counts']) {
+  for (const [kind, n] of Object.entries(counts) as [Owoc, number][]) {
+    if (Number.isSafeInteger(n) && n > 0) g.resources.counts[kind] = (g.resources.counts[kind] ?? 0) + n;
+  }
+}
+
+/** Put a whole drop or reward in the first free cell without replacing its neighbours. */
+export function storeSlot(slot: Slot, g = gear): boolean {
+  if (isResource(slot)) {
+    collectResources(g, slot.counts);
+    return true;
+  }
+  return putInFreeCell(g.bag, PLECAK.miejsc, slot);
+}
+
 /** Loads gear from a save, converting saves from before the backpack. */
 export function loadGear(save: {
-  equip?: Gear['equip']; bag?: Slot[]; skills?: Gear['skills']; magic?: boolean; nasycenia?: Gear['imbue'];
+  equip?: Gear['equip']; bag?: Gear['bag']; resources?: Goods['counts']; skills?: Gear['skills']; magic?: boolean; nasycenia?: Gear['imbue'];
   zuzycie?: Gear['wear']; strzaly?: number; belty?: number; naboje?: number;
   sword?: string; swordSkill?: number; fruits?: Partial<Record<Owoc, number>>;
 }) {
   const g = freshGear();
   if (save.equip) Object.assign(g.equip, save.equip);
   else if (save.sword && item(save.sword)) g.equip.bron = save.sword; // old "sword" field
-  // Old saves kept one slot per fruit kind: now they merge by group.
-  const old: Goods[] = [];
-  for (const raw of save.bag ?? []) {
+  // Reserve every existing position first, even when a resource stack leaves a gap.
+  // Never repack two split stacks or use an item id as the identity of a slot.
+  collectResources(g, save.resources ?? {});
+  for (const [i, raw] of (save.bag ?? []).entries()) {
     const s = normalizeSlot(raw);
     if (!s) continue;
-    if ('goods' in s) old.push(s);
-    else g.bag.push(s);
+    if (isResource(s)) collectResources(g, s.counts);
+    else if (i < PLECAK.miejsc) g.bag[i] = s;
+    else if (!storeSlot(s, g)) g.overflow.push(s);
   }
-  g.bag = g.bag.slice(0, PLECAK.miejsc);
+  // Oldest saves have per-kind totals outside the bag, without coordinates.
+  for (const [f, n] of Object.entries(save.fruits ?? {}) as [Owoc, number][]) {
+    if (!OWOCE[f] || !Number.isSafeInteger(n) || n <= 0) continue;
+    const stack: Goods = { goods: OWOCE[f].grupa, counts: { [f]: n } };
+    if (isResource(stack)) {
+      collectResources(g, stack.counts);
+      continue;
+    }
+    for (const dest of g.bag) {
+      if (dest && 'goods' in dest && dest.goods === stack.goods) mergeGoods(stack, dest);
+    }
+    while (goodsN(stack)) {
+      const part: Goods = { goods: stack.goods, counts: {} };
+      mergeGoods(stack, part);
+      if (!storeSlot(part, g)) {
+        g.overflow.push(part);
+        if (goodsN(stack)) g.overflow.push(stack);
+        break;
+      }
+    }
+  }
   if (save.skills) Object.assign(g.skills, save.skills);
   else if (save.swordSkill) g.skills.miecz = pointsForLevel(1 + save.swordSkill * 2); // old school levels
   g.magic = !!save.magic;
@@ -125,17 +175,14 @@ export function loadGear(save: {
   g.ammo = { strzaly: fill(save.strzaly, STRZALY.naStart), belty: fill(save.belty, 0), naboje: fill(save.naboje, 0) };
   // Bows and wands used to go in the second hand; now they are held in the main hand.
   const off = item(g.equip.dystans);
-  if (off && off.miejsce === 'bron' && !jednoreczna(off) && g.bag.length < PLECAK.miejsc) {
-    g.bag.push({ item: off.id });
+  if (off && off.miejsce === 'bron' && !jednoreczna(off) && storeSlot({ item: off.id }, g)) {
     g.equip.dystans = null;
   }
   Object.assign(gear, g);
-  for (const s of old) for (const [f, n] of Object.entries(s.counts) as [Owoc, number][]) for (let i = 0; i < n; i++) addFruit(f);
-  for (const [f, n] of Object.entries(save.fruits ?? {}) as [Owoc, number][]) for (let i = 0; i < n; i++) addFruit(f);
 }
 
 export function saveGear() {
-  return { equip: gear.equip, bag: gear.bag, skills: gear.skills, magic: gear.magic, nasycenia: gear.imbue, zuzycie: gear.wear, strzaly: gear.ammo.strzaly, belty: gear.ammo.belty, naboje: gear.ammo.naboje };
+  return { equip: gear.equip, bag: gear.bag.concat(gear.overflow), resources: gear.resources.counts, skills: gear.skills, magic: gear.magic, nasycenia: gear.imbue, zuzycie: gear.wear, strzaly: gear.ammo.strzaly, belty: gear.ammo.belty, naboje: gear.ammo.naboje };
 }
 
 // ---------------------------------------------------------------- skills
@@ -219,7 +266,7 @@ export function hitChance(skill: Umiejetnosc, strong: boolean, bonus = 0) {
 
 /** How many times harder a strong attack of that kind hits. */
 export function strongFactor(skill: Umiejetnosc) {
-  if (item(gear.equip.bron)?.obrazenia) return 1.5;
+  if (skill === 'miecz' && item(gear.equip.bron)?.obrazenia) return WALKA.mocnyMnoznikLive;
   if (skill === 'miecz') return zTabeli(WALKA.miecz.mocnyMnoznik, skillLevel('miecz'));
   if (skill === 'luk') return WALKA.luk.mocnyMnoznik;
   return WALKA.mnoznikCzaru;
@@ -234,7 +281,7 @@ export function instaKillChance() {
 export function availableSkills(): Umiejetnosc[] {
   const out: Umiejetnosc[] = ['miecz'];
   const hasBow = item(gear.equip.bron)?.rodzaj === 'luk';
-  const bagBow = gear.bag.some((s) => 'item' in s && item(s.item)?.rodzaj === 'luk');
+  const bagBow = gear.bag.some((s) => s && 'item' in s && item(s.item)?.rodzaj === 'luk');
   if (hasBow || bagBow || gear.skills.luk > 0) out.push('luk');
   if (gear.magic) out.push('magia');
   return out;
@@ -291,9 +338,11 @@ export function jednoreczna(p: Przedmiot | undefined): boolean {
 
 /** The weapon in the second hand when it fights along (main hand one-handed or the stick, requirements met). */
 export function bronDrugiejReki(): Przedmiot | undefined {
-  const off = item(gear.equip.dystans);
-  if (!off || off.miejsce !== 'bron' || !jednoreczna(off) || weaponRequirement(off.id)) return undefined;
-  const main = item(gear.equip.bron);
+  return aktywnaDrugaBron(item(gear.equip.bron), item(gear.equip.dystans));
+}
+
+function aktywnaDrugaBron(main?: Przedmiot, off?: Przedmiot) {
+  if (!off || !jednoreczna(off) || weaponRequirement(off.id)) return undefined;
   if (main && main.id !== 'kijek' && !jednoreczna(main)) return undefined;
   return off;
 }
@@ -389,49 +438,69 @@ function mocUspiona(id: string | null | undefined) {
   return !!p?.mocWymaga && skillLevel(powerSkill(id)) < p.mocWymaga;
 }
 
-/** A blow of the weapon in hand: skill level + WALKA.zaMoc × its power (content/walka.ts). */
+/** Session state for level scaling and the ordinary live shot preview. */
 let poziomBroni = () => 1;
-export function ustawPoziomBroni(provider: () => number) { poziomBroni = provider; }
-
-/** Without a random source return the stable mean for HUD, enemy scaling and previews. */
-export function meleeDamage(los?: () => number) {
-  if (weaponRequirement(gear.equip.bron)) return 0;
-  return ciosJednej(item(gear.equip.bron), los) + drugaRekaDodaje(los);
+let walkaZKosztem = () => false;
+export function ustawPoziomBroni(provider: () => number, zasoby = () => false) {
+  poziomBroni = provider;
+  walkaZKosztem = zasoby;
 }
 
-/** Half of what the second-hand weapon would deal on its own (its own skill), added to every blow and shot. */
-function drugaRekaDodaje(los?: () => number) {
-  const off = bronDrugiejReki();
-  if (!off) return 0;
-  return DRUGA_REKA_UDZIAL * (off.rodzaj ? strzalJednej(off, los) : ciosJednej(off, los));
+function parametryBroni(p: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
+  const skill: Umiejetnosc = strzal ? (p?.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz';
+  // A locked item's card projects the earliest usable hit. Combat checks the lock before rolling.
+  const stopien = Math.max(skillLevel(skill), p?.wymaganySkill ?? 1);
+  const poziom = Math.max(poziomBroni(), p?.wymaganyPoziom ?? 1);
+  const premia = premiaBroni(poziom, stopien);
+  const sprawna = p && (strzal || !p.rodzaj) && (nowa || !isBroken(p.id));
+  const baza = bazaBroni(sprawna ? p : undefined);
+  const mnoznik = premia.mnoznik * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
+  return { baza, mnoznik, skill, stopien, premia, sprawna } as const;
 }
 
-function ciosJednej(p: Przedmiot | undefined, los?: () => number) {
-  // A bow or wand used as a club, or a broken sword, is no better than a stick.
-  if (p && !p.rodzaj && !isBroken(p.id)) {
-    const damage = obrazeniaBroni(p, poziomBroni(), skillLevel('miecz') - 1, los);
-    if (damage !== null) return damage;
-  }
-  const moc = p && !p.rodzaj && !isBroken(p.id) ? p.moc : 1;
-  return skillLevel('miecz') + WALKA.zaMoc * moc;
+/** Each active weapon rolls independently and uses its own training. Never round a partial hit. */
+function trafienie(main: Przedmiot | undefined, strzal: boolean, los?: () => number) {
+  if (weaponRequirement(main?.id)) return 0;
+  const { pierwsza, druga } = skladnikiCiosu(main, strzal, false);
+  return losujTrafienie(pierwsza.baza, los) * pierwsza.mnoznik
+    + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0);
 }
 
-/** A shot of the bow / a spell of the wand in hand (a magic item in the other hand adds its power to spells). */
-export function shotDamage(weapon: Przedmiot, los?: () => number) {
-  if (weaponRequirement(weapon.id)) return 0;
-  return strzalJednej(weapon, los) + (weapon.id === gear.equip.dystans ? 0 : drugaRekaDodaje(los));
-}
-
-function strzalJednej(weapon: Przedmiot, los?: () => number) {
-  const skill: Umiejetnosc = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
-  if (!isBroken(weapon.id)) {
-    const damage = obrazeniaBroni(weapon, poziomBroni(), skillLevel(skill) - 1, los);
-    if (damage !== null) return damage * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
-  }
+function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
+  const pierwsza = parametryBroni(main, strzal, nowa);
   const off = item(gear.equip.dystans);
-  // A magic item adds to spells, a quiver (second hand, rodzaj 'luk') to bow shots.
-  const extra = off?.miejsce === 'dystans' && off.rodzaj === skill ? off.moc : 0;
-  return (skillLevel(skill) + WALKA.zaMoc * ((isBroken(weapon.id) ? 1 : weapon.moc) + extra)) * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
+  const bron = aktywnaDrugaBron(main, off);
+  let druga: { baza: ZakresTrafienia; mnoznik: number } | undefined;
+  if (bron && !(strzal && main?.id === bron.id)) {
+    const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
+    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * DRUGA_REKA_UDZIAL };
+  } else if (strzal && main && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
+    && (!main.obrazenia || !pierwsza.sprawna)) {
+    // Quivers/orbs add power, never another weapon roll.
+    const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
+    druga = { baza: [extra, extra], mnoznik: 1 };
+  }
+  return { pierwsza, druga };
+}
+
+export function meleeDamage(los?: () => number) {
+  return trafienie(item(gear.equip.bron), false, los);
+}
+
+export function shotDamage(weapon: Przedmiot, los?: () => number) {
+  return trafienie(weapon, true, los);
+}
+
+/** Same base roll and multipliers as combat. Round only the final on-screen values. */
+export function podgladTrafienia(main: Przedmiot, nowa = false) {
+  const strzal = !!main.rodzaj && (main.rodzaj !== 'magia' || gear.magic);
+  const sila = strzal && main.rodzaj && walkaZKosztem() ? silaStrzalu(main.rodzaj, poziomBroni()) : 1;
+  const { pierwsza, druga } = skladnikiCiosu(main, strzal, nowa);
+  const udzial = (i: number) => druga ? druga.baza[i] * druga.mnoznik : 0;
+  const wynik = (i: number) => Math.round((pierwsza.baza[i] * pierwsza.mnoznik + udzial(i)) * sila);
+  const razem: ZakresTrafienia = [wynik(0), wynik(1)];
+  const wsparcie: ZakresTrafienia = [Math.round(udzial(0) * sila), Math.round(udzial(1) * sila)];
+  return { ...pierwsza, razem, druga: wsparcie, zablokowana: !!weaponRequirement(main.id) };
 }
 
 // ---------------------------------------------------------------- wear and arrows
@@ -463,9 +532,10 @@ export function useWeapon(id: string | null | undefined, wearOn: boolean): 'ok' 
     if (!p.szklany) return 'broken';
     // Glass shatters: the sword is gone.
     delete gear.wear[p.id];
-    for (const m of Object.keys(gear.equip) as Miejsce[]) if (gear.equip[m] === p.id) gear.equip[m] = m === 'bron' ? 'kijek' : null;
-    const at = gear.bag.findIndex((s) => 'item' in s && s.item === p.id);
-    if (at >= 0) gear.bag.splice(at, 1);
+    // Break only the used copy, never an identical spare in the backpack.
+    const worn = (Object.keys(gear.equip) as Miejsce[]).find(m => gear.equip[m] === p.id);
+    if (worn) gear.equip[worn] = worn === 'bron' ? 'kijek' : null;
+    else takeItem(p.id);
     return 'shattered';
   }
   const warnAt = Math.max(1, Math.round((c.max * ZUZYCIE.ostrzezenieProcent) / 100));
@@ -486,19 +556,19 @@ export function repair(id: string) {
 
 /** Owned items (worn first, then the backpack) that a shop could repair. */
 export function repairable(): string[] {
-  const ids = [...Object.values(gear.equip), ...gear.bag.map((s) => ('item' in s ? s.item : null))];
+  const ids = [...Object.values(gear.equip), ...gear.bag.map((s) => (s && 'item' in s ? s.item : null))];
   return [...new Set(ids.filter((id): id is string => !!id && repairCost(id) > 0))];
 }
 
 /** An owned axe that still cuts (worn or in the backpack), or null. */
 export function axe(): string | null {
-  const ids = [gear.equip.bron, ...gear.bag.map((s) => ('item' in s ? s.item : null))];
+  const ids = [gear.equip.bron, ...gear.bag.map((s) => (s && 'item' in s ? s.item : null))];
   return ids.find((id) => item(id)?.narzedzie === 'siekiera' && !isBroken(id)) ?? null;
 }
 
 /** Any axe owned, even a blunt one (the shop then doesn't offer another). */
 export function ownsAxe() {
-  return [gear.equip.bron, ...gear.bag.map((s) => ('item' in s ? s.item : null))].some((id) => item(id)?.narzedzie === 'siekiera');
+  return [gear.equip.bron, ...gear.bag.map((s) => (s && 'item' in s ? s.item : null))].some((id) => item(id)?.narzedzie === 'siekiera');
 }
 
 /** What a ranged weapon shoots (null for swords and magic). */
@@ -524,7 +594,7 @@ export function addAmmo(k: Amunicja, n: number) {
 
 /** Kinds of ammunition the owned ranged weapons (worn or in the backpack) shoot: the shop sells those. */
 export function ownedAmmo(): Amunicja[] {
-  const ids = [gear.equip.bron, ...gear.bag.map((s) => ('item' in s ? s.item : null))];
+  const ids = [gear.equip.bron, ...gear.bag.map((s) => (s && 'item' in s ? s.item : null))];
   const kinds = new Set(ids.map((id) => ammoOf(item(id))).filter((k): k is Amunicja => !!k));
   return (Object.keys(AMUNICJA) as Amunicja[]).filter((k) => kinds.has(k));
 }
@@ -550,33 +620,23 @@ export function defense() {
 export function blockChance() { return 0; }
 
 export function owns(id: string) {
-  return Object.values(gear.equip).includes(id) || gear.bag.some((s) => 'item' in s && s.item === id);
+  return Object.values(gear.equip).includes(id) || gear.bag.some((s) => s && 'item' in s && s.item === id);
 }
 
 /** Puts a new item on (if that slot is free) or into the backpack. */
 export function addItem(id: string): 'equipped' | 'bag' | false {
   const p = item(id);
   if (!p) return false;
-  if (p.pojazd || p.leczenie) {
-    if (gear.bag.length >= PLECAK.miejsc) return false;
-    gear.bag.push({ item: id });
-    return 'bag';
-  }
-  // Talismans always go into the backpack first: they work once dragged onto a talisman place.
-  if (TALIZMANY.includes(p.miejsce) && gear.bag.length < PLECAK.miejsc) {
-    gear.bag.push({ item: id });
-    return 'bag';
-  }
+  if (p.pojazd || p.leczenie) return storeSlot({ item: id }) ? 'bag' : false;
+  if (TALIZMANY.includes(p.miejsce) && storeSlot({ item: id })) return 'bag';
   const m = slotFor(p.miejsce);
   if (!konfliktRak(id, m) && !weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
     // A stick is not worth keeping when a real sword comes along (with a bow or wand it goes to the backpack).
-    if (gear.equip[m] === 'kijek' && (p.rodzaj || p.narzedzie) && gear.bag.length < PLECAK.miejsc) gear.bag.push({ item: 'kijek' });
+    if (gear.equip[m] === 'kijek' && (p.rodzaj || p.narzedzie)) storeSlot({ item: 'kijek' });
     gear.equip[m] = id;
     return 'equipped';
   }
-  if (gear.bag.length >= PLECAK.miejsc) return false;
-  gear.bag.push({ item: id });
-  return 'bag';
+  return storeSlot({ item: id }) ? 'bag' : false;
 }
 
 /** Where an item of that kind goes: a talisman takes the first free of the three talisman places. */
@@ -589,22 +649,21 @@ function slotFor(m: Miejsce): Miejsce {
 export function equipFromBag(index: number) {
   const s = gear.bag[index];
   if (!s || !('item' in s)) return;
-  const p = item(s.item)!;
-  if (p.pojazd || p.leczenie || weaponRequirement(p.id)) return;
+  const p = item(s.item);
+  if (!p || p.pojazd || p.leczenie || weaponRequirement(p.id)) return;
   const m = slotFor(p.miejsce);
   if (konfliktRak(s.item, m)) return;
   const worn = gear.equip[m];
   gear.equip[m] = s.item;
   if (worn && worn !== 'kijek') gear.bag[index] = { item: worn };
-  else gear.bag.splice(index, 1);
+  else gear.bag[index] = null;
   return m;
 }
 
 export function unequip(m: Miejsce): boolean {
   const worn = gear.equip[m];
   if (!worn || worn === 'kijek') return false;
-  if (gear.bag.length >= PLECAK.miejsc) return false;
-  gear.bag.push({ item: worn });
+  if (!storeSlot({ item: worn })) return false;
   gear.equip[m] = m === 'bron' ? 'kijek' : null;
   return true;
 }
@@ -625,14 +684,17 @@ export function wyjmijDoUpuszczenia(at: Place, expected: Slot): Slot | undefined
     gear.equip[at.m] = at.m === 'bron' ? 'kijek' : null;
     return expected;
   }
-  if (at.zone === 'bag' && gear.bag[at.i] === expected) return gear.bag.splice(at.i, 1)[0];
+  if (at.zone === 'bag' && gear.bag[at.i] === expected) {
+    gear.bag[at.i] = null;
+    return expected;
+  }
 }
 
 /** Takes one item away (a story item handed over in a mission): from the backpack first, else off the body. */
 export function takeItem(id: string): boolean {
-  const i = gear.bag.findIndex((s) => 'item' in s && s.item === id);
+  const i = gear.bag.findIndex((s) => s && 'item' in s && s.item === id);
   if (i >= 0) {
-    gear.bag.splice(i, 1);
+    gear.bag[i] = null;
     return true;
   }
   const m = (Object.keys(gear.equip) as Miejsce[]).find((k) => gear.equip[k] === id);
@@ -643,56 +705,61 @@ export function takeItem(id: string): boolean {
 
 /** Prepared food stays an ordinary saved item, also usable by item-based quests. */
 export function foodCount(id: string) {
-  return gear.bag.filter(s => 'item' in s && s.item === id).length
+  return gear.bag.filter(s => s && 'item' in s && s.item === id).length
     + Object.values(gear.equip).filter(v => v === id).length;
 }
 
 export function nextFood() {
-  return [...gear.bag.map(s => 'item' in s ? s.item : null), ...Object.values(gear.equip)]
+  return [...gear.bag.map(s => s && 'item' in s ? s.item : null), ...Object.values(gear.equip)]
     .map(id => item(id)).find(p => (p?.leczenie ?? 0) > 0);
 }
 
 // ---------------------------------------------------------------- fruit
 
-const goodsSlots = () => gear.bag.filter((s): s is Goods => 'goods' in s);
-const dropEmpty = () => (gear.bag = gear.bag.filter((s) => !('goods' in s) || goodsN(s) > 0));
+const goodsSlots = () => gear.bag.filter((s): s is Goods => !!s && 'goods' in s);
+const allGoods = () => [...goodsSlots(), gear.resources];
 
 export function addFruit(f: Owoc): boolean {
   const g = OWOCE[f].grupa;
+  if (g === 'surowce') {
+    const counts = gear.resources.counts;
+    counts[f] = (counts[f] ?? 0) + 1;
+    return true;
+  }
   const slot = goodsSlots().find((s) => s.goods === g && goodsN(s) < stosGrupy(g));
   if (slot) {
     slot.counts[f] = (slot.counts[f] ?? 0) + 1;
     return true;
   }
-  if (gear.bag.length >= PLECAK.miejsc) return false;
-  gear.bag.push({ goods: g, counts: { [f]: 1 } });
-  return true;
+  return storeSlot({ goods: g, counts: { [f]: 1 } });
 }
 
 /** Would one more of `f` fit in the backpack? */
 export function fruitFits(f: Owoc) {
   const g = OWOCE[f].grupa;
-  return goodsSlots().some((s) => s.goods === g && goodsN(s) < stosGrupy(g)) || gear.bag.length < PLECAK.miejsc;
+  return g === 'surowce' || goodsSlots().some((s) => s.goods === g && goodsN(s) < stosGrupy(g)) || !bagFull();
 }
 
 export function fruitCount(f: Owoc) {
+  if (OWOCE[f]?.grupa === 'surowce') return gear.resources.counts[f] ?? 0;
   return goodsSlots().reduce((n, s) => n + (s.counts[f] ?? 0), 0);
 }
 
-/** Every goods kind in the backpack with its count (the HUD notices what was picked up). */
+/** Every carried goods kind with its count (the HUD notices what was picked up). */
 export function goodsByKind() {
-  const out: Partial<Record<Owoc, number>> = {};
+  const out = { ...gear.resources.counts };
   for (const s of goodsSlots()) for (const [f, n] of Object.entries(s.counts) as [Owoc, number][]) out[f] = (out[f] ?? 0) + n;
   return out;
 }
 
 /** How many things of one group (all fruit, all vegetables…). */
 export function groupCount(g: Grupa) {
+  if (g === 'surowce') return goodsN(gear.resources);
   return goodsSlots().reduce((n, s) => n + (s.goods === g ? goodsN(s) : 0), 0);
 }
 
 export function fruitValue() {
-  return goodsSlots().reduce((v, s) => v + (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0), 0);
+  return allGoods().reduce((v, s) => v + (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0), 0);
 }
 
 // ---------------------------------------------------------------- healing potions (goods of the group 'mikstury')
@@ -707,7 +774,7 @@ export function addPotion() {
 }
 /** Would one more potion fit (a stack with room or a free slot)? */
 export function potionFits() {
-  return goodsSlots().some((s) => s.goods === 'mikstury' && goodsN(s) < MIKSTURY_MAKS) || gear.bag.length < PLECAK.miejsc;
+  return goodsSlots().some((s) => s.goods === 'mikstury' && goodsN(s) < MIKSTURY_MAKS) || !bagFull();
 }
 /** Takes one potion out of the backpack; false if there is none. */
 export function takePotion() {
@@ -721,14 +788,22 @@ export function totalFruit() {
 
 /** Takes `n` of one kind out of the backpack; false if there are not enough. */
 export function takeFruit(f: Owoc, n: number): boolean {
-  if (fruitCount(f) < n) return false;
+  const have = fruitCount(f);
+  if (!Number.isSafeInteger(n) || n < 0 || have < n) return false;
+  if (OWOCE[f]?.grupa === 'surowce') {
+    if (n === have) delete gear.resources.counts[f];
+    else gear.resources.counts[f] = have - n;
+    return true;
+  }
   for (const s of goodsSlots()) {
     const take = Math.min(n, s.counts[f] ?? 0);
     if (take) s.counts[f]! -= take;
     n -= take;
     if (!n) break;
   }
-  dropEmpty();
+  gear.bag.forEach((s, i) => {
+    if (s && 'goods' in s && !goodsN(s)) gear.bag[i] = null;
+  });
   return true;
 }
 
@@ -760,13 +835,13 @@ export function takeGroup(g: Grupa, n: number): number {
 
 /** What all the things of one group in the backpack are worth. */
 export function groupValue(g: Grupa) {
-  return goodsSlots().reduce((v, s) => v + (s.goods === g ? (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, c]) => a + c * OWOCE[f].cena, 0) : 0), 0);
+  return allGoods().reduce((v, s) => v + (s.goods === g ? (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, c]) => a + c * OWOCE[f].cena, 0) : 0), 0);
 }
 
 /** Only Grandma's fruit dialogue takes the whole harvest. Shops use sellGoodsKind. */
 export function sellGroup(g: 'owoce') {
   const v = groupValue(g);
-  gear.bag = gear.bag.filter((s) => !('goods' in s) || s.goods !== g);
+  gear.bag.forEach((s, i) => { if (s && 'goods' in s && s.goods === g) gear.bag[i] = null; });
   return v;
 }
 
@@ -774,9 +849,7 @@ export function sellGroup(g: 'owoce') {
 
 /** Puts an essence flask into the backpack; false if it is full. */
 export function addEssence(id: string): boolean {
-  if (gear.bag.length >= PLECAK.miejsc) return false;
-  gear.bag.push({ esencja: id });
-  return true;
+  return storeSlot({ esencja: id });
 }
 
 /** The essence working on that weapon now, with minutes left. */
@@ -821,8 +894,10 @@ export type Place = { zone: 'eq'; m: Miejsce } | { zone: 'bag' | 'chest'; i: num
  * slots when it is open. Returns a message for the player ('' = done quietly).
  */
 export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): string {
-  const bag: (Slot | null)[] = Array.from({ length: PLECAK.miejsc }, (_, i) => gear.bag[i] ?? null);
-  const list = (z: 'bag' | 'chest') => (z === 'bag' ? bag : chest!);
+  const valid = (p: Place) => p.zone === 'eq' || (Number.isInteger(p.i) && p.i >= 0 &&
+    p.i < (p.zone === 'bag' ? PLECAK.miejsc : chest?.length ?? 0));
+  if (!valid(from) || !valid(to)) return '';
+  const list = (z: 'bag' | 'chest') => (z === 'bag' ? gear.bag : chest!);
   const get = (p: Place): Slot | null => {
     if (p.zone === 'eq') {
       const id = gear.equip[p.m];
@@ -834,12 +909,14 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
     if (p.zone === 'eq') gear.equip[p.m] = s && 'item' in s ? s.item : p.m === 'bron' ? 'kijek' : null;
     else list(p.zone)[p.i] = s;
   };
-  const done = (msg = '') => {
-    gear.bag = bag.filter((s): s is Slot => !!s);
-    return msg;
-  };
   const a = get(from);
   if (!a || (from.zone === to.zone && (from.zone === 'eq' ? from.m === (to as { m: Miejsce }).m : from.i === (to as { i: number }).i))) return '';
+  // Old home chests can still hold resources. Taking them never displaces a bag item.
+  if (to.zone === 'bag' && isResource(a)) {
+    storeSlot(a);
+    put(from, null);
+    return '';
+  }
   // An essence onto a weapon: the weapon is imbued, the flask is used up.
   const targetId = to.zone === 'eq' ? gear.equip[to.m] : ((b) => (b && 'item' in b ? b.item : null))(get(to));
   if ('esencja' in a && (to.zone === 'eq' || (targetId && canImbue(targetId)))) {
@@ -847,9 +924,15 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
     const e = esencja(a.esencja)!;
     gear.imbue[targetId] = { e: e.id, until: Date.now() + e.minut * 60_000 };
     put(from, null);
-    return done(`${e.ikona} ${item(targetId)!.nazwa}: ${e.nazwa} działa przez ${e.minut} minut.`);
+    return `${e.ikona} ${item(targetId)!.nazwa}: ${e.nazwa} działa przez ${e.minut} minut.`;
   }
   const b = get(to);
+  if (from.zone === 'bag' && isResource(b)) {
+    storeSlot(b);
+    put(to, a);
+    put(from, null);
+    return '';
+  }
   if (to.zone === 'eq') {
     if ('item' in a) { const why = weaponRequirement(a.item); if (why) return why; }
     if (!('item' in a) || !fits(a.item, to.m)) return 'To tu nie pasuje.';
@@ -857,13 +940,13 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
       if (b && (!('item' in b) || !fits(b.item, from.m))) return 'To tu nie pasuje.';
       put(to, a);
       put(from, b);
-      return done();
+      return '';
     }
     const konflikt = konfliktRak(a.item, to.m);
     if (konflikt) return konflikt;
     put(to, a);
     put(from, b);
-    return done();
+    return '';
   }
   if (from.zone === 'eq') {
     // Taking something off: onto an empty cell, or swapping with a thing that fits there.
@@ -872,20 +955,20 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
     if (b && !('item' in b && fits(b.item, from.m))) return 'Połóż to na wolnym miejscu.';
     put(to, a);
     put(from, b);
-    return done();
+    return '';
   }
   if (b && 'goods' in a && 'goods' in b && a.goods === b.goods) {
     mergeGoods(a, b);
     if (!goodsN(a)) put(from, null);
-    return done();
+    return '';
   }
   put(to, a);
   put(from, b);
-  return done();
+  return '';
 }
 
 /** A usable pickaxe works from the backpack as well as the weapon slot. */
 export function pickaxe(): string | null {
-  return [gear.equip.bron, ...gear.bag.map(s => 'item' in s ? s.item : null)]
+  return [gear.equip.bron, ...gear.bag.map(s => s && 'item' in s ? s.item : null)]
     .find(id => item(id)?.narzedzie === 'kilof' && !isBroken(id)) ?? null;
 }

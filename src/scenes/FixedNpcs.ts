@@ -91,6 +91,16 @@ export class Walker {
       this.t = dir > 0 ? 0 : 1;
     } else this.dir = -this.dir;
   }
+  /** Keep the polyline cursor in sync when a street is closed. */
+  stepSafe(dt: number, canWalk: (a: Pt, b: Pt) => boolean) {
+    if (!dt) return 0;
+    const { li, seg, t, dir, x, y } = this;
+    const dx = this.step(dt);
+    if ((x === this.x && y === this.y) ||
+        (Math.hypot(dx, this.y - y) <= this.speed * dt + 1e-6 && canWalk({x, y}, this))) return dx;
+    Object.assign(this, { li, seg, t, x, y, dir: -dir });
+    return 0;
+  }
   step(dt: number): number {
     if (this.pauseLeft > 0) {
       this.pauseLeft -= dt;
@@ -351,7 +361,7 @@ export class FixedNpcs {
     this.list.push({ id: 'grazynka', walker: w, sprite, x: w.x, y: w.y });
   }
 
-  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean) {
+  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean, canWalk: (a: Pt, b: Pt) => boolean) {
     if (this.fixedDirty) { this.fixedDirty = false; this.placeLublinPeople(); }
     this.placeGrazynka(px, py, now);
     this.placeLuigi(px, py, now);
@@ -362,7 +372,7 @@ export class FixedNpcs {
         w.sprite.setVisible(false);
         continue;
       }
-      const dx = w.walker.step(dt);
+      const dx = w.walker.stepSafe(dt, canWalk);
       const my = w.walker.y - w.y;
       w.x = w.walker.x;
       w.y = w.walker.y;

@@ -60,10 +60,9 @@ html body.hud-comic-a #hud-tel .tel-czapka,html body.hud-comic-a #hud-tel .tel-f
 html body.hud-comic-a #hud-tel .tel-rurki{left:64px;top:6px;width:34px;height:52px}
 html body.hud-comic-a #hud-tel .tel-rura.hp{left:0!important}
 html body.hud-comic-a #hud-tel .tel-rura.st{left:22px!important}
-html body.hud-comic-a #hud-tel .tel-rura.hp i.p{background:#de4131;box-shadow:inset 3px 0 #ff8560,inset -3px 0 #9b231d}
+html body.hud-comic-a #hud-tel .tel-rura.hp i.p{background-image:none;box-shadow:inset 3px 0 #fff5,inset -3px 0 #0004}
 html body.hud-comic-a #hud-tel .tel-rura.st i.p{background:#e8ae2c;box-shadow:inset 3px 0 #ffe58b,inset -3px 0 #a36a20}
 html body.hud-comic-a #hud-tel .tel-rura.st.mana i.p{background:#398ad6;box-shadow:inset 3px 0 #9bd9ff,inset -3px 0 #245393}
-html body.hud-comic-a #hud-tel .tel-rura.hp.zatruty i.p{background:#79ab38;box-shadow:inset 3px 0 #b9e873,inset -3px 0 #3e6922}
 html body.hud-comic-a #hud-tel .tel-rura.st.slabo i.p{background:#c15e28}
 html body.hud-comic-a.hud-teleskop #hud .hud-plate,html body.hud-comic-a.hud-teleskop #hud .hud-money,html body.hud-comic-a.hud-teleskop #hud .hud-quest{background:#302b28!important;border:2px solid #19171b!important;border-radius:4px!important;box-shadow:0 0 0 2px #be913f,0 2px 0 3px #19171b,inset 0 2px #756047!important}
 html body.hud-comic-a.hud-teleskop #hud .hud-compass{border-radius:0!important;background:${frameUrl} center/100% 100% no-repeat!important}
@@ -72,7 +71,6 @@ html body.hud-comic-a #hud-ster button:focus-visible,html body.hud-comic-a #hud-
 @media(max-height:420px), (orientation:portrait) and (pointer:coarse){html body.hud-comic-a #hud-ster .hs-atak{width:96px;height:100px;bottom:calc(30px + env(safe-area-inset-bottom))}html body.hud-comic-a #hud-ster .hs-spec,html body.hud-comic-a #hud-ster .hs-lecz{background-image:${roundUrl}}
 html body.hud-comic-a #hud-ster .hs-spec{width:66px;height:69px;bottom:calc(39px + env(safe-area-inset-bottom))}html body.hud-comic-a #hud-ster .hs-lecz{width:52px;height:55px;bottom:calc(149px + env(safe-area-inset-bottom))}#hud-ster .hs-picker{right:calc(177px + env(safe-area-inset-right));bottom:env(safe-area-inset-bottom);width:86px}}
 @media(max-height:420px), (orientation:portrait) and (pointer:coarse){html body.hud-comic-a #hud-ster .hs-akcja{right:calc(178px + env(safe-area-inset-right));width:52px;height:55px;bottom:calc(125px + env(safe-area-inset-bottom))}}
-@media(prefers-reduced-motion:reduce){html body.hud-comic-a #hud-tel .tel-rura i{transition:none}}
 `;
   document.head.append(s);
 }

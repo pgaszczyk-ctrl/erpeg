@@ -24,7 +24,7 @@ export interface Przedmiot {
   nazwa: string;
   /** Gdzie się go zakłada. */
   miejsce: Miejsce;
-  /** Obrażenia (broń; kijek na 10. poziomie ≈ stalowy miecz 7 na 1.) albo obrona (zbroja, hełm, buty). */
+  /** Moc do wyznaczenia zakresu broni bez własnych widełek albo obrona pancerza. */
   moc: number;
   /** Shared artwork / weapon family. Existing IDs remain valid in saves and loot. */
   baza?: string;

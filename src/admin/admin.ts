@@ -5,7 +5,7 @@ import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
 import { UMIEJETNOSCI as ATAKI_BRONI } from '../content/umiejetnosci';
 import { itemIcon, itemLargeUrl } from '../ui/itemIcon';
 import { pancerze, kluczPancerza, ustawPancerze } from '../content/pancerz';
-import { bronie, kluczBroni, kluczTrwalosci, kodujZakres, ustawBronie } from '../content/bron';
+import { bazaBroni, bronie, kluczBroni, kluczTrwalosci, kodujZakres, ustawBronie } from '../content/bron';
 import { rpc } from '../api';
 import { CityMap } from '../map/CityMap';
 import { drawCity } from '../map/drawCity';
@@ -1143,7 +1143,7 @@ function atakiTab(main: HTMLElement) {
 async function bronTab(main: HTMLElement, query = '', editedId?: string) {
   const field = (label: string, input: HTMLElement) => el('label', { className: 'f' }, [el('span', {}, [label]), input]);
   main.append(el('h2', {}, ['⚔ Repozytorium broni']), el('p', { className: 'muted' }, [
-    'Zapisane ustawienia działają od kolejnego uruchomienia gry. Ustawienia walki zapisują się osobno dla TEST i produkcji. Do ustawionego zakresu gra dolicza +2% za każdy poziom postaci ponad pierwszy i +6% za każdy poziom wyszkolenia ponad początkowy.',
+    'Zapisane ustawienia działają od kolejnego uruchomienia gry. Ustawienia walki zapisują się osobno dla TEST i produkcji. Gra losuje obrażenia z zakresu broni. Każdy poziom postaci ponad pierwszy dodaje 2%. Poziomy umiejętności od 2 do 5 dodają po 6%, kolejne po 2%.',
   ]));
   let values: Record<string, number>;
   try { values = (await call<{ values: Record<string, number> }>('admin_settings', {})).values; ustawEdycjeBroni(values); ustawBronie(values); }
@@ -1154,19 +1154,20 @@ async function bronTab(main: HTMLElement, query = '', editedId?: string) {
   const attackName = (id: IdUmiejetnosci) => ATAKI_SPECJALNE.find(a => a.id === id)?.nazwa ?? id;
   const cards: { card: HTMLElement; searchable: string }[] = [];
   for (const p of bronie().sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'))) {
-    const range = p.obrazenia;
-    const min = el('input', { type: 'number', min: '1', max: '10000', step: '1', value: range ? String(range[0]) : '', 'aria-label': 'Minimum obrażeń', style: 'width: 90px' });
-    const max = el('input', { type: 'number', min: '1', max: '10000', step: '1', value: range ? String(range[1]) : '', 'aria-label': 'Maksimum obrażeń', style: 'width: 90px' });
+    const range = bazaBroni(p);
+    const min = el('input', { type: 'number', min: '1', max: '10000', step: '1', value: String(range[0]), 'aria-label': 'Minimum obrażeń', style: 'width: 90px' });
+    const max = el('input', { type: 'number', min: '1', max: '10000', step: '1', value: String(range[1]), 'aria-label': 'Maksimum obrażeń', style: 'width: 90px' });
     const damage = el('dd');
     const durability = el('dd');
     const updateStats = () => {
-      damage.textContent = p.obrazenia?.join('–') ?? `${p.moc} (wartość bazowa)`;
+      damage.textContent = bazaBroni(p).join('–');
       durability.textContent = `${p.wytrzymalosc ?? 'Bez zużycia'}${p.szklany ? ' · pęka po zużyciu' : ''}`;
     };
     updateStats();
     const msg = el('small', { className: 'msg', 'aria-live': 'polite' });
     const save = btn('Zapisz zakres', async () => {
       try {
+        if (min.value && Number(min.value) === Number(max.value)) throw new Error('Maksimum obrażeń musi być większe od minimum.');
         const n = kodujZakres(Number(min.value), Number(max.value)); save.disabled = reset.disabled = true;
         await call('admin_set_setting', { p_k: kluczBroni(p.id), p_v: n });
         values[kluczBroni(p.id)] = n; ustawBronie(values); updateStats();
@@ -1178,7 +1179,7 @@ async function bronTab(main: HTMLElement, query = '', editedId?: string) {
       save.disabled = reset.disabled = true;
       try { await call('admin_set_setting', { p_k: kluczBroni(p.id), p_v: null }); delete values[kluczBroni(p.id)]; ustawBronie(values);
         updateStats();
-        min.value = p.obrazenia ? String(p.obrazenia[0]) : ''; max.value = p.obrazenia ? String(p.obrazenia[1]) : '';
+        [min.value, max.value] = bazaBroni(p).map(String);
         msg.className = 'msg ok'; msg.textContent = 'Przywrócono domyślne.';
       } catch (e) { msg.className = 'msg bad'; msg.textContent = (e as Error).message; }
       finally { save.disabled = reset.disabled = false; }

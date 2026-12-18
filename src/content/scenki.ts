@@ -106,7 +106,7 @@ export const OPISY_SCENEK: Record<string, OpisScenki> = {
     trop: { pl: '👣 Świeże ślady butów i rozsypane gwoździe prowadzą na zaplecze. Ktoś szykuje tam skradziony towar.', en: '👣 Fresh boot prints and spilled nails lead behind the building. Someone is loading stolen goods there.' },
     zaWczesnie: { pl: 'Bandyci pilnują skrzyń. Najpierw ich przegoń.', en: 'Bandits are guarding the crates. Drive them off first.' },
     akcja: { pl: 'Otwórz bramę', en: 'Open the gate' },
-    final: { pl: '🚪 Otwierasz bramę zaplecza. Kupiec z naprzeciwka zabiera swój towar i wciska ci kilka monet.', en: '🚪 You open the yard gate. The shopkeeper from across the street takes back his goods and presses a few coins into your hand.' },
+    final: { pl: '🚪 Otwierasz bramę zaplecza. Kupiec z naprzeciwka zabiera swój towar i zostawia kilka monet przy skrzyniach.', en: '🚪 You open the yard gate. The shopkeeper from across the street takes back his goods and leaves a few coins by the crates.' },
     nagroda: { monety: [14, 26], exp: 30 },
   },
   studzienka: {
@@ -126,7 +126,7 @@ export const OPISY_SCENEK: Record<string, OpisScenki> = {
     trop: { pl: '🕳 Przy ścianie kopce świeżej ziemi i wyrwa. Kopacze wydrążyli przejście do czyichś zapasów.', en: '🕳 Mounds of fresh soil and a hole by the wall. Diggers have tunnelled into someone’s stores.' },
     zaWczesnie: { pl: 'Kopacze wciąż ryją przy wyrwie.', en: 'Diggers are still burrowing by the hole.' },
     akcja: { pl: 'Zatkaj wyrwę', en: 'Plug the hole' },
-    final: { pl: '🧱 Wyciągasz skrzynkę lokatora i zatykasz wyrwę cegłami. W skrzynce zostało coś dla ciebie.', en: '🧱 You pull out the tenant’s crate and plug the hole with bricks. Something in the crate is left for you.' },
+    final: { pl: '🧱 Ratujesz skrzynkę lokatora i zatykasz wyrwę cegłami.', en: '🧱 You rescue the tenant’s crate and plug the hole with bricks.' },
     nagroda: { monety: [10, 18], exp: 24 },
   },
   rog: {
@@ -153,7 +153,7 @@ export const OPISY_SCENEK: Record<string, OpisScenki> = {
     trop: { pl: '🍎 Nadgryzione jabłka na poboczu. Ktoś zebrał owoce w jednym miejscu i ich pilnuje.', en: '🍎 Bitten apples by the roadside. Someone has gathered fruit in one spot and is guarding it.' },
     zaWczesnie: { pl: 'Chochliki siedzą na koszu z owocami.', en: 'Imps are sitting on the fruit basket.' },
     akcja: { pl: 'Zbierz owoce', en: 'Take the fruit' },
-    final: { pl: '🧺 Kosz jest twój – owoce wracają do plecaka, a pod spodem leży kilka monet.', en: '🧺 The basket is yours – the fruit goes into your backpack, and a few coins lie underneath.' },
+    final: { pl: '🧺 Przechylasz kosz. Wypadają z niego jabłka i kilka monet.', en: '🧺 You tip the basket. Apples and a few coins tumble out.' },
     nagroda: { monety: [4, 10], exp: 20, owoce: ['jablko', 6] },
   },
   miedza: {

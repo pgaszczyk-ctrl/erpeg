@@ -103,3 +103,9 @@ export const zapiszZasoby = () => ({ s: Math.round(zasoby.s), m: Math.round(zaso
 
 // For browser tests (scripts/tests/browser-live.mjs).
 (globalThis as Record<string, unknown>).__zasoby = zasoby;
+
+/** Read before paying the cost. Inspecting a weapon must never spend stamina or mana. */
+export function silaStrzalu(skill: 'luk' | 'magia', poziom: number) {
+  if (skill === 'magia') return zasoby.m < ZASOBY.koszt.czar ? ZASOBY.czarBezMany : 1;
+  return ZASOBY.lukSilaMin + (1 - ZASOBY.lukSilaMin) * udzialStaminy(poziom);
+}

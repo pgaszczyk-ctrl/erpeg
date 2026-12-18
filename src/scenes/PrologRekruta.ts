@@ -398,7 +398,7 @@ export class PrologRekruta {
     this.h.dialog({title:tx('Łucznik','Archer'),text:tx('Dzięki. Jeden od przodu, drugi od tyłu — nie miałem nawet gdzie napiąć cięciwy.\n\nMam zapasowy łuk. Stary, ale sprawny. Weź go, razem ze strzałami. Pokażę ci, jak celować.','Thanks. One in front, one behind — I had no room to draw.\n\nI have an old spare bow. It still works. Take it and these arrows. I will show you how to aim.'),buttons:[tx('Wypróbuj łuk','Try the bow'),tx('Później','Later')],onChoose:i=>void this.change(()=>{
       claimOnce(p,'bow_received',()=>{this.receive('luk_rekruta');gear.ammo.strzaly=Math.min(200,gear.ammo.strzaly+20);});
       advance(p,'rescue_reward','bow_trial');
-      if(i===0){const at=gear.bag.findIndex(s=>'item'in s&&s.item==='luk_rekruta');if(at>=0)equipFromBag(at);else if(p.pendingRewards.includes('luk_rekruta')){p.pendingRewards.splice(p.pendingRewards.indexOf('luk_rekruta'),1);this.equipSafely('luk_rekruta');}}
+      if(i===0){const at=gear.bag.findIndex(s=>s&&'item'in s&&s.item==='luk_rekruta');if(at>=0)equipFromBag(at);else if(p.pendingRewards.includes('luk_rekruta')){p.pendingRewards.splice(p.pendingRewards.indexOf('luk_rekruta'),1);this.equipSafely('luk_rekruta');}}
       else advance(p,'bow_trial','rescue_return');
     })});
   }

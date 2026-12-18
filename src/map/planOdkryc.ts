@@ -5,6 +5,12 @@ type Entry = [number, number, RodzajOdkrycia, string, string];
 const kinds: RodzajOdkrycia[] = ['zapasy', 'zawor', 'depesza'];
 const roads = new Set(['major', 'medium', 'minor', 'pedestrian', 'path', 'track', 'service']);
 
+// Allow space for the socket on every side, including at a junction.
+export function clearVerge(city: CityMap, x: number, y: number) {
+  return !city.roadAt(x,y) && !city.roadAt(x+2,y) && !city.roadAt(x-2,y) &&
+    !city.roadAt(x,y+2) && !city.roadAt(x,y-2);
+}
+
 // The cell, not a feature number or tile, owns a single reward. The support
 // window includes the entire search radius, entrances and a walkability margin.
 // Postpone cells straddling a seam until both sides are present.
@@ -42,6 +48,7 @@ export function discoveryPlan(city: CityMap, m: number, excluded: (city: CityMap
           buildings.filter((b) => !b.open).map((b) => Math.round(b.x0 / m) + ',' + Math.round(b.y0 / m)),
         );
         if (homes.size < 6) continue;
+        const seed = (Math.imul(row, 73856093) ^ Math.imul(col, 19349663)) >>> 0;
         const candidates: Candidate[] = [];
         function add(x: number, y: number, bonus: number, name = '', post = false) {
           const d = Math.hypot(x - cx, y - cy) / m;
@@ -58,16 +65,18 @@ export function discoveryPlan(city: CityMap, m: number, excluded: (city: CityMap
             if (len < 2 * m) continue;
             const t = Math.max(0, Math.min(1, ((cx - p[i]) * dx + (cy - p[i + 1]) * dy) / (len * len)));
             const bonus = ['major', 'medium', 'pedestrian'].includes(l.kind) ? 95 : l.name ? 15 : 0;
-            for (const sign of [-1, 1])
-              add(
-                p[i] + dx * t - (sign * dy * 3 * m) / len,
-                p[i + 1] + dy * t + (sign * dx * 3 * m) / len,
-                bonus,
-                l.name || '',
-              );
+            // Work from the edge (roads have different widths). Try past the corner
+            // when the nearest point is inside a crossing. Reverse lines give the same set.
+            const side = ((seed & 1) ? 1 : -1) * (dx > 0 || (!dx && dy > 0) ? 1 : -1);
+            const verge = l.width/2 + (1.7 + (seed % 7)/10)*m;
+            for (const sign of [side,-side]) for (const shift of [0, -12, 12]) {
+              const u = t + shift*m/len;
+              if (u < 0 || u > 1) continue;
+              add(p[i]+dx*u-sign*dy*verge/len, p[i+1]+dy*u+sign*dx*verge/len,
+                bonus + (sign === side ? 2 : 0), l.name || '');
+            }
           }
         }
-        const seed = (Math.imul(row, 73856093) ^ Math.imul(col, 19349663)) >>> 0;
         const doors = sites.filter((p) => Math.abs(p.x - cx) < pad && Math.abs(p.y - cy) < pad);
         const old = [...city.odkrycia.query(area)].filter((p) => p.id.startsWith('lub:'));
         for (const { x, y, name, post } of candidates
@@ -77,7 +86,8 @@ export function discoveryPlan(city: CityMap, m: number, excluded: (city: CityMap
             continue;
           if (doors.some((p) => Math.hypot(p.x - x, p.y - y) < 48 * m)) continue;
           if (city.osobliwe.some((p) => Math.hypot(p.x - x, p.y - y) < 36 * m)) continue;
-          if (!city.isFree(x, y, 5, 5) || !city.nearPath(x, y)) continue;
+          if (!city.isFree(x, y, 5, 5) || city.isBlocked(x,y) || !city.nearPath(x, y)) continue;
+          if (!clearVerge(city,x,y)) continue;
           const land = city.areaKindsAt(x, y);
           if (land.some((k) => ['cemetery', 'water', 'military', 'farmland'].includes(k))) continue;
           if (!city.reachesFar(x, y, 24)) continue;

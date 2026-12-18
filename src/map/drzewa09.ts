@@ -1,4 +1,4 @@
-import { drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo, type PoraDrzewa } from '../gen';
+import { LICZBA_POKROJOW, drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo, type PoraDrzewa } from '../gen';
 
 // Drzewa overhaulu 09 (docs/paczka-dla-programisty/dane/gatunki_osm.json, SPEC_09 punkt 3): rozmieszczenie gęste
 // i deterministyczne we współrzędnych świata (px generatora = px mapy × 2), więc każdy kawałek mapy i każdy telefon
@@ -28,7 +28,30 @@ const KRATKA = 12;
 /** Kępy i polany (gatunki_osm.json kepy: szum w skali 120 px mapy, poniżej progu polana). */
 const KEPY_SKALA = 240, PROG_POLANY = 0.32;
 /** Ile wariantów każdego gatunku. */
-export const WARIANTY = 3;
+export const WARIANTY = LICZBA_POKROJOW;
+
+// Dziewięć klas w siatce świata. Każdy kwadrat 3×3 zawiera każdą klasę raz.
+// Przesunięcie kolumn w każdym rzędzie przełamuje regularność, bez zależności od kolejności generowania.
+function wariant(i: number, j: number) {
+  const x = i + Math.floor(hash(0, j, 519) * 3);
+  const w = ((j % 3 + 3) % 3) * 3 + ((x % 3 + 3) % 3);
+  return w === 8 && hash(i, j, 506) < 0.25 ? WARIANTY - 1 : w;
+}
+
+const KIERUNKI = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+// Próbki mieszczą się w marginesie mapy rodzajów. Woda ma pierwszeństwo przed aleją.
+function sasiedztwo(x: number, y: number, teren: (x: number, y: number) => Rodzaj | null, aleja: boolean) {
+  let droga = false;
+  for (const d of [10, 20, 32]) {
+    for (const [dx, dy] of KIERUNKI) {
+      const krok = dx && dy ? Math.round(d * 0.707) : d;
+      const r = teren(x + krok * dx, y + krok * dy);
+      if (r === 'woda') return 'woda';
+      if (aleja && d <= 20 && (r === 'bruk' || r === 'trakt' || r === 'droga')) droga = true;
+    }
+  }
+  return droga ? 'droga' : null;
+}
 
 /**
  * Drzewo: podstawa pnia (px generatora), gatunek, wariant; `c` = da się ściąć (ma zacios), `o` = dlaczego nie
@@ -42,21 +65,26 @@ export const idDrzewa = (t: { x: number; y: number }) => `${t.x},${t.y}`;
 export const OWOCOWE = new Set(['jablon', 'grusza', 'sliwa']);
 
 /** Drzewa, których podstawa leży w prostokącie świata (px generatora). `wolne` = czy nie stoi w budynku. */
-export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean): Drzewo09[] {
+export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean): Drzewo09[] {
   const out: Drzewo09[] = [];
   const kx0 = Math.floor(x0 / KRATKA), ky0 = Math.floor(y0 / KRATKA), kx1 = Math.floor((x0 + w - 1) / KRATKA), ky1 = Math.floor((y0 + h - 1) / KRATKA);
   for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
-    const x = kx * KRATKA + Math.floor((0.15 + hash(kx, ky, 501) * 0.7) * KRATKA);
-    const y = ky * KRATKA + Math.floor((0.15 + hash(kx, ky, 502) * 0.7) * KRATKA);
+    // OSM orchard: co trzecia kratka, mały rozrzut, sporadyczny ubytek w rzędzie.
+    // Testujemy właściwy punkt nawet gdy prostokąt przecina kratkę.
+    const sx = kx * KRATKA + 5 + Math.floor(hash(kx, ky, 510) * 3);
+    const sy = ky * KRATKA + 5 + Math.floor(hash(kx, ky, 511) * 3);
+    const sad = kx % 3 === 0 && ky % 3 === 0 && sadW?.(sx, sy) && rodzajW(sx, sy) === 'laka';
+    const x = sad ? sx : kx * KRATKA + Math.floor((0.15 + hash(kx, ky, 501) * 0.7) * KRATKA);
+    const y = sad ? sy : ky * KRATKA + Math.floor((0.15 + hash(kx, ky, 502) * 0.7) * KRATKA);
     if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h) continue;
     const r = rodzajW(x, y);
     const reg = r && REGULY[r];
-    if (!reg) continue;
+    if (!reg || (!sad && r === 'laka' && sadW?.(x, y))) continue;
     const odstep = reg.odstep * 2;
     let szansa = reg.gestosc * Math.min(1, (KRATKA * KRATKA) / (odstep * odstep));
     const kepa = szum(x / KEPY_SKALA + 31, y / KEPY_SKALA + 17);
     if (r !== 'trawa') szansa *= kepa < PROG_POLANY ? 0.15 : 1;
-    if (hash(kx, ky, 503) >= szansa) continue;
+    if (hash(kx, ky, 503) >= (sad ? 0.94 : szansa)) continue;
     // Pień na tym samym podłożu (nie na drodze, w wodzie ani przy samym brzegu) i nie w budynku.
     if (rodzajW(x - 3, y) !== r || rodzajW(x + 3, y) !== r || rodzajW(x, y - 3) !== r || rodzajW(x, y + 3) !== r) continue;
     if (!wolne(x, y)) continue;
@@ -66,9 +94,20 @@ export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodz
     // Skraj lasu: częściej krzaki.
     if (reg.skraj && g !== 'krzak' && [[32, 0], [-32, 0], [0, 32], [0, -32]].some(([dx, dy]) => rodzajW(x + dx, y + dy) !== r) && hash(kx, ky, 505) < 0.4) g = 'krzak';
     g = wedlugKlimatu(g, klimat, r!, hash(kx, ky, 508));
-    // Przy wodzie olchy i wierzby.
-    if (PRZY_WODZIE[g] && [[40, 0], [-40, 0], [0, 40], [0, -40], [28, 28], [-28, -28], [28, -28], [-28, 28]].some(([dx, dy]) => rodzajW(x + dx, y + dy) === 'woda')) g = PRZY_WODZIE[g];
-    const t: Drzewo09 = { x, y, g, w: Math.floor(hash(kx, ky, 506) * WARIANTY) };
+    if (sad) {
+      const u = hash(Math.floor(kx / 32), ky, 512);
+      g = u < 0.55 ? 'jablon' : u < 0.8 ? 'sliwa' : 'grusza';
+    }
+    const aleja = (r === 'park' || r === 'trawa') && !g.startsWith('krzak');
+    if (aleja || PRZY_WODZIE[g]) {
+      const obok = sasiedztwo(x, y, rodzajW, aleja);
+      if (obok === 'woda') g = PRZY_WODZIE[g] ?? g;
+      else if (obok === 'droga' && hash(kx, ky, 513) < 0.76) {
+        if (klimat === 'umiarkowany') g = 'topola';
+        else if (klimat === 'srodziemnomorski' || klimat === 'balkany') g = 'cyprys';
+      }
+    }
+    const t: Drzewo09 = { x, y, g, w: sad ? wariant(ky / 3, kx / 3) : wariant(kx, ky) };
     if (OWOCOWE.has(g)) t.o = 'sad';
     else if (!g.startsWith('krzak')) {
       // Ścinalne tylko w lasach i zaroślach, część drzew (gatunki_osm.json chop), i tylko gatunki z zaciosem.
@@ -116,10 +155,11 @@ function losuj(wagi: [string, number][], u: number) {
 /** Gotowe drzewa (gatunek × wariant), liczone raz. */
 const gotowe = new Map<string, Drzewo>();
 export function drzewoZ(g: string, w: number, pora: PoraDrzewa = 'lato'): Drzewo {
+  if (!GATUNKI[g].lisciaste) pora = 'lato';
   const k = `${g}-${w}-${pora}`;
   let d = gotowe.get(k);
   if (!d) {
-    d = drzewo(g, 1000 + w * 77 + g.length * 13, undefined, pora);
+    d = drzewo(g, 1000 + w * 77 + g.length * 13, undefined, pora, w);
     gotowe.set(k, d);
   }
   return d;

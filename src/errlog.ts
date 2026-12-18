@@ -1,6 +1,6 @@
 import { rpc, RPC } from './api';
 import { session } from './quests';
-import { note } from './log';
+import { note, redactCredentials } from './log';
 
 // Sends errors from players' devices to the server (table client_errors, seen
 // in the admin panel under "Błędy"): uncaught errors, failed promises, and a
@@ -29,6 +29,8 @@ function context() {
 }
 
 export function report(kind: string, message: string, stack?: string) {
+  message = redactCredentials(message, session.idik, session.token);
+  if (stack) stack = redactCredentials(stack, session.idik, session.token);
   note(`błąd ${kind}: ${message}`);
   const key = `${kind}:${message}`;
   if (seen.has(key) || sent >= MAX_REPORTS) return;

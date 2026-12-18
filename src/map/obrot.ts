@@ -12,3 +12,8 @@ export function ring(a:number[],q:number) {
   for(let i=0;i<a.length;i+=2){const p=rotate(a[i],a[i+1],q);b.push(p.x,p.y);}
   return b;
 }
+
+/** One clockwise camera turn advances two of the eight compass directions. */
+export function screenOctant(worldOctant: number, quarter: number) {
+  return (worldOctant + 2 * quarter) & 7;
+}

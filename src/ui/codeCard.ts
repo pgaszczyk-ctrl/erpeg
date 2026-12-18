@@ -4,23 +4,37 @@ import { askAccount } from './account';
 import { pixelLogo } from './logo';
 import { sciezkaGry } from '../sciezka';
 
-// The character's code: shown big as text, as a picture to save, and shared
-// to any app (WhatsApp, SMS…) with the phone's share menu (with a link that
-// opens the game and loads the character). No QR code: nothing to scan it with.
-
-/** Link that opens the game and loads this character. */
+// A reload stays in the same tab. Only a disposable reference belongs in
+// the URL. If storage is unavailable fall back to the ordinary load screen.
+const resumeKey = () => 'erpeg-resume:' + sciezkaGry();
 export function codeLink(name: string, code: string) {
-  return `${location.origin}${sciezkaGry()}#postac=${encodeURIComponent(name)}&kod=${code}`;
+  const base = location.origin + sciezkaGry();
+  try {
+    const id = crypto.randomUUID();
+    sessionStorage.setItem(resumeKey(), JSON.stringify({ id, name, code, until: Date.now() + 300_000 }));
+    return base + '#resume=' + id;
+  } catch {
+    return base + '#wczytaj';
+  }
 }
 
-/** Reads a character from a link like the one above (and clears it from the address bar). */
 export function codeFromLink(): { name: string; code: string } | null {
   const h = new URLSearchParams(location.hash.slice(1));
-  const name = h.get('postac');
-  const code = h.get('kod');
-  if (!name || !code) return null;
+  if (!h.has('resume') && !h.has('kod') && !h.has('postac')) return null;
   history.replaceState(null, '', sciezkaGry() + location.search);
-  return { name, code };
+  if (h.has('resume')) {
+    try {
+      const item = JSON.parse(sessionStorage.getItem(resumeKey()) ?? 'null');
+      if (!item || item.id !== h.get('resume')) return null;
+      sessionStorage.removeItem(resumeKey());
+      if (item.until > Date.now() && typeof item.name === 'string' && typeof item.code === 'string')
+        return { name: item.name, code: item.code };
+    } catch { /* Missing storage or corrupted tab state. */ }
+    return null;
+  }
+  // Existing players may only have their old saved link.
+  const name = h.get('postac'), code = h.get('kod');
+  return name && code ? { name, code } : null;
 }
 
 /** "Assign to the account" (e-mail or Google): then the character loads from the account's list. */
@@ -70,14 +84,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 
 /** Everything about one character's code. */
 export function codeCard(name: string, code: string): HTMLElement {
-  const link = codeLink(name, code);
-
-  const save = el('button', { type: 'button', className: 'm-btn', onclick: () => savePicture(name, code, link) }, ['📷 Zapisz jako obrazek']);
-  const share = el('button', { type: 'button', className: 'm-btn m-share', onclick: () => shareCode(name, code, link) }, ['📤 Wyślij sobie (WhatsApp, SMS…)']);
+  const save = el('button', { type: 'button', className: 'm-btn', onclick: () => saveCodePicture(name, code) }, ['📷 Zapisz jako obrazek']);
   const parts: (Node | string)[] = [
     el('div', { className: 'm-code-row' }, [el('span', {}, ['Imię:']), el('b', {}, [name])]),
     el('div', { className: 'm-idik' }, [prettyCode(code)]),
-    share,
+    el('p', { className: 'm-note' }, ['Zachowaj kod dla siebie. Kto zna imię i kod, ma dostęp do postaci.']),
     save,
     googleLink(name, code),
   ];
@@ -85,43 +96,15 @@ export function codeCard(name: string, code: string): HTMLElement {
   return el('div', { className: 'm-card' }, parts);
 }
 
-/**
- * Sends the code with the phone's own share menu (WhatsApp, Messenger, SMS,
- * e-mail…), with the code picture where the phone allows files; without a
- * share menu (most computers) it opens WhatsApp with the message ready.
- */
-export async function shareCode(name: string, code: string, link = codeLink(name, code)) {
-  const text = `Exp-lore – moja postać\nImię: ${name}\nKod: ${prettyCode(code)}\nGraj: ${link}`;
-  try {
-    if (navigator.share) {
-      const file = new File([await picture(name, code, link)], `exp-lore-${name}.png`, { type: 'image/png' });
-      const withFile = { title: 'Exp-lore', text, files: [file] };
-      if (navigator.canShare?.(withFile)) await navigator.share(withFile);
-      else await navigator.share({ title: 'Exp-lore', text });
-      return;
-    }
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') return; // closed the share menu
-  }
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-}
-
-/** The picture with name and code, as PNG. */
-async function picture(name: string, code: string, link: string): Promise<Blob> {
-  const c = await pictureCanvas(name, code, link);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
-}
-
-/** Downloads a picture with the name and code (e.g. to keep in the phone gallery). */
-async function savePicture(name: string, code: string, link: string) {
-  const c = await pictureCanvas(name, code, link);
+export function saveCodePicture(name: string, code: string) {
+  const c = pictureCanvas(name, code);
   const a = document.createElement('a');
   a.href = c.toDataURL('image/png');
   a.download = `exp-lore-${name}.png`;
   a.click();
 }
 
-async function pictureCanvas(name: string, code: string, _link: string) {
+function pictureCanvas(name: string, code: string) {
   const c = document.createElement('canvas');
   c.width = 360;
   c.height = 200;
@@ -140,7 +123,7 @@ async function pictureCanvas(name: string, code: string, _link: string) {
   g.fillText(prettyCode(code), 180, 140);
   g.fillStyle = '#9aa39a';
   g.font = '14px monospace';
-  g.fillText('imię + kod = twoja postać', 180, 178);
+  g.fillText('Prywatny kod • nie udostępniaj', 180, 178);
   return c;
 }
 

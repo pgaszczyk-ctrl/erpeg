@@ -1,8 +1,9 @@
 import { itemIcon, goodsPicture, rzeczUrl } from './itemIcon';
 import { palecPrzewija, ustawTrzymanie } from './przewijanie';
 import { naEkranie } from '../obrot';
+import { tx } from '../i18n';
 import { item, goodsN, goodsLabel, imbueOf, gear, type Slot, type Place } from '../inventory';
-import { JAKOSCI_BRONI, JAKOSCI_PANCERZA, MIEJSCA, type Miejsce } from '../content/przedmioty';
+import { JAKOSCI_BRONI, JAKOSCI_PANCERZA, PLECAK, MIEJSCA, type Miejsce } from '../content/przedmioty';
 import { GRUPY } from '../content/sklepy';
 import { esencja } from '../content/esencje';
 import { rzadkoscPrzedmiotu, RZADKOSCI } from '../content/rzadkosc';
@@ -120,7 +121,23 @@ export function slotCell(s: Slot | null, place: Place, extra = '') {
   return c;
 }
 
-function placeOf(c: HTMLElement): Place | null {
+/** Backpack coordinates are shared by all views. Never filter before assigning data-key. */
+export function bagCells(lockedRows = false) {
+  const cells = Array.from({ length: PLECAK.miejsc }, (_, i) =>
+    slotCell(gear.bag[i] ?? null, { zone: 'bag', i }));
+  if (lockedRows) {
+    const lock = el('div', 'k-zablokowane');
+    lock.title = tx('10 zablokowanych miejsc', '10 locked slots');
+    lock.setAttribute('role', 'img');
+    lock.setAttribute('aria-label', lock.title);
+    for (let i = 0; i < 10; i++) lock.append(el('span'));
+    lock.append(el('b'));
+    cells.push(lock);
+  }
+  return cells;
+}
+
+export function placeOf(c: HTMLElement): Place | null {
   const z = c.dataset.zone;
   if (!z || c.dataset.key == null) return null;
   return z === 'eq' ? { zone: 'eq', m: c.dataset.key as Miejsce } : { zone: z as 'bag' | 'chest', i: Number(c.dataset.key) };
@@ -177,7 +194,7 @@ export function slotDrag(root: HTMLElement, h: { drop: (from: Place, to: Place) 
       d.ghost.remove();
       const t = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('.sl-cell');
       const to = t && root.contains(t) ? placeOf(t) : null;
-      if (to) h.drop(d.from, to);
+      if (to && e.type === 'pointerup') h.drop(d.from, to);
     } else if (e.type === 'pointerup' && !d.zly && !palecPrzewija() && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= PROG) h.tap(d.from);
   };
   root.addEventListener('pointerdown', down);

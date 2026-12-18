@@ -1,7 +1,7 @@
-import { gear, goodsN, stosGrupy, moveThing, type Slot, type Place } from '../inventory';
+import { gear, isResource, goodsN, stosGrupy, moveThing, type Slot, type Place } from '../inventory';
 import { PLECAK } from '../content/przedmioty';
 import { session } from '../quests';
-import { slotCell, slotDrag, slotLabel } from './slots';
+import { bagCells, slotCell, slotDrag, slotLabel } from './slots';
 
 // The chest (at home, or at the hotel where the hero sleeps): the same grids as
 // the equipment page – the chest on top, the backpack below (both 5 columns × 4 rows) – plus
@@ -44,6 +44,10 @@ export function showChest(onClose: () => void, where = 'w twoim domku') {
     const a = from === 'bag' ? gear.bag[at.i] : chest[at.i];
     if (!a) return;
     const to: 'bag' | 'chest' = from === 'chest' ? 'bag' : 'chest';
+    if (to === 'bag' && isResource(a)) {
+      moveThing(at, { zone: 'bag', i: 0 }, chest);
+      return;
+    }
     const n = to === 'bag' ? PLECAK.miejsc : chest.length;
     const at2 = (j: number): Slot | null => (to === 'bag' ? gear.bag[j] ?? null : chest[j]);
     if ('goods' in a) {
@@ -92,7 +96,7 @@ export function showChest(onClose: () => void, where = 'w twoim domku') {
     tabs.style.gridTemplateColumns = `repeat(${Math.min(pages, 5)}, 1fr)`;
     const first = page * SKRZYNIA_NA_STRONE;
     chestGrid.replaceChildren(...Array.from({ length: SKRZYNIA_NA_STRONE }, (_, k) => slotCell(chest[first + k] ?? null, { zone: 'chest', i: first + k })));
-    bagGrid.replaceChildren(...Array.from({ length: PLECAK.miejsc }, (_, i) => slotCell(gear.bag[i] ?? null, { zone: 'bag', i })));
+    bagGrid.replaceChildren(...bagCells());
   };
   dispose = slotDrag(wrap, {
     drop: (from, to) => {
