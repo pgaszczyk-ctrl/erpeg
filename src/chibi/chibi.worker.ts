@@ -12,5 +12,5 @@ self.onmessage = (e: MessageEvent<{ id: number; o: unknown; yaw: number; faza: n
     self.postMessage({ id, failed: true });
     return;
   }
-  (self as unknown as Worker).postMessage({ id, w: r.w, h: r.h, ox: r.ox, oy: r.oy, ostrze: r.ostrze, lina: r.lina, px: r.px.buffer }, [r.px.buffer]);
+  (self as unknown as Worker).postMessage({ id, w: r.w, h: r.h, ox: r.ox, oy: r.oy, baza: r.baza, ostrze: r.ostrze, lina: r.lina, px: r.px.buffer }, [r.px.buffer, ...(r.baza ? [r.baza.tlo.buffer, r.baza.z.buffer] : [])]);
 };

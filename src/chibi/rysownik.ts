@@ -52,7 +52,7 @@ const ciemniej = (hex, dl = -0.14) => { const c = przesun(hexc(hex), 0, 0, dl); 
 
 // pozy ataków: kierunek ręki od barku (jednostkowy) i kierunek broni
 const n3 = v => { const d = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / d, v[1] / d, v[2] / d]; };
-function pozaReki(pz, sx, ty) {
+export function pozaReki(pz, sx, ty) {
   const bark = [sx * 2.8, ty + 1.6, 0];
   let dir, w;
   if (pz.typ === 'lina') {
@@ -197,14 +197,14 @@ function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm, grzywka = 0, deta
 // ---------- model postaci ----------
 // jednostki: piksele świata przy wysokości 20; y w górę, z do patrzącego, postać patrzy w +z
 // Obie dłonie na tej samej osi modelu. Pozycja w marszu zależy od bryły i kroku.
-const CHWYTY = {
+export const CHWYTY = {
   wielki_miecz: { os: [.58, .77, .44], rozstaw: 2.15, x: 1.15, y: -.58 },
   topor: { os: [.85, .42, .43], rozstaw: 3.75, wysokosc: 3.55, koniec: 8.5, x: .15, y: -.48 },
   buzdygan: { os: [.78, .54, .52], rozstaw: 4.1, wysokosc: 2.45, koniec: 7.8, x: .45, y: -.22 },
   mlot: { os: [.74, .57, .51], rozstaw: 4.65, wysokosc: 3.4, koniec: 7.6, x: .52, y: -.18 },
 };
 
-function chwytOburacz(o, ty, sx) {
+export function chwytOburacz(o, ty, sx) {
   const typ = o.eq?.bron?.ksztalt;
   const chwyt = CHWYTY[typ];
   if (!chwyt) return null;
@@ -327,8 +327,17 @@ function model(o, faza) {
   // ręce
   // Kufer: zgięty łokieć, jednoręczny miecz ukośnie przed tułowiem.
   const mieczKufra = o.portret && o.calyStroj && !o.poza && eq.bron?.ksztalt === 'miecz';
+  // Keep the clean walking pose for cuts that arrive before the full attack sprite.
+  const warstwa = o.warstwaBroni && !o.przewrot && !o.biwak && !o.portret
+    && (!chod || Number.isInteger(faza*4));
+  const dwie = !!CHWYTY[eq.bron?.ksztalt] || ['luk','kusza','lina'].includes(eq.bron?.ksztalt)
+    || (eq.bron?.ksztalt === 'karabin' && (!eq.druga || eq.druga.ksztalt === 'kolczan'));
+  const lewaRuchoma = dwie || eq.druga?.typ === 'bron' || eq.druga?.ksztalt === 'kula';
+  const ramiona = [];
+  const osloniety = o.detalBohatera && !o.portret && (o.tarcza || ['tarcza_okragla', 'tarcza_herbowa'].includes(eq.druga?.ksztalt));
   const rekaL = chod ? -sw * (bieg ? 2.85 : 1.95) * tyl : 0, rekaP = -rekaL;
   for (const [sx, dz, bron] of [[-1, rekaL, false], [1, rekaP, true]]) {
+    const startReki = czesci.length;
     const bark = [sx * 2.8, ty + 1.6 + sx * skret * .26, sx * skret];
     let dlon = bron && o.bron ? [sx * 3.6, ty - 1.0, 1.2] : [sx * 3.6, ty - 1.4, dz];
     if (chod) {
@@ -347,6 +356,19 @@ function model(o, faza) {
     }
     if (o.przewrot) dlon = [sx * 2.4, ty + .35, 3.2];
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
+    if (o.detalBohatera && !pz && !o.przewrot && !o.biwak && (bron ? eq.bron : eq.druga)?.ksztalt === 'pistolet') {
+      dlon = [sx*3.4,ty-.26+sx*.17, (bron ? 4.12 : 3.25)+dz*.14];
+    }
+    if (bron && osloniety && chod && !pz && ['miecz','szabla'].includes(eq.bron?.ksztalt)) {
+      // Carry clear of the rim. A sideways blade projects into the torso in profile.
+      dlon[2] = 2.72 + dz*.18;
+      o._w = n3([.52, -.08, .87]);
+    }
+    if (!bron && osloniety) {
+      // Carry the shield ahead of the chest even at the rear of the stride.
+      // Brace the elbow during a cut instead of swinging the shield through the body.
+      dlon = [-3.45, ty - .58 + Math.abs(dz)*.12, 3.82 + (pz ? .18 : dz*.13)];
+    }
     if (A) {
       const rekaMat = zb && zb.ksztalt !== 'skora' ? 'eqZ' : 'mundur';
       const lokiec = [(bark[0] + dlon[0]) / 2 + sx * .24, (bark[1] + dlon[1]) / 2 - .18,
@@ -362,6 +384,10 @@ function model(o, faza) {
     } else {
       add(rbox([(bark[0] + dlon[0]) / 2, (bark[1] + dlon[1]) / 2 + 0.3, (bark[2] + dlon[2]) / 2], [0.9, 1.6, 0.9], 0.25, sx * 0.12), 'mundur');
       add(rbox(dlon, [0.95, 0.95, 0.95], 0.35), 'skora');
+    }
+    if (warstwa && (bron || lewaRuchoma)) {
+      ramiona.push(bark);
+      for (let i=startReki; i<czesci.length; i++) czesci[i].ruchoma = true;
     }
     if (sx === 1) o._dlon = dlon; else o._dlonL = dlon;
   }
@@ -500,16 +526,31 @@ function model(o, faza) {
   if (zb?.ksztalt === 'plaszcz') plaszczEq(add, ty, A, opoznienieDodatkow);
   if (o.naramiennik || zb?.naramiennik) add(A ? elip([3.3, ty + 2.0, 0], [1.6, 1.0, 1.6]) : rbox([3.3, ty + 1.9, 0], [1.5, 0.8, 1.5], 0.3), 'mosiadz', { fasety: !A });
   if (o.kaptur) add(A ? elip([0, hy - 2.2, -hr * 0.8], [hr * 0.9, 2.0, 1.6]) : rbox([0, hy - 2.2, -hr * 0.8], [hr * 0.85, 1.7, 1.4], 0.5), o.kaptur);
-  if (eq.druga) drugaEq(add, eq.druga, o, ty);
+  const startDrugiej = czesci.length;
+  if (osloniety) {
+    // Rotate the face outwards around the grip. Both profiles show the rim and boss.
+    const [x,y,z] = o._dlonL, c = [x-.62,y+.2,z+.96];
+    const tarcza = (sdf, mat, ext) => add(p => {
+      const dx = p[0]-c[0], dz = p[2]-c[2];
+      return sdf([c[0]+.707107*(dx+dz),p[1],c[2]+.707107*(dz-dx)]);
+    }, mat, ext);
+    drugaEq(tarcza, eq.druga ?? {ksztalt:'tarcza_okragla'}, o, ty, c);
+    if (!eq.druga) Object.assign(kd, {eqD:k.stal ?? '#a9b1bd', eqDc:'#737f98', eqD2:'#d0a548', eqDz:'#ffe09a'});
+  }
+  else if (eq.druga) drugaEq(add, eq.druga, o, ty);
   else if (o.tarcza) {
     const c = [-4.6, ty - 0.2, 1.3];
     if (A) { add(elip(c, [2.1, 2.5, 0.45]), 'mosiadz'); add(elip([c[0], c[1], c[2] + 0.35], [1.7, 2.1, 0.3]), 'stal', { wzor: 'szachy', cc: c }); }
     else { add(rbox(c, [2.0, 2.4, 0.35], 0.4), 'mosiadz'); add(rbox([c[0], c[1], c[2] + 0.3], [1.6, 2.0, 0.25], 0.3), 'stal', { wzor: 'szachy', cc: c }); }
   }
   const d = o._dlon;
+  if (warstwa && lewaRuchoma && eq.druga?.ksztalt !== 'kolczan')
+    for (let i=startDrugiej; i<czesci.length; i++) czesci[i].ruchoma = true;
+  const startBroni = czesci.length;
   const eb = eq.bron, ks = eb?.ksztalt;
   let ostrze;
-  if (eb && o.poza && o.poza.typ === 'luk' && o._lewa && ks !== 'luk') bronStrzelecka(add, eb, o._lewa, d);
+  if (ks === 'pistolet' && o.poza?.typ === 'luk') bronEq(add, eb, d, [0,0,1], ty);
+  else if (eb && o.poza && o.poza.typ === 'luk' && o._lewa && ks !== 'luk') bronStrzelecka(add, eb, o._lewa, d);
   else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty, false, mieczKufra ? Math.PI / 2 : o.poza?.roll);
   else if (o.poza && o.poza.typ === 'luk' && o._lewa) {
     const dl = eb?.dl || 1, mb = eb ? 'eqB' : 'drewno';
@@ -566,7 +607,8 @@ function model(o, faza) {
       add(elip([d[0] - 2.3, ty + 7.1, d[2]], [1.2, 0.7, 0.5]), 'lisc'); add(elip([d[0] + 0.9, ty + 7.4, d[2]], [1.2, 0.7, 0.5]), 'lisc'); }
   }
   if (o.pas) czesci[czesci.findIndex(c => c.wzor === 'tulow')].skos = 1;
-  return { czesci, k, A, hy, hr, ty, ostrze, lina: ks === 'lina' ? d : undefined, kolory: kd, kolorOczu: o.kolorOczu, usta: o.portret ? { y: -.30, w: .136, h: .04, usmiech: .45 } : o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
+  if (warstwa) for (let i=startBroni; i<czesci.length; i++) czesci[i].ruchoma = true;
+  return { czesci, k, A, hy, hr, ty, ramiona, ostrze, lina: ks === 'lina' ? d : undefined, kolory: kd, kolorOczu: o.kolorOczu, usta: o.portret ? { y: -.30, w: .136, h: .04, usmiech: .45 } : o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
 }
 
 // ---------- ekwipunek z opisu (content/naPostaci.ts): każdy przedmiot ze swoim kształtem i kolorami ----------
@@ -638,7 +680,7 @@ function helmEq(add, h, hy, hr) {
 }
 
 // The moving part of the silhouette follows the local animation plane, including during a spin.
-function osRuchu(w, roll) {
+export function osRuchu(w, roll) {
   const x = n3([w[2], 0, -w[0]]), y = [w[1] * x[2], Math.hypot(w[0], w[2]), -w[1] * x[0]];
   return x.map((v, i) => v * Math.cos(roll) + y[i] * Math.sin(roll));
 }
@@ -653,6 +695,7 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
     if (ks === 'kostur' || ks === 'galaz') w = n3([.22 * sx, 1, .05]);
     else if (ks === 'miecz') w = n3([.9 * sx, -.48, .42]);
     else if (ks === 'szabla') w = n3([.8 * sx, -.25, .65]);
+    else if (ks === 'pistolet') w = n3([.36 * sx, -.21, 1]);
     else if (ks === 'karabin' || ks === 'kusza') w = n3([.5 * sx, -.32, 1]);
     else if (ks === 'rozdzka') w = n3([0.45 * sx, 1, 0.1]);
     else w = n3([0.5 * sx, -0.8, 0.3]);
@@ -777,17 +820,17 @@ function bronStrzelecka(add, b, h, r) {
   if (ks === 'kusza') add(kaps([h[0] - 2.3, h[1], h[2] + 1.2], [h[0] + 2.3, h[1], h[2] + 1.2], 0.33), 'eqB', { cienka: 1 });
 }
 
-function drugaEq(add, dd, o, ty) {
+function drugaEq(add, dd, o, ty, uchwyt) {
   const ks = dd.ksztalt, sw = dd.poswiata ? { swieci: dd.poswiata } : {};
   // druga broń jednoręczna (1.072): w lewej dłoni, odbicie lustrzane pozy prawej
   if (dd.typ === 'bron') { const L = o._lewa || o._dlonL; if (L) bronEq(add, dd, L, undefined, ty, true); return; }
   if (ks === 'tarcza_okragla' || ks === 'tarcza_herbowa') {
-    const c = [-4.6, ty - 0.2, 1.3], okr = ks === 'tarcza_okragla';
+    const c = uchwyt ?? [-4.6, ty - 0.2, 1.3], okr = ks === 'tarcza_okragla';
     const ksz = (cc, rr) => { const e = elip(cc, rr); return okr ? e : p => Math.max(e(p), p[1] - (cc[1] + rr[1] * 0.55)); };
-    const R = okr ? [2.1, 2.5, 0.45] : [2.1, 3.0, 0.45];
+    const R = uchwyt ? [2.5, okr ? 2.75 : 3.25, .53] : [2.1, okr ? 2.5 : 3, .45];
     add(ksz(c, R), 'eqD2');
     add(ksz([c[0], c[1] + (okr ? 0 : -0.15), c[2] + 0.35], [R[0] - 0.4, R[1] - 0.45, 0.3]), 'eqD', { wzor: 'deskiEq', cc: c });
-    add(sph([c[0], c[1] - (okr ? 0 : 0.3), c[2] + 0.75], 0.6), 'eqDz', { fasety: true });
+    add(sph([c[0], c[1] - (okr ? 0 : 0.3), c[2] + 0.75], uchwyt ? .78 : .6), 'eqDz', { fasety: true });
     return;
   }
   if (ks === 'kolczan') {
@@ -857,7 +900,8 @@ function renderuj(o, yaw, faza, H) {
   const kol = Object.assign(KOLOR_MAT(m.k), m.kolory || {});
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const loc = (w) => [cy * w[0] - sy * w[2], w[1], sy * w[0] + cy * w[2]];
-  const sdf = p => { let best = 1e9, idx = -1; for (let i = 0; i < m.czesci.length; i++) { const d = m.czesci[i].sdf(p); if (d < best) { best = d; idx = i; } } return [best, idx]; };
+  let bryly = m.czesci;
+  const sdf = p => { let best = 1e9, idx = -1; for (let i = 0; i < bryly.length; i++) { const d = bryly[i].sdf(p); if (d < best) { best = d; idx = i; } } return [best, idx]; };
   // całe ciało: uniesienie (skok), spłaszczenie przy lądowaniu, pochylenie w biegu, przechył przy uniku
   const un = o.unos || 0, sy0 = o.sy || 1, pch = o.pochyl || 0, prz = o.przechyl || ((!o.stwor && !o.poza && (o.chod || o.bieg)) ? Math.cos(faza*2*Math.PI) * (o.bieg ? -.048 : -.034) : 0);
   const cp = Math.cos(pch), sp = Math.sin(pch), cr = Math.cos(prz), sr = Math.sin(prz);
@@ -943,6 +987,7 @@ function renderuj(o, yaw, faza, H) {
         if (pasmo < -.72 && h < 5.3) ton = Math.max(0,ton-1);
         if (h < -1.6) ton = Math.max(0,ton-1);
       }
+      if (detal && (mat === 'eqDz' || mat === 'eqD2') && o.eq?.druga?.ksztalt?.startsWith('tarcza')) ton = Math.min(3,ton+1);
       if (cz.podeszwa !== undefined && pt[1] < cz.podeszwa + .44) ton = 0;
       if (mat === 'szal') ton = Math.max(1,ton);
     }
@@ -1066,7 +1111,30 @@ function renderuj(o, yaw, faza, H) {
       if (px[i * 4 + 3] >= 128) { grunt = Math.floor(i / W) + 1; break; }
     }
   }
-  return { w: W, h: HH, px, ox, oy: grunt, ostrze, lina: m.lina ? rzutOstrza(m.lina) : undefined };
+  // Trace only the pixels hidden by the resting arm and weapon, once per cached step.
+  // The byte depth buffer lets a moving blade pass behind the head or shield.
+  let baza;
+  if (m.ramiona?.length) {
+    const tlo = px.slice(), z = new Uint8Array(W*HH);
+    bryly = m.czesci.filter(c => !c.ruchoma);
+    for (let i=0; i<buf.length; i++) {
+      const b = buf[i];
+      if (!b) continue;
+      if (!m.czesci[b.czesc].ruchoma) { z[i] = Math.round((56-b.t)*6); continue; }
+      const h = promien((i%W+.5-ox)/s, (oy-Math.floor(i/W)-.5)/s);
+      if (h) {
+        z[i] = Math.round((56-h.t)*6);
+        tlo.set(rampa(kol[bryly[h.idx].mat] ?? '#53412c')[1], i*4);
+      } else tlo.fill(0,i*4,i*4+4);
+    }
+    for (let i=W; i<buf.length-W; i++) {
+      if (z[i]) continue;
+      if (z[i-1] || z[i+1] || z[i-W] || z[i+W]) tlo.set([22,14,32,255],i*4);
+      else tlo.fill(0,i*4,i*4+4);
+    }
+    baza = { tlo, z, bron:o.warstwaBroni, barki:m.ramiona.map(rzutOstrza), ty:m.ty };
+  }
+  return { w: W, h: HH, px, ox, oy: grunt, ...(baza && {baza}), ostrze, lina: m.lina ? rzutOstrza(m.lina) : undefined };
 }
 
 // fasety „low-poly”: normalna przyciągnięta do 8 kierunków × 4 pochyleń

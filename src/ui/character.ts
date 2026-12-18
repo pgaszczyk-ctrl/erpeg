@@ -245,15 +245,13 @@ function portretEkwipunku() {
   let nr = 0, wToku = 0;
   let klucz = '';
   let stroj: Record<string, unknown>;
-  const rysuj = (w: number, h: number, px: Uint8ClampedArray<ArrayBuffer>) => {
-    let l = w, r = -1, t = h, b = -1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y*w+x)*4+3]) {
-      l = Math.min(l,x); r = Math.max(r,x); t = Math.min(t,y); b = Math.max(b,y);
-    }
-    if (r < l) return;
-    obraz.width = r - l + 1;
-    obraz.height = b - t + 1;
-    obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), -l, -t);
+  // One camera for the entire outfit catalogue, including the wizard's hat.
+  // Align the model's origin, never the outer pixels of hair, boots or a blade.
+  const stopy = Math.ceil(H * 1.21);
+  obraz.width = Math.ceil(H * 1.03);
+  obraz.height = stopy + Math.ceil(H * .14);
+  const rysuj = (w: number, h: number, ox: number, oy: number, px: Uint8ClampedArray<ArrayBuffer>) => {
+    obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), Math.round(obraz.width / 2 - ox), stopy - oy);
     obraz.removeAttribute('aria-busy');
   };
   const zamknij = () => {
@@ -263,8 +261,8 @@ function portretEkwipunku() {
   };
   const lokalnie = () => {
     zamknij();
-    const { w, h, px } = renderuj(stroj, -.38, 0, H);
-    rysuj(w, h, px);
+    const { w, h, ox, oy, px } = renderuj(stroj, -.38, 0, H);
+    rysuj(w, h, ox, oy, px);
   };
   const zlec = () => {
     if (wToku) return;
@@ -278,7 +276,7 @@ function portretEkwipunku() {
           wToku = 0;
           if (data.id !== nr) return zlec();
           if (data.failed) return lokalnie();
-          rysuj(data.w, data.h, new Uint8ClampedArray(data.px));
+          rysuj(data.w, data.h, data.ox, data.oy, new Uint8ClampedArray(data.px));
         };
       }
       wToku = nr;
@@ -328,29 +326,30 @@ function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipu
     ustawWyglad(w);
     odswiez(otwarty || wlosy);
   };
+  // Stepped contours on a shared 16 × 16 grid. The two samples follow the selected colours.
   const ikona = (rysunek: string) =>
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${rysunek}</svg>`;
+    `<svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${rysunek}</svg>`;
   const fryz = przycisk('k-wyg-fryzura', () => {
     const i = fr.findIndex(x => x.id === w.f);
     zmien({ ...w, f: fr[(i + 1) % fr.length].id });
   });
-  fryz.innerHTML = ikona('<circle cx="6" cy="18" r="3.5"/><circle cx="18" cy="18" r="3.5"/><path d="M8 15 19 3M16 15 5 3" stroke-width="3"/><path d="M11 11h2" stroke="#ffe8ab"/>');
+  fryz.innerHTML = ikona('<path d="M2 1h2v2h2v2h2v2h1V5h2V3h2V1h2v4h-2v2h-2v2H9v2H7V9H5V7H3V5H2z"/><path fill-rule="evenodd" d="M2 9h4v1h1v4H6v1H2v-1H1v-4h1zm1 2v2h2v-2zm7-2h4v1h1v4h-1v1h-4v-1H9v-4h1zm1 2v2h2v-2z"/><path fill="#fff1ba" d="M7 7h2v2H7z"/>');
   const wlosy = przycisk('k-wyg-wlosy', () => zmien({ ...w, w: (w.w + 1) % WLOSY_51.length }));
-  wlosy.innerHTML = ikona('<path fill="var(--barwa)" d="M2 19V9h2V6h3V4h4V2h6v2h3v3h2v12h-2v-5h-3v-4h-1v4h-4v-3L7 16H4v3z"/><path d="m6 11 4-4h3" stroke="#fff9"/>');
+  wlosy.innerHTML = ikona('<path d="M1 6h1V4h2V2h3V1h5v2h2v2h1v9h-3v-3h-2V9H9v3H6v-2H5v2H3v2H1z"/><path fill="var(--barwa)" d="M2 7h1V5h2V3h3V2h3v2h2v2h1v6h-1v-2h-2V8H8v2H7V8H5v2H3v1H2z"/><path fill="#fff9" d="M4 6h2V4h4v1H7v2H4z"/>');
   const skora = przycisk('k-wyg-skora', () => zmien({ ...w, s: (w.s + 1) % SKORY_51.length }, false));
-  skora.innerHTML = ikona('<path fill="var(--barwa)" stroke-width="1.6" d="M7 13V5h3v6-9h4v9-7h3v8-5h3v10l-4 5H9L2 13l2-2z"/><path d="M10 15h5" stroke="#fff8"/>');
+  skora.innerHTML = ikona('<path d="M1 8h3V3h2V1h3v1h3v2h2v8h-1v2h-2v1H6v-1H5v-1H4v-1H3v-1H2v-1H1z"/><path fill="var(--barwa)" d="M2 9h2v1h1V4h1v4h1V2h1v5h1V3h2v5h1V5h1v6h-1v2h-2v1H7v-1H6v-1H5v-1H4v-1H2z"/><path fill="#fff9" d="M7 9h4v1H7z"/>');
   ster.append(fryz, wlosy, skora);
   const los = przycisk('k-wyg-los', () => zmien({ p: w.p, ...losowyWyglad(w.p) }));
   los.setAttribute('aria-label', tx('Losuj wygląd', 'Randomise appearance'));
-  los.innerHTML = ikona('<rect x="3" y="3" width="18" height="18" rx="3"/><path stroke-width="3" d="M6 7.5h3m6 0h3m-7.5 4.5h3M6 16.5h3m6 0h3"/>');
+  los.innerHTML = ikona('<path fill-rule="evenodd" d="M3 1h10v2h2v10h-2v2H3v-2H1V3h2zm0 2v10h10V3z"/><path d="M4 4h2v2H4zm6 0h2v2h-2zM7 7h2v2H7zm-3 3h2v2H4zm6 0h2v2h-2z"/>');
   const edytuj = przycisk('k-styl-toggle', () => odswiez(!otwarty));
   const odswiez = (aktywny: boolean) => {
     otwarty = aktywny;
     panel.classList.toggle('k-styl-on', aktywny);
     edytuj.setAttribute('aria-label', aktywny ? tx('Gotowe', 'Done') : tx('Wygląd', 'Appearance'));
     edytuj.innerHTML = ikona(aktywny
-      ? '<path stroke-width="3" d="m3 12 6 6L21 5"/>'
-      : '<path d="M12 16v7" stroke-width="4"/><ellipse cx="12" cy="9" rx="7" ry="8" fill="#a2d8d9"/><path d="m8 9 5-5m-3 9 6-6" stroke="#fff"/><path d="M8 17h8"/>');
+      ? '<path d="M1 8h3v2h2v1h1V9h2V7h2V5h2V3h3v3h-2v2h-2v2h-2v2H8v2H5v-1H4v-1H2v-2H1z"/>'
+      : '<path d="M5 0h6v1h2v2h1v7h-2v2H9v3H7v-3H4v-2H2V3h1V1h2z"/><path fill="#85bfc6" d="M5 2h6v2h1v5h-2v1H6V9H4V4h1z"/><path fill="#fff7df" d="M5 5h2V3h2v2H7v2H5zm3 2h2V5h1v2h-1v1H8z"/>');
     if (narrow()) {
       edytuj.setAttribute('aria-controls', ster.id);
       edytuj.setAttribute('aria-expanded', String(aktywny));
