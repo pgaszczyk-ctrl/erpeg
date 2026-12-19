@@ -35,7 +35,7 @@ export const SCHEMAT_QUIZOW = {
       items: {
         type: 'object',
         properties: {
-          level: { type: 'integer', minimum: 0, maximum: 3, description: '0: 5–7 lat, 1: 8–9 lat, 2: 10–12 lat, 3: nastolatki i dorośli' },
+          level: { type: 'integer', minimum: 0, maximum: 3, description: '0: 5–7 lat, 1: 8–9 lat, 2: 12+ (klasy 4–8 podstawówki), 3: liceum (bez wiedzy ze studiów)' },
           category: { type: 'string', enum: [...KATEGORIE_QUIZOW] },
           country: { type: 'string', maxLength: 2, description: KRAJ_OPIS },
           question: { type: 'string', maxLength: 300, description: 'Pytanie po polsku, jednoznaczne.' },
@@ -55,10 +55,11 @@ export const POLECENIE_GEMINI = `Przygotuj 200 nowych pytań quizowych po polsku
 Po 50 pytań na każdy poziom:
 - level 0: dzieci 5–7 lat (proste słowa, rachunki do 10, zwierzęta, kolory),
 - level 1: 8–9 lat (tabliczka mnożenia, ortografia, przyroda, Polska),
-- level 2: 10–12 lat (ułamki, procenty, geografia świata, historia Polski),
-- level 3: nastolatki i dorośli (wiedza szkolna i ogólna).
+- level 2: 12+ – wiedza z klas 4–8 szkoły podstawowej (przyroda, biologia, geografia świata, historia Polski, polski, ciekawostki),
+- level 3: liceum – wiedza do końca szkoły średniej (fizyka, chemia, biologia, historia, literatura, WOS, ciekawostki); NIC ze studiów.
 
 Kategorie: ${KATEGORIE_QUIZOW.join(', ')}. Mniej więcej jedna trzecia pytań to matematyka i łamigłówki liczbowe.
+Na poziomach 2 i 3 matematyka tylko jako zadanie tekstowe, łamigłówka albo pytanie o pojęcie – NIGDY gołe działanie typu „Ile to jest 15 × 4?” albo „Ile wynosi 45% z 120?” (takie pytania gra pomija).
 
 Kraj (pole "country"): gra toczy się na prawdziwej mapie świata i szkoła zadaje pytanie tylko tam, gdzie ma ono sens.
 - "" (puste) – pytanie ogólne, dobre w każdym kraju (matematyka, przyroda, nauka, historia i geografia świata, np. piramidy w Egipcie jako ciekawostka o świecie).

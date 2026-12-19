@@ -678,7 +678,7 @@ export class Etapy {
       onChoose: (i) => {
         if (i === 0) {
           const ll = this.host.city.toLatLon(rm.target!.x, rm.target!.y);
-          const q = schoolQuiz(`etap:${rm.m.id}`, today(), l.step++, Math.min(session.age, 12), ll ? krajMapy(session.mapId, ll.lat, ll.lon) : 'PL');
+          const q = schoolQuiz(`etap:${rm.m.id}`, today(), l.step++, session.age, ll ? krajMapy(session.mapId, ll.lat, ll.lon) : 'PL');
           const r = rng(hash(`${rm.m.id}:${l.step}`));
           const order = q.odpowiedzi.map((_, k) => k).sort(() => r() - 0.5);
           this.ask(rm, title, { pytanie: q.pytanie, odpowiedzi: order.map((k) => q.odpowiedzi[k]), dobra: order.indexOf(0) }, undefined, () => this.host.stageDone(rm, tx('Przekonany! ', 'Convinced! ')));

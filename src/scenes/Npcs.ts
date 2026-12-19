@@ -8,10 +8,11 @@ import type { CityMap } from '../map/CityMap';
 import { PX_PER_M } from '../map/CityMap';
 import { rng } from '../rng';
 import {
-  POZIOMY, MADRALE, SZANSA_NA_RACHUNEK, MADRALA_CO_ILE_MIEJSC, MADRALA_ODLEGLOSC_M, type Zagadka,
+  POZIOMY, MADRALE, SZANSA_NA_RACHUNEK, SZANSA_NA_LOGICZNA, MADRALA_CO_ILE_MIEJSC, MADRALA_ODLEGLOSC_M, type Zagadka,
 } from '../content/zagadki';
 import { PROSBY, NIE_POWTARZAJ_DNI, NAGRODA_PROSBY, DNI, DNI_BIERNIK, BLISKIE_MIASTA, DROGA_RAZY, ZAKUPY } from '../content/prosby';
 import { DUZE_MIASTA } from '../content/pociagi';
+import { levelForAge, najnizszyPoziom, poziomZagadki, rachunek } from '../poziomZagadek';
 
 // Riddle-givers ("mądrale"): people standing on streets about 500 m from
 // schools and churches. Where they stand and what they ask changes every day;
@@ -37,6 +38,8 @@ export interface Riddle {
   correct: number;
   reward: number;
   level: string;
+  /** What was asked – not asked again within NIE_POWTARZAJ_DNI days (session.seen). */
+  key: string;
 }
 
 function hash(s: string) {
@@ -51,65 +54,7 @@ export function today() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function levelForAge(age: number) {
-  const i = POZIOMY.findIndex((p) => age <= p.wiekDo);
-  return i < 0 ? POZIOMY.length - 1 : i;
-}
-
-/** Sums the game makes up, harder for older players. */
-export function rachunek(level: number, r: () => number): Zagadka {
-  const n = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const near = (v: number, spread: number) => {
-    const set = new Set<number>([v]);
-    while (set.size < 4) set.add(Math.max(0, v + n(-spread, spread)));
-    return [...set].map(String);
-  };
-  if (level === 0) {
-    if (r() < 0.5) {
-      const a = n(1, 25);
-      const b = n(1, 40 - a);
-      return { pytanie: `Ile to jest ${a} + ${b}?`, odpowiedzi: near(a + b, 4) };
-    }
-    const a = n(5, 40);
-    const b = n(1, a);
-    return { pytanie: `Ile to jest ${a} − ${b}?`, odpowiedzi: near(a - b, 4) };
-  }
-  if (level === 1) {
-    if (r() < 0.5) {
-      const a = n(2, 10);
-      const b = n(2, 10);
-      return { pytanie: `Ile to jest ${a} × ${b}?`, odpowiedzi: near(a * b, 6) };
-    }
-    const a = n(20, 70);
-    const b = n(10, 99 - a);
-    return { pytanie: `Ile to jest ${a} + ${b}?`, odpowiedzi: near(a + b, 10) };
-  }
-  if (level === 2) {
-    const k = r();
-    if (k < 0.34) {
-      const a = n(11, 30);
-      const b = n(3, 9);
-      return { pytanie: `Ile to jest ${a} × ${b}?`, odpowiedzi: near(a * b, 12) };
-    }
-    if (k < 0.67) {
-      const b = n(3, 9);
-      const c = n(4, 15);
-      return { pytanie: `Ile to jest ${b * c} : ${b}?`, odpowiedzi: near(c, 3) };
-    }
-    const p = [10, 20, 25, 50][n(0, 3)];
-    const v = n(2, 20) * 20;
-    return { pytanie: `Ile to jest ${p}% z ${v}?`, odpowiedzi: near((p * v) / 100, 10) };
-  }
-  // Level 3: equations and powers.
-  if (r() < 0.5) {
-    const x = n(2, 15);
-    const a = n(2, 9);
-    const b = n(1, 30);
-    return { pytanie: `Rozwiąż: ${a}·x + ${b} = ${a * x + b}. Ile wynosi x?`, odpowiedzi: near(x, 3) };
-  }
-  const a = n(11, 25);
-  return { pytanie: `Ile to jest ${a}²?`, odpowiedzi: near(a * a, 20) };
-}
+export { levelForAge, najnizszyPoziom, poziomZagadki, rachunek };
 
 /** Days since 1970 of a "YYYY-MM-DD" day (for "not again within 60 days"). */
 export function dayNumber(day: string) {
@@ -152,8 +97,9 @@ const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) =>
  */
 export function requestFor(npc: Npc, day: string, age: number, seen: Record<string, number>, where: { lat: number; lon: number } | null, now = new Date()): Request {
   const roll = rng(hash(`stars:${npc.id}:${day}`))();
+  // Normal and Hardcore (12+): only the grown-up requests (owner, 19 Dec 2026); an old „Młody” character keeps 1–3.
   const level = age <= 7 ? Phaser.Math.Clamp(levelForAge(age) + npc.difficulty, 0, POZIOMY.length - 1)
-    : roll < 0.4 ? 1 : roll < 0.8 ? 2 : 3;
+    : najnizszyPoziom(age) >= 2 ? (roll < 0.55 ? 2 : 3) : roll < 0.4 ? 1 : roll < 0.8 ? 2 : 3;
   const r = rng(hash(`prosba:${npc.id}:${day}`));
   const g = (f: string, m: string) => (npc.female ? f : m);
   const n = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
@@ -212,6 +158,14 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
     }],
     [0, () => {
       const [a, b] = shuffle([...ZAKUPY], r);
+      if (level >= 2) {
+        // 12+: a budget, not a plain sum (owner, 19 Dec 2026).
+        const x = n(2, 6), kasa = x * a.cena + n(3, 12) * b.cena + n(0, b.cena - 1) + (level >= 3 ? n(1, 3) * 10 : 0);
+        const ile = Math.floor((kasa - x * a.cena) / b.cena);
+        const opts = new Set([ile]);
+        while (opts.size < 4) opts.add(Math.max(0, ile + n(-3, 3)));
+        return { key: `budzet:${a.co}${x}:${b.co}${kasa}`, q: `Mam w portfelu ${kasa} zł. Biorę ${x} szt. – ${a.co} po ${a.cena} zł. Ile najwięcej sztuk – ${b.co} po ${b.cena} zł – kupię za resztę?`, a: [...opts].map(String) };
+      }
       const x = n(2, level >= 2 ? 9 : 5);
       const y = n(1, level >= 2 ? 6 : 3);
       const sum = x * a.cena + y * b.cena;
@@ -250,12 +204,24 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
 }
 
 /** Today's riddle of one riddle-giver for a player of this age. */
-export function riddleFor(npc: Npc, day: string, age: number): Riddle {
-  const level = Phaser.Math.Clamp(levelForAge(age) + npc.difficulty, 0, POZIOMY.length - 1);
+export function riddleFor(npc: Npc, day: string, age: number, seen: Record<string, number> = {}): Riddle {
+  const level = poziomZagadki(age, npc.difficulty);
   const r = rng(hash(`${npc.id}:${day}:${level}`));
   // „Bez pająków”: zagadka o pająku nie jest losowana (ustawieniaGracza.ts).
-  const pool = bezPajakow() ? POZIOMY[level].zagadki.filter((q) => !/pająk|spider/i.test(q.pytanie)) : POZIOMY[level].zagadki;
-  const z = r() < SZANSA_NA_RACHUNEK || !pool.length ? rachunek(level, r) : pool[Math.floor(r() * pool.length)];
+  const all = POZIOMY[level].zagadki;
+  const pool = bezPajakow() ? all.filter((q) => !/pająk|spider/i.test(q.pytanie)) : all;
+  // Made-up ones: bare sums for the little ones, stories and logic puzzles from level 2 (rachunek).
+  const szansa = level >= 2 ? SZANSA_NA_LOGICZNA : SZANSA_NA_RACHUNEK;
+  const today = dayNumber(day);
+  const fresh = (k: string) => !(k in seen) || today - seen[k] >= NIE_POWTARZAJ_DNI;
+  let z: Zagadka = rachunek(level, r);
+  let key = '';
+  // A few tries for one the player hasn't heard lately (made-up ones are practically always new).
+  for (let t = 0; t < 12; t++) {
+    z = r() < szansa || !pool.length ? rachunek(level, r) : pool[Math.floor(r() * pool.length)];
+    key = `zag:${hash(z.pytanie).toString(36)}`;
+    if (fresh(key)) break;
+  }
   // Shuffle, remembering where the right answer went.
   const order = z.odpowiedzi.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
@@ -268,6 +234,7 @@ export function riddleFor(npc: Npc, day: string, age: number): Riddle {
     correct: order.indexOf(0),
     reward: POZIOMY[level].nagroda,
     level: POZIOMY[level].nazwa,
+    key,
   };
 }
 

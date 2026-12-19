@@ -87,7 +87,7 @@ export const QUIZY: PytanieQuizu[][] = [
     { kategoria: 'łamigłówka', pytanie: 'Zegar wybija 6 razy w 5 sekund. Ile sekund zajmie mu wybicie 12?', odpowiedzi: ['11', '10', '12', '14'] },
     { kategoria: 'łamigłówka', pytanie: 'Wchodzisz do ciemnego pokoju z zapałką. Jest tam świeca, lampa i kominek. Co zapalasz najpierw?', odpowiedzi: ['Zapałkę', 'Świecę', 'Lampę', 'Kominek'] },
     { kategoria: 'łamigłówka', pytanie: 'Ile razy można odjąć 5 od 25?', odpowiedzi: ['Raz – potem to już 20', '5 razy', '4 razy', 'Nieskończenie wiele'] },
-    { kategoria: 'wiedza', pytanie: 'Ile to jest kilometr w metrach?', odpowiedzi: ['1000', '100', '10 000', '10'] },
+    { kategoria: 'wiedza', pytanie: 'Ile metrów kwadratowych ma jeden ar?', odpowiedzi: ['100', '10', '1000', '10 000'] },
     { kategoria: 'język', pytanie: 'Które zdanie jest pytające?', odpowiedzi: ['Czy pada deszcz?', 'Pada deszcz.', 'Niech pada!', 'Deszcz pada, pada.'] },
     { kategoria: 'język', pytanie: 'Co znaczy „mieć muchy w nosie”?', odpowiedzi: ['Być w złym humorze', 'Być przeziębionym', 'Lubić owady', 'Być głodnym'] },
     { kategoria: 'wiedza', pytanie: 'Z ilu graczy składa się drużyna piłkarska na boisku?', odpowiedzi: ['11', '10', '9', '12'] },

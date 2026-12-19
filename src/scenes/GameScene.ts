@@ -10458,19 +10458,21 @@ export class GameScene extends Phaser.Scene {
     const now = new Date();
     const mins = now.getHours() * 60 + now.getMinutes();
     if (d.a >= SZKOLA_QUIZ.naSzkoleDziennie) {
-      this.dialog({ title, text: 'Na dziś koniec lekcji w tej szkole. Wróć jutro albo zajrzyj do innej szkoły!', buttons: ['Do jutra!'], onChoose: () => {} });
+      this.dialog({ title, text: tx('Mędrcy mają na dziś dość pytań. Wróć jutro albo poszukaj mędrców w innej szkole!', 'The sages have asked enough for today. Come back tomorrow or find the sages of another school!'), buttons: [tx('Do jutra!', 'See you tomorrow!')], onChoose: () => {} });
       return;
     }
     if (d.a > 0 && d.a % SZKOLA_QUIZ.naLekcje === 0 && mins < d.n) {
       const hh = Math.floor(d.n / 60) % 24;
       const mm = String(d.n % 60).padStart(2, '0');
-      this.dialog({ title, text: `🔔 Przerwa! Nauczyciele piją herbatę. Kolejne lekcje o ${hh}:${mm} – wróć wtedy.`, buttons: ['OK'], onChoose: () => {} });
+      this.dialog({ title, text: tx(`🔔 Przerwa! Mędrcy piją herbatę i spierają się o odpowiedzi. Kolejne pytania o ${hh}:${mm} – wróć wtedy.`, `🔔 Break! The sages are drinking tea and arguing about answers. More questions at ${hh}:${mm} – come back then.`), buttons: ['OK'], onChoose: () => {} });
       return;
     }
     this.dialog({
       title,
-      text: `Nauczycielka zaprasza do tablicy: rachunki, łamigłówki, zagadki i wiedza o świecie.`, // no reward told up front (owner 7 Oct 2026)
-      buttons: ['🧠 Quiz', 'Wyjdź'],
+      // Owner, 19 Dec 2026: no teacher at the blackboard – the school's sages test what you know.
+      text: tx('Przy tablicy czekają szkolni mędrcy. Chętnie sprawdzą, ile wiesz o świecie: wiedza, zagadki, łamigłówki i trochę liczenia.',
+        'The school sages wait by the blackboard. They would love to test what you know about the world: knowledge, riddles, puzzles and a bit of maths.'), // no reward told up front (owner 7 Oct 2026)
+      buttons: [tx('🧠 Sprawdź wiedzę', '🧠 Test your knowledge'), tx('Wyjdź', 'Leave')],
       onChoose: (i) => {
         if (i !== 0) return;
         const ll = this.city.toLatLon(p.door.x, p.door.y);
@@ -10592,7 +10594,9 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const n = session.libRiddles++;
-    const r = riddleFor({ id: `lib:${p.id}:${session.nonce}:${n}`, x: 0, y: 0, name: '', greeting: '', difficulty: 0 }, today(), Math.min(session.age, 12));
+    const r = riddleFor({ id: `lib:${p.id}:${session.nonce}:${n}`, x: 0, y: 0, name: '', greeting: '', difficulty: 0 }, today(), session.age, session.seen);
+    // Not asked again within NIE_POWTARZAJ_DNI days, right or wrong.
+    session.seen[r.key] = dayNumber(today());
     this.dialog({
       title: `🧩 Zagadka naukowca (${n + 1}/${naSesje})`,
       text: `${r.question}\n\nTylko jedna próba!`,

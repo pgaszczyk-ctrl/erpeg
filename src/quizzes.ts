@@ -1,7 +1,8 @@
 import { rng } from './rng';
 import { rpc } from './api';
 import { QUIZY, SZKOLA_QUIZ, type PytanieQuizu } from './content/quizy';
-import { rachunek, levelForAge } from './scenes/Npcs';
+import { rachunek, levelForAge, najnizszyPoziom } from './poziomZagadek';
+import { golyRachunek } from './zagadkiLogiczne';
 
 // School quizzes: today's questions from the server (add_quizzes → school_quizzes,
 // loaded at login), the built-in ones from content/quizy.ts and number puzzles
@@ -20,7 +21,8 @@ export function setServerQuizzes(list: ServerQuiz[]) {
 
 /** Server questions of a level that may be asked in this country (general ones plus that country's). */
 function serverFor(level: number, kraj: string | null) {
-  return fromServer[level].filter((q) => !q.kraj || q.kraj === kraj);
+  // From level 2 (Normal and up) no bare sums like „Ile to jest 15 × 4?” (owner, 19 Dec 2026).
+  return fromServer[level].filter((q) => (!q.kraj || q.kraj === kraj) && (level < 2 || !golyRachunek(q.pytanie)));
 }
 
 export function serverQuizCount() {
@@ -104,10 +106,15 @@ function puzzle(level: number, r: () => number): PytanieQuizu {
  * (always the same for that school, day and number). `kraj` = the school's
  * country (kraj.ts): questions about one country are asked only there.
  */
-export function schoolQuiz(schoolId: string, day: string, nth: number, age: number, kraj: string | null, fixedLevel?: number): PytanieQuizu {
-  // Later questions of the day get harder (content/quizy.ts trudniejOd).
+export function schoolQuiz(schoolId: string, day: string, nth: number, age: number, kraj: string | null, stars?: number): PytanieQuizu {
+  // Later questions of the day get harder (content/quizy.ts trudniejOd) – without `stars` (Family, quest stages).
   const harder = SZKOLA_QUIZ.trudniejOd.filter((from) => nth + 1 >= from).length;
-  const level = fixedLevel === 1 ? nth % 2 : fixedLevel ?? Math.min(3, levelForAge(age) + harder);
+  // With stars (a school's ★, Normal and Hardcore): never under the age's floor (owner, 19 Dec 2026: Normal = 12+,
+  // primary school from grade 4 to the end of secondary school) – a primary school asks at the floor, a secondary
+  // school mixes in the next level, a university asks one higher (still secondary-school knowledge, level 3 max).
+  const floor = najnizszyPoziom(age);
+  const level = stars === undefined ? Math.min(3, levelForAge(age) + harder)
+    : Math.min(3, floor + (stars <= 1 ? 0 : stars === 2 ? nth % 2 : 1));
   const r = rng(hash(`quiz:${schoolId}:${day}:${nth}:${level}`));
   // Few server questions (no fresh batch for days): more of the never-ending number puzzles.
   const server = serverFor(level, kraj);

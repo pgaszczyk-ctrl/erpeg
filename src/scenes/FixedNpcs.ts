@@ -7,7 +7,7 @@ import { tr, tx } from '../i18n';
 import { PIES, MARGO, DZIADKOWIE, GRAZYNKA, LUIGI, MARTIN, type ZagadkaPL } from '../content/postacie';
 import { session, earn, type MissionState } from '../quests';
 import { groupCount, takeGroup, groupValue, sellGroup, fruitCount, takeFruit } from '../inventory';
-import { levelForAge } from './Npcs';
+import { poziomZagadki } from './Npcs';
 import type { Place } from '../map/CityMap';
 import { today } from './Npcs';
 import { fixedSprite, isHd, walkHd, hdOn, ensureHd, fitHd } from '../sprites';
@@ -606,7 +606,7 @@ export class FixedNpcs {
   /** Her next botany riddle (a wrong answer: another one next time). */
   private grazynkaRiddle() {
     const c = this.counter('grazynka-zagadki');
-    const pool = GRAZYNKA.zagadki[levelForAge(Math.min(session.age, 12))];
+    const pool = GRAZYNKA.zagadki[poziomZagadki(session.age)];
     const order = [...pool.keys()].sort((a, b) => hash(`grazynka:${session.idik}:${a}`) - hash(`grazynka:${session.idik}:${b}`));
     const z = pool[order[(c.n + c.a) % pool.length]];
     const title = `👵 ${tr(GRAZYNKA.imie)}`;
