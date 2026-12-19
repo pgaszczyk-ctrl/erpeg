@@ -1227,3 +1227,13 @@ Build VITE_TEST=1 i testy stada.mjs, browser-stada.mjs. Uruchomienie lokalne Chr
 ## 17 XII 2026 · F2, integracja
 
 Odzyskano 01 z 7a3e3ebd oraz wyłącznie drzewa, rozmowy i ich testy 02 z EXP-LORE_02-03.patch. Zachowano późniejsze zmiany 03–10, w tym strefy NPC i pozycje etykiet bibliotek.
+
+## 19.12.2026 · D04 · lokalnie
+
+- Wspólny przeciwnik na powierzchni. SQL w docs/sql/party_combat_d04.sql, typy i replika w src/party/combatProtocol.ts. Kontrakt i ograniczenia w docs/party-combat-d04.md.
+- Lokalny PostgreSQL, osobne połączenia, PGlite i kontrola typów. Testy scripts/tests/party-combat-*.mjs. D05 podłącza grę i wdraża po integracji D06.
+
+## 19.12.2026 · 1.134 · D04–D06
+
+- Wspólna walka powierzchniowa drużyny, kolejka trafień, wspólne HP i fale oraz indywidualne potwierdzenie nagrody w zapisie v2. Sceny GameScene, Slime, moduły party, quests, pamiec i teksty PL/EN.
+- PostgreSQL z niezależnymi połączeniami, PGlite, dwa konteksty Chromium, testy nagród i zapisu. Zakres, migracje i ograniczenia w docs/party-combat-d05.md.

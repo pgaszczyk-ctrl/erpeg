@@ -33,6 +33,8 @@ export function takeInvite() {
 }
 export const inviteUrl = (code: string) => location.origin + sciezkaGry() + '#party=' + code;
 
+let seat = 0;
+export const combatParty = () => inParty() && seat ? {room:group,seat,size} : undefined;
 let identity = '', group = '', size = 0, lastLook = 0;
 let queue = Promise.resolve();
 const transport: PartyTransport = {
@@ -66,6 +68,7 @@ export function request(cmd: Command): Promise<Snapshot> {
     if (id !== group || identity !== token) receivePoses([],[]);
     identity = token;
     group = id;
+    seat = s.party?.members.find(m => m.self)?.seat ?? 0;
     size = s.party?.members.length ?? 0;
     if (cmd.op === 'sync' && s.party) receivePoses(s.poses ?? [],s.party.members);
     return s;

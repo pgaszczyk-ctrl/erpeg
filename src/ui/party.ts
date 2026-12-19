@@ -85,8 +85,8 @@ export function partyPanel(root: HTMLElement, board?: string) {
   const read: Command = {op:'read',board};
   let busy = false, disposed = false, confirmation = '', signature = '', deadline = 0;
   let goal: Goal = 'walk';
-  const sharing = () => el('small',tx('Drużyna widzi Twoją postać i jej położenie w grze. Walka i łup są osobne.',
-    'Your party sees your character and in-game position. Combat and loot are individual.'));
+  const sharing = () => el('small',tx('Drużyna widzi Twoją postać i jej położenie w grze. Na powierzchni możecie razem atakować grupy i stwory z łowisk. Każdy uczestnik odbiera własny łup.',
+    'Your party sees your character and in-game position. Fight groups and hunting ground creatures together on the surface. Each contributor gets their own loot.'));
   const create = () => {
     const row = el('div','','d-line');
     const select = el('select');

@@ -58,3 +58,6 @@ export function potwierdz(s:Swiat) {
   const doNr=s.nrExtra??0;
   extra=extra.filter(r=>r.nr>doNr);
 }
+
+// D06 reads the next journal position without advancing the save revision.
+export const nastepnyWpisWalki = (journal:'ruchy'|'extra') => 1+(journal==='ruchy'?nr:nrExtra);

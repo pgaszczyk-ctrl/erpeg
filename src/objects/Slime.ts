@@ -612,6 +612,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
       ease: 'Quad.Out', onComplete: () => { if (this.active) this.setRotation(0); } });
   }
 
+  // The scene owns the network lifetime. A queued hit must never execute
+  // the synchronous solo death path, even when a response was lost.
+  partyHit?: (amount:number, fx:TrafienieFx, confirm:(amount:number)=>void)=>boolean;
+
   /** Zwraca true tylko w chwili śmierci. Jedno trafienie może nieść wkład obu broni. */
   hit(from: Phaser.Math.Vector2, now: number, damage = 1, fx: TrafienieFx = {}): boolean {
     if (this.isDead || this.inAir || this.nietykalny || this.podZiemia) return false;
@@ -649,6 +653,16 @@ export class Slime extends Phaser.GameObjects.Sprite {
       this.lastProvokedAt = now;
       this.pursuitUntil = Math.max(this.pursuitUntil, now + 15000);
     }
+    if (applied > 0 && this.partyHit?.(damage, fx, amount => {
+      if (!this.active || !amount) return;
+      this.modelHitAt = this.scene.time.now;
+      if (comicHud) comicBurst(this.scene,this.x,this.y,'hit',amount,{nad:14,mocny:fx.mocny,krytyk:fx.krytyk});
+      if (!fx.podpalenie && !fx.rana) {
+        this.scene.events.emit('trafienie', {cel:this,x:this.x,y:this.y,zX:from.x,zY:from.y,ile:amount,zabity:this.isDead,fx} satisfies Trafienie);
+        if (!this.isDead && fx.bohater) zastosujEfekty(wynik,amount,!!this.obronaFali,(zywiol,ile)=>
+          this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,now:this.scene.time.now}));
+      }
+    })) return false;
     this.hp -= damage;
     if (prog && this.hp <= prog.hp) {
       this.hp = prog.hp;
@@ -684,6 +698,11 @@ export class Slime extends Phaser.GameObjects.Sprite {
       if (this.kind.tint) this.setTint(this.kind.tint);
     });
 
+    return this.finishDeath(now);
+  }
+
+  awaitingCredit=false;
+  finishDeath(now:number) {
     if (this.isDead) {
       this.podpis?.setVisible(false);
       this.kontur?.setVisible(false);
@@ -696,7 +715,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
         alpha: 0,
         delay: this.model3d ? Math.max(120, this.modelDeathMs - 220) : 120,
         duration: 220,
-        onComplete: () => this.destroy(),
+        onComplete: () => { if(!this.awaitingCredit)this.destroy(); },
       });
       return true;
     }

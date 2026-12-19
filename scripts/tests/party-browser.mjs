@@ -9,12 +9,34 @@ import {validCode} from '../../src/party/protocol.ts';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {PGlite} = createRequire(import.meta.url)(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const db = new PGlite();
+const network={lose:false,lost:false,calls:0,bytes:0,saves:0};
 await db.exec(`
 create role anon;
 create role authenticated;
-create table public.players (id uuid primary key default gen_random_uuid(),name text,token text);
+create table public.players(id uuid primary key default gen_random_uuid(),name text,token text,
+  save jsonb,exp text default '0');
 create function public._player_by_token(p_token text) returns public.players language sql as
 $$select p.* from public.players p where p.token=p_token$$;
+create schema exp1129;
+create function exp1129.zablokuj_token(t text) returns public.players language plpgsql as $$
+declare p public.players;
+begin
+ select * into p from public.players where token=t for update;
+ if not found then raise exception 'Sesja wygasła'; end if;
+ return p;
+end $$;
+-- Contract double: preserve revision and exact retry, simulate a failed write
+-- after modifying players. D06 must roll back BOTH tables even on false.
+create function public.save_game_v2(t text,s jsonb,x text) returns boolean language plpgsql as $$
+declare p public.players;
+begin
+ p:=exp1129.zablokuj_token(t);
+ if p.save=s and p.exp=x then return true; end if;
+ if (s#>>'{swiat,rew}')::int <= (p.save#>>'{swiat,rew}')::int then raise exception 'stale'; end if;
+ update public.players set save=s,exp=x where id=p.id;
+ if s?'fail' then raise exception 'failed'; end if;
+ return not (s?'refuse');
+end $$;
 `);
 const tokens = new Map();
 for (const name of ['Jam','Arceus']) {
@@ -22,10 +44,13 @@ for (const name of ['Jam','Arceus']) {
   await db.query('insert into public.players(name,token) values($1,$2)',[name,tokens.get(name)]);
 }
 await db.exec(fs.readFileSync('docs/sql/party_d02.sql','utf8'));
+for(const file of ['party_combat_d04','party_rewards_d06','party_d05'])
+  await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 await db.exec('set role anon');
 const realm = process.env.PARTY_TEST ? 'test' : 'prod';
 const port = Number(process.env.PORT ?? 4301);
-const server = await preview({build:{outDir:realm==='test'?'dist-test':'dist'},preview:{host:'127.0.0.1',port,strictPort:true}});
+const server = await preview({build:{outDir:process.env.OUT || (realm==='test'?'dist-test':'dist')},preview:{host:'127.0.0.1',port,strictPort:true}});
 let traffic = 0;
 async function party(body) {
   const {p_token,p_realm,p_cmd,p_hero}=body;
@@ -55,7 +80,7 @@ async function login(name,url,mobile) {
   const language = mobile?'en':'pl';
   const player = {name,idik:crypto.randomUUID().slice(0,8).toUpperCase(),start_place:'Lublin',start_x:9476,start_y:12185,map_scale:1.92,
     exp:mobile?500:1500,age:12,dead:false,konto:true,
-    save:{language,wersjaExp:2,tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
+    save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
       story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?{}:{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
   await ctx.addInitScript(n=>localStorage.setItem('exp-wyglad-pokazany:'+n.toLowerCase(),'1'),name);
   let logged = false;
@@ -69,6 +94,20 @@ async function login(name,url,mobile) {
       const body=r.request().postDataJSON();
       assert.equal(body.p_token,tokens.get(name));
       json=await party(body);
+    }
+    if (['party_frame_d05','party_rewards_d06','party_save_d06'].includes(fn)){
+      const q=r.request().postDataJSON();
+      assert.equal(q.p_token,tokens.get(name));assert.equal(q.p_realm,realm);
+      const params=fn==='party_frame_d05'?[q.p_room,JSON.stringify(q.p_commands)]:
+        fn==='party_rewards_d06'?[q.p_death,q.p_after]:[JSON.stringify(q.p_claims),JSON.stringify(q.p_save),q.p_exp];
+      const signature=fn==='party_frame_d05'?'$3::uuid,$4::jsonb':fn==='party_rewards_d06'?'$3::uuid,$4::jsonb':'$3::jsonb,$4::jsonb,$5::text';
+      const result=await db.query('select public.'+fn+'($1,$2,'+signature+') as snap',[q.p_token,realm,...params]);
+      json=result.rows[0].snap;
+      if(fn==='party_save_d06')network.saves++;
+      network.calls++;network.bytes+=JSON.stringify(json).length+JSON.stringify(q).length;
+      if(network.lose && q.p_commands?.some(c=>c.op==='hit') && json?.some(s=>s.ack)){
+        network.lose=false;network.lost=true;return r.abort();
+      }
     }
     if (fn==='login') {
       const data = r.request().postDataJSON();
@@ -115,6 +154,19 @@ const board = async (p,i)=>{
 };
 async function check() {
   const a = await login('Jam',host+'/?lang=pl&wysokoscSlonca=40&pogoda=czysto',false);
+  if(process.env.PARTY_COMBAT){
+    assert(await a.evaluate(()=>{
+      const s=__game.scene.getScene('game'),p=s.player;
+      const e=s.spawnEnemy(p.x+5,p.y,undefined,'glut',true);
+      e.grupaUliczna=true;
+      const hp=e.hp;
+      e.hit(p,s.time.now,1,{bohater:true,rodzaj:'ostrze'});
+      const ok=e.hp<hp && !e.partyHit;
+      s.enemies=s.enemies.filter(x=>x!==e);e.destroy();
+      return ok;
+    }));
+    assert.equal(network.calls,0);
+  }
   await a.keyboard.press('i');
   {
     await a.locator('.k-valve').waitFor();
@@ -173,6 +225,12 @@ async function check() {
     const [remoteB,remoteA]=await Promise.all([waitPeer(a,'Arceus'),waitPeer(b,'Jam')]);
     console.log('visible',remoteB,remoteA);
     await shot(a,'world-PC'); await shot(b,'world-phone');
+    if(process.env.PARTY_COMBAT){
+      await (await import('./party-combat-browser.mjs')).fight(a,b,shot,network);
+      assert(network.saves>=2);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const trigger = p=>p.locator('.d-hero-tap');
     const choices = p=>p.locator('.d-signal-menu [data-signal=wait]');
     const attack = p=>p.evaluate(()=>__game.scene.getScene('game').player.ostatniCios);

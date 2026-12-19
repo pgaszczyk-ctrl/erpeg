@@ -68,6 +68,9 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, testVehicle, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
+import { rewards } from '../party/rewardClient';
+import type {CombatEnemy} from '../party/combatProtocol';
+import { SurfaceCombat } from '../party/surface';
 import { bindPartyWorld } from '../party/world';
 import { CelowanieReczne, roznicaKata, naciagLuku, zasiegNaciagu, szansaZLuku } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
@@ -785,13 +788,14 @@ export class GameScene extends Phaser.Scene {
   private homeAt = { x: 0, y: 0 };
   private lastBolt = 0;
   private streets!: StreetEnemies;
+  private surface?: SurfaceCombat;
   private posilki?: Posilki<Enemy>;
   private oprawaFal?: OprawaFal;
   private koordynacja = new KoordynacjaFal();
   private obslugaPierwszej() {
     const fale = this.posilki;
     return fale ? {
-      poPierwszej: (m: Miejsce) => { fale.poPierwszej(m, this.player); },
+      poPierwszej: (m: Miejsce) => { if(!this.processingShared) fale.poPierwszej(m,this.player); },
       rozbite: (m: Miejsce) => fale.rozbite(m),
       trwa: (m: Miejsce) => fale.trwa(m),
       stanowisko: (x: number,y: number) => this.freeFeet(x,y),
@@ -1578,6 +1582,7 @@ export class GameScene extends Phaser.Scene {
         bossOut: (g) => this.toast(`⚠ Cały gang pokonany – wychodzi ${ENEMY_KINDS[g.kind.herszt].name.toLowerCase()}!`, 3000),
         cleared: (g) => {
           const k=kluczSpotkania('ulica',this.city.id,g.id);
+          if(g.grupa && !this.completeEncounter(k)) return;
           const exp=g.grupa ? wyplata({k,kind:'!final',i:0,ile:1},session.exp,()=>0).suma : extraExp(g.kind.nagroda.exp,'gang',g.kind.nazwa);
           const coins = luckyCoins(g.kind.nagroda.monety);
           earn(coins);
@@ -1596,8 +1601,9 @@ export class GameScene extends Phaser.Scene {
       bezpieczne: (x,y) => this.omijajPrzyTworzeniu(x, y) || Math.hypot(x-this.safeAt.x,y-this.safeAt.y) < (HOME_SAFE_M+10)*PX_PER_M
         || this.city.places.some(p => Math.abs(p.door.x-x)<80 && Math.hypot(p.door.x-x,p.door.y-y)<(p.kind==='hospital'?36:7)*PX_PER_M)
         || this.mapView.korony.blocked(x,y),
-      stworz: ({ x,y,kind,patrol }) => {
+      stworz: ({ x,y,kind,patrol,id }) => {
         const e = this.spawnEnemy(x,y,undefined,kind,true);
+        e.setData('nightSlot',id);
         const r = (kind === 'duch' ? 28 : 55)*PX_PER_M;
         e.lowiskoHome = {x,y,r,patrol};
         e.leash = {x,y,r};
@@ -1972,6 +1978,37 @@ export class GameScene extends Phaser.Scene {
     this.fitZoom();
     cam.centerOn(this.player.x, this.player.y);
     if (!this.city.loch && !demo.on && !widok3dAktywny) {
+      const surface=this.surface=new SurfaceCombat({
+        city:this.city,player:this.player,time:this.time,
+        spawn:(x,y,kind)=>{
+          const s=this.spawnEnemy(x,y,undefined,kind,true);
+          s.temp=true;s.setData('partyOnly',true);
+          return s;
+        },
+        remove:s=>{
+          this.enemies=this.enemies.filter(e=>e!==s);
+          if(s.active)s.destroy();
+        },
+        hurt:(s,amount)=>{
+          if(!this.player.level && !this.przyStalym(this.player.x,this.player.y))
+            this.wilkHost().hurt(new Phaser.Math.Vector2(s.x,s.y),amount);
+        },
+        stopAI:s=>{
+        this.wilki.get(s as Enemy)?.destroy();
+        this.wilki.delete(s as Enemy);
+        },
+        dead:(s,f)=>this.sharedDeath(s as Enemy,f),
+        notify:n=>this.toast(n?tx('⚔ Nadchodzi fala ','⚔ Incoming wave ')+n:tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
+      });
+      const warning=(s:Slime,target:boolean)=>{
+        const mark=this.add.text(s.x,s.y-28,target?'!!':'!',{fontSize:'14px',fontStyle:'bold',
+          color:target?'#ffcd57':'#ffffff',stroke:'#34150d',strokeThickness:3}).setOrigin(.5).setDepth(s.y+60);
+        mark.setVisible(s.visible);
+        this.time.delayedCall(620,()=>mark.destroy());
+      };
+      this.events.on('party-warning',warning);
+      this.events.once('shutdown',()=>this.events.off('party-warning',warning));
+      this.events.once('shutdown',()=>{surface.close();this.surface=undefined});
       bindPartyWorld(this, () => this.scene.isVisible() && !this.wHali && !this.leaving &&
         !this.travelling && !loadingGame() && !artilleryTransit.active && !this.nocleg?.settled && !this.player.isDead,
         (x,y) => pointInPolygon(this.vision,x,y));
@@ -2209,6 +2246,7 @@ export class GameScene extends Phaser.Scene {
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
       () => [...this.streets.grupy.filter(g => !g.wstrzymany), ...(this.lowiska?.pakiety ?? [])], this.cameras.main.worldView);
+    this.surface?.tick(this.enemies,s=>this.sharedEnemy(s));
     this.widokSiedlisk?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.drogowskazy?.update(this.player.x, this.player.y, now);
     this.kamienie?.update(this.player.x, this.player.y, now);
@@ -2492,6 +2530,7 @@ export class GameScene extends Phaser.Scene {
     const chasers = chroniony ? [] : this.enemies.filter(e => this.atakuje(e) && !e.isDead && !this.przyStalym(e.x, e.y));
     for (const s of this.enemies) {
       if (s.isDead || this.player.ochronaM) continue;
+      if(this.surface?.follow(s,dt)) continue;
       // Scared by the dragon's shadow: running away.
       if (s.fleeUntil && now < s.fleeUntil) {
         const away = new Phaser.Math.Vector2(s.x - this.player.x, s.y - this.player.y).normalize().scale(s.kind.chaseSpeed * 1.3 * PREDKOSC_WROGOW);
@@ -3990,6 +4029,7 @@ export class GameScene extends Phaser.Scene {
     const k=kluczSpotkania('scenka',this.city.id,sc.id);
     const wpis=stanSpotkania(k);
     if(wpis && 'final' in wpis.wyplaty) return false;
+    if(wpis && !this.completeEncounter(k)) return false;
     const final=wpis && wyplata({k,kind:'!final',scenka:sc.typ,i:0,ile:1},session.exp,()=>0);
     const coins = luckyCoins(a + Math.floor((final?.los??Math.random)() * (b - a + 1)));
     const od = { x: sc.x, y: sc.y - 4, scenka: sc.id };
@@ -4566,14 +4606,66 @@ export class GameScene extends Phaser.Scene {
     });
   }
   private rozliczeniGrup = new WeakSet<Enemy>();
-  private onEnemyKilled(s: Enemy) {
+  // The solo ledger rejects a completion without all its original slots.
+  // Shared deaths have their own receipts and cannot mint a second payout.
+  private completeEncounter(k:string) {
+    const entry=stanSpotkania(k);
+    return entry && entry.liczby[1] && Array.from({length:entry.liczby[1]},(_,i)=>'1/'+i)
+      .every(id=>Object.hasOwn(entry.wyplaty,id));
+  }
+
+  private sharedEnemy(s:Enemy) {
+    return !this.loch && !this.city.loch && !s.duel && !s.missionId && !s.peaceful &&
+      !s.folkQuest && !s.kukla && !s.elzet && !s.cwiczebny && s.kindId!=='smok' &&
+      !s.udzial && !!(s.lowisko || s.scenka || (s.ambient && celAktora(s)) || s.grupaUliczna || s.getData('nightSlot'));
+  }
+
+  private processingShared=false;
+  private sharedDeath(s:Enemy,f:CombatEnemy) {
+    const cel=celAktora(s),token=session.token,scene=this.surface;
+    const finish=(credit:boolean)=>{
+      this.processingShared=true;
+      try {this.onEnemyKilled(s,!credit)}
+      finally {
+        this.processingShared=false;
+        s.awaitingCredit=false;
+        if(s.active && !s.alpha)s.destroy();
+      }
+    };
+    if(!f.eligible || !f.deathId || !f.enemyKey.startsWith(s.kindId+'|'))return finish(false);
+    const death={deathId:f.deathId,enemyKey:f.enemyKey};
+    const valid=()=>scene===this.surface && token===session.token;
+    const claim=async()=>{
+      if(!valid())return;
+      try {
+        const status=await rewards.settle(death,s.kindId,cel?'ruchy':'extra',()=>{
+          if(!valid() || (cel && zaplacono(cel)))return false;
+          finish(true);
+          return true;
+        });
+        if(!valid())return;
+        if(status==='staged')this.zapisSpotkania();
+        else finish(false);
+      } catch {
+        if(!valid())return;
+        if(this.rozliczeniGrup.has(s)){
+          this.toast(tx('Błąd rozliczenia. Wczytaj ostatni zapis.','Reward error. Reload your last save.'));
+          return;
+        }
+        this.time.delayedCall(2500,()=>void claim());
+      }
+    };
+    void claim();
+  }
+
+  private onEnemyKilled(s: Enemy, shared=false) {
     const cel=celAktora(s);
     if (s.ambient || s.scenka || cel) {
       if (this.rozliczeniGrup.has(s)) return;
       this.rozliczeniGrup.add(s);
     }
     if (s.udzial && !this.posilki?.zabity(s.udzial,s)) return;
-    if (!s.duel) this.zwrocStrzaly(s);
+    if (!s.duel && !shared) this.zwrocStrzaly(s);
     if (s.minions && WODNIK.blobyZnikajaZNim) for (const m of s.minions) this.dissolve(m);
     this.dragons.get(s)?.destroy();
     this.dragons.delete(s);
@@ -4602,6 +4694,12 @@ export class GameScene extends Phaser.Scene {
       else this.smokLup(s.gatunek, s.x, s.y);
       session.stats.kills.smok = (session.stats.kills.smok ?? 0) + 1;
       this.emitHud();
+      return;
+    }
+    if(shared){
+      this.enemies=this.enemies.filter(e=>e!==s);
+      this.emitHud();
+      this.afterDeath(s);
       return;
     }
     // New fight: loot/EXP set per creature in the admin panel (tab „🐺 Stworki”, content/stwory.ts), else the old drops.
@@ -4635,6 +4733,10 @@ export class GameScene extends Phaser.Scene {
     }
     session.stats.kills[s.kindId] = (session.stats.kills[s.kindId] ?? 0) + 1;
     this.emitHud();
+    this.afterDeath(s,wynik?.bonus);
+  }
+
+  private afterDeath(s:Enemy,bonus?:number) {
     if (this.spotkania?.killed(s)) return;
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
@@ -4643,7 +4745,7 @@ export class GameScene extends Phaser.Scene {
     if (s.okaz && this.tropOkazowy?.zabity(s) && live()) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
-    if (this.loch?.zabity(s,wynik?.bonus)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
+    if (this.loch?.zabity(s,bonus)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
     if (s.folkQuest) this.folkQuestKill(s);
     if (s.temp || s.ambient || s.lowisko || s.scenka) return;
     if (s.missionId) {
@@ -4651,11 +4753,16 @@ export class GameScene extends Phaser.Scene {
       if (rm && !this.enemies.some((e) => e.missionId === s.missionId)) this.completeStage(rm, tx('Zadanie wykonane! ', 'Task done! '));
     } else {
       // Fixed spots come back after a while.
+      const slot=s.getData('worldSlot');
       const home = s.home.clone();
       const kind = s.kindId;
       const respawn = () => {
         if (this.omijajPrzyTworzeniu(home.x, home.y)) this.time.delayedCall(RESPAWN_MS, respawn);
-        else this.spawnEnemy(home.x, home.y, undefined, kind).grupaUliczna = true;
+        else {
+          const next=this.spawnEnemy(home.x,home.y,undefined,kind);
+          next.grupaUliczna=true;
+          next.setData('worldSlot',slot);
+        }
       };
       this.time.delayedCall(RESPAWN_MS, respawn);
     }
@@ -4674,7 +4781,9 @@ export class GameScene extends Phaser.Scene {
         // Scripted objectives may be inside the town's arrival area.
         if (missionId ? this.przyNpc(x, y) : this.omijajPrzyTworzeniu(x, y)) continue;
         if (t < 80 && !this.city.roadAt(x, y)) continue;
-        this.spawnEnemy(x, y, missionId, kind).grupaUliczna = true;
+        const member=this.spawnEnemy(x,y,missionId,kind);
+        member.grupaUliczna=true;
+        if(!missionId) member.setData('worldSlot',[Math.round(p.x/PX_PER_M),Math.round(p.y/PX_PER_M),i,kind]);
         break;
       }
     }

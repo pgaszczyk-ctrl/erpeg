@@ -1,3 +1,4 @@
+import { rewards } from './party/rewardClient';
 import { ZleceniaDoZapisu } from './balans/zlecenia';
 import { wczytajSwiat, zapiszSwiat, potwierdz } from "./balans/pamiec";
 import { EXP_V2, odczytajExp } from './balans/zapis';
@@ -423,6 +424,7 @@ export function saveNow(hp: number, final?: {
   // Card/clue checkpoints can happen close together. An older request must never overwrite
   // a newer completion; snapshot before queuing so later choices cannot mutate a pending save.
   const snapshot=structuredClone(data), token=session.token, exp=session.exp;
+  const saveSnapshot=rewards.capture();
   const wyslane=Object.keys(data.fogs ?? {});
   session.fogsZmienione.clear();
   const restoreFog = () => {
@@ -433,7 +435,7 @@ export function saveNow(hp: number, final?: {
     const next = saveChain.catch(() => {}).then(() => {
       if (final && (!final.current() || token !== session.token)) return false;
       // A hung earlier trunk save must not block the final request indefinitely.
-      return api.save(token, snapshot, exp, AbortSignal.timeout?.(final ? 15000 : 30000));
+      return saveSnapshot(token, snapshot, exp, AbortSignal.timeout?.(final ? 15000 : 30000));
     });
     saveChain = next;
     next.then(ok => {
