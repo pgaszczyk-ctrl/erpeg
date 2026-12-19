@@ -104,6 +104,7 @@ export class Noc {
   private lastX = NaN;
   private lastY = NaN;
   private lastDark = -1;
+  private lastOpacity = -1;
   private lastRadius = 0;
   private fireLit = false;
   private embers?: { x:number; y:number; intensity:number; at:number };
@@ -189,7 +190,8 @@ export class Noc {
     const still = x === this.lastX && y === this.lastY;
     const fits = im.visible && this.quarter===q && this.w===w && this.h===h && this.scale===scale &&
       v.x >= im.x+5 && v.y >= im.y+5 && v.right <= im.x+w/scale-5 && v.bottom <= im.y+h/scale-5;
-    if (fits && !!fire === this.fireLit && r === this.lastRadius && dark === this.lastDark && now - this.lastDraw < (fire ? 65 : still ? 245 : 32)) return;
+    if (fits && this.lastOpacity === MGLA.nocCiemnosc && !!fire === this.fireLit && r === this.lastRadius && dark === this.lastDark && now - this.lastDraw < (fire ? 65 : still ? 245 : 32)) return;
+    this.lastOpacity = MGLA.nocCiemnosc;
     this.fireLit = !!fire;
     this.lastX = x; this.lastY = y; this.lastRadius = r; this.lastDark = dark;
     this.lastDraw = now;

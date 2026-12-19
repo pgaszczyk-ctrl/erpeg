@@ -96,3 +96,24 @@ export function ustawBezPajakow(on: boolean) {
     /* bez zapamiętania */
   }
 }
+
+const KLUCZ_NOCY = 'exp-ciemnosc-nocy';
+export const NOC = { min: 40, max: 90, domyslna: 70 } as const;
+
+function ograniczCiemnosc(v: number) {
+  return Number.isFinite(v) ? Math.min(NOC.max, Math.max(NOC.min, Math.round(v))) : NOC.domyslna;
+}
+
+// Renderowanie korzysta z pamięci, również przy wyłączonym zapisie w przeglądarce.
+let ciemnosc: number = NOC.domyslna;
+try {
+  const v = localStorage.getItem(KLUCZ_NOCY);
+  if (v?.trim()) ciemnosc = ograniczCiemnosc(Number(v));
+} catch { /* ustawienie na czas sesji */ }
+
+export function ciemnoscNocy() { return ciemnosc; }
+
+export function ustawCiemnoscNocy(v: number) {
+  ciemnosc = ograniczCiemnosc(v);
+  try { localStorage.setItem(KLUCZ_NOCY, String(ciemnosc)); } catch { /* tylko w pamięci */ }
+}

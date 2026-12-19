@@ -2765,6 +2765,22 @@ export class GameScene extends Phaser.Scene {
     return { half: (w.stopnie / 2) * (Math.PI / 180), range };
   }
 
+  // The slider can refresh both layers while paused without advancing gameplay or exploration.
+  drawLighting(preview = false) {
+    const p = this.player, teraz = this.time.now, cam = this.cameras.main.worldView;
+    if (this.noc) odcinek('noc', () => {
+      const off=obrotOsi(.27*p.lift,-p.lift,-(this.kameraTerenu?.quarter??0));
+      this.noc!.update(teraz,this.cameras.main,{x:p.x+off.x,y:p.y+off.y},
+        (1-this.fogView.daylight)*(1-(this.mapView.crossingView?.indoor??0)), this.nocleg?.camp.light);
+    });
+    const fv = this.mglaWidok;
+    const armaty = this.artillery?.odkryteWMgle() ?? [];
+    if (preview || this.wzrokAt === teraz || Math.abs(cam.x - fv.x) > 24 || Math.abs(cam.y - fv.y) > 24 || cam.width !== fv.w || teraz - fv.at > 1000 || teraz < fv.at || armaty.length !== fv.armaty) {
+      odcinek('mgla', () => this.fogView.update(this.cameras.main, this.vision, this.seenNow, armaty));
+      this.mglaWidok = { x: cam.x, y: cam.y, w: cam.width, at: teraz, armaty: armaty.length };
+    }
+  }
+
   private updateFog() {
     const p = this.player;
     const a = Math.atan2(p.facing.y, p.facing.x);
@@ -2774,7 +2790,6 @@ export class GameScene extends Phaser.Scene {
     // phones – both were redone on every frame while walking). The fog picture is pinned to the map, so between updates
     // nothing jumps; only the cut-out trails the hero by a few px. Standing still, nothing is redone at all.
     const teraz = this.time.now;
-    const cam = this.cameras.main.worldView;
     const ruszyl = !(Math.abs(p.x - lv.x) <= 0.5 && Math.abs(p.y - lv.y) <= 0.5 && Math.abs(a - lv.a) <= 0.01);
     if (!this.vision.length || (ruszyl && teraz - this.wzrokAt >= FOG_ODSTEP_MS)) {
       this.wzrokAt = teraz;
@@ -2789,17 +2804,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.lastVision = { x: p.x, y: p.y, a };
     }
-    if (this.noc) odcinek('noc', () => {
-      const off=obrotOsi(.27*p.lift,-p.lift,-(this.kameraTerenu?.quarter??0));
-      this.noc!.update(teraz,this.cameras.main,{x:p.x+off.x,y:p.y+off.y},
-        (1-this.fogView.daylight)*(1-(this.mapView.crossingView?.indoor??0)), this.nocleg?.camp.light);
-    });
-    const fv = this.mglaWidok;
-    const armaty = this.artillery?.odkryteWMgle() ?? [];
-    if (this.wzrokAt === teraz || Math.abs(cam.x - fv.x) > 24 || Math.abs(cam.y - fv.y) > 24 || cam.width !== fv.w || teraz - fv.at > 1000 || teraz < fv.at || armaty.length !== fv.armaty) {
-      odcinek('mgla', () => this.fogView.update(this.cameras.main, this.vision, this.seenNow, armaty));
-      this.mglaWidok = { x: cam.x, y: cam.y, w: cam.width, at: teraz, armaty: armaty.length };
-    }
+    this.drawLighting();
     for (const e of this.enemies) if (!e.isDead) e.setVisible(!e.inAir && pointInPolygon(this.vision, e.x, e.y));
     // Off-screen pickups are simply hidden (no polygon test); hundreds of ripe crops on allotments (report 56).
     const v = this.cameras.main.worldView;

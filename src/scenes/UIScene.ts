@@ -3,6 +3,8 @@ import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
 import { mierzScene } from '../odcinki';
 import type { RysunekKamienia } from '../kamienie/rysunek';
 import { rangedWeapon } from '../inventory';
+import { openNightSettings } from '../ui/nightSettings';
+import { ciemnoscNocy } from '../ustawieniaGracza';
 import { openMusic } from '../ui/music';
 import { tx } from '../i18n';
 import { showAlchemist } from '../ui/alchemist';
@@ -1423,6 +1425,7 @@ export class UIScene extends Phaser.Scene {
     const game = this.scene.get('game') as GameScene;
     // „📲 Zainstaluj grę” (an app icon on the phone/computer) – not when it already runs as the installed app.
     const INSTALUJ = '📲 Zainstaluj grę';
+    const NOC = `☾ ${tx('Ciemność nocy', 'Night darkness')} · ${ciemnoscNocy()}%`;
     const MUZYKA = tx('♫ Muzyka', '♫ Music');
     const SMOK = '🐉 Smok (test)';
     const WSTECZ = '⬅ Wstecz';
@@ -1433,6 +1436,7 @@ export class UIScene extends Phaser.Scene {
       `📳 Trzęsienie ekranu: ${trzesienieWlaczone() ? 'wł.' : 'wył.'}`,
       `⛰ Efekt gór: ${efektGorWlaczony() ? 'wł.' : 'wył.'}`,
       `⚖ Wariant przygody: ${session.level.nazwa}`,
+      NOC,
       MUZYKA,
       TEKST,
       PAJAKI,
@@ -1458,6 +1462,14 @@ export class UIScene extends Phaser.Scene {
           ustawBezPajakow(!bezPajakow());
           this.toast(bezPajakow() ? tx('🧶 Zamiast ośmionogich stworów – Przędziuchy z włóczki', '🧶 Eight-legged creatures become Yarnlings') : tx('🕷 Pająki wracają do gry', '🕷 Spiders are back'), 2500);
           this.openSettingsMenu();
+          return;
+        }
+        if (label === NOC) {
+          game.scene.pause();
+          void openNightSettings(() => game.drawLighting(true)).finally(() => {
+            game.scene.resume();
+            this.openSettingsMenu();
+          });
           return;
         }
         if (label === MUZYKA) {
