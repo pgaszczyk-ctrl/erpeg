@@ -397,16 +397,18 @@ export class UIScene extends Phaser.Scene {
     // Top left: the menu, and the purple hearts during a duel.
     this.duelHearts.forEach((h, i) => h.setPosition(hx, pad + 2 * u).setX(hx + i * 10 * u));
     const wrap = Math.min(width - 40, 520);
-    this.goalText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.2);
+    // The quest strip expands across the right side at y=64. Leave it and the home sign clear.
+    this.goalText.setWordWrapWidth(hudKompakt() ? Math.max(160, width - 380) : wrap)
+      .setPosition(width / 2, hudKompakt() ? 16 : height * 0.2);
     this.toastText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.3);
     this.skillBar.setPosition(width / 2, height * (hudKompakt() ? 0.63 : 0.6));
 
     const r = JOY_RADIUS;
     // Live mode (fixed joystick): further in from the screen's edge, where the thumb rests (owner, 26 Oct 2026).
     // Compact HUD: a little closer to the corner (smaller joystick, the safe area is added by the browser's own insets).
-    // Compact: the notch/rounded corners are kept clear by the safe-area insets (not on a turned page – there the
-    // insets belong to the upright screen).
-    const sa = hudKompakt() && !document.documentElement.classList.contains('exp-obrot') ? bezpieczneMarginesy() : { l: 0, b: 0 };
+    // On the -90° page the physical bottom edge is the joystick's left edge.
+    const inset = hudKompakt() ? bezpieczneMarginesy() : { l: 0, r: 0, b: 0 };
+    const sa = document.documentElement.classList.contains('exp-obrot') ? { l: inset.b, b: inset.r } : inset;
     const k = skalaKontrolek();
     const odX = hudKompakt() ? (22 + ODSTEP_OD_KRAWEDZI / 2) * k + sa.l : 16 + ODSTEP_OD_KRAWEDZI;
     this.joyHome.set(pad + r + (live() ? odX : 16), height - pad - r - (live() ? (hudKompakt() ? 14 * k + sa.b : 30) : 16));

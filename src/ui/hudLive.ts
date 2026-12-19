@@ -120,6 +120,7 @@ html body.hud-kompakt #hud-ster .hs-unik{right:calc(var(--kr) + 137px * var(--k)
    something to act on, HEAL only when hurt with something to heal with. Arc: attack centre C, skill at 180°, heal at
    135°, act at 90°, 86 px from C. */
 html body.hud-kompakt #hud-ster{--k:var(--ks,1);--kr:calc(18px * var(--k) + env(safe-area-inset-right));--kb:calc(12px * var(--k) + env(safe-area-inset-bottom))}
+html.exp-obrot body.hud-kompakt #hud-ster{--kr:calc(18px * var(--k) + env(safe-area-inset-top));--kb:calc(12px * var(--k) + env(safe-area-inset-right))}
 html body.hud-kompakt #hud-ster small{display:none!important}
 html body.hud-kompakt #hud-ster .hs{opacity:.72;transition:opacity .15s,transform .18s}
 html body.hud-kompakt #hud-ster .hs:active,html body.hud-kompakt #hud-ster .hs-atak.on{opacity:1}
@@ -242,6 +243,7 @@ export function zamontujHudLive() {
   puscDrazekAtaku = () => zakoncz(false);
   cyklDrazkaAtaku = new AbortController();
   const sygnal = { signal: cyklDrazkaAtaku.signal };
+  window.addEventListener('orientationchange', puscDrazekAtaku, sygnal);
   window.addEventListener('blur', puscDrazekAtaku, sygnal);
   document.addEventListener('visibilitychange', puscDrazekAtaku, sygnal);
   const up = (e: PointerEvent) => {

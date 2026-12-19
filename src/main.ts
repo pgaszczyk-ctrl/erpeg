@@ -103,6 +103,10 @@ const fitWkrotce = () => {
 };
 window.addEventListener('resize', fitWkrotce);
 window.addEventListener('orientationchange', fitWkrotce);
+document.addEventListener('fullscreenchange', fitWkrotce);
+document.addEventListener('webkitfullscreenchange', fitWkrotce);
+// Safari can finish updating dvh after its last viewport event.
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(document.getElementById('game')!);
 window.visualViewport?.addEventListener('resize', fitWkrotce);
 watchSpeed(() => game.loop.actualFps, () => game.scene.isActive('game'));
 // Under 40 frames a second (or many hitches) while playing: a report to the error log.

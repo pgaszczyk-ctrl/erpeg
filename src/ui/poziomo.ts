@@ -2,6 +2,7 @@
 // phone stands upright the game is shown turned on its side (obrot.ts; owner, 27 Oct 2026: no „turn your phone”
 // card – the player sees the sideways game and turns the phone). On the first touch the game asks for full screen
 // and locks landscape where the browser allows it (Android Chrome).
+import { jakoAplikacja } from '../instalacja';
 import type Phaser from 'phaser';
 import { resetTouch, resetKeys } from '../controls';
 import { ustawObrot, ekranPionowo, jestObrocone } from '../obrot';
@@ -10,8 +11,8 @@ import { live } from '../walka/live';
 let gra: Phaser.Game | null = null;
 /** The login button was tapped: the page turns already under the loading cover (przedWejsciem). */
 let wchodzi = false;
-/** The full-screen request made by the first touch, so a lock in the same tap can wait for it. */
-let wPelnym: Promise<void> | null = null;
+/** Only one fullscreen request or orientation lock may be pending. */
+let wPelnym = false;
 /** A scene restart ends one game scene and starts the next one: the page stays turned in between. */
 let zwolnij: ReturnType<typeof setTimeout> | null = null;
 let zablokowano = false;
@@ -31,21 +32,32 @@ function sprawdz() {
   ustawObrot(obroc);
 }
 
-/** Full screen + landscape lock, from a user's touch (browsers allow it only then). */
+type WebKitRoot = HTMLElement & { webkitRequestFullscreen?: () => void | Promise<void> };
+type WebKitDocument = Document & { webkitFullscreenElement?: Element; webkitFullscreenEnabled?: boolean };
+const pelny = () => document.fullscreenElement || (document as WebKitDocument).webkitFullscreenElement;
+
+/** A failed request (e.g. automatic login without activation) must not consume the next real gesture. */
 async function zablokuj() {
-  if (zablokowano || !telefon()) return;
-  zablokowano = true;
+  if (wPelnym || !telefon()) return;
+  const root = document.documentElement as WebKitRoot;
+  wPelnym = true;
   try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) await (wPelnym ?? document.documentElement.requestFullscreen({ navigationUI: 'hide' }));
+    if (!pelny() && !jakoAplikacja()) {
+      if (root.requestFullscreen && document.fullscreenEnabled !== false)
+        await root.requestFullscreen({ navigationUI: 'hide' });
+      else if (root.webkitRequestFullscreen && (document as WebKitDocument).webkitFullscreenEnabled !== false)
+        await root.webkitRequestFullscreen();
+      else return; // A Safari tab with video-only fullscreen. The page still turns in sprawdz().
+    }
+    if (!zablokowano && (gra || wchodzi) && screen.orientation) {
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+      zablokowano = true;
+    }
   } catch {
-    /* no full screen here */
-  }
-  try {
-    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
-  } catch {
-    // Not allowed here (iPhone; or no touch yet – a code link logs in by itself): the turned page shows the way,
-    // and the next touch in the game asks again.
-    zablokowano = false;
+    // Orientation lock is optional. The turned page works without it.
+    if (pelny() || jakoAplikacja()) zablokowano = true;
+  } finally {
+    wPelnym = false;
   }
 }
 
@@ -61,7 +73,6 @@ function sluchaj() {
   window.addEventListener('resize', () => { sprawdz(); jeszczeRaz(); });
   window.addEventListener('orientationchange', jeszczeRaz);
   window.visualViewport?.addEventListener('resize', jeszczeRaz);
-  window.addEventListener('touchend', () => { if (gra) void zablokuj(); }, { passive: true });
 }
 
 /**
@@ -84,30 +95,26 @@ export function anulujWejscie() {
   if (!gra) ustawObrot(false);
 }
 
-/**
- * Full screen at once on phones (owner, 26 Oct 2026: „od razu rób full screen”): browsers allow it only from a touch,
- * so the very first touch on the page – also on the start menu – asks for it. After the phone leaves full screen by
- * itself (the app was in the background), the next touch asks again; when the player closes it on purpose (the
- * browser's back gesture) we don't fight it until the page is hidden and shown again.
- */
+// Capture the first activation, even on the menu. Some browsers expose only the prefixed events.
 export function pelnyEkranOdDotyku() {
-  let prosic = true;
-  const tap = () => {
-    if (!prosic || !telefon() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
-    prosic = false;
-    wPelnym = document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    wPelnym.then(() => {
-      if (gra) void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {});
-    }).catch(() => {});
+  const tap = () => { if (!pelny() || !zablokowano) void zablokuj(); };
+  const changed = () => {
+    if (!pelny()) zablokowano = false;
+    sprawdz();
   };
-  window.addEventListener('touchend', tap, { passive: true, capture: true });
   window.addEventListener('pointerup', tap, { passive: true, capture: true });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') prosic = true; });
+  window.addEventListener('touchend', tap, { passive: true, capture: true });
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('webkitfullscreenchange', changed);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { changed(); void zablokuj(); }
+  });
 }
 
 export function wymusPoziom(game: Phaser.Game) {
   if (zwolnij) { clearTimeout(zwolnij); zwolnij = null; }
   gra = game;
+  void zablokuj();
   wchodzi = false;
   sluchaj();
   sprawdz();

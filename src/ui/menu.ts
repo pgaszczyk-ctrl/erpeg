@@ -15,7 +15,7 @@ import { podgladRekruta } from './rekrutMenu';
 import { BOHATEROWIE } from '../content/wyglad';
 import { randomLook, type Look } from '../look';
 import { zapamietanaPostac, zapomnijPostac } from '../pamiecPostaci';
-import { zainstaluj, jakoAplikacja } from '../instalacja';
+import { zainstaluj, jakoAplikacja, naIPhonie } from '../instalacja';
 import { loadSettings } from '../settings';
 import { PO_DEMO_START, PO_DEMO_KLUCZ } from '../content/demo';
 import { showLoginMap, beginMapIntro } from './loadingMap';
@@ -149,7 +149,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     const instaluj = () => {
       if (jakoAplikacja()) return [];
       const info = el('small', { className: 'm-geo' });
-      const b = el('button', { type: 'button', className: 'm-link', onclick: () => void zainstaluj().then((r) => { info.textContent = r.ok ? '✅ Zainstalowana – szukaj ikony Exp-lore.' : r.jak ?? ''; }) }, [tx('📲 Zainstaluj grę jako aplikację', '📲 Install the game as an app')]);
+      const b = el('button', { type: 'button', className: 'm-link', onclick: () => void zainstaluj().then((r) => { info.textContent = r.ok ? '✅ Zainstalowana – szukaj ikony Exp-lore.' : r.jak ?? ''; }) }, [naIPhonie() ? tx('Pełny ekran bez pasków Safari', 'Full screen without Safari toolbars') : tx('📲 Zainstaluj grę jako aplikację', '📲 Install the game as an app')]);
       return [b, info];
     };
 
@@ -402,7 +402,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
           await signInThen(gErr, account);
         }), 'm-google');
       // (the test characters' names are not shown: they are only for the owner)
-      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
+      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, ...(naIPhonie() ? instaluj() : []), button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
       screen(el('h2', {}, [tx('Wczytaj postać', "Load character")]), gBtn, gErr, el('p', { className: 'm-or' }, [tx('albo imieniem i kodem:', "or use a name and character code:")]), form, button(tx('Wstecz', "Back"), main));
     };
 

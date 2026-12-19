@@ -1,3 +1,4 @@
+import { naIPhonie } from './instalacja';
 import { hudKompakt } from './ui/kompakt';
 // How many canvas pixels per CSS pixel the game draws. 1 = like before (the
 // browser enlarges the picture on phones); 2 = the phone's real pixels, so the
@@ -25,7 +26,8 @@ const komputer = typeof matchMedia === 'function' && matchMedia('(pointer: fine)
  */
 /** A laptop running on battery (index.html asks the Battery API before the game loads; Chrome/Edge only). */
 export const NA_BATERII = (globalThis as { __naBaterii?: boolean }).__naBaterii === true;
-export const OSTROSC = forced >= 1 && forced <= 3 ? Math.floor(forced) : slow ? 1
+// Start at the lighter resolution on iPhone, including the first session. Keep the explicit override.
+export const OSTROSC = forced >= 1 && forced <= 3 ? Math.floor(forced) : slow || naIPhonie() ? 1
   : komputer && !NA_BATERII ? Math.max(2, Math.min(3, Math.ceil(window.devicePixelRatio || 1)))
   : Math.max(1, Math.min(2, Math.floor(window.devicePixelRatio || 1)));
 

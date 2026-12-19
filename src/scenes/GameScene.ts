@@ -1,3 +1,4 @@
+import { malujDom, skosDomu } from '../map/szyldDomu';
 import { inneExp, extraExp, celAktora, oznacz, zaplacono, wyplata, stan as stanSpotkania } from '../balans/pamiec';
 import { klucz as kluczSpotkania, punkt as punktSpotkania, losowanie } from '../balans/rozliczenie';
 import { stylWalki } from '../inventory';
@@ -217,7 +218,7 @@ import { PROM } from '../content/porty';
 import { cenaRejsu, krajPortu, mojeProsby, nazwaKraju, odleglosc, poprosOLinie, portKey, portMapId, portPrzy, portyBlisko, rejsyZ, trasaDo, wczytajPorty, type Port, type Rejs } from '../porty';
 import { codeLink } from '../ui/codeCard';
 import { SamouczekStartu } from './SamouczekStartu';
-import { proponowac, zaproponowano, zainstaluj } from '../instalacja';
+import { naIPhonie, proponowac, zaproponowano, zainstaluj } from '../instalacja';
 import { keepResume } from '../update';
 import { sesjaWygasla } from '../sesja';
 import { DemoRun } from './Demo';
@@ -352,6 +353,7 @@ function kierunekSlownie(a: { lat: number; lon: number }, b: { lat: number; lon:
   const k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
   return ['na wschód', 'na północny wschód', 'na północ', 'na północny zachód', 'na zachód', 'na południowy zachód', 'na południe', 'na południowy wschód'][(k + 8) % 8];
 }
+const zegarTelefonu = naIPhonie();
 // Feet collision box (half sizes) relative to the sprite centre.
 const FEET = { dy: 5, hw: 2, hh: 1.5 };
 /** Turns (rad) tried when the hero's step is blocked, smallest first, both ways. */
@@ -2289,7 +2291,11 @@ export class GameScene extends Phaser.Scene {
   update(now: number, delta: number) {
     // In the Kulociąg hall (scenes/HalaScene.ts) the street waits: hidden, the hero stays by the hatch.
     if (this.wHali) { this.wyczyscCelowanie(); return; }
-    const dt = Math.min(delta, 50) / 1000;
+    // Phaser clamps its first 120 deltas after focus to 16.7 ms and may replay them below 5 FPS.
+    // Keep motion, projectiles and stamina on the same clock. Never catch up a background pause.
+    const raw = this.game.loop.rawDelta;
+    const dt = zegarTelefonu && raw > 0 && raw < 500 && !document.hidden
+      ? Math.min(raw, 125) / 1000 : Math.min(delta, 50) / 1000;
     this.falls.prepare(this.player.x,this.player.y);
     const intro = loadingGame() || artilleryTransit.active;
     // A hidden scene does not run the render pass that normally updates worldView.
@@ -2929,7 +2935,7 @@ export class GameScene extends Phaser.Scene {
 
   private moveActor(a: Player | Slime, dt: number, walking = false) {
     // Slow frames and knockback use the same subpixel sweep as a dodge.
-    const n=a===this.player ? Math.max(1,Math.ceil(a.vel.length()*dt)) : 1;
+    const n=a===this.player ? Math.max(1,Math.ceil(a.vel.length()*dt)) : Math.max(1, Math.ceil(dt / .05));
     // Only the accepted substeps count. Corrections, camera changes and teleports happen outside this sweep.
     for (let i = 0; i < n; i++) {
       const x = a.x, y = a.y;
@@ -9174,8 +9180,25 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.homeAt = at;
-    // Keep the doorway upright at the original threshold.
-    this.add.image(at.x, at.y, TEX.home).setData('upright', true).setScale(0.55).setAlpha(0.85).setDepth(1_100_000);
+    // Paint only when the street changes direction on screen. Keep the existing interaction point.
+    const road = this.city.kierunekDrogi(at.x, at.y, 45 * PX_PER_M);
+    const tex = this.textures.get(TEX.home) as Phaser.Textures.CanvasTexture;
+    const sign = this.add.image(at.x, at.y, TEX.home).setData('upright', true).setDepth(1_100_000);
+    let last = -1;
+    const fitSign = () => {
+      const q = this.kameraTerenu?.quarter ?? 0;
+      if (q !== last) {
+        malujDom(tex.getContext(), skosDomu(road,q));
+        tex.refresh();
+        last = q;
+      }
+      const z = this.cameras.main.zoomX / OSTROSC;
+      const scale = Math.min(.26, .875 / z);
+      if (sign.scaleX !== scale) sign.setScale(scale);
+    };
+    fitSign();
+    this.events.on('postupdate', fitSign);
+    this.events.once('shutdown', () => this.events.off('postupdate', fitSign));
   }
 
   /** A swing that lands on the house (or right by it) opens the door. */

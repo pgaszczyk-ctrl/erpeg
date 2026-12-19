@@ -1,3 +1,4 @@
+import { ROZMIAR_DOMU, malujDom } from './map/szyldDomu';
 import { SKALA_POSTACI } from './skala';
 import Phaser from 'phaser';
 import { TRENING, SZYLDY } from './content/swiat';
@@ -714,19 +715,8 @@ function drawArrow(scene: Phaser.Scene, key: string = TEX.arrow, color = '#f7c53
 /** The hero's home at the start point, and the "?" over a riddle-giver. */
 function drawHome(scene: Phaser.Scene) {
   {
-    const { tex, ctx } = canvasTexture(scene, TEX.home, 26, 24);
-    // Leave the doorway transparent, including the space around the handle.
-    const light = '#ffefbf';
-    const frame = (x: number, y: number, w: number, h: number, thickness: number, color: string) => {
-      px(ctx, x, y, w, thickness, color);
-      px(ctx, x, y + h - thickness, w, thickness, color);
-      px(ctx, x, y, thickness, h, color);
-      px(ctx, x + w - thickness, y, thickness, h, color);
-    };
-    frame(5, 0, 16, 24, 4, OUTLINE);
-    frame(6, 1, 14, 22, 2, light);
-    px(ctx, 12, 12, 6, 4, OUTLINE);
-    px(ctx, 13, 13, 4, 2, light);
+    const { tex, ctx } = canvasTexture(scene, TEX.home, ROZMIAR_DOMU, ROZMIAR_DOMU);
+    malujDom(ctx, .22);
     tex.refresh();
   }
   {

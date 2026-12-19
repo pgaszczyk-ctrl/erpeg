@@ -36,6 +36,7 @@ export interface TeleskopStan {
 const CSS = `
 #hud-tel { position: fixed; left: calc(env(safe-area-inset-left) + var(--tel-mx)); top: calc(env(safe-area-inset-top) + var(--tel-my));
   z-index: 6; pointer-events: none; transform-origin: 0 0; width: 56px; height: 272px; }
+html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)); top: calc(env(safe-area-inset-left) + var(--tel-my)); }
 #hud-tel.off { display: none; }
 #hud-tel.dim { opacity: 0.45; }
 #hud-tel.dim * { pointer-events: none !important; }
