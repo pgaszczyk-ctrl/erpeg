@@ -1,61 +1,70 @@
 import { tx } from './i18n';
-// The game as an app (owner, 26 Oct 2026: „ikonka na pulpit telefonu lub komputera, z logo”): public/manifest.webmanifest
-// makes the page installable (Android/Chrome/Edge: a real app icon that opens full screen without the browser's bars;
-// iPhone: Safari's „Do ekranu początkowego”). The browser's own install offer is caught here, so the game menu can show
-// „📲 Zainstaluj grę” at the right moment; where the browser has no such offer the menu explains the steps.
 
-interface OfertaInstalacji extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
+interface OfertaInstalacji extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 let oferta: OfertaInstalacji | null = null;
+let zIkony = false;
+let zainstalowana = false;
+let trwa = false;
 
-/** Called first thing (main.ts): the browser fires its offer once, early. */
+/** Capture launch mode before the first tap. Fullscreen API also matches display-mode: fullscreen. */
 export function lapOferteInstalacji() {
+  zIkony = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     oferta = e as OfertaInstalacji;
   });
-  window.addEventListener('appinstalled', () => { oferta = null; });
+  window.addEventListener('appinstalled', () => {
+    oferta = null;
+    zainstalowana = true;
+    document.querySelectorAll<HTMLElement>('[data-install-link]').forEach(b => b.hidden = true);
+  });
 }
 
-/** Already running as the installed app (no browser bars). */
-export function jakoAplikacja() {
-  return matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches
-    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
+export const jakoAplikacja = () => zIkony;
+export const ukryjInstalacje = () => zIkony || zainstalowana;
+export const trwaInstalacja = () => trwa || !!document.querySelector('#instalacja[open]');
 export const naIPhonie = () => typeof navigator !== 'undefined' && /iPhone|iPod/.test(navigator.userAgent);
-const iPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const safariIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const mobilna = () => safariIOS() || /Android/.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches;
 
-/** Install now (the browser's own window), or the words saying how to do it in this browser. */
 export async function zainstaluj(): Promise<{ ok: boolean; jak?: string }> {
+  if (trwa || ukryjInstalacje()) return { ok: false };
   if (oferta) {
     const o = oferta;
     oferta = null;
-    await o.prompt();
-    const { outcome } = await o.userChoice;
-    return { ok: outcome === 'accepted' };
+    trwa = true;
+    try {
+      // No await before prompt(): the original user activation is required.
+      await o.prompt();
+      return { ok: (await o.userChoice).outcome === 'accepted' };
+    } catch {
+      // Some browsers withdraw the offer before the tap. Show manual steps below.
+    } finally { trwa = false; }
   }
-  if (iPhone()) return { ok: false, jak: tx(
-    'W Safari wybierz „Udostępnij” → „Do ekranu początkowego”. Włącz otwieranie jako aplikację i stuknij „Dodaj”. Uruchamiaj grę z ikony Exp-lore, żeby grać bez pasków Safari.',
-    'In Safari choose Share → Add to Home Screen. Turn on Open as Web App and tap Add. Launch Exp-lore from its icon to play without Safari toolbars.'
-  ) };
-  if (matchMedia('(pointer: coarse)').matches) return { ok: false, jak: 'Otwórz menu przeglądarki (⋮ w rogu) i wybierz „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”. Ikona Exp-lore pojawi się na pulpicie telefonu.' };
-  return { ok: false, jak: 'W Chrome lub Edge kliknij ikonkę instalacji na końcu paska adresu (monitor ze strzałką) albo w menu ⋮ wybierz „Zainstaluj Exp-lore”. Gra otworzy się w osobnym oknie, z ikoną na pulpicie.' };
+  return { ok: false, jak: mobilna() ? tx(
+    'W menu przeglądarki ⋮ wybierz „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”. Jeśli brakuje tych opcji, otwórz grę w Chrome.',
+    'In the browser menu ⋮ choose “Install app” or “Add to Home screen”. If neither appears, open the game in Chrome.'
+  ) : tx('W Chrome lub Edge kliknij ikonę instalacji na pasku adresu lub wybierz instalację w menu ⋮.',
+    'In Chrome or Edge, click the install icon in the address bar or choose Install from the ⋮ menu.') };
 }
 
 const POKAZANE = 'exp-instalacja-proponowana';
-
-/**
- * Worth offering the icon here, once per device (owner, 26 Oct 2026: „instalować przy zakładaniu konta”): not when it
- * already runs as the app; where the browser has its own one-tap install offer, or on a phone (steps from its menu).
- * A computer without the browser's offer is skipped – a list of menu steps there would only get in the way.
- */
-export function proponowac(): boolean {
-  if (jakoAplikacja()) return false;
-  try { if (localStorage.getItem(POKAZANE)) return false; } catch { return false; }
-  return !!oferta || iPhone() || matchMedia('(pointer: coarse)').matches;
+let pokazano = false;
+function pierwszyRaz() {
+  if (pokazano || ukryjInstalacje()) return false;
+  try { return !localStorage.getItem(POKAZANE); } catch { return true; }
 }
 
+// The delayed GameScene offer remains desktop-only. Phones ask at the start menu.
+export const proponowac = () => !mobilna() && !!oferta && pierwszyRaz();
+export const proponowacNaStarcie = () => mobilna() && pierwszyRaz();
+
 export function zaproponowano() {
-  try { localStorage.setItem(POKAZANE, String(Date.now())); } catch { /* no storage */ }
+  pokazano = true;
+  try { localStorage.setItem(POKAZANE, String(Date.now())); } catch { /* once this page */ }
 }

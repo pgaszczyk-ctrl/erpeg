@@ -1,0 +1,48 @@
+#instalacja {
+  margin: auto; box-sizing: border-box; width: min(368px, 92vw);
+  max-height: 92vh; max-height: 92dvh; padding: 22px 18px;
+  overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
+  background: linear-gradient(#38271a,#241a12); color: #f6e6c2; text-align: center;
+  font: bold 18px/1.2 "Alegreya Sans", sans-serif;
+  border: 2px solid #ca9242; box-shadow: var(--ramka3),var(--krawedz),8px 8px #0007;
+}
+#instalacja::backdrop { background: #100a07bf; }
+#instalacja h2 { font: bold 24px/1.08 "Comic Neue",sans-serif; color: #ffd275; margin: 0; text-shadow: 2px 2px #100a07; }
+#instalacja img { display: block; margin: 0 auto; border-radius: 12px; }
+#instalacja header img { margin-bottom: 12px; box-shadow: 0 0 0 2px #c9953f,3px 4px #120b06; }
+#instalacja p { margin: 14px 0 17px; }
+#instalacja footer { display: flex; justify-content: center; gap: 6px; }
+#instalacja button { flex: 1 0 auto; padding: 6px; min-height: 44px; min-width: 40px; touch-action: manipulation; }
+#instalacja button[aria-label] { font: bold 26px/1 sans-serif; }
+#instalacja small { display: block; margin: 9px auto; color: #deb878; font-size: 15px; }
+#instalacja section div {
+  padding: 0 22px; background: #f4f4f8; color: #0766db; border-radius: 15px;
+  height: 82px; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; text-align: left; font: 16px system-ui,sans-serif;
+}
+#instalacja section span:first-child:not(:nth-last-child(3)) { color: #21212b; }
+#instalacja .cel { position: relative; display: flex; justify-content: center; align-items: center; }
+#instalacja .cel:only-child { margin: auto; }
+#instalacja .cel::after {
+  content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%;
+  border: 3px solid #a34904; background: #ffb93077; box-shadow: 0 0 0 2px white;
+  animation: inst-tap 1.8s ease-in-out infinite;
+}
+#instalacja .suwak { flex: 0 0 46px; height: 28px; border-radius: 20px; background: #34c759; }
+#instalacja .suwak::before { content: ""; position: absolute; right: 2px; width: 24px; height: 24px; border-radius: 50%; background: white; }
+@keyframes inst-tap {
+  0%,100% { transform: translate(10px,16px); opacity: 0; }
+  40% { transform: scale(.7); opacity: 1; }
+  75% { transform: scale(1.35); opacity: 0; }
+}
+@media (max-height: 410px), (max-width: 350px) {
+  #instalacja { padding: 11px 9px; font-size: 16px; }
+  #instalacja h2 { font-size: 20px; }
+  #instalacja p { margin: 8px 0 10px; }
+  #instalacja button { font-size: 15px; padding: 4px; }
+  #instalacja section div { height: 65px; }
+  #instalacja small { margin: 5px auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #instalacja .cel::after { animation: none; background: transparent; transform: scale(1.4); }
+}
