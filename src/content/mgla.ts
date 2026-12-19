@@ -9,8 +9,8 @@
 export const MGLA = {
   /** Kolor pergaminu w pełnym dniu (R, G, B). */
   dzien: [206, 200, 178],
-  /** Jak bardzo przyciemnić nocą mapę poza światłem latarni i bohatera oraz pergamin mgły (0 = wcale, 1 = czarno). Było 0,85; właściciel 19.12.2026: „zbyt ciemno” → 0,65. */
-  nocCiemnosc: 0.65,
+  /** Jak bardzo przyciemnić nocą mapę poza światłem latarni i bohatera oraz pergamin mgły (0 = wcale, 1 = czarno). Było 0,85; właściciel 19.12.2026: „zbyt ciemno” → 0,70 (wydane w 1.130). */
+  nocCiemnosc: 0.70,
   /** Poznane, ale teraz niewidoczne miejsca: jak mocno je przykryć lekką mgiełką (0–255), bez pergaminu. */
   poznaneKrycie: 150,
   /** Kolor tej mgiełki (R, G, B). */
