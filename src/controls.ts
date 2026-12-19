@@ -147,10 +147,11 @@ export const mouse = { x: 0, y: 0 };
  * game scrolls it too. Touches/clicks the rail swallows never reach the joystick or a dialog button.
  */
 export const dialogRail: {
+  open: boolean;
   hit: ((x: number, y: number) => boolean) | null;
   set: ((y: number) => void) | null;
   wheel: ((dy: number) => void) | null;
-} = { hit: null, set: null, wheel: null };
+} = { open: false, hit: null, set: null, wheel: null };
 let railTouchId: number | null = null;
 /**
  * A finger on a scrollable dialog (owner, 8 Dec 2026: „przesuwać po guzikach w dół, a od razu klika”): it
@@ -340,6 +341,11 @@ export function installTouchControls(el: HTMLElement) {
         if (!dialogTouch) dialogTouch = { id: t.identifier, y0: p.y, last: p.y, moved: false };
         continue;
       }
+      // A short dialog owns the touch too. Do not schedule a map tap on release.
+      if (dialogRail.open) {
+        tapListeners.forEach(fn => fn(p.x, p.y));
+        continue;
+      }
       if (live()) {
         // Fixed joystick bottom-left: a thumb anywhere near it steers from its centre.
         if (joyId === null && p.y > 70 && Math.hypot(p.x - joyHome.x, p.y - joyHome.y) < JOY_RADIUS * 2.4) {
@@ -517,6 +523,11 @@ export function installTouchControls(el: HTMLElement) {
     if (dialogRail.hit?.(e.offsetX, e.offsetY)) {
       railMouseDown = true;
       dialogRail.set?.(e.offsetY);
+      return;
+    }
+    // A sign or item behind a menu button must never take its click.
+    if (dialogRail.open) {
+      tapListeners.forEach(fn => fn(e.offsetX, e.offsetY));
       return;
     }
     if (onHeal(e.offsetX, e.offsetY)) {

@@ -164,6 +164,7 @@ export class UIScene extends Phaser.Scene {
     this.scrollY = 0;
     this.scrollMax = 0;
     this.railGeom = undefined;
+    dialogRail.open = false;
     dialogRail.hit = null;
     dialogRail.set = null;
     dialogRail.wheel = null;
@@ -1102,6 +1103,7 @@ export class UIScene extends Phaser.Scene {
       this.redrawDialogRail();
     }
     this.dialogBox = this.add.container(0, 0, items).setDepth(20);
+    dialogRail.open = true;
     this.dialogAktualny = d;
     this.dialogChoose = d.onChoose;
     this.dialogZamknij = d.zamknij;
@@ -1550,6 +1552,7 @@ export class UIScene extends Phaser.Scene {
     this.scrollY = 0;
     this.scrollMax = 0;
     this.railGeom = undefined;
+    dialogRail.open = false;
     dialogRail.hit = null;
     dialogRail.set = null;
     dialogRail.wheel = null;
