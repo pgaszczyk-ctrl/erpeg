@@ -1,3 +1,5 @@
+import { tx } from './i18n';
+import { zapiszExp, odczytajExp, EXP_V2 } from './balans/zapis';
 import { zamykamSesje } from './sesja';
 // Talks to the game server (a Supabase project "erpeg"). All reads and writes
 // go through database functions; the publishable key only allows calling them.
@@ -11,7 +13,7 @@ export const RPC = { url: URL, headers: { apikey: KEY, Authorization: `Bearer ${
 
 /** The QR demo (src/demo.ts) plays without a character: nothing is written on the server. */
 export const offline = { demo: false };
-const WRITES = new Set(['create_character', 'save_game', 'heartbeat', 'logout', 'die', 'redeem_code', 'link_google', 'quiz_answered', 'submit_player_idea']);
+const WRITES = new Set(['create_character', 'save_game', 'save_game_v2', 'heartbeat', 'logout', 'die', 'die_v2', 'redeem_code', 'link_google', 'quiz_answered', 'submit_player_idea']);
 
 /** `bearer`: a signed-in Google user's access token (for account functions). */
 export async function rpc<T>(fn: string, args: Record<string, unknown>, keepalive = false, bearer?: string, signal?: AbortSignal): Promise<T> {
@@ -34,6 +36,8 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, keepaliv
 }
 
 export interface SaveData {
+  swiat?: import("./balans/pamiec").Swiat;
+  wersjaExp?: number;
   artilleryHero?: import('./artillery/state').HeroState | null;
   language?: import('./i18n').Lang;
   questResults?: Record<string, import('./content/questy/scenarios').QuestResult>;
@@ -153,7 +157,7 @@ export interface PlayerInfo {
   /** Pixels per metre the start point was saved in. */
   map_scale?: number;
   save: SaveData;
-  exp: number;
+  exp: number | string;
   dead: boolean;
   died_at: string | null;
   /** Where it died (in `death_scale` pixels per metre), for the ghost map. */
@@ -226,6 +230,23 @@ export interface DuchAreny {
 export interface RywalAreny { bilet?: string; poziom?: number; zostalo_godz?: number; zostalo_dzis?: number; blad?: string; za_min?: number;
   rywal: { name: string; poziom: number; snap: DuchAreny; wygrane: number; punkty: number } | null }
 
+// Fail before the menu is removed or a dead character is sent to hospital.
+// startSession also validates direct starts that did not come through RPC.
+function sprawdzZapis(r: LoginResult): LoginResult {
+  const wersja = r?.player?.save?.wersjaExp;
+  if (wersja !== EXP_V2) throw new Error(tx(
+    'Ta postać wymaga aktualizacji zapisu EXP do wersji 2. Nie zmieniono postępów.',
+    'This character needs an upgrade to EXP save version 2. Progress was left unchanged.'));
+  try {
+    odczytajExp(r.player.exp, wersja);
+  } catch {
+    throw new Error(tx(
+      'Nie można bezpiecznie wczytać tej wartości EXP. Nie zmieniono postępów.',
+      'This EXP value cannot be loaded safely. Progress was left unchanged.'));
+  }
+  return r;
+}
+
 export const api = {
   /** Arena Cechu (docs/sql/arena.sql): draw a rival (and keep my ghost), report the result, letters, ranking. */
   arenaRywal: (token: string, snap: DuchAreny) => rpc<RywalAreny>('arena_rywal', { p_token: token, p_snap: snap }),
@@ -236,15 +257,20 @@ export const api = {
   arenaRanking: (token: string) => rpc<{ top: { name: string; poziom: number; punkty: number; wygrane: number; przegrane: number }[];
     ja: { punkty: number; wygrane: number; przegrane: number; miejsce: number; obrony: number } | null }>('arena_ranking', { p_token: token }),
   createCharacter: (name: string, startPlace: string, x: number, y: number, scale: number, age: number, look: import('./look').Look) =>
-    rpc<LoginResult>('create_character', { p_name: name, p_start_place: startPlace, p_start_x: x, p_start_y: y, p_scale: scale, p_age: age, p_look: look }),
+    rpc<LoginResult>('create_character', { p_wersja_exp: EXP_V2, p_name: name, p_start_place: startPlace, p_start_x: x, p_start_y: y, p_scale: scale, p_age: age, p_look: look }).then(sprawdzZapis),
   /** `password` only for old characters (6-character IDIK); they get a new code. */
   login: (name: string, code: string, password?: string) =>
-    rpc<LoginResult>('login', { p_name: name, p_idik: code, p_password: password || null }),
+    rpc<LoginResult>('login', { p_wersja_exp: EXP_V2, p_name: name, p_idik: code, p_password: password || null }).then(sprawdzZapis),
   /** Difficulty as an age (6/9/12/18/19): the first choice after the demo is free, later once a day (server-checked). */
   zmienTrudnosc: (token: string, age: number, pierwszy: boolean) =>
     rpc<{ ok: boolean; age?: number; blad?: 'sesja' | 'poziom' | 'dzis' }>('zmien_trudnosc', { p_token: token, p_age: age, p_pierwszy: pierwszy }),
   save: (token: string, save: SaveData, exp: number, signal?: AbortSignal) =>
-    rpc<boolean>('save_game', { p_token: token, p_save: save, p_exp: exp }, false, undefined, signal),
+    rpc<boolean>('save_game_v2', { p_token: token, p_save: save, p_exp: zapiszExp(exp) }, false, undefined, signal).then(ok => {
+      if (ok !== true) throw new Error(tx(
+        'Serwer nie potwierdził zapisu. Spróbuj ponownie.',
+        'The server did not confirm the save. Try again.'));
+      return ok;
+    }),
   heartbeat: (token: string, snapshot: Snapshot, signal?: AbortSignal) =>
     rpc<boolean>('heartbeat', { p_token: token, p_snapshot: snapshot }, true, undefined, signal),
   // Only mark the session closed once the server confirms the final logout.
@@ -262,12 +288,12 @@ export const api = {
   /** The server's clock (banks count interest by it, not by the phone's). */
   now: () => rpc<string>('server_now', {}),
   die: (token: string, exp: number, place: string, x: number, y: number, scale: number, stats: Stats) =>
-    rpc<boolean>('die', { p_token: token, p_exp: exp, p_place: place, p_x: x, p_y: y, p_scale: scale, p_stats: stats }, true),
+    rpc<boolean>('die_v2', { p_token: token, p_exp: zapiszExp(exp), p_place: place, p_x: x, p_y: y, p_scale: scale, p_stats: stats }, true),
   memorial: () =>
     rpc<{ name: string; exp: number; died_at: string; death_place: string | null; resurrected: boolean }[]>('memorial', { p_limit: 100 }),
-  resurrect: (name: string, code: string) => rpc<LoginResult>('resurrect', { p_name: name, p_idik: code }),
+  resurrect: (name: string, code: string) => rpc<LoginResult>('resurrect', { p_wersja_exp: EXP_V2, p_name: name, p_idik: code }).then(sprawdzZapis),
   /** A character that died in the old game (death was final then) comes back free, with the hospital's penalty (docs/sql/szpital.sql). */
-  szpitalPowrot: (name: string, code: string) => rpc<LoginResult>('szpital_powrot', { p_name: name, p_idik: code }),
+  szpitalPowrot: (name: string, code: string) => rpc<LoginResult>('szpital_powrot', { p_wersja_exp: EXP_V2, p_name: name, p_idik: code }).then(sprawdzZapis),
   /** Missions made in the admin panel. */
   quizzes: () => rpc<[number, number, string, string, string[], string | null][]>('school_quizzes', { p_all: true }),
   // Released stories: Hela Trybik and Bruno (17 Oct); Czarci Wyrok (5 Nov 2026).

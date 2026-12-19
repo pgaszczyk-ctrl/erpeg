@@ -1,3 +1,4 @@
+import { Wyrobiska } from './lotniska/wyrobisko'
 import { CrossingView } from "./CrossingView";
 import { miejsceNauki, wiezeNauki } from './nauka';
 import { rotate } from './obrot';
@@ -681,6 +682,7 @@ export class MapRenderer {
     return this.map.places.length > 150 ? 'srednie' : 'wies';
   }
 
+  private wyrobiska?: Wyrobiska;
   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
     if (map.crossings && !architectureOnly) this.crossingView = new CrossingView(scene,map.crossings);
     this.korony = new Korony(scene);
@@ -714,6 +716,7 @@ export class MapRenderer {
           if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
     };
     map.siedliskaSluchacze.add(naSiedlisko);
+    if (!architectureOnly && !map.loch) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
     scene.events.once('shutdown', () => {
       map.siedliskaSluchacze.delete(naSiedlisko);
       off();
@@ -724,6 +727,7 @@ export class MapRenderer {
   /** Frees the chunk textures (the scene is going away). */
   destroy() {
     this.crossingView?.destroy();
+    this.wyrobiska?.destroy();
     if (WYGLAD_09 && !this.map.loch && this.sniegKlucz) {
       const kawalki = new Map<string, { obraz: HTMLCanvasElement; dane: DaneKawalka; stary: boolean }>();
       for (const [k, c] of this.chunks) {
@@ -836,6 +840,7 @@ export class MapRenderer {
 
   update(cam: Phaser.Cameras.Scene2D.Camera, budget = 2, prefetch = true) {
     if (this.map.loch) return; // underground: scenes/Lochy.ts paints the maze
+    this.wyrobiska?.update(cam);
     // Snow changed (the weather came in, it fell or melted): every chunk is repainted, the old picture stays until then.
     this.przeliczSlonce(cam.worldView.centerX, cam.worldView.centerY);
     const q=(cam as typeof cam & {quarter?:number}).quarter;
@@ -1085,7 +1090,9 @@ export class MapRenderer {
     c.dane = d;
     c.podworka = d.podworka?.map(p => postaw(this.scene,p,this.direction,this.sniegW(p.x,p.y)>.25));
     c.dodatki=d.stojace?.map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
-    c.crowns = odcinek('kawalek-korony', () => d.drzewa.map((t) => this.korony.make(t)));
+    const pit = this.wyrobiska;
+    const trees = pit?.active ? d.drzewa.filter(t => !pit.cleared(t.x / GEN_DOTS, t.y / GEN_DOTS)) : d.drzewa;
+    c.crowns = odcinek('kawalek-korony', () => trees.map((t) => this.korony.make(t)));
     c.steam = [...d.para.map(([px, py]) => this.korony.steam(px, py)), ...d.fale.map(([px, py]) => this.korony.fala(px, py)), ...d.wyrzuty.map((z) => this.korony.wyrzut(z))];
     c.zbior = d.zbior.map((q) => ({ id: idRosliny(q.x, q.y), x: q.x / GEN_DOTS, y: q.y / GEN_DOTS, veg: q.przedmiot, k: q.k }));
     c.ripe = this.onRipe ? c.zbior.filter((q) => !STAN.zebrane.has(q.id)).map((q) => this.onRipe!(q)).filter((im): im is Phaser.GameObjects.Image => !!im) : undefined;
@@ -1438,6 +1445,7 @@ export class MapRenderer {
         if(!this.relief){this.paintRelief(ctx, x0, y0);this.paintCliffs(ctx, x0, y0);}
         this.paintTrailMarks(ctx, lines);
       }
+      this.wyrobiska?.draw(ctx, x0, y0, CHUNK);
       if (Object.keys(this.deco).length) this.paintDecorations(ctx, lines, areas, x0, y0);
       if (this.lampArt) this.paintLamps(ctx, lines, x0, y0, latarnie);
       clip = null;
@@ -1519,6 +1527,7 @@ export class MapRenderer {
     buildings.sort((a, b) => a.y1 - b.y1);
     for (const b of buildings) this.paintBuilding(ctx, b);
     if (this.treeArt || this.bushArt) this.paintGreenery(ctx, x0, y0);
+    this.wyrobiska?.draw(ctx, x0, y0, CHUNK);
     if (Object.keys(this.deco).length) this.paintDecorations(ctx, lines, areas, x0, y0);
     if (this.lampArt) this.paintLamps(ctx, lines, x0, y0, latarnie);
     clip = null;

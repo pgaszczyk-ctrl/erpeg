@@ -76,6 +76,12 @@ function plotno(scene: Phaser.Scene, key: string, w: number, h: number, rysuj: (
   t.setFilter(gladko ? Phaser.Textures.FilterMode.LINEAR : Phaser.Textures.FilterMode.NEAREST);
 }
 
+/** Small, non-magnetic quest props use the same grid and scale as weapons on the ground. */
+export function miniaturaNaZiemi(scene: Phaser.Scene, key: string, x: number, y: number, rysuj: (c: CanvasRenderingContext2D) => void) {
+  plotno(scene, key, 22, 22, rysuj);
+  return scene.add.image(x, y, key).setOrigin(.5, .75).setScale(.5).setDepth(y + 1);
+}
+
 /** Tekstury łupu (raz na grę). */
 export function przygotujTekstury(scene: Phaser.Scene) {
   plotno(scene, 'grudka-0', 10, 10, (c) => rysujGrudke(c, 5, 5.5, 2.6, 2.1, 3));

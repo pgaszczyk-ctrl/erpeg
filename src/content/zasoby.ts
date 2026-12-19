@@ -1,3 +1,4 @@
+import { dodatkowaPremia, POZIOM_BAZOWY } from './progresja';
 // Stamina (sword/bow) and mana (magic) – the owner's test package of 26 Oct 2026 (walka/live.ts), numbers from
 // the brief „walka i łowiska” 3A, marked as TEST VALUES to tune. Time units: seconds of active play.
 
@@ -5,9 +6,9 @@ import { WALKA } from './walka';
 
 export const ZASOBY = {
   /** Stamina: base maximum, + per character level above 1 („samo zwiększa ilość” – more on higher levels). */
-  stamina: { max: 100, naPoziom: 4, regen: 15, regenNaPoziom: 0.5, opoznienieS: 1.5 },
+  stamina: { max: 100, naPoziom: 4, regen: 15, regenNaPoziom: 0.5, dodatkowyLimit: 24, dodatkowaRegen: 2, opoznienieS: 1.5 },
   /** Mana: slower to come back than stamina. */
-  mana: { max: 60, naPoziom: 8, regen: 4, regenNaPoziom: 0.35, opoznienieS: 3 },
+  mana: { max: 60, naPoziom: 8, regen: 4, regenNaPoziom: 0.35, dodatkowyLimit: 48, dodatkowaRegen: 1.4, opoznienieS: 3 },
   /** Outside every red mist (a safe zone) both come back this many times faster. */
   bezpiecznieRazy: 1.6,
   /** Inside a red mist stamina comes back at this share (still enough to fight; owner: "szybko się odnawia"). */
@@ -45,9 +46,17 @@ export const ZASOBY = {
   mocnyCooldownS: 4 / WALKA.tempoGracza,
 };
 
-/** Maximum stamina / mana at a character level. */
-export const maxStaminy = (poziom: number) => ZASOBY.stamina.max + ZASOBY.stamina.naPoziom * Math.max(0, poziom - 1);
-export const maxMany = (poziom: number) => ZASOBY.mana.max + ZASOBY.mana.naPoziom * Math.max(0, poziom - 1);
+function limit(z: typeof ZASOBY.stamina, poziom: number) {
+  const stopnie = Math.max(0, Math.min(POZIOM_BAZOWY, poziom) - 1);
+  return Math.round(z.max + z.naPoziom * stopnie + z.dodatkowyLimit * dodatkowaPremia(poziom));
+}
+
+function regeneracja(z: typeof ZASOBY.stamina, poziom: number) {
+  return z.regen + z.regenNaPoziom * Math.min(POZIOM_BAZOWY, poziom) + z.dodatkowaRegen * dodatkowaPremia(poziom);
+}
+
+export const maxStaminy = (poziom: number) => limit(ZASOBY.stamina, poziom);
+export const maxMany = (poziom: number) => limit(ZASOBY.mana, poziom);
 
 /** The hero's stamina and mana now (saved as `zasoby` {s, m}; a save without them starts full, once). */
 export const zasoby = {
@@ -82,9 +91,9 @@ export function regenerujZasoby(dt: number, poziom: number, bezpiecznie: boolean
   zasoby.czas += dt;
   const k = bezpiecznie ? ZASOBY.bezpiecznieRazy : ZASOBY.wMgleRazy;
   if (zasoby.czas - zasoby.sAt >= ZASOBY.stamina.opoznienieS)
-    zasoby.s = Math.min(maxStaminy(poziom), zasoby.s + (ZASOBY.stamina.regen + ZASOBY.stamina.regenNaPoziom * poziom) * k * dt);
+    zasoby.s = Math.min(maxStaminy(poziom), zasoby.s + regeneracja(ZASOBY.stamina, poziom) * k * dt);
   if (zasoby.czas - zasoby.mAt >= ZASOBY.mana.opoznienieS)
-    zasoby.m = Math.min(maxMany(poziom), zasoby.m + (ZASOBY.mana.regen + ZASOBY.mana.regenNaPoziom * poziom) * (bezpiecznie ? ZASOBY.bezpiecznieRazy : 1) * dt);
+    zasoby.m = Math.min(maxMany(poziom), zasoby.m + regeneracja(ZASOBY.mana, poziom) * (bezpiecznie ? ZASOBY.bezpiecznieRazy : 1) * dt);
 }
 
 /** Share of stamina 0..1. */

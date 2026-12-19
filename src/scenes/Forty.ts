@@ -2,7 +2,9 @@
 // (pilotaż w Miłocinie), rejestr siedlisk (palisada, kolizje, cienie – jak obozy), warta jako grupy łowisk (spawn,
 // despawn, smycz), rekwizyty rysowane kodem (wóz w składzie, ciepła maszyna albo wozownia, schody na mur, proporce),
 // cele AKCJI (skład, maszyna, schody na mur), wejście do domu rady (wnętrze jak zajęty dom, src/loch/dom.ts) i
-// wyzwolenie: pokonany szef z obstawą = fort wolny do następnego logowania (session.daily, klucz z numerem logowania).
+// Wyzwolenie ma zegar szefa. Zapasy i maszyna odnawiają się jak skrzynie.
+import { stan, wyplata } from '../balans/pamiec';
+import { klucz as kluczMiejsca } from '../balans/rozliczenie';
 import Phaser from 'phaser';
 import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
@@ -49,7 +51,6 @@ const WROGIE = new Map<number, Set<string>>();
 const BRAMY = new Map<number, Map<string, { stan: StanBramy; ciosy: number }>>();
 
 /** Stan fortów tej sesji gry (przeżywa restart sceny – zejście do domu rady czy wejście na mur): pokonane warty. */
-const POKONANE = new Map<number, Set<string>>();
 
 interface Wartownik { img: Phaser.GameObjects.Image; od: number; do: number; s: number; kier: number; kind: RodzajWroga }
 interface Postawione {
@@ -79,10 +80,9 @@ export class Forty {
     scene.events.once('shutdown', () => this.destroy());
   }
 
-  private pokonane() {
-    let s = POKONANE.get(session.nonce);
-    if (!s) { s = new Set(); POKONANE.set(session.nonce, s); }
-    return s;
+  private pokonanaWarta(g: GrupaFortu) {
+    const s=stan(kluczMiejsca(g.rola==='rada'?'szef':'lowisko',this.city.id,g.id));
+    return !!s && !!s.liczby[1] && Object.keys(s.wyplaty).length===s.liczby[1];
   }
 
   /** Fort wrogi w tym logowaniu (warta zaatakowana albo brama rozbita). */
@@ -172,7 +172,10 @@ export class Forty {
   }
 
   /** Fort wyzwolony w tym logowaniu. */
-  wyzwolony(f: Fort) { return session.daily[`fort:${f.id}`]?.d === String(session.nonce); }
+  private punkt(f:Fort, typ:string) {
+    return kluczMiejsca(typ==='fort'?'szef':'skrzynia',this.city.id,typ+':'+f.id);
+  }
+  wyzwolony(f: Fort) { return !!stan(this.punkt(f,'fort')); }
 
   private kluczKratki(cx: number, cy: number) { return `${cx},${cy}`; }
 
@@ -237,15 +240,13 @@ export class Forty {
   private dodaj(f: Fort) {
     this.lista.push(f);
     dodajSiedlisko(this.city, f);
-    const pok = this.pokonane();
     for (const g of f.fort.grupy) {
       const R = (g.rola === 'patrol' ? 30 : FORT.zasiegWartyM) * M;
       const p: Pakiet = {
         id: g.id, x: g.x, y: g.y, r: R, warstwa: g.rola === 'rada' ? 'rdzen' : g.rola === 'brama' ? 'obrzeze' : 'glebia', gen: 0, spots: null,
         alive: new Set(), members: new Map(), clearedAtS: null,
         stale: g.sklad.map((s) => ({ x: s.x, y: s.y, kind: s.kind, moc: g.moc })),
-        odnowienieS: 1e9,
-        wylaczony: () => this.wyzwolony(f) || pok.has(g.id),
+        wylaczony: () => this.wyzwolony(f),
       };
       this.grupy.set(g.id, p);
       this.lowiska.dodajPakiet(p);
@@ -265,8 +266,7 @@ export class Forty {
 
   private grupaPokonana(g: GrupaFortu, f: Fort) {
     if (this.wyzwolony(f)) return true;
-    const p = this.grupy.get(g.id);
-    return !!p && (p.clearedAtS !== null || this.pokonane().has(g.id));
+    return this.pokonanaWarta(g);
   }
 
   private tekstura(klucz: string, r: Rysunek) {
@@ -395,11 +395,9 @@ export class Forty {
         const nx = Math.max(box.x0, Math.min(px, box.x1)), ny = Math.max(box.y0, Math.min(py, box.y1));
         if (Math.hypot(nx - px, ny - py) < 2500 * M) this.rozstrzygnij(cx + dx, cy + dy);
       }
-      // Pokonane warty zapamiętane na całe logowanie (scena restartuje się przy zejściu do domu rady i na mur).
+      // Odznaczenie rady wygasa razem z grupą, także podczas długiej sesji.
       for (const f of this.lista) for (const g of f.fort.grupy) {
-        const p = this.grupy.get(g.id);
-        if (p && p.clearedAtS !== null) this.pokonane().add(g.id);
-        if (g.rola === 'rada' && !this.wyzwolony(f) && this.pokonane().has(g.id)) this.wyzwol(f);
+        if (g.rola === 'rada' && !this.wyzwolony(f) && this.pokonanaWarta(g)) this.wyzwol(f);
       }
     }
     for (const f of this.lista) {
@@ -422,7 +420,7 @@ export class Forty {
     for (const [id, p] of this.postawione) {
       if (!p.maszyna) continue;
       const f = this.lista.find((q) => q.id === id)!;
-      const stoi = this.wyzwolony(f) || session.daily[`fortMaszyna:${f.id}`]?.d === String(session.nonce);
+      const stoi = this.wyzwolony(f) || !!stan(this.punkt(f,'fortMaszyna'));
       const skarb = ZALOGI[f.fort.zaloga].skarb, drezyna = skarb === 'drezyna';
       if (stoi) { p.maszyna.setTexture(`fort-${skarb}-stoi`); continue; }
       const k = Math.floor(now / 220) % 4;
@@ -445,9 +443,9 @@ export class Forty {
   }
 
   private wyzwol(f: Fort) {
-    session.daily[`fort:${f.id}`] = { d: String(session.nonce), n: Math.floor(Date.now() / 60000), a: 0 };
+    const wynik=wyplata({k:this.punkt(f,'fort'),kind:'!fort',i:0,ile:1},session.exp,()=>0);
     const N = FORT.nagroda.wyzwolenie;
-    this.host.nagroda(N.zloto, N.exp, f.fort.rada.x, f.fort.rada.y);
+    this.host.nagroda(N.zloto, wynik.suma, f.fort.rada.x, f.fort.rada.y);
     this.host.toast(tr(FORT_TEKSTY.wyzwolony(tr(ZALOGI[f.fort.zaloga].nazwa))), 4200);
     session.stats.forty = (session.stats.forty ?? 0) + 1;
   }
@@ -496,12 +494,12 @@ export class Forty {
 
   private wezNagrode(f: Fort, klucz: string, g: GrupaFortu | undefined, n: { zloto: number; exp: number }, ok: string, straz: string) {
     if (g && !this.grupaPokonana(g, f)) { this.host.toast(straz, 2400); return; }
-    const k = `${klucz}:${f.id}`;
-    if (session.daily[k]?.d === String(session.nonce)) { this.host.toast(tx('Tu już nic nie ma.', 'Nothing left here.'), 1800); return; }
-    session.daily[k] = { d: String(session.nonce), n: 1, a: 0 };
+    const k = this.punkt(f,klucz);
+    if (stan(k)) { this.host.toast(tx('Tu już nic nie ma.', 'Nothing left here.'), 1800); return; }
+    const wynik=wyplata({k,kind:'!'+klucz,i:0,ile:1},session.exp,()=>0);
     this.host.toast(ok, 3000);
     const at = klucz === 'fortSklad' ? f.fort.sklad : f.fort.maszyna;
-    this.host.nagroda(n.zloto, n.exp, at.x, at.y);
+    this.host.nagroda(n.zloto, wynik.suma, at.x, at.y);
   }
 
   destroy() {

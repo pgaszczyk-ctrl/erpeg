@@ -1,3 +1,4 @@
+import { tx } from '../i18n';
 import { stanGry } from '../stanGry';
 import { itemAssetUrl } from './itemIcon';
 import { session } from '../quests';
@@ -39,7 +40,7 @@ export interface HudView {
   extra: number;
   /** Poisoned by a dragon's smoke: the liquid in the life tube turns greenish (no new icons – minimal HUD). */
   zatruty?: boolean;
-  /** Share of the way to the next level (1 at the top level). */
+  /** Share of the way to the next level, in [0, 1). */
   expShare: number;
   potions: number;
   fruit: number;
@@ -640,7 +641,8 @@ export function setHud(v: HudView) {
   parts.heal.classList.toggle('low', v.hp * 2 <= v.maxHp && !v.noHeal);
   parts.hp.setAttribute('aria-label', `Zdrowie ${hpPct}%`);
   parts.hp.title = `Zdrowie ${hpPct}%`;
-  parts.xp.setAttribute('aria-label', `Doświadczenie ${Math.round(100 * v.expShare)}% do następnego poziomu`);
+  const xpPct = Math.floor(100 * v.expShare);
+  parts.xp.setAttribute('aria-label', tx(`Doświadczenie ${xpPct}% do następnego poziomu`, `Experience ${xpPct}% to next level`));
   parts.xp.title = parts.xp.getAttribute('aria-label')!;
   parts.town.textContent = v.town;
   parts.weather.textContent = v.weather;

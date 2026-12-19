@@ -118,6 +118,7 @@ export function dayNumber(day: string) {
 }
 
 export interface Request {
+  level: number;
   /** What was asked (the same key is not asked again within NIE_POWTARZAJ_DNI days). */
   key: string;
   question: string;
@@ -238,7 +239,7 @@ export function requestFor(npc: Npc, day: string, age: number, seen: Record<stri
   const order = shuffle(pick.a.map((_, i) => i), r);
   const apples = hash(pick.key + day) % 2 === 0;
   return {
-    key: pick.key,
+    level, key: pick.key,
     question: age <= 7 ? pick.q : '★'.repeat(level) + ' ' + pick.q,
     answers: order.map((i) => pick!.a[i]),
     correct: order.indexOf(0),

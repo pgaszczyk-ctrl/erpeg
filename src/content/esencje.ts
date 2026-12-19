@@ -19,6 +19,8 @@ import type { Zywiol } from './zywioly';
 
 export interface Esencja {
   id: string;
+  /** Domyślnie flakon nakłada się na broń. */
+  cel?: 'postac' | 'zbroja';
   nazwa: string;
   ikona: string;
   /** Kolor znaczka na broni. */
@@ -33,6 +35,12 @@ export interface Esencja {
   mnoznik?: number;
   przepis: Partial<Record<Grupa, number>>;
   opis: string;
+}
+
+// Parametry próby B08. Zakup esencji żywiołów jest możliwy również zimą.
+export const OCHRONA = { eliksir: 0.15, wosk: 6, cenaEsencji: 90 };
+export function cenaEsencji(e?: Esencja) {
+  return e?.zywiol ? OCHRONA.cenaEsencji : 0;
 }
 
 export const ESENCJE: Esencja[] = [
@@ -61,6 +69,16 @@ export const ESENCJE: Esencja[] = [
     id: 'swiatlo', nazwa: 'Esencja światła', ikona: '☀', kolor: '#fff3c4', minut: 10, efekt: 'brak', szansa: 0, ms: 0, zywiol: 'swiatlo',
     przepis: { owoce: 20, grzyby: 5 },
     opis: 'Ciosy niosą światło: szkielety, upiory i smok-cień dostają podwójnie.',
+  },
+  {
+    id: 'eliksir_ochronny', cel: 'postac', nazwa: 'Eliksir ochronny', ikona: '🛡', kolor: '#74e7dd',
+    minut: 10, efekt: 'brak', szansa: 0, ms: 0, przepis: { owoce: 10, warzywa: 5 },
+    opis: `Zmniejsza obrażenia od ataków o ${OCHRONA.eliksir * 100}%. Kolejna dawka odnawia czas ochrony.`,
+  },
+  {
+    id: 'wosk_pancerza', cel: 'zbroja', nazwa: 'Wosk do zbroi', ikona: '🕯', kolor: '#ffe395',
+    minut: 10, efekt: 'brak', szansa: 0, ms: 0, przepis: { drewno: 5, grzyby: 5 },
+    opis: `Dodaje ${OCHRONA.wosk} pkt pancerza, gdy nosisz tę zbroję. Kolejna porcja zastępuje poprzednią.`,
   },
 ];
 

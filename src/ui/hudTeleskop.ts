@@ -536,7 +536,14 @@ export function ustawTeleskop(v: TeleskopStan) {
   stan = v;
   if (!root) return;
   ostatniPoziom = v.poziom;
-  if (el.poziom && el.poziom.textContent !== String(v.poziom)) el.poziom.textContent = String(v.poziom);
+  const liczba = String(v.poziom);
+  if (el.poziom && el.poziom.textContent !== liczba) {
+    const szerokosc = Math.max(L.poziom.w, liczba.length * 6 + 8);
+    el.poziom.style.left = `${Math.max(0, (L.portret - szerokosc) / 2)}px`;
+    el.poziom.style.width = `${szerokosc}px`;
+    el.poziom.textContent = liczba;
+    el.poziom.setAttribute('aria-label', tx(`Poziom ${liczba}`, `Level ${liczba}`));
+  }
   if (Math.abs(v.expShare - ostatniExp) > 0.001) {
     ostatniExp = v.expShare;
     rysujZbiornik();

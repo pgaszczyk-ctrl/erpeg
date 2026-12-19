@@ -71,6 +71,8 @@ export class PlanerScenek {
     private city: CityMap,
     /** Punkty do omijania (dom bohatera, drzwi ważnych miejsc, wejścia lochów…): true = za blisko. */
     private omijaj: (x: number, y: number) => boolean = () => false,
+    /** W tej sesji rozpoczęta scenka pozostaje pod pierwotnym adresem. */
+    private zachowana?: (id: string) => Scenka | undefined,
   ) {}
 
   zaplanowane(cx: number, cy: number) { return this.cache.has(`${cx},${cy}`); }
@@ -78,9 +80,12 @@ export class PlanerScenek {
   kratka(cx: number, cy: number): Scenka | null {
     const k = `${cx},${cy}`;
     if (this.cache.has(k)) return this.cache.get(k)!;
-    const s = this.planuj(cx, cy);
+    const s = this.zachowana?.(this.id(cx,cy)) ?? this.planuj(cx, cy);
     this.cache.set(k, s);
     return s;
+  }
+  private id(cx: number, cy: number) {
+    return `${this.city.id}:scenka:v${SCENKI.wersja}:${cx},${cy}`;
   }
   /** Wszystkie scenki w ramce (px). */
   w(box: { x0: number; y0: number; x1: number; y1: number }) {
@@ -228,7 +233,7 @@ export class PlanerScenek {
         for (let i = 0; i < 2; i++) { const f = (i + 0.5) / 4; slady.push({ x: q.x + (x - q.x) * f, y: q.y + (y - q.y) * f, a: aa }); }
       }
       return {
-        id: `${c.id}:scenka:v${S.wersja}:${cx},${cy}`, typ, x, y, droga: { x: p.x, y: p.y }, tropy, slady, profil: prof,
+        id: this.id(cx,cy), typ, x, y, droga: { x: p.x, y: p.y }, tropy, slady, profil: prof,
         elita: { ...el, kind: o.elita }, czlonkowie: reszta.map((q, i) => ({ ...q, kind: o.grupa.domieszka && i % 2 ? o.grupa.domieszka : o.grupa.kind })),
       };
     }

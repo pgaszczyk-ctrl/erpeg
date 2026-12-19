@@ -1,3 +1,5 @@
+import { stan, oznacz } from '../balans/pamiec';
+import { klucz } from '../balans/rozliczenie';
 // Lochy (content/lochy.ts, src/loch/): na powierzchni – kamienne zejścia na cmentarzach i za co drugą świątynią
 // (`LochyWejscia`), pod ziemią – rysunek labiryntu, pochodnie, schody w górę, skrzynia i potwory po komnatach
 // (`LochWnetrze`). Samo przejście między mapami i walka robi GameScene (jak przy przejściu Lublin ↔ mapa świata).
@@ -9,7 +11,7 @@ import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
 import { GLEBIA, GLEBIA_TEKSTY, DEKOR_LOCHU, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, PUKANIE, UKRYTY_POZIOM, balansPietra, jaskiniowy, DOM, DOM_FRAKCJE, type RodzajLochu } from '../content/lochy';
 import { JASKINIE, KOPALNIE_STALE, SKALE, ZYLY, ZYLY_TEKSTY, regionZloz, type SkalaLochu, type Surowiec } from '../content/kopalnie';
-import { tr } from '../i18n';
+import { tr, tx } from '../i18n';
 import { BERSERKER } from '../content/gangi';
 import { stylRegionu } from '../content/styleRegionow';
 import { poraRoku } from '../content/poryRoku';
@@ -53,6 +55,7 @@ const LINIE_KIERUNKU = /^(major|medium|minor|service|pedestrian|path|footway|tra
 // ============================================================================ powierzchnia
 
 export interface WejscieLochu {
+  sala?: import('../kampania/gra/komora').Sala;
   /** Stałe id (mapa + cmentarz/świątynia). */
   id: string;
   rodzaj: RodzajLochu;
@@ -1283,12 +1286,18 @@ export class LochWnetrze {
     this.cityId = city.id;
     this.key = `${h.nonce}|${city.id}`;
     this.stan = h.progress ? { zabici: new Set(h.progress.killed), skrzynia: h.progress.chest, ogloszony: false, sciana: 0, odkryte: false } : stany.get(this.key) ?? { zabici: new Set(), skrzynia: false, ogloszony: false, sciana: 0, odkryte: false };
+    if (!this.plan.tutorial) {
+      const wpis=stan(klucz('loch',city.id,'pietro'));
+      this.stan.zabici=new Set(Object.keys(wpis?.wyplaty??{}).filter(id=>id.startsWith('1/')).map(id=>Number(id.slice(2))));
+      this.stan.skrzynia=!!h.progress?.chest || !!stan(klucz('skrzynia',city.id,'skarb'));
+      this.stan.ogloszony=!!wpis && 'bonus' in wpis.wyplaty;
+    }
     stany.set(this.key, this.stan);
     tekstury(h.scene);
     const t0 = performance.now();
     this.maluj();
     (window as unknown as { __czasLochu?: number }).__czasLochu = performance.now() - t0;
-    this.planujPotwory();
+    if (!this.plan.sala) this.planujPotwory();
     // Prologue: the old shortcut once the floor is clear. Every other dungeon: an escape button POZIOMY_LOCHU.przyciskPoS
     // seconds after arriving (owner, 24 Nov 2026), asking first and running up with a short animation.
     this.wyjscie = pasekWyjsciaZLochu(() => {
@@ -1319,6 +1328,9 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
+    if (this.plan.sala === 'piec') return tx('Pod piecem', 'Under the Oven');
+    if (this.plan.sala === 'kotly') return tx('Skład części', 'Parts yard');
+    if (this.plan.sala === 'sklad') return tx('Magazyn', 'Storehouse');
     if (this.plan.podDomem) return `${GLEBIA_TEKSTY.jaskiniaPodDomem} · ${GLEBIA_TEKSTY.glebokosc(this.plan.podDomem.g)}`;
     if (this.plan.mur) return murFortu(this.plan.seed)?.nazwa ?? this.opis.nazwa;
     if (this.plan.dom) return `${this.opis.nazwa} · ${LOCH_TEKSTY.pietroDomu(this.plan.poziom)}`;
@@ -2128,7 +2140,10 @@ export class LochWnetrze {
       const k = p.komnaty[l.komnata];
       const R = Math.max(k.x1 - k.x0, k.y1 - k.y0) * T * 0.9 + 4 * T;
       const e = this.h.spawn(l.x, l.y, lucznik ? 'szkielet' : l.kind, { x: (k.cx + 0.5) * T, y: (k.cy + 0.5) * T, r: R });
-      if (!p.tutorial) e.poziomLochu = klasa;
+      if (!p.tutorial) {
+        e.poziomLochu = klasa;
+        oznacz(e,{k:klucz('loch',this.cityId,'pietro'),i,ile:this.lokatorzy.length});
+      }
       if (l.straznik) e.setData('straznikSkarbu', true);
       e.skokBandytow = skokBandytow;
       if (lucznik) e.rolaKrypty = 'lucznik';
@@ -2155,7 +2170,7 @@ export class LochWnetrze {
   }
 
   /** GameScene: ten potwór padł (true = był z lochu). */
-  zabity(e: unknown) {
+  zabity(e: unknown, bonus=0) {
     const i = this.zywi.get(e);
     if (i === undefined) return false;
     this.zywi.delete(e);
@@ -2164,11 +2179,10 @@ export class LochWnetrze {
     if (this.h.progress && !this.h.progress.killed.includes(i)) this.h.progress.killed.push(i);
     const k = this.lokatorzy[i].komnata;
     const komnataPusta = !this.lokatorzy.some((l, j) => l.komnata === k && !this.stan.zabici.has(j));
-    if (this.plan.komnaty[k].skarb && komnataPusta) this.h.toast(LOCH_TEKSTY.straznikPokonany, 3200);
-    else if (!this.zostalo && !this.stan.ogloszony) {
+    if (!this.zostalo && !this.stan.ogloszony) {
       this.stan.ogloszony = true;
-      this.h.toast(LOCH_TEKSTY.oczyszczony, 3200);
-    }
+      this.h.toast(LOCH_TEKSTY.oczyszczony+(bonus?'  +'+bonus+' EXP':''), 4200);
+    } else if (this.plan.komnaty[k].skarb && komnataPusta) this.h.toast(LOCH_TEKSTY.straznikPokonany, 3200);
     return true;
   }
 

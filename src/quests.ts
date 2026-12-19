@@ -1,3 +1,6 @@
+import { ZleceniaDoZapisu } from './balans/zlecenia';
+import { wczytajSwiat, zapiszSwiat, potwierdz } from "./balans/pamiec";
+import { EXP_V2, odczytajExp } from './balans/zapis';
 import { SRODOWISKO_KATALOGU, ustawKatalog, type WersjaKatalogu } from './content/katalog';
 import { ustawDzienPrzejec } from './przejete';
 import { formatCzasKrotki } from './czasPodrozy';
@@ -16,7 +19,7 @@ import { MISJE, type Miejsce, type Misja, type Etap } from './content/fabula';
 import { api, rpc, type LoginResult, type SaveData, type Snapshot, type Stats } from './api';
 import { PX_PER_M } from './map/CityMap';
 import { surfaceBindingMatches } from './map/worldRules';
-import { gear, loadGear, saveGear, normalizeSlot, addEssence, owns } from './inventory';
+import { gear, gearLifeBonus, loadGear, saveGear, normalizeSlot, addEssence, owns } from './inventory';
 import { KOSCIOL, URZAD, POLICJA, NAGRODA, ZBIERANIE, BIBLIOTEKA_MAPA } from './content/zlecenia';
 import { REPORTAZ, ROZNOSZENIE } from './content/gazeta';
 import type { Place as CityPlace } from './map/CityMap';
@@ -52,6 +55,10 @@ export const MAX_HP = 6;
 
 /** The main story (content/historia.ts, scenes/Story.ts); positions carry their scale `s`. */
 export interface Story {
+  piec?: import("./kampania/gra/sprawa").DanePieca;
+  /** Optional per-character snapshots. No campaign is started during load. */
+  kampania?: ReturnType<typeof import("./kampania/stan").zapiszKampanie>;
+  wyprawaKampanii?: import("./kampania/wyprawa").ZapisWyprawy;
   /** Global one-time recruit origin, never keyed by the current city. */
   prolog?: import('./prolog/state').PrologState;
   /** „Nabór do straży” (start tutorial v2, src/scenes/NaborStrazy.ts). */
@@ -265,6 +272,8 @@ export async function loadContent() {
 export const poczatekSesji = { t: 0, exp: 0, earned: 0, kills: 0 };
 
 export function startSession(r: LoginResult, remember = true) {
+  // Validate the generation before replacing any part of the current session.
+  const expV2 = odczytajExp(r.player.exp, r.player.save.wersjaExp);
   ustawPoziomBroni(() => poziomPostaci(session.exp), live);
   ustawPoziomPostaci(() => poziomPostaci(session.exp));
   const p = r.player;
@@ -284,7 +293,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.level = TRUDNOSCI[trudnoscZWieku(session.age)];
   ustawDomyslneBezPajakow(session.level.wiek <= 6); // „Bez pająków”: domyślnie w trybie Rodzinnym
   // Hearts by difficulty, plus the level bonus (half-hearts count, like hp).
-  PLAYER.maxHp = zyciePostaci(session.level.serca, p.exp);
+  PLAYER.maxHp = zyciePostaci(session.level.serca, expV2);
   const c = p.save.chest;
   session.chest = freshChest();
   if (c) {
@@ -349,16 +358,20 @@ export function startSession(r: LoginResult, remember = true) {
   if (r.newCharacter && !gear.equip.zbroja) gear.equip.zbroja = 'skorzana_zbroja_jakosc0';
   // The test server's first essences were a count and a blow counter: now flasks in the backpack.
   for (let i = 0; i < Math.min(20, p.save.esencje ?? 0); i++) addEssence('dab');
-  session.exp = p.exp;
-  wczytajZasoby(p.save.zasoby, poziomPostaci(p.exp));
+  session.exp = expV2;
+  // Include equipped hearts before clamping a wounded hero. Otherwise applyLevel heals on every login.
+  PLAYER.maxHp += gearLifeBonus();
+  wczytajZasoby(p.save.zasoby, poziomPostaci(expV2));
   session.hp = Math.max(1, Math.min(PLAYER.maxHp, p.save.hp ?? PLAYER.maxHp));
   session.missions = { ...(p.save.missions ?? {}) };
   session.stats = { ...freshStats(), ...(p.save.stats ?? {}) };
+  zleceniaDoZapisu = new ZleceniaDoZapisu();
   session.gen = {};
   session.questResults = { ...(p.save.questResults ?? {}) };
   session.libRiddles = 0;
   for (const m of p.save.gen ?? []) session.gen[m.id] = translateMission(restoreScenario(odswiezSlownictwoMisji(m)));
   session.nonce = Math.floor(Math.random() * 1e9);
+  wczytajSwiat(p.save.swiat);
   odrostDrzew(); // ścięte drzewa i strząśnięte owoce wracają przy każdym logowaniu
   const a = r.abandoned ?? null;
   if (a) {
@@ -390,19 +403,17 @@ function zmienioneMgly(): NonNullable<SaveData['fogs']> {
 }
 
 /** Sends the current progress to the server. */
+let zleceniaDoZapisu = new ZleceniaDoZapisu();
 let saveChain: Promise<unknown> = Promise.resolve();
 export function saveNow(hp: number, final?: {
   current: () => boolean;
   retain: (retry: () => Promise<boolean>) => void;
 }) {
   session.hp = hp;
-  // Keep states of story missions and of random ones still in progress.
-  const gen = Object.values(session.gen).filter((m) => ['active', 'goal'].includes(session.missions[m.id]));
-  const missions: Record<string, MissionState> = {};
-  for (const [id, st] of Object.entries(session.missions)) {
-    if (!id.startsWith('gen-') || gen.some((m) => m.id === id)) missions[id] = st;
-  }
+  const { gen, missions, potwierdz: zatwierdzZlecenia } = zleceniaDoZapisu.migawka(session.gen, session.missions);
   const data: SaveData = {
+    swiat: zapiszSwiat(),
+    wersjaExp: EXP_V2,
     language: lang, questResults:session.questResults, coins: session.coins, hp, missions, fog: session.fog, fogs: zmienioneMgly(), fogsCzesc: true, lokaty: session.lokaty, story: session.story, diamenty: session.diamenty, flagi: session.flagi, byl: session.byl, mikstury: session.mikstury, bezStrzalki: session.bezStrzalki, mapyPodroznika: session.mapyPodroznika, namioty: session.namioty, etap: session.etap, fabula: session.fabula,
     at: session.at && { m: session.at.m, x: Math.round(session.at.x), y: Math.round(session.at.y), s: PX_PER_M },
     tu: session.tu && { crossing: session.tu.crossing, level: session.tu.level, m: session.tu.m, x: session.tu.level ? session.tu.x : Math.round(session.tu.x), y: session.tu.level ? session.tu.y : Math.round(session.tu.y), s: PX_PER_M },
@@ -425,7 +436,11 @@ export function saveNow(hp: number, final?: {
       return api.save(token, snapshot, exp, AbortSignal.timeout?.(final ? 15000 : 30000));
     });
     saveChain = next;
-    next.then(ok => { if (ok !== true) restoreFog(); }, e => {
+    next.then(ok => {
+      if (ok !== true) return restoreFog();
+      zatwierdzZlecenia();
+      if (snapshot.swiat) potwierdz(snapshot.swiat);
+    }, e => {
       restoreFog();
       if (session.token === token && toWygasla(e)) sesjaWygasla(token);
     });
@@ -441,6 +456,7 @@ export function missionState(m: Misja): MissionState {
 
 export function setMissionState(m: Misja, s: MissionState) {
   session.missions[m.id] = s;
+  if (s === 'done') zleceniaDoZapisu.ukoncz(m);
   if (s === 'done' && m.scenariusz) {
     session.questResults[m.id] = { originMap:m.scenariusz.mapId, choices:{...m.scenariusz.choices}, routeM:m.scenariusz.routeM,
       ...(m.id === 'quest.tea_map' ? {reading:1} : {}) };
@@ -605,6 +621,7 @@ export function missionForPlace(city: CityMap, place: CityPlace): Misja | null {
     zakonczenie: legacyText(place.kind === 'church'
       ? 'Dziękujemy za pomoc! Zajrzyj tu znowu następnym razem – zawsze znajdzie się jakaś prośba.'
       : 'Sprawa załatwiona. Urząd dziękuje – kolejne sprawy następnym razem.'),
+    odlegloscM: distM,
     nagroda: (fight ? NAGRODA.pokonaj : NAGRODA.idz) + extra,
   };
 }
@@ -636,6 +653,7 @@ export function mapMissionForLibrary(city: CityMap, place: CityPlace): Misja | n
     },
     dowolnaBiblioteka: true,
     zakonczenie: legacyText(B.zakonczenie),
+    odlegloscM: d * 1000,
     nagroda: d * B.monetZaKm,
     doswiadczenie: d * B.expZaKm,
   };
@@ -693,6 +711,7 @@ export function newsboyMission(city: CityMap, folk: { id: string; x: number; y: 
     zadanie: { typ: 'idz', miejsce: { lat: at.lat, lon: at.lon }, cel: fill(R.cel), komunikat: tr(R.komunikat) },
     naMiejscu: true,
     zakonczenie: tr(R.komunikat),
+    odlegloscM: km * 1000,
     nagroda: Math.max(R.minMonet, Math.round(km * R.monetNaKm)),
     doswiadczenie: Math.max(R.minExp, Math.round(km * R.expNaKm)),
   };
@@ -763,6 +782,7 @@ export function newsboyDelivery(city: CityMap, folk: { id: string; x: number; y:
         tropy: domy.map((d, i) => ({ id: `dom${i}`, miejsce: ll(d), tytul: d.addr, tekst: tr(R.dom), przycisk: tr(R.przycisk) })),
       }],
       zakonczenie: tr(R.koniec),
+      odlegloscM: km * 1000,
       nagroda: Math.round(ile * R.monetNaDom * (far ? 2 : 1) + km * R.monetNaKm),
       doswiadczenie: Math.round(ile * R.expNaDom + km * R.expNaKm),
     };
@@ -783,6 +803,7 @@ export function newsboyDelivery(city: CityMap, folk: { id: string; x: number; y:
       opis: fill(R.opisKlient),
       zadanie: { typ: 'idz', miejsce: ll(b.door!), cel: fill(R.celKlient), komunikat: ktoDuzy(fill(R.koniecKlient)) },
       zakonczenie: ktoDuzy(fill(R.koniecKlient)),
+      odlegloscM: d,
       nagroda: Math.round(20 + (d / 1000) * R.monetNaKm * 1.5),
       doswiadczenie: Math.round(30 + (d / 1000) * R.expNaKm * 1.5),
     };

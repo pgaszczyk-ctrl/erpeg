@@ -27,8 +27,11 @@ import type { ProfilStwora } from '../content/lowiska';
 import type { CombatAudio } from '../audio/CombatAudio';
 import { enemyMeleeSound } from '../audio/combatCatalog';
 import { SZTUCZKI_TEKSTY } from '../content/bestiariusz';
+import { PowrotFali, profilFali, skrzydlo, type TaktykaFali } from '../balans/koordynacja/index';
 
 export interface StworHost {
+  /** Tylko przydrożne posiłki. Inne starcia zachowują własny limit i profile. */
+  fala?: TaktykaFali;
   scene: Phaser.Scene;
   player: { x: number; y: number };
   /** Obrażenia (połówki serca) na bohatera. */
@@ -124,6 +127,8 @@ export class StworAI {
   private patrolSign = 1;
   private krazenie = Math.random() < 0.5 ? 1 : -1;
   private readonly P: ProfilStwora;
+  private readonly taktyka?: TaktykaFali;
+  private readonly powrotFali?: PowrotFali;
   private gfxStrefy: Phaser.GameObjects.Graphics;
   /** Chmury Zasłony – nad stworami (zasłaniają je do cienia). */
   private gfxChmury: Phaser.GameObjects.Graphics;
@@ -148,6 +153,7 @@ export class StworAI {
   private oslab = 1;
   private oslabUstalone = false;
   private rana(from: Phaser.Math.Vector2, obrazenie: number, fizyczne?: boolean) {
+    if (this.taktyka && !this.taktyka.koordynacja.pierwszyCios(this.h.scene.time.now)) return;
     this.h.hurt(from, obrazenie * this.oslab, fizyczne);
   }
   private naFlance = false;
@@ -166,6 +172,15 @@ export class StworAI {
     private home: { x: number; y: number; r: number; krazy?: number; patrol?: {x:number;y:number} },
     profil: ProfilStwora,
   ) {
+    if (h.fala && h.fala.udzial.plan.fala > 1) {
+      this.taktyka = h.fala;
+      this.powrotFali = new PowrotFali();
+      // Rejestr B03 przywraca już przeskalowane HP, także po zmianie roli kopacza.
+      this.oslabUstalone = true;
+      if (profil.rodzaj === 'wynurzenie' && s.poziomWroga <= 1) this.oslab = profil.slabszyNaPoziomie1 ?? 1;
+      profil = profilFali(profil, h.fala);
+      if (profil.rodzaj === 'dystans') h.fala.koordynacja.strzelec(h.fala.udzial, s);
+    }
     this.P = profil;
     this.gfx = h.scene.add.graphics().setDepth(1_000_000);
     this.gfxPociski = h.scene.add.graphics().setDepth(1_000_001);
@@ -200,6 +215,12 @@ export class StworAI {
 
   get returning() { return this.stan === 'powrot'; }
 
+  get stanFali() {
+    if (!this.taktyka) return undefined;
+    return { stan: this.stan, atak: this.atak, rezerwacja: this.rezerwacja,
+      doMs: this.until, rola: this.taktyka.udzial.czlonek.rola };
+  }
+
   destroy() {
     this.silence();
     // Zabity ze zdobyczą: oddaje łup z premią; zniknął (poza zasięgiem): łup zostaje tam, gdzie był.
@@ -217,12 +238,48 @@ export class StworAI {
     this.strefy = [];
     this.pociski = [];
     this.zwolnijRezerwacje();
+    this.taktyka?.koordynacja.usun(this.taktyka.udzial);
   }
 
   private zwolnijRezerwacje() {
     if (!this.rezerwacja) return;
-    this.h.zwolnij(this.rezerwacja);
+    if (this.taktyka) this.taktyka.koordynacja.zwolnij(this.taktyka.udzial);
+    else this.h.zwolnij(this.rezerwacja);
     this.rezerwacja = null;
+  }
+
+  /** Stan pościgu dotyczy tylko żywego aktora. Powrót do bezpiecznego punktu
+   * wejścia nie zmienia rangi ani HP i nie zamyka serii w rejestrze B03. */
+  private pilnujMiejsca(now: number, dist: number, f: TaktykaFali) {
+    const s = this.s, p = this.h.player, { miejsce, czlonek } = f.udzial;
+    const wZasiegu = Math.hypot(p.x - miejsce.x, p.y - miejsce.y) <= czlonek.poscigM * M;
+    const przyWejsciu = Math.hypot(p.x - s.home.x, p.y - s.home.y) <= 10 * M;
+    const widzi = dist <= (this.inCombat ? this.P.gubiM : this.P.wzrokM) * M;
+    if ((wZasiegu || przyWejsciu) && widzi) {
+      if (this.stan === 'powrot') this.stan = 'patrol';
+      return false;
+    }
+    if (this.inCombat) {
+      this.silence();
+      this.zwolnijRezerwacje();
+      if (s.podZiemia) this.wynurzTu();
+      this.gfx.clear();
+      s.modelAttack = undefined;
+    }
+    s.chasing = false;
+    if (Math.hypot(s.x - s.home.x, s.y - s.home.y) < M) {
+      this.powrotFali?.wyczysc();
+      this.stan = 'patrol';
+      s.vel.set(0, 0);
+    } else {
+      this.stan = 'powrot';
+      if (s.ogluszony(now) || s.isDazed(now)) s.vel.set(0, 0);
+      else {
+        const cel = this.h.przejscie?.(s.x, s.y, s.home.x, s.home.y) ?? this.powrotFali?.cel(s, s.home, M) ?? s.home;
+        this.idz(cel.x, cel.y, this.v);
+      }
+    }
+    return true;
   }
 
   /** Pociski lecą dalej także po śmierci rzucającego? Nie – znikają z nim (destroy). */
@@ -247,6 +304,13 @@ export class StworAI {
       s.pursuitUntil = Math.max(s.pursuitUntil, now + dist / Math.max(1, P.predkosc * M) * 1000 + 15000);
     }
     const provoked = now < s.pursuitUntil;
+    // Gracz, który tylko przechodzi obok, może odejść. Bezpośrednio trafiony
+    // wróg nadal odpowiada na ostrzał spoza zasięgu wzroku. B03 przerywa przy odwrocie.
+    if (this.taktyka) {
+      if (!provoked && this.pilnujMiejsca(now, dist, this.taktyka)) return;
+      this.powrotFali?.zanotuj(s, M);
+      if (provoked && !this.inCombat) this.widzialOd = now;
+    }
     // In a fight (attacking, about to strike, close and coming): its name and life bar show (report #13).
     if (this.stan === 'zapowiedz' || this.stan === 'atak' || (this.stan === 'podejscie' && dist < 60 * M)) s.walkaDo = Math.max(s.walkaDo, this.h.scene.time.now + 4000);
     if (provoked && (this.stan === 'patrol' || this.stan === 'powrot')) this.stan = 'podejscie';
@@ -276,7 +340,7 @@ export class StworAI {
       if (this.stan === 'zapowiedz' && s.modelAttack) { s.modelAttack.contact += dalej; s.modelAttack.end += dalej; }
     }
 
-    if (!provoked && this.stan !== 'patrol' && this.stan !== 'powrot' && this.stan !== 'kradnie' && this.stan !== 'ucieka' && odDomu > this.home.r * 1.3) {
+    if (!this.taktyka && !provoked && this.stan !== 'patrol' && this.stan !== 'powrot' && this.stan !== 'kradnie' && this.stan !== 'ucieka' && odDomu > this.home.r * 1.3) {
       this.silence();
       s.modelAttack = undefined;
       this.zwolnijRezerwacje();
@@ -337,11 +401,13 @@ export class StworAI {
           this.idz(obejdz.x, obejdz.y, this.v);
           return;
         }
-        const atak = this.wybierzAtak(now, dist);
+        const f = this.taktyka;
+        const atak = f && !this.gotowyWFali(f, now, dist) ? null : this.wybierzAtak(now, dist);
         if (atak) {
           const typ = atak === 'rzut' || atak === 'siec' || (atak === 'zaslona' && !P.sztuczki?.zaslona?.naSobie) ? 'dystans' : atak === 'pancerz' || atak === 'wezwanie' ? null : 'wrecz';
           if (!typ) { this.zacznij(now, atak); return; }
-          if (this.h.rezerwuj(typ, P.rodzaj === 'boss')) {
+          if (f ? f.koordynacja.rezerwuj(f.udzial, typ, now, !!this.h.rodzinny?.())
+            : this.h.rezerwuj(typ, P.rodzaj === 'boss')) {
             this.rezerwacja = typ;
             this.zacznij(now, atak);
             return;
@@ -377,6 +443,15 @@ export class StworAI {
   // -------------------------------------------------------------- decyzje
 
   private gotowe(a: Atak, now: number) { return now >= (this.gotoweOd[a] ?? 0); }
+
+  private gotowyWFali(f: TaktykaFali, now: number, dist: number) {
+    const u = f.udzial, czas = now - this.widzialOd;
+    if (czas < u.czlonek.pierwszyAtakPoMs) return false;
+    // Skrzydłowy nie próbuje obchodzić nieprzekraczalnej przeszkody w nieskończoność.
+    if (!skrzydlo(u) || dist < 3 * M || czas > 2200) return true;
+    const cel = f.koordynacja.cel(u, this.h.player, dist, M);
+    return Math.hypot(this.s.x - cel.x, this.s.y - cel.y) < dist * 0.6;
+  }
 
   private wybierzAtak(now: number, dist: number): Atak | null {
     const P = this.P, d = dist / M;
@@ -443,9 +518,21 @@ export class StworAI {
     const radial = Phaser.Math.Clamp((chce - dist) / (6 * M), -1, 1);
     const blisko = Math.abs(dist - chce) < 6 * M || this.stan === 'czeka';
     const tang = blisko ? 0.45 : 0;
-    if (Math.random() < 0.004) this.krazenie = -this.krazenie;
+    if (!this.taktyka && Math.random() < 0.004) this.krazenie = -this.krazenie;
     let vx = nx * radial + -ny * tang * this.krazenie;
     let vy = ny * radial + nx * tang * this.krazenie;
+    if (this.taktyka) {
+      const { udzial, koordynacja } = this.taktyka;
+      const cel = koordynacja.cel(udzial, p, chce, M);
+      if (this.h.wolne && !this.h.wolne(cel.x, cel.y)) {
+        // Zachowaj dystans także przy ścianie.
+        vx = nx * radial;
+        vy = ny * radial;
+      } else {
+        vx = (cel.x - s.x) / (3 * M);
+        vy = (cel.y - s.y) / (3 * M);
+      }
+    }
     // Odstępy od innych.
     for (const o of this.h.inni(s)) {
       const ox = s.x - o.x, oy = s.y - o.y, od = Math.hypot(ox, oy);
@@ -533,6 +620,11 @@ export class StworAI {
   }
 
   private zapowiedzMs() {
+    const ms = this.bazowaZapowiedzMs();
+    return this.taktyka?.koordynacja.zapowiedzMs(ms, !!this.h.rodzinny?.()) ?? ms;
+  }
+
+  private bazowaZapowiedzMs() {
     const P = this.P;
     switch (this.atak) {
       case 'szarza': return P.rodzaj === 'szarza' ? P.szarza.zapowiedzMs : 1000;
@@ -836,6 +928,9 @@ export class StworAI {
   }
 
   private odpocznij(now: number) {
+    // Po wystrzale, wyjściu z ziemi lub końcu ruchu inny członek fali może już
+    // zapowiedzieć atak. Poza falami rezerwacja trwa do końca odpoczynku.
+    if (this.taktyka) this.zwolnijRezerwacje();
     const P = this.P;
     this.s.vel.set(0, 0);
     this.stan = 'odpoczynek';
@@ -860,7 +955,6 @@ export class StworAI {
       this.rdzaGotowaOd = now + (k.coMs ?? 5000);
       this.strefy.push({ typ: 'kaluza', rdza: true, x: this.s.x, y: this.s.y + 2, r: k.promienM * M, od: now, do: now + k.trwaMs, spowolnienie: k.spowolnienie });
     }
-    // Rezerwacja trwa do końca odpoczynku (brief) – zwalniana w 'odpoczynek'.
   }
 
   private trwaAtak(now: number, dist: number) {
@@ -1369,7 +1463,7 @@ export class StworAI {
       q.zostalo -= krok;
       if (q.zostalo <= 0) return false;
       g.fillStyle(0x1e1a24, 1);
-      if (this.s.rolaKrypty === 'lucznik') {
+      if (this.s.rolaKrypty === 'lucznik' || this.taktyka?.udzial.czlonek.rola === 'kusznik') {
         const speed = Math.hypot(q.vx, q.vy) || 1;
         const dx = q.vx / speed, dy = q.vy / speed;
         g.lineStyle(1.5, 0xd4b277).lineBetween(q.x - dx * 7, q.y - dy * 7, q.x, q.y);

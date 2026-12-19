@@ -150,7 +150,7 @@ export class BootScene extends Phaser.Scene {
     startSession({ player: {
       name: 'Makieta', idik: '', start_place: 'Lublin', start_x: start.x, start_y: start.y,
       map_scale: PX_PER_M, exp: 0, dead: false, died_at: null, age: 12, immortal: true, konto: true,
-      save: { ...(terenMakiety ? {tu:{m:city.id,x:start.x,y:start.y,s:PX_PER_M}} : {}), story: { st: 'koniec', walked: 0 }, flagi: { samouczek: 1 },
+      save: { wersjaExp: 2, ...(terenMakiety ? {tu:{m:city.id,x:start.x,y:start.y,s:PX_PER_M}} : {}), story: { st: 'koniec', walked: 0 }, flagi: { samouczek: 1 },
         missions: { 'prolog.recruit.v1': 'done' }, equip: { ...freshGear().equip, bron: bronMakiety ?? 'miecz_rekruta',
           ...(bronMakiety && BRON_BANDYTOW.includes(bronMakiety) ? { helm: 'kosciany_helm', zbroja: 'kosciana_zbroja' } : {}) },
         ...(bronMakiety ? { bag: bronieMakiety.filter(id => id !== bronMakiety).map(item => ({ item })) } : {}),

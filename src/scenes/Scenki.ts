@@ -1,3 +1,5 @@
+import { stan } from '../balans/pamiec';
+import { klucz } from '../balans/rozliczenie';
 // ============================================================================
 //  SCENKI w grze (atlas łowisk, etap 1): trop przy drodze → mała grupa obecnych
 //  stworów + elitka przy rekwizycie → finał AKCJĄ przy rekwizycie.
@@ -9,6 +11,8 @@
 // ============================================================================
 
 import Phaser from 'phaser';
+import { PamiecMiejsc, PierwszaGrupa, miejscePrzyRekwizycie, type OpcjeMiejsca } from '../balans/miejsca';
+import { czyGatunekGrupy } from '../balans/grupy/index';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { OPISY_SCENEK, SCENKI, type Rekwizyt, type Slad } from '../content/scenki';
 import { PlanerScenek, type Scenka } from '../scenki/plan';
@@ -26,7 +30,10 @@ function stanLogowania(nonce: number | string) {
   return STAN;
 }
 
-export interface ScenkiHost {
+type PamiecScenki = { sc: Scenka; grupa: PierwszaGrupa };
+const logowania = new PamiecMiejsc<PamiecScenki>();
+
+export interface ScenkiHost extends OpcjeMiejsca {
   nonce: number | string;
   spawn(kind: RodzajWroga, x: number, y: number, home: { x: number; y: number; r: number }, elita: boolean, id: string): unknown;
   /** true = usunięty (nie walczy). */
@@ -44,6 +51,7 @@ interface Aktywna {
   slady: Phaser.GameObjects.Image[];
   czlonkowie: Map<number, unknown>;
   zywi: Set<number> | null;
+  grupa?: PierwszaGrupa;
 }
 
 // ---------------------------------------------------------------- rysunki ---
@@ -168,9 +176,14 @@ export class Scenki {
   private aktywne = new Map<string, Aktywna>();
   private dalej = 0;
   private stan;
+  private pamiec?: Map<string,PamiecScenki>;
 
   constructor(private scene: Phaser.Scene, private city: CityMap, private host: ScenkiHost) {
-    this.planer = new PlanerScenek(city, (x, y) => host.omijaj(x, y));
+    if (host.poPierwszej) {
+      this.pamiec = logowania.mapa(host.nonce,city.id);
+      scene.events.once('shutdown', () => this.odloz());
+    }
+    this.planer = new PlanerScenek(city, (x, y) => host.omijaj(x, y), id => this.pamiec?.get(id)?.sc);
     this.stan = stanLogowania(host.nonce);
     teksturyScenek(scene);
   }
@@ -184,24 +197,63 @@ export class Scenki {
     const o = OPISY_SCENEK[sc.typ];
     const rekwizyt = this.scene.add.image(sc.x, sc.y, `scenka-${o.rekwizyt}`).setOrigin(0.5, 0.9).setScale(0.5).setDepth(sc.y);
     const slady = sc.slady.map((s) => this.scene.add.image(s.x, s.y, `slad-${o.slad}`).setScale(0.5).setRotation(s.a + Math.PI / 2).setDepth(DEKAL));
-    return { sc, rekwizyt, slady, czlonkowie: new Map(), zywi: null };
+    const zapis=stan(klucz('scenka',this.city.id,sc.id));
+    if (zapis && 'final' in zapis.wyplaty) this.stan.odebrane.add(sc.id);
+    const grupa = this.pamiec?.get(sc.id)?.grupa;
+    if (grupa && (!grupa.zywi.size || this.host.rozbite?.(grupa.miejsce))) this.stan.czyste.add(sc.id);
+    if (this.pamiec && this.odebrana(sc.id)) rekwizyt.setAlpha(.75);
+    return { sc, rekwizyt, slady, czlonkowie: new Map(), zywi: grupa?.zywi ?? null, grupa };
   }
 
-  private schowaj(a: Aktywna) {
+  odloz() {
+    for (const a of this.aktywne.values()) for (const [i,m] of a.czlonkowie) a.grupa?.schowaj(i,m);
+  }
+
+  private schowajModele(a: Aktywna) {
+    for (const [i,m] of a.czlonkowie) {
+      a.grupa?.schowaj(i,m);
+      if (this.host.despawn(m)) a.czlonkowie.delete(i);
+    }
+  }
+
+  private schowaj(a: Aktywna, koniec = false) {
+    this.schowajModele(a);
+    // Aktor wciąż walczący musi zachować do kogo należy, także po zmianie kratki.
+    if (!koniec && a.grupa && a.czlonkowie.size) return false;
     a.rekwizyt.destroy();
     for (const s of a.slady) s.destroy();
-    for (const [i, m] of [...a.czlonkowie]) if (this.host.despawn(m)) a.czlonkowie.delete(i);
+    return true;
   }
 
   private spawnGrupy(a: Aktywna) {
     const sc = a.sc;
     if (!a.zywi) a.zywi = new Set([0, ...sc.czlonkowie.map((_, i) => i + 1)]);
+    if (this.pamiec && !a.grupa) {
+      const gatunek = OPISY_SCENEK[sc.typ].grupa.kind;
+      if (czyGatunekGrupy(gatunek)) {
+        const { id,x,y } = sc;
+        a.grupa = new PierwszaGrupa({ mapa:this.city.id, zrodlo:'scenka', id,x,y,gatunek },a.zywi);
+        this.pamiec.set(id,{sc,grupa:a.grupa});
+        if (!a.zywi.size || this.host.rozbite?.(a.grupa.miejsce)) {
+          a.zywi.clear();
+          this.stan.czyste.add(id);
+          return;
+        }
+      }
+    }
     const home = { x: sc.x, y: sc.y, r: SCENKI.terenM * M };
     for (const i of a.zywi) {
       if (a.czlonkowie.has(i)) continue;
       const q = i === 0 ? sc.elita : sc.czlonkowie[i - 1];
       if (this.host.przyNpc?.(q.x, q.y)) continue;
-      a.czlonkowie.set(i, this.host.spawn(q.kind, q.x, q.y, home, i === 0, sc.id));
+      if (a.grupa) {
+        const p = miejscePrzyRekwizycie(this.city,sc,q,[sc.elita,...sc.czlonkowie],this.host.stanowisko,this.host.przyNpc);
+        if (!p) continue;
+        if (p !== q) Object.assign(q,p);
+      }
+      const e = this.host.spawn(q.kind, q.x, q.y, home, i === 0, sc.id);
+      a.grupa?.przywroc(i,e);
+      a.czlonkowie.set(i,e);
     }
   }
 
@@ -221,11 +273,15 @@ export class Scenki {
       if (!this.aktywne.has(sc.id)) this.aktywne.set(sc.id, this.pokaz(sc));
     }
     for (const [id, a] of [...this.aktywne]) {
-      if (!widziane.has(id)) { this.schowaj(a); this.aktywne.delete(id); continue; }
+      if (a.grupa?.odnowic() && !a.czlonkowie.size && Math.hypot(a.sc.x-px,a.sc.y-py)>60*M) {
+        this.stan.czyste.delete(id); this.stan.odebrane.delete(id); this.pamiec?.delete(id);
+        a.grupa=undefined; a.zywi=null; a.rekwizyt.setAlpha(1);
+      }
+      if (!widziane.has(id)) { if (this.schowaj(a)) this.aktywne.delete(id); continue; }
       const sc = a.sc, d = Math.hypot(sc.x - px, sc.y - py);
       const czysta = this.stan.czyste.has(id);
       if (!czysta && d < SCENKI.aktywacjaM * M && !this.host.przyNpc?.(sc.x, sc.y)) this.spawnGrupy(a);
-      else if (d > SCENKI.despawnM * M) for (const [i, m] of [...a.czlonkowie]) if (this.host.despawn(m)) a.czlonkowie.delete(i);
+      else if (d > SCENKI.despawnM * M) this.schowajModele(a);
       // Trop: podpowiedź raz na scenkę, gdy bohater mija ślad.
       if (!czysta && !this.stan.podpowiedziane.has(id)) {
         const blisko = [sc.droga, ...sc.tropy, ...sc.slady].some((s) => Math.hypot(s.x - px, s.y - py) < SCENKI.widacM * M);
@@ -239,9 +295,11 @@ export class Scenki {
     for (const a of this.aktywne.values()) for (const [i, m] of a.czlonkowie) {
       if (m !== e) continue;
       a.czlonkowie.delete(i);
-      a.zywi?.delete(i);
+      if (a.grupa) a.grupa.zabity(i);
+      else a.zywi?.delete(i);
       if (a.zywi && !a.zywi.size) {
         this.stan.czyste.add(a.sc.id);
+        if (a.grupa && !this.host.rozbite?.(a.grupa.miejsce)) this.host.poPierwszej?.(a.grupa.miejsce);
         const o = OPISY_SCENEK[a.sc.typ];
         this.host.toast(tx(`✔ Teren czysty – podejdź do rekwizytu: ${tr(o.akcja).toLowerCase()}.`, `✔ All clear – go to the spot: ${tr(o.akcja).toLowerCase()}.`), 3200);
       }
@@ -280,7 +338,7 @@ export class Scenki {
   }
 
   destroy() {
-    for (const a of this.aktywne.values()) this.schowaj(a);
+    for (const a of this.aktywne.values()) this.schowaj(a,true);
     this.aktywne.clear();
   }
 }

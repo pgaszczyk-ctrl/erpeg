@@ -1,3 +1,18 @@
+import { inneExp, extraExp, celAktora, oznacz, zaplacono, wyplata, stan as stanSpotkania } from '../balans/pamiec';
+import { klucz as kluczSpotkania, punkt as punktSpotkania, losowanie } from '../balans/rozliczenie';
+import { stylWalki } from '../inventory';
+import { TECHNIKI, blokTarczy } from '../balans/style';
+import { karaExp } from '../balans/zapis';
+import { przygotujKierunek, ustawPosilki, type Otoczenie } from '../balans/miejsca';
+import { KoordynacjaFal } from '../balans/koordynacja';
+import { OprawaFal } from '../balans/oprawa';
+import { cenaEsencji } from '../content/esencje';
+import { ochronaEliksiru } from '../inventory';
+import { Posilki, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
+import { parametryCzlonka, silaTerenu } from '../balans/grupy';
+import { profilObrony } from '../balans/odpornosc';
+import { premiaGrupy, expCzlonka } from '../balans/nagrody';
+import { losujAtak } from '../balans/odpornosc/atak';
 import { Biwak } from './Biwak';
 import { Nocleg } from './Nocleg';
 import { StadaGorskie } from '../map/StadaGorskie';
@@ -102,7 +117,7 @@ import { RuchUliczny, ODSTEP } from './RuchUliczny';
 import { Townsfolk, type Folk } from './Townsfolk';
 import { PROSBY, MIESZKANCY } from '../content/mieszkancy';
 import { PODLOZE } from '../content/podloze';
-import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, expNaPoziom, MAKS_POZIOM_POSTACI, KARA_OD_POZIOMU, MELODIA, HISTORIA } from '../content/historia';
+import { poziomPostaci, zyciePostaci, szybkoscPostaci, ADMIN_SZYBKOSC, postepPostaci, KARA_OD_POZIOMU, MELODIA, HISTORIA } from '../content/historia';
 import { HOTEL_CENA, HOTEL_PREMIA, NAMIOT } from '../content/hotele';
 import { WIDOK, TRUDNOSCI, trudnoscZWieku, WYBOR_TRUDNOSCI } from '../content/trudnosc';
 import { DIAMENT, DIAMENT_WSPIERAJACY, GRUPY, POJAZDY, type Grupa } from '../content/sklepy';
@@ -125,7 +140,8 @@ const PLANY_TABLIC = new Map<string, { gotowy: Awaited<ReturnType<typeof planMia
 /** Cannons (map id | station id) that already got their board this page load. */
 const ARMATY_Z_TABLICA = new Set<string>();
 import { worldOrigin, nearestLocality } from '../map/world';
-import { cachedMap, coachOffers, coachSide, rideKmh, STRONY, enterWorld, getMap, getSurfaceMap, surfacePosition, LOAD_RADIUS, mapName, prepareMap, type Offer, type Trip, type Stop } from '../travel';
+import { prosto as prostoDoWarty } from '../nabor/miejsca';
+import { worldInfo, cachedMap, coachOffers, coachSide, rideKmh, STRONY, enterWorld, getMap, getSurfaceMap, surfacePosition, LOAD_RADIUS, mapName, prepareMap, type Offer, type Trip, type Stop } from '../travel';
 import { surfaceBindingMatches } from '../map/worldRules';
 import { GRAZYNKA, type ZagadkaPL } from '../content/postacie';
 import { SZKOLA_QUIZ } from '../content/quizy';
@@ -211,6 +227,7 @@ import { CombatAudio } from '../audio/CombatAudio';
 import { COMBAT_SOUNDS, meleeSound, shotSound } from '../audio/combatCatalog';
 import { SmokiNaMapie } from './SmokiNaMapie';
 import { Etapy, lochKlucz } from './Etapy';
+import { Sprawa, SPRAWA } from '../kampania/gra/sprawa';
 import { NaborStrazy, NABOR_KRYPTA } from './NaborStrazy';
 import { naborWlaczony } from '../nabor/stan';
 import { NABOR } from '../content/nabor';
@@ -412,6 +429,8 @@ let droga: Hub | null = null;
 export interface Rozmowca { tex?: string; obraz?: string; imie?: string; portret?: string }
 
 export interface DialogRequest {
+  /** A single turn. Other dialogs, including shops and puzzles, keep their current layout. */
+  wypowiedz?: { prawa: boolean; portret?: import('../ui/postacEdytor').Wyglad | 'gracz'; kolejna: boolean };
   /** An important window (defeat, reward): keys answer it only after a longer pause (report #5). */
   wazne?: boolean;
   accessible?: boolean;
@@ -443,6 +462,8 @@ export interface DialogRequest {
 }
 
 interface Shot {
+  /** Freeze each hand's element at launch, even when equipment changes in flight. */
+  zrodla?: ReturnType<typeof losujAtak>;
   naciag?: number;
   sprite: Phaser.GameObjects.Image;
   /** Ammunition this shot carries (it sticks in the first creature it hits and may come back as loot). */
@@ -488,6 +509,7 @@ type Challenge =
 const LIDERZY = new Set([...KSIEGA.flatMap(k => k.elity), 'koziol', 'smok', 'upior', 'herszt', 'wielki_herszt']);
 type ZrodloLupu = { x: number; y: number; scenka?: string };
 type Enemy = Slime & {
+  udzial?: Udzial;
   grupaUliczna?: boolean;
   lider?: boolean;
   /** A dragon's kind (content/smoki.ts); the story's dragon is 'cien'. */
@@ -518,7 +540,7 @@ const FLAGI_NAZWY: Record<NonNullable<Misja['flaga']>, string> = {
 };
 
 /** Places where the story's question about the dragon's shadow can be asked. */
-const huntStrength = (stars: number) => stars === 3 ? 2.5 : stars === 2 ? 1.5 : 1;
+const huntStrength = silaTerenu;
 const STORY_PLACES = new Set(['school', 'church', 'university']);
 
 /** How often (ms) the hero's sight and the fog picture are worked out while he moves (~16 a second). */
@@ -762,6 +784,77 @@ export class GameScene extends Phaser.Scene {
   private homeAt = { x: 0, y: 0 };
   private lastBolt = 0;
   private streets!: StreetEnemies;
+  private posilki?: Posilki<Enemy>;
+  private oprawaFal?: OprawaFal;
+  private koordynacja = new KoordynacjaFal();
+  private obslugaPierwszej() {
+    const fale = this.posilki;
+    return fale ? {
+      poPierwszej: (m: Miejsce) => { fale.poPierwszej(m, this.player); },
+      rozbite: (m: Miejsce) => fale.rozbite(m),
+      trwa: (m: Miejsce) => fale.trwa(m),
+      stanowisko: (x: number,y: number) => this.freeFeet(x,y),
+    } : {};
+  }
+  private parametryFali(m: Miejsce, c: RolaFali) {
+    return parametryCzlonka(c, ENEMY_KINDS[c.kind].hp, {
+      trudnosc: session.level, pogoda: weather.kind, gwiazdki: this.city.huntStars(m.x,m.y),
+    });
+  }
+
+  private uruchomFale() {
+    this.posilki = undefined;
+    this.oprawaFal = undefined;
+    this.koordynacja = new KoordynacjaFal();
+    if (!live() || demo.on || this.city.loch) return;
+    const oprawa = this.oprawaFal = new OprawaFal(this, m => this.posilki?.stan(m), () => this.kameraTerenu?.quarter ?? 0, session.nonce);
+    const otoczenie: Otoczenie = {
+      city:this.city, gracz:this.player, przyNpc:this.omijajPrzyTworzeniu,
+      wolne:(x,y)=>this.freeFeet(x,y),
+      zajete:(x,y)=>this.enemies.some(e=>!e.isDead && Math.hypot(x-e.x,y-e.y)<6),
+    };
+    const posilki = this.posilki = new Posilki<Enemy>(session.nonce, this.city.id, PX_PER_M, {
+      ustaw: (m, plan, zywi) => ustawPosilki(otoczenie,m,plan,zywi),
+      maxHp: (m,c) => this.parametryFali(m,c).maxHp,
+      stworz: (u, p, o) => {
+        const { miejsce:m, czlonek:c } = u;
+        const par = this.parametryFali(m,c);
+        const e = this.spawnEnemy(p.x, p.y, undefined, c.kind, true);
+        e.udzial = u;
+        oznacz(e,{k:punktSpotkania(m),i:u.plan.czlonkowie.indexOf(c),ile:u.plan.czlonkowie.length,
+          fala:u.plan.fala,ranga:u.plan.ranga});
+        e.temp = true;
+        e.huntStars = session.level.wiek === 6 ? 0 : this.city.huntStars(m.x,m.y);
+        e.power = par.power;
+        e.ustawZycieFali(o.hp,o.maxHp);
+        e.obronaFali = profilObrony(c);
+        e.lider = c.stopien !== 'zwykly';
+        e.lowiskoHome = { x:m.x, y:m.y, r:c.poscigM * PX_PER_M };
+        e.leash = e.lowiskoHome;
+        e.roam = 10;
+        oprawa.aktor(e,u);
+        return e;
+      },
+      usun: e => {
+        this.wilki.get(e)?.destroy();
+        this.wilki.delete(e);
+        this.enemies = this.enemies.filter(inny => inny !== e);
+        if (e.active) e.destroy();
+      },
+      sygnal: (m,plan,zd) => {
+        if (zd.typ === 'zapowiedz') przygotujKierunek(otoczenie,m,plan);
+        oprawa.sygnal(m,plan,zd);
+      },
+      nagroda: (m,plan) => {
+        const k=punktSpotkania(m), wpis=stanSpotkania(k);
+        const lup = premiaGrupy(plan, wpis ? losowanie(k,wpis.cykl,'fala'+plan.fala) : Math.random);
+        if (wpis) (wpis.premie??={})[plan.fala]=lup.map(t=>({...t}));
+        if (lup.length) this.lupZPanelu(m.x,m.y,lup);
+        return true;
+      },
+    });
+    this.events.once('shutdown', () => posilki.odloz());
+  }
   // Share one snapshot across group planning, spawning and pursuit during this frame.
   private czasNpc = -Infinity;
   private przyjazni: { x: number; y: number }[] = [];
@@ -790,7 +883,7 @@ export class GameScene extends Phaser.Scene {
         ...(this.training?.visibleNpcs() ?? []), ...(mag ? [mag] : []), ...(robot ? [robot] : []),
         ...(this.etapy?.ludzie() ?? []),
         ...[...(this.prolog?.interactionTargets() ?? []),
-          ...(this.nabor?.interactionTargets() ?? [])].filter(t => t.kind === 'talk'),
+          ...(this.nabor?.interactionTargets() ?? []), ...(this.sprawa?.interactionTargets() ?? [])].filter(t => t.kind === 'talk'),
       ];
     }
     const blisko = (p: { x: number; y: number }) => Math.abs(x - p.x) < ODSTEP && (x - p.x) ** 2 + (y - p.y) ** 2 < ODSTEP ** 2;
@@ -818,7 +911,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     const blisko = (q: {x: number; y: number}, r = 0) => Math.abs(q.x - p.x) <= 800 + r && Math.abs(q.y - p.y) <= 800 + r;
     for (const g of this.streets.grupy) {
-      if (!g.wstrzymany && !g.clearedAt && blisko(g, g.r)) ruch.strefa(g, g.r);
+      if (!g.wstrzymany && this.streets.trwa(g) && blisko(g, g.r)) ruch.strefa(g, g.r);
     }
     const alarm = !p.ochronaM && !p.level && !this.przyStalym(p.x, p.y);
     for (const s of this.enemies) {
@@ -862,7 +955,7 @@ export class GameScene extends Phaser.Scene {
   private beats = new Set<Promise<void>>();
   private travelling = false;
   private artillery?: Artillery;
-  private justRode = false;
+  private justRode: boolean | 'warta' = false;
   /** Walked onto another map (GRANICA): a word on arrival. */
   private walkedIn: string | null = null;
   private crossAt = 0;
@@ -900,6 +993,7 @@ export class GameScene extends Phaser.Scene {
   private prolog?: PrologRekruta;
   /** Elzet 10, the owner's robot quest (Lublin, live fight only). */
   private elzet?: Elzet;
+  private sprawa?: Sprawa;
   private nabor?: NaborStrazy;
   private lochy?: LochyWejscia;
   private loch?: LochWnetrze;
@@ -1198,11 +1292,11 @@ export class GameScene extends Phaser.Scene {
       toast: (t, ms) => this.toast(t, ms),
       riddle: (title, intro, z, exp, seed, after, opts) => this.askRiddle(title, intro, z, exp, seed, after, opts),
       questsFull: () => this.questsFull(),
-      storyOn: () => this.story?.askLabel() != null,
+      storyOn: () => !this.sprawa?.blokujeCien && this.story?.askLabel() != null,
       storyExpert: (title, text, later) => this.story.expert(title, text, later),
       hud: () => this.emitHud(),
       gainExp: (n) => {
-        session.exp += n;
+        session.exp += inneExp(n);
         this.emitHud();
       },
       save: () => this.save(),
@@ -1447,6 +1541,8 @@ export class GameScene extends Phaser.Scene {
       const a = Math.random() * Math.PI * 2;
       this.spawnDragon(this.player.x + Math.cos(a) * 70, this.player.y + Math.sin(a) * 50, g);
     };
+    this.kolejkaSpotkania=undefined;
+    this.uruchomFale();
     this.streets = new StreetEnemies(
       this,
       this.city,
@@ -1474,17 +1570,21 @@ export class GameScene extends Phaser.Scene {
       {
         przyNpc: this.omijajPrzyTworzeniu,
         przyStalym: this.przyStalym,
+        ...this.obslugaPierwszej(),
         stan: (_g, text) => this.toast(`⚔ ${text}`, 2500),
         heroLevel: () => poziomPostaci(session.exp),
         pora: () => ({ mokro: isWet() }),
         bossOut: (g) => this.toast(`⚠ Cały gang pokonany – wychodzi ${ENEMY_KINDS[g.kind.herszt].name.toLowerCase()}!`, 3000),
         cleared: (g) => {
+          const k=kluczSpotkania('ulica',this.city.id,g.id);
+          const exp=g.grupa ? wyplata({k,kind:'!final',i:0,ile:1},session.exp,()=>0).suma : extraExp(g.kind.nagroda.exp,'gang',g.kind.nazwa);
           const coins = luckyCoins(g.kind.nagroda.monety);
           earn(coins);
-          session.exp += g.kind.nagroda.exp;
+          session.exp += exp;
           session.stats.gangs = (session.stats.gangs ?? 0) + 1;
           this.emitHud();
-          this.toast(`🏆 ${g.kind.nazwa} ${g.kind.zenska ? 'rozbita' : 'rozbity'}! +${coins} monet, +${g.kind.nagroda.exp} EXP. Mieszkańcy wrócą za minutę.`, 4000);
+          this.toast(tx(`🏆 ${g.kind.nazwa} ${g.kind.zenska ? 'rozbita' : 'rozbity'}! +${coins} monet, +${exp} EXP.`,
+            `🏆 Group defeated! +${coins} coins, +${exp} EXP.`), 3000);
         },
       },
     );
@@ -1555,6 +1655,7 @@ export class GameScene extends Phaser.Scene {
     this.scenki = live() && !demo.on && !this.city.loch && new URLSearchParams(location.search).get('scenki') !== '0'
       ? new Scenki(this, this.city, {
           nonce: session.nonce,
+          ...this.obslugaPierwszej(),
           przyNpc: this.omijajPrzyTworzeniu,
           omijaj: (x, y) => this.przyNpc(x, y) || this.city.places.some((q) => Math.abs(q.door.x - x) < 35 * PX_PER_M && Math.abs(q.door.y - y) < 35 * PX_PER_M && Math.hypot(q.door.x - x, q.door.y - y) < 35 * PX_PER_M)
             || Math.hypot(x - this.safeAt.x, y - this.safeAt.y) < (HOME_SAFE_M + 20) * PX_PER_M,
@@ -1643,6 +1744,7 @@ export class GameScene extends Phaser.Scene {
           nagroda: (exp, zloto, trofeum) => {
             earn(luckyCoins(zloto));
             session.exp += exp;
+            this.zapisSpotkania();
             if (!addFruit(trofeum as never)) this.toast(tx('🎒 Plecak pełny – trofeum zostało.', '🎒 Backpack full – the trophy stayed behind.'), 2200);
             session.stats.legendy = (session.stats.legendy ?? 0) + 1;
             this.emitHud();
@@ -1702,7 +1804,7 @@ export class GameScene extends Phaser.Scene {
       ? new Forty(this, this.city, this.lowiska, {
           dom: () => (this.city.id === 'lublin' ? { x: session.startX, y: session.startY } : null),
           toast: (t, ms) => this.toast(t, ms),
-          nagroda: (zloto, exp, x, y) => { earn(luckyCoins(zloto)); session.exp += exp; this.emitHud(); void x; void y; },
+          nagroda: (zloto, exp, x, y) => { earn(luckyCoins(zloto)); session.exp += exp; this.zapisSpotkania(); this.emitHud(); void x; void y; },
           lochy: () => this.lochy ?? null,
           naMur: (f) => this.wejdzNaMur(f),
           wyklucz: (b) => this.mapView.przejeteWyklucz?.(b) ?? false,
@@ -1764,7 +1866,7 @@ export class GameScene extends Phaser.Scene {
       usun: (e) => { this.wilki.get(e)?.destroy(); this.wilki.delete(e); this.enemies = this.enemies.filter((q) => q !== e); e.destroy(); },
       shotRange: () => this.shotRange('luk'),
       zran: (od, mn) => {
-        const pending = this.damageCarry + poPancerzu(mn * session.level.obrazenia, defense(), true);
+        const pending = this.damageCarry + poPancerzu(mn * session.level.obrazenia, defense(), true, ochronaEliksiru());
         const dmg = Math.floor(pending);
         if (!this.player.hurt(new Phaser.Math.Vector2(od.x, od.y), this.time.now, dmg)) return false;
         this.damageCarry = pending - dmg;
@@ -1774,6 +1876,34 @@ export class GameScene extends Phaser.Scene {
       kryptaOtwarta: () => !!session.questResults[NABOR_KRYPTA]?.choices?.[lochKlucz(0)],
     }) : undefined;
     { const nb = this.nabor; this.events.once('shutdown', () => nb?.destroy()); }
+    this.sprawa?.destroy();
+    this.sprawa = live() && !demo.on ? new Sprawa({
+      sc: this, city: this.city, player: this.player,
+      dialog: d => this.dialog(d), toast: (t, ms) => this.toast(t, ms), hud: () => this.emitHud(),
+      save: () => { this.keepFog(); session.tu = this.miejsceZapisu(); return saveNow(this.player.hp); },
+      ready: () => !this.witam && !this.travelling && !this.scene.isPaused() && !this.leaving && !this.story?.busy && !this.nabor?.zajety,
+      przejazd: {
+        regiony: () => worldInfo().world.towns,
+        mapa: getSurfaceMap,
+        jedz: (cel,name,km) => this.travel({
+          to: {...cel,name,key:'kampania.warta',mapId:'',mapName:name},
+          km,via:null,price:0
+        },1,0,true)
+      },
+      // Proximity alone should not cancel a ride. Track actual melee and ranged attacks.
+      ostatniAtak: () => Math.max(this.player.ostatniCios, this.lastShot),
+      walka: () => this.inCombat(), wejdz: w => void this.zejdzDoLochu(w), wyjdz: () => this.wyjdzZLochu(),
+      spawn: (p, silny, golem) => {
+        const e = this.spawnEnemy(p.x, p.y, undefined, golem ? 'rurowy_golem' : silny ? 'wielki_glut' : 'glut');
+        e.temp = true; e.roam = 5; e.lowiskoHome = { ...p, r: 10 * PX_PER_M }; e.power = silny ? 1.15 : .65;
+        return e;
+      },
+      usun: e => { this.enemies = this.enemies.filter(q => q !== e); e.destroy(); },
+      ludzie: () => [...(this.fixed?.positions() ?? []), ...(this.npcs?.list ?? []), ...(this.folk?.interactionPeople() ?? []), ...(this.training?.visibleNpcs() ?? [])],
+      przejmij: () => this.story?.przejmijLuske(),
+      alchemia: () => this.openAlchemist({name: tx('Stół czeladniczki', 'Apprentice’s table')}),
+    }) : undefined;
+    { const sp = this.sprawa; this.events.once('shutdown', () => sp?.destroy()); }
     if (this.loch) this.toast(LOCH_TEKSTY.zszedl(this.loch.nazwaPoziomu), 4500);
 
     if(session.artilleryHero){restoreHero(this.player,session.artilleryHero);session.artilleryHero=null;}
@@ -1794,7 +1924,10 @@ export class GameScene extends Phaser.Scene {
     if (!demo.on && (this.covered || remainingProtection)) this.startProtection(this.covered ? 5 : remainingProtection);
     if (this.walkedIn) this.toast(this.walkedIn, 4000);
     this.walkedIn = null;
-    if (this.justRode) this.toast(`🐴 Witaj w miejscowości ${mapName(this.city.id)}! Woźnica czeka przy stacji, gdy zechcesz wracać.`, 5000);
+    if (this.justRode === 'warta') this.toast(session.story.piec?.q14?.etap === 'koniec'
+      ? tx('Jesteś z powrotem na posterunku.', 'Back at the guard post.')
+      : tx('Iga czeka obok. Po dyżurze zorganizuje też powrót.', 'Iga is nearby. She can arrange your return after the shift.'), 4500);
+    else if (this.justRode) this.toast(`🐴 Witaj w miejscowości ${mapName(this.city.id)}! Woźnica czeka przy stacji, gdy zechcesz wracać.`, 5000);
     this.justRode = false;
 
     // Tell the server where we are, so closing the tab can't dodge a fight.
@@ -2066,6 +2199,7 @@ export class GameScene extends Phaser.Scene {
     if (this.wSieci && now >= this.wSieci.do) this.wSieci = null;
     this.rysujZaslone(now);
     this.streets.update(this.player.x, this.player.y, now);
+    this.posilki?.krok(this.player,dt*1000);
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
       () => [...this.streets.grupy.filter(g => !g.wstrzymany), ...(this.lowiska?.pakiety ?? [])], this.cameras.main.worldView);
@@ -2171,6 +2305,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (!this.nocleg) this.artillery?.update(now);
     if (this.nocleg && (this.player.isDead || this.leaving || this.travelling)) this.endCamp();
+    if (this.player.isDead) this.sprawa?.porazka();
     if (this.player.isDead || this.leaving || this.travelling) { this.wyczyscCelowanie(); return; }
     if (this.demoRun) {
       this.demoRun.update(now, dt);
@@ -2267,7 +2402,7 @@ export class GameScene extends Phaser.Scene {
     this.ruch?.kamera(this.player, dt);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
     const podZiemia = !!this.loch;
-    if (!podZiemia) this.story.update(dt, this.player.x !== bx || this.player.y !== by);
+    if (!podZiemia && !this.nabor?.trwa && !this.sprawa?.blokujeCien) this.story.update(dt, this.player.x !== bx || this.player.y !== by);
     // Hiding in the bushes: see-through under trees.
     const hidden = !this.player.level && this.city.areaKindsAt(this.player.x, this.player.y + FEET.dy).some((k) => HIDE_IN.has(k));
     // Keep the existing blink for ordinary map transitions.
@@ -2316,6 +2451,7 @@ export class GameScene extends Phaser.Scene {
     this.lochy?.update(this.player.x, this.player.y, now);
     this.prolog?.update();
     this.nabor?.update(now, !!this.player.ochronaM);
+    this.sprawa?.update(now);
     // A tutorial never kills: while the first duty / the recruitment runs, life stops at 1.
     this.player.minHp = this.prolog?.state?.status === 'active' || session.story.nabor?.status === 'aktywny' ? 1 : 0;
     if (this.prolog?.protectingStart) this.noHurtUntil = Math.max(this.noHurtUntil, now + 1000);
@@ -2397,7 +2533,7 @@ export class GameScene extends Phaser.Scene {
         s.setDepth(s.y + s.depthOff);
         continue;
       }
-      s.ignoresTraveller = s.kindId === 'wilk' && s.huntStars === 1 && poziomPostaci(session.exp) >= 10;
+      s.ignoresTraveller = !s.udzial && s.kindId === 'wilk' && s.huntStars === 1 && poziomPostaci(session.exp) >= 10;
       // Where one goes, its friends follow.
       if (!s.ignoresTraveller && !s.chasing && chasers.some((c) => Math.abs(c.x - s.x) < 70 && Math.abs(c.y - s.y) < 70)) s.chasing = true;
       // A dragon in a fight has its own way (claws, backing off, fire).
@@ -2421,13 +2557,16 @@ export class GameScene extends Phaser.Scene {
             ms: 375, obrazenie: walka.doskok.obrazenie * 1.4, coMs: 6500,
           };
         }
-        this.wilki.set(s, new StworAI(this.wilkHost(() => s.power ?? 1), s, home, walka));
+        this.wilki.set(s, new StworAI(this.wilkHost(() => s.power ?? 1, s.udzial), s, home, walka));
       }
       const wilk = this.wilki.get(s);
       if (dragon) dragon.update(now, dt);
       else if (wilk) wilk.update(now, dt);
       else if (s.brain) s.brain(now);
       else s.think(target, now);
+      // A lethal attack can dismiss the whole group during its own AI update.
+      if (this.naNoszach) return;
+      if (!s.active) continue;
       const ruch = s.mnoznikRuchu(now); // frost / lightning (walka/magiaZywiolow.ts)
       if (ruch < 1) s.vel.scale(ruch);
       this.krokWroga(s, dt);
@@ -2450,7 +2589,7 @@ export class GameScene extends Phaser.Scene {
       if (s.isDazed(now)) continue; // dazed by the stunning essence: can't strike
       if (Phaser.Math.Distance.Between(s.x, s.y, this.player.x, this.player.y) < 5 + s.size) {
         // Armour mitigates physical damage before fractions of hearts accumulate.
-        const pending = this.damageCarry + poPancerzu(s.kind.damage * (s.power ?? 1) * session.level.obrazenia, defense(), s.kindId !== 'wodnik');
+        const pending = this.damageCarry + poPancerzu(s.kind.damage * (s.power ?? 1) * session.level.obrazenia, defense(), s.kindId !== 'wodnik', ochronaEliksiru());
         const dmg = Math.floor(pending);
         if (this.player.hurt(new Phaser.Math.Vector2(s.x, s.y), now, dmg, s.berserk ? 1 / BERSERKER.szybciej : 1)) {
           this.damageCarry = pending - dmg;
@@ -2927,7 +3066,7 @@ export class GameScene extends Phaser.Scene {
       out.push({id,x:p.x,y:p.y,kind,label:name,run,range});
     };
     if (!this.loch) for (const z of this.zloza?.lista ?? []) if (this.zloza.dostepne(z)) add(`ore:${z.id}`, z, 'use', 'Złoże żelaza', () => this.mine(z), 28);
-    out.push(...this.etapy.interactionTargets(), ...(this.prolog?.interactionTargets()??[]), ...(this.nabor?.interactionTargets()??[]));
+    out.push(...this.etapy.interactionTargets(), ...(this.prolog?.interactionTargets()??[]), ...(this.nabor?.interactionTargets()??[]), ...(this.sprawa?.interactionTargets()??[]));
     for(const n of this.npcs.list) add(`riddle:${n.id}`,n,'talk',n.name,()=>this.openRiddle(n));
     for(const n of this.fixed.interactionPeople())add(`fixed:${n.id}`,n,'talk',n.name,()=>this.fixed.talk(n));
     if(this.duelHp===null)for(const n of this.folk.interactionPeople())add(`folk:${n.id}`,n,'talk',n.name,()=>this.talkToFolk(n));
@@ -3213,6 +3352,7 @@ export class GameScene extends Phaser.Scene {
     const lvl = poziomPostaci(session.exp);
     const u = this.umiejetnosc();
     const cel = this.celPaska(), kosztUniku = this.kosztUniku();
+    this.oprawaFal?.cel(cel);
     ustawZasobyHud({
       unik: { czas: Math.max(0, this.player.kolejnyUnik - this.time.now) / GameScene.UNIK.przerwa,
         stac: zasoby.s >= kosztUniku && testVehicle === 'pieszo', koszt: kosztUniku },
@@ -3250,7 +3390,7 @@ export class GameScene extends Phaser.Scene {
     if(cannon){this.otworzStacje(cannon);return true;}
     const tablica = !strong && !foeNear && (this.tablicaAt(hit.x, hit.y) ?? this.tablicaPrzy());
     if (tablica) { this.otworzTablice(tablica); return true; }
-    if (!strong && (this.prolog?.interact() || this.nabor?.interact())) return true;
+    if (!strong && (this.sprawa?.interact() || this.prolog?.interact() || this.nabor?.interact())) return true;
     if (!strong && this.lochDotyk(hit)) return true;
     if (!strong && this.hitsHome(hit.x, hit.y) && !this.inCombat()) {
       session.at = null; // the next login starts at home
@@ -3295,6 +3435,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   private atakOburacz = false;
+  private zachwiania = new WeakMap<Enemy,number>();
+  private krwawienia = new WeakMap<Enemy,number>();
+  private ranaTopora(s: Enemy, sila: number, teraz: number) {
+    // Kolejny cios odświeża ranę. Nie przenosimy jej na odrodzonego przeciwnika.
+    this.krwawienia.set(s, teraz);
+    const od = new Phaser.Math.Vector2(this.player.x,this.player.y);
+    for (const ms of TECHNIKI.tiki) this.time.delayedCall(ms, () => {
+      if (!s.active || s.isDead || this.leaving || this.player.isDead || this.krwawienia.get(s)!==teraz) return;
+      if (s.hit(od, this.time.now, sila*TECHNIKI.krwawienie,
+          {bohater:true, rodzaj:'ostrze', zywiol:'fizyczny', rana:true})) this.onEnemyKilled(s);
+    });
+  }
   private kolejnyRzut = 0;
   private ostatniaCiezka?: { id: string; drugi: boolean };
 
@@ -3321,7 +3473,7 @@ export class GameScene extends Phaser.Scene {
     if (seria && !cele.length) return void this.toast(tx('Brak celu w zasięgu liny.', 'No target in reach.'), 1100);
     if (seria && !this.zaplacMocny('miecz')) return;
     if (!seria && live() && cele.length) {
-      wydajStamine(ZASOBY.koszt.cios, poziomPostaci(session.exp), false);
+      wydajStamine(ZASOBY.koszt.cios * stylWalki().koszt, poziomPostaci(session.exp), false);
       this.emitZasoby();
     }
     this.playerAttacks();
@@ -3481,12 +3633,14 @@ export class GameScene extends Phaser.Scene {
     if (arc && (fighting || drill)) this.drawSweep(aim, arc, reach);
     // An enemy right on top of the hero is always hit too.
     const onHero = (s: Enemy) => Phaser.Math.Distance.Between(this.player.x, this.player.y + 2, s.x, s.y) < s.size + 7;
+    const typ = kontakt ? bron?.oburacz : undefined;
+    const szeroki = typ === 'miecz';
     const single = live() ? this.enemies.filter(s => {
       if (s.isDead || s.inAir || s.peaceful || !s.visible) return false;
       const dx = s.x - this.player.x, dy = s.y - (this.player.y + 2);
       const angle = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
-      return Math.hypot(dx, dy) <= reach + s.size && angle <= WALKA.ciosStopnie * Math.PI / 360;
-    }).sort((a, b) => Math.hypot(a.x - hit.x, a.y - hit.y) - Math.hypot(b.x - hit.x, b.y - hit.y)).slice(0, 1) : null;
+      return Math.hypot(dx, dy) <= reach + s.size && angle <= (szeroki ? TECHNIKI.kat : WALKA.ciosStopnie) * Math.PI / 360;
+    }).sort((a, b) => Math.hypot(a.x - hit.x, a.y - hit.y) - Math.hypot(b.x - hit.x, b.y - hit.y)).slice(0, szeroki ? 2 : 1) : null;
     // The weapon flies across only in a fight or at a training station; otherwise just a faint trace of the arm.
     if (!kontakt && (!ranged || gathering)) {
       const cel = single?.[0];
@@ -3508,14 +3662,19 @@ export class GameScene extends Phaser.Scene {
       }
       const imb = imbueOf(gear.equip.bron)?.e;
       landed = true;
-      const fx = { rodzaj: rodzajCiosu(), mocny: strong, bohater: true, zywiol: zywiolBroni() };
-      const cios = meleeDamage(Math.random) * power * this.essenceBoost(imb, s);
+      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined) };
+      const cios = fx.zrodla.razem * power * this.essenceBoost(imb, s) * (szeroki && hits > 1 ? TECHNIKI.ciecie : 1);
       const lancuch = lancuchBroni();
       if (lancuch && Math.random() < lancuch.szansa) this.time.delayedCall(60, () => this.lancuchPiorunow(s, cios, lancuch, this.time.now));
       const hpPrzed = s.hp;
       if (s.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, cios, fx)) this.onEnemyKilled(s);
       else if (s.hp < hpPrzed) {
         this.essenceHit(imb, s, now);
+        if (typ === 'topor' && !['szkielet','smok'].includes(s.kindId)) this.ranaTopora(s,cios,now);
+        if (typ === 'mlot' && s.kindId !== 'smok' && now >= (this.zachwiania.get(s) ?? 0)) {
+          this.zachwiania.set(s,now+TECHNIKI.przerwaMs);
+          s.daze(now,TECHNIKI.zachwianieMs);
+        }
         // A strong blow stuns for a moment (not dragons).
         if (strong && s.kindId !== 'smok') s.daze(now, WALKA.miecz.ogluszenieMs);
       }
@@ -3526,7 +3685,7 @@ export class GameScene extends Phaser.Scene {
     if (landed) this.wearWeapon(gear.equip.bron);
     // New controls test: a swing at an enemy tires (a swing at nothing is free; a strong one was paid before).
     if (live() && hits && !strong) {
-      wydajStamine(ZASOBY.koszt.cios, poziomPostaci(session.exp), false);
+      wydajStamine(ZASOBY.koszt.cios * stylWalki().koszt, poziomPostaci(session.exp), false);
       this.emitZasoby();
     }
     // In a fight the swing is only for the enemies.
@@ -3797,7 +3956,11 @@ export class GameScene extends Phaser.Scene {
       return p.x === sc.x && p.y === sc.y ? zapas : p;
     };
     const [a, b] = o.nagroda.monety;
-    const coins = luckyCoins(a + Math.floor(Math.random() * (b - a + 1)));
+    const k=kluczSpotkania('scenka',this.city.id,sc.id);
+    const wpis=stanSpotkania(k);
+    if(wpis && 'final' in wpis.wyplaty) return false;
+    const final=wpis && wyplata({k,kind:'!final',scenka:sc.typ,i:0,ile:1},session.exp,()=>0);
+    const coins = luckyCoins(a + Math.floor((final?.los??Math.random)() * (b - a + 1)));
     const od = { x: sc.x, y: sc.y - 4, scenka: sc.id };
     let opozn = 0;
     for (const n of podzielZloto(coins)) {
@@ -3811,12 +3974,14 @@ export class GameScene extends Phaser.Scene {
       this.dropFruit(p.x, p.y, owoce[0], od, opozn);
       opozn += 80;
     }
-    session.exp += o.nagroda.exp;
+    const exp=final?.suma??extraExp(o.nagroda.exp,'scenka',sc.typ);
+    session.exp += exp;
+    this.zapisSpotkania();
     session.stats.scenki = (session.stats.scenki ?? 0) + 1;
     this.emitHud();
     const lup = tx('Na ziemi · monety × ', 'On the ground · coins × ') + coins
       + (owoce ? ` · ${goodsName(owoce[0])} × ${owoce[1]}` : '');
-    this.toast(`${tr(o.final)} +${o.nagroda.exp} EXP. ${lup}.`, 5200);
+    this.toast(`${tr(o.final)} +${exp} EXP. ${lup}.`, 5200);
     return true;
   }
 
@@ -4099,7 +4264,7 @@ export class GameScene extends Phaser.Scene {
         this.dropPickup(at.x, at.y, false, k, { x, y: y! - 6 }, 120 + i * 80);
       });
     }
-    if (L.exp) session.exp += L.exp;
+    if (L.exp) session.exp += extraExp(L.exp,'smok',g);
     this.gearChanged();
   }
 
@@ -4119,7 +4284,7 @@ export class GameScene extends Phaser.Scene {
       hurt: (from: Phaser.Math.Vector2, czesc: number, fizyczne = true) => {
         if (this.player.ochronaM || this.time.now < this.noHurtUntil || this.player.isDead) return;
         // Fractions of a half-heart add up (Dziecięcy: a bite is 4 % of life, less than half a heart).
-        const pending = this.smokCarry + poPancerzu(czesc * PLAYER.maxHp * mult(), defense(), fizyczne);
+        const pending = this.smokCarry + poPancerzu(czesc * PLAYER.maxHp * mult(), defense(), fizyczne, ochronaEliksiru());
         const dmg = Math.floor(pending);
         if (!this.player.hurt(from, this.time.now, dmg)) return;
         this.smokCarry = pending - dmg;
@@ -4166,8 +4331,12 @@ export class GameScene extends Phaser.Scene {
     else this.atakiDystans = Math.max(0, this.atakiDystans - 1);
   }
 
-  private wilkHost(sila = () => 1): StworHost {
+  private wilkHost(sila = () => 1, udzial?: Udzial): StworHost {
+    const parametry = udzial && this.parametryFali(udzial.miejsce,udzial.czlonek);
+    const fala = udzial && parametry ? { udzial, koordynacja:this.koordynacja,
+      tempo:parametry.tempo, odpoczynek:parametry.odpoczynek } : undefined;
     return {
+      fala,
       scene: this,
       player: this.player,
       sounds: this.combatAudio,
@@ -4175,9 +4344,10 @@ export class GameScene extends Phaser.Scene {
       przejscie: (ax, ay, bx, by) => przejscieSiedlisk(this.city, ax, ay, bx, by),
       hurt: (from: Phaser.Math.Vector2, obrazenie: number, fizyczne = true) => {
         if (this.player.ochronaM || this.time.now < this.noHurtUntil || this.player.isDead) return;
-        const pending = this.wilkCarry + poPancerzu(obrazenie * sila() * session.level.obrazenia, defense(), fizyczne);
+        const pending = this.wilkCarry + poPancerzu(obrazenie * sila() * session.level.obrazenia * blokTarczy(gear.equip.dystans, fizyczne), defense(), fizyczne, ochronaEliksiru());
         const dmg = Math.floor(pending);
-        if (!this.player.hurt(from, this.time.now, dmg)) return;
+        const ochrona = fala?.koordynacja.ochronaMs(session.level.wiek === 6);
+        if (!this.player.hurt(from, this.time.now, dmg, 1, ochrona)) return;
         this.wilkCarry = pending - dmg;
         this.emitHud();
         if (this.player.isDead) this.onPlayerDeath();
@@ -4356,13 +4526,29 @@ export class GameScene extends Phaser.Scene {
     this.wyrzucLup(item, od ?? { x, y }, 120, false);
   }
 
+  private kolejkaSpotkania?: Phaser.Time.TimerEvent;
+  private zapisSpotkania() {
+    if (this.kolejkaSpotkania || demo.on) return;
+    this.kolejkaSpotkania=this.time.delayedCall(500,()=>{
+      this.kolejkaSpotkania=undefined;
+      if(!this.leaving && !this.player.isDead) this.save(true);
+    });
+  }
+  private rozliczeniGrup = new WeakSet<Enemy>();
   private onEnemyKilled(s: Enemy) {
+    const cel=celAktora(s);
+    if (s.ambient || s.scenka || cel) {
+      if (this.rozliczeniGrup.has(s)) return;
+      this.rozliczeniGrup.add(s);
+    }
+    if (s.udzial && !this.posilki?.zabity(s.udzial,s)) return;
     if (!s.duel) this.zwrocStrzaly(s);
     if (s.minions && WODNIK.blobyZnikajaZNim) for (const m of s.minions) this.dissolve(m);
     this.dragons.get(s)?.destroy();
     this.dragons.delete(s);
     this.wilki.get(s)?.destroy();
     this.wilki.delete(s);
+    if (this.sprawa?.zabity(s)) { this.enemies = this.enemies.filter(e => e !== s); return; }
     if (s.duel) return this.endDuel(s, true);
     if (this.demoRun?.isDragon(s)) {
       this.enemies = this.enemies.filter((e) => e !== s);
@@ -4389,7 +4575,12 @@ export class GameScene extends Phaser.Scene {
     }
     // New fight: loot/EXP set per creature in the admin panel (tab „🐺 Stworki”, content/stwory.ts), else the old drops.
     const ustawione = live() ? stwory[s.kindId] : undefined;
-    const zPanelu = live() ? losujLup(s.kindId) : null;
+    const nagroda = (s.getData('nagroda') as number | undefined) ?? 1;
+    if (cel && zaplacono(cel)) { this.enemies=this.enemies.filter(e=>e!==s); return; }
+    const wynik=cel && wyplata({...cel,kind:s.kindId,pietro:s.poziomLochu||1,
+      mnoznik:nagroda,straznik:!!s.getData('straznikSkarbu')},session.exp,()=>ustawione?.exp??s.kind.exp);
+    if(wynik) this.zapisSpotkania();
+    const zPanelu = wynik ? wynik.lup : live() ? losujLup(s.kindId) : null;
     const lup = zPanelu ?? [];
     if (!zPanelu) {
       this.dropLoot(s.x, s.y, s.kindId);
@@ -4398,14 +4589,15 @@ export class GameScene extends Phaser.Scene {
         if (id) lup.push({ co: id, ile: 1 });
       }
     }
-    const sprzet = live() ? losujSprzet(s.kindId, !!s.getData('straznikSkarbu')) : null;
+    const sprzet = live() && !wynik ? losujSprzet(s.kindId, !!s.getData('straznikSkarbu')) : null;
     if (sprzet) lup.push({ co: sprzet, ile: 1 });
     if (zPanelu || lup.length) this.lupZPanelu(s.x, s.y, lup);
     this.enemies = this.enemies.filter((e) => e !== s);
     // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
-    const nagroda = (s.getData('nagroda') as number | undefined) ?? 1;
     const expBaza = expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
-    session.exp += Math.round(expBaza * nagroda);
+    session.exp += wynik?.suma ?? extraExp(
+      s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda),
+      'wrog',s.kindId,s.poziomLochu||1,nagroda);
     if (nagroda > 1) {
       const zloto = Math.round(expBaza * (nagroda - 1) * OBSADA.lowiska.nagroda.zlotaZaExp);
       if (zloto > 0) this.dropPickup(s.x, s.y, false, zloto, { x: s.x, y: s.y - 4 }, 120);
@@ -4420,7 +4612,7 @@ export class GameScene extends Phaser.Scene {
     if (s.okaz && this.tropOkazowy?.zabity(s) && live()) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
-    if (this.loch?.zabity(s)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
+    if (this.loch?.zabity(s,wynik?.bonus)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
     if (s.folkQuest) this.folkQuestKill(s);
     if (s.temp || s.ambient || s.lowisko || s.scenka) return;
     if (s.missionId) {
@@ -4493,7 +4685,7 @@ export class GameScene extends Phaser.Scene {
     return {
       postac: session.look.postac, name: session.name, poziom: poziomPostaci(session.exp), maxHp: PLAYER.maxHp,
       atak: Math.round(meleeDamage() * 10) / 10, trafienie: Math.round(hitChance(skill, false, gearAimBonus()) * 100) / 100,
-      pancerz: defense(), magicznyAtak: r?.rodzaj === 'magia', blok: blockChance(), mocny: Math.round(strongFactor('miecz') * 10) / 10, bron: gear.equip.bron ?? null,
+      pancerz: defense(false), magicznyAtak: r?.rodzaj === 'magia', blok: blockChance(), mocny: Math.round(strongFactor('miecz') * 10) / 10, bron: gear.equip.bron ?? null,
       ...(r ? { strzal: Math.round(shotDamage(r) * 10) / 10 } : {}),
       ...(session.look.wyg ? { wyg: session.look.wyg } : {}),
       plec: (session.look.guard3d ?? session.look.modul?.p) === 'k' ? 'k' : 'm',
@@ -6020,6 +6212,7 @@ export class GameScene extends Phaser.Scene {
   private offerRescue() {
     if (this.naNoszach) return;
     this.combatAudio.stop();
+    this.posilki?.krok(this.player,0,true);
     this.naNoszach = true;
     this.damageCarry = 0;
     this.stany = {};
@@ -6033,10 +6226,9 @@ export class GameScene extends Phaser.Scene {
     const chroniony = lvl < KARA_OD_POZIOMU;
     const zloto = chroniony ? 0 : session.coins;
     session.coins -= zloto;
-    const od = expNaPoziom(lvl);
     const hardkor = session.level.wiek === 19;
-    const strata = hardkor ? Math.ceil(session.exp / 10) : chroniony ? 0 : Math.floor((session.exp - od) / 2);
-    session.exp -= strata;
+    const strata = Number(karaExp(session.exp, hardkor));
+    session.exp += extraExp(-strata,'kara');
     this.emitHud();
     // The EXP lost isn't spelled out (owner, 26 Oct 2026): only a hint that experience must be earned again.
     const kara = hardkor
@@ -6144,7 +6336,7 @@ export class GameScene extends Phaser.Scene {
   /** What the server keeps in case this tab is closed without "Wyjdź". */
   private snapshot(): Snapshot {
     const near = this.enemies.filter(
-      (e) => !e.isDead && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 200,
+      (e) => !e.isDead && !e.udzial && !(this.posilki && (e.ambient || e.scenka)) && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 200,
     );
     const tu = this.miejsceZapisu();
     if (this.loch || this.player.level) near.length = 0; // a dungeon is never replayed: the next start is at its entrance, in peace
@@ -6392,11 +6584,11 @@ export class GameScene extends Phaser.Scene {
     if (this.travelling) return;
     this.travelling = true;
     const ll = this.city.toLatLon(w.x, w.y);
-    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + 6, nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
+    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + (w.sala ? 0 : 6), nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
     lochSesja.misja = w.misja ?? null;
     // The tutorial owns its stable instance globally; entering the ordinary dungeon earlier never consumes it.
-    const tutorialId = this.prolog?.prepareDungeon(w);
-    session.tu = { m: this.city.id, x: w.x, y: w.y + 6 };
+    const tutorialId = w.sala ? undefined : this.prolog?.prepareDungeon(w);
+    session.tu = { m: this.city.id, x: w.x, y: lochSesja.powrot.y };
     this.keepFog(); // the scene restarts underground: what was explored here must already be in the session
     if (tutorialId) {
       // The prologue's dungeon is a checkpoint: go down only once it is saved.
@@ -6411,7 +6603,7 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(500, 0, 0, 0);
     if (w.dom && !w.mur) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
     const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
-    const id = tutorialId ?? idLochu({ rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
+    const id = tutorialId ?? idLochu({ sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
     if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {
@@ -6541,12 +6733,13 @@ export class GameScene extends Phaser.Scene {
     if (view) void this.rescueOnSurface(view, kara, true).catch(error => this.rescueError(view, error));
   }
 
-  /** The chest in the farthest chamber: once per login, after its guardian and escort are beaten. */
+  /** The chest in the farthest chamber: once per 24 h, after its guardian and escort are beaten. */
   private otworzSkrzynieLochu() {
     const loch = this.loch!;
     if (this.city.loch?.tutorial) { if (!this.prolog?.interact()) this.toast(tx('Sprawdź bieżący cel prologu.', 'Check your current prologue objective.')); return; }
     const misja = this.lochMisji();
     const pow = loch.skrzyniaPowod();
+    if (pow === 'brak') return;
     if (pow === 'pusta') return this.toast(misja ? tx('Skrzynia jest pusta – to, po co przyszedłeś, już masz.', 'The chest is empty – you already have what you came for.') : LOCH_TEKSTY.skrzyniaPusta, 2200);
     if (pow === 'pilnowana') return this.toast(LOCH_TEKSTY.skrzyniaZamknieta, 2600);
     // No dialog any more (owner, 22 Nov 2026): the chest shakes, bursts open with a sound and its treasure pops out
@@ -6554,14 +6747,17 @@ export class GameScene extends Phaser.Scene {
     przygotujLup(this);
     // Deeper levels pay more; the hidden level's chest is better still (SKRZYNIA_UKRYTA).
     const pl = loch.plan, U = pl.ukrytyPoziom ? SKRZYNIA_UKRYTA : null;
-    const klasa = pl.klasa ?? pl.poziom;
+    const klasa = Math.max(1,pl.klasa ?? pl.poziom);
+    const skarb=wyplata({k:kluczSpotkania('skrzynia',this.city.id,'skarb'),kind:pl.rodzaj,
+      i:0,ile:1,pietro:klasa,ukryty:!!U},session.exp,()=>0);
     const fp = 1 + POZIOMY_LOCHU.nagrodaNaPoziom * (klasa - 1);
     const N0 = loch.opis.nagroda;
     const N = { ...N0, exp: Math.round(N0.exp * fp * (U?.exp ?? 1)), diament: N0.diament * (U?.diament ?? 1) };
-    const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(Math.random() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
+    const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(skarb.los() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
     const LUP = U ?? SKRZYNIA_LUP;
     const profil = misja ? undefined : profilSkrzyni(klasa, Boolean(pl.ukrytyPoziom));
-    session.exp += N.exp;
+    session.exp += skarb.suma;
+    this.zapisSpotkania();
     session.stats.lochy = (session.stats.lochy ?? 0) + 1;
     loch.otworzSkrzynie(true);
     skrzyniaOtwiera();
@@ -6575,25 +6771,25 @@ export class GameScene extends Phaser.Scene {
     this.lupZwloka = 900;
     for (const n of podzielZloto(monety, 7)) { const at = obok(); this.dropPickup(at.x, at.y, false, n, od, opozn()); }
     for (let i = 0; i < N.mikstura; i++) { const at = obok(); this.upuscRzecz(at.x, at.y, 'mikstura', od, opozn()); }
-    if (Math.random() < N.diament) { const at = obok(); this.upuscRzecz(at.x, at.y, 'diament', od, opozn()); }
+    if (skarb.los() < N.diament) { const at = obok(); this.upuscRzecz(at.x, at.y, 'diament', od, opozn()); }
     const rodziny = PRZEDMIOTY.filter((p) => p.baza === p.id && ['bron', 'zbroja', 'helm', 'buty'].includes(p.miejsce));
     const jakosc = () => {
-      const tab: readonly number[] = profil?.jakosci ?? LUP.jakosci, n = Math.random() * tab.reduce((a, b) => a + b, 0);
+      const tab: readonly number[] = profil?.jakosci ?? LUP.jakosci, n = skarb.los() * tab.reduce((a, b) => a + b, 0);
       let sum = 0;
       for (let q = 0; q < tab.length; q++) { sum += tab[q]; if (n < sum) return q; }
       return 4;
     };
     const przedmiot = () => {
-      const r = rodziny[Math.floor(Math.random() * rodziny.length)];
+      const r = rodziny[Math.floor(skarb.los() * rodziny.length)];
       if (!r) return;
       const q = jakosc();
       const id = PRZEDMIOTY.find((p) => p.baza === r.id && p.jakosc === q)?.id ?? r.id;
       const at = obok();
       this.upuscPrzedmiot(at.x, at.y, id, od, opozn() + 150);
     };
-    if (Math.random() < LUP.przedmiot) przedmiot();
-    if (Math.random() < LUP.drugi) przedmiot();
-    for (const w of profil?.lup ?? []) if (Math.random() * 100 < w.szansa) {
+    if (skarb.los() < LUP.przedmiot) przedmiot();
+    if (skarb.los() < LUP.drugi) przedmiot();
+    for (const w of profil?.lup ?? []) if (skarb.los() * 100 < w.szansa) {
       const at = obok();
       this.upuscPrzedmiot(at.x, at.y, w.id, od, opozn() + 150);
     }
@@ -6827,7 +7023,7 @@ export class GameScene extends Phaser.Scene {
     session.level = TRUDNOSCI[trudnoscZWieku(age)];
     ustawDomyslneBezPajakow(session.level.wiek <= 6);
     for (const enemy of this.enemies) {
-      if (enemy.isDead || enemy.duel) continue;
+      if (enemy.isDead || enemy.duel || enemy.udzial) continue;
       const before = huntStrength(enemy.huntStars);
       if (enemy.ambient || enemy.lowisko) enemy.huntStars = age === 6 ? 0 : this.city.huntStars(enemy.home.x, enemy.home.y);
       const geography = huntStrength(enemy.huntStars) / before;
@@ -6900,7 +7096,7 @@ export class GameScene extends Phaser.Scene {
     saveNow(this.player.hp)
       // The demo saves nothing (offline.demo), so it says nothing either.
       .then(() => { if (!demo.on && !quiet) this.toast('Gra zapisana'); })
-      .catch((e: Error) => this.toast(`Nie udało się zapisać: ${e.message}`));
+      .catch((e: Error) => this.toast(tx('Nie udało się zapisać. ', 'Could not save. ') + e.message));
   }
 
   // ------------------------------------------------------------------ missions
@@ -7067,7 +7263,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Opens a city board's map (ui/tablicaMiasta.ts) – the world sleeps meanwhile, like the map screen. */
-  private otworzTablice(t: { x: number; y: number; plan?: PlanMiasta; miasto?: string }) {
+  private otworzTablice(t: { x: number; y: number; plan?: PlanMiasta; miasto?: string }, pomin = false) {
+    if (!pomin && this.sprawa?.tablica) {
+      this.dialog({ title: tx('Tablica', 'Noticeboard'), text: tx('Wiadomość z pompowni.', 'News from the pump house.'),
+        buttons: [tx('Dwa kotły','Two boilers'), tx('Inne ogłoszenia','Other notices'), tx('Zamknij','Close')], zamknij: 2,
+        onChoose: i => { if (!i) this.sprawa?.pokazTablice(); else if (i === 1) this.otworzTablice(t, true); } });
+      return;
+    }
+    if (!pomin && this.sprawa?.ogloszenie) {
+      this.dialog({ title: tx('Tablica', 'Noticeboard'), text: tx('Piekarka zgłasza zaginięcie smoka.', 'The baker reports a missing dragon.'),
+        buttons: [tx('Zguba piekarki','The missing dragon'), tx('Inne ogłoszenia','Other notices'), tx('Zamknij','Close')], zamknij: 2,
+        onChoose: i => { if (!i) this.sprawa?.przywroc(); else if (i === 1) this.otworzTablice(t, true); } });
+      return;
+    }
     if (!t.plan && !this.city.plan) return;
     (this.scene.get('ui') as unknown as { openTablica(t: { x: number; y: number }): void }).openTablica(t);
   }
@@ -7776,7 +7984,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (won) {
       earn(reward.monety);
-      session.exp += reward.exp;
+      session.exp += inneExp(reward.exp);
     }
     this.dialog({
       title: `${c.kind === 'kukly' ? '🏋' : '🏃'} ${S.imie}`,
@@ -7863,6 +8071,14 @@ export class GameScene extends Phaser.Scene {
     const d = newsboyDelivers(f) ? newsboyDelivery(this.city, f) : null;
     const buttons: string[] = [tr(ROZMOWA.czytaj)];
     const acts: (() => void)[] = [() => this.newspaper(f)];
+    if (this.sprawa?.tablica) {
+      buttons.push(tx('Dwa kotły', 'Two boilers'));
+      acts.push(() => this.sprawa?.pokazTablice());
+    }
+    if (this.sprawa?.ogloszenie) {
+      buttons.push(tx('Zguba piekarki', 'The missing dragon'));
+      acts.push(() => this.sprawa?.przywroc());
+    }
     if (d) {
       const st = missionState(d);
       const known = this.missions.find((r) => r.m.id === d.id);
@@ -7929,7 +8145,7 @@ export class GameScene extends Phaser.Scene {
         rozwiazana: (dzien) => session.daily.lamiglowka?.d === dzien,
         rozwiaz: (dzien, rodzaj, sekundy) => {
           session.daily.lamiglowka = { d: dzien, n: 1, a: 1 };
-          session.exp += LAMIGLOWKA.nagrodaExp;
+          session.exp += inneExp(LAMIGLOWKA.nagrodaExp);
           session.stats.lamiglowki = (session.stats.lamiglowki ?? 0) + 1;
           this.emitHud();
           void this.save();
@@ -8115,7 +8331,7 @@ export class GameScene extends Phaser.Scene {
     }
     const r = PROSBY.nagroda;
     earn(r.monety);
-    session.exp += r.exp;
+    session.exp += inneExp(r.exp);
     session.stats.missions++;
     f.waiting = false;
     session.daily[`pomoc:${f.id}`] = { d: today(), n: 1, a: 1 };
@@ -8187,7 +8403,7 @@ export class GameScene extends Phaser.Scene {
     const M = MIESZKANCY;
     if (won) {
       f.beaten = true;
-      session.exp += M.nagrodaExp;
+      session.exp += inneExp(M.nagrodaExp);
       session.stats.duels = (session.stats.duels ?? 0) + 1;
       this.dialog({ title: `🏆 ${f.name}`, text: `${M.wygrana[session.stats.duels % M.wygrana.length]}\n\n+${M.nagrodaExp} EXP`, buttons: ['Dziękuję za walkę!'], onChoose: () => {} });
     } else {
@@ -8643,28 +8859,33 @@ export class GameScene extends Phaser.Scene {
     return best?.name ?? mapName(this.city.id);
   }
 
-  private travel(t: Offer, times = 1, diamonds = 0) {
+  private travel(t: Offer, times = 1, diamonds = 0, warta = false) {
     if (this.travelling) return;
     this.travelling = true;
     if (t.price) spend(t.price);
     // Remember where we set off from and where we go: a diamond takes the hero back later.
     const from = this.city.toLatLon(this.player.x, this.player.y);
     const here = t.statek ? (this.portHere()?.nazwa ?? mapName(this.city.id)) : this.stationHere();
-    this.remember({ name: here, ...from, key: `${this.city.id}|${here}`, mapId: this.city.id, mapName: mapName(this.city.id) });
-    this.remember(t.to);
+    if (!warta) {
+      this.remember({ name: here, ...from, key: `${this.city.id}|${here}`, mapId: this.city.id, mapName: mapName(this.city.id) });
+      this.remember(t.to);
+    }
     this.emitHud();
     this.keepFog();
-    this.toast(t.statek ? `⛴ Płyniemy do: ${t.to.name}…` : `🐴 Jedziemy do: ${t.to.name}…`, 3000);
+    this.toast(warta ? tx('W drodze · ', 'On the way · ') + t.to.name : t.statek ? `⛴ Płyniemy do: ${t.to.name}…` : `🐴 Jedziemy do: ${t.to.name}…`, 3000);
     const cam = this.cameras.main;
     cam.fadeOut(900, 0, 0, 0);
     Promise.all([getSurfaceMap(t.to.lat, t.to.lon), new Promise((ok) => this.time.delayedCall(1000, ok))])
       .then(async ([initial]) => {
         let city = initial;
-        const st = t.statek ? undefined : city.places.find((q) => q.kind === 'station' && q.name === t.to.name);
+        const st = t.statek || warta ? undefined : city.places.find((q) => q.kind === 'station' && q.name === t.to.name);
         const to = st ? st.door : city.fromLatLon(t.to.lat, t.to.lon);
         await city.ensure(to.x, to.y, LOAD_RADIUS);
         // A spot on the platform/street/quay the hero can walk away from (not an island between the tracks).
-        session.arrive = st || t.statek ? city.reachableNear(to.x, to.y) : city.arrivalNear(to.x, to.y);
+        if (warta && !city.isFree(to.x,to.y+4,3,2)) throw Error(tx('Posterunek jest niedostępny.', 'The post is inaccessible.'))
+        session.arrive = warta
+          ? [1,-1].map(side=>({x:to.x+side*4*PX_PER_M,y:to.y})).find(a=>prostoDoWarty(city,to,a)) ?? to
+          : st || t.statek ? city.reachableNear(to.x, to.y) : city.arrivalNear(to.x, to.y);
         // The actual platform/free landing can be across a sector or prepared-map
         // boundary. Save and start in its owner, not in the nominal city's sector.
         const landing = await surfacePosition({ m: city.id, ...session.arrive });
@@ -8686,7 +8907,7 @@ export class GameScene extends Phaser.Scene {
         } else await prepareMap(city);
         saveNow(this.player.hp).catch(() => {});
         session.hp = this.player.hp;
-        this.justRode = true;
+        this.justRode = warta ? 'warta' : true;
         this.game.registry.set('city', city);
         this.scene.stop('ui');
         this.scene.restart();
@@ -8701,7 +8922,7 @@ export class GameScene extends Phaser.Scene {
         session.diamenty += diamonds;
         this.travelling = false;
         cam.fadeIn(300);
-        this.toast(`${t.statek ? 'Kapitan' : 'Woźnica'} nie znalazł drogi: ${e.message}`);
+        this.toast(warta ? tx('Przejazd niedostępny. Spróbuj ponownie.', 'Ride unavailable. Try again.') : `${t.statek ? 'Kapitan' : 'Woźnica'} nie znalazł drogi: ${e.message}`);
         this.emitHud();
       });
   }
@@ -8881,7 +9102,7 @@ export class GameScene extends Phaser.Scene {
         const right = i === correct;
         after(right);
         if (right) {
-          session.exp += exp;
+          if (exp) session.exp += extraExp(exp,'zagadka',seed.split(':')[0]);
           if (coins) earn(coins);
           session.stats.riddles = (session.stats.riddles ?? 0) + 1;
           this.emitHud();
@@ -8958,7 +9179,7 @@ export class GameScene extends Phaser.Scene {
           let added = 0;
           for (let k = 0; k < r.apples; k++) if (addFruit('jablko')) added++;
           if (r.apples && added < r.apples) got = added ? `${added} jabłko (plecak pełny)` : 'nic – plecak pełny';
-          session.exp += r.exp;
+          session.exp += extraExp(r.exp,'zagadka','prosba',r.level+1);
           this.emitHud();
         }
         this.dialog({
@@ -9007,7 +9228,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshLook();
     // The reach no longer grows with the level (owner): only speed and accuracy do.
     this.player.attackCooldown = cooldown(this.handSkill());
-    this.player.reach = 1;
+    this.player.reach = live() ? stylWalki().zasieg : 1;
   }
 
   /** One use of a skill; tells the player when it levels up. */
@@ -9285,7 +9506,7 @@ export class GameScene extends Phaser.Scene {
   private pokazanoSpecjal = false;
 
   /** A cone or a circle around the hero: everyone in it is hit with `dmg`; returns whether anyone was. */
-  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void) {
+  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void) {
     if (this.player.level) return false;
     let landed = false;
     for (const e of [...this.enemies]) {
@@ -9295,7 +9516,10 @@ export class GameScene extends Phaser.Scene {
       if (arc < Math.PI * 2 && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim)) > arc / 2 && Math.hypot(dx, dy) > e.size + 4) continue;
       landed = true;
       const hpPrzed = e.hp;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg(), fx)) this.onEnemyKilled(e);
+      const rzut = dmg();
+      const ile = typeof rzut === 'number' ? rzut : rzut.ile;
+      const efekt = typeof rzut === 'number' ? fx : { ...fx, zrodla: rzut.zrodla };
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, ile, efekt)) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) po?.(e);
     }
     return landed;
@@ -9343,7 +9567,10 @@ export class GameScene extends Phaser.Scene {
     efekty.paraWystrzal(this, this.player.x, this.player.y + 2, aim, arc, reach);
     this.wearWeapon(weapon.id);
     this.emitHud();
-    const landed = this.obszar(now, reach, aim, arc, () => shotDamage(weapon, Math.random) * P.mnoznik,
+    const landed = this.obszar(now, reach, aim, arc, () => {
+      const zrodla = losujAtak(weapon);
+      return { ile: zrodla.razem * P.mnoznik, zrodla };
+    },
       { rodzaj: 'strzala', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) }, (e) => e.daze(now, P.oszolomienieMs, '💨', 0xe8ecef));
     if (landed) this.practiced('luk');
   }
@@ -9369,7 +9596,8 @@ export class GameScene extends Phaser.Scene {
       if (da > arc / 2 && Math.hypot(dx, dy) > e.size + 4) continue;
       landed = true;
       const hpPrzed = e.hp;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * WALKA.mocnyMnoznikLive, { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      const zrodla = losujAtak(undefined);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * WALKA.mocnyMnoznikLive, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, WALKA.miecz.ogluszenieMs);
     }
     if (landed) {
@@ -9414,7 +9642,8 @@ export class GameScene extends Phaser.Scene {
       if (e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, shotDamage(weapon, Math.random) * K.mnoznik, { rodzaj: 'magia', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) ?? 'magia' })) this.onEnemyKilled(e);
+      const zrodla = losujAtak(weapon);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * K.mnoznik, { zrodla, rodzaj: 'magia', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) ?? 'magia' })) this.onEnemyKilled(e);
     }
     if (landed) this.practiced('magia');
   }
@@ -9520,7 +9749,8 @@ export class GameScene extends Phaser.Scene {
       if (e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * Z.mnoznik, { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      const zrodla = losujAtak(undefined);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * Z.mnoznik, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
     }
     if (landed) {
       this.wearWeapon(gear.equip.bron);
@@ -9683,9 +9913,10 @@ export class GameScene extends Phaser.Scene {
     if (belt) sprite.setScale(0.75).setTint(0xcfd6dc);
     if (kula) { sprite.setScale(0.6); this.oprawa?.sledzOgien(sprite); }
     else this.oprawa?.sledz(sprite, skill === 'magia', strong);
-    this.shots.push({ sprite, naciag, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
+    const zrodla = losujAtak(weapon, kula ? 'ogien' : this.zywiolStrzalu ?? undefined);
+    this.shots.push({ zrodla, sprite, naciag, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
-      vx: dir.x * speed, vy: dir.y * speed, left: range, damage: shotDamage(weapon, Math.random) * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
+      vx: dir.x * speed, vy: dir.y * speed, left: range, damage: zrodla.razem * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
       smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined,
       strzala: ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne) ? ammo : undefined });
@@ -9745,8 +9976,8 @@ export class GameScene extends Phaser.Scene {
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
-          const instant = !foe.cwiczebny && shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
-          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol };
+          const instant = !foe.obronaFali?.chroniony && !foe.cwiczebny && shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
+          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
           const hpPrzed = foe.hp;
           const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe);
           if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, instant ? foe.hp : dmg, fx)) this.onEnemyKilled(foe);
@@ -10206,7 +10437,7 @@ export class GameScene extends Phaser.Scene {
       onChoose: (i) => {
         const right = i === r.correct;
         if (right) {
-          session.exp += exp;
+          session.exp += extraExp(exp,'zagadka','biblioteka');
           session.stats.riddles = (session.stats.riddles ?? 0) + 1;
           this.emitHud();
         }
@@ -10301,7 +10532,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** The normal dialog owns the pause, input guard and return to the world. */
-  private openAlchemist(p: CityPlace) {
+  private openAlchemist(p: Pick<CityPlace, 'name'>) {
     let busy = false;
     const alchemist: Alchemist = {
       place: p.name,
@@ -10310,9 +10541,12 @@ export class GameScene extends Phaser.Scene {
         if (busy) return 'changed';
         const now = this.alchemyState();
         if (revision !== now.revision) return 'changed';
-        const buy = id === 'buy';
-        const recipe = now.recipes.find(r => r.id === (buy ? 'mikstura' : id));
-        if (!recipe?.fits || (buy ? now.coins < now.price : recipe.ingredients.some(i => i.have < i.need))) return 'changed';
+        const gotowa = id.startsWith('buy:');
+        const buy = id === 'buy' || gotowa;
+        const recipe = now.recipes.find(r => r.id === (gotowa ? id.slice(4) : buy ? 'mikstura' : id));
+        const price = gotowa ? cenaEsencji(recipe?.essence) : now.price;
+        if (!recipe?.fits || (gotowa && !recipe.essence) ||
+          (buy ? !(price > 0) || now.coins < price : recipe.ingredients.some(i => i.have < i.need))) return 'changed';
 
         // Inventory helpers mutate slots in place. Work on a private copy and
         // keep the original (including holes) until the queued save succeeds.
@@ -10321,8 +10555,8 @@ export class GameScene extends Phaser.Scene {
         busy = true;
         try {
           gear.bag = structuredClone(bag);
-          if (buy) spend(now.price);
-          const made = recipe.essence ? this.brewEssence(recipe.essence)
+          if (buy) spend(price);
+          const made = recipe.essence ? (buy ? addEssence(recipe.essence.id) : this.brewEssence(recipe.essence))
             : (buy || eatInventoryFruit(now.foodCost)) && addPotion();
           if (!made) throw new Error('alchemy inventory');
           this.keepFog();
@@ -10547,7 +10781,7 @@ export class GameScene extends Phaser.Scene {
         }
         earn(m.nagroda);
         session.stats.missions++;
-        session.exp += missionExp(m);
+        session.exp += inneExp(missionExp(m));
         // „Druga służba”: guard assignments (police bounties) done – the profession needs PROFESJA.sluzb of them.
         if (this.city.places.find((q) => q.id === m.placeId)?.kind === 'police') session.flagi.sluzby = (session.flagi.sluzby ?? 0) + 1;
         if (m.diamenty) {
@@ -10788,8 +11022,14 @@ export class GameScene extends Phaser.Scene {
     const recruit = this.prolog?.goal() ?? this.nabor?.goal() ?? null;
     // During the first duty (or the recruitment) its goal leads; quests taken meanwhile stay visible under it (report #6).
     const inProlog = !!(recruit && (session.story.prolog || session.story.nabor));
-    const main = inProlog ? null : this.demoRun ? this.demoRun.goal() : this.story.goal();
+    const sprawa = inProlog ? null : this.sprawa?.goal();
+    if (sprawa) list.push(sprawa);
+    const main = inProlog || sprawa || this.sprawa?.blokujeCien ? null : this.demoRun ? this.demoRun.goal() : this.story.goal();
     if (main) list.push({ id: this.demoRun ? 'demo' : 'main', main: true, title: this.demoRun ? 'Demo' : 'Cień smoka', ...main });
+    const powrot = !inProlog && this.sprawa?.powrot();
+    if (powrot) list.push(powrot);
+    const zleceniePieca = !inProlog && this.sprawa?.zlecenie();
+    if (zleceniePieca) list.push(zleceniePieca);
     for (const q of this.sideQuests()) list.push({ ...q, main: false });
     const ids = new Set(list.map((q) => q.id));
     for (const k of [...questColors.keys()]) if (!ids.has(k)) questColors.delete(k);
@@ -10818,6 +11058,7 @@ export class GameScene extends Phaser.Scene {
     // Underground the surface's goals lie on another map: no arrows; one line about the dungeon instead (no arrow
     // either – finding the way is the point).
     if (this.loch) {
+      if (this.city.loch?.sala) return out.filter(q => q.id === SPRAWA);
       const n = this.loch.zostalo;
       const skrzynia = this.loch.skrzyniaPowod();
       const gdzie = skrzynia === 'brak' ? tx('zejście w głąb w najdalszej komnacie', 'the way down in the farthest chamber') : tx('skrzynia w najdalszej komnacie', 'the chest in the farthest chamber');
@@ -10992,15 +11233,18 @@ export class GameScene extends Phaser.Scene {
   questLog(): QuestLine[] {
     // Story items (mission stages) show under the quests: „Masz: soczewka, korzeń dębu”.
     const items = session.fabula.length ? `\n📜 Masz: ${session.fabula.join(', ')}` : '';
+    const wpis = this.sprawa?.dziennik();
+    const extra: QuestLine[] = wpis?.osobno ? [{ id: SPRAWA, title: session.story.piec?.q14?.etap==='koniec'?tx('Nocna zmiana','Night shift'):tx('Dwa smoki i jeden piec','Two dragons and an oven'),
+      text: wpis.tekst, akcje: wpis.akcje, color: '#ffd76a', main: false, far: null, arrow: false, bezStrzalki: true }] : [];
     return this.activeQuests().map((q, i): QuestLine => {
       const mission=session.gen[q.id] ?? this.missions.find(r=>r.m.id===q.id)?.m;
-      const notes = mission ? missionNotes(mission) : q.id === PROLOG_ID && this.prolog?.state?.rewardsClaimed.includes('letter_done')
+      const notes = q.id === SPRAWA ? wpis?.tekst : mission ? missionNotes(mission) : q.id === PROLOG_ID && this.prolog?.state?.rewardsClaimed.includes('letter_done')
         ? tx('✓ Dostarczono list i oddano potwierdzenie (+20 EXP).', '✓ Letter delivered and receipt returned (+20 EXP).') : '';
       return {
-      id: q.id, title: q.title, text: `${q.text}${notes ? `\n${notes}` : ''}${i === 0 ? items : ''}`, color: q.color, main: q.main, start: q.start,
+      id: q.id, akcje: q.id === SPRAWA ? wpis?.akcje : undefined, title: q.title, text: `${q.text}${notes ? `\n${notes}` : ''}${i === 0 ? items : ''}`, color: q.color, main: q.main, start: q.start,
       far: q.pos ? `${this.whereIs(q.pos.x, q.pos.y)} (${jakDaleko(Phaser.Math.Distance.Between(q.pos.x, q.pos.y, this.player.x, this.player.y) / PX_PER_M)})` : null,
       arrow: !session.bezStrzalki.includes(q.id),
-    };}).concat(this.odlamkiWDzienniku());
+    };}).concat(this.odlamkiWDzienniku(), extra);
   }
 
   /**
@@ -11051,7 +11295,7 @@ export class GameScene extends Phaser.Scene {
    * near it, else "w mieście / za miastem · gdzieś na północy" counted from the town's centre.
    */
   private placeInfo(): { town: string; detail: string } {
-    if (this.loch) return { town: this.loch.nazwaPoziomu, detail: lochSesja.powrot ? 'pod ziemią' : '' };
+    if (this.loch) return { town: this.loch.nazwaPoziomu, detail: lochSesja.powrot ? tx('pod ziemią', 'underground') : '' };
     const x = this.player.x;
     const y = this.player.y;
     const t = this.townAt(x, y);
@@ -11210,7 +11454,7 @@ export class GameScene extends Phaser.Scene {
     const place = this.storyPlace;
     const door = this.doorPlace;
     const extras: [string, () => void][] = [];
-    const ask = place && this.story.askLabel();
+    const ask = place && !this.sprawa?.blokujeCien && this.story.askLabel();
     if (place && ask) extras.push([ask, () => this.story.ask(place)]);
     if (door) extras.push([`🚪 ${door.name || 'Wejdź do środka'}`, () => this.openPlace(door)]);
     if (extras.length) {
@@ -11275,12 +11519,9 @@ export class GameScene extends Phaser.Scene {
     this.game.events.emit('toast', text, ms);
   }
 
-  /** Share of the way to the next character level (1 at the top level). */
+  /** The next threshold exists also beyond level 20. */
   private expShare() {
-    const lvl = poziomPostaci(session.exp);
-    if (lvl >= MAKS_POZIOM_POSTACI) return 1;
-    const from = expNaPoziom(lvl);
-    return Math.max(0, Math.min(0.999, (session.exp - from) / (expNaPoziom(lvl + 1) - from)));
+    return postepPostaci(session.exp).udzial;
   }
 
   private emitHud() {

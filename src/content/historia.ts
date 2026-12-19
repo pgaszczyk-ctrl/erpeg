@@ -119,26 +119,9 @@ export const MELODIA = {
   dobrze: '✨ Pięknie! Smok nuci razem z tobą.',
 };
 
-/** Ile EXP trzeba na dany poziom postaci: 2 = 100, 3 = 300, 4 = 600, 5 = 1000… */
-export function expNaPoziom(poziom: number) {
-  return 50 * (poziom - 1) * poziom;
-}
+import { dodatkowaPremia, POZIOM_BAZOWY, poziomPostaci, type LiczbaEXP } from './progresja';
+export { expNaPoziom, poziomPostaci, postepPostaci } from './progresja';
 
-/** Najwyższy poziom postaci. */
-export const MAKS_POZIOM_POSTACI = 20;
-
-export function poziomPostaci(exp: number) {
-  let p = 1;
-  while (p < MAKS_POZIOM_POSTACI && exp >= expNaPoziom(p + 1)) p++;
-  return p;
-}
-
-/**
- * PREMIA ZA POZIOM: na poziomie 20 bohater ma 2× więcej życia (zycie: 1 =
- * +100%) i chodzi o 30% szybciej. Wzrost: ((poziom − 1) / 19) ^ wykladnik –
- * przy 0,77 poziomy 1→5 dają ok. 30% premii, 5→15 kolejne ok. 50%, 15→20
- * resztę (ok. 20%). Mniejszy wykładnik = więcej na początku.
- */
 /** Postać administratora (players.immortal, dziś Arceus) chodzi tyle razy szybciej – do sprawdzania miejsc na mapie. */
 export const ADMIN_SZYBKOSC = 5;
 
@@ -146,18 +129,21 @@ export const PREMIA_POZIOMU = { zycie: 1, szybkosc: 0.3, wykladnik: 0.77 };
 
 /** Jaka część pełnej premii należy się na danym poziomie (0 na 1., 1 na 20.). */
 export function czescPremii(poziom: number) {
-  const t = Math.min(1, Math.max(0, (poziom - 1) / (MAKS_POZIOM_POSTACI - 1)));
+  const t = Math.min(1, Math.max(0, (poziom - 1) / (POZIOM_BAZOWY - 1)));
   return Math.pow(t, PREMIA_POZIOMU.wykladnik);
 }
 
 /** Życie (w połówkach serduszek) przy danej liczbie serduszek z poziomu trudności i danym EXP. */
-export function zyciePostaci(serca: number, exp: number) {
-  return serca * 2 + Math.round(serca * 2 * PREMIA_POZIOMU.zycie * czescPremii(poziomPostaci(exp)));
+export function zyciePostaci(serca: number, exp: LiczbaEXP) {
+  const poziom = poziomPostaci(exp);
+  const premia = PREMIA_POZIOMU.zycie * czescPremii(poziom) + .4 * dodatkowaPremia(poziom);
+  return Math.round(serca * 2 * (1 + premia));
 }
 
 /** Mnożnik szybkości chodzenia przy danym EXP. */
-export function szybkoscPostaci(exp: number) {
-  return 1 + PREMIA_POZIOMU.szybkosc * czescPremii(poziomPostaci(exp));
+export function szybkoscPostaci(exp: LiczbaEXP) {
+  const poziom = poziomPostaci(exp);
+  return 1 + PREMIA_POZIOMU.szybkosc * czescPremii(poziom) + .02 * dodatkowaPremia(poziom);
 }
 
 /** Below this character level a defeat costs nothing (Tibia-like protection of newcomers; report 19 Nov 2026). */

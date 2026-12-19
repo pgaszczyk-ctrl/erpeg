@@ -1,3 +1,4 @@
+import { inneExp } from '../balans/pamiec';
 import { kolorWroga, rysujPasekHp } from '../ui/paskiHp';
 import { live } from '../walka/live';
 import Phaser from 'phaser';
@@ -626,7 +627,7 @@ export class Elzet {
     const s = w.s;
     const faza = w.faza;
     const exp = faza === 1 ? ELZET.walka1.exp : ELZET.walka2.exp;
-    session.exp += exp;
+    session.exp += inneExp(exp);
     if (faza === 1) ustaw(KROK.walka2);
     else {
       ustaw(KROK.jezioro);

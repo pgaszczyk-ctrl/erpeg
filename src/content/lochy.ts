@@ -338,7 +338,7 @@ export const LOCH_TEKSTY = {
   get wyszedl() { return tx('☀ Znów na powierzchni.', '☀ Back on the surface.'); },
   get skrzynia() { return tx('🧰 Skrzynia', '🧰 Chest'); },
   get skrzyniaZamknieta() { return tx('Skrzynię pilnują – najpierw pokonaj strażnika i jego obstawę.', 'The chest is guarded – beat its guardian and the escort first.'); },
-  get skrzyniaPusta() { return tx('Skrzynia jest pusta – już ją dziś otworzyłeś.', 'The chest is empty – you have already opened it today.'); },
+  get skrzyniaPusta() { return tx('Skrzynia jest pusta. Skarb wraca po 24 godzinach.', 'The chest is empty. Treasure returns after 24 hours.'); },
   skrzyniaOtwarta: (co: string) => tx(`Wieko skrzypi… W środku:\n\n${co}`, `The lid creaks… Inside:\n\n${co}`),
   get zabrane() { return tx('Zabieram', 'Take it'); },
   get komnataCzysta() { return tx('🕯 W tej części lochu cicho.', '🕯 This part of the dungeon is quiet.'); },

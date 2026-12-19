@@ -304,7 +304,7 @@ export class ArenaWalka {
   /** Half-hearts to the hero (fractions carried over); a loss when it runs out. */
   private ranBohatera(bron: number, fizyczne: boolean) {
     const p = this.h.player;
-    const pending = this.carry + poPancerzu(bron / ARENA.jednostka, defense(), fizyczne);
+    const pending = this.carry + poPancerzu(bron / ARENA.jednostka, defense(false), fizyczne);
     const dmg = Math.floor(pending);
     this.carry = pending - dmg;
     if (dmg <= 0) return this.h.napis(p.x, p.y - 20, 'draśnięcie', '#ffd0c0', 700);

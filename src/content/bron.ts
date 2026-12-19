@@ -1,3 +1,4 @@
+import { dodatkowaPremia, POZIOM_BAZOWY } from './progresja';
 import { WALKA } from './walka';
 import { PRZEDMIOTY, type Przedmiot } from './przedmioty';
 
@@ -47,7 +48,7 @@ export function bazaBroni(p?: Przedmiot): ZakresTrafienia {
 export function premiaBroni(poziom: number, skill: number) {
   const stopnie = Math.max(0, skill - 1);
   const trening = BRON_BONUS.wyszkolenie * Math.min(stopnie, 4) + BRON_BONUS.poPiatym * Math.max(0, stopnie - 4);
-  const postac = BRON_BONUS.poziom * Math.max(0, poziom - 1);
+  const postac = BRON_BONUS.poziom * Math.max(0, Math.min(poziom, POZIOM_BAZOWY) - 1) + .10 * dodatkowaPremia(poziom);
   return { trening, postac, mnoznik: 1 + trening + postac };
 }
 

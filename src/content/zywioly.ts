@@ -106,7 +106,11 @@ export const ODPORNOSCI_SMOKOW: Record<GatunekId, Odpornosci> = {
 export const NIEWRAZLIWOSC_DO_POZIOMU = 1;
 export const ODPORNOSC_POCZATKUJACEGO = 0.5;
 
-export function mnoznikZywiolu(o: Odpornosci | undefined, z: Zywiol) {
+/** Profil pojedynczego wroga z fali zastępuje wpis tego samego typu.
+ * Nigdy nie zmieniamy współdzielonej tabeli gatunku. */
+export const MNOZNIK_OPORU_FALI = 0.05;
+export function mnoznikZywiolu(o: Odpornosci | undefined, z: Zywiol, profil?: Zywiol) {
+  if (profil === z) return MNOZNIK_OPORU_FALI;
   return o?.[z] ?? 1;
 }
 

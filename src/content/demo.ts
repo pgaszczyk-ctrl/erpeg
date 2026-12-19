@@ -1,3 +1,4 @@
+import { expNaPoziom } from './progresja';
 // The demo started from QR codes (src/demo.ts, scenes/Demo.ts), since 18 Oct 2026 the way new players start:
 // the name first (a real character is made at once), then a dream below Zamek Lubelski – eat apples, remember
 // your name, beat the dragon in the castle wall's gap – and waking up in front of Targi Lublin is the real game.
@@ -35,7 +36,7 @@ export const SEN = {
   /** Fruit eaten to heal one heart in the demo (the normal game needs 20). */
   owocowNaSerce: 5,
   /** Hero's experience in the dream (level 20). */
-  exp: 19000,
+  exp: expNaPoziom(20),
   /** The dragon is never beaten: after this many hits it flies off (owner, 19 Oct 2026). */
   ciosowDoOdlotu: 3,
   /** Dragon attack timing/damage: medium, independently of the demo's forgiving controls. */

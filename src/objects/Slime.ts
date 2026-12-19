@@ -1,3 +1,4 @@
+import { TECHNIKI } from '../balans/style';
 import { kolorWroga, mniejRuchu, rysujPasekHp } from '../ui/paskiHp';
 import { rotate } from '../map/obrot';
 import Phaser from 'phaser';
@@ -5,9 +6,9 @@ import { lang, tx } from '../i18n';
 import { kartaRodzaju } from '../content/bestiariusz';
 import { comicHud } from '../ui/comicHud';
 import { comicBurst } from '../ui/comicBurst';
-import { ODPORNOSCI, NIEWRAZLIWOSC_DO_POZIOMU, ODPORNOSC_POCZATKUJACEGO, mnoznikZywiolu, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from '../content/zywioly';
+import { ODPORNOSCI, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from '../content/zywioly';
+import { rozliczAtak, zastosujEfekty, type ObronaFali, type ZrodlaAtaku } from '../balans/odpornosc';
 
-/** How a hit looks and sounds (never its damage). */
 export interface TrafienieFx {
   rodzaj?: 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
   mocny?: boolean;
@@ -17,8 +18,12 @@ export interface TrafienieFx {
   bohater?: boolean;
   /** The blow's element (content/zywioly.ts); none = physical. */
   zywiol?: Zywiol;
+  /** Proporcje jednego trafienia w falach. Dla pocisku zapisane przy wystrzale. */
+  zrodla?: ZrodlaAtaku;
   /** A burn tick or a flame passed on (walka/magiaZywiolow.ts): never starts another element effect. */
   podpalenie?: boolean;
+  mlot?: boolean;
+  rana?: boolean;
 }
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
 import { live } from '../walka/live';
@@ -195,6 +200,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
   readonly kind: EnemyKind;
   /** Element multipliers (content/zywioly.ts); dragons get their species' table from SmokAI. */
   odpornosc?: Odpornosci;
+  /** Obrona tej instancji, osobno od tabeli gatunku i poziomu łowiska. */
+  obronaFali?: ObronaFali;
+  /** B07 podaje kąt aktywnej osłony w radianach. Po opuszczeniu tarczy usuwa kąt. */
+  kierunekTarczyFali?: number;
   readonly kindId: RodzajWroga;
   /** Where it was placed; it wanders around this spot. */
   home: Phaser.Math.Vector2;
@@ -421,6 +430,21 @@ export class Slime extends Phaser.GameObjects.Sprite {
     this.hpMax *= ratio;
   }
 
+  /** B04 already accounts for the native digger multiplier. Preserve wounds on re-entry. */
+  ustawZycieFali(hp: number, max: number) {
+    this.zycieUstalone = this.trafiony = true;
+    this.hpMax = max;
+    this.hp = hp;
+  }
+  stanZycia() {
+    return { hp:this.hp, hpMax:this.hpMax, trafiony:this.trafiony, zycieUstalone:this.zycieUstalone };
+  }
+  odtworzZycie(stan: ReturnType<Slime['stanZycia']>) {
+    this.hp = stan.hp;
+    this.hpMax = stan.hpMax;
+    this.trafiony = stan.trafiony;
+    this.zycieUstalone = stan.zycieUstalone;
+  }
   private zycieUstalone = false;
   ustalZycie(ratio: number) {
     // AI bywa tworzone ponownie np. przy cywilu. Życie należy do stwora.
@@ -588,23 +612,19 @@ export class Slime extends Phaser.GameObjects.Sprite {
       ease: 'Quad.Out', onComplete: () => { if (this.active) this.setRotation(0); } });
   }
 
-  /** Returns true if this hit killed the slime. `fx` only says how it looks and sounds (weapon, strong, critical). */
+  /** Zwraca true tylko w chwili śmierci. Jedno trafienie może nieść wkład obu broni. */
   hit(from: Phaser.Math.Vector2, now: number, damage = 1, fx: TrafienieFx = {}): boolean {
     if (this.isDead || this.inAir || this.nietykalny || this.podZiemia) return false;
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
     this.trafiony = true;
     this.walkaDo = now + 5000;
-    // Elements and resistances (content/zywioly.ts): ×0 immune … ×2 weak.
-    const zywiol = fx.zywiol ?? 'fizyczny';
-    let mnoznik = mnoznikZywiolu(this.odpornosc, zywiol);
-    const kosci = this.kindId === 'szkielet' && zywiol === 'fizyczny';
-    if (kosci && fx.rodzaj === 'strzala') mnoznik = 0;
-    if (kosci && fx.rodzaj === 'tepe') mnoznik = 1;
-    const kat = this.modelAttack?.aim ?? this.kierunekTarczy;
-    if (kosci && this.rolaKrypty === 'tarczownik' && !fx.mocny &&
-        Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - kat) > 0.5) mnoznik *= 0.25;
-    if (fx.bohater && mnoznik <= 0 && this.poziomWroga <= NIEWRAZLIWOSC_DO_POZIOMU) mnoznik = ODPORNOSC_POCZATKUJACEGO;
-    damage *= mnoznik;
+    const kat = this.kindId === 'szkielet' && this.rolaKrypty === 'tarczownik'
+      ? this.modelAttack?.aim ?? this.kierunekTarczy
+      : this.obronaFali && this.kierunekTarczyFali;
+    const tarcza = kat !== undefined && Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - kat) > 0.5;
+    const wynik = rozliczAtak(this, damage, fx, tarcza);
+    const { zywiol, mnoznik, kosci } = wynik.opis;
+    damage = wynik.obrazenia;
     // Mimikra wykryta: bohater uderza pierwszy w „kopiec” – cios krytyczny; odsłonięty po chybionej szarży – ×1,5.
     if (fx.bohater && this.mimikra && damage > 0) {
       damage *= 2;
@@ -614,9 +634,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
     }
     // Pancerz: lód zbija od razu; od przodu cios wręcz odbity (kolce ranią), strzał/czar ×0,5; od tyłu zwykle.
     if (fx.bohater && now < this.pancerzDo && damage > 0) {
-      if (zywiol === 'mroz') { this.pancerzDo = 0; this.scene.events.emit('pancerz-zbity', this); }
+      if (wynik.mroz) { this.pancerzDo = 0; this.scene.events.emit('pancerz-zbity', this); }
       else if (Math.cos(Math.atan2(from.y - this.y, from.x - this.x) - this.pancerzKat) > -0.3) {
-        if (fx.rodzaj === 'strzala' || fx.rodzaj === 'magia') damage *= 0.5;
+        if (fx.mlot) damage *= TECHNIKI.przebicie;
+        else if (fx.rodzaj === 'strzala' || fx.rodzaj === 'magia') damage *= 0.5;
         else { damage = 0; this.scene.events.emit('pancerz-odbil', this); }
       }
     }
@@ -636,7 +657,9 @@ export class Slime extends Phaser.GameObjects.Sprite {
       prog.fn();
     }
     const dopisek = fx.bohater ? opisMnoznika(mnoznik) : null;
-    if (comicHud && live() && applied > 0) comicBurst(this.scene, this.x, this.y, 'hit', applied, { nad: 14, mocny: fx.mocny, krytyk: fx.krytyk, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor, slaby: mnoznik > 1.05 });
+    if (comicHud && live() && this.obronaFali && applied > 0 && applied < 1)
+      comicBurst(this.scene, this.x, this.y, 'miss', 0, { nad: 14, dopisek: '<1' });
+    else if (comicHud && live() && applied > 0) comicBurst(this.scene, this.x, this.y, 'hit', applied, { nad: 14, mocny: fx.mocny, krytyk: fx.krytyk, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor, slaby: mnoznik > 1.05 });
     else if (comicHud && live() && dopisek && mnoznik <= 0) comicBurst(this.scene, this.x, this.y, 'miss', 0, { nad: 14, dopisek, kolorDopisku: ZYWIOLY[zywiol].kolor });
     if (fx.bohater && dopisek && !kosci) this.scene.events.emit('zywiol', { cel: this, zywiol, mnoznik });
     if (applied <= 0) return false;
@@ -650,12 +673,13 @@ export class Slime extends Phaser.GameObjects.Sprite {
     }
 
     // One event for the presentation (walka/oprawa.ts: sparks, sound, hit stop, shake); the damage is already done.
-    if (applied > 0 && !fx.podpalenie) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
+    if (applied > 0 && !fx.podpalenie && !fx.rana) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
     if (applied > 0 && !this.isDead) this.odchyl(from, !!(fx.mocny || fx.krytyk));
-    if (!this.isDead && fx.bohater && !fx.podpalenie && (zywiol === 'mroz' || zywiol === 'piorun' || zywiol === 'ogien'))
-      this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile: applied, now });
-    if (!fx.podpalenie) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); // a burn tick doesn't flash
-    if (!fx.podpalenie) this.scene.time.delayedCall(90, () => {
+    if (!this.isDead && fx.bohater && !fx.podpalenie && !fx.rana)
+      zastosujEfekty(wynik, applied, !!this.obronaFali, (zywiol, ile) =>
+        this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile, now }));
+    if (!fx.podpalenie && !fx.rana) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); // a burn tick doesn't flash
+    if (!fx.podpalenie && !fx.rana) this.scene.time.delayedCall(90, () => {
       this.setTintMode(Phaser.TintModes.MULTIPLY).clearTint();
       if (this.kind.tint) this.setTint(this.kind.tint);
     });

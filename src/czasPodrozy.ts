@@ -1,7 +1,7 @@
 /**
  * Hero speed and how distances are shown (owner, 30 Nov 2026, „życie miasta – wdrożenie”, task 1).
  *
- * The hero walks PREDKOSC_PIESZO_KMH (60 km/h ≈ 32 px/s at 1.92 px/m), so 1 km = 1 minute. The player never sees
+ * The hero walks PREDKOSC_PIESZO_KMH (50 km/h ≈ 26.67 px/s at 1.92 px/m), so 1 km = 72 seconds. The player never sees
  * kilometres or metres: every distance on screen is a walking time from `formatCzasPodrozy`. Coordinates, thresholds
  * and maths stay in metres/km in the code – only the text changes. No DOM, no Phaser (unit-tested in Node).
  */
@@ -10,7 +10,7 @@ let angielski = false;
 export function ustawJezykCzasu(jezyk: 'pl' | 'en') { angielski = jezyk === 'en'; }
 
 /** Base walking speed in km/h; vehicles, level and hotel bonuses multiply it (Player.ts, settings.ts). */
-export const PREDKOSC_PIESZO_KMH = 60;
+export const PREDKOSC_PIESZO_KMH = 50;
 
 /** Map pixels per metre at the plain world scale (CityMap.PX_PER_M without SKALA_SWIATA). */
 const PX_NA_M = 1.92;
@@ -22,8 +22,8 @@ export function pxNaSekunde(kmh: number, skala = 1) {
 
 /**
  * The time to cover `metry` at `predkoscKmh` (default: on foot, whatever the hero rides now – owner: „napis jest stały
- * i przewidywalny”), e.g. 400 m → „<1 min”, 7.4 km → „ok. 7 min”, 100 km → „ok. 1 h 40 min”, 120 km → „ok. 2 h”,
- * 730 km → „ok. 12 h”. Trains pass their own speed (150 km/h: 100 km → „ok. 40 min”).
+ * i przewidywalny”), e.g. 400 m → „<1 min”, 7.4 km → „ok. 9 min”, 100 km → „ok. 2 h”,
+ * 600 km → „ok. 12 h”. Trains pass their own speed (150 km/h: 100 km → „ok. 40 min”).
  */
 export function formatCzasPodrozy(metry: number, predkoscKmh = PREDKOSC_PIESZO_KMH): string {
   const t = formatCzasKrotki(metry, predkoscKmh);

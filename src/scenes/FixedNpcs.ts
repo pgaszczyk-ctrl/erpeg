@@ -653,12 +653,12 @@ export class FixedNpcs {
     const z = pool[(h >>> 3) % pool.length];
     this.host.riddle(title, `${tr(LUIGI.powitanie)} (${d.a + 1}/3)`, z, LUIGI.expZaZagadke, `luigi:${d.d}:${d.a}`, (right) => {
       d.a++;
-      if (right) d.n++; // d.n = right answers today
+      // askRiddle saves immediately after this callback. Persist all three
+      // answers and the bonus together, even if the player closes the dialog.
+      if (right && ++d.n === 3) this.host.gainExp(LUIGI.premiaZaTrzy);
     }, {
       then: () => {
         if (d.a === 3 && d.n === 3) {
-          this.host.gainExp(LUIGI.premiaZaTrzy);
-          this.host.save();
           this.host.dialog({ title, text: `${tr(LUIGI.brawoTrzy)}\n\n+${LUIGI.premiaZaTrzy} EXP`, buttons: ['¡Gracias!'], onChoose: () => {} });
         }
       },

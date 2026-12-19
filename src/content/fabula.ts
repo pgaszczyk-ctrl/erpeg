@@ -171,6 +171,10 @@ export interface Misja {
   nagroda: number;
   /** Punkty doświadczenia za misję (jeśli nie podane: tyle co monet). */
   doswiadczenie?: number;
+  /** Odległość stanowiąca podstawę stawki zlecenia. Starsze zapisy jej nie zawierają. */
+  odlegloscM?: number;
+  /** Zbiórka z kartki po deszczu, podczas mrozu lub w sezonie owoców. */
+  stawkaPogodowa?: boolean;
   /** Przedmiot w nagrodę (id z przedmioty.ts), np. 'luk'. */
   przedmiot?: string;
   /**

@@ -200,6 +200,13 @@ export class Crossings {
     this.m = m;
     this.geo = geo;
   }
+  wycinekDrog(){return {axes:this.axes,buckets:this.buckets};}
+  static zWycinka(m:number,d:ReturnType<Crossings['wycinekDrog']>){
+    const c=new Crossings(m);
+    for(const a of d.axes)Object.setPrototypeOf(a,Axis.prototype);
+    Object.assign(c,d);
+    return c;
+  }
   private cell(n: number) {
     return Math.floor(n / (256 * this.m));
   }

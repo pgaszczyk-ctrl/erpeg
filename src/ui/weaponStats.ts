@@ -1,3 +1,4 @@
+import { styl } from '../balans/style';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, type Przedmiot } from '../content/przedmioty';
 import { gear, item, podgladTrafienia } from '../inventory';
@@ -22,7 +23,10 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   const rows: Row[] = [[tx('Obrażenia', 'Damage'), format(baza)]];
   if (zablokowana) rows.push([tx('Dostępność', 'Availability'), tx('🔒 Po odblokowaniu', '🔒 Once unlocked')]);
   rows.push([`${tx(UMIEJETNOSCI[skill].nazwa, en)} ${stopien}`, `+${Math.round(premia.trening * 100)}%`]);
-  if (premia.postac) rows.push([tx('Poziom postaci', 'Level bonus'), `+${Math.round(premia.postac * 100)}%`]);
+  if (premia.postac) {
+    const format = { style: 'percent', maximumFractionDigits: 2, roundingMode: 'halfEven' } as const;
+    rows.push([tx('Poziom postaci', 'Level bonus'), '+' + premia.postac.toLocaleString(tx('pl-PL','en-US'), format)]);
+  }
   if (skill === 'luk') rows.push([tx('Premia łucznicza', 'Archery bonus'), `+${Math.round((WALKA.luk.obrazeniaMnoznik - 1) * 100)}%`]);
   rows.push([tx('Trafienie', 'Hit damage'), format(hit.razem)]);
   const [min, max] = hit.druga;
@@ -32,6 +36,14 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   }
   if (mode !== 'off' && worn && worn.id !== p.id) {
     rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem)]);
+  }
+  if (p.oburacz && p.oburacz !== 'lina') {
+    const s = styl(p);
+    rows.push([tx('Zasięg','Reach'), '+'+Math.round((s.zasieg-1)*100)+'%'],
+      [tx('Czas zamachu','Swing time'), '+'+Math.round((s.czas-1)*100)+'%'],
+      [tx('Kondycja','Stamina'), '×'+s.koszt],
+      [tx('Efekt','Effect'), p.oburacz==='miecz' ? tx('Drugi cel 38%','2nd target 38%') :
+        p.oburacz==='topor' ? tx('Krwawienie','Bleeding') : tx('Przebicie i zachwianie','Pierce and stagger')]);
   }
   return rows;
 }

@@ -12,9 +12,9 @@ export function ustawPancerze(values: Record<string, number>) {
   }
 }
 /** Work in the caller's units, before its fractional-heart accumulator.
- * Armour never cancels a positive hit. Magic/poison bypass it. */
-export function poPancerzu(obrazenia: number, pancerz: number, fizyczne = true) {
-  return Math.max(0, obrazenia) * (fizyczne ? 30 / (30 + Math.max(0, pancerz)) : 1);
+ * Magia i trucizna omijają pancerz. Eliksir działa na oba rodzaje ran. */
+export function poPancerzu(obrazenia: number, pancerz: number, fizyczne = true, ochrona = 0) {
+  return Math.max(0, obrazenia) * (1 - ochrona) * (fizyczne ? 30 / (30 + Math.max(0, pancerz)) : 1);
 }
 
 /** One armour drop at most; admin loot tables replace this fallback. */

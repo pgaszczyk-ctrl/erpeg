@@ -11,16 +11,16 @@ export type MiejsceStartu = { nazwa: string; lat: number; lon: number };
 const zloz = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/[^a-z0-9]+/g, ' ').trim();
 
 let lista: Promise<[string, number, number, number][]> | null = null;
-function wczytaj() {
+export function wczytajMiasta() {
   lista ??= fetch(`${sciezkaGry()}miasta-start.json`).then((r) => (r.ok ? r.json() : [])).catch(() => { lista = null; return []; });
   return lista;
 }
 /** Starts the download early (the form is open, the player is still typing). */
-export function przygotujMiasta() { void wczytaj(); }
+export function przygotujMiasta() { void wczytajMiasta(); }
 
 /** A town from the offline list: the whole text, else its last comma part („Rue X, Paris”). */
 export async function miastoZListy(q: string): Promise<MiejsceStartu | null> {
-  const l = await wczytaj();
+  const l = await wczytajMiasta();
   const kandydaci = [q, ...q.split(',').map((p) => p.trim()).reverse()].map(zloz).filter(Boolean);
   for (const k of kandydaci)
     for (const [nazwy, lat, lon] of l) {

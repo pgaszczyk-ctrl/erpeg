@@ -35,6 +35,13 @@ export class Terrain {
   }
 
   /** Global pixel position (zoom 13) of a map point. */
+  wycinekDrog(){return {tiles:this.tiles,detail:this.detail};}
+  static zWycinka(toLatLon:LatLon,scale:number,d:ReturnType<Terrain['wycinekDrog']>){
+    const t=new Terrain(toLatLon,scale);
+    t.tiles=d.tiles;
+    t.detail=Object.setPrototypeOf(d.detail,LocalTerrain.prototype);
+    return t;
+  }
   private gpx(x: number, y: number) {
     const { lat, lon } = this.toLatLon(x, y);
     return {

@@ -11,7 +11,10 @@ import type { Terrain } from './terrain';
  * (kamera stoi na wschodzie / północy / zachodzie i patrzy w przeciwną stronę); cały generator, kolizje i teren
  * działają w obróconym układzie bez zmian. Tylko do makiety – zapisy pozycji i mgły nie znają obrotu.
  */
+// The route worker has no localStorage. Its name carries the active view's projection.
+const qView = typeof window==='undefined' && typeof self!=='undefined' ? /^kampania-(1|1[.]5)-(0|90|180|270)$/.exec(self.name) : null;
 const OBROT = (() => {
+  if(qView)return Number(qView[2]);
   try {
     const v = Number(new URLSearchParams(location.search).get('obrot') ?? 0);
     return [90, 180, 270].includes(v) ? v : 0;
@@ -34,6 +37,7 @@ import type { Siedlisko } from '../siedliska/typy';
  * Defined here, not in skala.ts: split-map runs this file in Node, which can't import without a file extension.
  */
 export const SKALA_SWIATA = (() => {
+  if(qView)return Number(qView[1]);
   if (typeof location === 'undefined' || typeof localStorage === 'undefined') return 1;
   try {
     const q = new URLSearchParams(location.search).get('swiat');
@@ -1482,6 +1486,26 @@ export class CityMap {
     // Fields and allotments: soft tilled soil between the rows, not grass (owner, 29 Nov 2026).
     if (top && (top.kind === 'farmland' || top.kind === 'allotments')) return 'pole';
     return 'trawa';
+  }
+
+  /** A finite, read-only view for ground pathfinding. No renderers, pending loads or callbacks. */
+  wycinekDrog(box:Box) {
+    const {id,origin,width,height,minX,minY,boundary,morze,waterfalls}=this;
+    const places=this.places.filter(({door:p})=>p.x>=box.x0&&p.x<=box.x1&&p.y>=box.y0&&p.y<=box.y1)
+      .map(({kind,door,name,id})=>({kind,door,name,id}));
+    const osobliwe=this.osobliwe.filter(p=>p.rodzaj==='mlyn'&&p.x>=box.x0&&p.x<=box.x1&&p.y>=box.y0&&p.y<=box.y1);
+    return {id,origin,width,height,minX,minY,boundary,morze,waterfalls,places,osobliwe,box,obrot:OBROT,
+      swiat:!!this.world,...this.query(box),przejscia:this.crossings?.wycinekDrog(),wysokosci:this.terrain?.wycinekDrog()};
+  }
+
+  static zWycinka(d:ReturnType<CityMap['wycinekDrog']>) {
+    const c=new CityMap({unitsPerM:PX_PER_M,bounds:{minLat:0,minLon:0,maxLat:1,maxLon:1},
+      w:1,h:1,boundary:[],areas:[],lines:[],buildings:[]},d.id);
+    Object.assign(c,d,{world:d.swiat||null});
+    c.areaGrid=new Grid(d.areas); c.lineGrid=new Grid(d.lines); c.buildingGrid=new Grid(d.buildings);
+    const b=d.box;
+    c.przeszkoda=(x,y)=>x<b.x0||x>b.x1||y<b.y0||y>b.y1;
+    return c;
   }
 
   query(box: Box) {

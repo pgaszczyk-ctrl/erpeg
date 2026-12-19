@@ -147,6 +147,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
           zadanie: { typ: 'idz', miejsce: ll(sc), cel: f(W.cel) },
           etapy: [{ typ: 'idz', miejsce: ll(sc), cel: f(W.cel), komunikat: tr(o.trop) }, powrot()],
           zakonczenie: tr(W.koniec),
+          odlegloscM: dist(sc),
           nagroda: W.nagroda + Math.round((dist(sc) * 2) / 100) * W.zaKazde100m,
         },
       };
@@ -187,6 +188,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
           id, placeId: zleca.id, adres: zleca.name, tytul: tr(w.tytul), opis: fill(w.tresc, miejsce),
           zadanie: { typ: 'idz', miejsce: ll(o), cel: fill(w.cel, miejsce) }, etapy,
           zakonczenie: tr(w.koniec),
+          odlegloscM: dist(o),
           nagroda: KARTKI.nagrodaZwiad + Math.round((dist(o) * 2) / 100) * NAGRODA.zaKazde100m,
         },
       };
@@ -240,6 +242,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
           id, placeId: zleca.id, adres: zleca.name, tytul: tr(w.tytul), opis: fill(w.tresc, miejsce, ile),
           zadanie: { typ: 'idz', miejsce: ll(punkty[0]), cel: fill(w.cel, miejsce) }, etapy,
           zakonczenie: tr(w.koniec),
+          odlegloscM: dist(punkty[0]),
           nagroda: KARTKI.nagrodaPatrol + Math.round((dist(punkty[0]) * 2) / 100) * NAGRODA.zaKazde100m + punkty.length * 5,
         },
       };
@@ -268,6 +271,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
           id, placeId: zleca.id, adres: zleca.name, tytul: tr(wzor.tytul), opis: fill(wzor.tresc, miejsce),
           zadanie: { typ: 'pokonaj', miejsce: { lat: at.lat, lon: at.lon }, ile, wrog: opis.wrog, cel: fill(wzor.cel, miejsce) },
           zakonczenie: tr(wzor.koniec),
+          odlegloscM: dist(cel),
           nagroda: NAGRODA.pokonaj + Math.round(dist(cel) / 100) * NAGRODA.zaKazde100m,
         },
       };
@@ -292,6 +296,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
             komunikat: tx(`Przesyłka doręczona. Wróć po zapłatę: ${zlecaNazwa}.`, `Delivered. Go back to ${zlecaNazwa} for your pay.`),
           },
           zakonczenie: tr(wzor.koniec),
+          odlegloscM: dist(cel),
           nagroda: NAGRODA.idz + Math.round((dist(cel) * 2) / 100) * NAGRODA.zaKazde100m,
         },
       };
@@ -321,6 +326,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
             id, placeId: zleca.id, adres: zleca.name, tytul: tr(pogoda.wzor.tytul), opis: fill(pogoda.wzor.tresc, '', ileTxt),
             zadanie: { typ: 'zbierz', towar: 'jablko', ile, miejsce: ll({ x: (a.x0 + a.x1) / 2, y: (a.y0 + a.y1) / 2 }), cel: fill(pogoda.wzor.cel, '', ileTxt) },
             zakonczenie: tr(pogoda.wzor.koniec),
+            stawkaPogodowa: true,
             nagroda: ZBIERANIE.premia + ile * pogoda.zaSztuke,
           },
         };
@@ -342,6 +348,7 @@ function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, w
         id, placeId: zleca.id, adres: zleca.name, tytul: tr(w.tytul), opis: fill(w.tresc, '', ileTxt),
         zadanie: { typ: 'zbierz', towar: towar as Owoc, ile, miejsce: { lat: at.lat, lon: at.lon }, cel: fill(w.cel, '', ileTxt) },
         zakonczenie: tr(w.koniec),
+        stawkaPogodowa: pogoda?.towar === towar,
         nagroda: ZBIERANIE.premia + ile * (pogoda && pogoda.towar === towar ? pogoda.zaSztuke : z.zaSztuke),
       },
     };

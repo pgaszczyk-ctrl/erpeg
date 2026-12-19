@@ -1,8 +1,11 @@
-import { cardName, skillRow, weaponRows } from './weaponStats';
+import { shopName } from './shopData';
+import { skillRow, weaponRows } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
 import { NAMIOT } from '../content/hotele';
+import { efektyKarty } from './efektyKarty';
+import { nazwaFlakonu } from './flakony';
 import { esencja } from '../content/esencje';
 import { stronaKsiegiStworow } from './ksiegaStworow';
 import { formatCzasKrotki } from '../czasPodrozy';
@@ -22,9 +25,11 @@ import { LECZENIE_OWOCAMI, OWOCE, GRUPY, type Owoc, type Grupa } from '../conten
 const openGroups = new Set<Grupa>();
 import { bagCells, slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
-import { poziomPostaci, czescPremii, szybkoscPostaci, expNaPoziom, MAKS_POZIOM_POSTACI, PREMIA_POZIOMU } from '../content/historia';
+import { poziomPostaci, postepPostaci, szybkoscPostaci, zyciePostaci } from '../content/historia';
+import { premiaBroni } from '../content/bron';
+import { maxStaminy, maxMany } from '../content/zasoby';
 import {
-  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, imbueOf, condition, goodsByKind, ownedAmmo,
+  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
@@ -172,6 +177,7 @@ export function closeCharacter() {
 
 /** An active quest for the quest log. */
 export interface QuestLine {
+  akcje?: { tekst: string; wybierz: () => void }[];
   id: string;
   title: string;
   text: string;
@@ -368,8 +374,8 @@ function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipu
 }
 
 /** Digits on drums like an old till; leading zeros dimmed. */
-function drums(n: number, width: number) {
-  const s = String(Math.max(0, Math.floor(n)));
+function drums(n: number | bigint, width: number) {
+  const s = String(typeof n === 'bigint' ? n : Math.max(0, Math.floor(n)));
   const pad = s.padStart(width, '0');
   const box = el('span', 'k-odo');
   [...pad].forEach((d, i) => box.append(el('span', `k-dg${i < pad.length - s.length ? ' k-dim' : ''}`, d)));
@@ -381,7 +387,10 @@ function drums(n: number, width: number) {
 function tube(share: number, kind: 'hp' | 'xp', label: string) {
   const t = el('div', `k-tube k-tube-${kind}`);
   const fill = el('div', 'k-tube-fill');
-  fill.style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`;
+  const pct = Math.max(0, Math.min(1, share)) * 100;
+  fill.style.width = `${pct}%`;
+  t.setAttribute('aria-valuenow', String(pct));
+  t.setAttribute('aria-valuemax', '100');
   t.append(fill, el('div', 'k-tube-marks'));
   t.setAttribute('role', 'meter');
   t.setAttribute('aria-label', label);
@@ -482,7 +491,7 @@ function show(host: CharacterHost) {
     wybrany = at;
     const zalozony = at.zone === 'eq';
     const it = 'item' in sl ? item(sl.item) : undefined;
-    const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'goods' in sl ? goodsLabel(sl) : esencja(sl.esencja)?.nazwa ?? sl.esencja;
+    const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'goods' in sl ? goodsLabel(sl) : nazwaFlakonu(esencja(sl.esencja));
     const card = 'item' in sl ? itemCard(sl.item, at.zone === 'eq' && at.m === 'dystans') : el('div', 'c-card-body');
     if (!('item' in sl)) {
       const head = el('div', 'c-card-head'), icon = el('span', 'c-card-icon');
@@ -500,6 +509,16 @@ function show(host: CharacterHost) {
     const stan = el('div','k-operacje');
     head.append(stan);
     const odswiez = (next?: Place) => { wybrany = next; onChange(); render(); };
+    if ('item' in sl) {
+      const efekty = efektyKarty(sl.item, render);
+      if (efekty) opis.prepend(efekty);
+    } else if (at.zone === 'bag' && 'esencja' in sl && esencja(sl.esencja)?.cel === 'postac') {
+      const wypij = el('button', 'c-btn k-wypij', tx('Wypij', 'Drink')) as HTMLButtonElement;
+      wypij.onclick = () => {
+        if (wypijEliksir(at.i, sl)) odswiez({ zone: 'eq', m: 'bron' });
+      };
+      opis.prepend(wypij);
+    }
     if (it && !it.pojazd && !it.leczenie) {
       const przycisk = akcja(zalozony ? 'plecak' : 'nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip to backpack') : tx('Załóż', 'Equip'), () => {
         if (at.zone === 'eq') {
@@ -659,64 +678,83 @@ function show(host: CharacterHost) {
     // The character's code lives here (owner, 18 Oct 2026), not on the equipment page.
     s.append(kodPostaci());
     const lvl = poziomPostaci(session.exp);
-    const max = lvl >= MAKS_POZIOM_POSTACI;
+    const postep = postepPostaci(session.exp);
     const lv = el('div', 'k-level');
     const nix = el('div', 'k-nixies');
-    for (const d of String(lvl).padStart(2, '0')) nix.append(el('span', 'k-nix', d));
-    nix.setAttribute('aria-label', `Poziom ${lvl}`);
+    const poziom = tx('Poziom', 'Level');
+    if (lvl >= 1000) lv.style.flexWrap = 'wrap';
+    if (lvl < 100000) {
+      for (const d of String(lvl).padStart(2, '0')) nix.append(el('span', 'k-nix', d));
+    } else nix.append(el('span', 'k-big', String(lvl)));
+    nix.setAttribute('aria-label', `${poziom} ${lvl}`);
     const lvInfo = el('div', 'k-level-info');
-    lvInfo.append(el('span', 'k-big', 'Poziom'));
-    if (max) lvInfo.append(el('span', 'k-plate k-small', 'Maksymalny'));
+    lvInfo.append(el('span', 'k-big', poziom));
     if (session.story.title) lvInfo.append(el('span', 'k-titleline', `🏅 ${session.story.title}`));
     // Profession (report #25): chosen at the guard chief from level PROFESJA.odPoziomu.
     lvInfo.append(el('span', 'k-titleline', profesja.id ? `${PROFESJE[profesja.id].ikona} ${tr(PROFESJE[profesja.id].nazwa)}` : lvl >= PROFESJA.odPoziomu ? ((session.flagi.sluzby ?? 0) >= PROFESJA.sluzb ? tx('🛡 Profesja: wybierz u szefa straży', '🛡 Profession: choose at the guard chief') : tx(`🛡 Profesja: najpierw ${PROFESJA.sluzb - (session.flagi.sluzby ?? 0)} zlecenia straży (posterunek)`, `🛡 Profession: first ${PROFESJA.sluzb - (session.flagi.sluzby ?? 0)} guard assignments (guard post)`)) : tx(`🛡 Profesja od ${PROFESJA.odPoziomu}. poziomu`, `🛡 Profession from level ${PROFESJA.odPoziomu}`)));
     lv.append(nix, lvInfo);
     s.append(lv);
-    const from = expNaPoziom(lvl);
-    const share = max ? 1 : (session.exp - from) / (expNaPoziom(lvl + 1) - from);
     const exp = el('div', 'k-row');
-    exp.append(el('span', 'k-lbl', 'Doświadczenie'), drums(session.exp, 6), el('span', 'k-unit', 'EXP'));
-    s.append(exp, tube(share, 'xp', `Doświadczenie: ${Math.round(share * 100)}% do następnego poziomu`));
-    if (!max) s.append(el('div', 'k-sub', `do poziomu ${lvl + 1}: ${expNaPoziom(lvl + 1) - session.exp} EXP`));
+    const nazwa = tx('Doświadczenie', 'Experience');
+    const licznik = postep.exp < 1_000_000_000n ? drums(postep.exp, 6) : el('span', 'k-val', String(postep.exp));
+    licznik.style.overflowWrap = 'anywhere';
+    exp.append(el('span', 'k-lbl', nazwa), licznik, el('span', 'k-unit', 'EXP'));
+    const pasek = `${postep.zdobyto} / ${postep.koszt} EXP`;
+    const brak = tx(`Do poziomu ${lvl + 1}`, `To level ${lvl + 1}`);
+    s.append(exp, tube(postep.udzial, 'xp', `${nazwa} · ${pasek}`),
+      el('div', 'k-sub', `${pasek} · ${brak}: ${postep.brakuje} EXP`));
     const life = el('div', 'k-row');
-    life.append(el('span', 'k-lbl', 'Zdrowie'), el('span', 'k-val', `${hp / 2} / ${maxHp / 2} ❤`));
-    s.append(life, tube(hp / maxHp, 'hp', `Zdrowie ${hp / 2} z ${maxHp / 2}`));
+    const hpText = `${hp / 2} / ${maxHp / 2} ❤`;
+    life.append(el('span', 'k-lbl', tx('Zdrowie', 'Health')), el('span', 'k-val', hpText));
+    s.append(life, tube(hp / maxHp, 'hp', tx('Zdrowie ', 'Health ') + hpText));
+    const premiaHP = zyciePostaci(session.level.serca, session.exp) - session.level.serca * 2;
+    // Tabela B00 zaokrągla połówki do parzystej cyfry (38,625% → 38,62%). Walka używa pełnej premii.
+    const format = { style: 'percent', maximumFractionDigits: 2, roundingMode: 'halfEven' } as const;
+    const procent = (n: number) => '+' + n.toLocaleString(tx('pl-PL', 'en-US'), format);
     s.append(rows([
-      ['📈 Premia za poziom', `+${Math.round(czescPremii(lvl) * PREMIA_POZIOMU.zycie * 100)}% życia, +${Math.round((szybkoscPostaci(session.exp) - 1) * 100)}% szybkości`],
-      ['🛡 Pancerz', String(defense())],
+      [tx('❤ Życie z poziomu', '❤ Health from level'), `+${premiaHP} HP`],
+      [tx('⚔ Obrażenia z poziomu', '⚔ Damage from level'), procent(premiaBroni(lvl, 1).postac)],
+      [tx('👢 Ruch z poziomu', '👢 Speed from level'), procent(szybkoscPostaci(session.exp) - 1)],
+      [tx('⚡ Maks. stamina / mana', '⚡ Max stamina / mana'), `${maxStaminy(lvl)} / ${maxMany(lvl)}`],
+      [tx('🛡 Pancerz', '🛡 Armour'), String(defense())],
     ]));
     // Hunt analyser: this play session's gains (EXP per hour, gold earned, creatures beaten).
     if (poczatekSesji.t) {
-      const h = Math.max(1 / 60, (Date.now() - poczatekSesji.t) / 3_600_000);
-      const e = session.exp - poczatekSesji.exp, g = session.stats.earned - poczatekSesji.earned;
+      const ms = Math.max(60_000, Date.now() - poczatekSesji.t);
+      const h = ms / 3_600_000;
+      const e = postep.exp - BigInt(poczatekSesji.exp), g = session.stats.earned - poczatekSesji.earned;
+      const naGodzine = (e * 3_600_000n + (e < 0n ? -1n : 1n) * (BigInt(ms) / 2n)) / BigInt(ms);
       const k = Object.values(session.stats.kills).reduce((a, b) => a + b, 0) - poczatekSesji.kills;
       s.append(el('div', 'k-sub', tx('Ta sesja', 'This session')), rows([
         [tx('⏱ Czas gry', '⏱ Play time'), `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min`],
-        [tx('✨ Doświadczenie', '✨ Experience'), `+${e} EXP (${Math.round(e / h)}/h)`],
+        [tx('✨ Doświadczenie', '✨ Experience'), `${e >= 0n ? '+' : ''}${e} EXP (${naGodzine}/h)`],
         [tx('💰 Zarobione złoto', '💰 Gold earned'), `+${g} (${Math.round(g / h)}/h)`],
         [tx('⚔ Pokonane stwory', '⚔ Creatures beaten'), String(k)],
       ]));
     }
     const n = host.fruitPerHeal ?? LECZENIE_OWOCAMI.owocow;
     const canEat = totalFruit() >= n && hp < maxHp;
-    const eatBtn = el('button', `c-btn${canEat ? '' : ' c-muted'}`, `🍎 Zjedz ${n} owoców → +1 ❤`) as HTMLButtonElement;
+    const eatBtn = el('button', `c-btn${canEat ? '' : ' c-muted'}`, tx(`🍎 Zjedz ${n} owoców → +1 ❤`, `🍎 Eat ${n} fruit → +1 ❤`)) as HTMLButtonElement;
     eatBtn.disabled = !canEat;
-    eatBtn.title = hp >= maxHp ? 'Masz pełne zdrowie' : `Masz ${totalFruit()} owoców`;
+    eatBtn.title = hp >= maxHp ? tx('Masz pełne zdrowie', 'Full health') : tx(`Masz ${totalFruit()} owoców`, `You have ${totalFruit()} fruit`);
     eatBtn.onclick = () => {
       const now = eat();
       if (now != null) hp = now;
       render();
     };
     s.append(eatBtn);
-    s.append(el('div', 'k-sub k-head', 'Umiejętności'));
+    s.append(el('div', 'k-sub k-head', tx('Umiejętności', 'Skills')));
     for (const k of availableSkills()) {
       const pr = skillProgress(k);
       const top = pr.level >= MAKS_POZIOM;
       const row = el('div', 'k-skill');
+      const nazwa = tx(UMIEJETNOSCI[k].nazwa, { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[k]);
+      const postepy = top ? '' : `${pr.into}/${pr.need} ${tx('do następnego', 'to next level')} · `;
+      const trafia = k === 'magia' ? '' : ` · ${tx('trafia', 'hit chance')} ${Math.round(hitChance(k, false, session.level.celnosc) * 100)}%`;
       row.append(
-        el('div', 'k-skill-name', `${UMIEJETNOSCI[k].nazwa} – poziom ${pr.level}${top ? ' (maks.)' : ''}`),
-        el('div', 'k-skill-info', `${top ? '' : `${pr.into}/${pr.need} do następnego · `}przerwa ${cooldown(k)} ms${k === 'magia' ? '' : ` · trafia ${Math.round(hitChance(k, false, session.level.celnosc) * 100)}%`}`),
-        tube(pr.into / pr.need, 'xp', `${UMIEJETNOSCI[k].nazwa}: ${Math.round((pr.into / pr.need) * 100)}%`),
+        el('div', 'k-skill-name', `${nazwa} – ${tx('poziom', 'level')} ${pr.level}${top ? tx(' (maks.)', ' (max)') : ''}`),
+        el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}`),
+        tube(pr.into / pr.need, 'xp', `${nazwa}: ${Math.round((pr.into / pr.need) * 100)}%`),
       );
       s.append(row);
     }
@@ -809,6 +847,11 @@ function show(host: CharacterHost) {
       txt.append(name);
       if (q.start) txt.append(el('small', '', `📍 Start: ${q.start}`));
       txt.append(el('small', '', `👉 Teraz: ${q.text}`));
+      for (const a of q.akcje ?? []) {
+        const b = el('button', 'c-btn', a.tekst);
+        b.onclick = () => { a.wybierz(); render(); };
+        txt.append(b);
+      }
       if (q.far) txt.append(el('small', '', `🧭 Cel: ${q.far}`));
       if (q.far && !q.bezStrzalki) {
         const b = el('button', `c-btn c-arrow${q.arrow ? '' : ' c-muted'}`, q.arrow ? '➤ Strzałka włączona' : '➤ Włącz strzałkę') as HTMLButtonElement;
@@ -1035,12 +1078,13 @@ function statRows(id: string, offHand: boolean): [string, string][] {
   const it = item(id);
   if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
-  const what = it.miejsce === 'dystans' ? (it.rodzaj === 'magia' ? 'Moc czarów' : it.rodzaj === 'luk' ? 'Moc strzał' : 'Pancerz') : 'Pancerz';
-  const out: [string, string][] = [[what, what === 'Pancerz' ? String(it.moc) : `+${it.moc}`]];
+  const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
+  const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
+  const out: [string, string][] = [[what, rodzaj ? `+${it.moc}` : String(it.moc)]];
   const worn = item(gear.equip[it.miejsce]);
   if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
     const d = it.moc - worn.moc;
-    out.push(['Masz założone', `${what === 'Pancerz' ? '' : '+'}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : ', tyle samo'}`]);
+    out.push([tx('Masz założone', 'Equipped'), `${rodzaj ? '+' : ''}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : tx(', tyle samo', ', same')}`]);
   }
   if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
   return out;
@@ -1076,7 +1120,7 @@ function itemCard(id: string, offHand: boolean) {
   const pic = icon.querySelector('img');
   if (big && pic && big !== pic.getAttribute('src')) { pic.src = big; pic.classList.add('item-hd'); }
   if (it?.jakosc !== undefined) { const dots = qualityDots(id); if (dots) icon.append(dots); }
-  head.append(icon, el('div', 'c-card-name', it ? cardName(it) : id));
+  head.append(icon, el('div', 'c-card-name', it ? shopName(it) : id));
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
   const k = skillOfItem(id);
@@ -1113,10 +1157,8 @@ function itemCard(id: string, offHand: boolean) {
   if (it?.lancuch) list.push([`Łańcuch piorunów od ${UMIEJETNOSCI.magia.dopelniacz} ${it.lancuch.magia}`, `${Math.round(it.lancuch.szansa * 100)}% ciosów`, ...(lancuchWymaga(id) ? ['brak'] : [])] as [string, string, string] | [string, string]);
   const w = wearRow(id);
   if (w) list.push(w);
-  const imb = imbueOf(id);
-  if (imb) list.push([`${imb.e.ikona} ${imb.e.nazwa}`, `jeszcze ${imb.minutes} min`]);
   // What the blows carry right now (essence, else the weapon's own power), for the weapon in hand.
-  if (it?.miejsce === 'bron' && gear.equip.bron === id) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push([tx('Żywioł ciosów', 'Element'), `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
+  if (it?.miejsce === 'bron' && (gear.equip.bron === id || offHand)) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push([tx('Żywioł ciosów', 'Element'), `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
   if (list.length) card.append(rows(list));
   if (it?.opis) card.append(el('div', 'c-card-desc', it.opis));
   if (it?.leczenie) card.append(el('div', 'c-card-desc', `Leczy: +${it.leczenie} ${it.leczenie === 1 ? 'serce' : it.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.`));

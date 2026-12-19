@@ -1,3 +1,4 @@
+import { inneExp } from '../balans/pamiec';
 import { addPotion } from '../inventory';
 import { SKALA_POSTACI } from '../skala';
 import Phaser from 'phaser';
@@ -80,11 +81,16 @@ export class Story {
     const st = this.state;
     if (st.target && st.target.m === city.id && st.st !== 'start' && st.st !== 'cien') this.placeWizard();
     if (st.st === 'smok' && st.dragon && st.dragon.m === city.id) this.placeDragon();
-    if (st.luska && !st.luska.done && st.luska.m === city.id) this.placeScale();
+    if (!st.kampania && st.luska && !st.luska.done && st.luska.m === city.id) this.placeScale();
   }
 
   private get state(): StoryState {
     return session.story;
+  }
+
+  przejmijLuske() {
+    for (const o of this.scale ?? []) o.destroy();
+    this.scale = undefined;
   }
 
   get dragonSprite() {
@@ -433,7 +439,7 @@ export class Story {
     const st = this.state;
     st.title = title;
     st.st = 'koniec';
-    session.exp += HISTORIA.nagroda.exp;
+    session.exp += inneExp(HISTORIA.nagroda.exp);
     earn(HISTORIA.nagroda.monety);
     const d = this.dragon;
     if (friend && d?.active) {
@@ -596,7 +602,7 @@ export class Story {
     pr.k = undefined;
     pr.spot = undefined;
     this.clearRing();
-    session.exp += exp;
+    session.exp += inneExp(exp);
     const need = HISTORIA.mag.wymaganyPoziom;
     const ready = poziomPostaci(session.exp) >= need;
     const next = ready ? undefined : this.assignNext();
@@ -636,7 +642,7 @@ export class Story {
         for (const o of this.scale) o.destroy();
         this.scale = undefined;
         addFruit('luska');
-        session.exp += PROBY_MAGA.luska.exp;
+        session.exp += inneExp(PROBY_MAGA.luska.exp);
         this.busy = true;
         this.host.dialog({ title: '🐉 Łuska', text: `${PROBY_MAGA.luska.znalezione}\n\n+${PROBY_MAGA.luska.exp} EXP`, buttons: ['Popytam o cienie'], onChoose: () => {
           this.busy = false;

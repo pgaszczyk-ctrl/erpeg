@@ -1,3 +1,5 @@
+import { stan, oznacz, wyplata } from '../balans/pamiec';
+import { klucz } from '../balans/rozliczenie';
 // ============================================================================
 //  LEGENDY POLSKIE (atlas łowisk i bestiariusza, etap 4; liczby i teksty: content/legendy.ts).
 //  Przy części łowisk w Polsce (krajWPunkcie) czeka rzadkie spotkanie: Borowy w dużym lesie, Baba Wodna przy
@@ -121,7 +123,8 @@ export class Legendy {
   }
 
   private kluczDnia(m: { id: string }) { return 'legenda:' + m.id; }
-  private dzisBylo(m: { id: string }) { return session.daily[this.kluczDnia(m)]?.d === today(); }
+  private miejsce(m:{id:string}) {return klucz('legenda',this.city.id,m.id);}
+  private dzisBylo(m: { id: string }) { return !!stan(this.miejsce(m)) || session.daily[this.kluczDnia(m)]?.d === today(); }
 
   /** Czy legenda może się teraz pokazać (Południca w upał w południe, Licho nocą). */
   private aktywna(m: Miejsce) {
@@ -273,6 +276,7 @@ export class Legendy {
     const e = this.host.spawn(m.legenda, m.final.x, m.final.y, { x: m.final.x, y: m.final.y, r: LEGENDY.terenM * M });
     if (!e) return;
     e.setData('legenda', m.id);
+    oznacz(e,{k:this.miejsce(m),i:0,ile:1});
     m.aktor = e;
     this.host.prowadz(null);
     if (m.stan === 'droga') e.peaceful = true;
@@ -302,6 +306,7 @@ export class Legendy {
   private zakoncz(m: Miejsce) {
     m.stan = 'po';
     this.zapisz(m);
+    if(!stan(this.miejsce(m))) wyplata({k:this.miejsce(m),kind:'!legenda',i:0,ile:1},session.exp,()=>0);
     session.daily[this.kluczDnia(m)] = { d: today(), n: 1, a: 0 };
     this.scene.time.delayedCall(3000, () => this.schowaj(m));
   }
@@ -309,8 +314,10 @@ export class Legendy {
   /** Nagroda pokojowa: EXP, złoto, trofeum; legenda odchodzi. */
   private nagroda(m: Miejsce) {
     const O = OPISY_LEGEND[m.legenda], N = LEGENDY.nagroda;
-    const zloto = N.zloto[0] + Math.floor(Math.random() * (N.zloto[1] - N.zloto[0] + 1));
-    this.host.nagroda(N.exp, zloto, O.trofeum);
+    if (this.dzisBylo(m)) return;
+    const wynik=wyplata({k:this.miejsce(m),kind:'!pokoj',i:0,ile:1},session.exp,()=>0);
+    const zloto = N.zloto[0] + Math.floor(wynik.los() * (N.zloto[1] - N.zloto[0] + 1));
+    this.host.nagroda(wynik.suma, zloto, O.trofeum);
     this.host.dialog(O.tytul(), O.nagrodaTekst() + '\n\n' + LEGENDY_TEKSTY.nagroda(N.exp, zloto), ['OK'], () => {}, m.aktor ?? undefined);
     this.odejdz(m);
   }

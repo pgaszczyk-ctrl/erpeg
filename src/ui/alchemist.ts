@@ -1,7 +1,8 @@
 import { tx } from '../i18n';
 import { ALCHEMIK, GRUPY, type Grupa } from '../content/sklepy';
 import { PLECAK } from '../content/przedmioty';
-import type { Esencja } from '../content/esencje';
+import { cenaEsencji, type Esencja } from '../content/esencje';
+import { nazwaFlakonu as name, opisFlakonu as effect, celFlakonu } from './flakony';
 import { goodsPicture, rzeczUrl } from './itemIcon';
 import { groupNamesEn } from './resourceNames';
 import { przewijanieDotykiem } from './przewijanie';
@@ -28,27 +29,6 @@ export interface Alchemist {
   confirm(id: string, revision: string): Promise<'ok' | 'changed' | 'error'>;
 }
 
-const english: Record<string, [string, string]> = {
-  dab: ['Oak essence', 'Hits can briefly stun a monster.'],
-  mroz: ['Frost essence', 'Frost slows foes and strong hits freeze them. Imps, water creatures and the fire dragon are vulnerable. Undead and wolves resist frost.'],
-  ogien: ['Fire essence', 'Fire spreads to nearby foes. Dryads, zombies and the forest dragon burn easily. Imps and water creatures resist fire.'],
-  piorun: ['Storm essence', 'Lightning slows foes and strong hits stun them. Water creatures and brass automatons are vulnerable. The mountain dragon resists lightning.'],
-  swiatlo: ['Light essence', 'Light deals double damage to skeletons, ghosts and the shadow dragon.'],
-};
-function name(e?: Esencja) {
-  return e ? tx(e.nazwa, english[e.id]?.[0] ?? e.nazwa) : tx('Mikstura leczenia', 'Healing potion');
-}
-function effect(e?: Esencja) {
-  if (!e) return tx(`Pełne zdrowie, zdjęcie klątwy i +${ALCHEMIK.premiaSerc} ♥.`,
-    `Restores full health, lifts curses and grants +${ALCHEMIK.premiaSerc} ♥.`);
-  if (e.efekt === 'oglusz') {
-    const chance = Math.round(e.szansa * 100), seconds = e.ms / 1000;
-    return tx(`Każdy cios ma ${chance}% szans na ogłuszenie przeciwnika na ${String(seconds).replace('.', ',')} s.`,
-      `Each hit has a ${chance}% chance to stun the enemy for ${seconds} s.`);
-  }
-  return tx(e.opis, english[e.id]?.[1] ?? e.opis);
-}
-
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
   const node = document.createElement(tag);
   node.className = cls;
@@ -68,7 +48,7 @@ function flask(e?: Esencja) {
   const art = e ? rzeczUrl(`esencja_${e.id}`) : rzeczUrl('mikstura');
   const img = picture(art ?? rzeczUrl('esencja_mroz')!);
   if (!art && e) {
-    img.style.filter = `hue-rotate(${({ogien: 165, piorun: 75, swiatlo: 212} as Record<string, number>)[e.id] ?? 0}deg)`;
+    img.style.filter = `hue-rotate(${({ogien: 165, piorun: 75, swiatlo: 212, eliksir_ochronny: 305, wosk_pancerza: 185} as Record<string, number>)[e.id] ?? 0}deg)`;
     icon.append(el('b', '', e.ikona));
   }
   icon.prepend(img);
@@ -98,7 +78,9 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
   const buy = el('button', 'buy', tx('Kup', 'Buy'));
   const cost = el('div', 'cost');
   cost.append(picture('hud/zloto_16.png'), price);
-  offer.append(el('h3', '', tx('Gotowa mikstura', 'Ready-made potion')), flask(), stock, cost, shortage, buy);
+  const heading = el('h3');
+  let sample = flask();
+  offer.append(heading, sample, stock, cost, shortage, buy);
   const status = el('div', 'status');
   status.setAttribute('role', 'status');
   box.append(head, shelf, book, offer, status);
@@ -122,7 +104,14 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
 
   function render(message = '') {
     const { essence, fits, ingredients } = selected;
-    const potion = state.recipes[0];
+    const cena = cenaEsencji(essence);
+    const gotowy = cena ? selected : state.recipes[0];
+    const koszt = cena || state.price;
+    heading.textContent = name(gotowy.essence);
+    buy.setAttribute('aria-label', tx('Kup · ', 'Buy · ') + heading.textContent);
+    const next = flask(gotowy.essence);
+    sample.replaceWith(next);
+    sample = next;
     capacity.textContent = tx('Plecak ', 'Bag ') + state.used + '/' + PLECAK.miejsc;
     balance.textContent = String(state.coins);
     tiles.forEach(t => t.setAttribute('aria-pressed', String(t.dataset.recipe === selected.id)));
@@ -147,15 +136,15 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
       detail.append(row);
     }
     const full = tx('Brak miejsca w plecaku', 'No room in bag');
-    const hint = essence ? tx('Przeciągnij flakon na broń w Kufrze.', 'Drag the flask onto a weapon in the Trunk.')
+    const hint = essence ? celFlakonu(essence)
       : tx('Owoce, warzywa i grzyby, od najtańszych.', 'Fruit, vegetables and mushrooms, cheapest first.');
     detail.append(el('p', 'hint', hint));
     detail.scrollTop = 0;
     brew.disabled = !fits || ingredients.some(i => i.have < i.need);
-    buy.disabled = !potion.fits || state.coins < state.price;
-    price.textContent = String(state.price);
-    stock.textContent = tx('W plecaku ', 'In bag ') + potion.owned;
-    shortage.textContent = !potion.fits ? full : state.coins < state.price ? tx('Brak ', 'Need ') + (state.price - state.coins) : '';
+    buy.disabled = !gotowy.fits || state.coins < koszt;
+    price.textContent = String(koszt);
+    stock.textContent = tx('W plecaku ', 'In bag ') + gotowy.owned;
+    shortage.textContent = !gotowy.fits ? full : state.coins < koszt ? tx('Brak ', 'Need ') + (koszt - state.coins) : '';
     status.textContent = message || (!fits ? full : essence ? tx('Flakony w plecaku ', 'Flasks in bag ') + selected.owned : '');
     if (!fits && message) status.textContent += ' · ' + full;
   }
@@ -166,7 +155,9 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
     readyAt = performance.now() + 450;
     brew.disabled = buy.disabled = true;
     status.textContent = tx('Zapisywanie…', 'Saving…');
-    const result = await model.confirm(buying ? 'buy' : selected.id, state.revision);
+    const zakupEsencji = buying && cenaEsencji(selected.essence) > 0;
+    const id = zakupEsencji ? 'buy:' + selected.id : buying ? 'buy' : selected.id;
+    const result = await model.confirm(id, state.revision);
     pending = false;
     if (!root.isConnected) return;
     if (closing && result === 'ok') return leave();
@@ -178,7 +169,7 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
         : tx('Nie udało się zapisać. Przywrócono zapasy.', 'Save failed. Supplies restored.'));
       return;
     }
-    const product = buying ? state.recipes[0] : selected;
+    const product = buying && !zakupEsencji ? state.recipes[0] : selected;
     const verb = buying ? tx('Kupiono', 'Purchased') : tx('Uwarzono', 'Brewed');
     render('✓ ' + verb + ' · ' + name(product.essence) + tx(' +1  ·  W plecaku ', ' +1  ·  In bag ') + product.owned);
     if (!buying) {
@@ -194,7 +185,12 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
     if (event.detail && pressed && pressed !== selected) return;
     void confirm(false, event);
   };
-  buy.onclick = event => void confirm(true, event);
+  let pressedBuy: AlchemyRecipe | undefined;
+  buy.onpointerdown = () => { pressedBuy = selected; };
+  buy.onclick = event => {
+    if (event.detail && pressedBuy && pressedBuy !== selected) return;
+    void confirm(true, event);
+  };
   close.onclick = () => {
     if (pending) { closing = true; status.textContent = tx('Zamykanie po zapisie…', 'Closing after save…'); }
     else leave();

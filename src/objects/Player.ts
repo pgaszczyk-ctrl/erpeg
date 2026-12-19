@@ -8,7 +8,7 @@ import { live } from '../walka/live';
 import { trzesienieWlaczone } from '../ustawieniaGracza';
 
 export const PLAYER = {
-  // PREDKOSC_PIESZO_KMH (60 km/h ≈ 32 px/s at 1.92 px/m; owner, 30 Nov 2026: 1 km = 1 minute; was 70 since 5 Oct 2026).
+  // PREDKOSC_PIESZO_KMH (50 km/h, 72 s/km).
   // ×SKALA_SWIATA: the bigger-world look has more px per metre, so the same km/h. Every speed-up (level, hotel, vehicle, admin) multiplies this.
   speed: pxNaSekunde(PREDKOSC_PIESZO_KMH, SKALA_SWIATA),
   maxHp: 6,
@@ -51,6 +51,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   minHp = 0;
   facing = new Phaser.Math.Vector2(0, 1);
   private lastAttack = -Infinity;
+  get ostatniCios() { return this.lastAttack; }
   /** Set from the sword-fighting skill (content/sklepy.ts). */
   attackCooldown = PLAYER.attackCooldown;
   /** Bonus half-hearts from a potion (blue, lost first), until `extraUntil` (Date.now ms). */
@@ -63,6 +64,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   boost = 0;
   reach = 1;
   private invulnerableUntil = 0;
+  private ochronaFaliDo = 0;
   stunnedUntil = 0;
   unikDo = 0;
   unikStart = 0;
@@ -134,9 +136,12 @@ export class Player extends Phaser.GameObjects.Sprite {
 
   /** Returns true if damage was taken. */
   /** `pace` < 1: the attacker may strike again sooner (a berserker's 1/1.5). */
-  hurt(from: Phaser.Math.Vector2, now: number, damage = 1, pace = 1): boolean {
+  hurt(from: Phaser.Math.Vector2, now: number, damage = 1, pace = 1, ochronaFali?: number): boolean {
     if (this.ochronaM || this.level) return false; // current opponents live on the surface
-    if (now < this.odpornyDo || now < this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace) || this.isDead) return false;
+    // A shorter window requires two consecutive reinforcement hits. Old enemies and dodge keep their protection.
+    const doMs = ochronaFali === undefined ? this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace)
+      : Math.min(this.invulnerableUntil, this.ochronaFaliDo);
+    if (now < this.odpornyDo || now < doMs || this.isDead) return false;
     // The potion's bonus heart goes first.
     const przed = this.hp + this.extra;
     const fromExtra = Math.min(this.extra, damage);
@@ -146,6 +151,7 @@ export class Player extends Phaser.GameObjects.Sprite {
     const rana = przed - this.hp - this.extra;
     if (comicHud && live() && rana > 0) comicBurst(this.scene, this.x, this.y, 'rana', rana, { nad: 18 });
     this.invulnerableUntil = now + PLAYER.hurtInvulnerable;
+    this.ochronaFaliDo = now + (ochronaFali ?? PLAYER.hurtInvulnerable);
     this.stunnedUntil = now + 180;
 
     const push = new Phaser.Math.Vector2(this.x - from.x, this.y - from.y).normalize().scale(PLAYER.odrzut);

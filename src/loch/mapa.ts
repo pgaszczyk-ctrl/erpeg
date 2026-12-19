@@ -2,6 +2,7 @@
 // i wzrok – mgła wojny działa sama), podłoga to jeden utwardzony obszar (pełna prędkość). MapRenderer jej nie
 // maluje: rysunek robi scenes/Lochy.ts (LochWnetrze). Id mapy niesie wszystko, co potrzebne do odtworzenia:
 //   loch:<rodzaj>:<seed>:<lat>:<lon>
+import {komora,type Sala} from '../kampania/gra/komora';
 import { CityMap, PX_PER_M } from '../map/CityMap';
 import { jaskiniowy, klasaGlebi, type RodzajLochu } from '../content/lochy';
 import { poziomSzybu, poziomyGlebi, postawSzyb, postawWyrwe, seedJaskini, wyrwaDomu } from './glebia';
@@ -11,7 +12,7 @@ import { obrysDomu, planDomu } from './dom';
 import { murFortu, planMuru, pomostMuru } from '../forty/mur';
 import { LITERA_FRAKCJI, type Frakcja } from '../content/przejete';
 
-export interface IdLochu { rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number; /** Mur fortu (etap 6, src/forty/mur.ts): chodnik obronny zamiast domu. */ mur?: boolean }
+export interface IdLochu { sala?:Sala; rodzaj: RodzajLochu; seed: number; lat: number; lon: number; tutorial?: boolean; /** A mission stage's dungeon (Etap typ 'loch'). */ misja?: boolean; /** Level below the surface (1 = first, default). */ poziom?: number; /** Caves and mines: size (content/kopalnie.ts; default 'zwykly'). */ skala?: SkalaLochu; /** Zajęty dom (src/loch/dom.ts): kto, ile pięter, piwnica, klasa parteru. Piętro 0 = piwnica. */ dom?: { frakcja: Frakcja; pieter: number; piwnica: boolean; klasa: number }; /** Jaskinia pod piwnicą domu: poziom 1 = −2 (etap 5, src/loch/glebia.ts). */ glebia?: number; /** Mur fortu (etap 6, src/forty/mur.ts): chodnik obronny zamiast domu. */ mur?: boolean }
 
 export const jestLochem = (id: string) => id.startsWith('loch:');
 
@@ -22,7 +23,7 @@ export function idLochu(l: IdLochu) {
   const p = l.poziom !== undefined && l.poziom !== 1 ? `:p${l.poziom}` : '';
   const k = l.skala && l.skala !== 'zwykly' ? `:k${SKALE[l.skala].litera}` : '';
   const d = l.dom ? `:h${l.dom.klasa}${LITERA_FRAKCJI[l.dom.frakcja]}${l.dom.pieter}${l.dom.piwnica ? 1 : 0}${l.glebia ? `:g${l.glebia}` : ''}${l.mur ? ':m' : ''}` : '';
-  return `loch:${l.tutorial ? 'prolog:' : l.misja ? 'misja:' : ''}${l.rodzaj}:${l.seed}:${l.lat.toFixed(5)}:${l.lon.toFixed(5)}${d}${k}${p}`;
+  return `loch:${l.sala ? l.sala+':' : l.tutorial ? 'prolog:' : l.misja ? 'misja:' : ''}${l.rodzaj}:${l.seed}:${l.lat.toFixed(5)}:${l.lon.toFixed(5)}${d}${k}${p}`;
 }
 
 /** The same dungeon, another level. In the cave under a house the level is the cave's (0 = back in the cellar). */
@@ -42,20 +43,23 @@ export function idGlebi(id: string, g: number) {
 /** How many levels the dungeon has (missions and the prologue: one). */
 export function poziomyId(l: IdLochu) {
   if (l.dom) return { normalne: l.dom.pieter, ukryty: false };
-  return l.tutorial || l.misja ? { normalne: 1, ukryty: false } : poziomyLochu(l.rodzaj, l.seed, l.skala);
+  return l.sala || l.tutorial || l.misja ? { normalne: 1, ukryty: false } : poziomyLochu(l.rodzaj, l.seed, l.skala);
 }
 
 export function czytajIdLochu(id: string): IdLochu | null {
-  const m = /^loch:(prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbkra])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
+  const m = /^loch:(piec:|sklad:|kotly:|prolog:|misja:)?(krypta|podziemia|jaskinia|kopalnia|dom):(\d+):(-?[\d.]+):(-?[\d.]+)(?::h(\d)([cbkra])(\d)([01])(?::g(\d))?(:m)?)?(?::k([a-z]))?(?::p(\d+))?$/.exec(id);
   if (!m) return null;
   const dom = m[6] ? { klasa: Number(m[6]), frakcja: ((Object.keys(LITERA_FRAKCJI) as Frakcja[]).find((f) => LITERA_FRAKCJI[f] === m[7]) ?? 'chochliki'), pieter: Number(m[8]), piwnica: m[9] === '1' } : undefined;
-  return { tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, mur: !!m[11], skala: skalaZLitery(m[12]), poziom: m[13] ? Number(m[13]) : 1 };
+  const sala=m[1]==='piec:'?'piec':m[1]==='sklad:'?'sklad':m[1]==='kotly:'?'kotly':undefined;
+  if(sala&&(m[2]!=='podziemia'||m[6]||m[12]||m[13]))return null;
+  return { ...(sala?{sala}:{}),tutorial: m[1] === 'prolog:', misja: m[1] === 'misja:', rodzaj: m[2] as RodzajLochu, seed: Number(m[3]), lat: Number(m[4]), lon: Number(m[5]), dom, glebia: m[10] ? Number(m[10]) : undefined, mur: !!m[11], skala: skalaZLitery(m[12]), poziom: m[13] ? Number(m[13]) : 1 };
 }
 
 /** Mapa lochu z jej planem (`city.loch`). */
 export function mapaLochu(id: string): CityMap {
   const l = czytajIdLochu(id);
   if (!l) throw new Error('Nieznany loch');
+  if(l.sala)return mapaZPlanu(komora(l.seed,l.sala),l,id);
   const lv = poziomyId(l);
   const dom = l.rodzaj === 'dom' ? l.dom ?? { frakcja: 'chochliki' as Frakcja, pieter: 1, piwnica: false, klasa: 1 } : null;
   if (dom && l.mur) {

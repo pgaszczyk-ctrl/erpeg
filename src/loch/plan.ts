@@ -18,6 +18,7 @@ export interface Komnata {
 }
 
 export interface PlanLochu {
+  sala?: import('../kampania/gra/komora').Sala;
   rodzaj: RodzajLochu;
   seed: number;
   tutorial?: boolean;

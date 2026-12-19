@@ -1,3 +1,5 @@
+import { czas as czasSwiata, stan, oznacz, zaplacono } from '../balans/pamiec';
+import { klucz } from '../balans/rozliczenie';
 // ============================================================================
 //  ŁOWISKA — epicentryczne siedliska w otwartym terenie (właściciel, 26.10.2026;
 //  brief „walka i łowiska” 5A). Cztery poziomy z briefu:
@@ -334,7 +336,7 @@ export class Lowiska {
   /** Szef siedliska pokonany niedawno (czas rzeczywisty, z zapisu). */
   private szefOdpoczywa(klucz: string) {
     const d = session.daily[klucz];
-    return !!d && Date.now() / 60000 - d.n < ODNOWIENIE_SIEDLISK.szefMin;
+    return !!d && czasSwiata() / 60000 - d.n < ODNOWIENIE_SIEDLISK.szefMin;
   }
 
   /** Siedlisko, w którego obrysie stoi punkt. */
@@ -657,23 +659,35 @@ export class Lowiska {
         if (m !== e) continue;
         p.members.delete(i);
         p.alive.delete(i);
-        if (p.szef && i === 0) session.daily[p.szef] = { d: 'szef', n: Math.floor(Date.now() / 60000), a: 0 };
+        if (p.szef && i === 0) session.daily[p.szef] = { d: 'szef', n: Math.floor(czasSwiata() / 60000), a: 0 };
         if (!p.alive.size) p.clearedAtS = this.czasAktywny();
         return;
       }
     }
   }
 
+  private punkt(p:Pakiet) {
+    return klucz(p.szef || p.warstwa==='rdzen' ? 'szef':'lowisko',this.city.id,p.id);
+  }
   private spawnAll(p: Pakiet) {
     if (!p.spots) {
       if (!this.city.ready({ x0: p.x - p.r, y0: p.y - p.r, x1: p.x + p.r, y1: p.y + p.r })) return;
       p.gen++;
       this.makeSpots(p);
+      const k=this.punkt(p), s=stan(k);
+      if(s) {
+        for(const i of p.alive) if(i>=s.liczby[1] || zaplacono({k,i,ile:s.liczby[1]})) p.alive.delete(i);
+        if(!p.alive.size) p.clearedAtS=this.czasAktywny();
+      }
     }
     for (const i of p.alive) {
       if (p.members.has(i)) continue;
       const spot = p.spots![i];
-      if (!this.przyNpc(spot.x, spot.y)) p.members.set(i, this.spawn(spot, p));
+      if (!this.przyNpc(spot.x, spot.y)) {
+        const e=this.spawn(spot,p), k=this.punkt(p);
+        oznacz(e,{k,i,ile:stan(k)?.liczby[1]??p.spots!.length});
+        p.members.set(i,e);
+      }
     }
   }
 
@@ -769,8 +783,7 @@ export class Lowiska {
       if (p.wylaczony?.()) { this.despawnAll(p); continue; }
       if (p.clearedAtS !== null) {
         const widoczna = Math.hypot(p.x - px, p.y - py) < widocznePx;
-        const czekaj = p.odnowienieS ?? (p.warstwa === 'rdzen' ? LOWISKA_EPI.bossOdnowienieS : LOWISKA.odnowieniePoS);
-        if (widoczna || czas - p.clearedAtS < czekaj) continue;
+        if (widoczna || stan(this.punkt(p)) || (p.odnowienieS && czas-p.clearedAtS<p.odnowienieS)) continue;
         p.spots = null; // nowa generacja przy następnym spawnAll
         p.clearedAtS = null;
       }

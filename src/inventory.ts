@@ -1,3 +1,4 @@
+import { styl } from './balans/style';
 import { freeCell, putInFreeCell } from './bag';
 import { LAMPA_TALIZMANU } from './content/talizmany';
 import { bonusZestawu } from './content/katalog';
@@ -10,7 +11,8 @@ import {
   PODKOWA, TALIZMANY, SZYBKOSC_TALIZMANU, ZYCIE_PRZEDMIOTU, CELNOSC_PRZEDMIOTU, type Miejsce, type Przedmiot, type Umiejetnosc,
 } from './content/przedmioty';
 import { OWOCE, GRUPY, MIKSTURY_MAKS, KAMIENIE_MAKS, type Grupa, type Owoc } from './content/sklepy';
-import { esencja } from './content/esencje';
+import { tx } from './i18n';
+import { esencja, OCHRONA, type Esencja } from './content/esencje';
 import type { Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
 import { ZUZYCIE, STRZALY, AMUNICJA, type Amunicja } from './content/zuzycie';
@@ -70,7 +72,7 @@ export interface Gear {
   overflow: Slot[];
   skills: Record<Umiejetnosc, number>;
   magic: boolean;
-  /** Imbued weapons: item id → essence and until when (Date.now ms). */
+  /** Broń, zbroja lub @eliksir → flakon i koniec działania (Date.now ms). */
   imbue: Record<string, { e: string; until: number }>;
   /** Wear: item id → blows/shots used up (content/zuzycie.ts). */
   wear: Record<string, number>;
@@ -164,7 +166,13 @@ export function loadGear(save: {
   if (save.skills) Object.assign(g.skills, save.skills);
   else if (save.swordSkill) g.skills.miecz = pointsForLevel(1 + save.swordSkill * 2); // old school levels
   g.magic = !!save.magic;
-  for (const [id, v] of Object.entries(save.nasycenia ?? {})) if (v && esencja(v.e) && v.until > Date.now()) g.imbue[id] = { e: v.e, until: v.until };
+  const teraz = Date.now();
+  for (const [id, v] of Object.entries(save.nasycenia ?? {})) {
+    const e = esencja(v?.e);
+    if (!e || !Number.isSafeInteger(v.until) || v.until <= teraz) continue;
+    if (!celNasycenia(e, id)) continue;
+    zapiszEfekt(g, id, e, v.until);
+  }
   for (const [id, n] of Object.entries(save.zuzycie ?? {})) {
     const p = item(id);
     if (p?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, p.wytrzymalosc);
@@ -182,7 +190,9 @@ export function loadGear(save: {
 }
 
 export function saveGear() {
-  return { equip: gear.equip, bag: gear.bag.concat(gear.overflow), resources: gear.resources.counts, skills: gear.skills, magic: gear.magic, nasycenia: gear.imbue, zuzycie: gear.wear, strzaly: gear.ammo.strzaly, belty: gear.ammo.belty, naboje: gear.ammo.naboje };
+  const teraz = Date.now();
+  const nasycenia = Object.fromEntries(Object.entries(gear.imbue).filter(([, v]) => v.until > teraz));
+  return { equip: gear.equip, bag: gear.bag.concat(gear.overflow), resources: gear.resources.counts, skills: gear.skills, magic: gear.magic, nasycenia, zuzycie: gear.wear, strzaly: gear.ammo.strzaly, belty: gear.ammo.belty, naboje: gear.ammo.naboje };
 }
 
 // ---------------------------------------------------------------- skills
@@ -244,7 +254,7 @@ export function cooldown(skill: Umiejetnosc) {
   if (!chwyt) return ms;
   const S = WALKA_SPECJALNE.seria;
   if (chwyt === 'lina') return Math.max(S.zamachMs + S.lotMs + S.powrotMs, ms + 200);
-  return ms + { miecz: 95, topor: 135, mlot: 175 }[chwyt];
+  return Math.round(ms * styl(item(gear.equip.bron)).czas);
 }
 
 function baseCooldown(skill: Umiejetnosc) {
@@ -331,6 +341,11 @@ export function gearLifeBonus() {
  * both hands. The second weapon works only while the main hand is one-handed too.
  */
 export const DRUGA_REKA_UDZIAL = 0.5;
+export const DRUGIE_OSTRZE = .35;
+export function stylWalki() {
+  const bron = item(gear.equip.bron);
+  return styl(bron && !isBroken(bron.id) ? bron : undefined, !!bronDrugiejReki());
+}
 export function jednoreczna(p: Przedmiot | undefined): boolean {
   if (!p || p.miejsce !== 'bron' || p.narzedzie || p.oburacz || p.pojazd || p.id === 'kijek') return false;
   return !p.rodzaj || p.rodzaj === 'magia' || p.amunicja === 'naboje';
@@ -466,14 +481,14 @@ function trafienie(main: Przedmiot | undefined, strzal: boolean, los?: () => num
     + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0);
 }
 
-function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
+export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
   const pierwsza = parametryBroni(main, strzal, nowa);
   const off = item(gear.equip.dystans);
   const bron = aktywnaDrugaBron(main, off);
   let druga: { baza: ZakresTrafienia; mnoznik: number } | undefined;
   if (bron && !(strzal && main?.id === bron.id)) {
     const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
-    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * DRUGA_REKA_UDZIAL };
+    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * (!main?.rodzaj && !bron.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL) };
   } else if (strzal && main && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
     && (!main.obrazenia || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.
@@ -607,13 +622,14 @@ export function rangedWeapon(): Przedmiot | null {
   return r;
 }
 
-export function defense() {
+export function defense(zWoskiem = true) {
   // A shield in the second hand (no `rodzaj`: not a magic item) counts like armour.
   const off = item(gear.equip.dystans);
   const shield = off && off.miejsce === 'dystans' && !off.rodzaj ? off.moc : 0;
   // Talismans with the 'obrona' effect count too (Filtr aetherowy).
   const charms = TALIZMANY.reduce((sum, m) => sum + (item(gear.equip[m])?.efekt === 'obrona' ? item(gear.equip[m])!.moc : 0), 0);
-  return (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms + bonusZestawu('pancerz', gear.equip));
+  const wosk = zWoskiem && imbueOf(gear.equip.zbroja)?.e.cel === 'zbroja' ? OCHRONA.wosk : 0;
+  return wosk + (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms + bonusZestawu('pancerz', gear.equip));
 }
 
 /** Legacy arena snapshots keep their field; armour now mitigates damage instead. */
@@ -849,10 +865,38 @@ export function sellGroup(g: 'owoce') {
 
 /** Puts an essence flask into the backpack; false if it is full. */
 export function addEssence(id: string): boolean {
-  return storeSlot({ esencja: id });
+  return !!esencja(id) && storeSlot({ esencja: id });
 }
 
-/** The essence working on that weapon now, with minutes left. */
+const ELIKSIR = '@eliksir';
+
+function celNasycenia(e: Esencja, id: string) {
+  if (e.cel === 'postac') return id === ELIKSIR;
+  if (e.cel === 'zbroja') return item(id)?.miejsce === 'zbroja';
+  return canImbue(id);
+}
+
+/** Jeden wosk na postać. Przełożenie zbroi nie przesuwa terminu wygaśnięcia. */
+function zapiszEfekt(g: Gear, id: string, e: Esencja, until: number) {
+  if (e.cel === 'zbroja') {
+    for (const [key, stary] of Object.entries(g.imbue))
+      if (esencja(stary.e)?.cel === 'zbroja') delete g.imbue[key];
+  }
+  g.imbue[id] = { e: e.id, until };
+}
+
+export function wypijEliksir(i: number, wybrany: Flask) {
+  const e = esencja(wybrany.esencja);
+  if (gear.bag[i] !== wybrany || e?.cel !== 'postac') return false;
+  gear.bag[i] = null;
+  zapiszEfekt(gear, ELIKSIR, e, Date.now() + e.minut * 60_000);
+  return true;
+}
+
+export const aktywnyEliksir = () => imbueOf(ELIKSIR);
+export const ochronaEliksiru = () => aktywnyEliksir() ? OCHRONA.eliksir : 0;
+
+/** Czas rzeczywisty jak w oryginalnych esencjach, również przy zamkniętej grze. */
 export function imbueOf(id: string | null | undefined) {
   const v = id ? gear.imbue[id] : undefined;
   if (!v) return null;
@@ -862,7 +906,7 @@ export function imbueOf(id: string | null | undefined) {
     return null;
   }
   const e = esencja(v.e);
-  return e ? { e, minutes: Math.ceil(left / 60_000) } : null;
+  return e ? { e, until: v.until, minutes: Math.ceil(left / 60_000) } : null;
 }
 
 /** Can things of this kind be imbued (weapons in hand or the second hand)? */
@@ -919,12 +963,19 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
   }
   // An essence onto a weapon: the weapon is imbued, the flask is used up.
   const targetId = to.zone === 'eq' ? gear.equip[to.m] : ((b) => (b && 'item' in b ? b.item : null))(get(to));
-  if ('esencja' in a && (to.zone === 'eq' || (targetId && canImbue(targetId)))) {
-    if (!targetId || !canImbue(targetId)) return 'Esencję przeciągnij na broń.';
-    const e = esencja(a.esencja)!;
-    gear.imbue[targetId] = { e: e.id, until: Date.now() + e.minut * 60_000 };
-    put(from, null);
-    return `${e.ikona} ${item(targetId)!.nazwa}: ${e.nazwa} działa przez ${e.minut} minut.`;
+  if ('esencja' in a) {
+    const e = esencja(a.esencja);
+    if (!e) return '';
+    if (targetId && e.cel !== 'postac' && celNasycenia(e, targetId)) {
+      zapiszEfekt(gear, targetId, e, Date.now() + e.minut * 60_000);
+      put(from, null);
+      return tx(`${e.ikona} ${e.nazwa} · ${e.minut} min`, `${e.ikona} Applied · ${e.minut} min`);
+    }
+    if (to.zone === 'eq') {
+      if (e.cel === 'postac') return tx('Wybierz eliksir w plecaku i naciśnij „Wypij”.', 'Select the elixir in your bag and choose Drink.');
+      if (e.cel === 'zbroja') return tx('Przeciągnij wosk na zbroję.', 'Drag the wax onto body armour.');
+      return tx('Esencję przeciągnij na broń.', 'Drag the essence onto a weapon.');
+    }
   }
   const b = get(to);
   if (from.zone === 'bag' && isResource(b)) {

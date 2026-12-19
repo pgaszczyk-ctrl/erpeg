@@ -68,6 +68,8 @@ export class UIScene extends Phaser.Scene {
   private duelHearts: Phaser.GameObjects.Image[] = [];
   private menuBtn!: Phaser.GameObjects.Text;
   private lastLevel = 0;
+  private pendingLevel = 0;
+  private levelPopup?: Phaser.GameObjects.Container;
   /** What the last HUD state held, for the "+1 marchewka" notes (null = nothing yet). */
   private lastGoods: Partial<Record<Owoc, number>> | null = null;
   private lastCoins: number | null = null;
@@ -167,6 +169,8 @@ export class UIScene extends Phaser.Scene {
     this.lastGoods = null;
     this.lastCoins = null;
     this.lastLevel = 0;
+    this.pendingLevel = 0;
+    this.levelPopup = undefined;
     this.lastWarn = false;
     this.ui = Math.max(2, Math.round(Math.min(this.view.width, this.view.height) / 220));
     this.menuBtn = this.add
@@ -312,23 +316,43 @@ export class UIScene extends Phaser.Scene {
   /** A big "Poziom 2!" over the game after levelling up. */
   private levelUp(level: number) {
     const { width, height } = this.view;
+    const popup = this.add.container(width / 2, height * 0.38).setDepth(19); // Below dialogBox (20), even within the same frame.
+    this.levelPopup = popup;
     const big = this.add
-      .text(width / 2, height * 0.38, `Poziom ${level}!`, { fontFamily: 'monospace', fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
-      .setOrigin(0.5).setDepth(40).setScale(0.2).setAlpha(0);
+      .text(0, 0, tx(`Poziom ${level}!`, `Level ${level}!`), { fontFamily: 'monospace', fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
+      .setOrigin(0.5).setScale(0.2).setAlpha(0);
     const sub = this.add
-      .text(width / 2, height * 0.38 + big.height * 0.75, '⭐ Awans! ⭐', { fontFamily: 'monospace', fontSize: '20px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 5 })
-      .setOrigin(0.5).setDepth(40).setAlpha(0);
+      .text(0, big.height * 0.75, tx('⭐ Awans! ⭐', '⭐ Level up! ⭐'), { fontFamily: 'monospace', fontSize: '20px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 5 })
+      .setOrigin(0.5).setAlpha(0);
     // A burst of stars around it.
     const burst: Phaser.GameObjects.Image[] = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const st = this.add.image(width / 2, height * 0.38, TEX.star).setScale(this.ui).setDepth(39);
+      const st = this.add.image(0, 0, TEX.star).setScale(this.ui);
       burst.push(st);
-      this.tweens.add({ targets: st, x: width / 2 + Math.cos(a) * width * 0.42, y: height * 0.38 + Math.sin(a) * width * 0.3, alpha: 0, angle: 180, duration: 1400, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
+      this.tweens.add({ targets: st, x: Math.cos(a) * width * 0.42, y: Math.sin(a) * width * 0.3, alpha: 0, angle: 180, duration: 1400, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
     }
-    this.tweens.add({ targets: big, scale: 1, alpha: 1, duration: 450, ease: 'Back.easeOut' });
+    popup.add([...burst, big, sub]);
+    this.tweens.add({ targets: big, scale: Math.min(1, width * 0.84 / big.width), alpha: 1, duration: 450, ease: 'Back.easeOut' });
     this.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 300 });
-    this.tweens.add({ targets: [big, sub], alpha: 0, delay: 2600, duration: 600, onComplete: () => { big.destroy(); sub.destroy(); } });
+    this.tweens.add({ targets: [big, sub], alpha: 0, delay: 2600, duration: 600, onComplete: () => { popup.destroy(); this.levelPopup = undefined; } });
+  }
+
+  /** A quest may open a letter several frames after awarding EXP, once the save returns.
+   * Keep the remaining animation for the player instead of covering the dialog. */
+  private syncLevelPopup(waiting: boolean) {
+    const popup = this.levelPopup;
+    if (popup) {
+      if (popup.visible === !waiting) return;
+      popup.setVisible(!waiting);
+      for (const tween of new Set(this.tweens.getTweensOf(popup.list))) {
+        if (waiting) tween.pause();
+        else tween.resume();
+      }
+    } else if (this.pendingLevel && !waiting) {
+      this.levelUp(this.pendingLevel);
+      this.pendingLevel = 0;
+    }
   }
 
   /** "Krzepa – poziom 2" with a bar filling up to the next level. */
@@ -353,6 +377,7 @@ export class UIScene extends Phaser.Scene {
 
   private layout() {
     const { width, height } = this.view;
+    this.levelPopup?.setPosition(width / 2, height * 0.38);
     const pad = 4 * this.ui;
     this.menuBtn.setPosition(pad, pad - 2 * this.ui);
     const u = this.ui;
@@ -389,7 +414,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private updateHud(s: HudState) {
-    if (this.lastLevel && s.level > this.lastLevel) this.levelUp(s.level);
+    if (this.lastLevel && s.level > this.lastLevel) this.pendingLevel = s.level;
     this.lastLevel = s.level;
     while (this.duelHearts.length < s.duelMax / 2) {
       this.duelHearts.push(this.add.image(0, 0, TEX.heartDuel).setOrigin(0).setScale(this.ui).setVisible(false));
@@ -605,6 +630,7 @@ export class UIScene extends Phaser.Scene {
     const game = this.scene.get('game');
     const waiting = (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
       || [...document.querySelectorAll<HTMLElement>('.m-screen')].some((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0);
+    if (this.pendingLevel || this.levelPopup) this.syncLevelPopup(waiting);
     if (!game.scene.isPaused() || waiting) {
       this.pausedAlone = 0;
       return;
@@ -680,8 +706,7 @@ export class UIScene extends Phaser.Scene {
   private portretLaduje = new Set<string>();
 
   /** The hero's dialog portrait (public/portrety/bohater_NN.webp for the 25 heroes); loads it on first use. */
-  private portretBohatera(gotowy?: () => void): string | null {
-    const wy = wygladGracza(session.look, session.name);
+  private portretBohatera(gotowy?: () => void, wy = wygladGracza(session.look, session.name)): string | null {
     const key = `portret-wyg-${kluczWygladu(wy)}`;
     if (this.textures.exists(key)) return key;
     if (!this.portretLaduje.has(key)) {
@@ -898,14 +923,22 @@ export class UIScene extends Phaser.Scene {
   private rysujDialog(d: DialogRequest, pisz = false) {
     this.closeDialog();
     const { width, height } = this.view;
-    const w = Math.min(width - 24, 620);
-    const x = (width - w) / 2;
+    const kwestia = d.wypowiedz;
+    const margines = Math.min(42, Math.round(width * .035));
+    const w = kwestia ? Math.min(462, width - 2 * margines - Math.min(48, width * .09), Math.max(335, width * .52)) : Math.min(width - 24, 620);
+    const x = kwestia ? (kwestia.prawa ? width - margines - w : margines) : (width - w) / 2;
+    const portret = kwestia?.portret;
+    const rozmiar = portret ? (w < 365 ? 52 : 64) : 0;
+    const odstep = rozmiar ? rozmiar + 14 : 0;
+    const tekstX = x + 16 + (kwestia?.prawa ? 0 : odstep);
+    const tekstW = w - 32 - odstep;
     // Portraits (owner 12 Oct 2026; every server since 1.032): who speaks on the left, the hero on the right.
     const P = d.kto ? (this.touch ? 60 : 78) : 0;
     const side = P ? P + 10 : 0;
     // A book-like readable font (owner 7.10.2026: the monospace dialogs were „zbyt nieczytelne”).
-    const title = this.add.text(x + 16 + side, 0, d.title, { fontFamily: DIALOG_FONT, fontSize: '23px', fontStyle: 'bold', color: '#f7c531', wordWrap: { width: w - 32 - 2 * side } });
-    const btnH = 44;
+    const title = this.add.text(tekstX + side, 0, d.title, { fontFamily: DIALOG_FONT, fontSize: '23px', fontStyle: 'bold', color: '#f7c531', wordWrap: { width: tekstW - 2 * side } });
+    if (kwestia?.prawa) title.setX(tekstX + tekstW - title.width);
+    const btnH = kwestia && height < 460 ? 38 : 44;
     // Up to two buttons side by side; longer lists (a shop) one under another.
     const stacked = d.buttons.length > 2;
     const btnRows = stacked ? d.buttons.length : 1;
@@ -914,7 +947,7 @@ export class UIScene extends Phaser.Scene {
     const headH = Math.max(title.height, P);
     // Body text, measured line by line (Phaser 4's GeometryMask doesn't clip under WebGL – see below, the
     // body/buttons scroll as whole rows instead, so each line is its own object rather than one big block).
-    const measure = this.add.text(0, 0, d.text, { fontFamily: DIALOG_FONT, fontSize: '19px', wordWrap: { width: w - 32 }, lineSpacing: 5 });
+    const measure = this.add.text(0, 0, d.text, { fontFamily: DIALOG_FONT, fontSize: '19px', wordWrap: { width: tekstW }, lineSpacing: 5 });
     const wrappedLines = measure.getWrappedText(d.text);
     const bodyBlockH = measure.height;
     measure.destroy();
@@ -922,7 +955,7 @@ export class UIScene extends Phaser.Scene {
     // The bottom margin keeps the joystick corner free, but only while the whole window still fits; otherwise
     // the window uses the whole height (owner, 27 Oct 2026: a phone held sideways scrolled a short dialog by
     // one pixel and hid its buttons). Scrolling is only for windows taller than the screen itself.
-    const bottomMargin = this.touch ? 150 : 40;
+    const bottomMargin = kwestia ? (this.touch ? 16 : 40) : this.touch ? 150 : 40;
     const y = height - h - bottomMargin >= 12 ? height - h - bottomMargin : Math.max(12, (height - h) / 2);
     title.setY(y + 16 + (headH - title.height) / 2);
     const ty = y + 16 + headH + 10;
@@ -954,6 +987,16 @@ export class UIScene extends Phaser.Scene {
 
     const panel = ramkaKomiks(this, x, y, w, panelH, 0x241a12, { alfa: 0.96, gruba: 3, cien: 6 });
     const items: Phaser.GameObjects.GameObject[] = [panel, title];
+    if (portret && kwestia) {
+      // Only the active speaker. Cache and reuse faces from the character editor.
+      const px = kwestia.prawa ? x + w - rozmiar - 14 : x + 14;
+      const wy = portret === 'gracz' ? undefined : portret;
+      const face = this.portretBohatera(() => {
+        if (this.dialogBox && this.dialogAktualny === d)
+          this.dialogBox.add(this.medalion(px, y + 14, rozmiar, this.portretBohatera(undefined, wy)));
+      }, wy);
+      items.push(...this.medalion(px, y + 14, rozmiar, face));
+    }
     if (P && d.kto) {
       const kto = d.kto;
       items.push(...this.medalion(x + 14, y + 14, P, this.portretRozmowcy(kto, () => {
@@ -992,9 +1035,10 @@ export class UIScene extends Phaser.Scene {
       const linia = wrappedLines[i];
       if (linia.includes(ZNAK_ZADANIA)) zadanie = true;
       else if (!linia.trim()) zadanie = false;
-      const t = this.add.text(x + 16, cursorY, linia.split(ZNAK_ZADANIA).join(''), zadanie
+      const t = this.add.text(tekstX, cursorY, linia.split(ZNAK_ZADANIA).join(''), zadanie
         ? { fontFamily: DIALOG_FONT, fontSize: '19px', fontStyle: 'italic', color: KOLOR_ZADANIA }
         : { fontFamily: DIALOG_FONT, fontSize: '19px', color: '#f6eedb' });
+      if (kwestia?.prawa) t.setX(tekstX + tekstW - t.width);
       scrollRows.push({ y: cursorY, h: lineH, objs: [t], texts: [t] });
       scrollItems.push(t);
       cursorY += lineH;
@@ -1011,7 +1055,7 @@ export class UIScene extends Phaser.Scene {
       const by = cursorY;
       // Brass for the main choices, verdigris-patinated metal for the way out (owner, 26 Oct 2026: no greens/blues).
       const grozny = d.grozny === i;
-      const cicho = grozny || (d.odpowiedzi || d.zamknij !== undefined ? false : stacked ? i === last : i !== 0);
+      const cicho = grozny || (!!kwestia && d.zamknij === i) || (d.odpowiedzi || d.zamknij !== undefined ? false : stacked ? i === last : i !== 0);
       const color = grozny ? 0x8e3324 : cicho ? 0x4f7f72 : 0xc9953f;
       const rect = this.add.rectangle(bx, by, bw, btnH, 0, 0).setOrigin(0);
       const g = ramkaKomiks(this, bx, by, bw, btnH, color, { gruba: 2, cien: 3 });
@@ -1236,7 +1280,8 @@ export class UIScene extends Phaser.Scene {
     let choice: number | null = null;
     const real = this.dialogButtons.filter((b) => b.index >= 0);
     // Keyboard: Space/Enter picks the first button, or "Wyjdź" in a long list.
-    if (x < 0) choice = this.dialogZamknij ?? (real.length > 2 ? real.length - 1 : 0);
+    if (this.dialogAktualny?.wypowiedz?.kolejna) choice = 0;
+    else if (x < 0) choice = this.dialogZamknij ?? (real.length > 2 ? real.length - 1 : 0);
     for (const b of this.dialogButtons) {
       // A scrolled-away button isn't drawn (see redrawScrollVisibility) – a tap at its old screen spot doesn't pick it.
       if (b.scrollable && !b.rect.visible) continue;

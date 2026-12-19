@@ -5,6 +5,7 @@ import { tx } from '../i18n';
 import { item, goodsN, goodsLabel, imbueOf, gear, type Slot, type Place } from '../inventory';
 import { JAKOSCI_BRONI, JAKOSCI_PANCERZA, PLECAK, MIEJSCA, type Miejsce } from '../content/przedmioty';
 import { GRUPY } from '../content/sklepy';
+import { nazwaFlakonu, opisFlakonu, celFlakonu } from './flakony';
 import { esencja } from '../content/esencje';
 import { rzadkoscPrzedmiotu, RZADKOSCI } from '../content/rzadkosc';
 
@@ -69,11 +70,11 @@ export function slotLabel(s: Slot) {
   if ('goods' in s) return goodsLabel(s);
   if ('esencja' in s) {
     const e = esencja(s.esencja);
-    return e ? `${e.nazwa} (${e.minut} min): ${e.opis} Przeciągnij ją na broń.` : s.esencja;
+    return e ? `${nazwaFlakonu(e)} · ${e.minut} min. ${opisFlakonu(e)} ${celFlakonu(e)}` : s.esencja;
   }
   const p = item(s.item);
   const imb = imbueOf(s.item);
-  return p ? `${p.nazwa}${p.opis ? ` – ${p.opis}` : ''}${p.leczenie ? ` Leczy: +${p.leczenie} ${p.leczenie === 1 ? 'serce' : p.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.` : ''}${imb ? ` ${imb.e.ikona} ${imb.e.nazwa}: jeszcze ${imb.minutes} min.` : ''}` : s.item;
+  return p ? `${p.nazwa}${p.opis ? ` – ${p.opis}` : ''}${p.leczenie ? ` Leczy: +${p.leczenie} ${p.leczenie === 1 ? 'serce' : p.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.` : ''}${imb ? ` ${imb.e.ikona} ${nazwaFlakonu(imb.e)} · ${imb.minutes} min.` : ''}` : s.item;
 }
 
 const key = (p: Place) => (p.zone === 'eq' ? p.m : String(p.i));
