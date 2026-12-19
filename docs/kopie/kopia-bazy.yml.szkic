@@ -1,5 +1,5 @@
 # SZKIC – NIEAKTYWNY. S01: codzienna zaszyfrowana kopia bazy + automatyczna próba odtworzenia.
-# Włączenie wymaga decyzji właściciela (patrz docs/kopie/README.md, sekcja „Decyzje”):
+# Włączenie: właściciel wybrał wariant darmowy (19.12.2026); sekrety wg docs/kopie/SEKRETY.md:
 #   sekret  SUPABASE_DB_URL      – adres połączenia z bazą (session pooler, rola postgres) – tylko w GitHub Secrets
 #   zmienna KOPIA_AGE_ODBIORCA   – PUBLICZNY klucz age właściciela (prywatny klucz nigdy nie trafia do GitHuba)
 #   sekrety R2_KOPIE_*           – osobny PRYWATNY kubełek (nie publiczny erpeg-mapy!)
