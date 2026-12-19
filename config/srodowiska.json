@@ -1,0 +1,12 @@
+{
+  "_opis": "S02 • Przypisanie środowisk do serwerów gry. Klucz publikowalny trafia do przeglądarki; żadnych kluczy sekretnych. Dopóki 'wspolnaBaza' = true, PROD i TEST korzystają z tego samego projektu (stan na 19.12.2026). Po założeniu osobnego projektu TEST: wpisz go w 'test', ustaw 'wspolnaBaza' na false – wtedy build TEST z bazą PROD (i odwrotnie) zostanie zatrzymany.",
+  "wspolnaBaza": true,
+  "prod": {
+    "url": "https://iiffchuhrhsjjgmstypx.supabase.co",
+    "klucz": "sb_publishable_lvVeo1Qv3E_4wTQ2oUeI1Q_2_gAgUdA"
+  },
+  "test": {
+    "url": "https://iiffchuhrhsjjgmstypx.supabase.co",
+    "klucz": "sb_publishable_lvVeo1Qv3E_4wTQ2oUeI1Q_2_gAgUdA"
+  }
+}

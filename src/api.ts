@@ -1,13 +1,18 @@
+import { TEST } from './version';
 import { tx } from './i18n';
 import { zapiszExp, odczytajExp, EXP_V2 } from './balans/zapis';
 import { zamykamSesje } from './sesja';
 // Talks to the game server (a Supabase project "erpeg"). All reads and writes
 // go through database functions; the publishable key only allows calling them.
 
-import { TEST } from './version';
 
-const URL = 'https://iiffchuhrhsjjgmstypx.supabase.co/rest/v1/rpc/';
-const KEY = 'sb_publishable_lvVeo1Qv3E_4wTQ2oUeI1Q_2_gAgUdA';
+// S02: the server comes from config/srodowiska.json, checked at build time (vite.config.ts,
+// scripts/srodowisko.mjs). The fallback is only for Node test scripts that import this file.
+declare const __SERWER__: { srodowisko: 'prod' | 'test'; url: string; klucz: string; wspolnaBaza: boolean };
+export const SERWER = typeof __SERWER__ === 'object' ? __SERWER__
+  : { srodowisko: TEST ? 'test' : 'prod', url: 'https://iiffchuhrhsjjgmstypx.supabase.co', klucz: 'sb_publishable_lvVeo1Qv3E_4wTQ2oUeI1Q_2_gAgUdA', wspolnaBaza: true } as const;
+const URL = SERWER.url + '/rest/v1/rpc/';
+const KEY = SERWER.klucz;
 /** For the freeze watchdog (a worker calls the server on its own). */
 export const RPC = { url: URL, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' } };
 
