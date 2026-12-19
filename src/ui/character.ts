@@ -1,3 +1,5 @@
+import { enabled as partyEnabled } from '../party/client';
+import { partyPanel } from './party';
 import { shopName } from './shopData';
 import { skillRow, weaponRows } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
@@ -114,7 +116,7 @@ function kodPostaci() {
 
 let open: HTMLDivElement | null = null;
 
-type Page = 'kufer' | 'postac' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory' | 'opcje';
+type Page = 'party' | 'kufer' | 'postac' | 'stan' | 'zasoby' | 'zadania' | 'ksiega' | 'stwory' | 'opcje';
 /** Narrow screens (the trunk's three columns would stack): each column gets a tab of its own. */
 const narrow = () => window.matchMedia('(max-width: 960px)').matches;
 const pages = (): [Page, string, string][] =>
@@ -212,7 +214,7 @@ export interface CharacterHost {
   tent?: TentAction;
   /** Open here (HUD: the character button, gold → Zasoby, the quest line → the quest log). */
   opcje?: [string, () => void][];
-  page?: 'eq' | 'gold' | 'quests' | 'wyglad';
+  page?: 'eq' | 'gold' | 'party' | 'quests' | 'wyglad';
   /** A goods kind's picture (the game's own textures), for the drum counters. */
   goodsIcon?: (f: Owoc | Grupa) => string | undefined;
   /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
@@ -224,7 +226,7 @@ export interface CharacterHost {
 export function toggleCharacter(host: CharacterHost) {
   if (open) closeCharacter();
   else {
-    if (host.page) page = host.page === 'quests' ? 'zadania' : host.page === 'gold' ? 'zasoby' : 'postac';
+    if (host.page) page = host.page === 'party' ? 'party' : host.page === 'quests' ? 'zadania' : host.page === 'gold' ? 'zasoby' : 'postac';
     show(host);
   }
 }
@@ -959,7 +961,10 @@ function show(host: CharacterHost) {
     tabs.replaceChildren();
     actions.replaceChildren();
     page = fitPage(page);
-    for (const [id, icon, label] of pages()) {
+    const tabsForScreen = pages();
+    if (partyEnabled()) tabsForScreen.splice(-1,0,['party','⚑',tx('Drużyna','Party')]);
+    else if (page === 'party') page = fitPage('kufer');
+    for (const [id, icon, label] of tabsForScreen) {
       const t = el('button', `k-tab${id === page ? ' k-tab-on' : ''}`) as HTMLButtonElement;
       t.type = 'button';
       t.append(el('span', 'k-tab-ic', icon), el('span', 'k-tab-l', label));
@@ -989,6 +994,12 @@ function show(host: CharacterHost) {
       }
       else if (page === 'zasoby') body.append(sectionZasoby());
       else if (page === 'zadania') pageZadania();
+      else if (page === 'party') {
+        const panel = section(tx('Drużyna','Party'));
+        panel.classList.add('d-well');
+        body.append(panel);
+        dispose = partyPanel(panel);
+      }
       else if (page === 'opcje') {
         const panel = el('div', 'k-opcje'), lista = el('section');
         lista.append(el('h3', '', tx('Gra', 'Game')));

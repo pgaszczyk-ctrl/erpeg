@@ -24,9 +24,11 @@ import { OSTROSC, cssSize, watchSpeed } from './screen';
 import { lapOferteInstalacji } from './instalacja';
 import { pelnyEkranOdDotyku } from './ui/poziomo';
 import { szybszeSortowanie } from './sortowanie';
+import { rememberInvite } from './party/client';
 
 // The Google sign-in window only stores the login and closes (no game there).
 if (catchGoogleReturn()) throw new Error('google sign-in window');
+rememberInvite();
 installErrorLog();
 lapOferteInstalacji();
 pelnyEkranOdDotyku();

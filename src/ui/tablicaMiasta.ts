@@ -1,3 +1,5 @@
+import { enabled as partyEnabled } from '../party/client';
+import { partyPanel } from './party';
 // A city board's map (tablica z mapką miasta, owner 2 Nov 2026): the city drawn simply – boundary, main roads,
 // railways, rivers – every way out with two names (a town on the way and the big city the road leads to), where the
 // hero is, the stations and the municipal cannons. A tap on a dot (or a way out) shows its name, address and
@@ -12,6 +14,7 @@ import { IKONA_HUBA, type RodzajHuba } from '../huby';
 
 export interface PunktTablicy { nazwa: string; x: number; y: number; rodzaj: RodzajHuba | 'ty'; adres?: string }
 export interface TablicaHost {
+  board?: string;
   plan: PlanMiasta;
   miasto: string;
   hero: { x: number; y: number };
@@ -178,6 +181,26 @@ export function otworzTablice(h: TablicaHost, onClose?: () => void) {
   srodek.append(canvas, ogloszenia); ramka.append(gora, srodek);
   if (h.kartka) przybijKartke(ramka, h.kartka, ogloszenia);
   przybijPomysl(ramka, ogloszenia);
+  if (h.board && partyEnabled()) {
+    const pin = document.createElement('button');
+    pin.className = 'tb-kartka d-pin';
+    pin.textContent = tx('⚑ Drużyny','⚑ Parties');
+    ogloszenia.append(pin);
+    pin.onclick = () => {
+      ramka.querySelector('.tb-karta,.tb-kartka-duza')?.remove();
+      const overlay = document.createElement('div'), panel = document.createElement('section');
+      overlay.className = 'tb-kartka-duza';
+      panel.className = 'k-well d-board';
+      const back = document.createElement('button');
+      back.className = 'k-plate';
+      back.textContent = tx('‹ Plan miasta','‹ City map');
+      back.onclick = () => { overlay.remove(); pin.focus(); };
+      panel.append(back);
+      overlay.append(panel);
+      ramka.append(overlay);
+      partyPanel(panel,h.board);
+    };
+  }
   root.append(ramka);
   root.onclick = (e) => { if (e.target === root) zamknijTablice(); };
   document.body.append(root);

@@ -188,6 +188,7 @@ class Pracownia {
   private nr = 0;
   readonly gotowe = new Map<string, Klatka>();
   private klatkiBohatera = new Set<string>();
+  private partyFrames = new Set<string>();
   // A scene can be sleeping while a second scene changes gear. Keep only the
   // actual displayed frames alive until their images switch texture or close.
   private wyswietlane = new Map<Klatka, number>();
@@ -233,6 +234,15 @@ class Pracownia {
       const tex = this.textures.addCanvas(key, c);
       tex?.setFilter(Phaser.Textures.FilterMode.NEAREST);
       this.gotowe.set(z.klucz, { klucz: key, baza: d.baza, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze, lina: d.lina });
+      // A stream of different party outfits must not grow the shared texture cache indefinitely.
+      if (z.klucz.startsWith('D03|')) {
+        this.partyFrames.add(z.klucz);
+        if (this.partyFrames.size > 192) {
+          const key = this.partyFrames.values().next().value!;
+          this.partyFrames.delete(key);
+          this.usunKlatkeBohatera(key);
+        }
+      }
       if (z.klucz.startsWith('B|')) {
         this.uzyjKlatkiBohatera(z.klucz);
         const najstarsza = this.klatkiBohatera.values().next().value;
@@ -281,6 +291,7 @@ class Pracownia {
       q.pr = Math.max(q.pr, pr);
     }
     else if (![...this.wToku.values()].some((z) => z.klucz === klucz)) {
+      if (grupa === 'D03' && this.kolejka.filter(z => z.klucz.startsWith('D03|')).length >= 12) return;
       if (grupa === 'B' && pr >= 30 && pr < 50) {
         const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
         if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne.reduce((a,b) => a.pr <= b.pr ? a : b)), 1);

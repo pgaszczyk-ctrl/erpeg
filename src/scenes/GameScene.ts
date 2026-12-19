@@ -68,6 +68,7 @@ import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walk
 import { STALE_HD } from '../content/wyglad';
 import { TestRide, testVehicle, vehicleSpeed } from '../testTransport';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
+import { bindPartyWorld } from '../party/world';
 import { CelowanieReczne, roznicaKata, naciagLuku, zasiegNaciagu, szansaZLuku } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
 import { LudzieChibi, ludzieChibi } from '../chibi/LudzieChibi';
@@ -1970,6 +1971,11 @@ export class GameScene extends Phaser.Scene {
     cam.setBackgroundColor(this.city.loch ? '#07070a' : '#1f4d24');
     this.fitZoom();
     cam.centerOn(this.player.x, this.player.y);
+    if (!this.city.loch && !demo.on && !widok3dAktywny) {
+      bindPartyWorld(this, () => this.scene.isVisible() && !this.wHali && !this.leaving &&
+        !this.travelling && !loadingGame() && !artilleryTransit.active && !this.nocleg?.settled && !this.player.isDead,
+        (x,y) => pointInPolygon(this.vision,x,y));
+    }
     // Fell in a dungeon: carried up and to the nearest hospital (the loss was already taken there).
     if (lochSesja.porazka !== null && !this.city.loch) {
       const kara = lochSesja.porazka;
@@ -3133,6 +3139,26 @@ export class GameScene extends Phaser.Scene {
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
+  }
+
+  /** Screen-space body anchor for the player's own quick signals. Exclude weapons,
+   * which can extend well beyond the chibi, from the tappable area. */
+  partyHeroAnchor() {
+    const p = this.player;
+    if (!live() || !p || p.isDead || !this.scene.isActive() || this.travelling || this.wHali ||
+        this.leaving || this.story.busy || this.witam || loadingGame() || this.nocleg || this.view3d) return null;
+    const chibi = this.ludzik3d?.obrazy()[0] as Phaser.GameObjects.Image | undefined;
+    const figure = chibi?.visible ? chibi : p;
+    if (!figure.visible || figure.alpha <= 0) return null;
+    const cam = this.cameras.main;
+    const screen = this.kameraTerenu?.worldToScreen(figure.x,figure.y) ?? {
+      x:(figure.x-cam.worldView.x)*cam.zoomX/OSTROSC,
+      y:(figure.y-cam.worldView.y)*cam.zoomY/OSTROSC,
+    };
+    const upright = cam.zoomY / (OSTROSC * skrotKamery());
+    const height = chibi?.visible ? CHIBI.wysokosc*.5*upright : figure.displayHeight*upright;
+    const foot = chibi?.visible ? 8*SKALA_POSTACI*upright : (figure.displayHeight-figure.displayOriginY*figure.scaleY)*upright;
+    return { x:screen.x, y:screen.y+foot-height/2, height:Math.max(28,height), width:Math.max(28,height*.67) };
   }
 
   private interactionBlocked() {
@@ -7213,6 +7239,7 @@ export class GameScene extends Phaser.Scene {
       adres: (x, y) => this.city.nearestAddress(x, y, 150) ?? this.whereIs(x, y),
       prowadzi: blisko,
       prowadz: (p) => this.prowadzDo(p && p.rodzaj !== 'ty' ? { nazwa: p.nazwa, ...this.city.toLatLon(p.x, p.y), rodzaj: p.rodzaj, km: 0 } : null),
+      board: t ? kluczTablicy(this.city,t) : undefined,
       kartka: t ? this.kartkaNaTablicy(t) : undefined,
     };
   }

@@ -1,3 +1,5 @@
+import { hasInvite } from '../party/client';
+import { partyHud } from '../ui/party';
 import { klawisz, skroty } from '../skroty';
 import { pokazKamien, kamienOtwarty } from '../ui/kamienMilowy';
 import { mierzScene } from '../odcinki';
@@ -212,6 +214,13 @@ export class UIScene extends Phaser.Scene {
       menu: () => this.openGameMenu(),
       brakPojazdu: () => this.toast('🚲 Nie masz pojazdu. Rower i hulajnogę kupisz w sklepie sportowym.', 3000),
     });
+    this.events.once('shutdown', partyHud(() => {
+      if (this.overlay || this.hasDialog || loadingMapVisible() || isCharacterOpen() ||
+          tablicaOtwarta() || isMinimapOpen() || this.scene.isActive('arena') || this.scene.isActive('hala') ||
+          document.querySelector('#menu, #biwak, #prompt, #chest, #gazeta') ||
+          [...document.querySelectorAll<HTMLElement>('.m-screen')].some(o=>!o.hidden && o.getClientRects().length && getComputedStyle(o).visibility!=='hidden')) return null;
+      return (this.scene.get('game') as GameScene).partyHeroAnchor();
+    }));
     // The telescopic HUD's portrait takes the ☰ corner; its first button opens the same menu.
     this.menuBtn.setVisible(!teleskop());
     this.layout();
@@ -612,6 +621,9 @@ export class UIScene extends Phaser.Scene {
   }
 
   update(time: number) {
+    if (hasInvite() && !loadingMapVisible() && !this.hasDialog && !this.overlay &&
+        !isCharacterOpen() && !tablicaOtwarta() && !isMinimapOpen() && this.scene.isActive('game') &&
+        (this.scene.get('game') as GameScene).firstViewReady()) this.openCharacter('party');
     setHudVehicles(hasTestVehicle('rower'), hasTestVehicle('hulajnoga'), testVehicle);
     this.lowLife(time);
     if (this.pisanie) this.piszDalej(time);
@@ -1298,7 +1310,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   /** The Kufer (ui/character.ts): the world stands still while it is open (owner, 5 Oct 2026). */
-  private openCharacter(page?: 'eq' | 'gold' | 'quests') {
+  private openCharacter(page?: 'party' | 'eq' | 'gold' | 'quests') {
     const game = this.scene.get('game') as GameScene;
     if (!game.player || this.overlay || this.hasDialog) return;
     touchInput.attack = false;
