@@ -267,6 +267,14 @@ class Peer {
     }
     return undefined;
   }
+  /** Any computed step of either gait, nearest direction first. */
+  private krokGdziekolwiek(dir: number) {
+    for (const g of [1, 2]) for (const f of FAZY) for (let d = 0; d <= KIERUNKI / 2; d++) for (const kk of d ? [dir + d, dir - d] : [dir]) {
+      const r = this.gotowa(this.poses[g], kk, f);
+      if (r) return r;
+    }
+    return undefined;
+  }
   private ruchem(p: Poza, bieg: boolean) {
     const key = p.j + (bieg ? 'b' : 'c');
     let r = this.wRuchu.get(key);
@@ -347,12 +355,18 @@ class Peer {
     if (!frame) {
       frame = this.zamow(this.poses[gait], dir, phase, PR.teraz)
         ?? this.najblizsza(this.poses[gait], dir, phase)
-        ?? (gait ? this.najblizsza(this.poses[3 - gait], dir, phase) : undefined)
-        ?? this.najblizsza(this.poses[0], dir, 0);
+        ?? (gait ? this.najblizsza(this.poses[3 - gait], dir, phase) : undefined);
+      // Moving never shows a standing frame (owner, 20 Dec 2026): any computed step, then the atlas's stand-in walker.
+      if (!frame && gait) frame = this.krokGdziekolwiek(dir)
+        ?? this.pool().zastepczyKrok((this.poses[0]?.o as Data | undefined)?.plec === 'k' ? 'k' : 'm', this.k(dir), phase);
+      if (!frame && gait && this.frame?.ruch) frame = this.frame;
+      frame ??= gait ? undefined : this.najblizsza(this.poses[0], dir, 0);
     }
     this.zamowNaZapas(gait, dir, now);
     const pool = this.pool();
-    const scale = .5*CHIBI.wysokosc/CHIBI.detal, foot = 8*SKALA_POSTACI;
+    const scale = .5*CHIBI.wysokosc/(frame?.H ?? CHIBI.detal), foot = 8*SKALA_POSTACI;
+    if (gait && !atak && frame && !frame.ruch) this.image?.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
+    if (!frame && gait) { this.image?.setVisible(false); this.label?.setVisible(false); this.shadow?.setVisible(false); return; }
     if (frame && this.frame !== frame) {
       pool.trzymaj(frame);
       if (this.frame) pool.zwolnij(this.frame);

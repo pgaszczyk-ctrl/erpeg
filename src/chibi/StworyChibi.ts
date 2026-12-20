@@ -13,6 +13,7 @@ import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 import { bezPajakow } from '../ustawieniaGracza';
 import { STROJE_STWOROW, START_STWOROW, PRZEDZIUCH, WIELKI_PRZEDZIUCH, KOPIEC, GLAZ, SKRZYNIA_ZAMKNIETA, type Stroj } from './strojeStworow';
 export { GLADIATOR, STROJE_STWOROW } from './strojeStworow';
+import { KIERUNKI_STWOROW, zChodem, zPodskokiem, wysokoscStwora } from './atlasPozy';
 
 /** Strój stworka w tej chwili i klucz jego klatek (inny dla Przędziucha i kopca). */
 export function strojStwora(a: Slime): { st: Stroj; klucz: string } | null {
@@ -44,8 +45,8 @@ export function stworyChibi(): boolean {
   return true;
 }
 
-const KIERUNKI = 32, KROK_K = CHIBI.katy / KIERUNKI;
-const HOP: [number, number][] = [[0, 1], [0, 1.03]];
+// 16 directions, as in the ready-made atlas (scripts/chibi-atlas.mjs; was 32 computed live).
+const KIERUNKI = KIERUNKI_STWOROW, KROK_K = CHIBI.katy / KIERUNKI;
 const SMIERC = [0.45, 0.95, 1.45];
 
 type Stan = { model: string; H: number; saved: { texture: string; frame: string | number; sx: number; sy: number; ox: number; oy: number; flip: boolean }; yaw: number; k: number; ostatnia?: Klatka };
@@ -57,7 +58,7 @@ export class StworyChibi {
   constructor(private scene: Phaser.Scene) { this.p = pracowniaChibi(scene.textures); }
 
   /** Render height (world px) of an actor's chibi. */
-  private H(a: Slime, st: Stroj) { return Math.min(64, Math.round(20 * st.wys * Math.pow(a.kind.scale || 1, 0.85) * (a.okaz ? OKAZ.powiekszenie : 1))); }
+  private H(a: Slime, st: Stroj) { return wysokoscStwora(st.wys, a.kind.scale, a.okaz ? OKAZ.powiekszenie : 1); }
 
   /** The pose's renderer options and walk phase for what the actor does now. */
   private poza(a: Slime, st: Stroj, now: number): { o: Record<string, unknown>; faza: number; pr: number } {
@@ -77,10 +78,9 @@ export class StworyChibi {
     }
     if (a.vel.lengthSq() > 1 && !a.isDazed(now)) {
       const v = Math.min(2.5, Math.max(0.6, a.vel.length() / 22));
-      return { o: z({ chod: 1 }), faza: Math.floor(((t / 1000) * 2.2 * v) % 1 * 4) / 4, pr: 12 };
+      return { o: zChodem(base), faza: Math.floor(((t / 1000) * 2.2 * v) % 1 * 4) / 4, pr: 12 };
     }
-    const [unos, sy] = HOP[Math.floor(t / 700) % 2];
-    return { o: sy === 1 ? base : z({ unos, sy }), faza: 0, pr: 10 };
+    return { o: Math.floor(t / 700) % 2 ? zPodskokiem(base) : base, faza: 0, pr: 10 };
   }
 
   private katIdx(yaw: number) { const n = KIERUNKI; return ((((Math.round((yaw / (Math.PI * 2)) * n)) % n) + n) % n) * KROK_K; }
@@ -106,6 +106,8 @@ export class StworyChibi {
       const sk = strojStwora(a);
       if (!sk) continue;
       const st = sk.st;
+      // This kind's ready-made frames (fetched once, when it first comes near).
+      if (this.start.has(sk.klucz)) this.p.wczytajAtlas('stwory/' + encodeURIComponent(sk.klucz));
       if (a.x < view.x - 80 || a.x > view.right + 80 || a.y < view.y - 80 || a.y > view.bottom + 80) continue;
       widac.add(a);
       const H = this.H(a, st);
@@ -121,13 +123,15 @@ export class StworyChibi {
       if (idzie) for (const f of [.25,.75]) this.p.klatka(o,k,f,17,H,'S');
       const kl = this.p.klatka(o, k, faza, pr, H, 'S') ?? this.najblizsza(o, k, faza, H)
         ?? (idzie ? this.najblizsza(o,k,faza < .5 ? .25 : .75,H) : undefined)
-        ?? (st.npc ? this.p.klatka(st.o, 0, 0, 30, H, 'N') : undefined);
+        ?? (st.npc && !idzie ? this.p.klatka(st.o, 0, 0, 30, H, 'N') : undefined);
       const start = this.start.get(sk.klucz.replace(/-zw$/, ''));
       const atlas = start !== undefined && this.scene.textures.exists('start-stworow');
       // A late worker reply must never reintroduce a spider, disguise or previous outfit.
       const ostatnia = s?.model === sk.klucz && s.H === H ? s.ostatnia : undefined;
       // Do not flicker back to the fixed 30° boot pose between directional frames.
-      const gotowa = kl ?? (!idzie || !atlas || a.isDead ? ostatnia : undefined);
+      // Never a standing frame while walking (owner, 20 Dec 2026): the last frame only if it was a step too.
+      const gotowa = kl ?? (!idzie || a.isDead || ostatnia?.ruch ? ostatnia : undefined);
+      if (idzie && gotowa && !gotowa.ruch) a.setData('chibiStoiWRuchu', (a.getData('chibiStoiWRuchu') ?? 0) + 1);
       if (!gotowa && !atlas) {
         if (a.visible && !a.isDead && view.contains(a.x, a.y)) this.gotowe = false;
         a.setCrop(0, 0, 0, 0);

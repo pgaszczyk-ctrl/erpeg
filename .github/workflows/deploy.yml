@@ -97,6 +97,12 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.reuse.outputs.run_id == '' || steps.reused.outcome == 'failure'
+      # Ready-made chibi frames (scripts/chibi-atlas.mjs, ~2–3 min): drawn again only when the renderer or outfits change.
+      - uses: actions/cache@v4
+        if: steps.reuse.outputs.run_id == '' || steps.reused.outcome == 'failure'
+        with:
+          path: public/chibi
+          key: chibi-atlas-${{ hashFiles('scripts/chibi-atlas.mjs', 'scripts/chibi-atlas/**', 'src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts', 'src/chibi/strojeLudzi.ts', 'src/chibi/strojeStworow.ts', 'src/chibi/atlasPozy.ts', 'src/content/naPostaci.ts', 'src/content/wygladPostaci.ts', 'src/objects/Slime.ts') }}
       - run: npm run build
         if: steps.reuse.outputs.run_id == '' || steps.reused.outcome == 'failure'
         env:

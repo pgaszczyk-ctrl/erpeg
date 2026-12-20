@@ -2,6 +2,9 @@ import { narysujBron, type BazaKroku, type Stroj } from './bronWRuchu';
 import { zapiszAtak } from '../party/atak';
 import { pozaBiwaku, postep, SEN } from './biwak';
 import { WorkerGrafiki } from '../workerGrafiki';
+import { PamiecKlatek } from './pamiecKlatek';
+import { WYSOKOSC_LUDZI } from './strojeLudzi';
+import { ZASTEPCZY, H_ZASTEPCZY, zChodem } from './atlasPozy';
 // The hero as a small „clay” chibi drawn by code (owner, 24 Nov 2026: „jebiemy się z tymi postaciami 3d… glina…
 // ludzik 20 pixeli super, ataki są świetne, wdrażamy live”; mock-up: claude.ai artifact 7i5WNdz2cJ4ZaQwRMFGcv6).
 // The figure is a handful of 3D primitives (spheres, capsules, rounded boxes – chibi/rysownik.ts) ray-traced pixel by
@@ -83,7 +86,7 @@ function wygladEkwipunku(equip: Record<string, string | null>): Partial<Record<'
 
 export const CHIBI = {
   /** Height in world px. */
-  wysokosc: 24,
+  wysokosc: WYSOKOSC_LUDZI,
   /** Hero texture resolution, independent of NPC size, stride and blade geometry. */
   detal: 36,
   katy: 64,
@@ -172,12 +175,48 @@ type Cios = {
   oburacz?: RuchOburacz; miecz?: WariantMiecza; luk?: WariantLuku; pierwszy: boolean;
 };
 type PunktOstrza = { x: number; y: number; z: number };
-type Klatka = { klucz: string; baza?: BazaKroku; ox: number; oy: number; w: number; h: number; lina?: PunktOstrza; ostrze?: { kontakt?: boolean; koniec: PunktOstrza; srodek: PunktOstrza } };
+type Klatka = { klucz: string; /** Render height (frame px per figure); world scale = 0.5 × CHIBI.wysokosc / H. */ H?: number; /** From the ready-made atlas. */ atlas?: boolean; /** A walking/running frame (legs moving). */ ruch?: boolean; baza?: BazaKroku; ox: number; oy: number; w: number; h: number; lina?: PunktOstrza; ostrze?: { kontakt?: boolean; koniec: PunktOstrza; srodek: PunktOstrza } };
 type OpcjeAtaku = { oburacz?: RuchOburacz; czasMs?: number; mocny?: boolean; strzal?: 'luk' | 'magia'; wir?: boolean; kierowany?: boolean; specjalny?: boolean;
   moznaPchnac?: boolean; luk?: boolean; krok?: Kierunek };
 type Efekt = { typ: string; t0: number; zyc: number; x: number; y: number; vx?: number; vy?: number; kol?: string; seed?: number; r?: number };
 
-interface Zadanie { id: number; klucz: string; o: Record<string, unknown>; yaw: number; faza: number; pr: number; H: number; krok?: boolean }
+interface Zadanie { id: number; klucz: string; o: Record<string, unknown>; yaw: number; faza: number; pr: number; H: number; krok?: boolean; zPamieci?: boolean }
+
+declare const __WERSJA_RYSOWNIKA__: string;
+/** The renderer's version (scripts/chibi-atlas/wersja.mjs): atlases and device-cached frames of another one are ignored. */
+export const WERSJA_RYSOWNIKA = typeof __WERSJA_RYSOWNIKA__ === 'string' ? __WERSJA_RYSOWNIKA__ : '';
+const pamiec = new PamiecKlatek(WERSJA_RYSOWNIKA);
+
+/** Ready-made frames (scripts/chibi-atlas.mjs): full key → its place in an atlas picture. */
+const atlasKlatek = new Map<string, { img: HTMLImageElement; r: number[]; H: number; ruch: boolean }>();
+const atlasy = new Map<string, 'laduje' | 'jest' | 'brak'>();
+function wczytajAtlas(nazwa: string): Promise<void> {
+  if (atlasy.has(nazwa) || !WERSJA_RYSOWNIKA || typeof fetch === 'undefined') return Promise.resolve();
+  atlasy.set(nazwa, 'laduje');
+  const dir = nazwa.includes('/') ? nazwa.slice(0, nazwa.lastIndexOf('/') + 1) : '';
+  return fetch(`chibi/${nazwa}.json`, { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+    .then((m: { wersja: string; png: string; pozy: { p: string; r: number[][] }[] }) => {
+      if (m.wersja !== WERSJA_RYSOWNIKA) throw new Error('old atlas');
+      return new Promise<void>((ok, no) => {
+        const img = new Image();
+        img.onload = () => {
+          for (const { p, r } of m.pozy) {
+            const H = Number(p.split('|')[1]), ruch = /"(chod|bieg)":1/.test(p);
+            for (const f of r) atlasKlatek.set(p + '|' + f[0] + '|' + f[1], { img, r: f, H, ruch });
+          }
+          atlasy.set(nazwa, 'jest');
+          ok();
+        };
+        img.onerror = () => no(new Error('atlas picture'));
+        img.src = `chibi/${dir}${m.png}`;
+      });
+    })
+    .catch(() => { atlasy.set(nazwa, 'brak'); });
+}
+// Townsfolk and the stand-in walkers: wanted on every map, fetched while the menu is up.
+wczytajAtlas('ludzie');
+(window as unknown as { __atlasChibi: unknown }).__atlasChibi = { atlasy, klatek: () => atlasKlatek.size, klucze: () => [...atlasKlatek.keys()], pamiec };
 
 /** One shared pool of workers and the frame cache (several scenes may show the hero). */
 type WynikChibi = (Omit<Klatka, 'klucz'> & { id: number; px: ArrayBuffer }) | {id: number; failed: true};
@@ -230,14 +269,22 @@ class Pracownia {
       this.pompuj();
       return;
     }
-    if (z && this.textures && (!z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera))) {
+    if (z) {
+      if (!z.zPamieci) pamiec.zapisz(z.klucz, { w: d.w, h: d.h, ox: d.ox, oy: d.oy, px: d.px, t: Date.now(), baza: d.baza, ostrze: d.ostrze, lina: d.lina });
+      this.przyjmij(z, d);
+    }
+    this.pompuj();
+  }
+  /** A computed (or device-cached) frame becomes a texture in the cache. */
+  private przyjmij(z: Zadanie, d: Omit<Klatka, 'klucz'> & { px: ArrayBuffer }) {
+    if (this.textures && (!z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera))) {
       const c = document.createElement('canvas');
       c.width = d.w; c.height = d.h;
       c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(d.px), d.w, d.h), 0, 0);
-      const key = 'chibi:' + this.gotowe.size + ':' + d.id;
+      const key = 'chibi:' + ++Pracownia.nrTekstury;
       const tex = this.textures.addCanvas(key, c);
       tex?.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      this.gotowe.set(z.klucz, { klucz: key, baza: d.baza, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze, lina: d.lina });
+      this.gotowe.set(z.klucz, { klucz: key, H: z.H, ruch: !!(z.o.chod || z.o.bieg), baza: d.baza, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze, lina: d.lina });
       // A stream of different party outfits must not grow the shared texture cache indefinitely.
       if (z.klucz.startsWith('D03|')) {
         this.partyFrames.add(z.klucz);
@@ -253,14 +300,45 @@ class Pracownia {
         if (najstarsza && this.klatkiBohatera.size > Pracownia.MAKS_KLATEK_BOHATERA) this.usunKlatkeBohatera(najstarsza);
       }
     }
-    this.pompuj();
+  }
+  private static nrTekstury = 0;
+  /** Frames found in the device cache are read without a worker (the queue's order is kept). */
+  private zPamieci(z: Zadanie) {
+    z.zPamieci = true;
+    this.wToku.set(z.id, z);
+    pamiec.pobierz(z.klucz).then((d) => {
+      this.wToku.delete(z.id);
+      if (d && d.w) this.przyjmij(z, d as Omit<Klatka, 'klucz'> & { px: ArrayBuffer });
+      else { pamiec.klucze.delete(z.klucz); z.zPamieci = false; this.kolejka.push(z); }
+      this.pompuj();
+    });
+  }
+  /** The ready-made atlas frame for this key as a texture (made on first use), or undefined. */
+  private zAtlasu(klucz: string): Klatka | undefined {
+    const a = atlasKlatek.get(klucz);
+    if (!a || !this.textures) return undefined;
+    const [, , ax, ay, cw, ch, dx, dy, w, h, ox, oy] = a.r;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d')!.drawImage(a.img, ax, ay, cw, ch, dx, dy, cw, ch);
+    const key = 'chibi:a' + ++Pracownia.nrTekstury;
+    this.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    const kl: Klatka = { klucz: key, H: a.H, atlas: true, ruch: a.ruch, ox, oy, w, h };
+    this.gotowe.set(klucz, kl);
+    return kl;
   }
   private pompuj() {
-    if (!this.wolne.length || !this.kolejka.length) return;
+    if (!this.kolejka.length) return;
+    // Device-cached frames need no worker.
+    if (pamiec.klucze.size) for (let i = this.kolejka.length - 1; i >= 0; i--) {
+      const z = this.kolejka[i];
+      if (!z.zPamieci && pamiec.ma(z.klucz)) { this.kolejka.splice(i, 1); this.zPamieci(z); }
+    }
+    if (!this.wolne.length) return;
     this.kolejka.sort((a, b) => b.pr - a.pr);
     while (this.wolne.length && this.kolejka.length) {
       const z = this.kolejka.shift()!;
-      if (this.gotowe.has(z.klucz)) continue;
+      if (this.gotowe.has(z.klucz) || this.zAtlasu(z.klucz)) continue;
       this.wToku.set(z.id, z);
       const w = this.wolne.pop()!;
       w.zlec(z.id, z, () => {
@@ -283,7 +361,7 @@ class Pracownia {
   /** The frame if ready, else asks for it (priority pr: higher first). */
   klatka(o: Record<string, unknown>, k: number, faza: number, pr: number, H = CHIBI.detal, grupa = 'B', krok = false): Klatka | undefined {
     const klucz = Pracownia.klucz(o, k, faza, H, grupa);
-    const g = this.gotowe.get(klucz);
+    const g = this.gotowe.get(klucz) ?? this.zAtlasu(klucz);
     if (g) {
       if (grupa === 'B') this.uzyjKlatkiBohatera(klucz);
       return g;
@@ -312,9 +390,22 @@ class Pracownia {
     return undefined;
   }
   static klucz(o: Record<string, unknown>, k: number, faza: number, H: number, grupa: string) { return grupa + '|' + H + '|' + JSON.stringify(o) + '|' + k + '|' + faza; }
-  ma(o: Record<string, unknown>, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { return this.gotowe.get(Pracownia.klucz(o, k, faza, H, grupa)); }
+  ma(o: Record<string, unknown>, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { const kl = Pracownia.klucz(o, k, faza, H, grupa); return this.gotowe.get(kl) ?? this.zAtlasu(kl); }
   /** Like `ma`, with the pose already as JSON (cheap enough to try many angles and phases every frame). */
-  maJson(json: string, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { return this.gotowe.get(grupa + '|' + H + '|' + json + '|' + k + '|' + faza); }
+  maJson(json: string, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { const kl = grupa + '|' + H + '|' + json + '|' + k + '|' + faza; return this.gotowe.get(kl) ?? this.zAtlasu(kl); }
+  /** Loads a ready-made atlas (public/chibi/<nazwa>.json) once; frames come from it from then on. */
+  wczytajAtlas(nazwa: string) { return wczytajAtlas(nazwa); }
+  /** The atlas is in (or failed / not there): no more waiting for it. */
+  atlasGotowy(nazwa: string) { const s = atlasy.get(nazwa); return s === 'jest' || s === 'brak'; }
+  /**
+   * A stand-in walking frame from the atlas (a plain recruit of that gender, nearest of its 8 directions) for the
+   * hero / a party member whose own walking frames are not computed yet – never a standing frame in motion.
+   */
+  zastepczyKrok(plec: 'k' | 'm', k: number, faza: number): Klatka | undefined {
+    const json = JSON.stringify(zChodem(ZASTEPCZY[plec]));
+    const kk = ((Math.round(k / 8) * 8) % CHIBI.katy + CHIBI.katy) % CHIBI.katy;
+    return this.maJson(json, kk, Math.floor(faza * 4) % 4 / 4, H_ZASTEPCZY, 'Z');
+  }
   private uzyjKlatkiBohatera(klucz: string) {
     this.klatkiBohatera.delete(klucz);
     this.klatkiBohatera.add(klucz);
@@ -896,6 +987,8 @@ export class LudzikChibi {
         // until the new profile is ready, not the last dodge or idle texture.
         kl ??= this.najblizsza(bazowy, kier, faza)
           ?? this.najblizsza(bieg ? this.z({ chod: 1 }) : this.z({ bieg: 1, pochyl: .22 }), kier, faza)
+          ?? this.krokGdziekolwiek(bazowy, kier)
+          ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza)
           ?? this.najblizsza(this.strojO, kier, 0);
       }
     } else if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
@@ -929,6 +1022,9 @@ export class LudzikChibi {
           kl = this.najblizsza(bazowy, kier, (f + offset) % 1, 8);
           if (kl) break;
         }
+        // Still nothing: any computed step of this outfit, then the atlas's stand-in walker – never standing.
+        kl ??= this.krokGdziekolwiek(bazowy, kier) ?? this.krokGdziekolwiek(this.z(bieg ? { chod: 1 } : { bieg: 1, pochyl: .22 }), kier)
+          ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza);
       }
     } else kl = p.klatka(o, k, faza, 20);
     // A ready pose facing backwards is worse than a neutral one at the correct angle.
@@ -948,6 +1044,8 @@ export class LudzikChibi {
     }
     // A cache miss is not a request to bring back the legacy player sheet.
     // Keep following the player with the last complete pose during a gear swap.
+    // Walking must never show a standing frame (owner, 20 Dec 2026): the stand-in walker before the last frame.
+    if (!kl && idzie && !unik && !this.biwak) kl = p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', k, faza);
     kl ??= this.ostatniaKlatka;
     if (!kl) {
       // Nothing computed yet: keep the drawn hero hidden for a moment, then show him until frames are in.
@@ -955,7 +1053,9 @@ export class LudzikChibi {
       else this.schowaj(player);
       return;
     }
-    const sc = MAPA_NA_TEKSEL * this.skala;
+    // Frames of another render height (the atlas's stand-in walker) keep the same size on the map.
+    const naTeksel = kl.H && kl.H !== CHIBI.detal ? .5 * CHIBI.wysokosc / kl.H : MAPA_NA_TEKSEL;
+    const sc = naTeksel * this.skala, stopaTekstury = 8 * SKALA_POSTACI / naTeksel;
     if (!this.image || !this.image.scene) {
       this.image = this.scene.add.image(player.x, player.y, kl.klucz);
       this.image.setData('chibiObraz', true).setData('chibiStopa', STOPA_TEKSTURY);
@@ -980,7 +1080,7 @@ export class LudzikChibi {
       tex.refresh();
       tekstura = tex.key;
     }
-    this.image.setTexture(tekstura).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - STOPA_TEKSTURY) / kl.h)
+    this.image.setTexture(tekstura).setScale(sc).setOrigin(kl.ox / kl.w, (kl.oy - stopaTekstury) / kl.h)
       .setPosition(player.x, player.y).setDepth(player.depth).setAlpha(player.alpha).setVisible(true);
     if(player.immersion) this.image.setCrop(0,0,kl.w,Math.max(1,kl.oy-player.immersion/sc));
     else if(this.image.isCropped) this.image.setCrop();
@@ -1020,6 +1120,8 @@ export class LudzikChibi {
           .lineBetween(x,y,x-player.unikX*len,y-player.unikY*len);
       }
     }
+    // Test counter: frames shown while plainly walking that are not walking frames (must stay 0).
+    if (idzie && !unik && !this.biwak && !cc && !cel && !kl.ruch) this.image.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
     if (this.ostatniaKlatka !== kl) {
       p.trzymaj(kl);
       if (this.ostatniaKlatka) p.zwolnij(this.ostatniaKlatka);
@@ -1053,6 +1155,12 @@ export class LudzikChibi {
     }
     if (this.smuga.length > 48) this.smuga.shift();
     this.rysujEfekty(now, player.depth);
+  }
+
+  /** Any computed step of this pose: nearest angle, any of the 4 phases. */
+  private krokGdziekolwiek(o: Record<string, unknown>, k: number) {
+    for (const f of [0, .25, .5, .75]) { const r = this.najblizsza(o, k, f); if (r) return r; }
+    return undefined;
   }
 
   /** Nearest computed angle of the same pose. */

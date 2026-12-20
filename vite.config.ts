@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { execSync } from 'node:child_process';
+import { wersjaRysownika } from './scripts/chibi-atlas/wersja.mjs';
 
 // Which code a build is (shown on the test server): short commit + date.
 const commit = (() => {
@@ -16,7 +17,8 @@ const build = `${commit} ${new Date().toISOString().slice(0, 16).replace('T', ' 
 // Game, admin and the separate test2 map laboratory.
 export default defineConfig({
   base: './',
-  define: { __BUILD__: JSON.stringify(build) },
+  // __WERSJA_RYSOWNIKA__: the chibi renderer's version – the game ignores frame atlases/cached frames of another one.
+  define: { __BUILD__: JSON.stringify(build), __WERSJA_RYSOWNIKA__: JSON.stringify(wersjaRysownika()) },
   // version.json next to the page: a running game checks it for a new version (src/update.ts).
   plugins: [{ name: 'version-json', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) }); } }],
   build: {
