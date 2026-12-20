@@ -36,7 +36,10 @@ select case relkind when 'S' then 'sekwencja' when 'v' then 'widok' when 'm' the
          case when relkind in ('v','m') then pg_get_viewdef(t.oid) end))
   from tab t
 union all
-select 'ograniczenie', t.nazwa||'.'||co.conname, md5(pg_get_constraintdef(co.oid))
+-- CHECK bez nawiasów: po odtworzeniu Postgres spłaszcza zagnieżdżone AND ((A AND B) AND C → A AND B AND C),
+-- logika ta sama, tekst inny.
+select 'ograniczenie', t.nazwa||'.'||co.conname,
+       md5(case when co.contype = 'c' then regexp_replace(pg_get_constraintdef(co.oid), '[()]', '', 'g') else pg_get_constraintdef(co.oid) end)
   from pg_constraint co join tab t on t.oid=co.conrelid
 union all
 select 'indeks', t.nazwa||'.'||ic.relname, md5(pg_get_indexdef(i.indexrelid))
