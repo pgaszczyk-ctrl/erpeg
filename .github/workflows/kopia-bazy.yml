@@ -57,8 +57,9 @@ jobs:
           $P/pg_dump "$DB" -Fc -n public -n party_d02_private -n exp1129 -f gra.dump
           $P/pg_dump "$DB" -Fc -t auth.users -t auth.identities -f konta.dump
           $P/psql "$DB" -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
+          $P/psql "$DB" -X -q -At -F$'\t' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk-szczegoly.sql > szczegoly-zrodlo.txt
           echo "CZAS_KOPII=$(( $(date +%s) - S ))" >> "$GITHUB_ENV"
-          7z a -t7z -mhe=on -mx=9 -p"$H" "exp-lore-$T.7z" gra.dump konta.dump odcisk-zrodlo.txt >/dev/null
+          7z a -t7z -mhe=on -mx=9 -p"$H" "exp-lore-$T.7z" gra.dump konta.dump odcisk-zrodlo.txt szczegoly-zrodlo.txt >/dev/null
           7z t -p"$H" "exp-lore-$T.7z" >/dev/null
           sha256sum "exp-lore-$T.7z" > "exp-lore-$T.sha256"
           echo "ROZMIAR=$(du -k "exp-lore-$T.7z" | cut -f1)" >> "$GITHUB_ENV"
@@ -85,6 +86,7 @@ jobs:
           odtworz --no-owner -L lista.txt odtw/gra.dump
           PGOPTIONS="-c exp.cel=kopia-robocza" $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -f scripts/kopie/po-odtworzeniu.sql
           $P/psql $C -d gra -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-kopia.txt
+          $P/psql $C -d gra -X -q -At -F$'\t' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk-szczegoly.sql > szczegoly-kopia.txt
           CZAS=$(( $(date +%s) - S ))
           ZR=$(grep '^SCHEMAT_RAZEM' odtw/odcisk-zrodlo.txt | cut -d' ' -f2-); KO=$(grep '^SCHEMAT_RAZEM' odcisk-kopia.txt | cut -d' ' -f2-)
           WZ=$(grep '^wiersze' odtw/odcisk-zrodlo.txt | cut -d' ' -f3); WK=$(grep '^wiersze' odcisk-kopia.txt | cut -d' ' -f3)
@@ -92,9 +94,13 @@ jobs:
           echo "::notice title=Odtworzenie::kopia ${CZAS_KOPII}s, odtworzenie ${CZAS}s, archiwum ${ROZMIAR} KB, schemat źródła ${ZR}, schemat kopii ${KO}, wiersze kopii ≤ źródła: $([ "${WK:-0}" -le "${WZ:-0}" ] && echo tak || echo NIE)"
           if [ "$ZR" != "$KO" ]; then
             diff <(grep -v '^wiersze' odtw/odcisk-zrodlo.txt) <(grep -v '^wiersze' odcisk-kopia.txt) | grep -v '^wiersze' || true
+            # Różniące się obiekty: tylko rodzaj + skrót md5 nazwy (bez nazw w publicznym logu; rozszyfrowanie na bazie).
+            awk -F'\t' 'NR==FNR { if ($1!="wiersze") z[$1"\t"$2]=$3; next } $1!="wiersze" { k=$1"\t"$2; if (!(k in z)) print "tylko_kopia", k; else if (z[k]!=$3) print "inny", k; delete z[k] } END { for (k in z) print "tylko_zrodlo", k }' \
+              odtw/szczegoly-zrodlo.txt szczegoly-kopia.txt | head -60 | while IFS=' ' read -r typ k; do
+                printf '%s %s %s\n' "$typ" "${k%%$'\t'*}" "$(printf %s "${k#*$'\t'}" | md5sum | cut -c1-12)"; done
             echo "::warning title=Schemat::odcisk kopii różni się od źródła (różnice powyżej: tylko nazwy rodzajów i skróty)"
           fi
-          rm -rf odtw gra.dump konta.dump odcisk-zrodlo.txt   # jawne pliki nie opuszczają maszyny
+          rm -rf odtw gra.dump konta.dump odcisk-zrodlo.txt szczegoly-zrodlo.txt szczegoly-kopia.txt   # jawne pliki nie opuszczają maszyny
       - name: Wysyłka zaszyfrowanej kopii do prywatnego kubełka
         env:
           AWS_ACCESS_KEY_ID: '${{ secrets.R2_KOPIE_KEY_ID }}'
