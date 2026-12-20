@@ -151,13 +151,19 @@ begin
   if op='sync' and xy is not null then
     if jsonb_typeof(xy)<>'object' then return denied; end if;
     if not coalesce(
-      xy - array['lat','lon','angle','level','walking','lift'] = '{}'::jsonb
+      xy - array['lat','lon','angle','level','walking','lift','attack','attackKind','attackAngle'] = '{}'::jsonb
       and xy->'lat' between '-90'::jsonb and '90'::jsonb
       and xy->'lon' between '-180'::jsonb and '180'::jsonb
       and xy->'angle' between '-3.15'::jsonb and '3.15'::jsonb
       and xy->'lift' between '-128'::jsonb and '128'::jsonb
       and xy->'level' in ('-1'::jsonb,'0'::jsonb,'1'::jsonb)
-      and jsonb_typeof(xy->'walking')='boolean',false)
+      and jsonb_typeof(xy->'walking')='boolean'
+      -- Optional last attack, shown to the party as an animation only (no damage, no target).
+      and case when xy ? 'attack' then
+        coalesce(xy->>'attack','') ~ '^[1-9][0-9]{0,5}$' and jsonb_typeof(xy->'attack')='number'
+        and coalesce(xy->>'attackKind','') in ('cios','mocny','luk','czar')
+        and jsonb_typeof(xy->'attackAngle')='number' and xy->'attackAngle' between '-3.15'::jsonb and '3.15'::jsonb
+        else not (xy ? 'attackKind' or xy ? 'attackAngle') end,false)
     then return denied; end if;
   end if;
   if op in ('join','boardJoin','create') or (op='sync' and p_hero is not null and p_hero<>'{}'::jsonb) then

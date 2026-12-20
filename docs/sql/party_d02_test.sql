@@ -37,6 +37,14 @@ begin
   assert public.party_d02(tokens[3],'test','{"op":"read"}','{}')#>>'{poses,0,pose,lat}'='51.26';
   assert public.party_d02(tokens[5],'test','{"op":"read"}','{}')->'poses'='[]'::jsonb;
   assert public.party_d02(tokens[2],'test',jsonb_set(walk,'{pose,lat}','99'),'{}')->>'error'='denied';
+  -- The last attack travels with the pose (animation only); malformed attacks are refused.
+  assert public.party_d02(tokens[3],'test',walk || '{"pose":{"lat":51.26,"lon":22.55,"walking":false,"level":0,"lift":0,"angle":1.1,"attack":7,"attackKind":"mocny","attackAngle":-0.5}}','{}')->>'error' is null;
+  assert jsonb_path_exists(public.party_d02(tokens[4],'test','{"op":"read"}','{}'),'$.poses[*] ? (@.pose.attack == 7 && @.pose.attackKind == "mocny")');
+  assert public.party_d02(tokens[3],'test',jsonb_set(walk,'{pose,attackKind}','"mocny"'),'{}')->>'error'='denied';
+  assert public.party_d02(tokens[3],'test',walk || '{"pose":{"lat":51.26,"lon":22.55,"walking":false,"level":0,"lift":0,"angle":1.1,"attack":7,"attackKind":"ogien","attackAngle":0}}','{}')->>'error'='denied';
+  assert public.party_d02(tokens[3],'test',walk || '{"pose":{"lat":51.26,"lon":22.55,"walking":false,"level":0,"lift":0,"angle":1.1,"attack":"7","attackKind":"cios","attackAngle":0}}','{}')->>'error'='denied';
+  assert public.party_d02(tokens[3],'test',walk || '{"pose":{"lat":51.26,"lon":22.55,"walking":false,"level":0,"lift":0,"angle":1.1,"attack":0,"attackKind":"cios","attackAngle":0}}','{}')->>'error'='denied';
+  assert public.party_d02(tokens[3],'test','{"op":"sync","pose":null}','{}')->>'error' is null;
   assert public.party_d02(tokens[2],'test','{"op":"sync","pose":null}','{}')->'poses'='[]'::jsonb;
   assert public.party_d02(tokens[1],'test','{"op":"signal","signal":"ready"}','{}')#>>'{party,ping,signal}'='ready';
   assert public.party_d02(tokens[2],'test','{"op":"read"}','{}')#>>'{party,ping,name}'='D02 Fixture 1';

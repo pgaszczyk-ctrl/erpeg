@@ -287,18 +287,51 @@ async function check() {
     await a.keyboard.up('d');
     console.log('remote movement after keyboard',await waitPeer(b,'Jam',remoteA));
     await shot(b,'walk-phone');
+    // The remote copy moves its legs while walking (frames change), soon after the walk starts.
+    const remote = (p,name,key)=>p.evaluate(([n,k])=>__game.scene.getScene('game').children.list
+      .find(c=>c.name==='party-hero:'+n)?.getData(k)??null,[name,key]);
+    const k0 = await remote(b,'Jam','partyKlatki');
+    const walkStart = Date.now();
+    await a.keyboard.down('a');
+    await b.waitForFunction(k0=>(__game.scene.getScene('game').children.list
+      .find(c=>c.name==='party-hero:Jam')?.getData('partyKlatki')??0)>=k0+3,k0,{timeout:8000,polling:30});
+    console.log('remote legs moving after',Date.now()-walkStart,'ms');
+    await a.waitForTimeout(1200);
+    await a.keyboard.up('a');
+    const k1 = await remote(b,'Jam','partyKlatki');
+    assert(k1-k0>=6,'remote legs barely moved: '+(k1-k0)+' frames');
+    // An attack is shown on the other client (the counter travels with the pose). Arceus swings the
+    // stick (Jam's training sword needs more skill than the fixture has, so it cannot swing).
+    await b.waitForTimeout(900);
+    const seenAttack = a.waitForFunction(()=>__game.scene.getScene('game').children.list
+      .find(c=>c.name==='party-hero:Arceus')?.getData('partyAtak'),null,{timeout:8000,polling:20});
+    const attackStart = Date.now();
+    const swungAt = await attack(b);
+    await b.keyboard.press('Space');
+    const kind = await (await seenAttack).jsonValue();
+    assert.notEqual(await attack(b),swungAt);
+    console.log('remote attack',kind,'after',Date.now()-attackStart,'ms');
+    assert(['cios','mocny'].includes(kind));
+    await a.waitForTimeout(120);
+    await shot(a,'atak-PC');
+    await b.evaluate(async()=>{if(document.fullscreenElement) await document.exitFullscreen()});
+    await b.waitForTimeout(300);
     // The trigger follows the hero after movement and quarter-turn.
     await anchorCheck(b);
     await a.evaluate(()=>__game.scene.getScene('game').kameraTerenu?.turn());
     await a.waitForTimeout(850);
     await anchorCheck(a);
     await shot(a,'rotated');
+    await b.evaluate(async()=>{if(document.fullscreenElement) await document.exitFullscreen()});
+    await b.waitForTimeout(300);
     await b.setViewportSize({width:390,height:844});
     await b.waitForTimeout(700);
     await trigger(b).tap();
     await choices(b).waitFor({timeout:8000});
     await shot(b,'sygnaly-bohater-pion');
     await trigger(b).tap();
+    await b.evaluate(async()=>{if(document.fullscreenElement) await document.exitFullscreen()});
+    await b.waitForTimeout(300);
     await b.setViewportSize({width:844,height:390});
     await b.waitForTimeout(600);
     console.log('D01 hero tap, touch drag, joystick, signal bubble, rotation OK');

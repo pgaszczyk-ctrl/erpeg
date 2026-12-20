@@ -1,4 +1,5 @@
 import { narysujBron, type BazaKroku, type Stroj } from './bronWRuchu';
+import { zapiszAtak } from '../party/atak';
 import { pozaBiwaku, postep, SEN } from './biwak';
 import { WorkerGrafiki } from '../workerGrafiki';
 // The hero as a small „clay” chibi drawn by code (owner, 24 Nov 2026: „jebiemy się z tymi postaciami 3d… glina…
@@ -205,6 +206,9 @@ class Pracownia {
   private strojBohatera = '';
   private static MAKS_KLATEK_BOHATERA = 440;
   private static MAKS_NOWYCH_POZ = 48;
+  /** Party members: frames kept (walk/run/stand × 16 directions × 4 phases + attacks) and requests waiting. */
+  private static MAKS_KLATEK_DRUZYNY = 448;
+  private static MAKS_DRUZYNY_W_KOLEJCE = 24;
   /** Textures per scene's texture manager are the same game-wide (Phaser shares one manager). */
   textures?: Phaser.Textures.TextureManager;
   constructor() {
@@ -237,7 +241,7 @@ class Pracownia {
       // A stream of different party outfits must not grow the shared texture cache indefinitely.
       if (z.klucz.startsWith('D03|')) {
         this.partyFrames.add(z.klucz);
-        if (this.partyFrames.size > 192) {
+        if (this.partyFrames.size > Pracownia.MAKS_KLATEK_DRUZYNY) {
           const key = this.partyFrames.values().next().value!;
           this.partyFrames.delete(key);
           this.usunKlatkeBohatera(key);
@@ -291,7 +295,13 @@ class Pracownia {
       q.pr = Math.max(q.pr, pr);
     }
     else if (![...this.wToku.values()].some((z) => z.klucz === klucz)) {
-      if (grupa === 'D03' && this.kolejka.filter(z => z.klucz.startsWith('D03|')).length >= 12) return;
+      if (grupa === 'D03') {
+        // Party members' poses change faster than they are drawn: the oldest waiting one is the stalest,
+        // so it makes room instead of refusing the new request (it used to freeze their legs).
+        const czeka = this.kolejka.filter(z => z.klucz.startsWith('D03|'));
+        if (czeka.length >= Pracownia.MAKS_DRUZYNY_W_KOLEJCE)
+          this.kolejka.splice(this.kolejka.indexOf(czeka.reduce((a, b) => a.pr < b.pr || (a.pr === b.pr && a.id < b.id) ? a : b)), 1);
+      }
       if (grupa === 'B' && pr >= 30 && pr < 50) {
         const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
         if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne.reduce((a,b) => a.pr <= b.pr ? a : b)), 1);
@@ -303,6 +313,8 @@ class Pracownia {
   }
   static klucz(o: Record<string, unknown>, k: number, faza: number, H: number, grupa: string) { return grupa + '|' + H + '|' + JSON.stringify(o) + '|' + k + '|' + faza; }
   ma(o: Record<string, unknown>, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { return this.gotowe.get(Pracownia.klucz(o, k, faza, H, grupa)); }
+  /** Like `ma`, with the pose already as JSON (cheap enough to try many angles and phases every frame). */
+  maJson(json: string, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { return this.gotowe.get(grupa + '|' + H + '|' + json + '|' + k + '|' + faza); }
   private uzyjKlatkiBohatera(klucz: string) {
     this.klatkiBohatera.delete(klucz);
     this.klatkiBohatera.add(klucz);
@@ -551,6 +563,9 @@ export class LudzikChibi {
       }
     }
     this.cios = { rodzaj, oburacz: opcje.oburacz, wariant, p: 0, D, kat: this.kat, miecz, luk, pierwszy: true };
+    // Party members see the same blow (src/party/world.ts).
+    zapiszAtak(rodzaj === 'luk' ? 'luk' : rodzaj === 'magia' ? 'czar'
+      : opcje.mocny || opcje.wir || opcje.oburacz || wariant === 'C' ? 'mocny' : 'cios', this.kat);
     this.ostatniWariant = opcje.oburacz ?? miecz ?? luk ?? (rodzaj === 'miecz' ? wariant : rodzaj);
     this.walkaDo = now + CHIBI.walkaMs;
     this.smuga.length = 0;

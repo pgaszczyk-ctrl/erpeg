@@ -6,10 +6,13 @@ import { SKALA_POSTACI } from '../skala';
 import { FRYZURY, SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { CHIBI, pracowniaChibi, type Klatka } from '../chibi/LudzikChibi';
 import type { Hero } from './protocol';
+import { ostatniAtak, RODZAJE_ATAKU, type RodzajAtaku } from './atak';
 
 // Cosmetic data only. Coordinates come from the character on the game map.
 // Angle is measured from south towards east, independently of camera rotation.
-export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; lift: number };
+export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; lift: number;
+  /** The last attack (counter 1…999999, kind, facing measured like `angle`), sent for 1.5 s after it starts. */
+  attack?: number; attackKind?: RodzajAtaku; attackAngle?: number };
 type Report = { seat: number; pose: Pose; ageMs: number };
 type Data = Record<string, unknown>;
 const record = (v: unknown): Data => v && typeof v === 'object' && !Array.isArray(v) ? v as Data : {};
@@ -54,7 +57,10 @@ export function safeOutfit(outfit: Data): Data {
 
 function valid(p: Pose) {
   return p && between(p.lat,-90,90) && between(p.lon,-180,180) && between(p.angle,-3.15,3.15) &&
-    typeof p.walking === 'boolean' && [-1,0,1].includes(p.level) && between(p.lift,-128,128);
+    typeof p.walking === 'boolean' && [-1,0,1].includes(p.level) && between(p.lift,-128,128) &&
+    (p.attack === undefined ? p.attackKind === undefined && p.attackAngle === undefined
+      : Number.isSafeInteger(p.attack) && between(p.attack,1,999999) &&
+        RODZAJE_ATAKU.includes(p.attackKind as RodzajAtaku) && between(p.attackAngle,-3.15,3.15));
 }
 
 type Host = Phaser.Scene & { city: CityMap; player: Player };
@@ -87,9 +93,15 @@ export function localPose(): Pose | null {
   if (!street?.ready() || document.hidden) return null;
   const { host, south } = street, p = host.player;
   const {lat,lon} = host.city.toLatLon(p.x,p.y);
-  const pose = { lat:+lat.toFixed(7), lon:+lon.toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
+  const pose: Pose = { lat:+lat.toFixed(7), lon:+lon.toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
     angle:+turn(Math.atan2(p.facing.x,p.facing.y) - south).toFixed(4),
     walking: !host.scene.isPaused() && p.vel.lengthSq() > 1 };
+  const atak = ostatniAtak();
+  if (atak) {
+    pose.attack = atak.numer;
+    pose.attackKind = atak.rodzaj;
+    pose.attackAngle = +turn(atak.kat - south).toFixed(4);
+  }
   return valid(pose) ? pose : null;
 }
 
@@ -139,6 +151,19 @@ function draw() {
   if (!peers.size) clearPeers();
 }
 
+// Frames of party members are computed by the shared chibi workers. Above townsfolk (≤ 26) and creatures,
+// below the player's own hero (30–50), so the remote legs move without slowing the local hero.
+const PR = { teraz: 29, krok: 28, stoi: 27, atak: 29.5, zapas: 21 };
+/** Four step phases, like the hero and the townsfolk (eight doubled the frames to compute). */
+const FAZY = [0, .25, .5, .75];
+const KIERUNKI = 16;
+const CZAS_ATAKU: Record<RodzajAtaku, number> = { cios: 340, mocny: 460, luk: 420, czar: 450 };
+/** A received attack waits at most this long for its first frame, then plays with what is ready. */
+const CZEKAJ_NA_ATAK = 350;
+type Poza = { o: Data; j: string };
+const poza = (o: Data): Poza => ({ o, j: JSON.stringify(o) });
+type Atak = { kind: RodzajAtaku; angle: number; lista: Poza[]; od?: number; zgloszony: number };
+
 class Peer {
   private image?: Phaser.GameObjects.Image;
   private label?: Phaser.GameObjects.Text;
@@ -149,8 +174,18 @@ class Peer {
   private duration = 0;
   private started = 0;
   private step = 0;
-  private poses: Data[] = [];
+  private poses: Poza[] = [];
+  private ataki: Record<string, Poza[]> = {};
+  private wRuchu = new Map<string, Poza>();
   private key = '';
+  private bieg = false;
+  private lastAttack?: number;
+  private kolejka: Omit<Atak, 'lista' | 'zgloszony'>[] = [];
+  private atak?: Atak;
+  private wariantB = false;
+  private zamowione = '';
+  private zamowioneDo = 0;
+  private klatki = 0;
   expires = 0;
   constructor(private map: Street, private name: string, private x: number, private y: number, private pose: Pose) {
     this.from = this.to = { x,y,lift:pose.lift,angle:pose.angle };
@@ -170,9 +205,31 @@ class Peer {
     if (this.key !== key) {
       this.key = key;
       const base = { ...outfit, detalBohatera:true, cyklModelu:40/(CHIBI.wysokosc*CHIBI.cyklNaPx) };
-      this.poses = [{...base,oddech:1}, {...base,chod:1}, {...base,bieg:1,pochyl:.22}];
+      this.poses = [poza({...base,oddech:1}), poza({...base,chod:1}), poza({...base,bieg:1,pochyl:.22})];
+      // The same coarse arm poses the hero uses for a blow while walking (LudzikChibi PZ_KROK).
+      const z = (p: Data) => poza({ ...base, poza: p });
+      const zamach = [-.9,.6,2.1,3.3].map(a => z({typ:'zamach',a}));
+      this.ataki = {
+        cios: zamach, cios2: [...zamach].reverse(),
+        mocny: [-.9,.6,2.1,2.1].map(a => z({typ:'cios',a})),
+        luk: [z({typ:'luk',a:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0})],
+        czar: [z({typ:'czar',a:0}), z({typ:'czar',a:1}), z({typ:'czar',a:1})],
+      };
+      this.wRuchu.clear();
+      this.zamowione = '';
     }
     this.pose = pose;
+    // A new attack counter = attacks since the last report (several between two reports play in a row).
+    // An attack already under way when the member first shows up plays only if it is fresh.
+    if (this.lastAttack === undefined) {
+      this.lastAttack = pose.attack ?? 0;
+      if (pose.attack !== undefined && ageMs < 400) this.kolejka.push({ kind: pose.attackKind!, angle: pose.attackAngle! });
+    } else if (pose.attack !== undefined && pose.attack !== this.lastAttack) {
+      const diff = this.lastAttack ? (pose.attack - this.lastAttack + 999999) % 999999 : 1;
+      for (let i = 0; i < (diff >= 1 && diff <= 3 ? diff : 1); i++)
+        if (this.kolejka.length < 3) this.kolejka.push({ kind: pose.attackKind!, angle: pose.attackAngle! });
+      this.lastAttack = pose.attack;
+    }
     // Duplicate reports do not restart a stride. Never run through intervening
     // streets after fast travel, scene changes or a long network interruption.
     if (x === this.to.x && y === this.to.y && pose.angle === this.to.angle && pose.lift === this.to.lift) return;
@@ -183,6 +240,76 @@ class Peer {
     this.duration = snap ? 0 : this.started ? Math.min(650,Math.max(260,now-this.started)) : 410;
     this.started = now;
     if (snap) { this.x = x; this.y = y; }
+    // Walk or run like the local hero does (CHIBI.biegOd of the walking speed), from the real speed.
+    if (!snap) {
+      const v = Math.hypot(x-from.x,y-from.y) / this.duration * 1000;
+      this.bieg = v >= this.map.host.player.speed * (CHIBI.biegOd + (this.bieg ? -.07 : .05));
+    }
+  }
+
+  private pool() { return pracowniaChibi(this.map.host.textures); }
+  private k(dir: number) { return (((dir % KIERUNKI) + KIERUNKI) % KIERUNKI) * CHIBI.katy / KIERUNKI; }
+  private zamow(p: Poza, dir: number, faza: number, pr: number) {
+    return this.pool().klatka(p.o, this.k(dir), faza, pr, CHIBI.detal, 'D03');
+  }
+  private gotowa(p: Poza, dir: number, faza: number) {
+    return this.pool().maJson(p.j, this.k(dir), faza, CHIBI.detal, 'D03');
+  }
+  /** The nearest frame already drawn: same pose, nearest angle first, then any step phase. */
+  private najblizsza(p: Poza, dir: number, faza: number) {
+    for (let d = 0; d <= KIERUNKI / 2; d++) for (const kk of d ? [dir + d, dir - d] : [dir]) {
+      const r = this.gotowa(p, kk, faza);
+      if (r) return r;
+    }
+    for (const f of FAZY) if (f !== faza) for (let d = 0; d <= 2; d++) for (const kk of d ? [dir + d, dir - d] : [dir]) {
+      const r = this.gotowa(p, kk, f);
+      if (r) return r;
+    }
+    return undefined;
+  }
+  private ruchem(p: Poza, bieg: boolean) {
+    const key = p.j + (bieg ? 'b' : 'c');
+    let r = this.wRuchu.get(key);
+    if (!r) this.wRuchu.set(key, r = poza({ ...p.o, ...(bieg ? { bieg: 1 } : { chod: 1 }) }));
+    return r;
+  }
+  private atakiBroni() {
+    const b = (this.poses[0]?.o as Data | undefined)?.bron;
+    return this.ataki[b === 'luk' ? 'luk' : b === 'kostur' ? 'czar' : 'cios'] ?? [];
+  }
+  /** Ahead of time: this direction's whole step cycle, standing, and the weapon's blow. */
+  private zamowNaZapas(gait: number, dir: number, now: number) {
+    const key = gait + '|' + dir;
+    if (key === this.zamowione && now < this.zamowioneDo) return;
+    this.zamowione = key;
+    this.zamowioneDo = now + 700;
+    if (gait) for (const f of FAZY) this.zamow(this.poses[gait], dir, f, PR.krok);
+    this.zamow(this.poses[0], dir, 0, PR.stoi);
+    for (const p of this.atakiBroni()) this.zamow(p, dir, 0, PR.zapas);
+  }
+
+  /** The attack being shown now (with its progress), starting the next queued one when ready. */
+  private biezacyAtak(now: number, dir: (angle: number) => number) {
+    for (;;) {
+      if (!this.atak) {
+        const next = this.kolejka.shift();
+        if (!next) return undefined;
+        let lista = this.ataki[next.kind] ?? [];
+        if (next.kind === 'cios') { lista = this.wariantB ? this.ataki.cios2 : this.ataki.cios; this.wariantB = !this.wariantB; }
+        if (!lista.length) continue;
+        this.atak = { ...next, lista, zgloszony: now };
+        const d = dir(next.angle);
+        for (const p of lista) this.zamow(p, d, 0, PR.atak);
+      }
+      const a = this.atak;
+      if (a.od === undefined) {
+        if (!this.gotowa(a.lista[0], dir(a.angle), 0) && now - a.zgloszony < CZEKAJ_NA_ATAK) return undefined;
+        a.od = now;
+      }
+      const t = (now - a.od) / CZAS_ATAKU[a.kind];
+      if (t < 1) return { a, t };
+      this.atak = undefined;
+    }
   }
 
   draw(now:number) {
@@ -200,12 +327,31 @@ class Peer {
     }
     this.step = (this.step + distance*CHIBI.cyklNaPx) % 1;
     const moving = distance > .005;
-    const gait = moving ? (this.pose.walking ? 2 : 1) : 0;
-    const phase = moving ? Math.floor(this.step*8)/8 : Math.floor(now/700)%4/4;
+    const gait = moving ? (this.bieg ? 2 : 1) : 0;
+    const phase = moving ? Math.floor(this.step*4)/4 : Math.floor(now/700)%4/4;
     const q = (host.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
-    const dir = (Math.round((angle+south-q*Math.PI/2)*8/Math.PI) + 32) % 16;
-    const pool = pracowniaChibi(host.textures);
-    const frame = pool.klatka(this.poses[gait],dir*CHIBI.katy/16,phase,12,CHIBI.detal,'D03');
+    const kierunek = (kat: number) => (Math.round((kat+south-q*Math.PI/2)*8/Math.PI) + 32) % 16;
+    const dir = kierunek(angle);
+    let frame: Klatka | undefined;
+    const atak = this.biezacyAtak(now, kierunek);
+    if (atak) {
+      const {a, t} = atak, d = kierunek(a.angle);
+      const i = Math.min(a.lista.length - 1, Math.floor(t * a.lista.length));
+      const stoi = a.lista[i];
+      // Blow while walking: the arms of the blow, the legs keep stepping (legs-apart phases only).
+      if (moving) frame = this.zamow(this.ruchem(stoi, gait === 2), d, this.step < .5 ? .25 : .75, PR.atak);
+      frame ??= this.zamow(stoi, d, 0, PR.atak);
+      for (let j = i - 1; !frame && j >= 0; j--) frame = this.najblizsza(a.lista[j], d, 0);
+      frame ??= this.najblizsza(stoi, d, 0);
+    }
+    if (!frame) {
+      frame = this.zamow(this.poses[gait], dir, phase, PR.teraz)
+        ?? this.najblizsza(this.poses[gait], dir, phase)
+        ?? (gait ? this.najblizsza(this.poses[3 - gait], dir, phase) : undefined)
+        ?? this.najblizsza(this.poses[0], dir, 0);
+    }
+    this.zamowNaZapas(gait, dir, now);
+    const pool = this.pool();
     const scale = .5*CHIBI.wysokosc/CHIBI.detal, foot = 8*SKALA_POSTACI;
     if (frame && this.frame !== frame) {
       pool.trzymaj(frame);
@@ -214,8 +360,10 @@ class Peer {
       const image = this.image ??= host.add.image(x,y,frame.klucz).setName('party-hero:'+this.name)
         .setData('chibiObraz',true).setData('chibiStopa',foot/scale);
       image.setTexture(frame.klucz).setOrigin(frame.ox/frame.w,(frame.oy-foot/scale)/frame.h).setScale(scale);
+      image.setData('partyKlatki', ++this.klatki);
     }
     if (!this.image) return;
+    this.image.setData('partyAtak', atak ? atak.a.kind : null);
     const off = rotate(lift*.27,-lift,-q);
     const depth = (this.pose.level ? 970000 : y) - .04;
     const alpha = Math.min(1,(this.expires-now)/650) * (range < 4 ? .58 : 1);
