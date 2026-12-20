@@ -38,3 +38,7 @@ Wynik 19.12.2026: **PASS** (31 obiektów, kopia+odtworzenie ok. 0,7 s na danych 
 
 `config/srodowiska.json` przypisuje serwer do PROD i TEST. Build zwykły bierze `prod`, `VITE_TEST=1` – `test`. Build zatrzymuje się, gdy: `VITE_SRODOWISKO` nie zgadza się z rodzajem builda, adres lub klucz nie należy do tego środowiska, klucz nie jest publikowalny (`sb_publishable_…`), a po rozdzieleniu (`wspolnaBaza: false`) – gdy TEST wskazuje bazę PROD lub odwrotnie. Brak przełączania na PROD przy awarii TEST. Dziś `wspolnaBaza: true` (stan faktyczny), więc gra działa jak dotąd.
 Test: `node scripts/tests/srodowisko.mjs` (16 sprawdzeń).
+
+## Stan (20 grudnia 2026)
+
+Sekrety wpisane, pierwsza prawdziwa kopia przeszła: zrzut ok. 70 s, archiwum ok. 6,4 MB, odtworzenie 1 s, odcisk schematu kopii identyczny ze źródłem (440 obiektów), archiwum w prywatnym kubełku `erpeg-kopie`. Codzienny harmonogram zacznie działać, gdy workflow trafi na gałąź domyślną.
