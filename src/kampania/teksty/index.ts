@@ -130,8 +130,8 @@ function kwestie(id: IdPunktu, k: Kontekst): Txt[] {
   const suchy = k.klimat === 'suchy';
   switch (id) {
     case '1A': return [
-      t('Piekarka — Ukradli mi smoka.\nUrzędnik — Jak dużego?\nPiekarka — Osiem kilo. Pod ogonem dwie śruby.',
-        'Baker — Someone stole my dragon.\nClerk — How big?\nBaker — Eight kilos. Two screws under the tail.'),
+      t('Piekarka — Ukradli mi smoka.\nUrzędnik — Jak dużego?\nPiekarka — Osiem kilo. Przytwierdzony na dwie śruby do ciężkiej podstawki.',
+        'Baker — Someone stole my dragon.\nClerk — How big?\nBaker — Eight kilos. Fastened to a heavy base with two screws.'),
       k.sluzba === 'cywil' ? t('Julka — Ja przyjmę zgłoszenie. Podpiszesz się jako świadek?', 'Julka — I’ll take the report. Can you sign as a witness?') :
       k.sluzba === 'pierwsza' ? t('Julka — Po pierwszej służbie wiesz już, jak obchodzić się z papierami.', 'Julka — After your first duty you know your way around paperwork.') :
         t('Urzędnik — To twój pierwszy dyżur, prawda? Przyjmij zgłoszenie.', 'Clerk — First shift, right? Take her report.'),

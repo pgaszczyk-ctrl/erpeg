@@ -1237,3 +1237,14 @@ Odzyskano 01 z 7a3e3ebd oraz wyłącznie drzewa, rozmowy i ich testy 02 z EXP-LO
 
 - Wspólna walka powierzchniowa drużyny, kolejka trafień, wspólne HP i fale oraz indywidualne potwierdzenie nagrody w zapisie v2. Sceny GameScene, Slime, moduły party, quests, pamiec i teksty PL/EN.
 - PostgreSQL z niezależnymi połączeniami, PGlite, dwa konteksty Chromium, testy nagród i zapisu. Zakres, migracje i ograniczenia w docs/party-combat-d05.md.
+
+
+## 20.12.2026 · 1.140 · Stałe okno rozmowy i opis smoka
+
+Na prośbę właściciela: okno kampanii pozostaje po lewej na dole i ma stały rozmiar, niezależnie od rozmówcy i długości wypowiedzi. Portret nadal zmienia stronę. Przyciski krótkich wypowiedzi mają stały dolny wiersz; dłuższe wypowiedzi przewijają się w ramce. Po obrocie telefonu geometria jest przeliczana. Zwykłe okna usług i menu zachowują poprzedni układ.
+
+Opis skradzionego smoka: „Osiem kilo. Przytwierdzony na dwie śruby do ciężkiej podstawki.” Zaktualizowano też EN.
+
+Pliki: `src/scenes/UIScene.ts`, `src/kampania/teksty/index.ts`, `src/version.ts`, `scripts/tests/browser-dialog-staly.mjs`. Produkcja: osobna poprawka `produkcja/1.140-staly-dialog.patch` na dotychczasowym pinie `4b8d21c0330d1af0fa8d38d195920735c4079543`; prace nad atlasem postaci z TEST nie wchodzą do tego wydania. Brak zmian serwera i zapisów graczy.
+
+Sprawdzenie: pełne kompilacje obu wariantów i przeglądarkowy test stałości ramki, stron portretu, pisania, przewijania i wyboru przycisku na PC oraz telefonie w pionie/poziomie; dodatkowo zmiana rozmiaru do 844×340. Test używa syntetycznej mapy i przechwytuje wszystkie RPC; nie loguje prawdziwych postaci. Zrzuty są materiałami lokalnymi w `work/dialog-staly/`. Fizyczny iPhone nie był dostępny.

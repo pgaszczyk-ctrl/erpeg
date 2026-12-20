@@ -944,7 +944,8 @@ export class UIScene extends Phaser.Scene {
     const kwestia = d.wypowiedz;
     const margines = Math.min(42, Math.round(width * .035));
     const w = kwestia ? Math.min(462, width - 2 * margines - Math.min(48, width * .09), Math.max(335, width * .52)) : Math.min(width - 24, 620);
-    const x = kwestia ? (kwestia.prawa ? width - margines - w : margines) : (width - w) / 2;
+    // Speaker changes move the portrait within one stationary conversation window.
+    const x = kwestia ? margines : (width - w) / 2;
     const portret = kwestia?.portret;
     const rozmiar = portret ? (w < 365 ? 52 : 64) : 0;
     const odstep = rozmiar ? rozmiar + 14 : 0;
@@ -974,14 +975,16 @@ export class UIScene extends Phaser.Scene {
     // the window uses the whole height (owner, 27 Oct 2026: a phone held sideways scrolled a short dialog by
     // one pixel and hid its buttons). Scrolling is only for windows taller than the screen itself.
     const bottomMargin = kwestia ? (this.touch ? 16 : 40) : this.touch ? 150 : 40;
-    const y = height - h - bottomMargin >= 12 ? height - h - bottomMargin : Math.max(12, (height - h) / 2);
+    const rozmowaH = Math.min(height < 460 ? 244 : 276, height - bottomMargin - 24);
+    const y = kwestia ? height - rozmowaH - bottomMargin
+      : height - h - bottomMargin >= 12 ? height - h - bottomMargin : Math.max(12, (height - h) / 2);
     title.setY(y + 16 + (headH - title.height) / 2);
     const ty = y + 16 + headH + 10;
     const y0 = ty + (tabH ? tabH + 10 : 0); // where the scrollable body/buttons begin
 
     // A dialog with more inside it than the screen has room for (the game menu with every toggle, a long
     // riddle…) gets a shorter panel and scrolls instead of running off the bottom (owner, 26 Oct 2026).
-    const maxH = Math.max(140, height - y - 12);
+    const maxH = kwestia ? rozmowaH : Math.max(140, height - y - 12);
     const needsScroll = h > maxH + 0.5;
     let viewportH = Math.max(20, y + Math.min(h, maxH) - 16 - y0);
     if (needsScroll) {
@@ -1001,7 +1004,7 @@ export class UIScene extends Phaser.Scene {
         if (last) viewportH = Math.max(20, last.y + last.h * 0.55 - PEEK_PAD - y0);
       }
     }
-    const panelH = needsScroll ? y0 - y + viewportH + 16 : h;
+    const panelH = kwestia ? rozmowaH : needsScroll ? y0 - y + viewportH + 16 : h;
 
     const panel = ramkaKomiks(this, x, y, w, panelH, 0x241a12, { alfa: 0.96, gruba: 3, cien: 6 });
     const items: Phaser.GameObjects.GameObject[] = [panel, title];
@@ -1062,7 +1065,8 @@ export class UIScene extends Phaser.Scene {
       cursorY += lineH;
       if (i < wrappedLines.length - 1) cursorY += 5; // between lines only; the body→buttons gap below is its own 18
     }
-    cursorY += 18;
+    // Keep short replies' buttons on the same bottom row as well.
+    cursorY = kwestia && !needsScroll ? y + panelH - 16 - btnsH : cursorY + 18;
     const bw = stacked ? w - 32 : (w - 32 - (d.buttons.length - 1) * 12) / d.buttons.length;
     const last = d.buttons.length - 1;
     const sideBySide: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible)[] = [];
