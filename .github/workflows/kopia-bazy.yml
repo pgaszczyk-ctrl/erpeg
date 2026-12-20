@@ -23,7 +23,7 @@ jobs:
         image: postgres:17
         env: { POSTGRES_PASSWORD: tylko-lokalnie, POSTGRES_DB: gra }
         ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
     steps:
       - name: Czy są sekrety (tylko nazwy)
         env:
@@ -56,7 +56,7 @@ jobs:
           T=$(date -u +%Y%m%dT%H%MZ); echo "T=$T" >> "$GITHUB_ENV"; S=$(date +%s)
           $P/pg_dump "$DB" -Fc -n public -n party_d02_private -n exp1129 -f gra.dump
           $P/pg_dump "$DB" -Fc -t auth.users -t auth.identities -f konta.dump
-          $P/psql "$DB" -X -At -F' ' -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
+          $P/psql "$DB" -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
           echo "CZAS_KOPII=$(( $(date +%s) - S ))" >> "$GITHUB_ENV"
           7z a -t7z -mhe=on -mx=9 -p"$H" "exp-lore-$T.7z" gra.dump konta.dump odcisk-zrodlo.txt >/dev/null
           7z t -p"$H" "exp-lore-$T.7z" >/dev/null
@@ -69,12 +69,22 @@ jobs:
           mkdir odtw && cd odtw && 7z x -p"$H" "../exp-lore-$T.7z" >/dev/null && cd ..
           S=$(date +%s)
           $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -f scripts/kopie/cel-zaslepki.sql
-          $P/pg_restore $C -d gra --no-owner --no-privileges --exit-on-error odtw/konta.dump
+          # Błędy pg_restore idą do pliku; do publicznego logu tylko linia ERROR (bez CONTEXT/DETAIL z treścią wierszy).
+          odtworz() { if ! $P/pg_restore $C -d gra --exit-on-error "$@" 2> bledy.txt; then
+              grep -m1 -oE 'ERROR: +[^:]*(: [a-z_ "]+)?' bledy.txt | cut -c1-160 | sed 's/^/::error title=Odtworzenie::/' || echo "::error title=Odtworzenie::pg_restore przerwał (bez komunikatu ERROR)"; rm -f bledy.txt; exit 1; fi; rm -f bledy.txt; }
+          odtworz --no-owner --no-privileges odtw/konta.dump
+          # Role Supabase, którym zrzut nadaje uprawnienia (np. supabase_admin), zakładamy jako puste zaślepki.
+          $P/pg_restore --schema-only -f schemat.sql odtw/gra.dump
+          grep -oE '(TO|FROM|FOR ROLE) [a-z_][a-z0-9_]*' schemat.sql | awk '{print $NF}' | sort -u \
+            | { grep -vxE 'public|postgres|pg_[a-z0-9_]*' || true; } | while read -r r; do
+              $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname='$r') then create role $r nologin; end if; end \$\$;"
+            done
+          rm -f schemat.sql
           # Schemat public już istnieje w czystej bazie – pomijamy tylko jego CREATE (uprawnienia zostają).
           $P/pg_restore -l odtw/gra.dump | grep -v ' SCHEMA - public ' > lista.txt
-          $P/pg_restore $C -d gra --no-owner --exit-on-error -L lista.txt odtw/gra.dump
+          odtworz --no-owner -L lista.txt odtw/gra.dump
           PGOPTIONS="-c exp.cel=kopia-robocza" $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -f scripts/kopie/po-odtworzeniu.sql
-          $P/psql $C -d gra -X -At -F' ' -f scripts/kopie/odcisk.sql > odcisk-kopia.txt
+          $P/psql $C -d gra -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-kopia.txt
           CZAS=$(( $(date +%s) - S ))
           ZR=$(grep '^SCHEMAT_RAZEM' odtw/odcisk-zrodlo.txt | cut -d' ' -f2-); KO=$(grep '^SCHEMAT_RAZEM' odcisk-kopia.txt | cut -d' ' -f2-)
           WZ=$(grep '^wiersze' odtw/odcisk-zrodlo.txt | cut -d' ' -f3); WK=$(grep '^wiersze' odcisk-kopia.txt | cut -d' ' -f3)

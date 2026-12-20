@@ -10,3 +10,4 @@ union all
 select 'SCHEMAT_RAZEM', count(*), md5(string_agg(rodzaj||':'||nazwa||'='||odcisk, ';' order by rodzaj, nazwa))
 from kopia_obiekty where rodzaj <> 'wiersze'
 order by 1;
+rollback;

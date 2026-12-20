@@ -2,6 +2,10 @@
 -- Tylko odczyt. Bez danych graczy: dla tabel liczy się wyłącznie liczba wierszy.
 -- Schematy aplikacji: public, party_d02_private, exp1129 oraz każdy przyszły,
 -- który nie jest schematem systemowym Postgresa/Supabase.
+-- Rola kopia_odczyt ma domyślnie transakcje tylko do odczytu. Widok tymczasowy żyje tylko w tej
+-- transakcji, którą skrypty odcisku kończą ROLLBACK – nic nie zostaje w bazie.
+begin;
+set transaction read write;
 create temp view kopia_obiekty as
 with sch as (
   select oid, nspname from pg_namespace
