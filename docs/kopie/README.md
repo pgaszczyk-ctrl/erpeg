@@ -41,4 +41,4 @@ Test: `node scripts/tests/srodowisko.mjs` (16 sprawdzeń).
 
 ## Stan (20 grudnia 2026)
 
-Sekrety wpisane, pierwsza prawdziwa kopia przeszła: zrzut ok. 70 s, archiwum ok. 6,4 MB, odtworzenie 1 s, odcisk schematu kopii identyczny ze źródłem (440 obiektów), archiwum w prywatnym kubełku `erpeg-kopie`. Codzienny harmonogram zacznie działać, gdy workflow trafi na gałąź domyślną.
+Sekrety wpisane, pierwsza prawdziwa kopia przeszła: zrzut ok. 70 s, archiwum ok. 6,4 MB, odtworzenie 1 s, odcisk schematu kopii identyczny ze źródłem (440 obiektów), archiwum w prywatnym kubełku `erpeg-kopie`. Kopia robi się sama codziennie o 4:23 czasu polskiego (gałąź domyślna; GitHub potrafi opóźnić start o kilka–kilkanaście minut).
