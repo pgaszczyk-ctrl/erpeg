@@ -17,6 +17,8 @@ export const RUCH = {
   stoi: 2,
   /** Camera look-ahead: share of the shorter view side, reached in `kameraS`, back to the middle in `kameraWracaS`. */
   kameraUdzial: 0.12,
+  kameraPoS: 0.8,
+  kameraCosOdchylenia: Math.cos(22 * Math.PI / 180),
   kameraS: 0.45,
   kameraWracaS: 0.9,
   /** A skid: a turn of more than this (radians) or a stop from at least `poslizgOd` of the base speed raises dust. */
@@ -37,6 +39,9 @@ export class DynamikaRuchu {
   private vy = 0;
   private ox = 0;
   private oy = 0;
+  private kierunekX = 0;
+  private kierunekY = 0;
+  private marszS = 0;
   private ostatniKurz = 0;
   /** Tests / switch: `?ruch=0` keeps the old instant walking and fixed camera. */
   readonly wlaczony = typeof location === 'undefined' || new URLSearchParams(location.search).get('ruch') !== '0';
@@ -78,19 +83,31 @@ export class DynamikaRuchu {
     }
   }
 
-  /** The camera slides ahead the way the hero walks (after he moved this frame). */
-  kamera(p: Player, dt: number) {
+  /** Look ahead only after sustained travel. Use the actual step after collision handling. */
+  kamera(p: Player, dt: number, krok: { x: number; y: number }) {
+    if (dt <= 0) return;
     const cam = this.scene.cameras.main;
     const wolno = this.wlaczony && trzesienieWlaczone() && this.host.kameraWolna()
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let tx = 0, ty = 0;
-    const v = Math.hypot(p.vel.x, p.vel.y);
-    if (wolno && v > 1) {
-      const L = Math.min(cam.width / cam.zoomX, cam.height / cam.zoomY) * RUCH.kameraUdzial * Math.min(1, v / Math.max(1, p.speed));
-      tx = (p.vel.x / v) * L;
-      ty = (p.vel.y / v) * L;
-    }
-    const k = 1 - Math.exp(-dt / (v > 1 ? RUCH.kameraS : RUCH.kameraWracaS));
+    const dystans = Math.hypot(krok.x, krok.y);
+    if (wolno && dystans > dt) {
+      const x = krok.x / dystans, y = krok.y / dystans;
+      // Compare with the start of the stretch, not the last frame: a slow bend is still a turn.
+      if (!this.marszS || x * this.kierunekX + y * this.kierunekY < RUCH.kameraCosOdchylenia) {
+        this.kierunekX = x;
+        this.kierunekY = y;
+        this.marszS = 0;
+      }
+      this.marszS += dt;
+      if (this.marszS >= RUCH.kameraPoS) {
+        const udzial = Math.min(1, dystans / dt / Math.max(1, p.speed));
+        const L = Math.min(cam.width / cam.zoomX, cam.height / cam.zoomY) * RUCH.kameraUdzial * udzial;
+        tx = x * L;
+        ty = y * L;
+      }
+    } else this.marszS = 0;
+    const k = 1 - Math.exp(-dt / (this.marszS >= RUCH.kameraPoS ? RUCH.kameraS : RUCH.kameraWracaS));
     this.ox += (tx - this.ox) * k;
     this.oy += (ty - this.oy) * k;
     if (!wolno && Math.hypot(this.ox, this.oy) < 0.5) { this.ox = 0; this.oy = 0; }
@@ -99,5 +116,5 @@ export class DynamikaRuchu {
   }
 
   /** After a jump (travel, teleport, dungeon): no slide from the old place. */
-  zeruj() { this.vx = this.vy = this.ox = this.oy = 0; }
+  zeruj() { this.vx = this.vy = this.ox = this.oy = this.marszS = 0; }
 }

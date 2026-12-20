@@ -2450,7 +2450,7 @@ export class GameScene extends Phaser.Scene {
     } else this.moveActor(this.player, dt, walking);
     if (protectedBeforeMove && !this.player.ochronaM) this.hudTimer = 0;
     this.krokAtaku = { x: this.player.x - bx, y: this.player.y - by };
-    this.ruch?.kamera(this.player, dt);
+    this.ruch?.kamera(this.player, dt, this.krokAtaku);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
     const podZiemia = !!this.loch;
     if (!podZiemia && !this.nabor?.trwa && !this.sprawa?.blokujeCien) this.story.update(dt, this.player.x !== bx || this.player.y !== by);
