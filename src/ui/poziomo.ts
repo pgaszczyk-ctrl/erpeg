@@ -2,7 +2,7 @@
 // phone stands upright the game is shown turned on its side (obrot.ts; owner, 27 Oct 2026: no „turn your phone”
 // card – the player sees the sideways game and turns the phone). On the first touch the game asks for full screen
 // and locks landscape where the browser allows it (Android Chrome).
-import { jakoAplikacja } from '../instalacja';
+import { jakoAplikacja, trwaInstalacja } from '../instalacja';
 import type Phaser from 'phaser';
 import { resetTouch, resetKeys } from '../controls';
 import { ustawObrot, ekranPionowo, jestObrocone } from '../obrot';
@@ -21,7 +21,7 @@ let sluchacze = false;
 const telefon = () => window.matchMedia('(pointer: coarse)').matches;
 
 function sprawdz() {
-  if (!gra && !wchodzi) return;
+  if (!gra && !wchodzi && !jakoAplikacja()) return;
   const obroc = telefon() && ekranPionowo();
   if (obroc === jestObrocone()) {
     if (obroc) ustawObrot(true); // keeps the turned size up to date
@@ -38,7 +38,7 @@ const pelny = () => document.fullscreenElement || (document as WebKitDocument).w
 
 /** A failed request (e.g. automatic login without activation) must not consume the next real gesture. */
 async function zablokuj() {
-  if (wPelnym || !telefon()) return;
+  if (wPelnym || !telefon() || trwaInstalacja()) return;
   const root = document.documentElement as WebKitRoot;
   wPelnym = true;
   try {
@@ -49,7 +49,7 @@ async function zablokuj() {
         await root.webkitRequestFullscreen();
       else return; // A Safari tab with video-only fullscreen. The page still turns in sprawdz().
     }
-    if (!zablokowano && (gra || wchodzi) && screen.orientation) {
+    if (!zablokowano && (gra || wchodzi || jakoAplikacja()) && screen.orientation) {
       await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
       zablokowano = true;
     }
@@ -92,12 +92,21 @@ export function przedWejsciem() {
 export function anulujWejscie() {
   if (!wchodzi) return;
   wchodzi = false;
-  if (!gra) ustawObrot(false);
+  if (!gra && !jakoAplikacja()) ustawObrot(false);
 }
 
 // Capture the first activation, even on the menu. Some browsers expose only the prefixed events.
 export function pelnyEkranOdDotyku() {
-  const tap = () => { if (!pelny() || !zablokowano) void zablokuj(); };
+  // Installed iOS apps can ignore manifest orientation, even on the first screen.
+  if (jakoAplikacja() && telefon()) {
+    sluchaj();
+    sprawdz();
+    void zablokuj();
+  }
+  const tap = (e: Event) => {
+    if (e.target instanceof Element && e.target.closest('[data-install-link], #instalacja')) return;
+    if (!pelny() || !zablokowano) void zablokuj();
+  };
   const changed = () => {
     if (!pelny()) zablokowano = false;
     sprawdz();
@@ -124,5 +133,5 @@ export function wymusPoziom(game: Phaser.Game) {
 export function zwolnijPoziom() {
   gra = null;
   if (zwolnij) clearTimeout(zwolnij);
-  zwolnij = setTimeout(() => { zwolnij = null; if (!gra && !wchodzi) ustawObrot(false); }, 400);
+  zwolnij = setTimeout(() => { zwolnij = null; if (!gra && !wchodzi && !jakoAplikacja()) ustawObrot(false); }, 400);
 }

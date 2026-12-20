@@ -15,7 +15,8 @@ import { podgladRekruta } from './rekrutMenu';
 import { BOHATEROWIE } from '../content/wyglad';
 import { randomLook, type Look } from '../look';
 import { zapamietanaPostac, zapomnijPostac } from '../pamiecPostaci';
-import { zainstaluj, jakoAplikacja, naIPhonie } from '../instalacja';
+import { ukryjInstalacje, proponowacNaStarcie, safariIOS, mobilna } from '../instalacja';
+import { oknoInstalacji } from './oknoInstalacji';
 import { loadSettings } from '../settings';
 import { PO_DEMO_START, PO_DEMO_KLUCZ } from '../content/demo';
 import { showLoginMap, beginMapIntro } from './loadingMap';
@@ -83,7 +84,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         location.href = url.href;
       };
       box.append(languages);
-      if (!matchMedia('(pointer: coarse)').matches || !box.querySelector('.m-warianty')) box.querySelector('input')?.focus();
+      if (!mobilna() || (!proponowacNaStarcie() && !box.querySelector('.m-warianty') && !TEST)) box.querySelector('input')?.focus();
     };
     const error = () => el('p', { className: 'm-error' });
     const busy = async (btn: HTMLButtonElement, err: HTMLElement, fn: () => Promise<void>, waiting?: string) => {
@@ -147,10 +148,12 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
 
     // „📲 Zainstaluj grę” under the start buttons (owner, 26 Oct 2026: an icon on the phone/computer like an app).
     const instaluj = () => {
-      if (jakoAplikacja()) return [];
-      const info = el('small', { className: 'm-geo' });
-      const b = el('button', { type: 'button', className: 'm-link', onclick: () => void zainstaluj().then((r) => { info.textContent = r.ok ? '✅ Zainstalowana – szukaj ikony Exp-lore.' : r.jak ?? ''; }) }, [naIPhonie() ? tx('Pełny ekran bez pasków Safari', 'Full screen without Safari toolbars') : tx('📲 Zainstaluj grę jako aplikację', '📲 Install the game as an app')]);
-      return [b, info];
+      if (ukryjInstalacje()) return [];
+      const b = button(safariIOS() ? tx('Pełny ekran bez pasków Safari', 'Full screen without Safari toolbars')
+        : tx('📲 Zainstaluj grę', '📲 Install game'), () => void oknoInstalacji('menu'));
+      b.className = 'm-link';
+      b.dataset.installLink = '';
+      return [b];
     };
 
     // The test server: only loading the test characters (and the one played last on this device).
@@ -402,29 +405,38 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
           await signInThen(gErr, account);
         }), 'm-google');
       // (the test characters' names are not shown: they are only for the owner)
-      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, ...(naIPhonie() ? instaluj() : []), button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
+      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, ...(mobilna() ? instaluj() : []), button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
       screen(el('h2', {}, [tx('Wczytaj postać', "Load character")]), gBtn, gErr, el('p', { className: 'm-or' }, [tx('albo imieniem i kodem:', "or use a name and character code:")]), form, button(tx('Wstecz', "Back"), main));
     };
 
-    // Opened from the QR code / shared link: load that character right away.
-    const fromLink = codeFromLink() ?? reopen;
-    if (fromLink) {
-      screen(el('p', {}, [LADOWANIE[Math.floor(Math.random() * LADOWANIE.length)]]));
-      login(fromLink.name, fromLink.code).catch((e) => load(fromLink, (e as Error).message));
-      return;
-    }
-    // Links from the landing page (/news): #nowa, #wczytaj, #konto open that screen.
-    const goTo = location.hash.slice(1);
-    if (['nowa', 'wczytaj', 'konto'].includes(goTo)) history.replaceState(null, '', sciezkaGry() + location.search);
-    if (goTo === 'nowa') newCharacter();
-    else if (goTo === 'wczytaj') load();
-    else if (goTo === 'konto' && !TEST) {
+    // Keep account dialogs and automatic login behind the first-run offer.
+    const start = () => {
+      // Opened from the QR code / shared link: load that character right away.
+      const fromLink = codeFromLink() ?? reopen;
+      if (fromLink) {
+        screen(el('p', {}, [LADOWANIE[Math.floor(Math.random() * LADOWANIE.length)]]));
+        login(fromLink.name, fromLink.code).catch((e) => load(fromLink, (e as Error).message));
+        return;
+      }
+      // Links from the landing page (/news): #nowa, #wczytaj, #konto open that screen.
+      const goTo = location.hash.slice(1);
+      if (['nowa', 'wczytaj', 'konto'].includes(goTo)) history.replaceState(null, '', sciezkaGry() + location.search);
+      if (goTo === 'nowa') newCharacter();
+      else if (goTo === 'wczytaj') load();
+      else if (goTo === 'konto' && !TEST) {
+        main();
+        void (async () => {
+          if (googleUser() && (await googleToken())) return account();
+          if (await askAccount()) account();
+        })();
+      } else main();
+    };
+    if (proponowacNaStarcie()) {
       main();
-      void (async () => {
-        if (googleUser() && (await googleToken())) return account();
-        if (await askAccount()) account();
-      })();
-    } else main();
+      void oknoInstalacji('start').then(() => {
+        if (location.hash || reopen) start();
+      });
+    } else start();
   });
 }
 

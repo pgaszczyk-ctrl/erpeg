@@ -41,7 +41,8 @@ const WYGLAD_PLIK: Record<string, string> = Object.fromEntries(
 import { live } from '../walka/live';
 import { ODSTEP_OD_KRAWEDZI, pokazMiernikTreningu } from '../ui/hudLive';
 import { hudKompakt, bezpieczneMarginesy, skalaKontrolek } from '../ui/kompakt';
-import { zainstaluj, jakoAplikacja } from '../instalacja';
+import { ukryjInstalacje } from '../instalacja';
+import { oknoInstalacji } from '../ui/oknoInstalacji';
 import { touchInput, resetTouch, cancelPress, onTap, typingInField, onMenuButton, JOY_RADIUS, ustawPromienJoysticka, joyHome, attackHome, healHome, dialogRail } from '../controls';
 import type { HudState, DialogRequest, GameScene, Rozmowca } from './GameScene';
 import { toggleMinimap, closeMinimap, isMinimapOpen } from '../ui/minimap';
@@ -1440,7 +1441,7 @@ export class UIScene extends Phaser.Scene {
   private openSettingsMenu() {
     const game = this.scene.get('game') as GameScene;
     // „📲 Zainstaluj grę” (an app icon on the phone/computer) – not when it already runs as the installed app.
-    const INSTALUJ = '📲 Zainstaluj grę';
+    const INSTALUJ = tx('📲 Zainstaluj grę', '📲 Install game');
     const NOC = `☾ ${tx('Ciemność nocy', 'Night darkness')} · ${ciemnoscNocy()}%`;
     const MUZYKA = tx('♫ Muzyka', '♫ Music');
     const SMOK = '🐉 Smok (test)';
@@ -1457,7 +1458,7 @@ export class UIScene extends Phaser.Scene {
       TEKST,
       PAJAKI,
       ...(TEST && SMOKI_WLACZONE ? [SMOK] : []),
-      ...(jakoAplikacja() || offline.demo ? [] : [INSTALUJ]),
+      ...(ukryjInstalacje() || offline.demo ? [] : [INSTALUJ]),
       WSTECZ,
     ];
     this.showDialog({
@@ -1495,10 +1496,8 @@ export class UIScene extends Phaser.Scene {
         }
         if (label === WSTECZ) { this.openGameMenu(); return; }
         if (label === INSTALUJ) {
-          void zainstaluj().then((r) => {
-            if (r.ok) this.toast('📲 Gra zainstalowana – szukaj ikony Exp-lore na pulpicie.', 3500);
-            else if (r.jak) this.showDialog({ title: '📲 Gra jako aplikacja', text: r.jak, buttons: ['OK'], onChoose: () => {} });
-          });
+          game.scene.pause();
+          void oknoInstalacji('gra').finally(() => game.scene.resume());
           return;
         }
         if (label === SMOK) {
