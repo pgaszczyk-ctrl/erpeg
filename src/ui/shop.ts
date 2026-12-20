@@ -218,7 +218,7 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     if (e.disabledReason) info.append(el('strong', '', e.disabledReason));
     if (!pending) {
       const stats = el('dl', 's26-stats');
-      for (const [label, value] of e.stats ?? []) stats.append(el('dt', '', label), el('dd', '', value));
+      for (const [label, value, cls = ''] of e.stats ?? []) stats.append(el('dt', cls, label), el('dd', cls, value));
       info.append(stats);
       if (e.description) info.append(el('p', '', e.description));
       panel.append(info);

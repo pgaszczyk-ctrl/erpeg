@@ -1,11 +1,11 @@
 import { styl } from '../balans/style';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, type Przedmiot } from '../content/przedmioty';
-import { gear, item, podgladTrafienia } from '../inventory';
+import { gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
 
-type Row = [string, string];
+export type StatRow = [string, string] | [string, string, 'brak'];
 
 function format([min, max]: ZakresTrafienia) {
   return `${min}–${max}`;
@@ -13,15 +13,15 @@ function format([min, max]: ZakresTrafienia) {
 
 /** Compare complete ordinary hits, including only the support available to each weapon.
  * Selecting the equipped off hand shows its part of the current pair, never a second copy. */
-export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'): Row[] {
+export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'): StatRow[] {
   const worn = item(gear.equip.bron);
   const main = mode === 'off' && worn ? worn : p;
   const hit = podgladTrafienia(main, mode === 'buy');
   const weapon = mode === 'off' ? podgladTrafienia(p) : hit;
-  const { baza, skill, stopien, premia, zablokowana } = weapon;
+  const { baza, skill, stopien, premia } = weapon;
   const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
-  const rows: Row[] = [[tx('Obrażenia', 'Damage'), format(baza)]];
-  if (zablokowana) rows.push([tx('Dostępność', 'Availability'), tx('🔒 Po odblokowaniu', '🔒 Once unlocked')]);
+  const rows: StatRow[] = [[tx('Obrażenia', 'Damage'), format(baza)]];
+  rows.push(...requirementRows(p));
   rows.push([`${tx(UMIEJETNOSCI[skill].nazwa, en)} ${stopien}`, `+${Math.round(premia.trening * 100)}%`]);
   if (premia.postac) {
     const format = { style: 'percent', maximumFractionDigits: 2, roundingMode: 'halfEven' } as const;
@@ -48,10 +48,20 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   return rows;
 }
 
-export function skillRow(p: Przedmiot): Row {
-  const skill = p.rodzaj ?? 'miecz';
-  const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
-  return [tx(`Wymaga ${UMIEJETNOSCI[skill].dopelniacz}`, `Requires ${en}`), String(p.wymaganySkill ?? 1)];
+/** Shared by the shop and inventory. Test actual levels, never the projected hit stats. */
+export function requirementRows(p: Przedmiot): StatRow[] {
+  const rows: StatRow[] = [];
+  function add(label: string, required: number, current: number) {
+    const value = String(required);
+    rows.push(current < required ? [label, value, 'brak'] : [label, value]);
+  }
+  if (p.wymaganyPoziom) add(tx('Wymaga poziomu', 'Requires level'), p.wymaganyPoziom, poziomTeraz());
+  if (p.miejsce === 'bron') {
+    const skill = p.rodzaj ?? 'miecz';
+    const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
+    add(tx('Wymaga ' + UMIEJETNOSCI[skill].dopelniacz, 'Requires ' + en), p.wymaganySkill ?? 1, skillLevel(skill));
+  }
+  return rows;
 }
 
 // Older catalogue entries still have Polish-only names. Keep the catalogue and custom items intact.

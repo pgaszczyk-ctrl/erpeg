@@ -1,5 +1,5 @@
 import { tx } from '../i18n';
-import { cardName, skillRow, weaponRows } from './weaponStats';
+import { cardName, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import type { Przedmiot } from '../content/przedmioty';
 import { itemPictureUrl, itemLargeUrl, goodsPicture, rzeczUrl } from './itemIcon';
 import { OWOCE, type Owoc } from '../content/sklepy';
@@ -21,7 +21,7 @@ export interface ShopEntry {
   costNote?: string;
   ingredients?: string;
   description: string;
-  stats?: [string, string][];
+  stats?: StatRow[];
   price?: number;
   sale?: SaleSource;
   itemId?: string;
@@ -50,15 +50,14 @@ export interface ShopPresentation {
 }
 
 export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy' | 'owned' = 'buy'): ShopEntry {
-  const stats: [string, string][] = [];
+  const stats: StatRow[] = [];
   if (!p.pojazd && p.miejsce === 'bron') {
     stats.push(...weaponRows(p, mode));
-    if (p.wymaganyPoziom) stats.push([tx('Wymaga poziomu', 'Requires level'), String(p.wymaganyPoziom)]);
-    stats.push(skillRow(p));
   } else if (!p.pojazd && (p.miejsce === 'dystans' || ['helm', 'zbroja', 'buty'].includes(p.miejsce))) {
     const label = p.rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : p.rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
     stats.push([label, String(p.moc)]);
   }
+  if (!p.pojazd && p.miejsce !== 'bron') stats.push(...requirementRows(p));
   if (p.wytrzymalosc) {
     const left = mode === 'owned' ? condition(p.id)?.left : undefined;
     stats.push([tx('Wytrzymałość', 'Durability'), `${left ?? p.wytrzymalosc}/${p.wytrzymalosc}`]);

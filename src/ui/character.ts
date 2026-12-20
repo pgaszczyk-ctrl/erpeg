@@ -1,7 +1,7 @@
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
-import { skillRow, weaponRows } from './weaponStats';
+import { requirementRows, weaponRows, type StatRow } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
@@ -31,7 +31,7 @@ import { poziomPostaci, postepPostaci, szybkoscPostaci, zyciePostaci } from '../
 import { premiaBroni } from '../content/bron';
 import { maxStaminy, maxMany } from '../content/zasoby';
 import {
-  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, poziomTeraz, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, goodsByKind, ownedAmmo,
+  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, goodsByKind, ownedAmmo,
   potionCount,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
@@ -1085,7 +1085,7 @@ function rows(list: ([string, string] | [string, string, string])[]) {
   return out;
 }
 
-function statRows(id: string, offHand: boolean): [string, string][] {
+function statRows(id: string, offHand: boolean): StatRow[] {
   const it = item(id);
   if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
@@ -1135,13 +1135,7 @@ function itemCard(id: string, offHand: boolean) {
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
   const k = skillOfItem(id);
-  // Unmet requirement = the row itself in red (owner, 3 Nov 2026: no "za niski poziom" sentence).
-  if (it?.wymaganyPoziom) list.push([tx('Wymaga poziomu', 'Requires level'), String(it.wymaganyPoziom), ...(poziomTeraz() < it.wymaganyPoziom ? ['brak'] : [])] as [string, string] | [string, string, string]);
-  if (k && it?.miejsce === 'bron') {
-    const n = it.wymaganySkill ?? 1;
-    const row = skillRow(it);
-    list.push(skillLevel(k) < n ? [...row, 'brak'] : row);
-  }
+  if (it && it.miejsce !== 'bron') list.push(...requirementRows(it));
   // The special attack comes from the equipment (owner, 24 Nov 2026): what this item gives, or – for the weapon in
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {

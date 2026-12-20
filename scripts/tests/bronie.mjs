@@ -14,7 +14,7 @@ function compile(file){
 }
 compile('src/inventory.ts');compile('src/ui/itemIcon.ts');compile('src/content/bron.ts');compile('src/content/stwory.ts');
 const {PRZEDMIOTY,UMIEJETNOSCI}=await import(path.join(root,'content/przedmioty.js'));
-const {kodujZakres,kluczBroni,ustawBronie,obrazeniaBroni}=await import(path.join(root,'content/bron.js'));
+const {kodujZakres,kluczBroni,ustawBronie,bazaBroni,premiaBroni,losujTrafienie}=await import(path.join(root,'content/bron.js'));
 const {lupOpcje,ustawStwory,losujLup,losujJakosc}=await import(path.join(root,'content/stwory.js'));
 assert.equal(new Set(PRZEDMIOTY.map(p=>p.id)).size,PRZEDMIOTY.length);
 assert.deepEqual(['miecz','luk','magia'].map(k=>UMIEJETNOSCI[k].nazwa),['Krzepa','Celność','Skupienie']);
@@ -24,9 +24,10 @@ for(const [id,min,max] of [['kijek',3,5],['zelazny',5,7],['stalowy',7,10]]){
 }
 assert.deepEqual([0,.20999,.21,.42999,.43,.67999,.68,.89999,.9,.99999].map(n=>losujJakosc(()=>n)),[0,0,1,1,2,2,3,3,4,4]);
 const sword=PRZEDMIOTY.find(p=>p.id==='zelazny');assert.match(sword.nazwa,/Miecz treningowy/);
-assert.equal(obrazeniaBroni(sword,13,4,()=>0),6*1.48);
-assert.equal(obrazeniaBroni(sword,13,4,()=>.999),8*1.48);
-assert.equal(obrazeniaBroni(sword,13,4),7*1.48);
+assert.equal(premiaBroni(13,4).mnoznik,1.42);
+assert.equal(losujTrafienie(bazaBroni(sword),()=>0),6);
+assert.equal(losujTrafienie(bazaBroni(sword),()=>.999),8);
+assert.equal(losujTrafienie(bazaBroni(sword)),7);
 for(const bad of [[8,7],[0,1],[1,10001],[1.5,3],[NaN,3]])assert.throws(()=>kodujZakres(...bad));
 ustawBronie({[kluczBroni('zelazny')]:kodujZakres(12,15)});assert.deepEqual(sword.obrazenia,[12,15]);
 ustawBronie({[kluczBroni('zelazny')]:-1});assert.deepEqual(sword.obrazenia,[6,8]);
@@ -38,7 +39,7 @@ ustawBronie({wytrzymalosc_mnoznik:2});assert.equal(sword.wytrzymalosc,1200);
 ustawBronie({wytrzymalosc_mnoznik:2,bron_zelazny_trwalosc:700});assert.equal(sword.wytrzymalosc,700);
 ustawBronie({});assert.equal(sword.wytrzymalosc,600);
 assert(PRZEDMIOTY.some(p=>p.id==='rycerski'&&!p.obrazenia));
-console.log('PASS: 15 variants, saved IDs, ranges, additive 2%/6%, validation/reset, fixed/random loot.');
+console.log('PASS: 15 variants, saved IDs, ranges, level and skill bonuses, validation/reset, fixed/random loot.');
 
 const inv=await import(path.join(root,'inventory.js'));
 const {itemPictureUrl,itemTexture}=await import(path.join(root,'ui/itemIcon.js'));
@@ -75,7 +76,9 @@ for(const p of PRZEDMIOTY.filter(p=>p.gdzie==='lup')){
   if(!p.oburacz) continue;
   inv.loadGear({equip:{bron:'kijek',dystans:'tarcza_drewniana'},bag:[{item:p.id}]});
   equipFromBag(0);assert.equal(gear.equip.bron,'kijek');
-  gear.equip.dystans=null;equipFromBag(0);
+  gear.equip.dystans=null;
+  gear.skills.miecz=pointsForLevel(p.wymaganySkill ?? 1);
+  equipFromBag(0);
   assert.equal(gear.equip.bron,p.id);
   assert.equal(inv.specjalnyBroni(p.id),p.oburacz==='lina'?'seria':'wir');
   assert.equal(inv.rodzajCiosu(),['miecz','topor'].includes(p.oburacz)?'ostrze':'tepe');

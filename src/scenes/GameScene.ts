@@ -8889,7 +8889,7 @@ export class GameScene extends Phaser.Scene {
         this.emitHud(); this.save();
         this.toast(tx(`${r.icon} Gotowe: ${r.name}! Masz ${foodCount(r.item)}.`, `${r.icon} ${food} ready! You have ${foodCount(r.item)}.`));
       },
-    }, [{ id: `make:${r.item}`, index: 0, name: food, category: 'food', icon: r.icon,
+    }, [{ id: `make:${r.item}`, index: 0, name: food, category: 'food', picture: itemPictureUrl(r.item), icon: r.icon,
       description: tx(`Przynieś ${GRUPY[r.group].nazwa.toLowerCase()} i zapłać za przygotowanie. ${r.group === 'warzywa' ? 'Burger jest wyłącznie warzywny. ' : ''}Jedzenie leczy po miksturach i jadalnych zbiorach; możesz też zachować je do zadań.`,
         `Bring ${ingredient} and pay for preparation. Save the food for quests or use it to heal after potions and edible crops.`),
       stats: [[tx(GRUPY[r.group].nazwa, r.group === 'owoce' ? 'Fruit' : 'Vegetables'), `${groupCount(r.group)}/${r.amount}`], [tx('Masz', 'Owned'), String(count)],

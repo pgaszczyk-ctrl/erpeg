@@ -95,6 +95,7 @@
 #shop .s26-info p { color:#6b4828; margin:6px 0; font-style:italic; }
 #shop .s26-stats { display:grid; grid-template-columns:minmax(0,1fr) fit-content(52%); }
 #shop .s26-stats > * { padding-block:5px; border-bottom:1px dashed #b78a5b; }
+#shop .s26-stats .brak { color:#b3261e; font-weight:700; }
 #shop .s26-stats dd { text-align:right; font-weight:bold; padding-left:6px; }
 #shop .s26-stats > :nth-child(-n+2) { border-bottom:2px solid #865829; font-size:1.18em; }
 #shop .s26-actions { display:grid; gap:4px; }
