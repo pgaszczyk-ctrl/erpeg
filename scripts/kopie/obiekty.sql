@@ -6,6 +6,9 @@
 -- transakcji, którą skrypty odcisku kończą ROLLBACK – nic nie zostaje w bazie.
 begin;
 set transaction read write;
+-- Odcisk niezależny od środowiska: pełne nazwy (bez wpływu search_path) i uprawnienia bez „kto nadał”
+-- (po odtworzeniu nadającym jest postgres zamiast pg_database_owner/supabase_admin).
+set local search_path = pg_catalog;
 create temp view kopia_obiekty as
 with sch as (
   select oid, nspname from pg_namespace
@@ -19,13 +22,13 @@ with sch as (
   where c.relkind in ('r','p','v','m','S')
 )
 select 'schemat'::text rodzaj, nspname::text nazwa,
-       md5(coalesce((select array_agg(a::text order by a::text) from unnest(coalesce(n.nspacl, acldefault('n', n.nspowner))) a)::text,''))::text odcisk
+       md5(coalesce((select array_agg(regexp_replace(a::text, '/.*$', '') order by regexp_replace(a::text, '/.*$', '')) from unnest(coalesce(n.nspacl, acldefault('n', n.nspowner))) a)::text,''))::text odcisk
   from pg_namespace n where n.oid in (select oid from sch)
 union all
 select case relkind when 'S' then 'sekwencja' when 'v' then 'widok' when 'm' then 'widok' else 'tabela' end,
        t.nazwa,
        md5(concat_ws('|', relpersistence::text, relrowsecurity, relforcerowsecurity,
-         (select array_agg(a::text order by a::text) from unnest(relacl) a)::text,
+         (select array_agg(regexp_replace(a::text, '/.*$', '') order by regexp_replace(a::text, '/.*$', '')) from unnest(relacl) a)::text,
          (select string_agg(attname||':'||format_type(atttypid, atttypmod)||':'||attnotnull||':'||attidentity::text||':'||attgenerated::text||':'||
                    coalesce(pg_get_expr(d.adbin, d.adrelid),''), ',' order by attnum)
             from pg_attribute a left join pg_attrdef d on d.adrelid=a.attrelid and d.adnum=a.attnum
@@ -49,7 +52,7 @@ select 'polityka', t.nazwa||'.'||po.polname,
 union all
 select 'funkcja', s.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||')',
        md5(concat_ws('|', pg_get_functiondef(p.oid), p.prosecdef, p.proconfig::text,
-         (select array_agg(a::text order by a::text) from unnest(coalesce(p.proacl, acldefault('f', p.proowner))) a)::text))
+         (select array_agg(regexp_replace(a::text, '/.*$', '') order by regexp_replace(a::text, '/.*$', '')) from unnest(coalesce(p.proacl, acldefault('f', p.proowner))) a)::text))
   from pg_proc p join sch s on s.oid=p.pronamespace where p.prokind in ('f','p')
 union all
 -- Liczności (zagregowane, bez treści wierszy). query_to_xml pozwala liczyć bez tworzenia funkcji.
