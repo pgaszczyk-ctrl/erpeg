@@ -13,6 +13,9 @@ for (const ms of [0, 200, 400, 650, 2000]) {
   blisko(szansaZLuku(0.7,t,true), 0.7+0.3*t);
   blisko(szansaZLuku(0.7,t,false), 0.7+0.15*t);
 }
+for (const baza of [0.7, 0.8, 1]) {
+  for (const trening of [false, true]) blisko(szansaZLuku(baza, 0, trening, true), baza * .9);
+}
 for (const fps of [30, 60, 120]) {
   const dt = 1 / fps;
   for (const stopnie of [90, 180]) {

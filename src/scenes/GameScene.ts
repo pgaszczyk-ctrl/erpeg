@@ -471,6 +471,7 @@ interface Shot {
   /** Freeze each hand's element at launch, even when equipment changes in flight. */
   zrodla?: ReturnType<typeof losujAtak>;
   naciag?: number;
+  szybkiLuk: boolean;
   sprite: Phaser.GameObjects.Image;
   /** Ammunition this shot carries (it sticks in the first creature it hits and may come back as loot). */
   strzala?: Amunicja;
@@ -9510,33 +9511,27 @@ export class GameScene extends Phaser.Scene {
     // The bow follows the pointer immediately. The body turns separately. Magic keeps its fan.
     const lukNowy = !!weapon && live();
     const magia = weapon?.rodzaj === 'magia';
-    const wachlarz = magia ? WALKA.wachlarzMagii : WALKA.wachlarzLuku;
-    if (aim && lukNowy && !magia) {
+    const luk = ammoOf(weapon ?? undefined) === 'strzaly';
+    const wachlarz = magia ? WALKA.wachlarzMagii : luk ? WALKA.wachlarzLuku : WALKA.wachlarzInnejBroni;
+    if (aim && (lukNowy || luk)) {
+      // Centre the sector on the input. Snapping to a target must not move either edge.
+      const dir = magia ? aim : this.aimDirection() ?? aim;
       const t = naciagLuku(performance.now() - hold.start);
-      const dir = this.aimDirection() ?? aim;
-      const range = zasiegNaciagu(this.shotRange('luk'), t);
-      const a = this.analizaCelu(dir, 'luk', false, wachlarz / 2, false, range, true);
-      this.celLuku = a.cel?.e;
-      const x = this.player.x, y = this.player.y, u = a.kierunek.x, v = a.kierunek.y;
-      const ex = x + u * range, ey = y + v * range, g = this.aimLine;
-      const kolor = t === 1 ? 0xffd24b : 0xfff4d2;
-      g.lineStyle(2.2, 0x24182a, 0.55).lineBetween(x, y, ex, ey);
-      g.lineStyle(0.9, kolor, 0.95).lineBetween(x, y, ex, ey);
-      g.fillStyle(kolor, 1).fillTriangle(ex, ey, ex - 5*u - 2.5*v, ey - 5*v + 2.5*u, ex - 5*u + 2.5*v, ey - 5*v - 2.5*u);
-      if (a.cel) g.lineStyle(1, kolor, 0.85).strokeCircle(a.cel.x, a.cel.y, (a.cel.e?.size ?? 4) + 2);
-    } else if (aim && lukNowy) {
-      // Only a faint cone: the shot goes to the nearest enemy inside it.
-      const range = this.shotRange('magia'), h = (wachlarz / 2) * Math.PI / 180, a0 = Math.atan2(aim.y, aim.x);
-      const px = this.player.x, py = this.player.y, kolor = 0x9be7ff;
-      this.aimLine.fillStyle(kolor, 0.08).lineStyle(1, kolor, 0.18);
-      this.aimLine.beginPath();
-      this.aimLine.moveTo(px, py);
-      this.aimLine.arc(px, py, range, a0 - h, a0 + h);
-      this.aimLine.closePath();
-      this.aimLine.fillPath();
-      this.aimLine.strokePath();
+      const max = this.shotRange(magia ? 'magia' : 'luk', !lukNowy && performance.now() - hold.start >= WALKA.mocnyPoMs);
+      const range = magia || !lukNowy ? max : zasiegNaciagu(max, t);
+      if (!magia) this.celLuku = this.analizaCelu(dir, 'luk', false, wachlarz / 2, false, range, true).cel?.e;
+      const h = wachlarz * Math.PI / 360, a = Math.atan2(dir.y, dir.x);
+      const x = this.player.x, y = this.player.y, g = this.aimLine;
+      const kolor = magia ? 0x9be7ff : t === 1 ? 0xffc33d : 0xfff4d2;
+      g.fillStyle(kolor, magia ? 0.08 : 0.18).lineStyle(magia ? 1 : 0.45, kolor, magia ? 0.18 : 0.34);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.arc(x, y, range, a - h, a + h);
+      g.closePath();
+      g.fillPath();
+      g.strokePath();
     }
-    if (aim && !lukNowy) {
+    if (aim && !lukNowy && !luk) {
       // Dotted aim line.
       const range = this.shotRange(weapon!.rodzaj === 'magia' ? 'magia' : 'luk', !live() && performance.now() - hold.start >= WALKA.mocnyPoMs);
       this.aimLine.fillStyle(weapon!.rodzaj === 'magia' ? 0x9be7ff : 0xffffff, 0.85);
@@ -9578,7 +9573,7 @@ export class GameScene extends Phaser.Scene {
       this.fireShot(weapon, dir, false, now, true, true, wachlarz / 2, magia, true, magia ? undefined : naciagLuku(r.held));
       return;
     }
-    this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now, true, true, WALKA.celowanieStopnie, false, true);
+    this.fireShot(weapon, dir, strong && this.zaplacMocny(skill), now, true, true, luk ? wachlarz / 2 : WALKA.celowanieStopnie, false, true);
   }
 
   /**
@@ -9922,17 +9917,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * A tap of ATTACK with a bow or a magic weapon in the new controls (owner, 5–6 Dec 2026): a mouse click on an enemy still shoots at it;
-   * otherwise it works only on an enemy right next to the hero (a short weapon's reach) – by turns a point-blank arrow
-   * and a blow with the bow, each at WALKA.bliskiMnoznik of an arrow's damage. Nothing that close: nothing happens.
-   */
+  /** A quick bow shot uses the clicked direction or the nearest clear target within 8 m.
+   * Other weapons retain their alternating point-blank attack. */
   private lukStukniecie(weapon: Przedmiot, now: number) {
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     if (now - this.lastShot < cooldown(skill)) return;
     const c = this.clickWorld;
     const naKlik = c && this.enemies.filter((e) => this.moznaTrafic(e) && e.visible && Math.hypot(e.x - c.x, e.y - c.y) < 18 + e.size)
       .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    if (ammoOf(weapon) === 'strzaly' && (gear.ammo.strzaly > 0 || this.nabor?.cwiczebne)) {
+      const cel = naKlik || c;
+      const dx = cel ? cel.x - this.player.x : 0, dy = cel ? cel.y - this.player.y : 0;
+      const d = Math.hypot(dx, dy);
+      const dir = d ? { x: dx / d, y: dy / d } : this.player.facing;
+      this.fireShot(weapon, dir, false, now, true, !d, WALKA.celAutoStopnie, true);
+      return;
+    }
     if (naKlik) {
       const d = Math.hypot(naKlik.x - this.player.x, naKlik.y - this.player.y) || 1;
       this.fireShot(weapon, { x: (naKlik.x - this.player.x) / d, y: (naKlik.y - this.player.y) / d }, false, now, true, false);
@@ -10016,11 +10016,13 @@ export class GameScene extends Phaser.Scene {
     if (weaponRequirement(weapon.id)) return;
     const skill = weapon.rodzaj === 'magia' ? 'magia' : 'luk';
     const max = this.shotRange(skill, strong);
-    const range = this.bliskiZasieg || (naciag === undefined ? max : zasiegNaciagu(max, naciag));
+    const ammo = ammoOf(weapon);
+    const szybkiLuk = ammo === 'strzaly' && !kierowany && !strong && !this.rodzajSpecjalu;
+    const range = szybkiLuk ? WALKA.szybkiStrzalM * PX_PER_M
+      : this.bliskiZasieg || (naciag === undefined ? max : zasiegNaciagu(max, naciag));
     if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy, range, naciag !== undefined).kierunek;
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
-    const ammo = ammoOf(weapon);
     // „Nabór do straży”: practice arrows on the training square (the quiver must be on, nothing is spent).
     if (ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne)) {
       if (!takeAmmo(ammo)) {
@@ -10078,7 +10080,7 @@ export class GameScene extends Phaser.Scene {
     if (kula) { sprite.setScale(0.6); this.oprawa?.sledzOgien(sprite); }
     else this.oprawa?.sledz(sprite, skill === 'magia', strong);
     const zrodla = losujAtak(weapon, kula ? 'ogien' : this.zywiolStrzalu ?? undefined);
-    this.shots.push({ zrodla, sprite, naciag, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
+    this.shots.push({ zrodla, sprite, naciag, szybkiLuk, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
       vx: dir.x * speed, vy: dir.y * speed, left: range, damage: zrodla.razem * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
@@ -10128,7 +10130,7 @@ export class GameScene extends Phaser.Scene {
           && distToSegment(e.x, e.y, ox, oy, shot.x, shot.y) < e.size + 3)
           .sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
         const baza = foe ? hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - (shot.celnoscMinus ?? 0)) : 0;
-        if (foe && !shot.wybuch && Math.random() >= szansaZLuku(baza, shot.naciag ?? 0, !!foe.cwiczebny)) {
+        if (foe && !shot.wybuch && Math.random() >= szansaZLuku(baza, shot.naciag ?? 0, !!foe.cwiczebny, shot.szybkiLuk)) {
           shot.missed.add(foe);
           this.practiced(shot.skill);
           this.missText(foe.x, foe.y, foe.kind.scale);

@@ -32,21 +32,21 @@ export function kolorGracza(f: number, czas?: number) {
 // Schodkowe narożniki i jasna krawędź pozostają widoczne na śniegu i po odbarwieniu.
 // Alfa należy do obiektu. Nie nakładamy ciemnego tła na kolorową część paska.
 export function rysujPasekHp(g: Phaser.GameObjects.Graphics, cx: number, y: number, w: number,
-  f: number, kolor: number, extra = 0, trening = false) {
+  f: number, kolor: number, extra = 0, trening = false, jednaWarstwa = false) {
   if (f <= 0 && extra <= 0) return;
   const x = cx - w / 2, h = 2.5;
   const fill = f > 0 ? Math.min(w, Math.max(1.5, w * f)) : 0;
   const end = Math.min(w, fill + w * extra);
   g.fillStyle(0x100d1c).fillRect(x, y - 1, w, 1).fillRect(x, y + h, w, 1)
     .fillRect(x - 1, y, 1, h).fillRect(x + end, y, w - end + 1, h);
-  if (g.alpha < 1 && end < w) {
+  if (!jednaWarstwa && g.alpha < 1 && end < w) {
     // Mocniejszy cień pustej części pomaga odczytać długość bez koloru na śniegu.
     g.fillRect(x + end, y, w - end, h);
   }
   if (fill) {
     g.fillStyle(kolor).fillRect(x, y, fill, h);
     // Kolorowy rdzeń pod cienkim refleksem ogranicza prześwity trawy i śniegu przy alfa 0,5.
-    if (g.alpha < 1) g.fillRect(x, y + .65, fill, h - .65);
+    if (!jednaWarstwa && g.alpha < 1) g.fillRect(x, y + .65, fill, h - .65);
     g.fillStyle(0xfff5e1, .48).fillRect(x, y, fill, .65);
     if (g.alpha < 1 && fill < w && !trening) {
       g.fillStyle(0xfff5e1, .9).fillRect(x + fill - .6, y, .6, h);

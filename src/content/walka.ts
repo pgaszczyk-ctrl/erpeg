@@ -69,13 +69,10 @@ export const WALKA = {
    * jeśli nic go nie zasłania. Pudło dalej się zdarza (i pokazuje „pudło!”), ale lot jest w stronę celu.
    */
   celowanieStopnie: 60,
-  /**
-   * Łuk w nowym sterowaniu (właściciel 5.12.2026): strzela się, przesuwając przycisk ataku w stronę celu – strzała
-   * leci do celu najbliżej osi w wachlarzu o tej szerokości (cały kąt) wokół tego kierunku. Samo stuknięcie ataku
-   * działa tylko na wroga tuż obok (zasięg broni krótkiej): na zmianę strzał z bliska i cios łukiem, za `bliskiMnoznik`
-   * obrażeń strzały.
-   */
-  wachlarzLuku: 20,
+  /** Pełny kąt podglądu i naprowadzania. Kusza i pistolet zachowują poprzedni kąt. */
+  wachlarzLuku: 10,
+  wachlarzInnejBroni: 20,
+  szybkiStrzalM: 8,
   /** Magia działa tak samo jak łuk (właściciel 6.12.2026), tylko naprowadzanie łapie wroga w szerszym wachlarzu. */
   wachlarzMagii: 100,
   bliskiMnoznik: 0.5,

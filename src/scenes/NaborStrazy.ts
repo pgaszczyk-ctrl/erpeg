@@ -1113,8 +1113,8 @@ export class NaborStrazy {
       // Owner, 8 Dec 2026: the trainer first explains arrows and aiming, one short window each.
       s.nagrody.push('luk_wstep');
       return this.mowTrener(tx('Z łukiem jest inaczej niż z mieczem.\n\nPo pierwsze – strzały. Musisz mieć strzały. Kupisz, zrobisz czy dostaniesz – twoja sprawa.', 'A bow is different from a sword.\n\nFirst – arrows. You need arrows. Buy them, make them or get them – your business.'), tx('Dalej', 'Next'),
-        () => this.mowTrener(tx('Po drugie – celowanie. Przeciągnij przycisk ATAK lub przytrzymaj mysz. Gdy grot zmieni kolor na złoty, puść.', 'Second – aiming. Drag ATTACK or hold the mouse button. Release when the arrow tip turns gold.'), tx('Dalej', 'Next'),
-          () => this.mowTrener(tx('Z bliska możesz nim wymachiwać jak kijem, ale po co ci wtedy łuk?\n\nNo, do dzieła, trenujemy.', 'Up close you can swing it like a stick, but then why have a bow?\n\nRight, to work – we train.'), tx('Trenujemy', "Let's train"), pokaz)));
+        () => this.mowTrener(tx('Po drugie – celowanie. Przeciągnij przycisk ATAK lub przytrzymaj mysz. Gdy stożek zmieni kolor na złoty, puść.', 'Second – aiming. Drag ATTACK or hold the mouse button. Release when the cone turns gold.'), tx('Dalej', 'Next'),
+          () => this.mowTrener(tx('Stuknij ATAK, żeby szybko strzelić. Strzała doleci tylko na 8 metrów i łatwiej wtedy spudłować.\n\nNo, do dzieła, trenujemy.', 'Tap ATTACK for a quick shot. It only travels 8 metres and is less accurate.\n\nRight, to work – we train.'), tx('Trenujemy', "Let's train"), pokaz)));
     }
     if (e === 'luk_kukla') return this.mowTrener(this.wskazowkaLuku(), tx('Dobrze', 'All right'), () => {});
     if (e === 'luk_tarcza') return this.mowTrener(tx('Celuj w moją tarczę – będę robił uniki.', 'Aim at my shield – I will dodge.'), tx('Zaczynamy', "Let's go"), () => this.startTarcza(), tx('Za chwilę', 'In a moment'));
@@ -1137,8 +1137,8 @@ export class NaborStrazy {
   }
   private wskazowkaLuku() {
     return this.dotyk
-      ? tx('Traf kukłę pięć razy. Przeciągnij ATAK w jej stronę. Im dłużej trzymasz, tym dalej i celniej strzelisz. Puść, gdy grot będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Drag ATTACK towards it. Hold for more range and accuracy. Release when the tip turns gold. Practice arrows are free.')
-      : tx('Traf kukłę pięć razy. Przytrzymaj mysz na celu, żeby zwiększyć zasięg i celność. Puść, gdy grot będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Hold the mouse over it to increase range and accuracy. Release when the tip turns gold. Practice arrows are free.');
+      ? tx('Traf kukłę pięć razy. Przeciągnij ATAK w jej stronę. Im dłużej trzymasz, tym dalej i celniej strzelisz. Puść, gdy stożek będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Drag ATTACK towards it. Hold for more range and accuracy. Release when the cone turns gold. Practice arrows are free.')
+      : tx('Traf kukłę pięć razy. Przytrzymaj mysz na celu, żeby zwiększyć zasięg i celność. Puść, gdy stożek będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Hold the mouse over it to increase range and accuracy. Release when the cone turns gold. Practice arrows are free.');
   }
 
   // ---------------------------------------------------------------- branch C dungeon

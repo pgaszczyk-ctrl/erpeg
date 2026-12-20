@@ -20,7 +20,8 @@ export function zasiegNaciagu(max: number, naciag: number) {
 }
 
 // Pełny naciąg usuwa losowe pudło na placu, poza nim odzyskuje połowę szansy na pudło.
-export function szansaZLuku(baza: number, naciag: number, trening: boolean) {
+export function szansaZLuku(baza: number, naciag: number, trening: boolean, szybki = false) {
+  if (szybki) return baza * 0.9;
   return baza + (1 - baza) * naciag * (trening ? 1 : 0.5);
 }
 

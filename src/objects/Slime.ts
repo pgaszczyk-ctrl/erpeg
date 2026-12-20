@@ -1,5 +1,6 @@
 import { TECHNIKI } from '../balans/style';
 import { kolorWroga, mniejRuchu, rysujPasekHp } from '../ui/paskiHp';
+import { OSTROSC } from '../screen';
 import { rotate } from '../map/obrot';
 import Phaser from 'phaser';
 import { lang, tx } from '../i18n';
@@ -485,8 +486,11 @@ export class Slime extends Phaser.GameObjects.Sprite {
     }
     this.podpis!.setPosition(this.x, this.y).setVisible(true);
     const top = -Math.max(10, this.wysokoscChibi ? this.wysokoscChibi * .62 * POWIEKSZENIE_3D : this.displayHeight * (this.hd ? .62 : .7));
-    const w = Math.max(14, Math.min(40, (this.wysokoscChibi || this.displayWidth) * .8));
-    rysujPasekHp(this.pasek.clear(), 0, Math.round(top), w, this.udzialZycia, this.kolorZycia, 0, this.segmentyTreningu !== undefined);
+    // Keep the anchor above the head, even when the camera zooms in.
+    const zoom = this.scene.cameras.main.zoomX / OSTROSC;
+    const w = Math.max(22, Math.min(42, (this.wysokoscChibi || this.displayWidth) * zoom * .48));
+    const g = this.pasek.clear().setPosition(0, Math.round(top)).setScale(1 / zoom);
+    rysujPasekHp(g, 0, 0, Math.round(w), this.udzialZycia, this.kolorZycia, 0, this.segmentyTreningu !== undefined, true);
   }
 
   private updateShadow() {
