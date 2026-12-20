@@ -1,0 +1,100 @@
+# S01 • codzienna zaszyfrowana kopia bazy + automatyczna próba odtworzenia (wariant darmowy).
+# Sekrety (wpisuje tylko właściciel, wg docs/kopie/SEKRETY.md):
+#   KOPIA_HASLO       – hasło archiwów 7z (AES-256, zaszyfrowane też nazwy plików)
+#   SUPABASE_DB_URL   – session pooler, rola kopia_odczyt (tylko odczyt)
+#   R2_KOPIE_KEY_ID / R2_KOPIE_SECRET – token tylko do PRYWATNEGO kubełka erpeg-kopie
+# Repozytorium jest publiczne, więc logi też: nie wypisujemy danych, liczności wierszy ani nazw graczy.
+# Jawne pliki kopii nie opuszczają maszyny; brak artefaktów.
+name: Kopia bazy (S01)
+on:
+  schedule: [{ cron: '17 2 * * *' }]   # codziennie 03:17 czasu PL (zima); działa po scaleniu do gałęzi domyślnej
+  workflow_dispatch:
+  push:
+    branches: [claude/admiring-rubin-fp45pf]
+    paths: ['.github/workflows/kopia-bazy.yml', 'docs/kopie/uruchom-kopie.txt']
+permissions: { contents: read }
+concurrency: { group: kopia-bazy, cancel-in-progress: false }
+jobs:
+  kopia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      cel:   # izolowany, jednorazowy Postgres 17 do próby odtworzenia – znika po zadaniu
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: tylko-lokalnie, POSTGRES_DB: gra }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    steps:
+      - name: Czy są sekrety (tylko nazwy)
+        env:
+          A: '${{ secrets.KOPIA_HASLO }}'
+          B: '${{ secrets.SUPABASE_DB_URL }}'
+          C: '${{ secrets.R2_KOPIE_KEY_ID }}'
+          D: '${{ secrets.R2_KOPIE_SECRET }}'
+          E: '${{ secrets.R2_ACCOUNT_ID }}'
+        run: |
+          brak=""
+          [ -n "$A" ] || brak="$brak KOPIA_HASLO"; [ -n "$B" ] || brak="$brak SUPABASE_DB_URL"
+          [ -n "$C" ] || brak="$brak R2_KOPIE_KEY_ID"; [ -n "$D" ] || brak="$brak R2_KOPIE_SECRET"
+          [ -n "$E" ] || brak="$brak R2_ACCOUNT_ID"
+          if [ -n "$brak" ]; then echo "::error title=Brak sekretów::Brakuje:$brak (instrukcja: docs/kopie/SEKRETY.md)"; exit 1; fi
+          [ ${#A} -ge 20 ] || { echo "::error title=Za krótkie hasło::KOPIA_HASLO musi mieć co najmniej 20 znaków"; exit 1; }
+          case "$B" in *kopia_odczyt*) ;; *) echo "::warning title=Rola::SUPABASE_DB_URL nie używa roli kopia_odczyt";; esac
+          echo "::notice title=Sekrety::komplet"
+      - uses: actions/checkout@v4
+      - name: Narzędzia (klient PG 17, 7-Zip)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q postgresql-client-17 p7zip-full >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      - name: Kopia (schematy gry + konta) i szyfrowanie
+        env: { DB: '${{ secrets.SUPABASE_DB_URL }}', H: '${{ secrets.KOPIA_HASLO }}' }
+        run: |
+          set -euo pipefail; umask 077; P=/usr/lib/postgresql/17/bin
+          T=$(date -u +%Y%m%dT%H%MZ); echo "T=$T" >> "$GITHUB_ENV"; S=$(date +%s)
+          $P/pg_dump "$DB" -Fc -n public -n party_d02_private -n exp1129 -f gra.dump
+          $P/pg_dump "$DB" -Fc -t auth.users -t auth.identities -f konta.dump
+          $P/psql "$DB" -X -At -F' ' -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
+          echo "CZAS_KOPII=$(( $(date +%s) - S ))" >> "$GITHUB_ENV"
+          7z a -t7z -mhe=on -mx=9 -p"$H" "exp-lore-$T.7z" gra.dump konta.dump odcisk-zrodlo.txt >/dev/null
+          7z t -p"$H" "exp-lore-$T.7z" >/dev/null
+          sha256sum "exp-lore-$T.7z" > "exp-lore-$T.sha256"
+          echo "ROZMIAR=$(du -k "exp-lore-$T.7z" | cut -f1)" >> "$GITHUB_ENV"
+      - name: Próba odtworzenia do izolowanej bazy (bez wysyłek, bez cron)
+        env: { PGPASSWORD: tylko-lokalnie, H: '${{ secrets.KOPIA_HASLO }}' }
+        run: |
+          set -euo pipefail; P=/usr/lib/postgresql/17/bin; C="-h localhost -U postgres"
+          mkdir odtw && cd odtw && 7z x -p"$H" "../exp-lore-$T.7z" >/dev/null && cd ..
+          S=$(date +%s)
+          $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -f scripts/kopie/cel-zaslepki.sql
+          $P/pg_restore $C -d gra --no-owner --no-privileges --exit-on-error odtw/konta.dump
+          # Schemat public już istnieje w czystej bazie – pomijamy tylko jego CREATE (uprawnienia zostają).
+          $P/pg_restore -l odtw/gra.dump | grep -v ' SCHEMA - public ' > lista.txt
+          $P/pg_restore $C -d gra --no-owner --exit-on-error -L lista.txt odtw/gra.dump
+          PGOPTIONS="-c exp.cel=kopia-robocza" $P/psql $C -d gra -X -q -v ON_ERROR_STOP=1 -f scripts/kopie/po-odtworzeniu.sql
+          $P/psql $C -d gra -X -At -F' ' -f scripts/kopie/odcisk.sql > odcisk-kopia.txt
+          CZAS=$(( $(date +%s) - S ))
+          ZR=$(grep '^SCHEMAT_RAZEM' odtw/odcisk-zrodlo.txt | cut -d' ' -f2-); KO=$(grep '^SCHEMAT_RAZEM' odcisk-kopia.txt | cut -d' ' -f2-)
+          WZ=$(grep '^wiersze' odtw/odcisk-zrodlo.txt | cut -d' ' -f3); WK=$(grep '^wiersze' odcisk-kopia.txt | cut -d' ' -f3)
+          # Wiersze po porządkach: kopia ma mniej o stan chwilowy drużyn (UNLOGGED) – pokazujemy tylko tak/nie.
+          echo "::notice title=Odtworzenie::kopia ${CZAS_KOPII}s, odtworzenie ${CZAS}s, archiwum ${ROZMIAR} KB, schemat źródła ${ZR}, schemat kopii ${KO}, wiersze kopii ≤ źródła: $([ "${WK:-0}" -le "${WZ:-0}" ] && echo tak || echo NIE)"
+          if [ "$ZR" != "$KO" ]; then
+            diff <(grep -v '^wiersze' odtw/odcisk-zrodlo.txt) <(grep -v '^wiersze' odcisk-kopia.txt) | grep -v '^wiersze' || true
+            echo "::warning title=Schemat::odcisk kopii różni się od źródła (różnice powyżej: tylko nazwy rodzajów i skróty)"
+          fi
+          rm -rf odtw gra.dump konta.dump odcisk-zrodlo.txt   # jawne pliki nie opuszczają maszyny
+      - name: Wysyłka zaszyfrowanej kopii do prywatnego kubełka
+        env:
+          AWS_ACCESS_KEY_ID: '${{ secrets.R2_KOPIE_KEY_ID }}'
+          AWS_SECRET_ACCESS_KEY: '${{ secrets.R2_KOPIE_SECRET }}'
+          AWS_DEFAULT_REGION: auto
+          R2: 'https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com'
+        run: |
+          set -euo pipefail
+          for f in "exp-lore-$T.7z" "exp-lore-$T.sha256"; do
+            aws s3 cp "$f" "s3://erpeg-kopie/$f" --endpoint-url "$R2" --only-show-errors; done
+          aws s3 ls "s3://erpeg-kopie/exp-lore-$T.7z" --endpoint-url "$R2" >/dev/null
+          echo "::notice title=Wysłano::exp-lore-$T.7z w kubełku erpeg-kopie"
+          # Retencja: reguła cyklu życia kubełka (30 dni) – ustawia właściciel.

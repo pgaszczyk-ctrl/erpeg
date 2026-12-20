@@ -1,68 +1,53 @@
-# Kopia bazy • co dodać i gdzie (wariant darmowy)
+# Kopia bazy • co wpisać i gdzie (wariant darmowy)
 
-Zrób to sam, w przeglądarce, na swoim komputerze. **Żadnej z tych wartości nie wklejaj do czatu, maila ani plików w repozytorium.** Claude widzi później tylko nazwy sekretów, nie ich treść.
+Wszystko, co dało się zrobić bez Twoich haseł, jest gotowe:
+- w bazie jest rola **`kopia_odczyt`**, która może tylko czytać, na razie bez hasła,
+- automat kopii (`.github/workflows/kopia-bazy.yml`) robi kopię, szyfruje ją, sprawdza, że da się ją odtworzyć, i wysyła ją do prywatnego kubełka.
 
-Potrzebne są 4 rzeczy. Całość zajmuje ok. 20–30 minut.
+Zostały rzeczy, które zna tylko właściciel: **dwa hasła i klucz do Cloudflare**. Zajmie to ok. 15 minut. **Niczego z tej listy nie wklejaj do czatu, maila ani repozytorium.** Repozytorium jest publiczne.
 
-| Nazwa w GitHubie | Rodzaj | Co to jest |
-|---|---|---|
-| `KOPIA_AGE_ODBIORCA` | zmienna (Variable) | **publiczna** połowa klucza szyfrującego, zaczyna się od `age1…` |
-| `SUPABASE_DB_URL` | sekret | adres połączenia z bazą, z hasłem |
-| `R2_KOPIE_KEY_ID` | sekret | identyfikator klucza do prywatnego kubełka |
-| `R2_KOPIE_SECRET` | sekret | tajna część tego klucza |
+| Nazwa w GitHubie (Secrets) | Skąd |
+|---|---|
+| `KOPIA_HASLO` | nowe hasło z menedżera haseł (krok 1) |
+| `R2_KOPIE_KEY_ID` | Cloudflare (krok 2) |
+| `R2_KOPIE_SECRET` | Cloudflare (krok 2) |
+| `SUPABASE_DB_URL` | Supabase (krok 3) |
 
-`R2_ACCOUNT_ID` już jest w GitHubie (używa go wysyłka mapy świata) – nie zmieniaj go.
+`R2_ACCOUNT_ID` już jest w GitHubie, nie zmieniaj go.
 
----
-
-## Krok 1 • Klucz szyfrujący (na Twoim komputerze)
-
-Kopie będą zaszyfrowane. Odszyfrować je może tylko ten, kto ma **klucz prywatny** – czyli tylko Ty. GitHub i Claude dostają wyłącznie część publiczną.
-
-1. Pobierz program **age** ze strony https://github.com/FiloSottile/age/releases (najnowsza wersja):
-   - Windows: plik kończący się na `windows-amd64.zip`, rozpakuj.
-   - Mac: najprościej w Terminalu `brew install age` (jeśli masz Homebrew), albo plik `darwin-arm64.tar.gz` (Mac z procesorem M) / `darwin-amd64.tar.gz`.
-2. Otwórz terminal (Windows: w rozpakowanym folderze kliknij pasek adresu, wpisz `cmd`, Enter) i wpisz:
-   ```
-   age-keygen -o exp-lore-kopie-klucz.txt
-   ```
-   (na Windows: `age-keygen.exe -o exp-lore-kopie-klucz.txt`)
-3. Program wypisze linię `Public key: age1…`. **To jest część publiczna** – skopiuj ją (cały ciąg od `age1`).
-4. Plik `exp-lore-kopie-klucz.txt` to **klucz prywatny**. Zachowaj go w dwóch miejscach, np. w menedżerze haseł i na pendrivie w szufladzie. Bez niego żadnej kopii nie da się otworzyć. Nie wysyłaj go nikomu.
+## Krok 1 • Hasło do archiwów kopii
+1. W menedżerze haseł wygeneruj hasło: **co najmniej 30 znaków**, same litery i cyfry. Zapisz je tam pod nazwą „Exp-lore kopie bazy”.
+2. Kopie to zwykłe archiwa **7-Zip** (`.7z`, szyfrowanie AES-256). Otworzysz je programem 7-Zip, wpisując to hasło.
+3. **Bez tego hasła żadnej kopii nie da się otworzyć.** Trzymaj je też w drugim miejscu, np. wydrukowane w szufladzie.
 
 ## Krok 2 • Prywatny kubełek w Cloudflare R2
-
-1. Cloudflare → **R2 Object Storage** → **Create bucket**. Nazwa: `erpeg-kopie`. Lokalizacja: automatyczna (albo „Europe”). **Nie włączaj** dostępu publicznego ani domeny r2.dev (to inny kubełek niż publiczny `erpeg-mapy`).
-2. W kubełku `erpeg-kopie` → **Settings** → **Object lifecycle rules** → **Add rule**: usuwaj obiekty starsze niż **30 dni** (wystarczy na tej skali; przy 36 MB koszt jest praktycznie zerowy).
+1. Cloudflare → **R2 Object Storage** → **Create bucket**. Nazwa `erpeg-kopie`. **Nie włączaj** dostępu publicznego ani domeny r2.dev.
+2. W kubełku → **Settings** → **Object lifecycle rules** → **Add rule**: usuwaj obiekty starsze niż **30 dni**.
 3. R2 → **Manage API tokens** → **Create API token**:
-   - uprawnienia: **Object Read & Write**,
-   - zakres: **Apply to specific buckets only** → tylko `erpeg-kopie`,
-   - czas ważności: bez limitu albo rok (wtedy wpisz sobie przypomnienie).
-4. Po utworzeniu Cloudflare pokaże **Access Key ID** i **Secret Access Key** – tylko raz. Od razu przejdź do kroku 4 albo zapisz je tymczasowo w menedżerze haseł.
+   - uprawnienia **Object Read & Write**,
+   - **Apply to specific buckets only** → tylko `erpeg-kopie`.
+4. Cloudflare pokaże **Access Key ID** i **Secret Access Key** tylko raz. Od razu wpisz je do GitHuba (krok 4).
 
-## Krok 3 • Adres połączenia z bazą
+## Krok 3 • Hasło roli kopii i adres bazy
+1. W menedżerze haseł wygeneruj **drugie** hasło: 30+ znaków, **tylko litery i cyfry**. Inne znaki psułyby adres.
+2. Supabase → projekt **erpeg** → **SQL Editor** → wklej jedną linijkę, wstaw hasło w miejsce `TU_HASLO` i kliknij **Run**:
+   ```sql
+   alter role kopia_odczyt password 'TU_HASLO';
+   ```
+3. Supabase → przycisk **Connect** (u góry) → **Session pooler**. Skopiuj adres. Wygląda tak:
+   `postgresql://postgres.iiffchuhrhsjjgmstypx:[YOUR-PASSWORD]@aws-….pooler.supabase.com:5432/postgres`
+4. Zmień w nim dwie rzeczy:
+   - `postgres.iiffchuhrhsjjgmstypx` → `kopia_odczyt.iiffchuhrhsjjgmstypx`,
+   - `[YOUR-PASSWORD]` → hasło z punktu 1 (bez nawiasów).
 
-**Zalecane:** osobna rola tylko do czytania, żeby wyciek tego sekretu nie pozwalał niczego zmienić w grze. Rolę przygotuję jutro razem z Tobą (wymaga Twojej zgody, bo to zmiana w bazie, i hasła, które wpiszesz Ty). Do tego czasu **nie rób kroku 3** – zrobimy go jutro o 9:00 wspólnie.
-
-Dla porządku, jak to będzie wyglądało:
-1. Supabase → projekt **erpeg** → przycisk **Connect** (u góry) → zakładka **Session pooler** (nie „Direct connection” – GitHub nie łączy się przez IPv6).
-2. Skopiujesz adres w rodzaju `postgresql://<rola>.iiffchuhrhsjjgmstypx:[HASŁO]@aws-….pooler.supabase.com:5432/postgres` i zamienisz `[HASŁO]` na hasło roli kopii.
+   Gotowy adres to `SUPABASE_DB_URL`.
 
 ## Krok 4 • Wpisanie do GitHuba
+Repozytorium **erpeg** → **Settings** → **Secrets and variables** → **Actions** → zakładka **Secrets** → **New repository secret**. Dodaj cztery sekrety z tabeli powyżej. Nazwy wpisz dokładnie, wielkość liter ma znaczenie.
 
-Repozytorium **erpeg** → **Settings** → **Secrets and variables** → **Actions**.
-
-1. Zakładka **Variables** → **New repository variable**: nazwa `KOPIA_AGE_ODBIORCA`, wartość `age1…` z kroku 1.
-2. Zakładka **Secrets** → **New repository secret**, kolejno:
-   - `R2_KOPIE_KEY_ID` = Access Key ID z kroku 2,
-   - `R2_KOPIE_SECRET` = Secret Access Key z kroku 2,
-   - `SUPABASE_DB_URL` = adres z kroku 3 (jutro).
-3. Wielkość liter w nazwach ma znaczenie – wpisz dokładnie jak wyżej.
+Potem napisz w czacie tylko „gotowe”. Uruchomię próbną kopię i podam wynik: czas kopii, czas odtworzenia, rozmiar i zgodność z odciskiem bazy.
 
 ## Czego nie robić
-- Nie wklejaj klucza prywatnego, hasła ani adresu z hasłem do czatu, maila, Discorda ani do repozytorium (repo jest publiczne).
-- Nie używaj kubełka `erpeg-mapy` – jest publiczny.
+- Nie używaj kubełka `erpeg-mapy`, bo jest publiczny.
 - Nie dawaj tokenowi R2 dostępu do wszystkich kubełków.
-
-## Co dalej (jutro o 9:00)
-Rola tylko do odczytu i `SUPABASE_DB_URL` → włączenie automatu → pierwsza kopia → próbne odtworzenie w izolowanej bazie i porównanie z dzisiejszym odciskiem → pomiar czasu. Na koniec sprawdzimy razem, że Twoim kluczem prywatnym da się otworzyć kopię.
+- Nie wpisuj hasła głównego bazy (rola `postgres`). Kopia ma działać na roli, która może tylko czytać.

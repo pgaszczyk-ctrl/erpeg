@@ -1,10 +1,13 @@
--- S01 • rola tylko do odczytu dla automatycznej kopii (pg_dump). NIE URUCHOMIONE.
--- Wymaga zgody właściciela. Hasło wpisuje właściciel w Supabase → SQL Editor, nie przez czat.
--- Do sprawdzenia przy pierwszym uruchomieniu: czy rola postgres w Supabase może nadać
--- pg_read_all_data oraz odczyt auth.users/auth.identities.
-create role kopia_odczyt login password 'WPISZ_TU_HASLO_W_SUPABASE' connection limit 2;
+-- S01 • rola tylko do odczytu dla automatycznej kopii (pg_dump).
+-- URUCHOMIONE na bazie erpeg 20.12.2026 za zgodą właściciela, BEZ hasła (rola nie może się
+-- jeszcze zalogować). Hasło ustawia wyłącznie właściciel w Supabase → SQL Editor:
+--   alter role kopia_odczyt password '<hasło z menedżera haseł>';
+-- bypassrls: pg_dump odmawia kopii tabel z RLS bez tego prawa (wszystkie tabele gry mają RLS).
+-- pg_read_all_data daje SELECT na wszystkich tabelach i USAGE na schematach (także auth).
+create role kopia_odczyt login bypassrls connection limit 2;
 grant pg_read_all_data to kopia_odczyt;
-grant usage on schema public, party_d02_private, exp1129, auth, cron to kopia_odczyt;
-grant select on auth.users, auth.identities to kopia_odczyt;
 alter role kopia_odczyt set default_transaction_read_only = on;
 alter role kopia_odczyt set statement_timeout = '10min';
+comment on role kopia_odczyt is 'Exp-lore: automatyczna kopia (pg_dump), tylko odczyt. Haslo ustawia wlasciciel.';
+-- Usunięcie (gdyby kopia przestała być potrzebna):
+--   drop role kopia_odczyt;
