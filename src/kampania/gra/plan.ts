@@ -13,7 +13,7 @@ export interface Wejscie {
  szukaj:boolean
  dalej?:Miejsce
  wyprawa?:Miejsce
- opcje:Pick<OpcjeLokalne,'kmh'|'cywile'|'luskaOdebrana'|'staraLuska'>
+ opcje:Pick<OpcjeLokalne,'kmh'|'cywile'|'interakcje'|'luskaOdebrana'|'staraLuska'>
 }
 type Geo={lat:number;lon:number}
 export type Trasy=Partial<Record<Etap,Geo[]>>

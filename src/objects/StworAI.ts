@@ -213,6 +213,11 @@ export class StworAI {
     return this.P.rodzaj;
   }
 
+  // Keep the announced origin and trajectory intact until contact is over.
+  get zajetyAtakiem() {
+    return this.stan === 'zapowiedz' || this.stan === 'atak' || this.stan === 'podziemia';
+  }
+
   get returning() { return this.stan === 'powrot'; }
 
   get stanFali() {

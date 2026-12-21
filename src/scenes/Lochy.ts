@@ -1,3 +1,5 @@
+import {terrain,firmament} from '../astral/art';
+import {biomes,WIDTH_M,plan as crystalPlan} from '../astral/cave';
 import { stan, oznacz } from '../balans/pamiec';
 import { klucz } from '../balans/rozliczenie';
 // Lochy (content/lochy.ts, src/loch/): na powierzchni – kamienne zejścia na cmentarzach i za co drugą świątynią
@@ -1278,7 +1280,7 @@ export class LochWnetrze {
   /** Kapiąca woda: miejsca (px mapy: x, góra zacieku, podłoga), rytm i sprite'y kropli/plusku. */
   private krople: { x: number; y0: number; y1: number; okres: number; faza: number; kropla: Phaser.GameObjects.Image; plusk: Phaser.GameObjects.Image; dzwiek: number }[] = [];
   private key: string;
-  private wyjscie: ReturnType<typeof pasekWyjsciaZLochu>;
+  private wyjscie!: ReturnType<typeof pasekWyjsciaZLochu>;
 
   private cityId: string;
   constructor(private h: LochHost, city: CityMap) {
@@ -1286,6 +1288,23 @@ export class LochWnetrze {
     this.cityId = city.id;
     this.key = `${h.nonce}|${city.id}`;
     this.stan = h.progress ? { zabici: new Set(h.progress.killed), skrzynia: h.progress.chest, ogloszony: false, sciana: 0, odkryte: false } : stany.get(this.key) ?? { zabici: new Set(), skrzynia: false, ogloszony: false, sciana: 0, odkryte: false };
+    if(this.plan.astral){
+      const key='crystals-'+this.plan.seed,scene=h.scene;
+      // A single star tile covers even the part outside the collision map on wide displays.
+      // Mirror neighbours to avoid seams. Phaser culls tiles outside the view.
+      const sky=key+'-sky',tile=document.createElement('canvas'),side=512*M;
+      tile.width=tile.height=1024;
+      firmament(tile.getContext('2d')!,tile.width,tile.height,this.plan.seed);
+      scene.textures.addCanvas(sky,tile);
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=Math.ceil(WIDTH_M/512);i++){
+        scene.add.image((i+.5)*side,150*M+j*side,sky).setDisplaySize(side+1,side+1)
+          .setFlip(!!(i&1),!!(j&1)).setDepth(-1e8-1);
+      }
+      scene.textures.addCanvas(key,terrain(crystalPlan(this.plan.seed),this.plan.seed,false));
+      scene.add.image(0,0,key).setOrigin(0).setDisplaySize(WIDTH_M*M,300*M).setDepth(-1e8);
+      scene.events.once('shutdown',()=>{scene.textures.remove(key);scene.textures.remove(sky)});
+      return;
+    }
     if (!this.plan.tutorial) {
       const wpis=stan(klucz('loch',city.id,'pietro'));
       this.stan.zabici=new Set(Object.keys(wpis?.wyplaty??{}).filter(id=>id.startsWith('1/')).map(id=>Number(id.slice(2))));
@@ -1328,6 +1347,7 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
+    if(this.plan.astral){const b=biomes[this.plan.seed%4];return tx(b[0],b[1])}
     if (this.plan.sala === 'piec') return tx('Pod piecem', 'Under the Oven');
     if (this.plan.sala === 'kotly') return tx('Skład części', 'Parts yard');
     if (this.plan.sala === 'sklad') return tx('Magazyn', 'Storehouse');
@@ -2287,6 +2307,7 @@ export class LochWnetrze {
 
   /** `znane`: the fog of war knows this spot (an unexplored room's torch doesn't shine through the dark). */
   update(now: number, cam: Phaser.Cameras.Scene2D.Camera, hero: { x: number; y: number }, znane: (x: number, y: number) => boolean = () => true) {
+    if(this.plan.astral)return;
     const v = cam.worldView;
     this.ciemno.setPosition(v.x - 20, v.y - 20).setSize(v.width + 40, v.height + 40);
     const t = now / 1000;

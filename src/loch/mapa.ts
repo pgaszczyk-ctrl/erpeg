@@ -94,7 +94,7 @@ export function mapaLochu(id: string): CityMap {
   return mapaZPlanu(plan, l, id);
 }
 
-function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string, otwarte = false): CityMap {
+export function mapaZPlanu(plan: PlanLochu, l: IdLochu, id: string, otwarte = false): CityMap {
   const T = plan.T;
   const W = plan.w * T, H = plan.h * T;
   // Jednostki mapy = px (unitsPerM = PX_PER_M → k = 1); pierścienie zapisane różnicowo jak w plikach map.

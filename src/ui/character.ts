@@ -1,3 +1,6 @@
+import {biomes, legacyBiomes} from '../astral/cave';
+import {lastPlan} from '../astral/memory';
+import {astralParty} from '../party/client';
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
@@ -17,7 +20,8 @@ import { ZYWIOLY } from '../content/zywioly';
 import { przewijanieDotykiem } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { collectStoryItems } from '../prolog/rewards';
-import { tx, tr } from '../i18n';
+import { lang, tx, tr } from '../i18n';
+import {demonName} from '../astral/demons';
 import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from '../content/odlamki';
 import { obrazBryly } from '../odlamekObraz';
 import { MIEJSCA, PLECAK, UMIEJETNOSCI, MAKS_POZIOM, TALIZMANY, type Miejsce, type Umiejetnosc } from '../content/przedmioty';
@@ -616,6 +620,15 @@ function show(host: CharacterHost) {
     skrotWygladu = false;
     const glowkaPlecaka = el('div', 'k-bag-head');
     glowkaPlecaka.append(el('div', 'k-sub', `${tx('Plecak', 'Backpack')} ${bagUsed()}/${PLECAK.miejsc}`));
+    {
+      const party=astralParty();
+      const stone=el('button','c-btn',tx('♦ Kamień wyzwania','♦ Challenge stone'));
+      stone.id='challenge-stone';
+      stone.style.cssText='font-size:13px;padding:3px 6px;white-space:normal';
+      stone.hidden=!party?.members[0].self||party.members.length<2;
+      stone.onclick=()=>{closeCharacter();window.dispatchEvent(new Event('challenge-stone'))};
+      glowkaPlecaka.append(stone);
+    }
     const pending = session.story.prolog?.pendingRewards;
     if (pending?.length) {
       const odbierz = el('button', 'c-btn', tx(`Odbierz depozyt (${pending.length})`, `Collect stored items (${pending.length})`)) as HTMLButtonElement;
@@ -903,6 +916,26 @@ function show(host: CharacterHost) {
     const zabite = stan.zabite;
     const gablota = gablotaOdlamkow();
     if (gablota) body.append(gablota);
+    if(session.flagi.gryzel){
+      const diary=section(tx('Pamiętnik postaci','Character journal'));
+      const worlds = session.flagi.gryzelMapa === 2 ? biomes : legacyBiomes;
+      const biome = worlds[session.flagi.gryzelBiom] ?? worlds[0];
+      const plan = lastPlan(session.flagi, st.kills.Gryzel, lang);
+      diary.append(el('div', 'k-sub', new Date(session.flagi.gryzel).toLocaleDateString(lang === 'pl' ? 'pl-PL' : 'en-GB') + ' · ' + tx(biome[0], biome[1])),
+        el('div', '', session.flagi.gryzelFlor?tx('Flor Nienaruszalny schował się pod liściem. Kijanki jeszcze długo krążyły wokół wyspy.',
+          'Flor the Unbroken sank beneath a leaf. The tadpoles circled the island long after.') : session.flagi.gryzelOby?tx('Oby padł. Echo uderzeń o stal długo niosło się po jamie.',
+          'Oby fell. The clang of steel echoed through the cavern.'):tx('Pokonaliśmy Gryzla.','We defeated Grisel.')));
+      if (plan) {
+        diary.append(el('strong', '', plan.title + ' · ' + tx('legendarny schemat ', 'legendary blueprint ') + plan.progress));
+        if (plan.latest) diary.append(el('div', '', plan.latest[1]));
+        diary.append(el('div', 'k-sub', plan.complete
+          ? tx('Pamiętam już cały schemat. Mogę go odtworzyć u kowala pod znakiem kowadła.',
+               'I remember the entire blueprint. I can show it to the smith at the anvil sign.')
+          : tx('Kowal pod znakiem kowadła pomoże mi odtworzyć wspomnienia.',
+               'The smith at the anvil sign can help me recall these memories.')));
+      }
+      body.append(diary);
+    }
     const s = section('Księga osiągnięć');
     const seals = el('div', 'k-seals');
     let got = 0;
@@ -942,7 +975,7 @@ function show(host: CharacterHost) {
     t.append(rows([
       ['🚶 W drodze', formatCzasKrotki(st.m)],
       ['👹 Pokonane potwory', String(zabite)],
-      ...kills.map(([k, n]) => [`   ${ENEMY_KINDS[k as keyof typeof ENEMY_KINDS]?.name ?? k}`, String(n)] as [string, string]),
+      ...kills.map(([k, n]) => [`   ${k==='Gryzel'||k==='Oby'||k==='Flor'?demonName(k,lang):ENEMY_KINDS[k as keyof typeof ENEMY_KINDS]?.name ?? k}`, String(n)] as [string, string]),
       ['🏆 Rozbite gangi', String(st.gangs ?? 0)],
       ['⚔ Wygrane pojedynki', String(st.duels ?? 0)],
       ['📜 Wykonane zlecenia', String(st.missions)],

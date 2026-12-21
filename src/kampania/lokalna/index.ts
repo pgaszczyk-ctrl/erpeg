@@ -10,7 +10,7 @@ export interface PunktKampanii extends XY {
 }
 export type Trop='5B'|'5C'|'5D'
 export interface OpcjeLokalne {
-  kmh?:number; zasiegM?:number; cywile?:XY[]; wyklucz?:(p:XY)=>boolean
+  kmh?:number; zasiegM?:number; cywile?:XY[]; interakcje?:XY[]; wyklucz?:(p:XY)=>boolean
   luskaOdebrana?:boolean; staraLuska?:XY; tylkoPiec?:boolean
   piec?: XY & {wariant:string}; wszystkiePary?:boolean
   trop?:'2A'|'2B'|'2C'; para?:[Trop,Trop]
@@ -110,16 +110,38 @@ function wariantPlanu(city:CityMap,posterunek:XY,op:OpcjeLokalne,pomijane:XY[]){
   if(blad){odrzuc(blad);return wynik('brak_miejsca')}
   const start=punkt('1A',posterunek,urzad?.kind??'polowy')
   punkty.push(start)
-  const piec:PunktKampanii=op.piec?punkt('1B',op.piec,op.piec.wariant):usluga('1B',start,'piekarnia',600,['bakery'])??
-    usluga('1B',start,'stoisko',600,['shop','hotel','merchant'])??
-    znajdz('1B',start,'woz',280,600,5,bok)??znajdz('1B',start,'woz',600,975,5,bok)??zostan('1B',start,'woz')
+  // The door is the interaction point. Never borrow the sign or door of a shop.
+  const zajete=[...cywile,...(op.interakcje??[]),...city.places.map(q=>q.door)]
+  const osobno=(p:XY)=>zajete.every(q=>odl(p,q)>20.1)
+  function* wejscia(){
+    const domy=city.query(box(start,1020)).buildings.filter(b=>{
+      if(b.open||b.brama||b.misa||!b.rings.length)return false
+      const tag=b.architecture?.tags
+      if(tag?.shop && tag.shop!=='bakery'||tag?.amenity||tag?.access==='private')return false
+      const pole=(b.x1-b.x0)*(b.y1-b.y0)/(M*M)
+      return pole>=45&&pole<=900
+    })
+    const ranking=(b:typeof domy[number])=> (b.architecture?.tags.shop==='bakery'?0:2000)+
+      Math.hypot((b.x0+b.x1)/2-start.x,(b.y0+b.y1)/2-start.y)/M
+    for(const b of domy.sort((a,b)=>ranking(a)-ranking(b))){
+      const p=city.entranceOf(b)
+      if(sasiedztwo(city,p).droga<=45)yield p
+    }
+  }
+  const przyDrodze=(p:XY)=>osobno(p)&&bok(p)
+  const znaleziony=op.piec?punkt('1B',op.piec,op.piec.wariant):
+    znajdz('1B',start,'piekarnia',280,975,0,osobno,wejscia())??
+    znajdz('1B',start,'woz',280,600,5,przyDrodze)??znajdz('1B',start,'woz',600,975,5,przyDrodze)??
+    znajdz('1B',start,'woz',280,975,2,osobno)??znajdz('1B',start,'woz',25,280,1,osobno,undefined,true)
+  if(!znaleziony)return wynik('brak_miejsca')
+  const piec:PunktKampanii=znaleziony
   cywile.push(piec)
   punkty.push(piec,przy('1C',piec,'polki'))
   const staryTrop=op.staraLuska
   const slad=staryTrop && !sprawdz(staryTrop,0) && odl(piec,staryTrop)>=min && droga(piec,staryTrop,2500)
   const luska=staryTrop && slad ? punkt('1D',staryTrop,'luska',piec,slad,false,'stary przelot') :
     op.luskaOdebrana ? przy('1D',piec,'wybor','wcześniej odebrana łuska') :
-    znajdz('1D',piec,'luska',280,Math.max(350,minimumM+45),2)??zostan('1D',piec,'plachta')
+    znajdz('1D',piec,'luska',280,Math.max(350,minimumM+45),2,osobno)??znajdz('1D',piec,'luska',280,580,1,osobno)??zostan('1D',piec,'plachta')
   punkty.push(luska)
   const zasiegPieca=(p:XY)=>odl(p,piec)>=Math.max(300+zasieg,min)&&odl(p,piec)<=825+zasieg
   const walka=znajdz('2A',luska,'podworze',280,825,10,zasiegPieca,undefined,false,true)

@@ -1,3 +1,5 @@
+import {Szczelina,type Entry} from './szczelina'
+import {label as celOrwina} from './szczelina/przebieg'
 import type Phaser from 'phaser'
 import type {Player} from '../../objects/Player'
 import type {Slime} from '../../objects/Slime'
@@ -18,7 +20,7 @@ import {prosto,wolne} from '../../nabor/miejsca'
 import {rozmowa,widokEtapu,type Kursor,type Kontekst} from '../teksty'
 import {nowaKampania,wczytajKampanie,zapiszKampanie,ustawMiejsce,krok,type Etap,type StanKampanii} from '../stan'
 import {odl,xy,type XY} from '../lokalna/droga'
-import {box,teren} from '../lokalna/teren'
+import {box,teren,okregi} from '../lokalna/teren'
 import {bezCywilow} from '../lokalna'
 import type {Plan,Wejscie,Odcinek} from './plan'
 import {stacje,pole,type Sala} from './komora'
@@ -31,6 +33,7 @@ import {q09,przed09} from './q09'
 import {q10,przed10} from './q10'
 import {cel11,q11,przed11,ustaw11,zagrozenie11,para11} from './q11'
 import {q12,przed12,Skutki12,wpis12,list12,tablica12,zlecenie} from './q12'
+import {Spacer,przewodniczka,nadJulka} from './julka'
 import {Kurs} from './kurs'
 import {NocnaZmiana,type Przejazd} from './warta'
 import type {Warta} from './warta/plan'
@@ -38,9 +41,11 @@ import type {Warta} from './warta/plan'
 export const SPRAWA='kampania.piec'
 type Fala='tragarz'|'pierwsza'|'druga'
 export interface DanePieca {
+ marsz?:number; osobno?:boolean
  trasy:Plan['drogi'];powroty:Plan['powroty']
  pary?:Plan['pary']; q11?:import('./q11').Dane11; q12?:import('./q12').Dane12
  q14?:Warta
+ szczelina?:Entry
  kurs?:Etap
  fala?:Fala; przyneta?:boolean|'gotowa'; obejscie?:boolean; zawod?:boolean
 }
@@ -51,7 +56,7 @@ interface Host {
  hud:()=>void;save:()=>Promise<unknown>;ready:()=>boolean;walka:()=>boolean;ostatniAtak:()=>number
  wejdz:(w:WejscieLochu)=>void; wyjdz:()=>void
  spawn:(p:XY,silny:boolean,golem?:boolean)=>Slime;usun:(s:Slime)=>void
- ludzie:()=>XY[];przejmij:()=>void;alchemia:()=>void
+ interakcje:()=>XY[]; ludzie:()=>XY[];przejmij:()=>void;alchemia:()=>void
 }
 type Trop='2A'|'2B'|'2C'
 const trop=(e:string):e is Trop=>e==='2A'||e==='2B'||e==='2C'
@@ -67,9 +72,17 @@ const portrety: Record<string,Wyglad> = {
  Tadeusz:{p:'m',f:'zaczesane',w:3,s:2},
  Tragarz:{p:'m',f:'rozczochrane',w:3,s:2},
 }
-const alias:Record<string,string>={"Iga’s brother":'Brat Igi',Grower:'Sadownik',Trader:'Sprzedawczyni',Driver:'Woźnica',Keeper:'Kustoszka',Baker:'Piekarka',Clerk:'Urzędnik',Alchemist:'Alchemiczka',Sage:'Mędrzec',Mechanic:'Majster',Carrier:'Tragarz'}
+const alias:Record<string,string>={'Dyżurny straży':'Urzędnik',"Iga’s brother":'Brat Igi',Grower:'Sadownik',Trader:'Sprzedawczyni',Driver:'Woźnica',Keeper:'Kustoszka',Baker:'Piekarka',Clerk:'Urzędnik',Alchemist:'Alchemiczka',Sage:'Mędrzec',Mechanic:'Majster',Carrier:'Tragarz'}
 const zasieg=5
 export class Sprawa {
+ private spacer?:Spacer
+ private julka?:ReturnType<typeof przewodniczka>
+ private czasJulki=0
+ private poLocie=0
+ private wolanie=0
+ private zaproszona=false
+ private przyLusce?:XY
+ private wskazowka=''
  private skutki=new Skutki12()
  private kurs=new Kurs()
  private poFali?:()=>void
@@ -94,7 +107,11 @@ export class Sprawa {
  private get sala(){return this.h.city.loch?.sala}
  private get naZewnatrz(){return !this.h.city.loch}
  private warta:NocnaZmiana
+ private orwin:Szczelina
  constructor(private h:Host){
+   this.orwin=new Szczelina(
+     ()=>this.tablica&&!this.zajety&&!this.bladZapisu&&!h.player.isDead&&!h.player.level&&h.ready()&&!h.walka(),
+     ()=>h.ludzie(),d=>h.dialog(d))
    this.warta=new NocnaZmiana(h.przejazd,
      ()=>this.tablica&&!this.zajety&&!this.bladZapisu&&!h.player.isDead&&!h.player.level&&h.ready(),
      ()=>PREDKOSC_PIESZO_KMH*szybkoscPostaci(session.exp))
@@ -119,8 +136,8 @@ export class Sprawa {
    if(!this.stan){void this.planuj();return}
    this.zmien('dalej',true)
  }
- private async planuj(){
-   if(this.czeka||this.koniec||session.story.kampania||!this.naZewnatrz)return
+ private async planuj(napraw=false){
+   if(this.czeka||this.koniec||(!napraw&&session.story.kampania)||!this.naZewnatrz)return
    const c=this.h.city,st=session.story
    const s=nowaKampania(st,'P-'+hashLochu(session.idik+'|'+session.name).toString(36).toUpperCase())
    if(!s)return
@@ -149,18 +166,22 @@ export class Sprawa {
        const plan=e.data
        if(!plan)return fail()
        w.terminate();this.worker=undefined;this.czeka=false
-       if(st!==session.story||st.kampania||!this.czynny)return
+       if(st!==session.story||(!napraw&&st.kampania)||!this.czynny||napraw&&this.stan?.rewizja!==s.rewizja)return
        let nastepny=s
        for(const [id,p] of Object.entries(plan.miejsca))nastepny=ustawMiejsce(nastepny,id as Etap,p,true)
        if(!nastepny.miejsca['3D'])return fail()
-       st.piec={trasy:plan.drogi,powroty:plan.powroty}
+       st.piec={...st.piec,trasy:plan.drogi,powroty:plan.powroty,osobno:true}
+       if(napraw){
+         this.znacznik='';this.zdejmij?.();this.zdejmij=undefined
+         this.h.toast(tx('Piekarka wskazuje osobne wejście. Idź za złotą strzałką.','The baker points out a separate entrance. Follow the gold arrow.'))
+       }
        this.stan=nastepny
        this.h.przejmij()
        this.zapisz()
      }
      const l=st.luska
      const staraLuska=l&&!l.done&&l.m===c.id?{x:l.x*M/(l.s||M),y:l.y*M/(l.s||M)}:undefined
-     w.postMessage({mapa,od,szukaj:!a,opcje:{kmh:PREDKOSC_PIESZO_KMH*szybkoscPostaci(session.exp),cywile:this.h.ludzie().map(xy),luskaOdebrana:s.luska,staraLuska}} satisfies Wejscie)
+     w.postMessage({mapa,od,szukaj:!a,opcje:{kmh:PREDKOSC_PIESZO_KMH*szybkoscPostaci(session.exp),cywile:this.h.ludzie().map(xy),interakcje:[...this.h.interakcje(),...c.tablice,...c.odkrycia.query(box(od,r-1))].map(xy),luskaOdebrana:s.luska,staraLuska}} satisfies Wejscie)
    }catch{fail()}
  }
  private async dalszaMapa(wyprawa:boolean){
@@ -218,7 +239,9 @@ export class Sprawa {
    }).catch(()=>{if(!this.koniec){this.bladZapisu=true;this.zajety=false;this.h.toast(tx('Nie udało się potwierdzić zapisu. Ponów przy celu.','Save not confirmed. Retry at the objective.'))}})
  }
  private kontekst(s:StanKampanii):Kontekst{
-   return {...s,powiernik:s.etap==='8A'&&s.pomocUzyta?undefined:s.powiernik,jezyk:lang,zagrozenie:zagrozenie11(s),wozDostepny:s.miejsca['6D']?.wariant!=='przy_wyjezdzie',wariant:s.miejsca[s.etap]?.wariant,pogoda:isWet()?'deszcz':'sucho',
+   return {...s,wozPieca:s.miejsca['1B']?.wariant==='woz',
+     sluzba:session.story.nabor?.status==='ukonczony'?'straz':s.sluzba,
+     lukMarcina:s.lukMarcina||session.story.nabor?.luk==='luk_marcina',powiernik:s.etap==='8A'&&s.pomocUzyta?undefined:s.powiernik,jezyk:lang,zagrozenie:zagrozenie11(s),wozDostepny:s.miejsca['6D']?.wariant!=='przy_wyjezdzie',wariant:s.miejsca[s.etap]?.wariant,pogoda:isWet()?'deszcz':'sucho',
      bron:ammoOf(item(gear.equip.bron))==='strzaly'?'luk':gear.equip.bron?'inna':'brak'}
  }
  private naMapie(id:Etap){
@@ -249,10 +272,30 @@ export class Sprawa {
  private opis(){
    const s=this.stan!,v=widokEtapu(s.etap,this.kontekst(s))
    if(s.etap==='1A'){v.nazwa=tx('Piekarka','Baker');v.cel=tx('Porozmawiaj z piekarką przy posterunku.','Talk to the baker at the guard post.')}
+   if(s.etap==='1B')v.cel=s.miejsca['1B']?.wariant==='woz'?tx('Podejdź do pieca na wozie piekarki.','Approach the oven on the baker’s wagon.'):tx('Podejdź do ceglanego pieca przy wejściu do piekarni.','Find the brick oven at the bakery entrance.')
+   if(s.etap==='1C'){v.nazwa=tx('Półka przy piecu','Oven shelf');v.cel=tx('Przy tym samym piecu zbadaj drżącą półkę.','Inspect the rattling shelf at the same oven.')}
+   if(s.etap==='1D'&&!s.luska){
+     if(this.prowadzi){
+       v.nazwa='Julka'
+       v.cel=tx('Idź za Julką. Widziała, gdzie coś spadło.','Follow Julka. She saw something fall.')
+     }else{
+       v.nazwa=tx('Smocza łuska','Dragon scale')
+       v.cel=tx('Obejrzyj łuskę i wybierz, jak odzyskać zawór.','Inspect the scale and choose how to recover the valve.')
+       v.wpis=tx('Coś błyszczy w mące. Podejdź do łuski i zbadaj ślady z Julką.','Something glints in the flour. Inspect the scale with Julka.')
+     }
+   }
+   if(s.etap==='2A'&&!this.dane.fala)v.cel=tx('Idź za mąką. Przy skrzyni czeka walka z chochlikami.','Follow the flour. Fight the imps by the crate.')
+   if(s.etap==='2A'&&this.dane.fala==='tragarz'){v.cel=tx('Przeszukaj skrzynię tragarza.','Search the carrier’s crate.');v.nazwa=tx('Skrzynia tragarza','Carrier’s crate')}
+   if(s.etap==='2D'){
+     const stol=this.naMapie('2D'),piec=this.naMapie('1B')
+     v.cel=stol&&piec&&odl(stol,piec)<2
+       ?tx('Wróć do pieca. Pokaż zawór alchemiczce.','Return to the oven and show the alchemist the valve.')
+       :tx('Zanieś gorący zawór do alchemiczki.','Take the hot valve to the alchemist.')
+   }
    if(this.naZewnatrz&&['3B','3C','3D'].includes(s.etap)){
      v.nazwa=tx('Właz','Hatch');v.cel=tx('Wróć do komory pod piecem.','Return to the chamber beneath the oven.')
    }
-   if(s.etap==='2D'&&s.proby.includes('mikstura'))v.cel=tx('Pokaż zawór alchemiczce.','Show the valve to the alchemist.')
+
    if(s.etap==='8A')v.cel=cel11(this.gra())??v.cel
    if(this.drzwi())v.cel=tx('Wejdź do składu części.','Enter the parts yard.')
    if(this.grupa==='final')v.cel=tx('Obroń wóz. Pozostało ','Defend the wagon. Remaining ')+this.przeciwnicy.size
@@ -278,12 +321,16 @@ export class Sprawa {
    }
  }
  goal():QuestInfo|null{
-   if(this.tablica&&this.dane)return this.warta.goal(this.gra())
+   if(this.tablica&&this.dane)return this.orwin.goal(this.gra())??this.warta.goal(this.gra())
    const pos=this.cel()
    if(!pos||!this.przejmuje)return null
    const v=this.opis()
    const etap=this.stan!.etap
    const wysoki=osoba(etap)||etap==='1A'||etap==='2D'||etap==='1B'||etap==='1C'||(etap==='1D'&&this.stan!.luska)||this.naZewnatrz&&etap[0]==='3'
+   if(this.prowadzi&&this.spacer){
+     const p=this.spacer.p
+     return {id:SPRAWA,main:true,title:v.tytul,text:v.cel,pos:xy(p),waypoint:nadJulka(this.h.sc,p,38),color:'#ffd76a'}
+   }
    const zakret=this.zakret(pos)
    // Keep the journal and interaction at ground level, lift just the arrow above the sprite.
    const waypoint=zakret&&odl(zakret,pos)>1?zakret:{x:pos.x,y:pos.y-(wysoki?22:8)}
@@ -300,19 +347,69 @@ export class Sprawa {
    if(s.status==='koniec'){
      akcje.push({tekst:tx('List','Letter'),wybierz:()=>list12(this.gra())})
      const wpis=this.dane.q14?.etap==='koniec'?this.warta.opis(this.gra()):wpis12(this.gra())
-     return {tekst:wpis,akcje,osobno:true}
+     const f=this.dane.szczelina?.progress
+     return {tekst:wpis+'\n'+(f?celOrwina(f):'Drugie jabłko · Odbierz wiadomość.'),akcje,osobno:true}
    }
    const koniec=!this.cel()&&s.etap>='4A'
    const tekst=koniec?tx('Sprawdzanie drogi do kolejnego punktu…','Checking the route to the next stop…'):
      s.odlozona?tx('Piekarka nadal czeka na zgłoszenie.','The baker is still waiting to file a report.'):this.opis().wpis
    return {tekst:s.numer+' · '+tekst,akcje,osobno:koniec||s.odlozona}
  }
+ private get prowadzi(){return !!this.spacer&&!this.spacer.koniec&&this.stan?.etap==='1D'}
+ private zakonczSpacer(){
+   this.julka?.destroy();this.julka=undefined;this.spacer=undefined;this.przyLusce=undefined
+ }
+ private prowadz(now:number){
+   const s=this.stan!,{city,player,sc}=this.h
+   if(s.etap!=='1D'||!this.naZewnatrz||s.luska){this.zakonczSpacer();return}
+   const trasa=this.dane.trasy['1D']
+   if(!trasa||trasa.length<2)return
+   if(!this.spacer){
+     this.spacer=new Spacer(trasa.map(a=>city.fromLatLon(a.lat,a.lon)),player,this.dane.marsz)
+     this.czasJulki=now
+   }
+   const m=this.spacer
+   const dt=(now-this.czasJulki)/1000
+   this.czasJulki=now
+   if(!this.julka&&odl(m.p,player)<125)this.julka=przewodniczka(sc)
+   if(now>=this.poLocie&&!this.zajety&&!this.bladZapisu&&!this.h.walka()&&!player.level){
+     if(!this.zaproszona&&!m.koniec&&odl(m.p,player)<25){
+       this.zaproszona=true;this.wolanie=now+8000
+       this.julka?.ustaw(m.p,player,true,false)
+       this.h.dialog({title:'Julka',text:m.od>15||!this.poLocie?tx('Wracamy po łuskę? Chodź, pamiętam, gdzie spadła.','Ready to keep going? I’ll show you where the scale fell.'):tx('Widzisz? Coś mu odpadło ze skrzydła! Wiem, gdzie spadło. Chodź, pokażę ci.','Did you see that? Something fell from its wing! I saw where it landed. Come on, I’ll show you.'),
+         kto:null,wypowiedz:{portret:portrety.Julka,prawa:true,kolejna:false},buttons:[tx('Idę za tobą','Lead the way')],onChoose:()=>{}})
+       return
+     }
+     const szla=!m.koniec
+     m.krok(player,dt,PREDKOSC_PIESZO_KMH*szybkoscPostaci(session.exp)/3.6)
+     this.dane.marsz=m.od
+     if(szla&&m.koniec){this.h.toast(tx('Julka woła „Tu, w mące! Zobacz, co błyszczy!”','Julka calls out, “Here in the flour! See that glint?”'),4200);this.h.hud()}
+     if(m.czeka&&now>=this.wolanie){
+       this.wolanie=now+14000
+       this.h.toast(tx('Julka woła „Tędy! Zaczekam na ciebie!”','Julka calls out, “This way! I’ll wait for you!”'),3200)
+     }
+   }
+   if(m.koniec&&this.julka){
+     const obok=this.przyLusce??=Array.from(okregi(m.p,5,6,1)).find(a=>wolne(city,a.x,a.y)&&prosto(city,m.p,a))??m.p
+     if(obok)this.julka.ustaw(obok,player,true,false)
+   }
+   else this.julka?.ustaw(m.p,player,m.czeka,m.czeka&&this.wolanie-now>10500)
+ }
  update(now:number){
    if(this.h.player.isDead&&this.grupa==='final')this.przerwij()
-   if(!this.czynny||!this.h.ready()||this.h.player.isDead)return
+   if(!this.czynny){this.zakonczSpacer();this.zdejmij?.();this.zdejmij=undefined;this.znacznik='';return}
+   if(!this.h.ready()||this.h.player.isDead)return
    if(!this.stan&&!this.czeka&&now>this.ponow&&this.uprawniony)void this.planuj()
    const s=this.stan
    if(!s||!this.dane)return
+   if(!this.dane.osobno&&this.naZewnatrz&&s.etap<='1C'&&!this.czeka&&!this.zajety&&now>this.ponow){
+     const piec=this.naMapie('1B')
+     if(piec&&this.h.city.ready(box(piec,25))){
+       if(s.miejsca['1B']?.wariant==='stoisko'||this.h.city.places.some(q=>odl(q.door,piec)<=20)
+           ||this.h.interakcje().some(q=>odl(q,piec)<=20))void this.planuj(true)
+       else this.dane.osobno=true
+     }
+   }
    if(!this.zajety&&!this.bladZapisu&&this.poZapisie){
      const f=this.poZapisie;this.poZapisie=undefined;f();return
    }
@@ -324,7 +421,7 @@ export class Sprawa {
    if(this.naZewnatrz&&s.zakonczenie){
      const gra=this.gra()
      this.skutki.update(gra)
-     if(s.status==='koniec')this.warta.update(gra)
+     if(s.status==='koniec'){this.warta.update(gra);this.orwin.update(gra)}
    }
    if(!this.zajety&&!this.bladZapisu&&!this.czeka&&this.naZewnatrz&&now>this.ponow){
      if(s.etap==='4A'&&!s.miejsca['4A'])void this.dalszaMapa(false)
@@ -340,7 +437,12 @@ export class Sprawa {
      }
    }
    const p=this.cel()
-   const blisko=p&&odl(p,this.h.player)<125
+   this.prowadz(now)
+   const blisko=p&&odl(p,this.h.player)<125&&!this.prowadzi
+   if(blisko&&p&&!this.zajety&&!this.grupa&&s.etap<='2D'&&this.wskazowka!==s.etap&&this.blisko()){
+     this.wskazowka=s.etap
+     if(s.etap!=='1D'&&s.etap!=='1C')this.h.toast(this.opis().nazwa+' · '+tx('Naciśnij AKCJĘ lub dotknij celu.','Press ACT or tap the target.'),3000)
+   }
    const id=this.naZewnatrz&&s.etap>'3A'&&s.etap<'4A'?'3A':s.etap
    const key=blisko&&!this.grupa?id+s.podetap+this.dane.obejscie:''
    if(this.znacznik!==key){
@@ -359,10 +461,14 @@ export class Sprawa {
    if(!s||this.zajety||this.bladZapisu||this.grupa||this.h.player.level||!this.czynny||this.dane?.kurs)return []
    if(this.naZewnatrz&&s.status==='koniec'){
      const gra=this.gra()
-     return [...this.warta.cele(gra),...this.skutki.cele(gra)]
+     return this.orwin.cele(gra,[...this.warta.cele(gra),...this.skutki.cele(gra)])
    }
-   if(!p||odl(p,this.h.player)>60)return []
-   return [{...p,id:SPRAWA+':'+s.etap,label:this.opis().nazwa,range:zasieg*M,priority:true,
+   if(!p||this.prowadzi||odl(p,this.h.player)>60)return []
+   const czynnosci:Partial<Record<Etap,string>>={
+     '1B':tx('Zbadaj piec','Inspect oven'),'1C':tx('Zbadaj półkę','Inspect shelf'),'1D':s.luska?tx('Wybierz trop','Pick lead'):tx('Zbadaj łuskę','Inspect scale'),
+     '2A':this.dane.fala?tx('Otwórz','Open'):tx('Sprawdź','Investigate'),'2B':tx('Zbadaj worki','Check sacks'),'2C':this.dane.przyneta==='gotowa'?tx('Weź zawór','Take valve'):tx('Przynęta','Decoy'),
+   }
+   return [{...p,id:SPRAWA+':'+s.etap,krotko:czynnosci[s.etap],label:this.opis().nazwa,range:zasieg*M,priority:true,
      kind:osoba(s.etap)?'talk':s.etap==='3A'||this.drzwi()?'enter':'use',run:()=>{if(this.stan===s)this.interact()}}]
  }
  private blisko(){
@@ -394,7 +500,7 @@ export class Sprawa {
      t?.run()
      return !!t
    }
-   if(!this.blisko()||this.zajety||this.grupa||this.bladZapisu)return false
+   if(this.prowadzi||!this.blisko()||this.zajety||this.grupa||this.bladZapisu)return false
    const s=this.stan!
    if(this.dane.kurs)return false
    // Resolve the fallback before asking the player to choose combat or the siding.
@@ -429,7 +535,7 @@ export class Sprawa {
  private okno(tekst:string,opcje:[string,()=>void][],tytul=this.opis().nazwa,wypowiedz?:DialogRequest['wypowiedz']){
    const s=this.stan
    let raz=false
-   this.h.dialog({title:tytul,text:tekst,kto:null,wypowiedz,buttons:[...opcje.map(o=>o[0]),tx('Zamknij','Close')],zamknij:opcje.length,
+   this.h.dialog({title:tytul,text:tekst,kto:null,wypowiedz,dwieKolumny:!!s&&s.etap<='2D'&&opcje.length===3,buttons:[...opcje.map(o=>o[0]),tx('Zamknij','Close')],zamknij:opcje.length,
      onChoose:i=>{
        if(raz||this.koniec||this.stan!==s||this.zajety)return
        raz=true
@@ -441,6 +547,13 @@ export class Sprawa {
    const v=rozmowa(s.etap,this.kontekst(s),this.kursor)
    this.kursor=v.kursor
    const opcje=v.opcje.filter(o=>!(this.sala==='sklad'&&trop(o.id))&&!(s.etap==='6C'&&o.id==='dalej'&&!s.pytania.some(x=>x==='para'||x==='prowiant')))
+   if(s.etap==='2D'){
+     // Put the usable action above the optional questions, even on a short screen.
+     const i=opcje.findIndex(o=>o.id==='flakon')
+     if(i!==-1&&!maMroz())opcje.splice(i,1)
+     const kolejnosc=['dalej','flakon','mroz','grot']
+     opcje.sort((a,b)=>kolejnosc.indexOf(a.id)-kolejnosc.indexOf(b.id))
+   }
    // Keys are ordered by the checked length of the entire pair, including the hideout.
    const prefiks=s.etap==='5A'?'':s.etap
    const polecany=Object.keys(this.dane.pary??{}).find(k=>k.startsWith(prefiks))?.slice(prefiks.length,prefiks.length+2)
@@ -448,8 +561,10 @@ export class Sprawa {
    const kto=poWymianie?undefined:v.mowi??(s.etap==='6F'&&v.kursor.odpowiedz&&v.kursor.odpowiedz!=='odbior'?tx('Kustoszka','Keeper'):undefined)
    const portret=kto==='@'?'gracz':kto?portrety[kto==='Carrier'&&s.etap>='7A'?'Przewoźnik':alias[kto]??kto]:undefined
    this.okno(poWymianie?tx('Pokrywka zniknęła. Zamiast niej leży tu zawór.','The lid is gone. The valve is in its place.'):v.tekst,opcje.map(o=>[o.id===polecany?o.tekst+tx(' · najkrócej',' · shortest'):
+     o.id==='dalej'&&s.etap==='1B'?tx('Zbadaj półkę','Inspect shelf'):
+     o.id==='dalej'&&s.etap==='1C'?tx('Obejrzyj blachę','Check tray'):
      o.id==='nastepna'&&v.kursor.odpowiedz==='kopia'?tx('Podpisz zgłoszenie','Sign the report'):
-     o.id==='nastepna'&&v.kursor.odpowiedz==='piec'?tx('Idź do piekarni','Go to the bakery'):
+     o.id==='nastepna'&&v.kursor.odpowiedz==='piec'?tx('Idź do pieca','Go to the oven'):
      o.id==='dalej'&&s.etap==='2D'&&!s.proby.includes('mikstura')?tx('Przygotuj mróz','Prepare frost'):
      o.id==='dalej'&&s.etap==='2C'&&this.dane.przyneta!=='gotowa'?tx('Podgrzej pokrywkę','Heat the lid'):
      o.id==='dalej'&&s.etap==='3A'?tx('Sprawdzę, kto tam jest','I’ll check who’s down there'):
@@ -460,7 +575,7 @@ export class Sprawa {
         if(!r.wybor){this.rozmawiaj();return}
         if(r.kursor){this.zmien(r.wybor,false,()=>this.rozmawiaj());return}
         this.wykonaj(s.etap,r.wybor)
-     }]),kto==='@'?session.name:kto??this.opis().nazwa,
+     }]),kto==='@'?session.name:kto??(s.etap==='1A'?tx('Posterunek straży','Guard post'):this.opis().nazwa),
        {prawa:v.prawa,portret,kolejna:opcje.length===1&&opcje[0].id==='nastepna'&&v.kursor.odpowiedz!=='kopia'})
  }
  private wykonaj(e:Etap,w:string){
@@ -470,6 +585,7 @@ export class Sprawa {
      return
    }
    if(e==='1C')return this.polki()
+   if(e==='1B')return this.zmien(w,false,()=>{if(this.blisko())this.rozmawiaj()})
    if(e==='2B'&&w==='dalej')return this.worki()
    if(e==='2C'&&w==='dalej'&&this.dane.przyneta!=='gotowa'){
      this.czasPrzynety=this.h.sc.time.now+1600;this.dane.przyneta=true;this.zapisz();return
@@ -483,7 +599,7 @@ export class Sprawa {
      return
    }
    if(e==='3D'){
-     this.okno(tx('Klamra z numerem 7. W kieszeni jest list przewozowy. Ktoś zamiast podpisu narysował jabłko.','A clasp marked 7. In the pocket is a waybill. Someone drew an apple instead of signing it.'),
+     this.okno(tx('Na klamrze płaszcza wybito siódemkę, taką samą jak na zaworze. W kieszeni jest list przewozowy. Zamiast podpisu ktoś narysował jabłko.','A clasp marked 7. In the pocket is a waybill. Someone drew an apple instead of signing it.'),
        [[tx('Zabierz dowód i wyjdź','Take the evidence and leave'),()=>this.zmien('dalej',false,()=>this.h.wyjdz())]])
      return
    }
@@ -491,12 +607,12 @@ export class Sprawa {
  }
  private polki(){
    const prawa=()=>{
-     if(this.stan?.podpis){this.zmien('dalej');return}
-     this.okno(tx('Pusta półka drży. Dopisujesz to do zgłoszenia. Pod spodem zostało miejsce na podpis.',
-       'The empty shelf is vibrating. You add a note to the report. There’s a space for your signature below.'),
+     if(this.stan?.podpis){this.okno(tx('Pusta półka wciąż drży pod palcami. Nagle słyszysz świst. Julka wybiega sprawdzić, co przeleciało nad piecem.','The empty shelf trembles. Something whistles outside. Julka runs out and looks up.'),[[tx('Spójrz w górę','Look up'),()=>this.zmien('dalej')]]);return}
+     this.okno(tx('Pusta półka wciąż drży pod palcami. Dopisujesz to do zgłoszenia. Został tylko podpis, a Julka już woła cię na zewnątrz.',
+       'The empty shelf is vibrating. You add a note to the report. Sign the report. Julka is calling you outside.'),
        [[tx('Podpisz zgłoszenie','Sign the report'),()=>this.zmien('dalej')]])
    }
-   const badaj=()=>this.okno(tx('Po zdjęciu blachy śruby na lewej półce przestały dzwonić. Prawa jest pusta.','The screws on the left shelf went quiet when you moved the tray. The right shelf is empty.'),
+   const badaj=()=>this.okno(tx('Po zdjęciu blachy śruby na lewej półce przestały dzwonić. Sprawdź jeszcze prawą, tę pustą.','The screws on the left shelf went quiet when you moved the tray. The right shelf is empty.'),
     [[tx('Dotknij lewej','Touch the left shelf'),()=>{this.h.toast(tx('Ani drgnie.','Perfectly still.'));badaj()}],
      [tx('Dotknij prawej','Touch the right shelf'),prawa]])
    this.okno(tx('Blacha dzwoni, choć palnik zgasł.','The tray rattles even with the burner off.'),[[tx('Przestaw blachę','Move the tray'),badaj]])
@@ -516,8 +632,8 @@ export class Sprawa {
    const [w,g]=skladniki('mroz')
    const braki=w.ile<w.n||g.ile<g.n
    const tekst=tx('Warzywa','Vegetables')+' '+w.ile+'/5   ·   '+tx('Grzyby','Mushrooms')+' '+g.ile+'/2\n'+
-     (braki?tx('Zużyjesz zebrane składniki. Jeśli przebierzesz kosz, dołożę resztę.', 'We’ll use what you’ve gathered. Sort the basket and I’ll cover the rest.'):
-       tx('Masz komplet. Na jeden flakon zużyjesz 5 warzyw i 2 grzyby.', 'You have enough. One vial takes 5 vegetables and 2 mushrooms.'))
+     (braki?tx('Dołożę ci brakujące składniki, jeśli pomożesz mi przebrać to, co zostało w koszu.', 'We’ll use what you’ve gathered. Sort the basket and I’ll cover the rest.'):
+       tx('Masz wszystko, czego nam trzeba. Na jeden flakon zużyjemy pięć warzyw i dwa grzyby.', 'You have enough. One vial takes 5 vegetables and 2 mushrooms.'))
    this.okno(tekst,[[braki?tx('Przebierz odzyskany kosz','Sort the recovered basket'):tx('Uwarz jeden flakon','Brew one vial'),()=>{
       if(!braki)return this.zmien('dalej')
       this.okno(tx('Z kosza wysypały się grzyby, śruby i marchew. Co odłożysz na bok przed warzeniem?','Mushrooms, screws and carrots fell out. What should you remove before brewing?'),
@@ -527,7 +643,7 @@ export class Sprawa {
  }
  private gwizdy(n:number){
    const a=[tx('Dolna','Bottom'),tx('Środkowa','Middle'),tx('Górna','Top')]
-   this.okno(tx('Powtórz gwizdy. Dolna, górna, środkowa.','Repeat the whistles. Bottom, top, middle.')+' '+n+'/3',
+   this.okno(tx('W jakiej kolejności gwizdały łuski na zaworze? Najpierw dolna, potem górna, na końcu środkowa.','Repeat the whistles. Bottom, top, middle.')+' '+n+'/3',
      a.map((t,i)=>[t,()=>{
        if(i!==[0,2,1][n]){this.h.toast(tx('Sprężyna wróciła na miejsce.','The spring snapped back.'));return this.gwizdy(0)}
        if(n===2)this.zmien('dalej',false,()=>this.wejdz('piec'))
@@ -536,14 +652,14 @@ export class Sprawa {
  }
  private proba(){
    const n=this.stan!.podetap
-   const tekst=[tx('Zamroź zatrzask. Zaklęcie zużyje 3 many.','Freeze the latch. This spell costs 3 mana.'),tx('Kiedy uwolni się mróz z nasyconego młotka?','When will the infused hammer release frost?'),tx('Palnik zgasł. Jak sprawdzisz, co ogrzewa miskę?','The burner is out. How will you test the source of the heat?')][n]
+   const tekst=[tx('Zamroź zatrzask. Zaklęcie zużyje 3 many.','Freeze the latch. This spell costs 3 mana.'),tx('Kiedy uwolni się mróz z nasyconego młotka?','When will the infused hammer release frost?'),tx('Palnik jest zgaszony, a woda w misce wciąż się grzeje. Jak sprawdzisz, czy to zasługa kamienia?','The burner is out. How will you test the source of the heat?')][n]
    const a=[[tx('Celuj w zatrzask','Aim at the latch'),tx('Celuj w palnik','Aim at the burner')],
      [tx('Przy podnoszeniu','When lifted'),tx('Przy uderzeniu','On impact')],
      [tx('Odłóż kamień na chwilę','Move the stone away'),tx('Dolej wody','Add water')]][n]
    this.okno(tekst,a.map((t,i)=>[t,()=>{
      if(i!==[0,1,0][n]){this.h.toast(tx('Zatrzask ani drgnął.','The latch did not move.'));return this.proba()}
      if(!n&&!wydajMane(3,poziomPostaci(session.exp))){this.h.toast(tx('Poczekaj na odnowienie many.','Let mana recover first.'));return}
-     const wynik=[tx('Narasta sopel. Mana ','An icicle grows. Mana ')+Math.floor(zasoby.m),tx('Uderzenie uwolniło mróz.','The blow released frost.'),tx('Woda stygnie. Po powrocie kamienia sopel topnieje.','The water cools. When the stone returns the ice melts.')][n]
+     const wynik=[tx('Narasta sopel. Mana ','An icicle grows. Mana ')+Math.floor(zasoby.m),tx('Uderzenie uwolniło mróz.','The blow released frost.'),tx('Bez kamienia woda stygnie. Kiedy kładziesz go z powrotem, sopel zaczyna się topić.','The water cools. When the stone returns the ice melts.')][n]
      const sc=this.h.sc,p=stacje.stol
      const fx=sc.add.graphics({x:p.x,y:p.y-16}).setDepth(p.y+5)
      fx.fillStyle(n===2?0xffba57:0x9deaff).fillTriangle(-4,-6,4,-6,0,9)
@@ -642,7 +758,7 @@ export class Sprawa {
    if(r.wytworzenie){
      const ok=wytworz(r.wytworzenie,kosz)
      if(ok!=='ok'){this.h.toast(ok==='braki'?tx('Brakuje składników.','Missing ingredients.'):tx('Zwolnij miejsce na flakon.','Make space for the vial.'));return}
-     if(r.wytworzenie==='stroiki')this.h.toast(tx('Jeden stroik trafia do pieca. Drugi masz przy sobie.','One fork goes to the oven. You keep the other.'))
+     if(r.wytworzenie==='stroiki')this.h.toast(tx('Majster mocuje jeden stroik przy piecu. Drugi zabierasz do porównania próbek.','One fork goes to the oven. You keep the other.'))
      else if(r.wytworzenie==='mocowania')this.h.toast(tx('Mocowania gotowe.','Mounts ready.'))
      else this.h.toast(tx('Esencja mrozu jest w plecaku. Przeciągnij ją na broń.','Frost essence is in your bag. Drag it onto your weapon.'),4000)
    }
@@ -667,7 +783,11 @@ export class Sprawa {
      this.dane.przyneta=false;this.czasPrzynety=0;this.dane.fala=undefined;this.dane.obejscie=false
    }
    if(s.etap==='1C'&&session.story.st==='start')session.story.st='cien'
-   if(s.etap==='1C'&&!s.cien)przelot(this.h.sc,this.h.player,this.naMapie('1D')!)
+   if(s.etap==='1C'&&!s.cien){
+     this.poLocie=this.h.sc.time.now+3000
+     przelot(this.h.sc,this.h.player,this.naMapie('1D')!)
+   }
+   if(s.etap==='1D'){delete this.dane.marsz;this.zakonczSpacer()}
    if(s.etap==='1D'&&!s.luska&&!session.story.luska?.done){
      session.story.luska={m:this.h.city.id,...xy(this.h.player),s:M,done:true}
    }
@@ -684,10 +804,19 @@ export class Sprawa {
      this.h.toast('+'+r.exp+' EXP'+(profesja?tx(' · Szef straży pomoże wybrać profesję.',' · The guard chief can help you choose a vocation.') : ''),3500)
    }
    this.stan=next
+   if(next.etap!==s.etap){
+     this.wskazowka=''
+     if(!po&&!next.odlozona&&(next.etap==='1B'||next.etap==='1C'||trop(next.etap)||next.etap==='2D'||next.etap==='3A')){
+       po=()=>{
+         const cel=this.opis().cel
+         this.h.toast((trop(next.etap)?tx('Masz łuskę. ','You have the scale. '):next.etap==='2D'?tx('Masz zawór! ','You have the valve! '):'')+cel,5500)
+       }
+     }
+   }else if(next.odlozona)this.h.toast(tx('Wrócisz do sprawy z dziennika lub tablicy ogłoszeń.','Return to the case from your journal or a noticeboard.'),5500)
    this.zapisz(po)
  }
  destroy(){
-   this.warta.destroy();this.skutki.destroy();this.kurs.destroy()
+   this.zakonczSpacer();this.orwin.destroy();this.warta.destroy();this.skutki.destroy();this.kurs.destroy()
    this.koniec=true;this.worker?.terminate();this.zdejmij?.();this.przeciwnicy.clear()
  }
 }

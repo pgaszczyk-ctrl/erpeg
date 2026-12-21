@@ -19,7 +19,7 @@ import { loadingMapVisible } from '../ui/loadingMap';
 import { tx } from '../i18n';
 import { TEX, artScale } from '../art';
 import { serverNow } from '../journey';
-import { NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
+import { przerwijNabor, doWznowienia, wznowNabor, NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
 import { planNaboru, planPosterunku, planPlacu, prosto, wolne } from '../nabor/miejsca';
 import { PROLOG_ID } from '../prolog/state';
 import type { DialogRequest, QuestInfo } from './GameScene';
@@ -347,7 +347,7 @@ export class NaborStrazy {
     if (!s || this.zniszczony) return;
     zablokujPrzedmioty(s.status === 'aktywny' ? s.pozyczone : []);
     if (this.zajety) return;
-    if (s.status !== 'oferta' && s.status !== 'odmowa' && s.status !== 'aktywny') { if (this.narysowane !== s.status) { this.wyczysc(); this.narysowane = s.status; } return; }
+    if (s.status !== 'oferta' && s.status !== 'odmowa' && s.status !== 'rezygnacja' && s.status !== 'aktywny') { if (this.narysowane !== s.status) { this.wyczysc(); this.narysowane = s.status; } return; }
     if (!s.mapa) {
       if (!this.planuje && !this.planNieudany && this.h.ready() && !loadingMapVisible() && !this.h.city.loch) void this.planuj();
       return;
@@ -479,6 +479,11 @@ export class NaborStrazy {
       // A few steps apart, not shoulder to shoulder (owner, 7 Dec 2026).
       this.osoba(this.obok(d, 20, -9), 'Tadeusz', 'rekrut_m');
       this.osoba(this.obok(d, -18, 7), 'Julka', 'rekrut_k');
+      return;
+    }
+    if (s.status === 'rezygnacja') {
+      const u = this.wznowienie;
+      if (u) this.osoba(u, tx('Wznów nabór', 'Resume training'), 'urzednik');
       return;
     }
     if (s.status !== 'aktywny') return;
@@ -879,6 +884,7 @@ export class NaborStrazy {
       if (at) out.push({ id: `nabor:${id}`, ...at, kind: 'talk', label: nazwa, range: 14 * M, priority, run });
     };
     if (s.status === 'oferta' || s.status === 'odmowa') add('dowodca', this.dowodcaMiejsce, tx('Dowódca naboru', 'Recruitment commander'), s.status === 'oferta', () => this.oferta());
+    if (s.status === 'rezygnacja') add('urzednik', this.wznowienie, tx('Wznów nabór','Resume training'), false, () => this.powrotDoSluzby());
     if (s.status !== 'aktywny') return out;
     const e = s.etap;
     add('dowodca', this.dowodcaMiejsce, tx('Dowódca naboru', 'Recruitment commander'), false, () => {
@@ -977,6 +983,7 @@ export class NaborStrazy {
   /** A police door: the clerk's story, or (older characters / after a „no”) the offer to join. */
   drzwiPosterunku(p: Place, potem: () => void): boolean {
     const s = this.s;
+    if (s?.status === 'rezygnacja' && this.tutaj && s.miejsca.posterunek?.placeId === p.id) { this.powrotDoSluzby(potem); return true; }
     if (s?.status === 'aktywny' && this.tutaj && s.miejsca.posterunek?.placeId === p.id && ['dostawa', 'decyzja', 'c_luk', 'luk_dokument'].includes(s.etap)) { this.urzednik(); return true; }
     if (!naborWlaczony() || this.h.city.loch) return false;
     if (s?.status === 'aktywny' || !mozeZaczac(s, session.story.prolog, session.missions[PROLOG_ID])) return false;
@@ -1027,7 +1034,7 @@ export class NaborStrazy {
     ];
     if (!s.galezie.includes('B')) opcje.push({ t: tx('B · „Liczyłem na porządny trening…”', 'B · "I was hoping for proper training…"'), f: () => this.galazB() });
     if (!s.galezie.includes('C')) opcje.push({ t: tx('C · „Walkę mam we krwi, po co mi trening?”', 'C · "Fighting is in my blood, why train?"'), f: () => this.galazC() });
-    opcje.push({ t: tx('D · „Ta cała straż to strata czasu, wypisuję się”', 'D · "This whole guard is a waste of time, I quit"'), f: () => this.galazD() });
+    opcje.push({ t: tx('D · „Potrzebuję przerwy. Wrócę później.”', 'D · "I need a break. I’ll come back later."'), f: () => this.galazD() });
     const tekst = s.galezie.length ? tx('Wróciłeś. To co teraz?', 'You are back. What now?') : tx('No proszę, szybko poszło. Podobało się?', 'Well, that was quick. Did you enjoy it?');
     this.dlg({ title, text: tekst, buttons: opcje.map((o) => o.t), odpowiedzi: true, onChoose: (i) => opcje[i]?.f() });
   }
@@ -1055,21 +1062,42 @@ export class NaborStrazy {
     }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find.")
         + (dostal ? '\n\n' + tx(`Masz tu ${dostal} ${dostal === 1 ? 'miksturę' : 'mikstury'} leczenia, na wszelki wypadek. Więcej kupisz u alchemika – ma pracownię przy każdej stacji benzynowej.`, `Here, ${dostal} healing potion${dostal === 1 ? '' : 's'}, just in case. You can buy more from an alchemist – there is a workshop at every petrol station.`) : ''), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
+  private get wznowienie() {
+    // Leave the baker her own space at the counter, including field posts.
+    const u = this.urzednikMiejsce;
+    return u && this.obok(u, 12*M, 6*M);
+  }
+  private powrotDoSluzby(potem = () => {}) {
+    const s = this.s!;
+    const sek = doWznowienia(s, serverNow());
+    const inne = tx('Pozostałe sprawy', 'Other business');
+    this.dlg({title:tx('Urzędnik straży','Guard clerk'),
+      text:sek ? tx(`Jeszcze wpisuję wyniki. Wróć za ${sek} s.`,`I’m still recording your results. Come back in ${sek} s.`)
+        : tx('Próba miecza zaliczona. Wydać ci z powrotem sprzęt i wracamy do wyboru szkolenia?', 'Your sword test stands. Shall I return your kit so you can choose your next exercise?'),
+      buttons:sek ? [inne] : [tx('Wznów nabór','Resume training'),inne], zamknij:sek ? 0 : 1,
+      onChoose:i=>{
+        if (sek || i) return potem();
+        if (s.status !== 'rezygnacja' || doWznowienia(s,serverNow())) return;
+        void this.zmien(()=>{
+          wznowNabor(s,serverNow(),id=>this.daj(id,true));
+          session.missions[NABOR_ID]='active';
+        },()=>this.decyzja());
+      }});
+  }
   private galazD() {
     const s = this.s!;
     const title = tx('Urzędnik straży', 'Guard clerk');
-    this.dlg({ title, text: tx('Na pewno? Siłą cię nie zatrzymamy.', 'Are you sure? We will not keep you by force.'), buttons: [tx('Zostaję', 'I stay'), tx('Odchodzę', 'I leave')], zamknij: 0, grozny: 1, onChoose: (i) => {
-      if (i !== 1) return this.decyzja();
-      void this.zmien(() => {
-        for (const id of s.pozyczone) if (!s.oczekujace.includes(id)) takeItem(id);
-        s.oczekujace = s.oczekujace.filter((id) => !s.pozyczone.includes(id));
-        s.pozyczone = [];
-        s.papiery = [];
-        s.status = 'rezygnacja';
-        session.missions[NABOR_ID] = 'done';
-        session.flagi.samouczek = 1;
-      }, () => this.dlg({ title, text: tx('Sprzęt oddany. Powodzenia na własną rękę.', 'Kit returned. Good luck on your own.'), buttons: [tx('Do widzenia', 'Goodbye')], onChoose: () => {} }));
-    } });
+    this.dlg({title, text:tx('Zostaw sprzęt u mnie. Za minutę możesz wrócić na ten posterunek. Próby miecza nie musisz powtarzać.', 'Leave your kit here. Come back to this post in a minute. You won’t have to repeat the sword test.'),
+      buttons:[tx('Zostaję','I’ll stay'),tx('Robię przerwę','Take a break')],zamknij:0,onChoose:i=>{
+        if (i!==1) return this.decyzja();
+        void this.zmien(()=>{
+          const oddane=s.pozyczone.filter(id=>!s.oczekujace.includes(id));
+          if (!przerwijNabor(s,serverNow())) return;
+          for (const id of oddane) takeItem(id);
+          delete session.missions[NABOR_ID];
+        },()=>this.dlg({title,text:tx('Schowałem twój sprzęt. Gdy zechcesz wrócić, szukaj mnie przy posterunku.', 'I’ve put your kit away. Look for me by the post when you’re ready.'),
+          buttons:[tx('Do zobaczenia','See you')],onChoose:()=>{}}));
+      }});
   }
 
   private trener() {

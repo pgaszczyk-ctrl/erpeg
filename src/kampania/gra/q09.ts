@@ -50,7 +50,7 @@ function stroiki(g:Gra){
        'There’s a weight on the pan. The spring pulls the cord tight. What do you remove first?'),
     [tx('Sprężynę','The spring'),tx('Ciężarek','The weight')],1,
     tx('Sprężyna jest napięta. Trzeba odciążyć szalkę.','The spring is under tension. Unload the pan first.'),linka)
-  g.okno(stan+'\n'+tx('Oddajesz dostępne części. Za rozbiórkę zepsutej wagi majster dołoży brakujące i złoży oba stroiki.',
+  g.okno(stan+'\n'+tx('Majster dołoży brakujące części, jeśli rozbierzesz zepsutą wagę. Z odzyskanych elementów złożycie oba stroiki.',
     'Use the parts you have. Dismantle the broken scale and the mechanic will supply the rest and build both forks.'),
     [[tx('Rozbierz wagę','Dismantle the scale'),waga]],tytul)
 }
@@ -58,11 +58,11 @@ function stroiki(g:Gra){
 function probka(g:Gra, dalej:Akcja){
   const tytul=tx('Okopcona płytka','Sooty plate')
   proba(g,tytul,
-    tx('Rysa z pieca ma dwa wąskie zęby i jeden szeroki. Na żelazie jest tylko kreska. Na próbce z kufra są trzy zęby, ostatni szeroki.',
+    tx('Na płytce z pieca widać dwa wąskie zęby i jeden szeroki. Żelazo zostawiło prostą kreskę, a próbka z kufra trzy zęby, z których ostatni jest szeroki.',
        'The oven trace has two narrow peaks and a broad one. Iron leaves a flat line. The sample in the chest shows three peaks, the last one broad.'),
     [tx('Piec i żelazo','Oven and iron'),tx('Piec i próbka','Oven and sample')],1,
     tx('Żelazo wystygło. Przyłóż do siebie płytki o trzech zębach.','The iron has cooled. Match the two plates with three peaks.'),
-    ()=>g.okno(tx('Rysy się pokrywają. Na odwrocie „Próbka arkionu, dawniej zwanego ogniem wieków”. Część brył leży tam, gdzie spadły. Resztę rozwieźli kupcy.',
+    ()=>g.okno(tx('Obie rysy pasują. Na odwrocie płytki z kufra czytasz „Arkion, dawniej zwany ogniem wieków. Część brył nadal leży tam, gdzie spadły. Pozostałe rozwieźli kupcy”.',
       'The traces line up. On the back it says “Sample of arkion, once called the fire of ages”. Some stones still lie where they fell. Traders carried the rest.'),
       [[tx('Zachowaj odczyt','Keep the reading'),dalej]],tx('Etykieta próbki','Sample label')))
 }
@@ -118,9 +118,9 @@ function arkusze(g:Gra, dalej:Akcja){
     ? tx('W skrytce jest formularz woźnicy bez pola na właściciela.','The hideout holds the driver’s form with no owner box.')
     : !g.s.tropy.includes('5C')
     ? tx('W skrytce jest odcisk jabłka ze starego pieca i kawałek kredy.','The hideout holds an apple imprint from the old oven and a piece of chalk.')
-    : tx('W skrytce jest list. „Bez numeru domu wóz do nich nie pojedzie”.','The hideout holds a note. “Without the house number the wagon won’t go there.”')
+    : tx('W skrytce jest kartka z wiadomością. „Wystarczy wymazać numer domu. Bez niego woźnica do nich nie trafi”.','The hideout holds a note. “Without the house number the wagon won’t go there.”')
   const tytul=tx('Trzy arkusze','Three sheets')
-  const podpis=()=>g.okno(tx('Pod światło widać twój podpis na wszystkich trzech kartkach. Na ostatniej leży pod innym zdaniem.',
+  const podpis=()=>g.okno(tx('Twój podpis odbił się na wszystkich trzech kartkach. Na dwóch widnieje pod zgłoszeniem kradzieży. Na trzeciej ktoś wydrukował w tym miejscu zupełnie inne zdanie.',
     'Hold the sheets up to the light. Your signature is on all three, but the sentence above it is different on the last one.'),
     [[tx('Pokaż podpis Marcinowi','Show Marcin the signature'),dalej]],tytul)
   const dol=()=>proba(g,tytul,
@@ -140,7 +140,7 @@ export function przed09(g:Gra, rozmowa:Akcja):void{
     case '5A': return odbitka(g,rozmowa)
     case '5B': return woz(g,rozmowa)
     case '5C': return proba(g,tx('Ślad kredy','Chalk mark'),
-      tx('Przy zimnym piecu ktoś rysował po sadzy. Deszcz zmył część kredy. Jak odsłonić resztę?',
+      tx('Na starym piecu ktoś narysował coś kredą. Spod sadzy widać tylko kawałek linii. Jak odczytasz resztę?',
          'Someone drew on the soot beside the cold oven. Rain washed away some chalk. How do you reveal the rest?'),
       [tx('Oświetl z boku','Shine light from the side'),tx('Zetrzyj sadzę','Wipe off the soot')],0,
       tx('Razem z sadzą zejdzie kreda. Spróbuj pod światło.','Wiping will take the chalk off too. Try the light.'),rozmowa)

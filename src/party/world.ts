@@ -6,13 +6,13 @@ import { SKALA_POSTACI } from '../skala';
 import { FRYZURY, SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { CHIBI, pracowniaChibi, type Klatka } from '../chibi/LudzikChibi';
 import type { Hero } from './protocol';
-import { ostatniAtak, RODZAJE_ATAKU, type RodzajAtaku } from './atak';
+import { ostatniAtak, historiaAtakow, validHistoria, AttackCursor, enqueueAttacks, nextAttack, kierunekAtaku, RODZAJE_ATAKU, type RodzajAtaku, type HistoriaAtakow, type OdebranyAtak } from './atak';
 
 // Cosmetic data only. Coordinates come from the character on the game map.
 // Angle is measured from south towards east, independently of camera rotation.
 export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; lift: number;
   /** The last attack (counter 1…999999, kind, facing measured like `angle`), sent for 1.5 s after it starts. */
-  attack?: number; attackKind?: RodzajAtaku; attackAngle?: number };
+  attack?: number; attackKind?: RodzajAtaku; attackAngle?: number; attacks?: HistoriaAtakow };
 type Report = { seat: number; pose: Pose; ageMs: number };
 type Data = Record<string, unknown>;
 const record = (v: unknown): Data => v && typeof v === 'object' && !Array.isArray(v) ? v as Data : {};
@@ -58,6 +58,7 @@ export function safeOutfit(outfit: Data): Data {
 function valid(p: Pose) {
   return p && between(p.lat,-90,90) && between(p.lon,-180,180) && between(p.angle,-3.15,3.15) &&
     typeof p.walking === 'boolean' && [-1,0,1].includes(p.level) && between(p.lift,-128,128) &&
+    (p.attacks === undefined || validHistoria(p.attacks)) &&
     (p.attack === undefined ? p.attackKind === undefined && p.attackAngle === undefined
       : Number.isSafeInteger(p.attack) && between(p.attack,1,999999) &&
         RODZAJE_ATAKU.includes(p.attackKind as RodzajAtaku) && between(p.attackAngle,-3.15,3.15));
@@ -70,6 +71,8 @@ type Street = {
 };
 let street: Street | undefined;
 const peers = new Map<number, Peer>();
+const attackCursors = new Map<number, AttackCursor>();
+export function resetPartyAttackCursors() { attackCursors.clear(); }
 const TTL = 6000;
 const RANGE = 180 * PX_PER_M;
 const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -96,7 +99,10 @@ export function localPose(): Pose | null {
   const pose: Pose = { lat:+lat.toFixed(7), lon:+lon.toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
     angle:+turn(Math.atan2(p.facing.x,p.facing.y) - south).toFixed(4),
     walking: !host.scene.isPaused() && p.vel.lengthSq() > 1 };
-  const atak = ostatniAtak();
+  const now = performance.now();
+  const atak = ostatniAtak(now);
+  const history = historiaAtakow(now, k => +turn(k - south).toFixed(4));
+  if (history) pose.attacks = history;
   if (atak) {
     pose.attack = atak.numer;
     pose.attackKind = atak.rodzaj;
@@ -111,26 +117,31 @@ function clearPeers() {
   peers.clear();
 }
 
-export function receivePoses(poses: Report[], members: Hero[]) {
+export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
+  const seats = new Set(members.filter(m => !m.self).map(m => m.seat));
+  for (const seat of attackCursors.keys()) if (!seats.has(seat)) attackCursors.delete(seat);
   if (!poses.length || !street?.ready() || !members.some(m => m.self === true)) {
     if (peers.size) clearPeers();
     return;
   }
   const map = street, { city, player } = map.host;
   const active = new Set<number>(), now = performance.now();
-  for (const { seat, pose, ageMs } of poses.slice(0,4)) {
+  for (const { seat, pose, ageMs } of poses.slice(0,8)) {
     if (!Number.isSafeInteger(seat) || active.has(seat) || !valid(pose) || !between(ageMs,0,TTL)) continue;
     const hero = members.find(m => m.seat === seat && m.self === false);
     if (!hero || ((pose.level === -1) !== (player.level === -1))) continue;
     const {x,y} = city.fromLatLon(pose.lat,pose.lon);
     if (!(Math.hypot(x-player.x, y-player.y) <= RANGE)) continue;
     active.add(seat);
+    let cursor = attackCursors.get(seat);
+    if (!cursor) attackCursors.set(seat, cursor = new AttackCursor());
     let actor = peers.get(seat);
+    const freshOnly = !actor;
     if (!actor) {
       if (!peers.size) map.host.events.on('postupdate',draw);
       peers.set(seat,actor = new Peer(map,hero.name,x,y,pose));
     }
-    actor.receive(x,y,pose,hero,now,ageMs);
+    actor.receive(x,y,pose,hero,now,ageMs,cursor.receive(pose,now,ageMs + Math.max(0,rtt),freshOnly));
   }
   for (const [seat,actor] of peers) if (!active.has(seat)) {
     actor.destroy();
@@ -162,7 +173,7 @@ const CZAS_ATAKU: Record<RodzajAtaku, number> = { cios: 340, mocny: 460, luk: 42
 const CZEKAJ_NA_ATAK = 350;
 type Poza = { o: Data; j: string };
 const poza = (o: Data): Poza => ({ o, j: JSON.stringify(o) });
-type Atak = { kind: RodzajAtaku; angle: number; lista: Poza[]; od?: number; zgloszony: number };
+type Atak = OdebranyAtak & { lista: Poza[]; od?: number; zgloszony: number; duration: number };
 
 class Peer {
   private image?: Phaser.GameObjects.Image;
@@ -179,8 +190,7 @@ class Peer {
   private wRuchu = new Map<string, Poza>();
   private key = '';
   private bieg = false;
-  private lastAttack?: number;
-  private kolejka: Omit<Atak, 'lista' | 'zgloszony'>[] = [];
+  private kolejka: OdebranyAtak[] = [];
   private atak?: Atak;
   private wariantB = false;
   private zamowione = '';
@@ -198,7 +208,7 @@ class Peer {
       angle:a.angle+turn(b.angle-a.angle)*Math.min(1,t*2) };
   }
 
-  receive(x:number,y:number,pose:Pose,hero:Hero,now:number,ageMs:number) {
+  receive(x:number,y:number,pose:Pose,hero:Hero,now:number,ageMs:number, attacks: OdebranyAtak[]) {
     this.expires = now + TTL - ageMs;
     const outfit = safeOutfit(hero.outfit);
     const key = JSON.stringify(outfit);
@@ -219,17 +229,7 @@ class Peer {
       this.zamowione = '';
     }
     this.pose = pose;
-    // A new attack counter = attacks since the last report (several between two reports play in a row).
-    // An attack already under way when the member first shows up plays only if it is fresh.
-    if (this.lastAttack === undefined) {
-      this.lastAttack = pose.attack ?? 0;
-      if (pose.attack !== undefined && ageMs < 400) this.kolejka.push({ kind: pose.attackKind!, angle: pose.attackAngle! });
-    } else if (pose.attack !== undefined && pose.attack !== this.lastAttack) {
-      const diff = this.lastAttack ? (pose.attack - this.lastAttack + 999999) % 999999 : 1;
-      for (let i = 0; i < (diff >= 1 && diff <= 3 ? diff : 1); i++)
-        if (this.kolejka.length < 3) this.kolejka.push({ kind: pose.attackKind!, angle: pose.attackAngle! });
-      this.lastAttack = pose.attack;
-    }
+    enqueueAttacks(this.kolejka, attacks, now);
     // Duplicate reports do not restart a stride. Never run through intervening
     // streets after fast travel, scene changes or a long network interruption.
     if (x === this.to.x && y === this.to.y && pose.angle === this.to.angle && pose.lift === this.to.lift) return;
@@ -300,21 +300,30 @@ class Peer {
   private biezacyAtak(now: number, dir: (angle: number) => number) {
     for (;;) {
       if (!this.atak) {
-        const next = this.kolejka.shift();
+        const next = nextAttack(this.kolejka, now);
         if (!next) return undefined;
         let lista = this.ataki[next.kind] ?? [];
         if (next.kind === 'cios') { lista = this.wariantB ? this.ataki.cios2 : this.ataki.cios; this.wariantB = !this.wariantB; }
         if (!lista.length) continue;
-        this.atak = { ...next, lista, zgloszony: now };
+        // Render a late burst before the queued attacks expire. Normal swings
+        // keep their original duration. This affects only remote visuals.
+        const duration = this.kolejka.length ? Math.max(140, Math.min(250,
+          (next.expires - now) / (this.kolejka.length + 1) - 100)) : CZAS_ATAKU[next.kind];
+        this.atak = { ...next, lista, zgloszony: now, duration };
+        for (const pending of this.kolejka.slice(0, 3)) {
+          const first = this.ataki[pending.kind]?.[0];
+          if (first) this.zamow(first, dir(pending.angle), 0, PR.zapas);
+        }
         const d = dir(next.angle);
         for (const p of lista) this.zamow(p, d, 0, PR.atak);
       }
       const a = this.atak;
       if (a.od === undefined) {
-        if (!this.gotowa(a.lista[0], dir(a.angle), 0) && now - a.zgloszony < CZEKAJ_NA_ATAK) return undefined;
+        if (a.expires <= now) { this.atak = undefined; continue; }
+        if (!this.gotowa(a.lista[0], dir(a.angle), 0) && now - a.zgloszony < (this.kolejka.length ? 95 : CZEKAJ_NA_ATAK)) return undefined;
         a.od = now;
       }
-      const t = (now - a.od) / CZAS_ATAKU[a.kind];
+      const t = (now - a.od) / a.duration;
       if (t < 1) return { a, t };
       this.atak = undefined;
     }
@@ -338,7 +347,7 @@ class Peer {
     const gait = moving ? (this.bieg ? 2 : 1) : 0;
     const phase = moving ? Math.floor(this.step*4)/4 : Math.floor(now/700)%4/4;
     const q = (host.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter ?? 0;
-    const kierunek = (kat: number) => (Math.round((kat+south-q*Math.PI/2)*8/Math.PI) + 32) % 16;
+    const kierunek = (kat: number) => kierunekAtaku(kat,south,q);
     const dir = kierunek(angle);
     let frame: Klatka | undefined;
     const atak = this.biezacyAtak(now, kierunek);
@@ -378,6 +387,9 @@ class Peer {
     }
     if (!this.image) return;
     this.image.setData('partyAtak', atak ? atak.a.kind : null);
+    this.image.setData('partyAtakId', atak?.a.id ?? null);
+    this.image.setData('partyAtakKat', atak?.a.angle ?? null);
+    this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
     const off = rotate(lift*.27,-lift,-q);
     const depth = (this.pose.level ? 970000 : y) - .04;
     const alpha = Math.min(1,(this.expires-now)/650) * (range < 4 ? .58 : 1);

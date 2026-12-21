@@ -190,17 +190,22 @@ const pamiec = new PamiecKlatek(WERSJA_RYSOWNIKA);
 /** Ready-made frames (scripts/chibi-atlas.mjs): full key → its place in an atlas picture. */
 const atlasKlatek = new Map<string, { img: HTMLImageElement; r: number[]; H: number; ruch: boolean }>();
 const atlasy = new Map<string, 'laduje' | 'jest' | 'brak'>();
-function wczytajAtlas(nazwa: string): Promise<void> {
+function wczytajAtlas(nazwa: string, retry = 0): Promise<void> {
   if (atlasy.has(nazwa) || !WERSJA_RYSOWNIKA || typeof fetch === 'undefined') return Promise.resolve();
   atlasy.set(nazwa, 'laduje');
   const dir = nazwa.includes('/') ? nazwa.slice(0, nazwa.lastIndexOf('/') + 1) : '';
-  return fetch(`chibi/${nazwa}.json`, { cache: 'no-cache' })
+  return fetch(`chibi/${nazwa}.json`, { cache: 'no-cache', signal: AbortSignal.timeout?.(8000) })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((m: { wersja: string; png: string; pozy: { p: string; r: number[][] }[] }) => {
       if (m.wersja !== WERSJA_RYSOWNIKA) throw new Error('old atlas');
       return new Promise<void>((ok, no) => {
         const img = new Image();
+        const timeout = setTimeout(() => {
+          img.onload = img.onerror = null;
+          no(new Error('atlas timeout'));
+        }, 8000);
         img.onload = () => {
+          clearTimeout(timeout);
           for (const { p, r } of m.pozy) {
             const H = Number(p.split('|')[1]), ruch = /"(chod|bieg)":1/.test(p);
             for (const f of r) atlasKlatek.set(p + '|' + f[0] + '|' + f[1], { img, r: f, H, ruch });
@@ -208,11 +213,19 @@ function wczytajAtlas(nazwa: string): Promise<void> {
           atlasy.set(nazwa, 'jest');
           ok();
         };
-        img.onerror = () => no(new Error('atlas picture'));
+        img.onerror = () => { clearTimeout(timeout); no(new Error('atlas picture')); };
         img.src = `chibi/${dir}${m.png}`;
       });
     })
-    .catch(() => { atlasy.set(nazwa, 'brak'); });
+    .catch(() => {
+      // Keep worker-rendered frames available while the connection recovers.
+      atlasy.set(nazwa, 'brak');
+      if (retry < 2) setTimeout(() => {
+        if (atlasy.get(nazwa) !== 'brak') return;
+        atlasy.delete(nazwa);
+        void wczytajAtlas(nazwa, retry + 1);
+      }, retry ? 6000 : 1200);
+    });
 }
 // Townsfolk and the stand-in walkers: wanted on every map, fetched while the menu is up.
 wczytajAtlas('ludzie');

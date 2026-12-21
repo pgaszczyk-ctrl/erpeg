@@ -1,0 +1,79 @@
+/* Same stepped iron outline, rivets and physical button faces as the party pages. */
+#rift-hud {
+  --pin:#ffde91 1px,#b6813c 1px 2px,#180e09 2px 3px,transparent 3px;
+  position:fixed;left:50%;bottom:max(7%,env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:7;display:flex;align-items:center;gap:10px;box-sizing:border-box;
+  width:max-content;max-width:min(420px,calc(100% - 24px));
+  padding:6px 13px 8px 11px;color:#ffe9be;
+  font:700 16px/1.1 var(--font-karty);font-variant-numeric:tabular-nums;
+  background:radial-gradient(circle at 6px 6px,var(--pin)),radial-gradient(circle at calc(100% - 6px) 6px,var(--pin)),
+    radial-gradient(circle at 6px calc(100% - 6px),var(--pin)),radial-gradient(circle at calc(100% - 6px) calc(100% - 6px),var(--pin)),
+    repeating-linear-gradient(0deg,#ffffff06 0 1px,transparent 1px 4px),#302218;
+  border:2px solid #bb8740;box-shadow:var(--ramka2),var(--krawedz),4px 5px 0 #0007;
+  pointer-events:none;user-select:none;text-shadow:1px 1px 0 #100a07;
+}
+#rift-hud[hidden],#rift-hud [hidden],#rift-hud .rf-sub:empty,
+#rift-hud .rf-actions:not(:has(button:not([hidden]))),#rift-hud:not([data-stage=ask]) :is(.rf-meter,.rf-time){display:none}
+#rift-hud .rf-icon {flex:none;image-rendering:pixelated;height:34px;width:auto;object-fit:contain}
+#rift-hud img.rf-icon {width:32px}
+#rift-hud .rf-copy {min-width:0;text-wrap:pretty;overflow-wrap:anywhere}
+#rift-hud .rf-title {display:block;color:#ffcf74}
+#rift-hud .rf-sub {margin-top:3px;font-size:.95em}
+#rift-hud[data-stage=gate] .rf-sub::before {
+  content:'';display:inline-block;width:14px;height:12px;vertical-align:-1px;margin-right:6px;
+  background:#ffdf92;transform:rotate(var(--rf-dir,0deg));
+  clip-path:polygon(0 33%,54% 33%,54% 0,100% 50%,54% 100%,54% 67%,0 67%);
+}
+#rift-hud .rf-actions {display:flex;align-items:center;gap:8px}
+#rift-hud .c-btn {
+  pointer-events:auto;cursor:pointer;touch-action:manipulation;flex:none;
+  font:700 16px/1 var(--font-karty);padding:6px 11px 8px;min-height:38px;min-width:40px;
+}
+#rift-hud .c-btn:hover {filter:brightness(1.15)}
+#rift-hud .c-btn:focus-visible {outline:2px solid #ffeb9c;outline-offset:2px}
+#rift-hud .c-btn:disabled {filter:saturate(.6);cursor:default}
+#rift-hud .c-btn[data-op=close] {
+  background:#ad412b!important;box-shadow:inset 0 2px #df7656,inset 0 -3px #7c2719,2px 3px #150c07!important;
+  font:700 23px/1 sans-serif;color:#fff4d8!important;padding:2px 6px 5px;
+}
+#rift-hud[data-stage=ask] {
+  z-index:11;bottom:50%;transform:translate(-50%,50%);pointer-events:auto;
+  display:grid;grid-template-columns:44px 1fr auto;gap:10px;
+  width:min(398px,calc(100% - 24px));padding:16px 21px 19px;
+  box-shadow:var(--ramka3),var(--krawedz),7px 8px 0 #0007;
+}
+#rift-hud[data-stage=ask] .rf-icon {height:58px;justify-self:center}
+#rift-hud[data-stage=ask] .rf-title {font:700 18px/1.05 'Pixelify Sans',var(--font-karty)}
+#rift-hud[data-stage=ask] .rf-sub {font-size:15px;margin-top:5px;font-weight:500}
+#rift-hud .rf-meter {grid-column:1/-1;height:8px;background:#1a110b;border:2px solid #110c08;box-shadow:0 1px #805a31}
+#rift-hud .rf-fill {width:100%;height:100%;transform-origin:left;background:#e4ac49;box-shadow:inset 0 2px #ffdc84,inset 0 -2px #965724}
+#rift-hud .rf-time {min-width:2.6em;text-align:center;color:#ffdd86;font-size:19px}
+#rift-hud[data-stage=ask] .rf-actions {grid-column:1/-1;gap:12px}
+#rift-hud[data-stage=ask] .c-btn {flex:1;min-height:44px;font-size:18px}
+#rift-hud[data-stage=notice] {bottom:auto;top:24%}
+#rift-hud[data-stage=fight] .rf-copy {min-width:155px}
+#rift-hud[data-stage=result] {max-width:min(470px,calc(100% - 24px))}
+@media(max-height:500px),(max-width:740px) {
+  #rift-hud {font-size:14px;gap:7px;bottom:max(13px,env(safe-area-inset-bottom));padding:5px 12px 7px}
+  #rift-hud .c-btn {font-size:14px;min-height:36px;padding:5px 9px 7px}
+  #rift-hud .rf-icon {height:30px}
+  #rift-hud[data-stage=fight] .rf-copy {min-width:130px}
+}
+@media(max-width:620px) and (orientation:landscape) {
+  #rift-hud:not([data-stage=ask]) {max-width:max(234px,calc(100% - 282px))}
+  #rift-hud:not([data-stage=ask]) .rf-icon {display:none}
+}
+@media(max-width:360px) {
+  #rift-hud[data-stage=ask]{grid-template-columns:1fr auto;gap:8px;padding:12px 15px 15px}
+  #rift-hud[data-stage=ask] .rf-icon {display:none}
+}
+html.exp-obrot #rift-hud {bottom:max(13px,env(safe-area-inset-right))}
+html.exp-obrot #rift-hud[data-stage=ask] {bottom:50%}
+html.exp-obrot #rift-hud[data-stage=notice] {bottom:auto}
+#rift-hud[data-stage=walk] {background:none;border:0;box-shadow:none;padding:0;opacity:.82}
+#rift-hud[data-stage=drop],#rift-hud[data-stage=scroll] {
+  border-color:#bb92dd;max-width:min(400px,calc(100% - 24px));padding:8px 14px;
+}
+#rift-hud[data-stage=drop] .rf-title,#rift-hud[data-stage=scroll] .rf-title {color:#edd3ff}
+#rift-hud .rf-return {font-size:.87em;color:#dbbf93;margin-top:3px}
+#rift-hud .rf-return:empty {display:none}

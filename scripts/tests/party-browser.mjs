@@ -9,6 +9,10 @@ import {validCode} from '../../src/party/protocol.ts';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {PGlite} = createRequire(import.meta.url)(process.env.PGLITE_MODULE || '@electric-sql/pglite');
 const db = new PGlite();
+const spacing = !!process.env.PARTY_SPACING;
+const astral=!!process.env.GRYZEL;
+const walk=astral && !!process.env.GRYZEL_WALK;
+const record=astral && process.env.GRYZEL_RECORD;
 const network={lose:false,lost:false,calls:0,bytes:0,saves:0};
 await db.exec(`
 create role anon;
@@ -39,20 +43,26 @@ begin
 end $$;
 `);
 const tokens = new Map();
-for (const name of ['Jam','Arceus']) {
+const attackMode = Number(process.env.PARTY_ATTACKS || 0);
+assert([0,2,4].includes(attackMode), 'real RPC admits at most 4');
+const attackNames = attackMode === 4 ? ['Jam','Arceus','D08A','D08B'] : ['Jam','Arceus'];
+for (const name of attackNames) {
   tokens.set(name,crypto.randomUUID());
   await db.query('insert into public.players(name,token) values($1,$2)',[name,tokens.get(name)]);
 }
 await db.exec(fs.readFileSync('docs/sql/party_d02.sql','utf8'));
-for(const file of ['party_combat_d04','party_rewards_d06','party_d05'])
+for(const file of ['party_combat_d04','party_rewards_d06','party_d05','party_spacing_d07'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
+if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
+if(astral) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
 await db.exec('set role anon');
 const realm = process.env.PARTY_TEST ? 'test' : 'prod';
 const port = Number(process.env.PORT ?? 4301);
 const server = await preview({build:{outDir:process.env.OUT || (realm==='test'?'dist-test':'dist')},preview:{host:'127.0.0.1',port,strictPort:true}});
 let traffic = 0;
 async function party(body) {
+  if (attackMode && network.attackWire) await network.attackWire(body);
   const {p_token,p_realm,p_cmd,p_hero}=body;
   assert.equal(p_realm,realm);
   const r=await db.query('select public.party_d02($1,$2,$3::jsonb,$4::jsonb) as snap',
@@ -64,24 +74,36 @@ async function party(body) {
 }
 
 const browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE,
-  headless:true,args:['--disable-webgl']});
+  headless:!(astral&&process.env.GRYZEL_PLAY),args:['--disable-webgl','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 let calls = 0;
 const host = 'http://127.0.0.1:' + (process.env.PORT || 4301);
 const errors = [], pages = [];
-const out = 'work/party-'+realm+'/';
+const out = 'work/party-'+(walk?'walk-'+process.env.PORT+'-':'')+realm+(process.env.RIFT_CASE||'')+'/';
 fs.mkdirSync(out,{recursive:true});
 const shot = (p,name) => p.screenshot({path:out+'party-'+name+'.png'});
 async function login(name,url,mobile) {
-  const ctx = await browser.newContext({viewport:mobile?{width:844,height:390}:{width:1280,height:800},
+  const viewport=mobile?{width:844,height:390}:walk?{width:1024,height:640}:{width:1280,height:800};
+  const ctx = await browser.newContext({viewport,
+    ...(record?{recordVideo:{dir:record+'/'+name,size:viewport}}:{}),
     hasTouch:mobile,isMobile:mobile,locale:mobile?'en-US':'pl-PL',serviceWorkers:'block'});
+  await ctx.addInitScript(()=>localStorage.setItem('exp-instalacja-proponowana','1'));
   const p = await ctx.newPage();
-  pages.push(p);
+  pages.push(p);if(walk)console.log('start',name,Date.now());
+  if(astral)p.on('crash',()=>console.error('crash',name));
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack.slice(0,500))});
   const language = mobile?'en':'pl';
   const player = {name,idik:crypto.randomUUID().slice(0,8).toUpperCase(),start_place:'Lublin',start_x:9476,start_y:12185,map_scale:1.92,
     exp:mobile?500:1500,age:12,dead:false,konto:true,
-    save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
-      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?{}:{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
+    save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,...(astral?{swordSkill:2}:{}),tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
+      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
+  if(walk){
+    // Place the two test saves near open ground. The walk script uses direct
+    // keyboard input, not a city route planner or a position change mid-run.
+    player.save.tu={m:'lublin',x:mobile?13130:13101,y:5316,s:1.92};
+    player.exp=14500;
+    player.save.swordSkill=5;
+    player.save.equip={bron:'rycerski',zbroja:'kolczuga',helm:mobile?'skorzany_helm':'zelazny_helm',dystans:'tarcza_okuta'};
+  }
   await ctx.addInitScript(n=>localStorage.setItem('exp-wyglad-pokazany:'+n.toLowerCase(),'1'),name);
   let logged = false;
   await ctx.route('**/*',async r=>{
@@ -93,6 +115,7 @@ async function login(name,url,mobile) {
       calls++;
       const body=r.request().postDataJSON();
       assert.equal(body.p_token,tokens.get(name));
+      if (attackMode && network.attackDrop?.(body)) return r.abort();
       json=await party(body);
     }
     if (['party_frame_d05','party_rewards_d06','party_save_d06'].includes(fn)){
@@ -104,12 +127,29 @@ async function login(name,url,mobile) {
       const result=await db.query('select public.'+fn+'($1,$2,'+signature+') as snap',[q.p_token,realm,...params]);
       json=result.rows[0].snap;
       if(fn==='party_save_d06')network.saves++;
+      if(astral&&fn!=='party_frame_d05') console.log(fn,name);
       network.calls++;network.bytes+=JSON.stringify(json).length+JSON.stringify(q).length;
       if(network.lose && q.p_commands?.some(c=>c.op==='hit') && json?.some(s=>s.ack)){
         network.lose=false;network.lost=true;return r.abort();
       }
     }
+    if (astral&&fn==='party_d07') {
+      const q=r.request().postDataJSON();
+      assert.equal(q.p_token,tokens.get(name));assert.equal(q.p_realm,realm);
+      // Reproducible RNG, only inside this disposable PGlite. The game still rolls the boss.
+      if(q.p_cmd.op==='open'&&process.env.RIFT_CASE){
+        const want=process.env.RIFT_CASE;
+        for(let i=1;i<=20;i++){
+          await db.query('select setseed($1)',[i/23]);
+          const draw=(await db.query("select (array['Oby','Gryzel','Flor'])[1+floor(random()*3)::int] as id")).rows[0].id;
+          if(draw===want){await db.query('select setseed($1)',[i/23]);break}
+        }
+      }
+      json=(await db.query('select public.party_d07($1,$2,$3,$4) as a',[q.p_token,realm,q.p_room,q.p_cmd])).rows[0].a;
+      if(!['step','read','strike'].includes(q.p_cmd.op)) console.log(name,q.p_cmd.op,json?.stage);
+    }
     if (fn==='login') {
+      if(spacing) console.log('login',name);
       const data = r.request().postDataJSON();
       assert.equal(data.p_name,name);
       assert.equal(data.p_idik,player.idik);
@@ -120,8 +160,26 @@ async function login(name,url,mobile) {
     if (fn==='game_settings') json={};
     if (fn==='server_now') json=new Date().toISOString();
     if (['heartbeat','logout','log_error','save_game_v2'].includes(fn)) json=true;
+    if(astral&&fn==='save_game_v2'){
+      const q=r.request().postDataJSON();
+      if(q.p_save?.flagi?.gryzelOstatni){
+        assert.equal(q.p_token,tokens.get(name));
+        const rs=await db.query('select public.save_game_v2($1,$2,$3) as ok',[q.p_token,JSON.stringify(q.p_save),q.p_exp]);
+        assert(rs.rows[0].ok);console.log('saved scroll',name,q.p_save.flagi.gryzelOstatni);
+      }
+    }
     return r.fulfill({json});
   });
+  if(spacing){
+    await p.goto(url+'#postac='+name+'&kod='+player.idik);
+    await p.waitForFunction(()=>window.__game?.scene.isActive('game') && document.querySelector('#loading-map')?.hidden,null,{timeout:100000}).catch(async e=>{
+      console.log(await p.evaluate(()=>document.body.innerText.slice(-400)));throw e;
+    });
+    assert(logged);
+    console.log("ready",name);
+    await p.evaluate(()=>{const s=__game.scene.getScene('game');__game.scene.getScene('ui').closeDialog();s.witam=false;s.scene.resume();s.game.sound.mute=true;s.player.ochronaM=0});
+    return p;
+  }
   await p.goto(url);
   const openLogin = async () => {
     if (realm==='prod') await p.getByRole('button',{name:/^(Wczytaj postać|Load character)$/}).click();
@@ -153,6 +211,17 @@ const board = async (p,i)=>{
   await p.locator('.d-pin').click({timeout:6000});
 };
 async function check() {
+  if(spacing){
+    const hero={level:5,outfit:{}};
+    const team=(name,p_cmd)=>party({p_token:tokens.get(name),p_realm:realm,p_cmd,p_hero:hero});
+    const {party:room}=await team('Jam',{op:'create',goal:'walk'});
+    await team('Arceus',{op:'join',code:room.invite.code});
+    const url=host+'/?lang=pl&wysokoscSlonca=40&pogoda=czysto&scenki=0&lowiska=0&ostrosc=1';
+    const pair=await Promise.all([login('Jam',url,false),login('Arceus',url,true)]);
+    await (await import('./party-spacing-browser.mjs')).checkSpacing(pair,shot);
+    assert.deepEqual(errors,[]);
+    return;
+  }
   const a = await login('Jam',host+'/?lang=pl&wysokoscSlonca=40&pogoda=czysto',false);
   if(process.env.PARTY_COMBAT){
     assert(await a.evaluate(()=>{
@@ -175,9 +244,11 @@ async function check() {
     await a.locator('[data-strona=party]').click({timeout:10000});
     await a.locator('.d-party input').waitFor();
     await shot(a,'solo');
-    await a.locator('.d-party input').fill('OOOOOO');
-    await click(a,'Dołącz');
-    await a.getByText('Nie ma takiego zaproszenia.').waitFor();
+    if(!walk){
+      await a.locator('.d-party input').fill('OOOOOO');
+      await click(a,'Dołącz');
+      await a.getByText('Nie ma takiego zaproszenia.').waitFor();
+    }
     await a.selectOption('.d-party select','rift');
     await click(a,'Zwołaj drużynę');
     const url = await a.locator('.d-invite a').getAttribute('href');
@@ -200,15 +271,38 @@ async function check() {
     console.log('two members, unchanged',before);
     await shot(a,'PC');
     await shot(b,'telefon');
-    await b.evaluate(async()=>{if(document.fullscreenElement) await document.exitFullscreen()});
-    await b.waitForTimeout(300);
-    await b.setViewportSize({width:390,height:844});
-    await b.waitForTimeout(700);
-    await shot(b,'pion');
-    assert.equal(await b.evaluate(()=>new Set([...document.querySelectorAll('.k-tab')].map(e=>e.offsetTop)).size),1);
-    await b.setViewportSize({width:844,height:390});
-    await b.waitForTimeout(600);
+    if(!walk){
+      await b.evaluate(async()=>{if(document.fullscreenElement) await document.exitFullscreen()});
+      await b.waitForTimeout(300);
+      await b.setViewportSize({width:390,height:844});
+      await b.waitForTimeout(700);
+      await shot(b,'pion');
+      assert.equal(await b.evaluate(()=>new Set([...document.querySelectorAll('.k-tab')].map(e=>e.offsetTop)).size),1);
+      await b.setViewportSize({width:844,height:390});
+      await b.waitForTimeout(600);
+    }
     await close(a); await close(b);
+    if (attackMode) {
+      for (const name of attackNames.slice(2)) {
+        const p = await login(name,url,true);
+        await click(p,'Accept');
+        await p.locator('.d-member canvas').nth(1).waitFor({timeout:8000});
+        await close(p);
+      }
+      await (await import('./party-attack-browser-d08.mjs')).checkAttackSeries(pages, attackNames, tokens, network);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(astral && process.env.GRYZEL_PLAY){
+      console.log('Drużyna gotowa. W plecaku Jam wybierz Kamień wyzwania. Zamknij okno, aby zakończyć.');
+      await a.bringToFront();
+      await Promise.race(pages.map(page=>page.waitForEvent('close',{timeout:0})));
+      return;
+    }
+    if(astral) {
+      const {testRift}=await import(walk?'./gryzel-walk.mjs':'./gryzel-browser.mjs');
+      return testRift({a,b,pages,db,shot,pos,errors,network});
+    }
     const peer = (p,name) => p.evaluate(name=>{
       const s=__game.scene.getScene('game');
       const o=s.children.list.find(c=>c.name==='party-hero:'+name);
@@ -368,9 +462,13 @@ async function check() {
   }
 }
 try { await check(); } catch (e) {
+  if(astral)console.error('D07',e);
   for (const [i,p] of pages.entries()) {
-    await shot(p,'debug'+i);
+    if(!await shot(p,'debug'+i).catch(()=>null))continue;
     console.log(await p.evaluate(()=>[document.querySelector('.d-party')?.innerText,document.querySelector('.d-status')?.innerText,window.__game?.scene.getScene('ui')?.hasDialog]));
   }
   throw e;
-} finally { await browser.close(); await server.close(); await db.close(); }
+} finally {
+  if(record)await Promise.all(pages.map(p=>p.context().close()));
+  await browser.close(); await server.close(); await db.close();
+}

@@ -188,6 +188,9 @@ export class SurfaceCombat {
       }
       if(b.life && b.life!==e.lifeId)continue;
       const s=b.enemy,time=this.h.time.now;
+      // The first authoritative layout replaces provisional local spawns.
+      // Interpolating from a shared centre would briefly stack the whole party's foes.
+      if (!b.life && !e.deathId) s.setPosition(x,y).setDepth(y+s.depthOff);
       b.life=e.lifeId;b.version=r.version;b.driver=r.driver??0;
       b.x=x;b.y=y;
       s.chasing=e.state!=='idle'&&e.state!=='dead';

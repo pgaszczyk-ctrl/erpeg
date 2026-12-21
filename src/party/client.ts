@@ -7,7 +7,8 @@ import { sciezkaGry } from '../sciezka';
 import { validCode, type PartyTransport, type Snapshot, type Command } from './protocol';
 
 import { RPC, offline } from '../api';
-import { localPose, receivePoses, safeOutfit } from './world';
+import { localPose, receivePoses, safeOutfit, resetPartyAttackCursors } from './world';
+import { resetHistoriiAtakow } from './atak';
 
 export const enabled = () => !offline.demo && !!session.token && !!session.name;
 const key = 'exp-party:' + sciezkaGry();
@@ -34,6 +35,8 @@ export function takeInvite() {
 export const inviteUrl = (code: string) => location.origin + sciezkaGry() + '#party=' + code;
 
 let seat = 0;
+let roster:Snapshot['party'];
+export const astralParty=()=>inParty()?roster:undefined;
 export const combatParty = () => inParty() && seat ? {room:group,seat,size} : undefined;
 let identity = '', group = '', size = 0, lastLook = 0;
 let queue = Promise.resolve();
@@ -63,14 +66,20 @@ export function request(cmd: Command): Promise<Snapshot> {
   const result = queue.then(async () => {
     if (token !== session.token || !enabled()) throw Error();
     if (cmd.op === 'sync') cmd.pose = document.hidden ? null : localPose();
+    const sentAt = performance.now();
     const s = await transport.request(cmd);
     const id = s.party?.id ?? '';
-    if (id !== group || identity !== token) receivePoses([],[]);
+    if (id !== group || identity !== token) {
+      receivePoses([],[]);
+      resetPartyAttackCursors();
+      resetHistoriiAtakow();
+    }
     identity = token;
     group = id;
+    roster = s.party;
     seat = s.party?.members.find(m => m.self)?.seat ?? 0;
     size = s.party?.members.length ?? 0;
-    if (cmd.op === 'sync' && s.party) receivePoses(s.poses ?? [],s.party.members);
+    if (cmd.op === 'sync' && s.party) receivePoses(s.poses ?? [],s.party.members,performance.now()-sentAt);
     return s;
   });
   queue = result.then(() => {}, () => {});

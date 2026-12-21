@@ -19,7 +19,7 @@ function drobiazg(c:Pioro,id:Etap) {
    r(tusz,5,3,12,15);r('#bf8b58',6,4,10,13);r('#f1db9f',7,5,9,11)
    r(biel,7,5,2,9);r(braz,8,7,6,1);r(braz,8,9,5,1)
    r(tusz,12,11,6,6);r(id==='6E'?'#32738d':'#ac3d29',13,12,4,4);r(blask,14,13,2,1)
- }else if(id==='8C'||id==='5C'){
+ }else if(id==='8C'||id==='5C'||id==='2A'){
    r(tusz,5,5,12,12);r(tusz,8,3,6,3);r(braz,7,6,9,10);r(mosiadz,7,7,4,8)
    r(tusz,4,8,14,3);r(blask,5,9,12,1);r('#3d3842',9,12,5,4);r('#e57e41',10,14,3,1)
  }else if(id==='7D'){
@@ -94,7 +94,7 @@ export function pokaz(sc:Phaser.Scene,p:XY,id:Etap,wariant:string,tor?:number){
    objects.push(woz)
    if(tor)sc.tweens.add({targets:woz,x:przy,duration:1900,ease:'Sine.easeInOut'})
  }
- const person=id==='4A'&&wariant==='targ'?['#884020','#658352','warkocz',true]:aktorzy[id]
+ const person=wariant==='eryk'?['#ebe3cd','#355263','zaczesane',false]:id==='4A'&&wariant==='targ'?['#884020','#658352','warkocz',true]:aktorzy[id]
  if(person){
    const [wlosy,mundur,fryz,kobieta]=person
    const sp=sc.add.sprite(x,y,TEX.hero,'down-0').setDepth(y)
@@ -104,6 +104,7 @@ export function pokaz(sc:Phaser.Scene,p:XY,id:Etap,wariant:string,tor?:number){
  }else if(id==='8A'){
    objects.push(sc.add.image(x,y,TEX.cart).setScale(.8).setOrigin(.5,.85).setDepth(y))
  }else if(id==='1B'||id==='1C'||id==='3A'||(id==='1D'&&wariant==='wybor')){
+   if(wariant==='woz')objects.push(sc.add.image(x,y+3,TEX.cart).setScale(.75).setOrigin(.5,.8).setDepth(y-1))
    rect(dark,-13,-18,26,20);rect(0x90412b,-12,-17,24,17)
    for(let j=0;j<4;j++)for(let i=0;i<3;i++)rect(0xb7663b,-12+i*8,-17+j*4,7,3)
    rect(dark,-7,-9,14,10);g.fillStyle(dark).fillCircle(0,-8,7)

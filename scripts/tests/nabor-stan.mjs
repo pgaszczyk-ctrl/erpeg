@@ -52,3 +52,23 @@ assert.equal(r.kuklaMiecz, 7);
 assert.deepEqual(r.nagrody, []);
 assert.equal(napraw(undefined), undefined);
 console.log('nabor-stan: OK');
+
+import {przerwijNabor,doWznowienia,wznowNabor} from '../../src/nabor/stan.ts'
+const pause={...nowyNabor(),status:'aktywny',etap:'decyzja',galezie:['B'],nagrody:['zestaw','b_nagroda'],pozyczone:['miecz_rekruta','tarcza_drewniana'],oczekujace:['tarcza_drewniana','zelazny_jakosc2']}
+assert(przerwijNabor(pause,1000))
+const loaded=napraw(JSON.parse(JSON.stringify(pause)))
+assert.deepEqual(loaded.oczekujace,['zelazny_jakosc2'])
+const issued=[],issue=id=>{issued.push(id);loaded.pozyczone.push(id)}
+assert.equal(doWznowienia(loaded,60999),1)
+assert(!wznowNabor(loaded,60999,issue))
+assert(wznowNabor(loaded,61000,issue))
+assert(!wznowNabor(loaded,61000,issue))
+assert.deepEqual(issued,['miecz_rekruta','tarcza_drewniana'])
+assert.equal(loaded.etap,'decyzja')
+assert.deepEqual(loaded.galezie,['B'])
+assert(przerwijNabor(loaded,62000))
+assert(!wznowNabor(loaded,121999,issue))
+assert(wznowNabor(loaded,122000,issue))
+assert.deepEqual(loaded.papiery,['dokument'])
+assert(wznowNabor(s,0,()=>{}))
+console.log('S05: OK')

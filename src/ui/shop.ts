@@ -2,6 +2,7 @@ import { headerBadge } from '../map/szyldy';
 import './shop.css';
 import { itemAssetUrl } from './itemIcon';
 import { session } from '../quests';
+import { blueprints } from '../astral/memory';
 import { gear, bagUsed, ownedAmmo } from '../inventory';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
 import type { DialogRequest } from '../scenes/GameScene';
@@ -176,6 +177,41 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     showCard(box.querySelector('.s26-detail')!, choice, choice.entries[0], false);
   }
 
+  // Reuse the shop overlay so Escape, Back and focus restoration work as in a trade.
+  // This is a read-only recollection. It must not enter the stock or sale array.
+  function showBlueprint(plans: ReturnType<typeof blueprints>, index=0) {
+    const plan=plans[index];
+    if (!box.inert) origin = document.activeElement as HTMLElement;
+    box.inert = true;
+    const panel = el('section', 's26-confirm s26-blueprint');
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', plan.title);
+    const page = el('ol', 's26-scroll');
+    page.tabIndex = 0;
+    for (const [part, text] of plan.known) {
+      const row = el('li');
+      row.append(el('strong', '', part), el('p', '', text));
+      page.append(row);
+    }
+    for (let i = 0; i < plan.missing; i++) page.append(el('li', 's26-forgotten', tx('Brak wspomnienia', 'Memory missing')));
+    const close = button(tx('Wróć', 'Back'), 's26-action s26-cancel', cancel);
+    const select=el('select','s26-plans') as HTMLSelectElement;
+    select.setAttribute('aria-label',tx('Schematy','Blueprints'));
+    for(const entry of plans)select.append(el('option','',entry.title+' · '+entry.progress));
+    select.selectedIndex=index;
+    select.onchange=()=>showBlueprint(plans,select.selectedIndex);
+    panel.append(plans.length>1?select:el('small','',tx('Kowal · Legendarny schemat','Smith · Legendary blueprint')),
+      el('h3', '', plan.title + ' · ' + plan.progress),
+      el('p', '', plan.complete
+        ? tx('„Znamy już cały schemat. Teraz potrzebujemy materiałów.”',
+             '“We have the whole blueprint. Now we need materials.”')
+        : tx('„Pamiętasz więcej, niż myślisz. Gdy znajdziesz kolejny pergamin, opowiedz mi, co widzisz.”',
+             '“You remember more than you think. When you find another scroll, tell me what you see.”')),
+      page, close);
+    overlay.replaceChildren(panel); root.append(overlay);
+    (plans.length>1?select:close).focus({ preventScroll: true });
+  }
+
   function confirm(choice: Selection, entry: ShopEntry, count = 1) {
     if (box.inert || entry.disabledReason) return;
     origin = document.activeElement as HTMLElement;
@@ -197,17 +233,20 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     about.append(el('small', '', label + (sale ? ' · ' + source : '')), el('h3', '', e.name));
     if (e.price !== undefined) about.append(el('div', 's26-unit', price(e) + (e.category === 'ammo' ? tx(' / zestaw', ' per pack') : tx(' / szt.', ' each'))));
     if (choice.entries.length > 1) {
-      const kinds = el('select', 's26-kind');
+      const kinds = el('div', 's26-kinds');
+      kinds.setAttribute('role', 'group');
       kinds.setAttribute('aria-label', tx('Rodzaj towaru', 'Kind of goods'));
       for (const entry of choice.entries) {
-        const option = new Option(entry.name + ' × ' + entry.maxQuantity, entry.id, false, entry === e);
-        option.disabled = !!entry.disabledReason;
-        kinds.add(option);
+        const kind = button('', 's26-kind', () => {
+          if (entry === e) return;
+          showCard(panel, choice, entry, pending);
+          panel.querySelector<HTMLElement>('.s26-kind[aria-pressed=true]')?.focus();
+        });
+        kind.append(picture(entry), el('span', '', entry.name + ' × ' + entry.maxQuantity));
+        kind.setAttribute('aria-pressed', String(entry === e));
+        kind.disabled = !!entry.disabledReason;
+        kinds.append(kind);
       }
-      kinds.onchange = () => {
-        showCard(panel, choice, choice.entries[kinds.selectedIndex], pending);
-        panel.querySelector<HTMLElement>('.s26-kind')?.focus({ preventScroll: true });
-      };
       about.append(kinds);
     }
     if (pending) panel.setAttribute('aria-label', e.name);
@@ -287,23 +326,31 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     money.append(image('hud/zloto_16.png'), el('b', '', number(session.coins)), image(itemAssetUrl('diament')), el('b', '', number(session.diamenty)));
     money.setAttribute('aria-label', tx(`${session.coins} monet, ${session.diamenty} diamentów`, `${session.coins} coins, ${session.diamenty} diamonds`));
     head.append(title);
-    if (request.tabs) {
+    const plans = data.badge === 'anvil' ? blueprints(session.flagi,session.stats.kills.Gryzel,lang) : [];
+    const plan=plans.find(p=>p.latest)??plans[0];
+    if (request.tabs || plan) {
       const tabs = el('div', 's26-tabs');
-      request.tabs.labels.forEach((name, i) => {
+      request.tabs?.labels.forEach((name, i) => {
         const active = request.tabs!.active === i;
         const b = button(name, 's26-tab' + (active ? ' on' : ''), () => { if (!active) choose(-1 - i); });
         b.dataset.focus = 'tab:' + i; b.setAttribute('aria-pressed', String(active)); tabs.append(b);
       });
+      if (plan) {
+        const open = button(tx('Schematy ', 'Blueprints ') + plans.length, 's26-tab', () => showBlueprint(plans,plans.indexOf(plan)));
+        open.dataset.focus = 'gryzel-blueprint';
+        open.setAttribute('aria-haspopup', 'dialog');
+        tabs.append(open);
+      }
       head.append(tabs);
     }
     head.append(money, close);
     const notice = el('div', 's26-message', message);
     notice.setAttribute('role', 'status');
     box.append(head);
-    if (data.banner === 'naukowiec' && request.tabs?.active === 0) {
+    if (data.science && request.tabs?.active === 0) {
       const panel = el('div', 's26-science');
       const speaker = el('div', 's26-speaker s26-scroll');
-      speaker.append(image('portrety/bohater_14.webp'), el('p', '', request.text));
+      speaker.append(image(data.portrait), el('p', '', request.text));
       const actions = el('div', 's26-choices s26-scroll');
       request.buttons.slice(0, -1).forEach((label, i) => actions.append(button(label, 's26-action', () => choose(i))));
       panel.append(speaker, actions); box.append(panel, notice);
@@ -326,7 +373,8 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
       cell.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(cell); } };
     }
     const heading = el('div', 's26-line');
-    const filter = el('select');
+    const filter = el('div', 's26-categories');
+    filter.setAttribute('role', 'group');
     filter.setAttribute('aria-label', tx('Kategoria oferty', 'Offer category'));
     const ammo = data.sellsAmmo ? ownedAmmo() : [];
     const categories: Record<ShopCategory, string> = {
@@ -334,28 +382,45 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
       supplies: tx('Wyposażenie', 'Supplies'), ammo: tx('Amunicja', 'Ammo'), magic: tx('Magia', 'Magic'),
       services: tx('Usługi', 'Services'), food: tx('Jedzenie', 'Food'),
     };
-    for (const id of Object.keys(categories) as ShopCategory[]) {
-      if (id === 'all' || data.entries.some(e => e.category === id) || (id === 'ammo' && ammo.length))
-        filter.add(new Option(categories[id], id, false, category === id));
-    }
-    category = filter.value as ShopCategory;
-    filter.onchange = () => {
-      category = filter.value as ShopCategory;
-      selected = '';
-      render();
-      box.querySelector<HTMLElement>('.s26-stock [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+    const icons = {
+      weapons: 'zelazny', armour: 'tarcza_okuta', supplies: 'namiot', ammo: 'strzaly',
+      magic: 'ksiega', services: 'mlot_kowalski', food: 'jablko',
     };
-    heading.append(el('h3', '', tx('Oferta kupca', 'Merchant')), filter);
+    const available = (Object.keys(categories) as ShopCategory[]).filter(id =>
+      id === 'all' || data.entries.some(e => e.category === id) || (id === 'ammo' && ammo.length));
+    if (!available.includes(category)) category = 'all';
+    for (const id of available) {
+      const tab = button('', 's26-stock-tab', () => {
+        if (category === id) return;
+        category = id; selected = ''; render();
+        box.querySelector('.s26-stock')!.scrollTop = 0;
+      });
+      tab.dataset.focus = 'category:' + id;
+      tab.title = categories[id];
+      tab.setAttribute('aria-label', categories[id]);
+      tab.setAttribute('aria-pressed', String(id === category));
+      tab.append(id === 'all' ? el('span', 's26-all') : image(itemAssetUrl(icons[id])), el('span', 's26-caption', categories[id]));
+      filter.append(tab);
+    }
+    heading.append(el('h3', '', category === 'all' ? tx('Oferta kupca', 'Merchant') : categories[category]));
     vendor.append(heading);
     if (ammo.length) {
       const quivers = el('div', 's26-quivers');
-      for (const k of ammo) quivers.append(image(itemAssetUrl(k)), el('span', '', tx(AMUNICJA[k].nazwa,
-        { strzaly: 'Arrows', belty: 'Bolts', naboje: 'Bullets' }[k]) + ' ' + gear.ammo[k] + '/' + STRZALY.kolczan));
-      vendor.append(quivers);
+      for (const k of ammo) {
+        const name = tx(AMUNICJA[k].nazwa, { strzaly: 'Arrows', belty: 'Bolts', naboje: 'Bullets' }[k]);
+        const counter = el('span', 's26-ammo');
+        const icon = image(itemAssetUrl(k));
+        icon.alt = name; counter.title = name;
+        counter.append(icon, el('span', '', name), gear.ammo[k] + '/' + STRZALY.kolczan);
+        quivers.append(counter);
+      }
+      heading.append(quivers);
     }
+    if (available.length > 2 || available.includes('ammo')) vendor.append(filter);
     const stock = el('div', 's26-stock s26-grid s26-scroll');
-    data.entries.forEach((e, i) => {
-      const cell = slotCell(e.itemId ? { item: e.itemId } : null, { zone: 'bag', i });
+    const offers = category === 'all' ? data.entries : data.entries.filter(e => e.category === category);
+    offers.forEach(e => {
+      const cell = slotCell(e.itemId ? { item: e.itemId } : null, { zone: 'bag', i: e.index });
       cell.querySelector('.sl-strzaly')?.remove(); // own ammo is already shown above the offer
       cell.removeAttribute('data-zone'); cell.removeAttribute('data-key');
       if (!e.itemId) {
@@ -363,18 +428,18 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
         const pic = el('span', 'sl-pic'); pic.append(picture(e)); cell.append(pic);
       }
       if (e.badge || e.category === 'ammo') cell.append(el('b', 'sl-n', e.badge ?? '+' + e.id.split(':')[2]));
-      cell.classList.toggle('dim', category !== 'all' && e.category !== category);
       register(cell, [e]); stock.append(cell);
     });
-    for (let i = data.entries.length; i < Math.max(10, Math.ceil(data.entries.length / 5) * 5); i++)
+    for (let i = offers.length; i < Math.max(20, Math.ceil(offers.length / 5) * 5); i++)
       stock.append(el('div', 'sl-cell sl-empty'));
-    const portrait = image(data.banner === 'naukowiec' ? 'portrety/bohater_14.webp' : 'sklepy/kupiec_01_poziomy.png', 's26-portrait');
-    portrait.alt = data.banner === 'naukowiec' ? tx('Naukowiec', 'Scientist') : tx('Kupiec', 'Merchant');
+    const portrait = image(data.portrait, 's26-portrait');
+    portrait.alt = data.science ? tx('Naukowiec', 'Scientist') : tx('Kupiec', 'Merchant');
     vendor.append(stock, portrait);
     const bag = el('div', 's26-grid s26-bag');
     const cells = bagCells();
     const line = el('div', 's26-line');
     const toggle = button(weapons ? tx('Wszystkie', 'All items') : tx('Tylko broń', 'Weapons only'), 's26-filter', () => { weapons = !weapons; render(); });
+    toggle.dataset.focus = 'weapons';
     toggle.setAttribute('aria-pressed', String(weapons));
     line.append(el('h3', '', tx('Plecak', 'Backpack') + ' · ' + bagUsed() + '/' + cells.length), toggle);
     cells.forEach((cell, i) => {
@@ -401,7 +466,7 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     box.append(body, detail, notice);
     const previous = [...choices.keys()].find(c => c.dataset.focus === selected);
     const sold = selected.startsWith('slot:') || selected.startsWith('sell:');
-    const first = previous ?? (!sold && stock.querySelector<HTMLElement>('[data-entry]:not(.dim)'));
+    const first = previous ?? (!sold && stock.querySelector<HTMLElement>('[data-entry]'));
     if (first) select(first);
     else detail.append(el('h3', '', sold ? tx('Wybierz przedmiot', 'Select an item') : category === 'ammo' ? tx('Zapas pełny', 'Ammo full') : data.emptyText || tx('Brak towaru', 'Out of stock')));
     box.querySelectorAll('.s26-scroll').forEach((e, i) => { if (!e.matches('.s26-info')) e.scrollTop = scroll[i] ?? 0; });
@@ -413,7 +478,7 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     }
     if (e.key !== 'Tab') return;
     const active = box.inert ? overlay : box;
-    const focusable = [...active.querySelectorAll<HTMLElement>('button:enabled,input,select,[tabindex="0"]')];
+    const focusable = [...active.querySelectorAll<HTMLElement>('button:enabled,input,[tabindex="0"]')];
     const first = focusable[0], last = focusable.at(-1);
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }

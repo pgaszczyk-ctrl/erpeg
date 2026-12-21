@@ -212,11 +212,11 @@ export const LOAD_RADIUS = 2000 * PX_PER_M;
  */
 export async function prepareMap(city: CityMap) {
   // Around the hero now (the rest comes while playing, see GameScene.update).
-  const near = 1000 * PX_PER_M;
+  const near = 420 * PX_PER_M;
   const pts: { x: number; y: number; r: number }[] = [];
   if (session.arrive) pts.push({ ...session.arrive, r: near });
   if (city.id === 'lublin') {
-    pts.push({ x: session.startX, y: session.startY, r: near });
+    if (!session.arrive) pts.push({ x: session.startX, y: session.startY, r: near });
     // Do not wait for remote neighbourhoods merely to create their walking NPCs.
     // Active return/collection quests still need their exact target at login.
     const fixedStreets = [

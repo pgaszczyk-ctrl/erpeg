@@ -40,7 +40,8 @@ export interface ShopEntry {
 export interface ShopPresentation {
   badge?: import('../map/szyldy').Badge;
   id: string;
-  banner: 'decathlon' | 'kupiec_01' | 'naukowiec';
+  science: boolean;
+  portrait: string;
   subtitle: string;
   sellsAmmo?: boolean;
   emptyText?: string;

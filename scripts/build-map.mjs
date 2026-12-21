@@ -178,6 +178,7 @@ const lines = [];
 const buildings = [];
 const addrNodes = [];
 const pois = [];
+const groceries = [];
 const huntTowns = [];
 // Post offices, post boxes and parcel lockers: only decorations (the pneumatic post pillar).
 const posts = [];
@@ -187,8 +188,6 @@ const roundabouts = [];
 // and abroad Albert Heijn, Edeka…); schools become skill schools.
 function poiOf(t) {
   if (t.shop === 'supermarket' || t.shop === 'discount') return ['shop', t.brand || t.name || 'Supermarket'];
-  // Towns and villages: a named grocery counts too (few supermarkets there).
-  if (BBOX && t.shop === 'convenience' && t.name) return ['shop', t.name];
   if (t.amenity === 'kindergarten') return ['school', t.name || 'Przedszkole'];
   // Real schools only: not driving or language schools.
   if (t.amenity === 'school' && t.name && /szko|liceum|technikum|gimnazjum|zespół|zespol|school/i.test(t.name) && !/auto|jazd|język|jezyk|tańc|tanc|muzy/i.test(t.name)) {
@@ -244,8 +243,13 @@ for (const f of features) {
   const fp = firstPoint(g);
   if (!fp || !insideCity(proj(fp))) continue;
 
+  // A named convenience store can also be a fuel station or another service.
+  // Import it on every map, keeping the other service at the same entrance.
+  if (t.shop === 'convenience' && (t.brand || t.name)) {
+    groceries.push({ kind: 'shop', name: t.brand || t.name, p: proj(centroidLL(g)), a: address(t) });
+  }
   const poi = poiOf(t);
-  if (poi) pois.push({ kind: poi[0], name: poi[1], p: proj(centroidLL(g)), a: address(t), isced: t.amenity === 'kindergarten' ? 'kindergarten' : t['isced:level'] });
+  if (poi) pois.push({ kind: poi[0], name: poi[1], p: proj(centroidLL(g)), a: address(t), detail: poi[0] === 'gear' ? t.shop : t.amenity === 'kindergarten' ? 'kindergarten' : t['isced:level'] });
   if (t.amenity === 'post_office' || t.amenity === 'post_box' || t.amenity === 'parcel_locker') posts.push(proj(centroidLL(g)));
 
   if (g.type === 'Point') {
@@ -603,6 +607,10 @@ console.log(`map: ${buildings.length} buildings merged into ${merged.length} blo
   console.log(`map: ${n} travelling merchants at roundabouts`);
 }
 
+// Existing places win ties when OSM maps one business as both a supermarket
+// and a convenience store. Their coordinate-based IDs are used in saved quests.
+pois.push(...groceries);
+
 // ---------------------------------------------------------------- write
 
 areas.sort((a, b) => AREA_ORDER.indexOf(a.kind) - AREA_ORDER.indexOf(b.kind));
@@ -620,8 +628,8 @@ const out = {
   areas: areas.map((a) => [a.kind, ...a.rings]),
   lines: lines.map((l) => [l.kind, l.bridge | (l.pass << 1), l.pts, l.name || 0]),
   buildings: merged.map((b) => [b.rings, b.a || 0, b.name || 0, b.levels]),
-  // [kind, name, x, y, address]
-  pois: pois.map((p) => [p.kind, p.name, p.p[0], p.p[1], p.a || 0, ...(p.isced ? [String(p.isced)] : [])]),
+  // [kind, name, x, y, address, optional school level or gear shop type]
+  pois: pois.map((p) => [p.kind, p.name, p.p[0], p.p[1], p.a || 0, ...(p.detail ? [String(p.detail)] : [])]),
   posts: posts.map((p) => [p[0], p[1]]),
 };
 mkdirSync(OUT.replace(/\/[^/]*$/, ''), { recursive: true });

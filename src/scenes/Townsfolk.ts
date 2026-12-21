@@ -11,6 +11,7 @@ import { LUDZIE_W_DESZCZU } from '../content/pogoda';
 import { rng } from '../rng';
 import { rownolegla } from '../gen';
 import type { RuchUliczny, Ucieczka } from './RuchUliczny';
+import { Odstepy, promienM } from './Odstepy';
 import { Walker } from './FixedNpcs';
 
 // People strolling along the cobbled (car) streets: 2 per 200 m. Most only
@@ -259,7 +260,8 @@ export class Townsfolk {
     return g;
   }
 
-  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean, ruch: RuchUliczny) {
+  update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean, ruch: RuchUliczny,
+         stali: { x:number; y:number }[] = [], bohaterNaUlicy = true) {
     if (this.noc !== this.byloCiemno) {
       this.byloCiemno = this.noc;
       this.rethink();
@@ -301,6 +303,11 @@ export class Townsfolk {
         }
       }
     }
+    const grupa = new Odstepy<{x:number; y:number}>(PX_PER_M);
+    const promien = promienM(.9) * PX_PER_M;
+    if (bohaterNaUlicy) grupa.dodaj({x:px, y:py}, promien, 0);
+    for (const p of stali) if (Math.abs(p.x-px) < NEAR*1.6 && Math.abs(p.y-py) < NEAR*1.6) grupa.dodaj(p, promien, 0);
+    const doRysowania: { f:Folk; ox:number; oy:number }[] = [];
     const fearR = (this.fearM ?? MIESZKANCY.strachPrzedSmokiem) * PX_PER_M;
     for (const f of this.active) {
       if (f.away || f.gone || !f.sprite) {
@@ -332,6 +339,7 @@ export class Townsfolk {
           continue;
         }
       } else if (f.role === 'gazeciarz') {
+        grupa.dodaj(f, promien, 0);
         // A newsboy stands still and turns towards the hero (front, or the side mirrored).
         const s = f.sprite;
         const hx = px - f.x, hy = py - f.y;
@@ -349,14 +357,31 @@ export class Townsfolk {
           if (!this.noc && this.city.areaKindsAt(f.x, f.y).includes('plaza')) f.restingUntil = now + 2400;
         }
         if (now >= (f.restingUntil ?? 0)) {
-          f.walker.stepSafe(dt, (a, b) => ruch.przejscie(a, b));
-          f.x = f.walker.x;
-          f.y = f.walker.y;
+          // A sidestep leaves the route cursor on the road. Drift back without
+          // snapping to the centreline or cutting through an unwalkable corner.
+          const w = f.walker, x = w.x, y = w.y;
+          const d = Math.hypot(f.x - x, f.y - y);
+          const k = d ? Math.max(0, 1 - 2 * PX_PER_M * dt / d) : 0;
+          const dx = (f.x - x) * k, dy = (f.y - y) * k;
+          w.stepSafe(dt, (a, b) => ruch.przejscie(a, b) &&
+            (!d || ruch.przejscie(f, {x:b.x + dx, y:b.y + dy})));
+          const q = {x:w.x + dx, y:w.y + dy};
+          if (!d || ruch.przejscie(f, q)) { f.x = q.x; f.y = q.y; }
         }
       }
+      const swobodny = !f.waiting && !f.route && !f.ucieczka;
+      grupa.dodaj(f, promien, swobodny ? Math.min(1, dt*7) * PX_PER_M : 0);
+      doRysowania.push({f,ox,oy});
+    }
+    grupa.rozsun((p,x,y) => {
+      if (!ruch.przejscie(p,{x,y})) return false;
+      p.x = x; p.y = y;
+      return true;
+    }, true);
+    for (const { f, ox, oy } of doRysowania) {
       const scared = !!this.fear && Math.hypot(f.x - this.fear.x, f.y - this.fear.y) < fearR;
       const dx = f.x - ox, dy = f.y - oy;
-      const s = f.sprite;
+      const s = f.sprite!;
       s.setPosition(f.x, f.y).setDepth(f.y).setVisible(!scared && visible(f.x, f.y));
       const canopyY = f.y - s.displayHeight * s.originY + s.displayHeight * 0.3;
       f.umbrella?.setPosition(f.x, canopyY).setDepth(s.depth + 0.5).setAlpha(s.alpha).setVisible(s.visible && s.alpha > 0.5);

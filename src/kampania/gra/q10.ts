@@ -27,14 +27,14 @@ function rozklad(g:Gra) {
 
 function kosze(g:Gra,rozmowa:()=>void) {
   const surowe=tx('Wszystkie surowe jabłka są na miejscu.','All the raw apples are still here.')
-  const pieczone=tx('Po pieczonych została lepka plama i rysa od pazura.','The baked apples are gone. Just a sticky patch and a claw mark.')
+  const pieczone=tx('Po pieczonych jabłkach została lepka plama. Na pokrywie widać głęboką rysę po pazurze.','The baked apples are gone. Just a sticky patch and a claw mark.')
   const otworz=(lewy:boolean)=>g.okno(lewy?surowe:pieczone,[
     [lewy?tx('Otwórz prawy','Open the right one'):tx('Otwórz lewy','Open the left one'),()=>{
       g.toast(lewy?pieczone:surowe,3000)
       rozmowa()
     }],
   ])
-  g.okno(tx('Lewy kosz pachnie sadem. Na prawym osmalona pokrywa.','The left basket smells of the orchard. The right lid is scorched.'),[
+  g.okno(tx('Z lewego kosza pachnie świeżymi jabłkami. Pokrywa prawego jest osmalona.','The left basket smells of the orchard. The right lid is scorched.'),[
     [tx('Otwórz lewy','Open the left one'),()=>otworz(true)],
     [tx('Otwórz prawy','Open the right one'),()=>otworz(false)],
   ])
@@ -66,7 +66,7 @@ function forma(g:Gra) {
        'The wax is missing a stem on the right. Which mould will you press? The print will be mirrored.'),
     [tx('Ogonek w prawo','Stem to the right'),tx('Ogonek w lewo','Stem to the left')],1,
     tx('Odwróć formę przed przyłożeniem.','Flip the mould before pressing.'),
-    ()=>g.okno(tx('„Rodzinie piekarzy, na czas pracy pieca”. Podpisał krasnoludzki przewoźnik.',
+    ()=>g.okno(tx('Pod złożoną pieczęcią widnieje wpis „Bryłę powierzam rodzinie piekarzy, dopóki piec jest w użyciu”. Dokument podpisał krasnoludzki przewoźnik.',
                   '“To the baker’s family, while the oven is in use.” Signed by a dwarven carrier.'),
       [[tx('Zabierz odcisk','Keep the print'),()=>g.zmien('dalej')]],tx('Pełna pieczęć','Complete seal')))
 }
@@ -81,7 +81,7 @@ function odczyty(g:Gra) {
         tx('Porównaj wszystkie trzy drgania.','Match all three vibrations.'),()=>g.zmien('dalej'))
     case 1:
       return dopasuj(g,
-        tx('300 i 150 lat temu garnki dzwoniły przez kilka nocy. Teraz hałas narasta od tygodni. Co ile lat się zaczyna?',
+        tx('Skargi na dzwoniące garnki wpisano do księgi 300 i 150 lat temu. Teraz znów napływają. Ile lat mija między kolejnymi zgłoszeniami?',
            '300 and 150 years ago, pans rang for a few nights. This time the noise has grown for weeks. How often does it start?'),
         [tx('150 lat','150 years'),tx('300 lat','300 years'),tx('1000 lat','1,000 years')],0,
         tx('Porównaj kolejne wpisy, nie tylko skrajne.','Compare consecutive entries, including the middle one.'),()=>g.zmien('dalej'))
@@ -91,7 +91,7 @@ function odczyty(g:Gra) {
            'The new sketches show a bright dot passing stars 3, 8 and 5, in that order. Which chart shows the same path?'),
         [tx('150 lat temu','150 years ago')+' · 3→5→8',tx('300 lat temu','300 years ago')+' · 3→8→6',tx('1000 lat temu','1,000 years ago')+' · 3→8→5'],2,
         tx('Nałóż szkice w kolejności obserwacji.','Lay the sketches in observation order.'),
-        ()=>g.okno(tx('„Arkion”. Po tysiącu lat wraca kometa. Przy jej pierwszym przelocie spadły kawałki minerału.',
+        ()=>g.okno(tx('Na odwrocie karty widnieje znajoma nazwa. To od komety Arkion nazwano minerał, który spadł przy jej pierwszym przelocie. Po tysiącu lat kometa wraca.',
                      '“Arkion.” The comet is back after a thousand years. Fragments of the mineral fell on its first passage.'),
           [[tx('Zabierz kartę','Take the chart'),()=>g.zmien('dalej')]],tx('Odwrotna strona','Back of the chart')))
   }

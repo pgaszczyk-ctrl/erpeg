@@ -184,8 +184,8 @@ export type RawTile = {
   l: [number, string, number, number[], string | 0][];
   /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through)] */
   b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?][];
-  /** World map tiles only: places found there [kind, name, x, y] (px). */
-  p?: [Place['kind'], string, number, number, string?][];
+  /** World map tiles only: places [kind, name, x, y, detail?, sellerKey?] (px). */
+  p?: [Place['kind'], string, number, number, string?, string?][];
   /** World map tiles only: mountain peaks [name, height m, x, y] (px). */
   k?: [string, number, number, number][];
   /** World maps: post offices, post boxes, parcel lockers (px). */
@@ -209,6 +209,18 @@ export interface Place {
   /** Places of worship: the faith when the map says it (world tiles' kind_detail), e.g. 'muslim', 'christian'. */
   religia?: string;
   isced?: string;
+  gearType?: 'sports' | 'outdoor' | 'hardware' | 'doityourself';
+  /** Stable source identity for world tiles, independent of the player's map origin. */
+  sellerKey?: string;
+}
+
+/** Older map files omit the detail. Keep the existing school and church fields separate. */
+function placeDetails(kind: string, detail?: string): Partial<Place> {
+  if (!detail) return {};
+  if (kind === 'church') return { religia: detail };
+  if (kind === 'gear' && (detail === 'sports' || detail === 'outdoor' || detail === 'hardware' || detail === 'doityourself'))
+    return { gearType: detail };
+  return kind === 'school' || kind === 'university' ? { isced: detail } : {};
 }
 
 const CELL = 256; // px
@@ -747,7 +759,7 @@ export class CityMap {
     }
 
     // Shops and schools: inside a building, or the nearest one close by.
-    for (const [kind, name, ux, uy, addr, isced] of raw.pois ?? []) this.addPlace(kind as Place['kind'], name, ux * k, uy * k, addr, `${kind}:${Math.round(ux)}:${Math.round(uy)}`, isced);
+    for (const [kind, name, ux, uy, addr, detail] of raw.pois ?? []) this.addPlace(kind as Place['kind'], name, ux * k, uy * k, addr, `${kind}:${Math.round(ux)}:${Math.round(uy)}`, detail);
   }
 
   /** An underground map (src/loch/mapa.ts): its maze plan; MapRenderer paints nothing, scenes/Lochy.ts does. */
@@ -764,10 +776,13 @@ export class CityMap {
   /** Słuchacze nowych siedlisk (MapRenderer odświeża kawałki pod nimi). */
   readonly siedliskaSluchacze = new Set<(s: Siedlisko) => void>();
 
-  private placeBuildings = new Set<Building>();
+  private placeBuildings = new Map<Building, Place[]>();
   /** A place at (x, y) px: in the building there, or the nearest one close by. */
-  private addPlace(kind: Place['kind'], name: string, x: number, y: number, addr: string | 0 | undefined, key: string, isced?: string) {
-    const id = `${this.id === 'lublin' ? '' : `${this.id}/`}${key}`;
+  private addPlace(kind: Place['kind'], name: string, x: number, y: number, addr: string | 0 | undefined, key: string, detail?: string) {
+    let id = `${this.id === 'lublin' ? '' : `${this.id}/`}${key}`;
+    // Position keys are rounded to half a metre. Keep the existing ID for the first tenant.
+    if (this.placeIds.has(id) && (kind === 'shop' || kind === 'gear') &&
+        this.places.some(q => q.id === id && q.name !== name)) id += ':' + name;
     if (this.placeIds.has(id)) return null;
     // One station once (OSM often has it as a node, an area and a building).
     if (kind === 'station' && this.places.some((q) => q.kind === 'station' && q.name === name && Math.hypot(q.door.x - x, q.door.y - y) < 300 * PX_PER_M)) return null;
@@ -786,12 +801,21 @@ export class CityMap {
         }
       }
     }
-    // A maker may share an entrance; loading it first must not hide an existing shop.
-    if (b && this.placeBuildings.has(b) && kind !== 'maker' && kind !== 'workshop'
-      && this.places.some(p => p.building === b && p.kind !== 'maker' && p.kind !== 'workshop')) return null;
-    if (b) this.placeBuildings.add(b);
+    // Several tenants may share a door. Collapse the same store mapped as both
+    // a point and a footprint, without letting a new grocery hide another venue.
+    const tenants = b && this.placeBuildings.get(b);
+    if (tenants && kind !== 'maker' && kind !== 'workshop') {
+      const retail = kind === 'shop' || kind === 'gear';
+      if (tenants.some(q => retail
+        ? q.kind === kind && q.name.trim().toLowerCase() === name.trim().toLowerCase()
+        : q.kind !== 'shop' && q.kind !== 'gear' && q.kind !== 'maker' && q.kind !== 'workshop')) return null;
+    }
     this.placeIds.add(id);
-    const place: Place = { kind, name, id, isced, building: b, door: b ? this.entranceOf(b) : kind === 'station' || kind === 'port' ? this.freeNear(x, y) : { x, y } };
+    const place: Place = { kind, name, id, ...placeDetails(kind, detail), building: b, door: b ? this.entranceOf(b) : kind === 'station' || kind === 'port' ? this.freeNear(x, y) : { x, y } };
+    if (b) {
+      if (tenants) tenants.push(place);
+      else this.placeBuildings.set(b, [place]);
+    }
     this.places.push(place);
     return place;
   }
@@ -974,8 +998,8 @@ export class CityMap {
       }
       if (b.name) this.named.push(b);
     }
-    for (const [kind, name, pid, bid, dx, dy, isced] of raw.places ?? []) {
-      this.places.push({ kind: kind as Place['kind'], name, id: pid, isced, building: this.stubs.get(bid) ?? null, door: { x: dx * sp, y: dy * sp } });
+    for (const [kind, name, pid, bid, dx, dy, detail] of raw.places ?? []) {
+      this.places.push({ kind: kind as Place['kind'], name, id: pid, ...placeDetails(kind, detail), building: this.stubs.get(bid) ?? null, door: { x: dx * sp, y: dy * sp } });
     }
     for (const [name, x, y] of raw.streets ?? []) this.streets.set(normAddress(name), { x: x * sp, y: y * sp });
     this.tileBase = `map/${id}/`;
@@ -1064,10 +1088,11 @@ export class CityMap {
     this.loadedTiles.add(cx * 100000 + cy);
     if (t.p?.length) {
       for(const [,,x,y] of t.p)this.serviceSites.push({x,y});
-      const added = t.p.map(([kind, name, x, y, rel]) => { const pl = this.addPlace(kind, name, x, y, 0, `${kind}:${Math.round(x / this.k)}:${Math.round(y / this.k)}`); if (pl && rel) {
-        if (kind === 'school') pl.isced = rel;
-        if (kind === 'church') pl.religia = rel;
-      } return pl; }).filter((p): p is Place => !!p);
+      const added = t.p.map(([kind, name, x, y, detail, sellerKey]) => {
+        const pl = this.addPlace(kind, name, x, y, 0, `${kind}:${Math.round(x / this.k)}:${Math.round(y / this.k)}`, detail);
+        if (pl && sellerKey) pl.sellerKey = sellerKey;
+        return pl;
+      }).filter((p): p is Place => !!p);
       if (added.length) for (const f of this.placeListeners) f(added);
     }
     this.surfaces.clear();
@@ -1586,6 +1611,15 @@ export class CityMap {
       }
     }
     return best;
+  }
+
+  // Measure from the edge of every road, including the end caps. A parking
+  // polygon is valid ground, but a mapped lane across it still counts.
+  roadWithin(x:number,y:number,r:number) {
+    for(const l of this.lineGrid.query({x0:x-r,y0:y-r,x1:x+r,y1:y+r})){
+      if(ROAD_KINDS.has(l.kind) && distToPolyline(l.pts,x,y)<r+l.width/2)return true;
+    }
+    return false;
   }
 
   roadAt(x: number, y: number): Line | undefined {

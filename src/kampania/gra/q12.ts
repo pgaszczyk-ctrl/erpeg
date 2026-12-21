@@ -32,17 +32,17 @@ export function przed12(g:Gra,rozmowa:()=>void):void{
   const odpowiedz=(tekst:string,zeznanie:Dane12['zeznanie']='przyjeto')=>
     g.mowi('@',tekst,false,[[dalej(),()=>zapisz(g,{zeznanie},rozmowa)]])
   if(s.powiernik==='marcin'){
-    g.mowi('Julka',tx('Na szkicu jest boczny tor. W zeznaniu ani słowa o tym, kto ci go pokazał.','The drawing shows a side track. Your statement never says who showed it to you.'),true,[
-      [tx('Powiedz Julce','Tell Julka'),()=>odpowiedz(tx('Marcin. Wycierał adresy z list dla wozaków.','Marcin. He was erasing addresses from the drivers’ lists.'),'nazwisko')],
-      [tx('Zachowaj tajemnicę','Keep the secret'),()=>odpowiedz(tx('Wpisz, że odpowiadam za ten szkic.','Put me down as responsible for the drawing.'),'milczenie')],
+    g.mowi('Julka',tx('Na szkicu widzę boczny tor, a w zeznaniu ani słowa o tym, kto ci go pokazał. Kogo mam tu wpisać?','The drawing shows a side track. Your statement never says who showed it to you.'),true,[
+      [tx('Powiedz Julce','Tell Julka'),()=>odpowiedz(tx('To Marcin pokazał mi drogę. To on też wymazywał adresy z kopii dla wozaków.','Marcin. He was erasing addresses from the drivers’ lists.'),'nazwisko')],
+      [tx('Zachowaj tajemnicę','Keep the secret'),()=>odpowiedz(tx('Wpisz moje nazwisko. Za ten szkic odpowiadam ja.','Put me down as responsible for the drawing.'),'milczenie')],
     ])
   }else if(s.powiernik==='piekarka'){
-    g.mowi(tx('Piekarka','Baker'),tx('Sąsiedzi wywiesili kopię. Bez adresów. A o piecu powiem sama.','The neighbours posted a copy. No addresses. And I’ll speak for my own oven.'),true,[
-      [dalej(),()=>odpowiedz(tx('Najpierw wysłuchamy ciebie.','You go first.'))],
+    g.mowi(tx('Piekarka','Baker'),tx('Sąsiedzi wywiesili kopię zgłoszenia. Adresy zasłonili, spokojnie. A o piecu wolałabym opowiedzieć sama.','The neighbours posted a copy. No addresses. And I’ll speak for my own oven.'),true,[
+      [dalej(),()=>odpowiedz(tx('Dobrze. Zacznijmy od tego, co masz do powiedzenia.','You go first.'))],
     ])
   }else{
-    g.mowi('Julka',tx('Marcin złożył zeznanie. W archiwum będzie przepisywał kartki. Przy moim biurku.','Marcin gave a statement. He’ll be copying forms in the archives. At my desk.'),true,[
-      [dalej(),()=>odpowiedz(tx('Gumkę zatrzymaj u siebie.','You keep the eraser.'))],
+    g.mowi('Julka',tx('Marcin złożył już zeznanie. Będzie mi pomagał przepisywać dokumenty w archiwum. Posadziłam go przy swoim biurku.','Marcin gave a statement. He’ll be copying forms in the archives. At my desk.'),true,[
+      [dalej(),()=>odpowiedz(tx('To jeszcze na wszelki wypadek schowaj gumkę.','You keep the eraser.'))],
     ])
   }
 }

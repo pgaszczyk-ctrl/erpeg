@@ -115,6 +115,41 @@ returns jsonb language sql stable set search_path = '' as $$
 $$;
 revoke all on all functions in schema party_d02_private from public, anon, authenticated;
 
+-- D08: cosmetic attack snapshots only; fixed bounds, no new tables or RPCs.
+create or replace function party_d02_private.valid_attack_history(h jsonb) returns boolean
+language plpgsql immutable set search_path = '' as $$
+declare
+  e jsonb;
+  seq integer;
+  age integer;
+  previous_seq integer := 0;
+  previous_age integer := 3000;
+begin
+  if jsonb_typeof(h) is distinct from 'object' then return false; end if;
+  if h - array['stream','events'] <> '{}'::jsonb
+    or jsonb_typeof(h->'stream') is distinct from 'string'
+    or coalesce(h->>'stream','') !~ '^[0-9a-f]{16}$'
+    or jsonb_typeof(h->'events') is distinct from 'array' then return false; end if;
+  if jsonb_array_length(h->'events') not between 1 and 8 then return false; end if;
+  for e in select value from jsonb_array_elements(h->'events') loop
+    if jsonb_typeof(e) is distinct from 'array' then return false; end if;
+    if jsonb_array_length(e) <> 4 then return false; end if;
+    if jsonb_typeof(e->0) is distinct from 'number'
+      or coalesce(e->>0,'') !~ '^[1-9][0-9]{0,5}$'
+      or jsonb_typeof(e->1) is distinct from 'string'
+      or coalesce(e->>1,'') not in ('cios','mocny','luk','czar')
+      or jsonb_typeof(e->2) is distinct from 'number'
+      or not (e->2 between '-3.15'::jsonb and '3.15'::jsonb)
+      or jsonb_typeof(e->3) is distinct from 'number'
+      or coalesce(e->>3,'') !~ '^(0|[1-9][0-9]{0,3})$' then return false; end if;
+    seq := (e->>0)::integer; age := (e->>3)::integer;
+    if seq <= previous_seq or age > previous_age then return false; end if;
+    previous_seq := seq; previous_age := age;
+  end loop;
+  return true;
+end $$;
+revoke all on function party_d02_private.valid_attack_history(jsonb) from public, anon, authenticated;
+
 create function public.party_d02(p_token text, p_realm text, p_cmd jsonb, p_hero jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -151,7 +186,8 @@ begin
   if op='sync' and xy is not null then
     if jsonb_typeof(xy)<>'object' then return denied; end if;
     if not coalesce(
-      xy - array['lat','lon','angle','level','walking','lift','attack','attackKind','attackAngle'] = '{}'::jsonb
+      xy - array['lat','lon','angle','level','walking','lift','attack','attackKind','attackAngle','attacks'] = '{}'::jsonb
+      and (not (xy ? 'attacks') or party_d02_private.valid_attack_history(xy->'attacks'))
       and xy->'lat' between '-90'::jsonb and '90'::jsonb
       and xy->'lon' between '-180'::jsonb and '180'::jsonb
       and xy->'angle' between '-3.15'::jsonb and '3.15'::jsonb

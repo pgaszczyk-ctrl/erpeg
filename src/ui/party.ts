@@ -290,7 +290,10 @@ export function partyHud(anchor: () => HeroAnchor | null) {
     const start = performance.now();
     await sync();
     initial = failures > 0;
-    next = start + (failures ? Math.min(15000,1000 * 2 ** Math.min(failures,4)) : partySize() > 1 ? 400 : 1700);
+    // One dropped sync should leave time for all four poses in the 3 s history.
+    // Keep exponential backoff on a longer outage or when playing alone.
+    const shortRetry = failures === 1 && partySize() > 1;
+    next = start + (shortRetry ? 500 : failures ? Math.min(15000,1000 * 2 ** Math.min(failures,4)) : partySize() > 1 ? 400 : 1700);
     waiting = false;
   }
   const visible = () => { if (!document.hidden) next = 0; };

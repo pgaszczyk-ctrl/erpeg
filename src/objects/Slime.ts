@@ -190,6 +190,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
   get poziomWroga() { return Math.max(1, this.poziomLochu || this.huntStars); }
 
   get nazwaWalki() {
+    if(this.astralBoss||this.getData('tadpole'))return this.kind.name;
     const karta = lang === 'en' ? kartaRodzaju(this.kindId) : undefined;
     const imie = karta?.rodzaje.length === 1 ? karta.nazwa() : this.kind.name;
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
@@ -198,6 +199,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     return stars ? '★'.repeat(stars) + '\n' + nazwa : nazwa;
   }
 
+  astralBoss = false;
   readonly kind: EnemyKind;
   /** Element multipliers (content/zywioly.ts); dragons get their species' table from SmokAI. */
   odpornosc?: Odpornosci;
@@ -500,7 +502,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     }
     const sh = this.shadow;
     // Width from the drawn body: the artist's sheets leave a lot of empty frame around the figure.
-    const w = Math.max(8, this.displayWidth * (this.model3d ? 0.45 : this.depthOff ? 0.6 : this.hd ? 0.95 : 1));
+    const w = this.astralBoss ? 19 : Math.max(8, this.displayWidth * (this.model3d ? 0.45 : this.depthOff ? 0.6 : this.hd ? 0.95 : 1));
     const feet = (this.depthOff || (this.model3d || this.hd ? 8 * SKALA_POSTACI : 0));
     const h = Math.max(3, Math.round(w * 0.36));
     // Light from the north-west like the trees and buildings: the shadow falls a little right and down from the feet.

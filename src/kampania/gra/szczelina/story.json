@@ -1,0 +1,1089 @@
+{
+  "wersja": 2,
+  "jezyk": "pl",
+  "tytuly": {
+    "F05": "Drugie jabłko",
+    "F06": "Ostatni na moście"
+  },
+  "sceny": [
+    {
+      "id": "F05.1",
+      "tytul": "Drugie jabłko",
+      "warianty": [
+        {
+          "id": "patrol_public",
+          "nazwa": "Iga · raport jawny",
+          "warunek": "Po Q14, przy bazie patrolu. Rozmowa odbywa się po zamknięciu meldunku.",
+          "kwestie": [
+            [
+              "Iga",
+              "Jeśli jeszcze ktoś przyniesie wełnę dla małego, będę musiała wynająć drugi wóz."
+            ],
+            [
+              "Iga",
+              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka."
+            ],
+            [
+              "Gracz",
+              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni."
+            ],
+            [
+              "Iga",
+              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko."
+            ],
+            [
+              "Gracz",
+              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?"
+            ],
+            [
+              "Iga",
+              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje."
+            ],
+            [
+              "Gracz",
+              "I co jej powiedział?"
+            ],
+            [
+              "Iga",
+              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”."
+            ],
+            [
+              "Gracz",
+              "A skąd Julka wie, co się działo w piekarni?"
+            ],
+            [
+              "Iga",
+              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu."
+            ],
+            [
+              "Gracz",
+              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?"
+            ],
+            [
+              "Iga",
+              "Najlepiej sam go zapytaj. Julka skierowała go do nas. Zaznaczyłam ci na mapie, gdzie na ciebie czeka."
+            ],
+            [
+              "Iga",
+              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił."
+            ]
+          ]
+        },
+        {
+          "id": "patrol_private",
+          "nazwa": "Iga · tylko naprawa",
+          "warunek": "Po Q14, przy bazie patrolu. Iga nie zdradza zawartości skrzyni.",
+          "kwestie": [
+            [
+              "Iga",
+              "Do księgi wpisałam tylko naprawę przewodu, tak jak ustaliliśmy."
+            ],
+            [
+              "Iga",
+              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka."
+            ],
+            [
+              "Gracz",
+              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni."
+            ],
+            [
+              "Iga",
+              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko."
+            ],
+            [
+              "Gracz",
+              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?"
+            ],
+            [
+              "Iga",
+              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje."
+            ],
+            [
+              "Gracz",
+              "I co jej powiedział?"
+            ],
+            [
+              "Iga",
+              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”."
+            ],
+            [
+              "Gracz",
+              "A skąd Julka wie, co się działo w piekarni?"
+            ],
+            [
+              "Iga",
+              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu."
+            ],
+            [
+              "Gracz",
+              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?"
+            ],
+            [
+              "Iga",
+              "Najlepiej sam go zapytaj. Julka skierowała go do nas. Zaznaczyłam ci na mapie, gdzie na ciebie czeka."
+            ],
+            [
+              "Iga",
+              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił."
+            ]
+          ]
+        },
+        {
+          "id": "home",
+          "nazwa": "Julka · przy posterunku",
+          "warunek": "Po 8E u Julki. Również po powrocie z wyjazdu lub bez gry w Q14.",
+          "kwestie": [
+            [
+              "Julka",
+              "Piekarka przysłała do mnie starszego pana, który szukał kogoś, kto badał kamień spod jej pieca. Ale najpierw zgadnij, po co poszedł do piekarni."
+            ],
+            [
+              "Gracz",
+              "Po chleb?"
+            ],
+            [
+              "Julka",
+              "Po jabłko. I to koniecznie po to drugie. Pamiętasz, dla kogo je zostawiali?"
+            ],
+            [
+              "Gracz",
+              "Jedno dla smoka, a drugie dla tego, kto przyniósł kamień. Chcesz mi powiedzieć, że to był on?"
+            ],
+            [
+              "Julka",
+              "Tak twierdzi. Piekarka zapytała, czemu przez tyle lat nie odebrał swojego jabłka. Podobno przychodził, tylko smok zawsze był pierwszy i zjadał oba."
+            ],
+            [
+              "Gracz",
+              "A skąd wiedział, że ktoś badał kamień?"
+            ],
+            [
+              "Julka",
+              "Piekarka opowiedziała mu o drganiach i pokazała, jak działa stroik. Od razu zapytał, kto ma drugi."
+            ],
+            [
+              "Gracz",
+              "Ja go mam. Ostatnio sam z siebie zaczyna dzwonić."
+            ],
+            [
+              "Julka",
+              "Jak dzwon na wieży?"
+            ],
+            [
+              "Gracz",
+              "Właśnie tak. Skąd wiesz?"
+            ],
+            [
+              "Julka",
+              "Ten pan prosił, żebym cię o to zapytała. Zaznaczyłam ci, gdzie czeka. Piekarka przysłała mu dwa pieczone jabłka."
+            ],
+            [
+              "Gracz",
+              "Dwa? Mówił, że przyprowadzi smoka?"
+            ],
+            [
+              "Julka",
+              "Przyszedł sam. Piekarka na wszelki wypadek upiekła też drugie."
+            ]
+          ]
+        },
+        {
+          "id": "letter",
+          "nazwa": "Przesyłka od Julki",
+          "warunek": "Odzyskanie wątku przy dostępnym punkcie patrolu, gdy dawny posterunek jest poza zasięgiem.",
+          "kwestie": [
+            [
+              "List od Julki",
+              "Pamiętasz te dwa jabłka, które kiedyś zostawiano przy piecu? Jedno dla smoka, drugie dla człowieka, który przyniósł kamień. Wyobraź sobie, że w piekarni zjawił się starszy pan i poprosił o to drugie."
+            ],
+            [
+              "List od Julki",
+              "Piekarka zapytała go, dlaczego czekał tyle lat. Podobno przychodził po jabłko, ale zanim dotarł na miejsce, smok zwykle zdążył zjeść oba."
+            ],
+            [
+              "List od Julki",
+              "Potem zaczęli rozmawiać o kamieniu. Kiedy dowiedział się, że mierzyliście drgania za pomocą dwóch stroików, poprosił, żebym cię odnalazła."
+            ],
+            [
+              "List od Julki",
+              "Chce wiedzieć, czy twój stroik dzwoni czasem sam z siebie. Powiedział mi nawet, że brzmi wtedy jak dzwon na wieży."
+            ],
+            [
+              "Gracz",
+              "Przecież właśnie taki dźwięk słyszę od kilku dni. Jak on to odgadł?"
+            ],
+            [
+              "List od Julki",
+              "Na odwrocie zaznaczyłam ci miejsce spotkania. W paczce są dwa pieczone jabłka. Starszy pan przyszedł sam, ale piekarka woli być przygotowana na każdą ewentualność. Julka"
+            ]
+          ]
+        }
+      ],
+      "punkt": "A",
+      "miejsce": "Straż",
+      "cel": "Zanieś starszemu panu paczkę z jabłkami i zapytaj, skąd wie o dźwięku stroika.",
+      "start": "Koniec 8E, wątek jeszcze nieprzyjęty.",
+      "ustaw": "Wykorzystaj bazę Igi, posterunek 1A albo przesyłkę od Julki. Zatwierdź drogę do B i D przed pokazaniem znacznika.",
+      "event": "accept_invitation · Odbierz paczkę.",
+      "zapis": "Utrwal wariant początku i parę punktów B, D. Paczka jest częścią zadania.",
+      "uwaga": "Nie zużywaj jabłek z 8E. Nie ujawniaj smoka w nazwie celu. Zostaw opłacony kurs powrotny.",
+      "odpowiedzi": [
+        {
+          "id": "take",
+          "tekst": "Zaniosę mu jabłka.",
+          "kwestie": [],
+          "skutek": "Paczka trafia do zadania tylko raz."
+        },
+        {
+          "id": "later",
+          "tekst": "Najpierw dokończę swoje sprawy.",
+          "kwestie": [],
+          "skutek": "Wiadomość zostaje do odebrania.",
+          "pauza": true,
+          "cel": "Wróć do wiadomości, kiedy zechcesz rozpocząć spotkanie."
+        }
+      ],
+      "zadanie": "Q15"
+    },
+    {
+      "id": "F05.2",
+      "tytul": "Pogromca smoków",
+      "kwestie": [
+        [
+          "Gracz",
+          "Przyniosłem dwa pieczone jabłka. Jedno dla pana, drugie dla smoka. A gdzie właściwie jest smok?"
+        ],
+        [
+          "Starszy pan",
+          "W swojej jaskini, dobrych kilkaset kilometrów stąd. Wygląda na to, że dziś dla odmiany to ja zjem oba jabłka."
+        ],
+        [
+          "Gracz",
+          "Podobno to pan przyniósł kamień do piekarni. Nasz majster zarzeka się, że zrobił to jego pradziad."
+        ],
+        [
+          "Starszy pan",
+          "I słusznie. Ja znalazłem kamień, a jego pradziad przywiózł go wozem. Ostatni kawałek mieliśmy go nieść we dwóch, ale akurat wtedy odezwały mi się plecy."
+        ],
+        [
+          "Gracz",
+          "Chyba nawet nie zapytałem, jak się pan nazywa."
+        ],
+        [
+          "Starszy pan",
+          "Mam na imię Eryk. Jestem magiem. Szukam cię, bo mój przyjaciel od kilku nocy słyszy ten sam dzwon co ty."
+        ],
+        [
+          "Gracz",
+          "Eryk? To o panu jest ta książka „Pogromca smoków”?"
+        ],
+        [
+          "Eryk",
+          "O mnie i o Orwinie. Tak ma na imię ten smok, dla którego trzymasz jabłko. To on pierwszy usłyszał dzwon i poprosił, żebym cię odnalazł."
+        ],
+        [
+          "Gracz",
+          "Usłyszał go w jaskini, kilkaset kilometrów stąd?"
+        ],
+        [
+          "Eryk",
+          "Przy jego legowisku jest żyła arkionu. Od kilku dni drży w tym samym rytmie co twój stroik. Jeśli pozwolisz mi go nastroić, porozmawiasz z Orwinem."
+        ],
+        [
+          "Gracz",
+          "Będę go też widział?"
+        ],
+        [
+          "Eryk",
+          "Tak, ale tylko ty. Ja od lat słyszę Orwina, nawet kiedy dzielą nas setki kilometrów. Gdybyś się przestraszył, wystarczy, że puścisz stroik. Chcesz spróbować?"
+        ]
+      ],
+      "poWyborze": [
+        [
+          "Eryk",
+          "Schowam ci to jabłko, Orwinie. Posłuchajcie teraz obaj, co się dzieje ze stroikiem."
+        ],
+        [
+          "Orwin",
+          "A teraz przysuń stroik do ucha. Powiedz, kiedy usłyszysz dzwon."
+        ],
+        [
+          "Gracz",
+          "Teraz! Słyszałeś?"
+        ],
+        [
+          "Orwin",
+          "Tak. Ale tym razem słyszę też, że ktoś woła o pomoc."
+        ]
+      ],
+      "punkt": "B",
+      "miejsce": "Miejsce spotkania",
+      "cel": "Porozmawiaj z Orwinem i sprawdź, czy obaj słyszycie ten sam dzwon.",
+      "start": "Paczka odebrana, gracz rozpoczyna rozmowę ze starszym panem.",
+      "ustaw": "W punkcie B stoi wyłącznie Eryk. Gracz trzyma paczkę. Do zgody nie ujawniaj smoka w obrazie, interfejsie ani dźwięku.",
+      "event": "show_fork · Zgoda na dostrojenie, prywatne spotkanie, potem wspólny dźwięk dzwonu.",
+      "zapis": "Po odłożeniu wróć do ostatniego pytania Eryka. Zapisz osobno zgodę i ukończenie kontaktu. Paczka trafia do Eryka po rozmowie o jabłkach.",
+      "uwaga": "Rozmowa odbywa się teraz. Orwin jest daleko, widzi i słyszy bohatera. Eryk słyszy przyjaciela dzięki ich więzi. Tylko gracz widzi jego wizerunek.",
+      "pytania": [
+        {
+          "id": "apple",
+          "tekst": "Jak mam ci podać twoje jabłko?",
+          "kwestie": [
+            [
+              "Orwin",
+              "Przez stroik? Obawiam się, że się nie zmieści."
+            ],
+            [
+              "Eryk",
+              "Mogę je zabrać do jaskini, kiedy będę wracał."
+            ],
+            [
+              "Orwin",
+              "To bardzo miłe z twojej strony, Eryku. A mógłbyś mi jeszcze obiecać, że nie zgłodniejesz po drodze?"
+            ]
+          ]
+        },
+        {
+          "id": "tamer",
+          "tekst": "Jak właściwie okiełznałeś Orwina?",
+          "kwestie": [
+            [
+              "Eryk",
+              "Położyłem jabłko na otwartej dłoni. Podszedł, zjadł i pozwolił mi się pogłaskać."
+            ],
+            [
+              "Orwin",
+              "Początek się zgadza. Potem przez trzy dni chodziłem za nim, bo nie umiałem otworzyć sprzączki od jego torby."
+            ]
+          ]
+        },
+        {
+          "id": "years",
+          "tekst": "Od jak dawna się znacie?",
+          "kwestie": [
+            [
+              "Orwin",
+              "Ponad trzy tysiące lat. Dokładniej ci nie powiem, bo przez pierwsze kilkaset nie przyszło nam do głowy, żeby liczyć."
+            ],
+            [
+              "Gracz",
+              "Smoki podobno żyją bardzo długo. Ale jakim cudem ty jeszcze tu jesteś, Eryku?"
+            ],
+            [
+              "Eryk",
+              "Ja też miałem kiedyś umrzeć. Orwin się uparł, że jeszcze nie pora. Kiedyś ci opowiem, co wtedy zrobił."
+            ]
+          ]
+        }
+      ],
+      "zadanie": "Q15",
+      "odpowiedzi": [
+        {
+          "id": "connect",
+          "tekst": "Dobrze, spróbujmy. Co mam zrobić?",
+          "skutek": "Dopiero po tym wyborze uruchom kontakt. Gracz poznaje Orwina.",
+          "kwestie": [
+            [
+              "Eryk",
+              "Dobrze. Trzymaj stroik za rączkę. Orwinie, słyszysz nas?"
+            ],
+            [
+              "Gracz",
+              "Eryku! Mówiłeś, że on jest w jaskini!"
+            ],
+            [
+              "Eryk",
+              "Bo jest. A co widzisz?"
+            ],
+            [
+              "Gracz",
+              "Mam jego kieł przy samym policzku! Zrób coś!"
+            ],
+            [
+              "Eryk",
+              "Orwinie, odsuń trochę łeb od kamienia."
+            ],
+            [
+              "Orwin",
+              "Wybacz, chciałem tylko sprawdzić, czy to rzeczywiście są pieczone jabłka."
+            ],
+            [
+              "Gracz",
+              "Chwileczkę. Ty też mnie widzisz?"
+            ],
+            [
+              "Orwin",
+              "Widzę i słyszę. Powiedz mi, czy Eryk zdążył ci już opowiedzieć, jak bardzo bolały go plecy?"
+            ],
+            [
+              "Eryk",
+              "Orwinie, proszę cię…"
+            ],
+            [
+              "Orwin",
+              "Pradziad majstra wniósł kamień sam. Eryk niósł za nim czapkę."
+            ]
+          ],
+          "sygnaly": [
+            {
+              "poKwestii": 1,
+              "id": "first_eye",
+              "typ": "kontakt",
+              "opis": "Tuż przed twoją twarzą otwiera się ogromne oko. Pod nim, tuż przy twoim policzku, sterczy kieł."
+            },
+            {
+              "poKwestii": 5,
+              "id": "pull_back",
+              "typ": "kontakt",
+              "opis": "Orwin odsuwa pysk. Teraz widzisz cały jego łeb i oba rogi."
+            }
+          ]
+        },
+        {
+          "id": "wait_contact",
+          "tekst": "Wolałbym się jeszcze zastanowić.",
+          "kwestie": [
+            [
+              "Eryk",
+              "Oczywiście. Kiedy się zdecydujesz, daj mi znać."
+            ]
+          ],
+          "pauza": true,
+          "cel": "Wróć do Eryka, gdy zechcesz porozmawiać z Orwinem.",
+          "skutek": "Nie ustawiaj flagi kontaktu i nie pokazuj smoka. Wróć do pytania o zgodę bez ponownego przekazania jabłek."
+        }
+      ],
+      "kolejnosc": [
+        "kwestie",
+        "odpowiedzi",
+        "pytania",
+        "poWyborze"
+      ]
+    },
+    {
+      "id": "F05.3",
+      "tytul": "Rozkaz kapitana",
+      "kwestie": [
+        [
+          "Żołnierz Czarnego Ptaka",
+          "Przestań dzwonić! Młynarka z dziećmi jest jeszcze na moście!"
+        ],
+        [
+          "Gracz",
+          "O jakim moście mówisz? Eryku, skąd tu się wziął ten człowiek?"
+        ],
+        [
+          "Żołnierz Czarnego Ptaka",
+          "Znam tego maga. Raz już próbował wezwać smoka. Mam rozkaz go zatrzymać. Zejdź mi z drogi!"
+        ],
+        [
+          "Gracz",
+          "Opuść miecz! Nie przepuszczę cię, dopóki mi nie wyjaśnisz, co tu się dzieje."
+        ],
+        [
+          "Żołnierz Czarnego Ptaka",
+          "Kapitan kazał mi bronić przeprawy. Ostatni raz ci mówię, odsuń się!"
+        ],
+        [
+          "Eryk",
+          "Uważaj na miecz! Ja też widzę tego żołnierza. Spróbuj go rozbroić!"
+        ]
+      ],
+      "punkt": "C",
+      "miejsce": "Przy spotkaniu",
+      "cel": "Rozbrój żołnierza Czarnego Ptaka. Pokonaj go w walce, żeby upuścił miecz.",
+      "start": "Dzwon zagłusza głos Orwina. Przed graczem pojawia się żołnierz.",
+      "ustaw": "Wolne pole przy B lub prywatna scena. Eryk pozostaje poza zasięgiem ciosów. Żołnierz jest fizyczny. Tylko on dostaje kolizję i cel walki.",
+      "event": "disarm_guard · Po dialogu i świadomym rozpoczęciu pozwól na walkę.",
+      "zapis": "Przy zerowym HP zamień śmierć na rozbrojenie. Zapisz tarczę jako ślad, nie łup. Po porażce ponów tylko starcie.",
+      "uwaga": "Przy pierwszym pojawieniu się żołnierza nie podpisuj go jako wspomnienia. Dźwięk zawsze ma odpowiednik wizualny.",
+      "zadanie": "Q16",
+      "sygnaly": [
+        {
+          "poKwestii": 1,
+          "id": "lower_fork",
+          "typ": "akcja",
+          "opis": "Puść stroik. Obraz Orwina znika, ale żołnierz wciąż idzie w twoją stronę."
+        }
+      ]
+    },
+    {
+      "id": "F05.4",
+      "tytul": "Czarny ptak",
+      "kwestie": [
+        [
+          "Gracz",
+          "Kiedy puściłem stroik, Orwin zniknął. A ten człowiek omal mnie nie zabił. Została po nim nawet tarcza."
+        ],
+        [
+          "Eryk",
+          "Orwina widziałeś dzięki stroikowi. Tego człowieka widziałem też ja. Spójrz na jego tarczę. Czy ten czarny ptak trzyma w dziobie klucz?"
+        ],
+        [
+          "Gracz",
+          "Tak, i ma złamane skrzydło. Znasz ten znak?"
+        ],
+        [
+          "Eryk",
+          "Osiemset lat temu żołnierze z tym znakiem na tarczach odcięli nam drogę przez most. Od kilku nocy śni mi się ta przeprawa. Za każdym razem budzi mnie dzwon przy młynie."
+        ],
+        [
+          "Gracz",
+          "A ja słyszę go na jawie. I o mało nie oberwałem od człowieka, który ci się przyśnił."
+        ],
+        [
+          "Orwin",
+          "Pamiętasz, jak kamień spod pieca i próbka ze składu drgnęły w tej samej chwili? Odkąd wróciła kometa, dzieje się tak z wieloma bryłami arkionu."
+        ],
+        [
+          "Gracz",
+          "Rozumiem, że mój stroik może wychwycić drgania innego kamienia. Ale co to ma wspólnego z twoim snem, Eryku?"
+        ],
+        [
+          "Eryk",
+          "Arkion potrafi przechować wspomnienie. Kiedy śni mi się przeprawa, Orwin słyszy w jaskini ten sam dzwon co ja. Dlatego zacząłem szukać innych, którzy go słyszą."
+        ],
+        [
+          "Gracz",
+          "A dzisiaj oprócz dzwonu pojawił się żołnierz."
+        ],
+        [
+          "Eryk",
+          "Widzisz tę rysę w powietrzu? Gdy zadzwonił stroik, otworzyła się tam szczelina. Przez chwilę widziałem most, a potem ten żołnierz przeszedł na naszą stronę."
+        ],
+        [
+          "Gracz",
+          "Jeśli za nim pójdzie reszta oddziału, zaraz będziemy tu mieli całą bitwę. Jak to zatrzymać?"
+        ]
+      ],
+      "punkt": "B",
+      "miejsce": "Ślad po walce",
+      "cel": "Poproś Eryka, żeby przygotował twój stroik do wejścia.",
+      "start": "Rozbrojono żołnierza. Na tarczy pozostał znak.",
+      "ustaw": "Tarcza zostaje po rozbrojeniu żołnierza. Zbadaj ją przy Eryku. Po ponownym chwyceniu stroika znów słyszysz Orwina.",
+      "event": "inspect_shield · Obejrzyj znak i wysłuchaj rozmowy.",
+      "zapis": "Zapisz znak i ujawnienie słowa „szczelina”. Dopiero od tej chwili używaj go w świecie i dzienniku.",
+      "uwaga": "Rysa w B to chwilowy ślad. Właściwe wejście wyznaczy reakcja stroika w D. Wspomnienie należy do Eryka według jego własnej relacji.",
+      "pytania": [
+        {
+          "id": "whose",
+          "tekst": "Skąd wiesz, że to twoje wspomnienie?",
+          "kwestie": [
+            [
+              "Eryk",
+              "Pamiętam człowieka, który niósł tę tarczę. Widziałem go z okna młyna."
+            ],
+            [
+              "Orwin",
+              "Ja widziałem ten most z góry. Kiedyś próbowaliśmy ustalić, ilu ludzi stamtąd zabraliśmy. Nawet liczba łodzi nam się nie zgadzała."
+            ]
+          ]
+        }
+      ],
+      "zadanie": "Q16",
+      "sygnaly": [
+        {
+          "poKwestii": 5,
+          "id": "raise_fork",
+          "typ": "akcja",
+          "opis": "Chwyć ponownie stroik, żeby usłyszeć Orwina."
+        }
+      ]
+    },
+    {
+      "id": "F05.5",
+      "tytul": "Dwa nacięcia",
+      "kwestie": [
+        [
+          "Eryk",
+          "We śnie zawsze widzę tę samą scenę. Odzywa się dzwon, żołnierz rusza przez most, a za nim idą następni. Ktoś musi wejść do mojego wspomnienia i uciszyć ten dzwon."
+        ],
+        [
+          "Gracz",
+          "Znasz drogę do młyna. Czemu sam tam nie wejdziesz?"
+        ],
+        [
+          "Eryk",
+          "Bo tam wciąż jestem tym chłopakiem, który za wszelką cenę chce uderzyć w dzwon. Boję się, że jak tam wejdę, znowu uwierzę, że muszę to zrobić."
+        ],
+        [
+          "Gracz",
+          "Dobrze, powiedzmy, że znajdę dzwon. Co mam z nim zrobić i jak potem wrócę?"
+        ],
+        [
+          "Eryk",
+          "Założę na twój stroik mosiężną obrączkę. Widzisz te dwa nacięcia? Przesuń ją do pierwszego."
+        ],
+        [
+          "Gracz",
+          "Dzwon ucichł. Nawet przy samym uchu go nie słyszę."
+        ],
+        [
+          "Eryk",
+          "To na razie wystarczy. Kiedy dotrzesz do młyna, przesuń obrączkę do drugiego nacięcia i przyłóż stroik do dzwonu."
+        ],
+        [
+          "Gracz",
+          "A jeśli ktoś później znowu uderzy w dzwon?"
+        ],
+        [
+          "Eryk",
+          "Usłyszą go tylko ludzie na moście. Pamiętaj, że po wejściu obrączka sama odskoczy. Kiedy zechcesz wrócić, ustaw ją na pierwszym nacięciu."
+        ],
+        [
+          "Eryk",
+          "Spójrz, w którą stronę wychyla się igła stroika. Tam znajdziemy miejsce, w którym da się przejść na drugą stronę."
+        ]
+      ],
+      "sygnaly": [
+        {
+          "poKwestii": 5,
+          "id": "tune_home",
+          "typ": "akcja",
+          "opis": "Przesuń obrączkę do pierwszego nacięcia."
+        }
+      ],
+      "punkt": "B",
+      "miejsce": "Przy Eryku",
+      "cel": "Podążaj za wskazaniem stroika. Przy wejściu spotkasz Eryka.",
+      "start": "Po zbadaniu tarczy. Eryk ma dostęp do stroika bohatera z rozdziału 4B.",
+      "ustaw": "Kontynuacja rozmowy w B. Strzałkę do D włącz dopiero po próbie. W wariancie wspólnego miejsca oznacz drugą interakcję.",
+      "event": "tune_home · Gracz ustawia pierwsze nacięcie, następnie kończy rozmowę.",
+      "zapis": "Zapisz założenie obrączki oraz próbę. Do D idzie tylko Eryk. Orwin zostaje w jaskini.",
+      "uwaga": "Poniżej poziomu 7 można przygotować stroik. Po przekroczeniu progu obrączka wraca do pozycji neutralnej. Zapewnij obsługę dotykiem, bez wymogu dźwięku.",
+      "zadanie": "Q16"
+    },
+    {
+      "id": "F05.6",
+      "tytul": "Przed szczeliną",
+      "kwestie": [
+        [
+          "Gracz",
+          "Słyszę, jak ktoś woła dzieci. Czy ludzie po drugiej stronie też będą mnie słyszeć?"
+        ],
+        [
+          "Orwin",
+          "Żołnierz słyszał cię doskonale. Uważaj, co im obiecasz."
+        ],
+        [
+          "Eryk",
+          "Będę się do ciebie odzywał przez stroik. Przy młynie spotkasz mnie sprzed ośmiuset lat. Dla tamtego Eryka będziesz zupełnie obcym człowiekiem."
+        ],
+        [
+          "Gracz",
+          "Jeśli uciszę dzwon, żołnierz już tu nie wróci?"
+        ],
+        [
+          "Eryk",
+          "Na to liczę. Jeśli wolisz się jeszcze przygotować, mamy chwilę."
+        ]
+      ],
+      "punkt": "D",
+      "miejsce": "Wejście",
+      "cel": "Wejdź solo. Odszukaj dzwon przy młynie i ucisz go stroikiem.",
+      "start": "Próba stroika zaliczona. Ponownie sprawdź ukończenie 8E, poziom ≥ 7 i gotowość mapy.",
+      "ustaw": "Tylko Eryk jest przy D. Przyjdź ze stroikiem. Orwina słychać przez niego, dopóki gracz jest na zewnątrz. Zapisz bezpieczny punkt powrotu.",
+      "event": "enter_solo · Dopiero po potwierdzeniu „Wejdę” wczytaj instancję.",
+      "zapis": "W razie nieudanego ładowania wróć do D. Pierwsze wejście i ponowienia bez opłaty.",
+      "uwaga": "Dla poziomu poniżej 7 zamiast wejścia pokaż „Wymagany poziom 7. Stroik jest gotowy. Wróć tu po awansie”.",
+      "odpowiedzi": [
+        {
+          "id": "enter",
+          "tekst": "Wejdę. Powiedz mi tylko, w którą stronę iść, kiedy już tam będę.",
+          "kwestie": [
+            [
+              "Eryk",
+              "Będę cię prowadził. Tylko nie chowaj stroika do plecaka, bo się nie dokrzyczę."
+            ]
+          ],
+          "skutek": "Wejście do wspomnienia. Nie włącza regularnych szczelin."
+        },
+        {
+          "id": "wait",
+          "tekst": "Wolę się najpierw przygotować.",
+          "kwestie": [
+            [
+              "Eryk",
+              "Dobrze. Zostanę tutaj i przypilnuję wejścia."
+            ]
+          ],
+          "skutek": "Pozostaw aktywne D i możliwość powrotu do innych spraw.",
+          "pauza": true,
+          "cel": "Wróć do wejścia i porozmawiaj z Erykiem."
+        }
+      ],
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.1",
+      "tytul": "Ostatni na moście",
+      "kwestie": [
+        [
+          "Głos Eryka",
+          "Słyszysz mnie? Spójrz na drugi brzeg. Widzisz, jak się obraca koło młyńskie?"
+        ],
+        [
+          "Gracz",
+          "Koło widzę, ale się nie obraca. A ludzie na moście biegną prosto na mnie."
+        ],
+        [
+          "Głos Eryka",
+          "W takim razie zdążyli już zamknąć śluzę. W górze rzeki pękła tama i ludzie uciekają do miasta. Ty musisz przejść na drugi brzeg, do młyna."
+        ],
+        [
+          "Młynarka",
+          "Pomożesz mi? Koło wózka zaklinowało się między deskami. Ludzie napierają z tyłu, a ja ledwie utrzymuję dzieci przy sobie."
+        ]
+      ],
+      "punkt": "M1",
+      "miejsce": "Most od strony miasta",
+      "cel": "Uwolnij koło wózka i odprowadź rodzinę z powrotem do miasta.",
+      "start": "Początek wspomnienia. Eryk mówi z D. Gracz słyszy go przez stroik.",
+      "ustaw": "Bohater zaczyna przy miejskim przyczółku. Rodzina utknęła kilka kroków w głąb mostu. Tłum idzie do miasta.",
+      "event": "family_safe · Po wybraniu sposobu pomocy wróć z rodziną na miejski brzeg.",
+      "zapis": "Zapisz sposób pomocy, uwolnienie koła i dotarcie wszystkich do bezpiecznej strefy.",
+      "uwaga": "Pozostawione w tyle dzieci czekają. Cywile nie giną od kolizji z tłumem i nie wymagają zręcznościowego wyścigu.",
+      "odpowiedzi": [
+        {
+          "id": "axle",
+          "tekst": "Proszę przytrzymać dzieci. Ja podniosę wózek za oś.",
+          "kwestie": [
+            [
+              "Młynarka",
+              "Podnieś z mojej strony. Jak tylko koło wyskoczy, popchnę razem z tobą."
+            ]
+          ],
+          "skutek": "Interakcja z osią. Młynarka skupia dzieci, gracz pcha wózek.",
+          "cel": "Podnieś wózek za oś. Przeprowadź rodzinę na miejski brzeg."
+        },
+        {
+          "id": "line",
+          "tekst": "Zatrzymam ludzi. Spróbuje pani cofnąć wózek?",
+          "kwestie": [
+            [
+              "Młynarka",
+              "Wystarczą mi dwa kroki do tyłu. Tylko nie pozwól im znowu napierać."
+            ]
+          ],
+          "skutek": "Interakcja przy poręczy. Otwórz korytarz, młynarka sama wycofuje wózek.",
+          "cel": "Poproś ludzi, żeby się cofnęli. Osłoń rodzinę w drodze na miejski brzeg."
+        }
+      ],
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.2",
+      "tytul": "Do pary",
+      "kwestie": [
+        [
+          "Młynarka",
+          "Dziękuję ci. Tutaj już sobie poradzimy. Haniu, a gdzie ty masz drugi bucik?"
+        ],
+        [
+          "Hania",
+          "Nie wiem. Jak wózek ruszył, to już mi tylko jedna noga dzwoniła."
+        ],
+        [
+          "Gracz",
+          "To ty tak dzwoniłaś? A ja co chwilę sprawdzałem, czy mi się obrączka na stroiku nie zsunęła."
+        ],
+        [
+          "Młynarka",
+          "Przyszyłam jej do bucików po małym dzwoneczku. Spróbuj kiedyś znaleźć takiego szkraba między workami mąki."
+        ],
+        [
+          "Gracz",
+          "Wracam przez most. Rozejrzę się po drodze."
+        ],
+        [
+          "Hania",
+          "Jest czerwony, taki jak ten. Tylko na drugą nogę."
+        ]
+      ],
+      "punkt": "M0",
+      "miejsce": "Miejski brzeg",
+      "cel": "Przejdź na drugi brzeg. Odszukaj chłopaka przy młynie.",
+      "start": "Rodzina zeszła z mostu.",
+      "ustaw": "Zatrzymaj rodzinę w zatoczce po stronie miasta. Zwróć uwagę na bucik z mosiężnym dzwoneczkiem.",
+      "event": "saw_shoe · Rozmowa z Hanią.",
+      "zapis": "Zapisz wygląd bucika. Uruchom cel po stronie młyna. Nie twórz przedmiotu do znalezienia na deskach.",
+      "uwaga": "Dzwoneczek na buciku ma własny kształt i rytm. Osoba grająca bez dźwięku musi go rozpoznać po ikonie.",
+      "pytania": [
+        {
+          "id": "shoe",
+          "tekst": "A jeśli znajdę go dopiero po drodze do młyna?",
+          "kwestie": [
+            [
+              "Hania",
+              "To zostaw go w oknie, na dole. Do tego na górze nie dosięgnę."
+            ],
+            [
+              "Młynarka",
+              "Będziemy tu czekać, aż wszyscy przejdą. Dziękuję ci."
+            ]
+          ]
+        }
+      ],
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.3",
+      "tytul": "Przy młynie",
+      "kwestie": [
+        [
+          "Młody Eryk",
+          "Widzisz gdzieś na moście kobietę z wózkiem? Przed chwilą jeszcze stała przy poręczy, a teraz mi zniknęła."
+        ],
+        [
+          "Gracz",
+          "Młynarka? Przeprowadziłem ją z dziećmi do miasta. Eryku, po co ci ta lina?"
+        ],
+        [
+          "Młody Eryk",
+          "Skąd znasz moje imię?"
+        ],
+        [
+          "Głos Eryka",
+          "Lepiej mu nie tłumacz. Jak się w coś wgryzłem w tym wieku, potrafiłem człowieka zamęczyć pytaniami."
+        ],
+        [
+          "Gracz",
+          "Znam Orwina. Przyszedłem ci pomóc."
+        ],
+        [
+          "Młody Eryk",
+          "W takim razie wiesz, że przyleci na dźwięk tego dzwonu. Widzisz tamtą wyspę? Zostali na niej ludzie, a woda już sięga im do kolan."
+        ],
+        [
+          "Gracz",
+          "Jeśli Orwin może ich stamtąd zabrać, to na co czekasz?"
+        ],
+        [
+          "Młody Eryk",
+          "Kapitan przydepnął linę. Powiedział, że odrąbie mi rękę, jeśli jeszcze raz spróbuję za nią pociągnąć."
+        ]
+      ],
+      "punkt": "M2",
+      "miejsce": "Przy młynie",
+      "cel": "Podejdź do kapitana przy dzwonie i dowiedz się, dlaczego zatrzymał Eryka.",
+      "start": "Gracz przeszedł przez most po rozmowie z rodziną.",
+      "ustaw": "Młody Eryk stoi przed młynem. Na rzece widać małą wyspę. Kapitan przy dzwonie blokuje linę.",
+      "event": "met_young · Wysłuchaj młodego maga.",
+      "zapis": "Zapisz rozpoznanie młodego Eryka. Ustaw kapitana jako rozmówcę.",
+      "uwaga": "Tylko gracz słyszy starszego Eryka. Nie twórz drugiego NPC z jego głosem. Wyspa nie wymaga osobnej trasy.",
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.4",
+      "tytul": "Kapitan",
+      "kwestie": [
+        [
+          "Kapitan Czarnego Ptaka",
+          "Puść tę linę, chłopcze. Już raz ci mówiłem, co się stanie, jak tu sprowadzisz smoka."
+        ],
+        [
+          "Gracz",
+          "Na wyspie zostali ludzie. Jak inaczej mają się stąd wydostać?"
+        ],
+        [
+          "Kapitan Czarnego Ptaka",
+          "Posłałem po nich dwie łodzie. Jeśli smok przeleci tuż nad wodą, obie wywróci. Dopóki nie przybiją do brzegu, nikt nie ruszy dzwonu."
+        ],
+        [
+          "Gracz",
+          "Skąd masz ten czerwony bucik z dzwoneczkiem? Przed chwilą pomogłem dziewczynce, która go zgubiła."
+        ],
+        [
+          "Kapitan Czarnego Ptaka",
+          "Widziałeś tę dziewczynkę? Gdzie ona jest?"
+        ]
+      ],
+      "punkt": "M3",
+      "miejsce": "Przy dzwonie",
+      "cel": "Rozbrój kapitana, żeby dostać się do dzwonu. Młody Eryk czeka przy linie.",
+      "start": "Kapitan zatrzymuje gracza przed dzwonem.",
+      "ustaw": "Kapitan, lina i dzwon we wspólnym kadrze. Najpierw rozmowa. Podczas walki Eryk jest poza zasięgiem ciosów.",
+      "event": "captain_down · Po odpowiedzi i świadomym rozpoczęciu rozbrój kapitana.",
+      "zapis": "Przed walką utrwal odpowiedź. Po pokonaniu kapitan klęka i odsuwa się od liny. Zapisz raz.",
+      "uwaga": "Kapitan nie ginie, bucik zostaje przy nim. Nóż i ruch tarczą zapowiedz wyraźnym gestem. Brak licznika czasu. Zachowaj obie możliwe interpretacje jego zachowania.",
+      "odpowiedzi": [
+        {
+          "id": "trust",
+          "tekst": "Hania jest już z matką w mieście. Chcesz jej oddać bucik?",
+          "kwestie": [
+            [
+              "Kapitan Czarnego Ptaka",
+              "A jej brat? Młynarka miała ze sobą dwoje dzieci."
+            ],
+            [
+              "Gracz",
+              "Oboje są bezpieczni. Pozwól mi teraz podejść do dzwonu. Chcę go uciszyć."
+            ],
+            [
+              "Kapitan Czarnego Ptaka",
+              "Widziałem już, co potrafią wasze sztuczki. Dopóki łodzie nie wrócą, nie zbliżysz się do tej liny."
+            ]
+          ],
+          "skutek": "Gracz podaje imię. Kapitan ujawnia, że wie o drugim dziecku."
+        },
+        {
+          "id": "guard",
+          "tekst": "Jest bezpieczna. Najpierw powiedz, skąd masz jej bucik.",
+          "kwestie": [
+            [
+              "Kapitan Czarnego Ptaka",
+              "Usłyszałem ten dzwoneczek, kiedy ostatnia łódź odbijała od brzegu. A teraz odłóż to, co masz w ręce."
+            ],
+            [
+              "Gracz",
+              "To stroik. Chcę tylko uciszyć dzwon."
+            ],
+            [
+              "Kapitan Czarnego Ptaka",
+              "Powiedziałem, odłóż. Nie będę ryzykował życia moich ludzi."
+            ]
+          ],
+          "skutek": "Gracz nie podaje imienia. Kapitan rozpoznaje dźwięk dzwoneczka."
+        }
+      ],
+      "poWyborze": [
+        [
+          "Młody Eryk",
+          "Uważaj na lewą rękę! Ma nóż za tarczą."
+        ]
+      ],
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.5",
+      "tytul": "Dźwięk dzwonu",
+      "kwestie": [
+        [
+          "Gracz",
+          "Eryku, stoję przy dzwonie. Słyszę go tak wyraźnie, że aż mnie bolą uszy, a serce dzwonu nawet nie drgnie."
+        ],
+        [
+          "Głos Eryka",
+          "To ten sam dźwięk, który wydawał twój stroik. Przesuń obrączkę do drugiego nacięcia i przyłóż stroik do krawędzi dzwonu."
+        ],
+        [
+          "Gracz",
+          "Teraz słyszę już tylko wodę pod kołem."
+        ],
+        [
+          "Głos Eryka",
+          "U nas też ucichło. Możesz wracać."
+        ],
+        [
+          "Młody Eryk",
+          "Orwin! Tutaj, przy młynie!"
+        ],
+        [
+          "Gracz",
+          "Chłopak pociągnął za sznur. Orwin nadlatuje od strony miasta!"
+        ],
+        [
+          "Gracz",
+          "Pali się młyn! Eryku, którędy mam cię stąd wyciągnąć?"
+        ],
+        [
+          "Głos Eryka",
+          "Orwin mnie wtedy wyciągnął. Teraz ty musisz się stamtąd wydostać! Przesuń obrączkę do pierwszego nacięcia i wracaj!"
+        ]
+      ],
+      "sygnaly": [
+        {
+          "poKwestii": 2,
+          "id": "mute_echo",
+          "typ": "akcja",
+          "opis": "Ustaw drugie nacięcie i przyłóż stroik do krawędzi dzwonu."
+        },
+        {
+          "poKwestii": 4,
+          "id": "bell_strike",
+          "typ": "zdarzenie",
+          "opis": "Młody Eryk ciągnie za linę. Tym razem serce dzwonu uderza o metal."
+        },
+        {
+          "poKwestii": 6,
+          "id": "fire_seen",
+          "typ": "zdarzenie",
+          "opis": "We wspomnieniu widzisz po raz pierwszy całą sylwetkę Orwina. Przelatuje nad mostem od strony miasta. Chwilę później w oknie młyna pojawia się ogień."
+        },
+        {
+          "poKwestii": 8,
+          "id": "return_home",
+          "typ": "akcja",
+          "opis": "Przesuń obrączkę do pierwszego nacięcia."
+        }
+      ],
+      "punkt": "M3",
+      "miejsce": "Pod dzwonem",
+      "cel": "Wróć przez szczelinę do Eryka.",
+      "start": "Kapitan wypuścił linę. Gracz ma dostęp do dzwonu.",
+      "ustaw": "Ten sam dziedziniec przy młynie. Pierwszy dźwięk jest zapętlonym echem, kolejny to pojedyncze uderzenie z przeszłości.",
+      "event": "mute_echo → bell_strike → fire_seen → return_home",
+      "zapis": "Utrwal wyciszenie i widok ognia oddzielnie. Po nich wznów od powrotu, bez powtarzania walki.",
+      "uwaga": "Nie pokazuj źródła ognia ani zionięcia Orwina. Gdy wyciszono echo, pojedynczy dźwięk w środku nie otwiera ponownie przejścia na zewnątrz.",
+      "etykieta": "Powrót",
+      "zadanie": "Q17"
+    },
+    {
+      "id": "F06.6",
+      "tytul": "Po powrocie",
+      "kwestie": [
+        [
+          "Eryk",
+          "Możesz już rozluźnić palce. Ściskasz ten stroik tak mocno, że zaraz go wygniesz."
+        ],
+        [
+          "Gracz",
+          "Młynarka z dziećmi zdążyła przejść na drugi brzeg. Wiesz, co się z nimi później stało?"
+        ],
+        [
+          "Eryk",
+          "Wszyscy troje przeżyli. Przez następne dziesięć lat młynarka przysyłała mi na urodziny worek mąki. Nigdy nie udało mi się jej przekonać, że nie umiem piec."
+        ],
+        [
+          "Gracz",
+          "A udało się kiedyś ustalić, od czego zapalił się młyn? Zauważyłem ogień zaraz po tym, jak nadleciał Orwin."
+        ],
+        [
+          "Eryk",
+          "Chyba coś ci się pomyliło. Kiedy Orwin przyleciał, z młyna został już tylko komin."
+        ],
+        [
+          "Gracz",
+          "Eryku, stałem obok ciebie, kiedy ciągnąłeś za sznur. Młyn był cały."
+        ],
+        [
+          "Eryk",
+          "Orwinie, słyszysz nas? Przecież sam mnie wyciągałeś z pogorzeliska. Powiedz mu, co widziałeś."
+        ],
+        [
+          "Orwin",
+          "Kiedy po ciebie wróciłem, rzeczywiście stał już tylko komin. Ale to był mój drugi przelot nad mostem, Eryku."
+        ]
+      ],
+      "punkt": "D",
+      "miejsce": "Po powrocie",
+      "cel": "Szczelina przy młynie ucichła. Od tej pory możesz wchodzić do kolejnych wspomnień.",
+      "start": "Gracz bezpiecznie opuścił instancję po zobaczeniu ognia.",
+      "ustaw": "W punkcie D czeka tylko Eryk. Gracz nadal trzyma stroik. Po siódmej kwestii Orwin odpowiada z jaskini.",
+      "event": "finish_intro · Zamknij rozmowę i potwierdź zapis zakończenia.",
+      "zapis": "Odblokuj dostęp raz. Zachowaj stan bucika i sprzeczne relacje. Wyłącz lokalne wejście szkoleniowe.",
+      "uwaga": "Orwin pamięta dwa przeloty. Nie ustalaj teraz, kto wzniecił pożar, skąd kapitan miał bucik ani co wydarzyło się przy łodziach. Odpowiedź zachowaj na wersję Orwina.",
+      "etykieta": "Po zakończeniu rozmowy",
+      "zadanie": "Q17",
+      "sygnaly": [
+        {
+          "poKwestii": 7,
+          "id": "recall",
+          "typ": "kontakt",
+          "opis": "W stroiku znów widzisz Orwina. Tym razem czeka w pewnej odległości od kamienia."
+        }
+      ]
+    }
+  ],
+  "wariant": "Orwin w jaskini · kontakt przez stroik"
+}

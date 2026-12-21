@@ -22,7 +22,7 @@ export interface PunktNaboru {
 
 export interface NaborState {
   wersja: 2;
-  /** oferta = not decided yet; odmowa = said no (may still start); aktywny; ukonczony; rezygnacja (D, terminal). */
+  /** oferta = not decided yet; odmowa = said no (may still start); aktywny; ukonczony; rezygnacja (D, resume at the post). */
   status: 'oferta' | 'odmowa' | 'aktywny' | 'ukonczony' | 'rezygnacja';
   etap: EtapNaboru;
   mapa: string;
@@ -40,6 +40,8 @@ export interface NaborState {
   lukBaza?: number;
   /** Server-clock ms until which the bow defence is closed. */
   blokadaDo?: number;
+  wznowOd?: number;
+  depozyt?: string[];
   /** One-time rewards already given (ids). */
   nagrody: string[];
   /** Items that didn't fit into the backpack: picked up later from a guard/trainer/clerk. */
@@ -123,5 +125,30 @@ export function naborWlaczony(): boolean {
     if (q === '0') return false;
     if (q === '1') return true;
   } catch { /* Node / no page */ }
+  return true;
+}
+
+// Old saves have no deadline and can resume immediately. Only the clerk can
+// resume a paused application. mozeZaczac deliberately rejects a fresh start.
+export function przerwijNabor(s: NaborState, teraz: number) {
+  if (s.status !== 'aktywny' || s.etap !== 'decyzja') return false;
+  s.status = 'rezygnacja';
+  s.wznowOd = teraz + 60_000;
+  s.depozyt = [...s.pozyczone];
+  s.oczekujace = s.oczekujace.filter(id => !s.pozyczone.includes(id));
+  s.pozyczone = [];
+  return true;
+}
+export function doWznowienia(s: NaborState, teraz: number) {
+  return Math.max(0, Math.ceil(((s.wznowOd ?? 0) - teraz) / 1000));
+}
+export function wznowNabor(s: NaborState, teraz: number, wydaj: (id:string)=>void) {
+  if (s.status !== 'rezygnacja' || doWznowienia(s, teraz)) return false;
+  s.status = 'aktywny';
+  s.etap = 'decyzja';
+  if (!s.papiery.includes('dokument')) s.papiery.push('dokument');
+  for (const id of s.depozyt ?? ['miecz_rekruta','tarcza_drewniana']) wydaj(id);
+  delete s.depozyt;
+  delete s.wznowOd;
   return true;
 }

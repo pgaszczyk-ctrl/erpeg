@@ -301,9 +301,9 @@ function placeKind(p: Record<string, unknown>): Place['kind'] | null {
   if (source==='library')return 'library';
   if (source==='kindergarten'||source==='preschool'||kind==='preschool')return 'school';
   const named = !!p.name;
-  switch (kind) {
-    case 'supermarket': return 'shop';
-    case 'convenience': return named ? 'shop' : null;
+  switch (kind === 'shop' ? detail : kind) {
+    case 'supermarket': case 'discount': return 'shop';
+    case 'convenience': return named || p.brand || p['name:pl'] || p['name:en'] ? 'shop' : null;
     case 'kindergarten': case 'school': return 'school';
     // Mosques are temples too (report 19 Nov 2026: temples by faith); other faiths stay out until they have a look.
     case 'place_of_worship': return named && (!detail || detail === 'christian' || detail === 'muslim') ? 'church' : null;
@@ -567,13 +567,22 @@ function worldLoader(map: CityMap): WorldLoader {
       }
       const kind = placeKind(f.properties);
       if (!kind) return;
-      const [x, y] = pr(f.loadGeometry()[0][0]);
+      const point = f.loadGeometry()[0][0];
+      const [x, y] = pr(point);
       const preschool=kind==='school'&&[f.properties.kind,f.properties.amenity,f.properties.kind_detail]
           .some(k=>k==='kindergarten'||k==='preschool');
       const fallback = preschool ? (lang==='pl'?'Przedszkole':'Preschool') : f.properties.kind === 'pharmacy'
         ? (lang === 'pl' ? 'Apteka' : 'Pharmacy')
         : (lang === 'pl' ? DEFAULT_NAME[kind] : DEFAULT_NAME_EN[kind]);
-      const name = (f.properties[lang === 'pl' ? 'name:pl' : 'name:en'] as string) || (f.properties.name as string) || fallback || kind;
+      const name = (f.properties[lang === 'pl' ? 'name:pl' : 'name:en'] as string) || (f.properties.name as string)
+        || (kind === 'shop' && String(f.properties.brand || f.properties['name:en'] || f.properties['name:pl'] || '')) || fallback || kind;
+      if (kind === 'shop' || kind === 'gear' || kind === 'workshop' || kind === 'maker' || kind === 'alchemist') {
+        // Use the source point rather than coordinates relative to the starting town.
+        const key = f.id != null ? 'poi:' + f.id : `poi:${tx + point.x / f.extent}:${ty + point.y / f.extent}`;
+        const type = f.properties.kind === 'shop' ? f.properties.kind_detail : f.properties.kind;
+        out.p!.push([kind, name, x * k, y * k, kind === 'gear' ? String(type) : undefined, key]);
+        return;
+      }
       if (kind === 'school') {
         out.p!.push([kind, name, x * k, y * k, preschool ? 'kindergarten' : String(f.properties['isced:level'] ?? f.properties.kind_detail ?? '')]);
         return;

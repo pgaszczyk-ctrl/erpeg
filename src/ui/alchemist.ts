@@ -25,6 +25,7 @@ export interface AlchemyState {
 }
 export interface Alchemist {
   place: string;
+  portrait?: string;
   read(): AlchemyState;
   confirm(id: string, revision: string): Promise<'ok' | 'changed' | 'error'>;
 }
@@ -66,6 +67,12 @@ export function showAlchemist(model: Alchemist, leave: () => void) {
   const head = el('header'), close = el('button', 'close', '×');
   const balance = el('b'), capacity = el('span', 'capacity');
   close.setAttribute('aria-label', tx('Zamknij', 'Close'));
+  if (model.portrait) {
+    const seller = picture(model.portrait);
+    seller.className = 'herbalist';
+    seller.alt = tx('Zielarka', 'Herbalist');
+    head.append(seller);
+  }
   head.append(el('h2', '', tx('⚗️ Alchemik', '⚗️ Alchemist')), el('span', 'place', model.place),
     capacity, picture('hud/zloto_16.png'), balance, close);
   const shelf = el('div', 'shelf'), book = el('div', 'book'), detail = el('div', 'detail');

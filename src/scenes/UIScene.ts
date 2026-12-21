@@ -960,7 +960,8 @@ export class UIScene extends Phaser.Scene {
     const btnH = kwestia && height < 460 ? 38 : 44;
     // Up to two buttons side by side; longer lists (a shop) one under another.
     const stacked = d.buttons.length > 2;
-    const btnRows = stacked ? d.buttons.length : 1;
+    const pary = d.dwieKolumny && d.buttons.length === 4;
+    const btnRows = pary ? 2 : stacked ? d.buttons.length : 1;
     const btnsH = btnRows * btnH + (btnRows - 1) * 8;
     const tabH = d.tabs ? 38 : 0;
     const headH = Math.max(title.height, P);
@@ -995,7 +996,7 @@ export class UIScene extends Phaser.Scene {
       let cy = y0;
       wrappedLines.forEach((_, i) => { rows.push({ y: cy, h: lineH0 }); cy += lineH0 + (i < wrappedLines.length - 1 ? 5 : 0); });
       cy += 18;
-      if (stacked) d.buttons.forEach(() => { rows.push({ y: cy, h: btnH }); cy += btnH + 8; });
+      if (stacked) d.buttons.slice(0,btnRows).forEach(() => { rows.push({ y: cy, h: btnH }); cy += btnH + 8; });
       else if (d.buttons.length) rows.push({ y: cy, h: btnH });
       const cut = y0 + viewportH + PEEK_PAD;
       const cutRow = rows.find((r) => r.y < cut - 8 && r.y + r.h > cut);
@@ -1067,13 +1068,13 @@ export class UIScene extends Phaser.Scene {
     }
     // Keep short replies' buttons on the same bottom row as well.
     cursorY = kwestia && !needsScroll ? y + panelH - 16 - btnsH : cursorY + 18;
-    const bw = stacked ? w - 32 : (w - 32 - (d.buttons.length - 1) * 12) / d.buttons.length;
+    const bw = pary ? (w - 44)/2 : stacked ? w - 32 : (w - 32 - (d.buttons.length - 1) * 12) / d.buttons.length;
     const last = d.buttons.length - 1;
     const sideBySide: (Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Visible)[] = [];
     const sideTexts: Phaser.GameObjects.Text[] = [];
     const sideBtns: NonNullable<ScrollRow['btns']> = [];
     d.buttons.forEach((label, i) => {
-      const bx = stacked ? x + 16 : x + 16 + i * (bw + 12);
+      const bx = pary ? x + 16 + (i % 2)*(bw + 12) : stacked ? x + 16 : x + 16 + i * (bw + 12);
       const by = cursorY;
       // Brass for the main choices, verdigris-patinated metal for the way out (owner, 26 Oct 2026: no greens/blues).
       const grozny = d.grozny === i;
@@ -1086,13 +1087,19 @@ export class UIScene extends Phaser.Scene {
       const pic = key && this.textures.exists(key) ? this.add.image(bx + 8 + 16, by + btnH / 2, key).setDisplaySize(32, 32) : null;
       const pad = pic ? 40 : 0;
       const text = this.add
-        .text(bx + pad + (bw - pad) / 2, by + btnH / 2, label, { fontFamily: DIALOG_FONT, fontSize: stacked ? '17px' : '19px', fontStyle: 'bold', color: cicho ? '#e8f4ee' : '#2a1608', align: 'center', wordWrap: { width: bw - 12 - pad } })
+        .text(bx + pad + (bw - pad) / 2, by + btnH / 2, label, { fontFamily: DIALOG_FONT, fontSize: pary ? '15px' : stacked ? '17px' : '19px', fontStyle: 'bold', color: cicho ? '#e8f4ee' : '#2a1608', align: 'center', wordWrap: { width: bw - 12 - pad } })
         .setOrigin(0.5);
       const objs = pic ? [g, rect, text, pic] : [g, rect, text];
       scrollItems.push(...objs);
       this.dialogButtons.push({ rect, index: i, scrollable: true });
       const peek = { x: bx, w: bw, kolor: color };
-      if (stacked) { scrollRows.push({ y: by, h: btnH, objs, texts: [text], btns: [peek] }); cursorY += btnH + 8; }
+      if (pary) {
+        sideBySide.push(...objs); sideTexts.push(text); sideBtns.push(peek);
+        if (i % 2) {
+          scrollRows.push({y:by,h:btnH,objs:sideBySide.splice(0),texts:sideTexts.splice(0),btns:sideBtns.splice(0)});
+          cursorY += btnH + 8;
+        }
+      } else if (stacked) { scrollRows.push({ y: by, h: btnH, objs, texts: [text], btns: [peek] }); cursorY += btnH + 8; }
       else { sideBySide.push(...objs); sideTexts.push(text); sideBtns.push(peek); }
     });
     if (!stacked && d.buttons.length) { scrollRows.push({ y: cursorY, h: btnH, objs: sideBySide, texts: sideTexts, btns: sideBtns }); cursorY += btnH; }
