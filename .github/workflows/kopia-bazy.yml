@@ -7,11 +7,10 @@
 # Jawne pliki kopii nie opuszczają maszyny; brak artefaktów.
 name: Kopia bazy (S01)
 on:
-  # Codziennie o 4:23 czasu polskiego. GitHub liczy w UTC: zimą (UTC+1) to 3:23, latem (UTC+2) 2:23.
-  # Oba terminy są zgłoszone, zadanie „pora” przepuszcza tylko ten, który wypada o 4:23 w Polsce.
+  # Codziennie o 4:23 w Polsce, z automatyczną obsługą zmiany czasu przez GitHub Actions.
   schedule:
-    - cron: '23 2 * * *'
-    - cron: '23 3 * * *'
+    - cron: '23 4 * * *'
+      timezone: 'Europe/Warsaw'
   workflow_dispatch:
   push:
     branches: [claude/admiring-rubin-fp45pf]
@@ -19,22 +18,7 @@ on:
 permissions: { contents: read }
 concurrency: { group: kopia-bazy, cancel-in-progress: false }
 jobs:
-  pora:
-    runs-on: ubuntu-latest
-    outputs: { uruchom: '${{ steps.p.outputs.uruchom }}' }
-    steps:
-      - id: p
-        env: { EV: '${{ github.event_name }}', SCH: '${{ github.event.schedule }}' }
-        run: |
-          u=tak
-          if [ "$EV" = schedule ]; then
-            off=$(TZ=Europe/Warsaw date +%z)
-            case "$SCH|$off" in '23 2 * * *|+0200'|'23 3 * * *|+0100') u=tak;; *) u=nie;; esac
-          fi
-          echo "uruchom=$u" >> "$GITHUB_OUTPUT"; echo "termin: ${SCH:-ręcznie} • Polska $off • uruchom=$u"
   kopia:
-    needs: pora
-    if: needs.pora.outputs.uruchom == 'tak'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
