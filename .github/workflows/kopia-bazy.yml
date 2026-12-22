@@ -7,34 +7,59 @@
 # Jawne pliki kopii nie opuszczają maszyny; brak artefaktów.
 name: Kopia bazy (S01)
 on:
-  # Codziennie o 4:23 czasu polskiego. GitHub liczy w UTC: zimą (UTC+1) to 3:23, latem (UTC+2) 2:23.
-  # Oba terminy są zgłoszone, zadanie „pora” przepuszcza tylko ten, który wypada o 4:23 w Polsce.
+  # Codziennie o 4:23 w Polsce, z automatyczną obsługą zmiany czasu przez GitHub Actions.
   schedule:
-    - cron: '23 2 * * *'
-    - cron: '23 3 * * *'
+    - cron: '23 4 * * *'
+      timezone: 'Europe/Warsaw'
+    # Additional GitHub fallback until the independent worker is confirmed.
+    - cron: '30,35,40,45,50,55 5 * * *'
+      timezone: 'Europe/Warsaw'
+    - cron: '0,5,10,15,20 6 * * *'
+      timezone: 'Europe/Warsaw'
   workflow_dispatch:
+    inputs:
+      day:
+        description: 'Data w Polsce YYYY-MM-DD (puste = dzisiaj)'
+        required: false
+        type: string
   push:
     branches: [claude/admiring-rubin-fp45pf]
     paths: ['.github/workflows/kopia-bazy.yml', 'docs/kopie/uruchom-kopie.txt']
 permissions: { contents: read }
 concurrency: { group: kopia-bazy, cancel-in-progress: false }
 jobs:
-  pora:
+  kontrola:
+    if: >-
+      (github.ref_name == github.event.repository.default_branch ||
+       (github.event_name == 'push' && github.ref_name == 'claude/admiring-rubin-fp45pf')) &&
+      (github.event_name != 'schedule' || github.event.schedule == '23 4 * * *' || vars.S01_CF_ACTIVE != 'true')
     runs-on: ubuntu-latest
-    outputs: { uruchom: '${{ steps.p.outputs.uruchom }}' }
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.r2.outputs.needed }}
+      day: ${{ steps.r2.outputs.day }}
     steps:
-      - id: p
-        env: { EV: '${{ github.event_name }}', SCH: '${{ github.event.schedule }}' }
-        run: |
-          u=tak
-          if [ "$EV" = schedule ]; then
-            off=$(TZ=Europe/Warsaw date +%z)
-            case "$SCH|$off" in '23 2 * * *|+0200'|'23 3 * * *|+0100') u=tak;; *) u=nie;; esac
-          fi
-          echo "uruchom=$u" >> "$GITHUB_OUTPUT"; echo "termin: ${SCH:-ręcznie} • Polska $off • uruchom=$u"
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/kopie
+      - name: Sprawdź dzisiejszą parę w R2
+        id: r2
+        env:
+          AWS_ACCESS_KEY_ID: '${{ secrets.R2_KOPIE_KEY_ID }}'
+          AWS_SECRET_ACCESS_KEY: '${{ secrets.R2_KOPIE_SECRET }}'
+          AWS_DEFAULT_REGION: auto
+          R2: 'https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com'
+          EXPECTED_DAY: ${{ inputs.day }}
+        run: python3 scripts/kopie/r2-day.py check
+      - name: Test duplikatu bez wykonywania nowego eksportu
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, '[S01 verify]')
+        run: test "${{ steps.r2.outputs.needed }}" = false
   kopia:
-    needs: pora
-    if: needs.pora.outputs.uruchom == 'tak'
+    needs: kontrola
+    if: needs.kontrola.outputs.needed == 'true'
+    env:
+      T: ${{ needs.kontrola.outputs.day }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -60,7 +85,10 @@ jobs:
           [ ${#A} -ge 20 ] || { echo "::error title=Za krótkie hasło::KOPIA_HASLO musi mieć co najmniej 20 znaków"; exit 1; }
           case "$B" in *kopia_odczyt*) ;; *) echo "::warning title=Rola::SUPABASE_DB_URL nie używa roli kopia_odczyt";; esac
           echo "::notice title=Sekrety::komplet"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/kopie
       - name: Narzędzia (klient PG 17, 7-Zip)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
@@ -72,7 +100,7 @@ jobs:
         env: { DB: '${{ secrets.SUPABASE_DB_URL }}', H: '${{ secrets.KOPIA_HASLO }}' }
         run: |
           set -euo pipefail; umask 077; P=/usr/lib/postgresql/17/bin
-          T=$(date -u +%Y%m%dT%H%MZ); echo "T=$T" >> "$GITHUB_ENV"; S=$(date +%s)
+          S=$(date +%s)
           $P/pg_dump "$DB" -Fc -n public -n party_d02_private -n exp1129 -f gra.dump
           $P/pg_dump "$DB" -Fc -t auth.users -t auth.identities -f konta.dump
           $P/psql "$DB" -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
@@ -111,13 +139,11 @@ jobs:
           WZ=$(grep '^wiersze' odtw/odcisk-zrodlo.txt | cut -d' ' -f3); WK=$(grep '^wiersze' odcisk-kopia.txt | cut -d' ' -f3)
           # Wiersze po porządkach: kopia ma mniej o stan chwilowy drużyn (UNLOGGED) – pokazujemy tylko tak/nie.
           echo "::notice title=Odtworzenie::kopia ${CZAS_KOPII}s, odtworzenie ${CZAS}s, archiwum ${ROZMIAR} KB, schemat źródła ${ZR}, schemat kopii ${KO}, wiersze kopii ≤ źródła: $([ "${WK:-0}" -le "${WZ:-0}" ] && echo tak || echo NIE)"
-          if [ "$ZR" != "$KO" ]; then
-            diff <(grep -v '^wiersze' odtw/odcisk-zrodlo.txt) <(grep -v '^wiersze' odcisk-kopia.txt) | grep -v '^wiersze' || true
-            # Różniące się obiekty: tylko rodzaj + skrót md5 nazwy (bez nazw w publicznym logu; rozszyfrowanie na bazie).
-            awk -F'\t' 'NR==FNR { if ($1!="wiersze") z[$1"\t"$2]=$3; next } $1!="wiersze" { k=$1"\t"$2; if (!(k in z)) print "tylko_kopia", k; else if (z[k]!=$3) print "inny", k; delete z[k] } END { for (k in z) print "tylko_zrodlo", k }' \
-              odtw/szczegoly-zrodlo.txt szczegoly-kopia.txt | head -60 | while IFS=' ' read -r typ k; do
-                printf '%s %s %s\n' "$typ" "${k%%$'\t'*}" "$(printf %s "${k#*$'\t'}" | md5sum | cut -c1-12)"; done
-            echo "::warning title=Schemat::odcisk kopii różni się od źródła (różnice powyżej: tylko nazwy rodzajów i skróty)"
+          if ! [[ "$ZR" =~ ^[1-9][0-9]*[[:space:]][a-f0-9]{32}$ && "$ZR" == "$KO" ]]; then
+            echo "::error title=Schemat::Brak zgodnego odcisku po odtworzeniu"; exit 1
+          fi
+          if ! [[ "$WZ" =~ ^[0-9]+$ && "$WK" =~ ^[0-9]+$ && "$WK" -le "$WZ" ]]; then
+            echo "::error title=Odtworzenie::Niespójny wynik kontroli wierszy"; exit 1
           fi
           rm -rf odtw gra.dump konta.dump odcisk-zrodlo.txt szczegoly-zrodlo.txt szczegoly-kopia.txt   # jawne pliki nie opuszczają maszyny
       - name: Wysyłka zaszyfrowanej kopii do prywatnego kubełka
@@ -126,15 +152,4 @@ jobs:
           AWS_SECRET_ACCESS_KEY: '${{ secrets.R2_KOPIE_SECRET }}'
           AWS_DEFAULT_REGION: auto
           R2: 'https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com'
-        run: |
-          set -euo pipefail
-          # Klucze R2 (S3): identyfikator 32 znaki hex, sekret 64 znaki hex. Usuwamy przypadkowe spacje/entery.
-          AWS_ACCESS_KEY_ID=$(printf %s "$AWS_ACCESS_KEY_ID" | tr -d '[:space:]'); AWS_SECRET_ACCESS_KEY=$(printf %s "$AWS_SECRET_ACCESS_KEY" | tr -d '[:space:]')
-          export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
-          [[ "$AWS_ACCESS_KEY_ID" =~ ^[0-9a-f]{32}$ ]] || { echo "::error title=R2_KOPIE_KEY_ID::to nie wygląda na „Access Key ID” (powinno mieć 32 znaki 0-9a-f, ma ${#AWS_ACCESS_KEY_ID})"; exit 1; }
-          [[ "$AWS_SECRET_ACCESS_KEY" =~ ^[0-9a-f]{64}$ ]] || { echo "::error title=R2_KOPIE_SECRET::to nie wygląda na „Secret Access Key” (powinno mieć 64 znaki 0-9a-f, ma ${#AWS_SECRET_ACCESS_KEY}) – „Token value” to inna wartość"; exit 1; }
-          for f in "exp-lore-$T.7z" "exp-lore-$T.sha256"; do
-            aws s3 cp "$f" "s3://erpeg-kopie/$f" --endpoint-url "$R2" --only-show-errors; done
-          aws s3 ls "s3://erpeg-kopie/exp-lore-$T.7z" --endpoint-url "$R2" >/dev/null
-          echo "::notice title=Wysłano::exp-lore-$T.7z w kubełku erpeg-kopie"
-          # Retencja: reguła cyklu życia kubełka (30 dni) – ustawia właściciel.
+        run: python3 scripts/kopie/r2-day.py publish
