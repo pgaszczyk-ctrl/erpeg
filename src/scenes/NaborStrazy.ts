@@ -439,12 +439,12 @@ export class NaborStrazy {
     const sp = sc.add.sprite(at.x, at.y, TEX.hero, 'down-0').setDepth(at.y).setTint(0x8899cc);
     sp.setData('chibiLudz', { o: STROJE[stroj], H: H_DOROSLY });
     this.obiekty.push(sp);
-    const t = sc.add.text(at.x, at.y - 17, nazwa, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '6px', resolution: 4, color: '#fff2d0', backgroundColor: '#241d29', padding: { x: 2, y: 1 } }).setOrigin(0.5, 1).setDepth(at.y + 100);
+    const t = sc.add.text(at.x, at.y - 17, nazwa, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '6px', resolution: 4, color: '#fff2d0', backgroundColor: '#241d29', padding: { x: 2, y: 1 } }).setOrigin(0.5, 1).setDepth(at.y + 100);
     this.obiekty.push(t);
     if (live() && !stroj.startsWith('rekrut_')) t.setVisible(false);
     else this.podpisy.push(t);
     if (wolanie) {
-      const w = sc.add.text(at.x, at.y - 27, wolanie, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4, color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(0.5, 1).setDepth(at.y + 101);
+      const w = sc.add.text(at.x, at.y - 27, wolanie, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', resolution: 4, color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(0.5, 1).setDepth(at.y + 101);
       piszWTekscie(w, wolanie);
       sc.tweens.add({ targets: w, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.obiekty.push(w);
@@ -868,7 +868,7 @@ export class NaborStrazy {
       const d = document.createElement('div');
       d.id = 'nabor-licznik';
       d.style.cssText = 'position:fixed;left:50%;top:max(58px,env(safe-area-inset-top));transform:translateX(-50%);z-index:6;pointer-events:none;'
-        + 'font:600 14px "Alegreya Sans",sans-serif;color:#241d29;background:#f6e7c4;padding:4px 10px;border:2px solid #1e1a24;box-shadow:2px 2px 0 #1e1a24;white-space:nowrap';
+        + 'font:600 14px "Jersey Exp",sans-serif;color:#241d29;background:#f6e7c4;padding:4px 10px;border:2px solid #1e1a24;box-shadow:2px 2px 0 #1e1a24;white-space:nowrap';
       document.body.appendChild(d);
       this.licznik = d;
     }

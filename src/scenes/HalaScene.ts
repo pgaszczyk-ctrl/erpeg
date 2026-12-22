@@ -134,7 +134,7 @@ export class HalaScene extends Phaser.Scene {
 
     this.ustawLudzi();
     this.napis = this.add.text(0, 0, '', {
-      fontFamily: '"Alegreya Sans", sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ffe6b0',
+      fontFamily: '"Jersey Exp", sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ffe6b0',
       stroke: '#1e1a24', strokeThickness: 4, resolution: 2,
     }).setOrigin(0.5, 1).setDepth(1e6).setVisible(false);
     for (const [x, y] of H.wyrzutnie) {

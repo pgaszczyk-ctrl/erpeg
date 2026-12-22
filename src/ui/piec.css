@@ -48,7 +48,7 @@ body.hud-comic-a #hud-tel:has(#hud-piec:not([hidden])) {--jazda-x:130px}
 #hud-tel #menu-pieca {
   position:absolute;left:calc(var(--jazda-x) + 34px);top:calc(3px + 25px * var(--przycisk));
   width:202px;padding:0 6px 6px;pointer-events:auto;box-sizing:border-box;touch-action:manipulation;user-select:none;
-  font:700 15px/1.1 'Alegreya Sans',sans-serif;color:#fff0cc;text-align:left;
+  font:700 15px/1.1 'Jersey Exp',sans-serif;color:#fff0cc;text-align:left;
   background:linear-gradient(#422e30,#281e23);border-radius:8px;border:2px solid #e1ad5a;
   box-shadow:0 0 0 2px #19151a,0 3px 0 2px #19151ad9,inset 0 2px #fff3ba24;
   transform-origin:top left;transform:scale(var(--przycisk));z-index:25;
@@ -61,7 +61,7 @@ body.hud-comic-a #hud-tel:has(#hud-piec:not([hidden])) {--jazda-x:130px}
 #menu-pieca [data-paliwo] span {display:block;color:#ffca76;font-variant-numeric:tabular-nums}
 #menu-pieca .lista:not(:has(div)) {padding:10px 0 4px;text-align:center}
 #hud-tel #menu-pieca img {position:static;width:32px;height:32px;object-fit:contain}
-#hud-tel #menu-pieca button {position:static;font:bold 17px 'Alegreya Sans',sans-serif;color:#fff1cf;background:#60433a;border:1px solid #cf995e;
+#hud-tel #menu-pieca button {position:static;font:bold 17px 'Jersey Exp',sans-serif;color:#fff1cf;background:#60433a;border:1px solid #cf995e;
   width:42px;height:40px;border-radius:6px;box-shadow:inset 0 -3px #20141b60}
 #hud-tel #menu-pieca button.pelny {color:#361d13;background:#ffc165;border-color:#ffe295}
 #hud-tel #menu-pieca header button {font-size:24px;width:36px;height:36px;border:0;background:transparent;box-shadow:none}

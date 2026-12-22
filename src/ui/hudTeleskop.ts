@@ -46,7 +46,7 @@ html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)
   -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #hud-tel button:focus-visible { outline: 2px solid #f1e3c2; outline-offset: 1px; border-radius: 50%; }
 #hud-tel .tel-poziom { position: absolute; width: 26px; height: 14px; display: flex; align-items: center; justify-content: center;
-  font: 800 10px/1 'Alegreya Sans', sans-serif; color: #ffe2a0; padding: 0 0 0.5px; font-variant-numeric: lining-nums tabular-nums;
+  font: 800 10px/1 'Jersey Exp', sans-serif; color: #ffe2a0; padding: 0 0 0.5px; font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 0.5px 0 #000a; border-radius: 999px;
   background: radial-gradient(120% 140% at 50% -20%, rgba(255,226,160,0.12), transparent 60%), linear-gradient(180deg, #2e2622, #161211);
   box-shadow: 0 0 0 0.5px #2a1a0c, 0 0 0 1.5px #c9953f, 0 0 0 2px #7a5220, 0 0 0 2.5px rgba(20,12,6,0.85),
@@ -85,7 +85,7 @@ html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)
   box-shadow: 0 0 0 0.5px #2a1a0c; }
 /* The plaque on the right in the reservoir's style (owner, 18 Oct 2026: the pixel plates didn't fit the new HUD):
    polished brass rims, dark glass, smooth icons, round buttons from the artist's set, a pipe joint between the plates. */
-body.hud-teleskop #hud { font-family: 'Alegreya Sans', sans-serif; }
+body.hud-teleskop #hud { font-family: 'Jersey Exp', sans-serif; }
 body.hud-teleskop #hud .hud-plate, body.hud-teleskop #hud .hud-money, body.hud-teleskop #hud .hud-quest {
   background: radial-gradient(120% 140% at 50% -20%, rgba(255,226,160,0.10), transparent 60%),
     linear-gradient(180deg, rgba(46,38,34,0.92), rgba(22,18,17,0.92)) !important;

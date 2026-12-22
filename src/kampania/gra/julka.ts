@@ -54,7 +54,7 @@ export function nadJulka(sc:Phaser.Scene,p:XY,piksele:number){
 export function przewodniczka(sc:Phaser.Scene){
   const sp=sc.add.sprite(0,0,TEX.hero,'down-0').setData('chibiStopy',true)
   sp.setData('chibiLudz',{o:{styl:'A',plec:'k',kolory:{skora:'#efba88',wlosy:'#553b36',mundur:'#405a82',spodnie:'#3d2c37',czapka:'#ffe8ba'},fryz:'bob',podwiniete:1,pas:1},H:24})
-  const napis=sc.add.text(0,0,'Julka',{fontFamily:'Arial',fontSize:'11px',fontStyle:'bold',color:'#ffe497',stroke:'#241c1c',strokeThickness:3}).setResolution(2).setOrigin(.5,1).setDepth(1200000)
+  const napis=sc.add.text(0,0,'Julka',{fontFamily:'Jersey Exp, sans-serif',fontSize:'11px',fontStyle:'bold',color:'#ffe497',stroke:'#241c1c',strokeThickness:3}).setResolution(2).setOrigin(.5,1).setDepth(1200000)
   return {
     ustaw(p:XY,gracz:XY,czeka:boolean,wola:boolean){
       sp.setPosition(p.x,p.y).setDepth(p.y).setData('chibiPatrz',czeka?xy(gracz):undefined)

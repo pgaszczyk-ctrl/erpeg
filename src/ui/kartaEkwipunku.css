@@ -25,7 +25,7 @@
 #character .k-akcja[aria-pressed=true] {color:#fff3bc;background:linear-gradient(#46796b,#244842);box-shadow:inset 0 2px 3px #162826}
 #character .k-akcja[aria-pressed=true]::after {
   content:'✓';position:absolute;bottom:-4px;right:-3px;border:1px solid #473319;border-radius:50%;
-  font:bold 13px/15px sans-serif;width:15px;background:#ffe297;color:#244842;
+  font:bold 13px/15px var(--font-karty);width:15px;background:#ffe297;color:#244842;
 }
 #character .k-akcja[data-akcja=wyrzuc] {color:#fff1cf;background:linear-gradient(#a05337,#773527)}
 #character .k-akcja:disabled {filter:grayscale(.85); opacity:.5; cursor:default}
@@ -115,7 +115,7 @@ html.exp-obrot #character .k-lewa {--sl:clamp(30px,calc((var(--obr-h) - 190px)/4
 #character .k-opcje{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,4vw,48px);max-width:740px;margin:0 auto;padding:10px 12px}
 #character .k-opcje h3{margin:0 0 10px;color:#ffe1a0;font-size:21px}
 #character .k-opcje label{display:flex;align-items:center;justify-content:space-between;color:#fff0ca;font-size:17px;font-weight:700;gap:8px}
-#character .k-opcje button,#character .k-opcje select{font:700 16px 'Alegreya Sans',sans-serif;min-height:36px;border:2px solid #211711;background:#dfac59;color:#241a16;border-radius:6px;box-shadow:inset 0 2px #f4d38b;cursor:pointer;margin:2px 0 5px}
+#character .k-opcje button,#character .k-opcje select{font:700 16px 'Jersey Exp',sans-serif;min-height:36px;border:2px solid #211711;background:#dfac59;color:#241a16;border-radius:6px;box-shadow:inset 0 2px #f4d38b;cursor:pointer;margin:2px 0 5px}
 #character .k-opcje button{width:100%}
 #character .k-opcje select{min-width:76px;text-align:center}
 #character .k-opcje button:hover,#character .k-opcje select:hover{background:#ffcf77}
@@ -176,7 +176,7 @@ html.exp-obrot #character .k-opcje p{margin:3px 0;font-size:12px}
 #character .k-bag-head .c-btn+.k-namiot {grid-row:1/3}
 #character .k-bag-head .k-namiot {
   grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:2px 6px;min-height:40px;
-  font:700 15px/1.05 'Alegreya Sans',sans-serif;cursor:pointer;touch-action:manipulation;
+  font:700 15px/1.05 'Jersey Exp',sans-serif;cursor:pointer;touch-action:manipulation;
 }
 #character .k-namiot small {display:block;font-size:13px;font-weight:600}
 #character .k-spiwory {display:flex;align-items:center;pointer-events:none}

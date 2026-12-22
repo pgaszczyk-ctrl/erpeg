@@ -3385,7 +3385,7 @@ export class GameScene extends Phaser.Scene {
     const offset=12+4*scale;
     if (comicHud && live()) { comicBurst(this, x, y, 'miss', 0, { nad: offset }); return; }
     const t = this.add
-      .text(0, -offset, 'pudło!', { fontFamily: 'monospace', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
+      .text(0, -offset, 'pudło!', { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', color: '#e8e4f0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
       .setOrigin(0.5, 1)
       .setDepth(1_060_000);
     const group = this.add.container(x,y,[t]).setDepth(1_060_000).setData('dymek', true);
@@ -3611,7 +3611,7 @@ export class GameScene extends Phaser.Scene {
 
   private updateInteractionTarget() {
     if(!this.interactionMark?.active)this.interactionMark=this.add.graphics().setDepth(1_149_999);
-    if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
+    if(!this.interactionLabel?.active)this.interactionLabel=this.add.text(0,0,'',{fontFamily:'Jersey Exp, sans-serif',fontSize:'6px',color:'#fff0b5',stroke:'#29202a',strokeThickness:3,resolution:4}).setOrigin(.5,1).setDepth(1_150_001);
     const g=this.interactionMark;g.clear().setPosition(0,0).setRotation(0);this.interactionLabel.setVisible(false);
     const targets=this.interactionBlocked()?null:this.interactionCandidates();
     if(this.view3d)this.targets3d=targets??[];
@@ -4564,7 +4564,7 @@ export class GameScene extends Phaser.Scene {
 
   private floatText(x: number, y: number, text: string, color: string, ms = 900) {
     const t = this.add
-      .text(x, y, text, { fontFamily: 'monospace', fontSize: '6px', color, stroke: '#1e1a24', strokeThickness: 3, resolution: 4, align: 'center', wordWrap: { width: 110 } })
+      .text(x, y, text, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '6px', color, stroke: '#1e1a24', strokeThickness: 3, resolution: 4, align: 'center', wordWrap: { width: 110 } })
       .setOrigin(0.5, 1)
       .setDepth(1_060_000);
     this.tweens.add({ targets: t, y: y - 8, alpha: { from: 1, to: 0 }, delay: ms * 0.6, duration: ms * 0.4, onComplete: () => t.destroy() });
@@ -7983,7 +7983,7 @@ export class GameScene extends Phaser.Scene {
       const k = list[this.peaksShown];
       const ll = this.city.toLatLon(k.x, k.y);
       this.add.image(k.x, k.y, peakTexture(this, krajWPunkcie(ll.lat, ll.lon))).setDepth(900_000);
-      this.add.text(k.x, k.y - 7, `${k.name}\n${k.ele} m`, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#2a2430', strokeThickness: 3, align: 'center', resolution: 4 }).setOrigin(0.5, 1).setDepth(900_000);
+      this.add.text(k.x, k.y - 7, `${k.name}\n${k.ele} m`, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', color: '#fff8e0', stroke: '#2a2430', strokeThickness: 3, align: 'center', resolution: 4 }).setOrigin(0.5, 1).setDepth(900_000);
     }
     const r = PEAK_REACH_M * PX_PER_M;
     for (const k of list) {

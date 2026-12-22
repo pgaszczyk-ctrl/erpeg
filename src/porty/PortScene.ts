@@ -64,7 +64,7 @@ export class PortScene extends Phaser.Scene {
       }
     }
     for(const c of this.cele){
-      this.add.text(c.x,c.y-154,c.napis,{fontFamily:'sans-serif',fontSize:'22px',fontStyle:'bold',color:'#ffeab5',stroke:'#211628',strokeThickness:6,resolution:2}).setOrigin(.5,1).setDepth(9999)
+      this.add.text(c.x,c.y-154,c.napis,{fontFamily:'Jersey Exp Gruby, sans-serif',fontSize:'22px',fontStyle:'bold',color:'#ffeab5',stroke:'#211628',strokeThickness:6,resolution:2}).setOrigin(.5,1).setDepth(9999)
     }
     // The hero: his own picture at the hall's scale (1 hall px = 1 px of his frame).
     const [ex, ey] = H.wejscie;
@@ -86,7 +86,7 @@ export class PortScene extends Phaser.Scene {
       this.events.once('shutdown', () => { this.events.off('postupdate', krok); l.destroy(); if (this.ludzik === l) this.ludzik = undefined; });
     }
     this.napis = this.add.text(0, 0, '', {
-      fontFamily: '"Alegreya Sans", sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ffe6b0',
+      fontFamily: '"Jersey Exp", sans-serif', fontSize: '15px', fontStyle: 'bold', color: '#ffe6b0',
       stroke: '#1e1a24', strokeThickness: 4, resolution: 2,
     }).setOrigin(0.5, 1).setDepth(1e6).setVisible(false);
     this.poprzednieAt = worldInteraction.at;

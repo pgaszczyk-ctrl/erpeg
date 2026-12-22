@@ -47,7 +47,7 @@ export class BootScene extends Phaser.Scene {
     this.load.spritesheet('start-stworow', startStworow, {frameWidth:48,frameHeight:48});
     const { width, height } = this.scale;
     this.loadingText = this.add
-      .text(width / 2, height / 2, LADOWANIE[0], { fontFamily: 'monospace', fontSize: `${18 * OSTROSC}px`, color: '#ffffff', align: 'center', wordWrap: { width: width - 40 * OSTROSC } })
+      .text(width / 2, height / 2, LADOWANIE[0], { fontFamily: 'Jersey Exp, sans-serif', fontSize: `${18 * OSTROSC}px`, color: '#ffffff', align: 'center', wordWrap: { width: width - 40 * OSTROSC } })
       .setOrigin(0.5);
     // The QR demo shows the world map at once, with no loading lines (owner, 11 Oct 2026).
     const qrDemo = !!demoFromLink();
@@ -56,7 +56,7 @@ export class BootScene extends Phaser.Scene {
       demoMapAtOnce();
     } else this.load.on('progress', (p: number) => this.loadingText.setText(`${LADOWANIE[0]}\n${Math.round(p * 100)}%`));
     // Fetch the map/font while Phaser downloads the artwork, not afterwards.
-    void Promise.all([document.fonts?.load('19px "Alegreya Sans"'), document.fonts?.load('bold 19px "Alegreya Sans"')]).catch(() => {});
+    void Promise.all([document.fonts?.load('19px "Jersey Exp"'), document.fonts?.load('19px "Jersey Exp Gruby"')]).catch(() => {});
     this.worldReady = Promise.all([getMap('lublin'), loadWorld()]).then(([city]) => city);
     if (!qrDemo && !makieta && !this.pilot) {
       // The form can open as soon as the map indices are ready, while artwork is still loading.

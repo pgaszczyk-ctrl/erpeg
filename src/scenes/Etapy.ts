@@ -434,7 +434,7 @@ export class Etapy {
       sc.tweens.add({ targets: s, alpha: 0.35, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     if (live()) return [s]; // GameScene displays the selected name after a short delay.
-    const name = sc.add.text(x, y - 24 * SKALA_POSTACI, p.imie, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_150_000);
+    const name = sc.add.text(x, y - 24 * SKALA_POSTACI, p.imie, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_150_000);
     return [s, name];
   }
 

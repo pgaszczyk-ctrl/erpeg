@@ -1,5 +1,5 @@
 /* A transparent sibling of #hud. Nothing here pauses Phaser or changes the existing HUD layout. */
-#near-hud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ffefcd;font:700 16px/1.12 'Alegreya Sans','Trebuchet MS',sans-serif;user-select:none;--gold:#e4b655;--ink:#19171b;--panel:#302929}
+#near-hud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ffefcd;font:700 16px/1.12 'Jersey Exp',sans-serif;user-select:none;--gold:#e4b655;--ink:#19171b;--panel:#302929}
 body:has(#hud:is(.off,.dim)) #near-hud,#near-hud[hidden],#near-hud [hidden]{display:none!important}
 #near-hud *{box-sizing:border-box}
 #near-hud button,#near-hud select,#near-hud input{font:inherit;margin:0;color:inherit;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:#51403a;border:2px solid var(--ink);border-radius:5px;padding:4px 7px;min-height:38px;box-shadow:inset 0 2px #fff1bb40,inset 0 -3px #1c121977;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
@@ -22,7 +22,7 @@ html.exp-obrot #near-hud .n-dock{left:calc(env(safe-area-inset-bottom) + 12px);t
 #near-hud .n-invite{padding:4px;gap:5px;animation:near-appear .3s ease-out both}
 #near-hud .n-invite.n-out{animation:near-disappear .18s ease-in both}
 #near-hud .n-invite .n-id{width:90px;padding:0 2px;text-align:center;white-space:nowrap;line-height:1.13}
-#near-hud .n-invite small{display:flex;justify-content:center;gap:3px;color:#ffce72;font:700 14px/1.25 'Pixelify Sans',monospace}
+#near-hud .n-invite small{display:flex;justify-content:center;gap:3px;color:#ffce72;font:700 14px/1.25 'Jersey Exp', sans-serif}
 #near-hud .n-invite small span{overflow:hidden;text-overflow:ellipsis}
 #near-hud .n-invite small b{color:#bcf98b}
 #near-hud .n-invite strong{font-size:15px}

@@ -12,7 +12,7 @@ export function pokazKamien(draw: () => RysunekKamienia, loading: Promise<void> 
   el.id = 'kamien-milowy';
   el.style.cssText = 'position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(20,16,24,0.55);touch-action:none';
   const hint = document.createElement('div');
-  hint.style.cssText = 'font:600 15px "Alegreya Sans",sans-serif;color:#ffe9c7;text-shadow:0 1px 0 #1e1a24,0 0 3px #1e1a24;text-align:center;max-width:90vw';
+  hint.style.cssText = 'font:600 15px "Jersey Exp",sans-serif;color:#ffe9c7;text-shadow:0 1px 0 #1e1a24,0 0 3px #1e1a24;text-align:center;max-width:90vw';
   const close = () => {
     el.remove();
     otwarte = null;

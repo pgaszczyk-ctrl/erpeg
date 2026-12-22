@@ -83,11 +83,11 @@ export function createMachineV5(p: Parts) {
     iconAt(p.wpn); iconAt(p.vehicles.rower); iconAt(p.vehicles.hulajnoga);
     at(p.avPic,sockets[0][0]-12,sockets[0][1]-12,24,24);
     at(p.count,181+shift,103,28,16);
-    p.count.style.font = `700 ${12*s}px/${15*s}px 'Pixelify Sans',monospace`;
+    p.count.style.font = `700 ${12*s}px/${15*s}px 'Jersey Exp', sans-serif`;
     p.count.style.padding = '0';
     p.count.style.minWidth = '0';
     at(p.wcount,sockets[4][0]-16,sockets[4][1]+18,32,14);
-    p.wcount.style.font = `700 ${11*s}px/${13*s}px 'Pixelify Sans',monospace`;
+    p.wcount.style.font = `700 ${11*s}px/${13*s}px 'Jersey Exp', sans-serif`;
     p.wcount.style.padding = '0';
     paintAvatar();
     if (last) draw(last);

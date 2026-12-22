@@ -115,7 +115,7 @@ export class ArenaScene extends Phaser.Scene {
     e.hp = Math.max(4, Math.round(r.maxHp * ARENA.jednostka));
     e.setDepth(-start);
     // The name over the ghost.
-    const napis = this.add.text(0, -start - 16, `${r.name} · poz. ${r.poziom}`, { fontFamily: '"Alegreya Sans", sans-serif', fontSize: '7px', color: '#ffd9a0', stroke: '#1e1a24', strokeThickness: 2.5, resolution: 6 })
+    const napis = this.add.text(0, -start - 16, `${r.name} · poz. ${r.poziom}`, { fontFamily: '"Jersey Exp", sans-serif', fontSize: '7px', color: '#ffd9a0', stroke: '#1e1a24', strokeThickness: 2.5, resolution: 6 })
       .setOrigin(0.5, 0).setDepth(1_050_100);
     this.events.on('update', () => {
       if (!e.active) return napis.setVisible(false);
@@ -171,7 +171,7 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private napis(x: number, y: number, t: string, c: string, ms = 900) {
-    const tx = this.add.text(x, y, t, { fontFamily: 'monospace', fontSize: '7px', color: c, stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_060_000);
+    const tx = this.add.text(x, y, t, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', color: c, stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setDepth(1_060_000);
     this.tweens.add({ targets: tx, y: y - 10, alpha: 0, duration: ms, onComplete: () => tx.destroy() });
   }
 
@@ -283,7 +283,7 @@ export class ArenaScene extends Phaser.Scene {
     });
     // The empty plaque over the gate gets the town's name (else the Cech's).
     const p = naSwiat(A.tabliczka[0], A.tabliczka[1]);
-    const tw = this.add.text(p.x, p.y, (d.miasto ?? 'Arena Cechu').toUpperCase(), { fontFamily: '"Pixelify Sans", monospace', fontSize: '8px', color: '#2a1d14', resolution: 8 })
+    const tw = this.add.text(p.x, p.y, (d.miasto ?? 'Arena Cechu').toUpperCase(), { fontFamily: '"Jersey Exp Gruby", sans-serif', fontSize: '8px', color: '#2a1d14', resolution: 8 })
       .setOrigin(0.5).setDepth(1100);
     tw.setScale(Math.min(1, (A.tabliczka[2] * K) / tw.width));
   }
@@ -406,7 +406,7 @@ export class ArenaScene extends Phaser.Scene {
     }
     // The plaque over the north gate: the Cech's arena in this town.
     const tablica = `ARENA CECHU${d.miasto ? ` · ${d.miasto.toUpperCase()}` : ''}`;
-    const tw = this.add.text(0, -R - 44, tablica, { fontFamily: '"Pixelify Sans", monospace', fontSize: '8px', color: '#2a1d14', resolution: 6 }).setOrigin(0.5).setDepth(1_030_001);
+    const tw = this.add.text(0, -R - 44, tablica, { fontFamily: '"Jersey Exp Gruby", sans-serif', fontSize: '8px', color: '#2a1d14', resolution: 6 }).setOrigin(0.5).setDepth(1_030_001);
     const pl = this.add.graphics().setDepth(1_030_000);
     pl.fillStyle(wyg.barierka[0], 1).fillRect(-tw.width / 2 - 5, -R - 50, tw.width + 10, 12);
     pl.fillStyle(wyg.barierka[1], 1).fillRect(-tw.width / 2 - 4, -R - 49, tw.width + 8, 10);

@@ -20,7 +20,7 @@ const css = `
 #hud-ster .fala-hud{position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
   color:#fff1cf;background:#241d29f5;border:2px solid #171220;border-radius:6px;box-shadow:inset 0 0 0 1px #98683b,0 2px 3px #1117;
   padding:4px 10px 5px;text-align:center;pointer-events:none;max-width:calc(100% - 34px);box-sizing:border-box;
-  font:700 15px/18px 'Alegreya Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums;width:max-content}
+  font:700 15px/18px 'Jersey Exp',sans-serif;font-variant-numeric:tabular-nums;width:max-content}
 #hud-ster .hs-cel:not(:empty) ~ .fala-hud{top:calc(45px + env(safe-area-inset-top))}
 #hud-ster .fala-hud b{display:inline-block;font-weight:900;color:#ffda79}
 #hud-ster .fala-hud i{display:inline-block;color:#ffda79;font:900 18px/16px sans-serif;vertical-align:-1px;margin-right:6px}

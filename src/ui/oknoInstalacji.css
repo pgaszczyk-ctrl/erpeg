@@ -3,11 +3,11 @@
   max-height: 92vh; max-height: 92dvh; padding: 22px 18px;
   overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
   background: linear-gradient(#38271a,#241a12); color: #f6e6c2; text-align: center;
-  font: bold 18px/1.2 "Alegreya Sans", sans-serif;
+  font: bold 18px/1.2 "Jersey Exp", sans-serif;
   border: 2px solid #ca9242; box-shadow: var(--ramka3),var(--krawedz),8px 8px #0007;
 }
 #instalacja::backdrop { background: #100a07bf; }
-#instalacja h2 { font: bold 24px/1.08 "Comic Neue",sans-serif; color: #ffd275; margin: 0; text-shadow: 2px 2px #100a07; }
+#instalacja h2 { font: bold 24px/1.08 var(--font-naglowki); color: #ffd275; margin: 0; text-shadow: 2px 2px #100a07; }
 #instalacja img { display: block; margin: 0 auto; border-radius: 12px; }
 #instalacja header img { margin-bottom: 12px; box-shadow: 0 0 0 2px #c9953f,3px 4px #120b06; }
 #instalacja p { margin: 14px 0 17px; }
@@ -18,7 +18,7 @@
 #instalacja section div {
   padding: 0 22px; background: #f4f4f8; color: #0766db; border-radius: 15px;
   height: 82px; display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; text-align: left; font: 16px system-ui,sans-serif;
+  gap: 10px; text-align: left; font: 16px var(--font-karty);
 }
 #instalacja section span:first-child:not(:nth-last-child(3)) { color: #21212b; }
 #instalacja .cel { position: relative; display: flex; justify-content: center; align-items: center; }

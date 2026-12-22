@@ -59,8 +59,8 @@ function showBar(game: Phaser.Game) {
   if (bar) return;
   bar = document.createElement('div');
   bar.id = 'update-bar';
-  bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;max-width:calc(100% - 32px);box-sizing:border-box;background:#1e1a24;border:2px solid #f7c531;border-radius:10px;padding:10px 12px;color:#fff;font:15px monospace;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)';
-  bar.innerHTML = '<span data-t>✨ Jest nowa wersja gry.</span><button data-a="go" style="font:bold 15px monospace;padding:7px 12px;background:#3fa34d;color:#fff;border:2px solid #9be29b;border-radius:8px">Odśwież</button><button data-a="later" style="font:15px monospace;padding:7px 12px;background:#4a4a55;color:#fff;border:2px solid #999;border-radius:8px">Później</button>';
+  bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;max-width:calc(100% - 32px);box-sizing:border-box;background:#1e1a24;border:2px solid #f7c531;border-radius:10px;padding:10px 12px;color:#fff;font:15px Jersey Exp, sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5)';
+  bar.innerHTML = '<span data-t>✨ Jest nowa wersja gry.</span><button data-a="go" style="font:bold 15px Jersey Exp, sans-serif;padding:7px 12px;background:#3fa34d;color:#fff;border:2px solid #9be29b;border-radius:8px">Odśwież</button><button data-a="later" style="font:15px Jersey Exp, sans-serif;padding:7px 12px;background:#4a4a55;color:#fff;border:2px solid #999;border-radius:8px">Później</button>';
   const text = bar.querySelector('[data-t]') as HTMLSpanElement;
   bar.addEventListener('click', async (e) => {
     const a = (e.target as HTMLElement).dataset.a;

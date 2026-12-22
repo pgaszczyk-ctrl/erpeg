@@ -94,10 +94,10 @@ export function createReservoirHud(p: Parts) {
       if (!im.getAttribute('src')) im.src = wanted;
     });
     at(p.count, 150, 80, 22, 13);
-    Object.assign(p.count.style, { minWidth: '0', padding: '0', border: '1px solid #b8893b', borderRadius: '4px', font: `700 ${10 * s}px/${11 * s}px 'Pixelify Sans',monospace` });
+    Object.assign(p.count.style, { minWidth: '0', padding: '0', border: '1px solid #b8893b', borderRadius: '4px', font: `700 ${10 * s}px/${11 * s}px 'Jersey Exp', sans-serif` });
     // Retain ammo/wear information without another large weapon socket.
     at(p.wcount, 62, 80, 28, 13);
-    p.wcount.style.font = `700 ${10 * s}px/${11 * s}px 'Pixelify Sans',monospace`;
+    p.wcount.style.font = `700 ${10 * s}px/${11 * s}px 'Jersey Exp', sans-serif`;
     paintAvatar();
     if (last) draw(last);
   }

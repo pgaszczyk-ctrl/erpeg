@@ -88,7 +88,7 @@ export function pinball(
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-label", tx("Podziemny pinball", "Underground pinball"));
-  root.innerHTML = `<style>#artillery-flight{z-index:10020;background:#141216;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:end;padding:24px;color:#1e1a24}#artillery-flight canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}#artillery-flight p{position:relative;font:600 17px 'Alegreya Sans',system-ui,sans-serif;background:#f6e7c6;padding:10px 18px;border:3px solid #1e1a24;box-shadow:4px 4px 0 #1e1a24;max-width:95%;text-align:center;margin:0 0 8px;transition:opacity .25s}#artillery-flight p.znika{opacity:0}#artillery-flight button{position:relative;min-height:44px;padding:10px 18px;border:3px solid #1e1a24;box-shadow:3px 3px 0 #1e1a24;background:#e9b856;margin:4px;font:600 16px 'Alegreya Sans',system-ui,sans-serif}</style><canvas></canvas><p aria-live="polite"></p>`;
+  root.innerHTML = `<style>#artillery-flight{z-index:10020;background:#141216;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:end;padding:24px;color:#1e1a24}#artillery-flight canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}#artillery-flight p{position:relative;font:600 17px 'Jersey Exp',sans-serif;background:#f6e7c6;padding:10px 18px;border:3px solid #1e1a24;box-shadow:4px 4px 0 #1e1a24;max-width:95%;text-align:center;margin:0 0 8px;transition:opacity .25s}#artillery-flight p.znika{opacity:0}#artillery-flight button{position:relative;min-height:44px;padding:10px 18px;border:3px solid #1e1a24;box-shadow:3px 3px 0 #1e1a24;background:#e9b856;margin:4px;font:600 16px 'Jersey Exp',sans-serif}</style><canvas></canvas><p aria-live="polite"></p>`;
   const canvas = root.querySelector("canvas")!;
   const ctx = canvas.getContext("2d")!;
   const text = root.querySelector("p")!;
@@ -338,7 +338,7 @@ export function pinball(
     ctx.strokeStyle = "#1e1a24";
     ctx.stroke();
     const tekst = tx("WHOOP!", "WHOOSH!");
-    ctx.font = `900 ${Math.round(R * 0.55)}px 'Alegreya Sans', Impact, system-ui, sans-serif`;
+    ctx.font = `900 ${Math.round(R * 0.55)}px 'Jersey Exp Gruby', sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";

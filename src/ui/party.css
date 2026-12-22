@@ -1,14 +1,14 @@
 html #character .k-top .k-tabs:has([data-strona=party]) {grid-template-columns:repeat(6,minmax(0,1fr))}
 #character .k-tabs:has([data-strona=party]) .k-tab {padding-inline:6px;justify-content:center}
-.d-party,.d-status {font:600 17px 'Alegreya Sans',sans-serif;color:#f5e3bf}
+.d-party,.d-status {font:600 17px 'Jersey Exp',sans-serif;color:#f5e3bf}
 .d-party {display:flex;flex-direction:column;gap:12px}
 .d-party .d-line,.d-notice {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .d-party .d-notice {background:#443020;padding:10px;border:2px solid #130f0a}
 .d-party .d-gold,.d-party a {color:#ffd47e}
-.d-party strong {font:700 19px 'Pixelify Sans',sans-serif;overflow-wrap:anywhere}
+.d-party strong {font:700 19px 'Jersey Exp',sans-serif;overflow-wrap:anywhere}
 .d-party small {display:block;font-size:15px}
 .d-party button,.d-party input,.d-party select,#hud .d-signal-menu button {
-  background:#e2ae55;color:#28180c;font:700 17px 'Alegreya Sans',sans-serif;min-height:42px;padding:5px 13px;
+  background:#e2ae55;color:#28180c;font:700 17px 'Jersey Exp',sans-serif;min-height:42px;padding:5px 13px;
   border:2px solid #140f0b;box-shadow:inset 0 2px #f6dc9a,inset 0 -3px #a8742a,2px 3px #0e0907;cursor:pointer}
 .d-party button:hover,#hud .d-signal-menu button:hover {filter:brightness(1.15)}
 .d-party input,.d-party select {background:#f8eaca;box-shadow:inset 0 2px #b89a6a;flex:1;min-width:120px}
@@ -44,7 +44,7 @@ html #character .k-top .k-tabs:has([data-strona=party]) {grid-template-columns:r
 #hud .d-signal-menu [data-signal=ready] {left:calc(var(--hero-half)*.7 + 10px);top:0;transform:translateY(-50%)}
 #hud .d-signal-bubble {position:absolute;bottom:calc(var(--hero-half) + 8px);left:0;transform:translateX(-50%);
   background:#f6e5bb;color:#382417;box-shadow:2px 3px #130e09aa;border:2px solid #392819;padding:7px 10px;
-  font:700 16px 'Alegreya Sans',sans-serif;white-space:nowrap;pointer-events:none}
+  font:700 16px 'Jersey Exp',sans-serif;white-space:nowrap;pointer-events:none}
 #hud .d-signal-bubble::after {content:'';position:absolute;top:100%;left:50%;width:7px;height:7px;
   transform:translate(-50%,-3px) rotate(45deg);background:#f6e5bb;border-right:2px solid #392819;border-bottom:2px solid #392819}
 @media(max-height:500px),(max-width:740px) {
