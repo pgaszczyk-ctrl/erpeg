@@ -188,8 +188,8 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // w prawdziwym miejscu). Hasła i nagrody ustawia się w panelu admina.
   { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', zywiol: 'swiatlo', mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
   // Unique weapons are to be per country (owner: Excalibur only in England) – how it is found comes later.
-  { id: 'excalibur', nazwa: 'Excalibur', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
-    opis: 'Miecz z jeziora. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excalibura.' },
+  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
+    get opis() { return tx('Miecz legendarnego ducha. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excaliboo.', 'The sword of a legendary ghost. Requires level 10 and Strength 5. Its light and Excaliboo’s Radiance awaken at Strength 7.'); } },
   // Talizmany (miejsce na szyi): tylko w nagrodę za misje.
   { id: 'podkowa_szczescia', nazwa: 'Podkowa Szczęścia', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', opis: 'Dopóki ją nosisz, każdy potwór i każda rozbita banda dają 10% więcej monet.' },
   { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', zywiol: 'piorun',
@@ -246,15 +246,18 @@ for (const p of PRZEDMIOTY) if (p.miejsce === 'bron') p.wymaganySkill = WYMAGANI
 
 /** Five qualities for the three families whose ranges the owner approved (29 Oct 2026).
  * Existing IDs are the ordinary quality; never rename save/quest identifiers. */
+/** Jakość w nazwie jako gwiazdki: „Stalowy miecz ★★★”. */
+const zGwiazdkami = (nazwa: string, q: number) => `${nazwa} ${'★'.repeat(q + 1)}`;
+export const nazwaBezJakosci = (nazwa: string) => nazwa.replace(/\s*(★+| — .*)$/, '');
 export const JAKOSCI_BRONI = ['Kiepski', 'Zwykły', 'Solidny', 'Doskonały', 'Mistrzowski'];
 const RODZINY_BRONI: [string, number, number][] = [['kijek', 3, 5], ['zelazny', 5, 7], ['stalowy', 7, 10]];
 for (const [id, min, max] of RODZINY_BRONI) {
   const p = PRZEDMIOTY.find(p => p.id === id)!;
   const nazwa = p.nazwa;
   p.baza = id; p.jakosc = 1; p.obrazenia = [min + 1, max + 1];
-  p.nazwa = `${nazwa} — ${JAKOSCI_BRONI[1].toLowerCase()}`;
+  p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
-    nazwa: `${nazwa} — ${JAKOSCI_BRONI[q].toLowerCase()}`, obrazenia: [min + q, max + q] });
+    nazwa: zGwiazdkami(nazwa, q), obrazenia: [min + q, max + q] });
 }
 
 /** Armour qualities share save IDs and artwork with their ordinary variant. */
@@ -268,9 +271,9 @@ for (const [id, wartosci] of RODZINY_PANCERZA) {
   const p = PRZEDMIOTY.find(p => p.id === id)!;
   const nazwa = p.nazwa;
   p.baza = id; p.jakosc = 1; p.moc = wartosci[1];
-  p.nazwa = `${nazwa} — jakość: ${JAKOSCI_PANCERZA[1].toLowerCase()}`;
+  p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
-    nazwa: `${nazwa} — jakość: ${JAKOSCI_PANCERZA[q].toLowerCase()}`, moc: wartosci[q] });
+    nazwa: zGwiazdkami(nazwa, q), moc: wartosci[q] });
 }
 
 /** Talizman szybkości (efekt 'szybkosc'): o tyle szybciej chodzisz za każdy noszony. */

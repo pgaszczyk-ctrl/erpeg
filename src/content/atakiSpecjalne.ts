@@ -92,7 +92,7 @@ export const ATAKI_SPECJALNE: AtakSpecjalny[] = [
     animacja: 'Własny pocisk: fioletowa kula arkanu; przy trafieniu fioletowy pierścień z czterema promieniami.', gif: true,
   },
   {
-    id: 'blask', nazwa: 'Blask Excalibura', ikona: '☀', skad: 'Excalibur (moc od krzepy 7)', status: 'prod',
+    id: 'blask', nazwa: 'Blask Excaliboo', ikona: '☀', skad: 'Excaliboo (moc od krzepy 7)', status: 'prod',
     zasieg: blisko(S.blask.zasieg), szerokosc: '360° – dookoła', sila: `${razy(S.blask.mnoznik)} zwykłego ciosu, światło`,
     efekty: [`oślepienie ${(S.blask.oslepienieMs / 1000).toString().replace('.', ',')} s`, 'nieumarli ×2'],
     animacja: 'Złoty pierścień światła rosnący od bohatera.', gif: true,

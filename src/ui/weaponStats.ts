@@ -1,6 +1,6 @@
 import { styl } from '../balans/style';
 import { WALKA } from '../content/walka';
-import { UMIEJETNOSCI, type Przedmiot } from '../content/przedmioty';
+import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedmioty';
 import { gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
@@ -43,7 +43,7 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
       [tx('Czas zamachu','Swing time'), '+'+Math.round((s.czas-1)*100)+'%'],
       [tx('Kondycja','Stamina'), '×'+s.koszt],
       [tx('Efekt','Effect'), p.oburacz==='miecz' ? tx('Drugi cel 38%','2nd target 38%') :
-        p.oburacz==='topor' ? tx('Krwawienie','Bleeding') : tx('Przebicie i zachwianie','Pierce and stagger')]);
+        p.oburacz==='topor' ? tx('Zadrapanie','Scratch') : tx('Przebicie i zachwianie','Pierce and stagger')]);
   }
   return rows;
 }
@@ -77,7 +77,6 @@ const englishNames: Record<string, string> = {
 
 export function cardName(p: Przedmiot) {
   const name = p.miejsce === 'bron' ? englishNames[p.baza ?? p.id] : undefined;
-  if (!name) return p.nazwa;
-  const quality = p.jakosc === undefined ? undefined : ['poor', 'ordinary', 'solid', 'excellent', 'masterwork'][p.jakosc];
-  return tx(p.nazwa, quality ? name + ' — ' + quality : name);
+  if (!name) return nazwaBezJakosci(p.nazwa);
+  return tx(nazwaBezJakosci(p.nazwa), name);
 }

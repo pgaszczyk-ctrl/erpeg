@@ -1,3 +1,5 @@
+import { nazwaBezJakosci } from '../content/przedmioty';
+import { gwiazdkiPrzedmiotu } from '../content/rzadkosc';
 import { tx } from '../i18n';
 import { cardName, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import type { Przedmiot } from '../content/przedmioty';
@@ -63,10 +65,11 @@ export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy'
     const left = mode === 'owned' ? condition(p.id)?.left : undefined;
     stats.push([tx('Wytrzymałość', 'Durability'), `${left ?? p.wytrzymalosc}/${p.wytrzymalosc}`]);
   }
+  const stars = gwiazdkiPrzedmiotu(p.id);
   const category: ShopCategory = p.pojazd || p.narzedzie ? 'supplies' : p.rodzaj === 'magia' ? 'magic'
     : p.miejsce === 'bron' ? 'weapons' : 'armour';
   return {
-    id: `buy:${p.id}`, itemId: p.id, index, name: shopName(p), category, picture: itemPictureUrl(p.id), pictureLarge: itemLargeUrl(p.id),
+    id: `buy:${p.id}`, itemId: p.id, index, name: shopName(p) + (stars ? ` ${'★'.repeat(stars)}` : ''), category, picture: itemPictureUrl(p.id), pictureLarge: itemLargeUrl(p.id),
     description: tx(p.opis ?? '', descriptionsEN[p.baza ?? p.id] ?? p.opis ?? ''),
     stats,
     price: p.cenaDiamenty ?? price, diamonds: !!p.cenaDiamenty, action: tx('Kup', 'Buy'), refresh: true,
@@ -127,7 +130,6 @@ const descriptionsEN: Record<string, string> = {
   hamburger: 'Made entirely from vegetables. Healing uses potions and edible crops first.',
   podkowa_szczescia: 'Wear it to earn 10% more coins from monsters and gangs.',
   swietlisty: 'See 50% farther and burn undead foes with light.',
-  excalibur: 'A sword from the lake. Requires level 10 and Strength 5. Its light and special attack awaken at Strength 7.',
   gromowladny: 'At level 8 and Strength 6, strikes nearby foes with lightning. With Focus 3, lightning may jump between enemies.',
   karabin_trybunal: 'A steam-powered sniper rifle. Pass judgement from afar.',
   gwizdek_maszynisty: 'A brass steam whistle. Wear it to walk 4% faster.',
@@ -156,8 +158,7 @@ const equipmentEN: Record<string, string> = {
 export function shopName(p: Przedmiot) {
   const name = equipmentEN[p.baza ?? p.id];
   if (!name) return cardName(p);
-  const quality = p.jakosc === undefined ? '' : ' — ' + ['poor', 'ordinary', 'good', 'great', 'excellent'][p.jakosc];
-  return tx(p.nazwa, name + quality);
+  return tx(nazwaBezJakosci(p.nazwa), name);
 }
 
 const goodsEN: Record<Owoc, string> = {

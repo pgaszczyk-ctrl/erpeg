@@ -35,12 +35,15 @@ export function goodsN(s: Goods) {
   return Object.values(s.counts).reduce((a, b) => a + (b ?? 0), 0);
 }
 
+/** Ids of magic items (`stalowy~mroz2#k7f3a2`, docs/przedmioty-magiczne.md): this version can't use them yet, but must never delete them. */
+const ID_MAGICZNE = /^[a-z0-9_]{1,40}(?=[~#])(~[a-z0-9.]{1,60})?(#[a-z0-9]{6})?$/;
+
 /** A slot from an old save ({ fruit, n }) or a new one. */
 export function normalizeSlot(s: unknown): Slot | null {
   const o = s as { item?: string; fruit?: Owoc; n?: number; goods?: Grupa; counts?: Goods['counts']; esencja?: string } | null;
   if (!o || item(o.item)?.pojazd) return null;
   if (o.esencja) return esencja(o.esencja) ? { esencja: o.esencja } : null;
-  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item)) ? { item: o.item } : null;
+  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item) || ID_MAGICZNE.test(o.item)) ? { item: o.item } : null;
   if (o.goods && GRUPY[o.goods]) return { goods: o.goods, counts: { ...o.counts } };
   if (o.fruit && OWOCE[o.fruit] && o.n) return { goods: OWOCE[o.fruit].grupa, counts: { [o.fruit]: o.n } };
   return null;
@@ -180,7 +183,7 @@ export function loadGear(save: {
   for (const [id, n] of Object.entries(save.zuzycie ?? {})) {
     const p = item(id);
     if (p?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, p.wytrzymalosc);
-    else if (!p && /^nowy_[a-z0-9_]{1,27}$/.test(id) && Number.isFinite(n) && n > 0) g.wear[id] = n;
+    else if (!p && (/^nowy_[a-z0-9_]{1,27}$/.test(id) || ID_MAGICZNE.test(id)) && Number.isFinite(n) && n > 0) g.wear[id] = n;
   }
   // Characters from before arrows get a full quiver, so their bow keeps working.
   const fill = (n: number | undefined, start: number) => Math.max(0, Math.min(STRZALY.kolczan, Math.round(n ?? start)));

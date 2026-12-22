@@ -617,10 +617,10 @@
       #character .weapon-card .c-card-icon { width: 128px; height: 140px; background: radial-gradient(ellipse, #73532c, #291b12); position: relative; }
       #character .weapon-card .c-card-icon .item-ico { width: 112px; height: 112px; object-fit: contain; image-rendering: pixelated; }
       .weapon-quality { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); width: calc(100% - 10px); max-width: 32px; pointer-events: none; }
-      .weapon-quality i { display: block; box-sizing: border-box; min-width: 0; height: 5px; background: #382d25; border: 1px solid #160f0a; }
+      .weapon-quality i { display: block; min-width: 0; aspect-ratio: 1; background: #6b563f; clip-path: polygon(50% 0, 64% 34%, 100% 38%, 73% 62%, 82% 100%, 50% 79%, 18% 100%, 27% 62%, 0 38%, 36% 34%); }
       .weapon-quality i.filled { background: #ffcf64; }
+      .weapon-quality { filter: drop-shadow(0 0 1px #160f0a) drop-shadow(0 1px 0 #160f0a); }
       #character .weapon-card .weapon-quality { bottom: 7px; max-width: 48px; gap: 3px; }
-      #character .weapon-card .weapon-quality i { height: 7px; }
       .sl-cell > .weapon-quality { z-index: 2; bottom: 3px; }
       .sl-cell:has(> .weapon-quality) .sl-pic { transform: translateY(-3px); }
       #character .weapon-card .c-stat { gap: 8px; flex-wrap: wrap; }

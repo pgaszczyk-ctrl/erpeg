@@ -1,7 +1,7 @@
 # Przedmioty magiczne: gwiazdki, kolory i cechy (propozycja, 22 XII 2026)
 
-Status: **niepodłączone**. Nowe są tylko `src/content/afiksy.ts`, `src/content/zaklecia.ts`, `scripts/tests/afiksy.{mjs,ts}` i ten plik.
-Gra ich nie importuje. Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
+Status: krok 1 (kolory i gwiazdki) wydany w 1.150; z kroku 2 działa tylko ochrona nieznanych id przed skasowaniem. Reszta **niepodłączona**.
+Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
 
 ## Zasada
 

@@ -6,7 +6,7 @@ import { BRON_BANDYTOW, KOSCI, SPRZET_SZEFA } from './sprzetZLupu';
 // albo 3 złota. Stosowane w trybie „nowej walki” (walka/live.ts); bez ustawień stworek daje to, co zawsze.
 // Bez Phasera – używa tego też panel admina.
 import { ZALOGI } from './forty';
-import { PRZEDMIOTY } from './przedmioty';
+import { PRZEDMIOTY, nazwaBezJakosci } from './przedmioty';
 import { OWOCE, type Owoc } from './sklepy';
 import { AMUNICJA, type Amunicja } from './zuzycie';
 
@@ -109,7 +109,7 @@ export function lupOpcje(): { id: string; nazwa: string; grupa: string }[] {
     { id: 'mikstura', nazwa: 'Mikstura leczenia', grupa: 'Leczenie' },
     ...(Object.keys(OWOCE) as Owoc[]).filter((k) => k !== 'mikstura').map((k) => ({ id: k, nazwa: OWOCE[k].nazwa, grupa: 'Towary' })),
     ...(Object.keys(AMUNICJA) as Amunicja[]).map((k) => ({ id: k, nazwa: AMUNICJA[k].nazwa, grupa: 'Amunicja' })),
-    ...PRZEDMIOTY.filter(p => p.baza === p.id).map(p => ({ id: `los_${p.id}`, nazwa: `${p.nazwa.split(' — ')[0]} — losowa jakość (21/22/25/22/10%)`, grupa: p.miejsce === 'bron' ? 'Broń — losowa jakość' : 'Pancerze — losowa jakość' })),
+    ...PRZEDMIOTY.filter(p => p.baza === p.id).map(p => ({ id: `los_${p.id}`, nazwa: `${nazwaBezJakosci(p.nazwa)} — losowa jakość (21/22/25/22/10%)`, grupa: p.miejsce === 'bron' ? 'Broń — losowa jakość' : 'Pancerze — losowa jakość' })),
     ...PRZEDMIOTY.map((p) => ({ id: p.id, nazwa: `${p.nazwa}${p.obrazenia ? ` (${p.obrazenia.join('–')})` : ''}`, grupa: p.miejsce === 'bron' ? 'Broń — rodzaj i jakość' : ['zbroja', 'helm', 'buty'].includes(p.miejsce) ? 'Pancerze — rodzaj i jakość' : 'Przedmioty' })),
   ];
 }

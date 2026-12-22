@@ -246,6 +246,10 @@ export interface Wiesc {
 /** „Co nowego” – newest first. Written for players, short and without jargon. Update with each release. */
 export const NOWOSCI: Wiesc[] = [
   {
+    data: '22.12.2026', tytul: { pl: 'Kolor to magia, gwiazdki to jakość', en: 'Colour is magic, stars are quality' },
+    tresc: { pl: 'Jakość broni i pancerza pokazują teraz gwiazdki, od jednej do pięciu. Kolor zostaje dla magii: biały sprzęt jest zwykły, niebieski ma magiczną właściwość, a złoty jest jedyny w swoim rodzaju. Siła Twoich rzeczy się nie zmieniła. Excalibur nazywa się teraz Excaliboo i podobno mieszka w nim duch.', en: 'Stars, one to five, now show the quality of weapons and armour. Colour is kept for magic: white gear is ordinary, blue has a magical property and gold is one of a kind. Your things are as strong as before. Excalibur is now called Excaliboo, and they say a ghost lives in it.' },
+  },
+  {
     data: '07.12.2026', tytul: { pl: 'Rozmowy pisane na żywo', en: 'Talks written as you watch' },
     tresc: { pl: 'Rozmowy i zadania pojawiają się litera po literze. Dotknięcie pokazuje od razu cały akapit, a odpowiedzi czekają, aż przeczytasz wszystko. Tempo zmienisz w Ustawieniach (wolno, normalnie, szybko, od razu). Przy tworzeniu postaci wariant przygody wybierasz z dużych kart – przesuń palcem albo użyj strzałek.', en: 'Talks and quests now appear letter by letter. A tap shows the whole paragraph at once, and the answers wait until you have read it all. Change the pace in Settings (slow, normal, fast, instant). When you create a character, pick the adventure mode from big cards – swipe or use the arrow keys.' },
   },

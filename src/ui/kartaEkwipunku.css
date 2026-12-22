@@ -14,8 +14,7 @@
 #character .k-wrap .k-card .c-card-icon { width:52px; height:56px }
 #character .k-wrap .k-card .c-card-icon .item-ico { width:100%;height:100% }
 #character .k-wrap .k-card .c-card-name { font-size:clamp(15px,6cqi,21px);line-height:1.04;hyphens:auto }
-#character .k-card .weapon-quality { bottom:0;max-width:38px;gap:1px }
-#character .k-card .weapon-quality i { height:4px }
+#character .k-card .weapon-quality { bottom:0;max-width:64px;gap:2px }
 .k-operacje {display:flex;gap:4px}
 #character .k-akcja {
   position:relative;display:grid;place-items:center;cursor:pointer;box-sizing:border-box;

@@ -1103,7 +1103,7 @@ function itemCard(id: string, offHand: boolean) {
   const big = card.classList.contains('weapon-card') ? itemLargeUrl(id) : null;
   const pic = icon.querySelector('img');
   if (big && pic && big !== pic.getAttribute('src')) { pic.src = big; pic.classList.add('item-hd'); }
-  if (it?.jakosc !== undefined) { const dots = qualityDots(id); if (dots) icon.append(dots); }
+  const dots = qualityDots(id); if (dots) icon.append(dots);
   head.append(icon, el('div', 'c-card-name', it ? shopName(it) : id));
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);

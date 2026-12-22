@@ -1,5 +1,6 @@
 // ============================================================================
-//  PRZEDMIOTY MAGICZNE – PROPOZYCJA, JESZCZE NIEPODŁĄCZONA DO GRY (22 XII 2026)
+//  PRZEDMIOTY MAGICZNE (22 XII 2026). W grze działa na razie tylko `grupaPrzedmiotu` (kto ma gwiazdki);
+//  cechy, losowanie i nowe liczby gwiazdek czekają na decyzję właściciela.
 //
 //  Gwiazdki = jakość wykonania (obrażenia, pancerz). Kolor = liczba cech magicznych:
 //    biały 0 · niebieski 1 · żółty 2 (przedrostek + przyrostek) · fioletowy 3 (dodatkowo Moc) · złoty = imienny.
@@ -222,8 +223,8 @@ const RODZAJE: [RegExp, Rodzaj][] = [
 export function rodzajNazwy(nazwa: string): Rodzaj | null {
   return RODZAJE.find(([wzor]) => wzor.test(nazwa))?.[1] ?? null;
 }
-/** „Stalowy miecz — solidny” → „Stalowy miecz”: jakość pokazują gwiazdki. */
-export const nazwaBezJakosci = (nazwa: string) => nazwa.split(' — ')[0];
+/** „Stalowy miecz ★★★” → „Stalowy miecz”: jakość pokazują gwiazdki. */
+export const nazwaBezJakosci = (nazwa: string) => nazwa.replace(/\s*(★+| — .*)$/, '');
 const zMalej = (s: string) => (s === 'Rope Dart' ? s : s[0].toLowerCase() + s.slice(1));
 
 /** Pełna nazwa; przy fiolecie najpierw nazwa własna. `bazowa` musi być w tym samym języku co `jezyk` (odmiana tylko po polsku). */

@@ -6461,7 +6461,7 @@ export class GameScene extends Phaser.Scene {
     if (zKufra) return item;
     this.time.delayedCall(opozn + 520, () => {
       if (!item.active) return;
-      const nazwa = it.nazwa.split(' — ')[0];
+      const nazwa = it.nazwa;
       // Several finds at once: names stack upwards instead of covering each other.
       const teraz = this.time.now;
       this.lupNapisy = this.lupNapisy.filter((t) => teraz - t < 1500);
