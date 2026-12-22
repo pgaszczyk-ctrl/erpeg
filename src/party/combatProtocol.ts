@@ -21,7 +21,9 @@ export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;
   driver: number | null; nextAt: number | null; closed: boolean;
   enemies: CombatEnemy[];
-  ack: null | { actionId: string; lifeId: string; damage: number; duplicate: boolean };
+  ack: null | { actionId: string; lifeId: string; damage: number; duplicate: boolean;
+    /** The server rolled a bow critical or a crushing blow (1.153). */
+    special?: 'crit' | 'crush' | null };
   error?: 'late' | 'dead' | 'range' | 'cooldown' | 'conflict' | 'wave' | 'nearby';
 };
 export type CombatResult = CombatSnapshot | { error: 'denied' | 'invalid' | 'missing' | 'limit' };

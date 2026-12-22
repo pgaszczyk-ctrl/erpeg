@@ -15,7 +15,7 @@ import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEne
 
 type Body = {
   solo:ReturnType<Slime['stanZycia']>; enemy:Slime; slot:string; life:string; driver:number; version:number;
-  strikes:{effect:Effect;amount:number;ranged:boolean;cmd?:CombatCommand;confirm:(amount:number)=>void;sent:number}[];
+  strikes:{effect:Effect;amount:number;ranged:boolean;cmd?:CombatCommand;confirm:(amount:number,krytyk?:boolean)=>void;sent:number}[];
   x:number; y:number;
 };
 type Group={
@@ -265,7 +265,7 @@ export class SurfaceCombat {
       }
       if(s.chasing||e.hp<e.maxHp)s.walkaDo=time+5000;
       if(cmd.op==='hit' && cmd.lifeId===e.lifeId && (r.error||r.ack?.actionId===cmd.actionId)){
-        b.strikes.shift()?.confirm(r.ack?.damage??0);
+        b.strikes.shift()?.confirm(r.ack?.damage??0,!!r.ack?.special);
       }
       if(b.strikes.length) this.next=0;
       const target=e.target===seat;

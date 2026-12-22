@@ -7,7 +7,7 @@ import { zTabeli } from './walka';
  * dostał tylko trochę dłuższą. Dzikie smoki tak samo (GameScene.dragonFight); Cień smoka ma życie liczone w ciosach bohatera.
  * Walki drużynowe liczy serwer (własna tabela życia, bez tego mnożnika).
  */
-const BOSSOWIE: ReadonlySet<RodzajWroga> = new Set([
+export const BOSSOWIE: ReadonlySet<RodzajWroga> = new Set([
   'koziol', 'herszt', 'wielki_herszt', 'upior', 'krasnolud_wodz', 'rabus_herszt', 'kajman_stary', 'szczurzy_krol',
   'borowy', 'baba_wodna', 'poludnica', 'licho',
 ]);

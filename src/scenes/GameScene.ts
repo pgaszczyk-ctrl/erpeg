@@ -10686,7 +10686,7 @@ export class GameScene extends Phaser.Scene {
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
-          // The server counts party fights itself and doesn't know criticals yet – no promise of one there.
+          // In a party fight the server rolls its own critical (docs/sql/party_krytyki_153.sql).
           const krytyk = shot.skill === 'luk' && !foe.cwiczebny && !foe.partyHit && Math.random() < szansaKrytyku(shot.weapon);
           const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
           const hpPrzed = foe.hp;

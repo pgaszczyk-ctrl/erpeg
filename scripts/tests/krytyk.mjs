@@ -11,7 +11,7 @@ function compile(file){
  const out=js.replaceAll('import.meta.env.VITE_TEST', "'1'").replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
  const dest=path.join(root,path.relative(path.resolve('src'),file)).replace(/\.ts$/,'.js');mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,out);
 }
-compile('src/inventory.ts');
+compile('src/inventory.ts');compile('src/content/bossowie.ts');
 const inv=await import(path.join(root,'inventory.js'));
 const {PRZEDMIOTY}=await import(path.join(root,'content/przedmioty.js'));
 for(const p of PRZEDMIOTY) if(p.krytyk!==undefined) assert(p.krytyk>=2&&p.krytyk<=10,p.id);
@@ -25,4 +25,6 @@ console.log({start,sredni,sredniZloty,best,metal});
 assert(sredni>=33&&sredniZloty>=37&&sredniZloty<=42);assert.equal(best,67);
 assert(!PRZEDMIOTY.some(p=>p.miejsce==='talizman'&&p.krytyk));
 assert.deepEqual(PRZEDMIOTY.filter(p=>p.miejsce==='bron'&&inv.miazdzaca(p)).map(p=>p.baza??p.id).filter((x,i,a)=>a.indexOf(x)===i).sort(),['buzdygan','mlot_burzowy','mlot_dwureczny','mlot_kowalski','topor_drwalski','topor_dwureczny']);assert.equal(metal,30);
+// Every item's name and description can be read (1.151: the hunter's jerkin's description called itself and hung every shop).
+for(const p of PRZEDMIOTY) assert(typeof p.nazwa==='string'&&p.nazwa&&(p.opis===undefined||typeof p.opis==='string'),p.id);
 console.log('PASS');
