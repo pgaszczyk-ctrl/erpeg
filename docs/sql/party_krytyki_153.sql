@@ -108,7 +108,7 @@ update party_d02_private.combat_kind set grade='elita' where kind in ('duzy_szcz
 create function party_d02_private.boss_life(rid uuid, center_pt jsonb, cutoff timestamptz) returns numeric
 language sql stable set search_path=pg_catalog,party_d02_private,pg_temp as $$
   select round(coalesce(1.2+1.3*(max(l.lvl)-1)/19.0,1.2),4)
-  from members m join public.players p on p.id=m.player join combat_level l on l.xp<=p.exp
+  from members m join public.players p on p.id=m.player join combat_level l on l.xp<=p.exp::numeric
   where m.room=rid and m.moved>=cutoff and (m.pose->>'level')::numeric=0 and metres(m.pose,center_pt)<=200
 $$;
 

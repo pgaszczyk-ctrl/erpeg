@@ -5,6 +5,7 @@ import {preview} from 'vite';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {wejdz,zapamietaj} from './wejscie.mjs';
 import {validCode} from '../../src/party/protocol.ts';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {PGlite} = createRequire(import.meta.url)(process.env.PGLITE_MODULE || '@electric-sql/pglite');
@@ -52,6 +53,11 @@ for (const name of attackNames) {
 }
 await db.exec(fs.readFileSync('docs/sql/party_d02.sql','utf8'));
 for(const file of ['party_combat_d04','party_rewards_d06','party_d05','party_spacing_d07'])
+  await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+// The server as deployed: shared EXP weights, the imp guard and 1.153's criticals, crushing blows and bosses' life.
+await db.exec("alter table party_d02_private.combat_credit add column if not exists xp_weights jsonb");
+await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
+for(const file of ['party_combat_przed_153','party_krytyki_153'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
@@ -112,6 +118,7 @@ async function login(name,url,mobile) {
     player.save.swordSkill=5;
     player.save.equip={bron:'rycerski',zbroja:'kolczuga',helm:mobile?'skorzany_helm':'zelazny_helm',dystans:'tarcza_okuta'};
   }
+  await zapamietaj(ctx,name,player.idik);
   await ctx.addInitScript(n=>localStorage.setItem('exp-wyglad-pokazany:'+n.toLowerCase(),'1'),name);
   let logged = false;
   await ctx.route('**/*',async r=>{
@@ -188,22 +195,9 @@ async function login(name,url,mobile) {
     await p.evaluate(()=>{const s=__game.scene.getScene('game');__game.scene.getScene('ui').closeDialog();s.witam=false;s.scene.resume();s.game.sound.mute=true;s.player.ochronaM=0});
     return p;
   }
+  // Since 1.148 the device remembers the character: no code form (wejscie.mjs).
   await p.goto(url);
-  const openLogin = async () => {
-    if (realm==='prod') await p.getByRole('button',{name:/^(Wczytaj postać|Load character)$/}).click();
-  };
-  await openLogin();
-  const input = p.locator('#menu [name=username]');
-  await input.waitFor({timeout:60000});
-  assert(!logged && !new URL(p.url()).hash);
-  if (mobile) {
-    await p.reload(); await openLogin();
-    await input.waitFor();
-    assert(!logged);
-  }
-  await input.fill(name);
-  await p.locator('#menu [name=password]').fill(player.idik);
-  await p.locator('#menu button[type=submit]').click();
+  await wejdz(p,name);
   await p.waitForFunction(()=>window.__game?.scene.isActive('game') && document.querySelector('#loading-map')?.hidden,null,{timeout:120000});
   assert(logged);
   assert.equal(await p.evaluate(()=>__session.name),name);
@@ -328,7 +322,7 @@ async function check() {
     console.log('visible',remoteB,remoteA);
     await shot(a,'world-PC'); await shot(b,'world-phone');
     if(process.env.PARTY_COMBAT){
-      await (await import('./party-combat-browser.mjs')).fight(a,b,shot,network);
+      await (await import('./party-combat-browser.mjs')).fight(a,b,shot,network,db);
       assert(network.saves>=2);
       assert.deepEqual(errors,[]);
       return;

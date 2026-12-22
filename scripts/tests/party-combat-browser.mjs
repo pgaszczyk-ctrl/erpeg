@@ -2,20 +2,20 @@ import assert from 'node:assert/strict';
 
 // Two separate browser contexts. Spawn the same fixed surface slot in each
 // renderer, let normal updates discover it, strike via the engine hit path.
-export async function fight(a,b,shot,network) {
-  const spawn=async (p,id=1)=>p.evaluate(id=>{
+export async function fight(a,b,shot,network,db) {
+  const spawn=async (p,id=1,kind='wielki_glut')=>p.evaluate(([id,kind])=>{
     const s=__game.scene.getScene('game');
     const x=13311,y=4925;
     s.player.setPosition(x-5,y);
     s.player.ochronaM=0;
     s.player.heal(100);
-    const e=s.spawnEnemy(x,y,undefined,'wielki_glut',true);
+    const e=s.spawnEnemy(x,y,undefined,kind,true);
     e.grupaUliczna=true;
     e.setData('worldSlot',['fixture',id]);
     window.foe=e;
     window.beforeExp=__session.exp;
     window.kills=__session.stats.kills[e.kindId]??0;
-  },id);
+  },[id,kind]);
   const hit=p=>p.evaluate(()=>{
     const s=__game.scene.getScene('game'),e=window.foe;
     if(!e.active || e.isDead) return false;
@@ -62,6 +62,18 @@ export async function fight(a,b,shot,network) {
   await a.waitForTimeout(1500);
   assert.deepEqual((await pair()).map(x=>[x.exp,x.kills]),both.map(x=>[x.exp,1]));
   assert.deepEqual(both.map(x=>x.exp),[40,40]);
+  // 1.153: a boss has the life the strongest member needs, and the server's criticals show as such on the hitter's screen.
+  await db.exec(`reset role; update public.players set exp='242400',save=jsonb_set(jsonb_set(save,'{skills}','{"luk":114020}'),'{equip}',
+    '{"bron":"karabin_trybunal","dystans":"kolczan_zloty","zbroja":"kaftan_lowcy_jakosc4","helm":"skorzany_helm_jakosc4","buty":"skorzane_buty_jakosc4"}') where name='Arceus'; set role anon`);
+  await Promise.all([a,b].map(p=>spawn(p,3,'koziol')));
+  const [boss]=await until((x,y)=>x.life&&x.life===y.life&&x.hp===y.hp&&!x.dead,'boss spawn');
+  assert.equal(boss.hp,1200);
+  await b.evaluate(()=>{window.ciosy=[];__game.scene.getScene('game').events.on('trafienie',t=>{if(t.cel===foe&&t.fx.bohater)ciosy.push([+t.ile.toFixed(1),!!t.fx.krytyk])})});
+  for(let i=0;i<60 && !(await state(b)).dead;i++){await hit(b);await b.waitForTimeout(500);if(i===4)await shot(b,'boss-phone')}
+  const [,koniec]=await until((x,y)=>x.dead&&y.dead,'boss beaten');
+  const ciosy=await b.evaluate(()=>ciosy), sumy=k=>ciosy.filter(c=>c[1]===k).map(c=>c[0]);
+  console.log('boss',boss.hp,'zwykłe',sumy(false),'krytyczne',sumy(true));
+  assert(sumy(true).length>0);assert(Math.max(...sumy(true))>Math.max(0,...sumy(false))*1.5);assert(koniec.kills>=1);
   await Promise.all([a,b].map(p=>spawn(p,2)));
   const [fresh]=await until((x,y)=>x.life&&x.life===y.life&&x.driver===initial.driver,'second spawn');
   await hit(b);
