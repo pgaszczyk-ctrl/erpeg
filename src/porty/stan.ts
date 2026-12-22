@@ -1,6 +1,6 @@
 export type Etap='mira'|'bilet'|'tablica'|'archiwum'|'alma'|'powrot'|'zloz'|'gotowe'
 export interface F07 {
- version:1; etap:Etap; A:string; B:string; B1:string; C?:string
+ version:1; portRev?:string; etap:Etap; A:string; B:string; B1:string; C?:string
  odpowiedzi:string[]; numer:string; pieczec?:string; oprawa:boolean; odpis?:string
  kursy:string[]; wspomnienie?:{tekst:string;wybor:number[]}
  dojazd?:{m:string;lat:number;lon:number;used:boolean;back:boolean}
