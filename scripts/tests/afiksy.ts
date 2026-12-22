@@ -103,26 +103,29 @@ for (const p of magiczne.filter((x) => x.miejsce === 'bron' && (!x.baza || x.baz
   ok(w[4] > w[0] && w[4] / w[1] <= 1.25, `5★ do 2★: ${p.id} ${(w[4] / w[1]).toFixed(2)}`);
 }
 
-// 7. Losowanie: progi poziomów są twarde, a szanse zgodne z tabelą.
-const N = 200000;
-for (const zr of Object.keys(A.SZANSE_KOLORU) as A.ZrodloLupu[]) {
-  ok(rowne(A.SZANSE_GWIAZDEK[zr].reduce((a, b) => a + b, 0), 100), `suma gwiazdek ${zr}`);
-  for (const poziom of [1, 3, 4, 9, 10, 19, 20, 24, 25]) {
-    const ile4: Record<string, number> = {}; let maxGw = 0;
-    for (let i = 0; i < N / 10; i++) {
-      const k = A.losujKolor(zr, poziom, los); ile4[k] = (ile4[k] ?? 0) + 1;
-      ok(poziom >= A.KOLORY[k].odPoziomu, `${k} na poziomie ${poziom}`);
-      maxGw = Math.max(maxGw, A.losujGwiazdki(zr, poziom, los));
-    }
-    ok(maxGw <= (poziom < 3 ? 2 : poziom < 8 ? 3 : poziom < 15 ? 4 : 5), `gwiazdki na poziomie ${poziom}`);
+// 7. Losowanie: wzór właściciela, premia za poziom gracza, fiolet tylko z hersztów.
+ok(rowne(A.szansaKoloru('zolty', 'zwykly', 3, 20), 1.5), 'właściciel: 3 gwiazdki i 20. poziom = 1,5%');
+const naZabicie = (w: number, p: number) => A.SZANSA_SPRZETU[w - 1] / 100 * A.szansaKoloru('zolty', 'zwykly', w, p) / 100;
+ok(Math.abs(1 / naZabicie(1, 2) - 100000) < 10000, `2. poziom: jeden żółty na ${Math.round(1 / naZabicie(1, 2))} pokonanych`);
+const ZR = Object.keys(A.PREMIA_ZRODLA) as A.ZrodloLupu[], KOL = Object.keys(A.SZANSE_KOLORU) as (keyof typeof A.SZANSE_KOLORU)[];
+for (const zr of ZR) for (let w = 1; w <= 5; w++) for (let p = 1; p <= 40; p++) {
+  ok(KOL.reduce((a, k) => a + A.szansaKoloru(k, zr, w, p), 0) < 100, `suma szans ${zr} ${w} ${p}`);
+  for (const k of KOL) {
+    ok(A.szansaKoloru(k, zr, w, p + 1) >= A.szansaKoloru(k, zr, w, p) && (w === 5 || A.szansaKoloru(k, zr, w + 1, p) >= A.szansaKoloru(k, zr, w, p)), `szansa rośnie ${k} ${zr}`);
+    ok((k !== 'fioletowy' && k !== 'zloty') || (zr === 'szef' && w >= 3) || A.szansaKoloru(k, zr, w, p) === 0, `${k} tylko z hersztów`);
   }
-  let z = 0; for (let i = 0; i < N; i++) if (A.losujKolor(zr, 25, los) === 'zolty') z++;
-  ok(Math.abs(z / N * 100 - A.SZANSE_KOLORU[zr].zolty) < 0.15, `żółty ${zr} ${(z / N * 100).toFixed(2)}%`);
 }
-for (const [wrog, postac, maks] of [[1, 25, 1], [6, 4, 1], [3, 12, 2], [6, 12, 2], [6, 19, 2], [6, 20, 3]]) {
+for (const g of A.SZANSE_GWIAZDEK) ok(rowne(g.reduce((a, b) => a + b, 0), 100), 'suma gwiazdek');
+const N = 300000;
+for (const [zr, w, p] of [['zwykly', 3, 20], ['szef', 5, 25], ['ukryta', 4, 10]] as const) {
+  const ile: Record<string, number> = {};
+  for (let i = 0; i < N; i++) { const k = A.losujKolor(zr, w, p, los); ile[k] = (ile[k] ?? 0) + 1; }
+  for (const k of KOL) { const s = A.szansaKoloru(k, zr, w, p); ok(Math.abs((ile[k] ?? 0) / N * 100 - s) < 0.03 + 5 * Math.sqrt(s * 100 / N), `${k} ${zr}: ${((ile[k] ?? 0) / N * 100).toFixed(2)} zamiast ${s.toFixed(2)}`); }
+}
+for (const [wrog, maks] of [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [6, 3]]) {
   let n3 = 0;
-  for (let i = 0; i < 3000; i++) { const x = A.cechyO('bron', 2, wrog, postac, los); n3 = Math.max(n3, x.przyrostek!.stopien, x.przedrostek!.stopien); }
-  ok(n3 === maks, `wróg ${wrog}, postać ${postac}: najwyższy stopień ${n3}`);
+  for (let i = 0; i < 3000; i++) { const x = A.cechyO('bron', 2, wrog, los); n3 = Math.max(n3, x.przyrostek!.stopien, x.przedrostek!.stopien); }
+  ok(n3 === maks, `wróg ${wrog}: najwyższy stopień ${n3}`);
 }
 for (let i = 0; i < 20000; i++) {
   const x = A.losujCechy(item(i % 2 ? 'kolczuga' : 'stalowy'), 'ukryta', 6, 25, los);

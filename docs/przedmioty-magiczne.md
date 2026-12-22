@@ -51,12 +51,16 @@ z gwiazdkami +84%.
 
 ## Łup
 
-- Progi poziomu postaci są twarde, także przy zakładaniu (`wymaganyPoziom`): niebieski 4, żółty 10, fioletowy 20, złoty 25.
-- Szanse, gdy sprzęt już wypadł: `SZANSE_KOLORU`; gwiazdki: `SZANSE_GWIAZDEK`, 4★ od 8., 5★ od 15. poziomu.
-- Szacunek czasu (założenie: 4 szefów, 3 skrzynie, 2 rzeczy ze zwykłych wrogów na godzinę; NIE pomiar): niebieski ok. 2 h,
-  żółty ok. 20 h, fioletowy ok. 240 h, złoty ok. 360 h. Przed wdrożeniem policzyć prawdziwą liczbę znalezisk na godzinę.
-- W drużynie próg liczy się według poziomu postaci, która podnosi swój łup.
-- Złote i część fioletowych lepiej dawać też za trudne misje: 0,04% z szefa to za mało, żeby być celem samym w sobie.
+- Bez progów poziomu gracza. `szansaKoloru` = baza według siły wroga × (1 + 0,1 × poziom gracza, do 30.) × premia źródła.
+  Wzór właściciela: żółty z 3★ 0,5%, na 20. poziomie 1,5%. Na 2. poziomie z 1★ ok. 1 żółty na 100 000 pokonanych.
+- Procent dotyczy sprzętu, który wypadł. `SZANSA_SPRZETU` 2–6% na wroga z rękami zastępuje dzisiejsze „3% bandyta, 2% szkielet,
+  reszta nic” w `losujSprzet`. Zwierzęta nadal tylko trofea.
+- Fioletowe i złote tylko z hersztów: od siły 3 i od siły 4. Gwiazdki: `SZANSE_GWIAZDEK` według siły wroga.
+- Siła wroga = `Slime.poziomWroga`: teren daje 1–3 (`CityMap.huntStars`), piętro lochu do 5. Uwaga: na poziomie Rodzinnym
+  `huntStars` stworów to 0, więc do łupu brać gwiazdki TERENU, inaczej dzieci nigdy nie dostaną lepszych rzeczy.
+- W drużynie każdy losuje swój łup według własnego poziomu. Losowanie zostaje w `rozliczenie.ts`, żeby ponowne wczytanie nie dawało nowego rzutu.
+- Czasy w makiecie to szacunek (100 wrogów, w tym 40 z rękami, 4 hersztów, 3 skrzynie na godzinę), NIE pomiar.
+- Złote i część fioletowych lepiej dawać też za trudne misje: sam los to za mało, żeby były celem.
 
 ## Zaklęcia u kowala (`zaklecia.ts`)
 

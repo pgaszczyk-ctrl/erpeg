@@ -24,18 +24,16 @@ export function odmien(m: string, r: Rodzaj) {
 }
 
 export type Kolor = 'bialy' | 'niebieski' | 'zolty' | 'fioletowy' | 'zloty';
-/** `odPoziomu` = poziom POSTACI, od którego kolor wypada i od którego wolno go założyć (cudzy łup nie omija progu). */
-export const KOLORY: Record<Kolor, { nazwa: Txt; css: string; cech: number; cena: number; odPoziomu: number }> = {
-  bialy: { nazwa: { pl: 'Zwykły', en: 'Common' }, css: '#f2ead8', cech: 0, cena: 1, odPoziomu: 1 },
-  niebieski: { nazwa: { pl: 'Magiczny', en: 'Magic' }, css: '#72b8ff', cech: 1, cena: 1.5, odPoziomu: 4 },
-  zolty: { nazwa: { pl: 'Rzadki', en: 'Rare' }, css: '#ffe36c', cech: 2, cena: 2.5, odPoziomu: 10 },
-  fioletowy: { nazwa: { pl: 'Mityczny', en: 'Mythic' }, css: '#c27bff', cech: 3, cena: 5, odPoziomu: 20 },
-  zloty: { nazwa: { pl: 'Legendarny', en: 'Legendary' }, css: '#ffb347', cech: 0, cena: 1, odPoziomu: 25 },
+export const KOLORY: Record<Kolor, { nazwa: Txt; css: string; cech: number; cena: number }> = {
+  bialy: { nazwa: { pl: 'Zwykły', en: 'Common' }, css: '#f2ead8', cech: 0, cena: 1 },
+  niebieski: { nazwa: { pl: 'Magiczny', en: 'Magic' }, css: '#72b8ff', cech: 1, cena: 1.5 },
+  zolty: { nazwa: { pl: 'Rzadki', en: 'Rare' }, css: '#ffe36c', cech: 2, cena: 2.5 },
+  fioletowy: { nazwa: { pl: 'Mityczny', en: 'Mythic' }, css: '#c27bff', cech: 3, cena: 5 },
+  zloty: { nazwa: { pl: 'Legendarny', en: 'Legendary' }, css: '#ffb347', cech: 0, cena: 1 },
 };
 
-/** Stopień cechy wymaga i trudnego wroga (gwiazdki łowiska / piętro), i poziomu postaci. */
-export const STOPIEN_OD_POZIOMU = [1, 3, 6] as const;
-export const STOPIEN_OD_POSTACI = [4, 12, 20] as const;
+/** Stopień cechy → od którego poziomu wroga (gwiazdki terenu 1–3, w lochu piętro) może wypaść. */
+export const STOPIEN_OD_POZIOMU = [1, 3, 5] as const;
 /** Wyższe stopnie są rzadkie nawet wtedy, gdy są dostępne (wagi). */
 export const WAGI_STOPNI = [75, 20, 5] as const;
 
@@ -323,7 +321,6 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl', 
     id: kodujId(bazowy.id, c),
     baza: bazowy.baza ?? bazowy.id, // obrazek i wygląd na postaci
     nazwa: nazwaMagiczna(nazwa, c, jezyk).nazwa,
-    wymaganyPoziom: Math.max(bazowy.wymaganyPoziom ?? 1, KOLORY[kolor].odPoziomu),
     cena: Math.round(bazowy.cena * KOLORY[kolor].cena),
     moc: bazowy.moc + wartosc('pancerz'),
     ...(bazowy.wytrzymalosc ? { wytrzymalosc: Math.round(bazowy.wytrzymalosc * (1 + wartosc('trwalosc') / 100)) } : {}),
@@ -334,50 +331,60 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl', 
 // ---------------------------------------------------------------- losowanie
 
 export type ZrodloLupu = 'zwykly' | 'szef' | 'skrzynia' | 'ukryta';
-type Szanse = Record<Exclude<Kolor, 'bialy'>, number>;
-/** Gdy sprzęt już wypadł: szansa koloru w %. Reszta jest biała. Częstość samego sprzętu bez zmian. */
-export const SZANSE_KOLORU: Record<ZrodloLupu, Szanse> = {
-  zwykly: { niebieski: 3, zolty: 0.1, fioletowy: 0, zloty: 0 },
-  szef: { niebieski: 6, zolty: 0.6, fioletowy: 0.06, zloty: 0.04 },
-  skrzynia: { niebieski: 6, zolty: 0.6, fioletowy: 0.06, zloty: 0.04 },
-  ukryta: { niebieski: 12, zolty: 2, fioletowy: 0.25, zloty: 0.2 },
-};
-/** Szansa 1–5 gwiazdek w %. Dziś ze skrzyni 44% to 4–5 gwiazdek. */
-export const SZANSE_GWIAZDEK: Record<ZrodloLupu, readonly number[]> = {
-  zwykly: [35, 50, 13, 1.9, 0.1], szef: [20, 50, 24, 5.5, 0.5], skrzynia: [15, 50, 27, 7, 1], ukryta: [5, 40, 37, 15, 3],
-};
-/** Od którego poziomu postaci wypada dana liczba gwiazdek; za wysoki wynik spada do najwyższej dozwolonej. */
-export const GWIAZDKI_OD_POZIOMU = [1, 1, 3, 8, 15] as const;
+/** Poziom wroga do łupu: teren daje 1–3 gwiazdki, piętra lochu dalej do 5. */
+export const poziomLupu = (wrog: number) => Math.max(1, Math.min(5, Math.floor(wrog) || 1));
+type PiecPoziomow = readonly [number, number, number, number, number];
 
-/** Kolor za wysoki na poziom postaci zamienia się w najlepszy dozwolony, więc szczęśliwy rzut nie przepada całkiem. */
-export function losujKolor(zrodlo: ZrodloLupu, postac: number, los: () => number = Math.random): Kolor {
-  const kolejka = ['zloty', 'fioletowy', 'zolty', 'niebieski'] as const, sz = SZANSE_KOLORU[zrodlo];
-  let r = los() * 100;
-  let i = kolejka.findIndex((k) => (r -= sz[k]) < 0);
-  if (i < 0) return 'bialy';
-  while (i < kolejka.length && postac < KOLORY[kolejka[i]].odPoziomu) i++;
-  return kolejka[i] ?? 'bialy';
+/** Czy wróg z rękami w ogóle upuści sprzęt (% na pokonanego). Szefowie i skrzynie jak dziś; zwierzęta dają trofea. */
+export const SZANSA_SPRZETU: PiecPoziomow = [2, 3, 4, 5, 6];
+
+/** Szansa koloru w % dla sprzętu, który wypadł, PRZED premią za poziom gracza; kolumny = poziom wroga 1–5. */
+export const SZANSE_KOLORU: Record<Exclude<Kolor, 'bialy'>, PiecPoziomow> = {
+  niebieski: [1, 2, 4, 6, 8],
+  zolty: [0.04, 0.15, 0.5, 0.8, 1.2], // właściciel: 0,5% od stworów z 3 gwiazdkami
+  fioletowy: [0, 0, 0.04, 0.08, 0.15], // tylko hersztowie
+  zloty: [0, 0, 0, 0.02, 0.05], // tylko hersztowie
+};
+/** Herszt i skrzynia lepiej płacą za niebieskie i żółte. */
+export const PREMIA_ZRODLA: Record<ZrodloLupu, number> = { zwykly: 1, szef: 1.5, skrzynia: 1.5, ukryta: 2 };
+/** Szczęście w łupie: +10% szans na poziom gracza (20. poziom: 0,5% → 1,5%), do 30. poziomu. */
+export const szczescieLupu = (postac: number) => 1 + 0.1 * Math.max(1, Math.min(30, postac));
+
+export function szansaKoloru(kolor: Exclude<Kolor, 'bialy'>, zrodlo: ZrodloLupu, wrog: number, postac: number) {
+  const tylkoSzef = kolor === 'fioletowy' || kolor === 'zloty';
+  if (tylkoSzef && zrodlo !== 'szef') return 0;
+  return SZANSE_KOLORU[kolor][poziomLupu(wrog) - 1] * szczescieLupu(postac) * (tylkoSzef ? 1 : PREMIA_ZRODLA[zrodlo]);
 }
-export function losujGwiazdki(zrodlo: ZrodloLupu, postac: number, los: () => number = Math.random) {
-  let r = los() * 100, q = SZANSE_GWIAZDEK[zrodlo].findIndex((x) => (r -= x) < 0);
-  if (q < 0) q = 4;
-  while (postac < GWIAZDKI_OD_POZIOMU[q]) q--;
-  return q + 1;
+
+/** Szansa 1–5 gwiazdek w % według poziomu wroga; ukryta skrzynia liczy się o poziom wyżej. */
+export const SZANSE_GWIAZDEK: readonly PiecPoziomow[] = [
+  [45, 45, 9, 0.95, 0.05], [30, 50, 17, 2.8, 0.2], [20, 48, 26, 5.5, 0.5], [12, 43, 35, 9, 1], [6, 38, 40, 14, 2],
+];
+
+export function losujKolor(zrodlo: ZrodloLupu, wrog: number, postac: number, los: () => number = Math.random): Kolor {
+  let r = los() * 100;
+  for (const k of ['zloty', 'fioletowy', 'zolty', 'niebieski'] as const) if ((r -= szansaKoloru(k, zrodlo, wrog, postac)) < 0) return k;
+  return 'bialy';
+}
+export function losujGwiazdki(zrodlo: ZrodloLupu, wrog: number, los: () => number = Math.random) {
+  let r = los() * 100;
+  const q = SZANSE_GWIAZDEK[poziomLupu(wrog + (zrodlo === 'ukryta' ? 1 : 0)) - 1].findIndex((x) => (r -= x) < 0);
+  return q < 0 ? 5 : q + 1;
 }
 
 /** null = rzut na przedmiot imienny (złoty): wybiera go osobna lista, nie cechy. Rzecz, która nie może być magiczna, zostaje biała. */
 export function losujCechy(p: Przedmiot, zrodlo: ZrodloLupu, wrog: number, postac: number, los: () => number = Math.random): Cechy | null {
   const grupa = grupaPrzedmiotu(p);
   if (!grupa) return {};
-  const kolor = losujKolor(zrodlo, postac, los);
+  const kolor = losujKolor(zrodlo, wrog, postac, los);
   if (kolor === 'zloty') return null;
-  return cechyO(grupa, Math.min(KOLORY[kolor].cech, grupa === 'bron' ? 3 : 2), wrog, postac, los); // fiolet na razie tylko na broni
+  return cechyO(grupa, Math.min(KOLORY[kolor].cech, grupa === 'bron' ? 3 : 2), wrog, los); // fiolet na razie tylko na broni
 }
 
 /** Dokładnie `ile` cech. Osobno od szans koloru, żeby panel i misje mogły zamówić konkretny kolor. */
-export function cechyO(grupa: Grupa, ile: number, wrog: number, postac: number, los: () => number = Math.random): Cechy {
+export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => number = Math.random): Cechy {
   const wybierz = <T>(t: readonly T[]) => t[Math.min(t.length - 1, Math.floor(los() * t.length))];
-  const maks = Math.max(1, STOPIEN_OD_POZIOMU.filter((od, i) => wrog >= od && postac >= STOPIEN_OD_POSTACI[i]).length);
+  const maks = Math.max(1, STOPIEN_OD_POZIOMU.filter((od) => poziomLupu(wrog) >= od).length);
   const stopien = () => {
     const wagi = WAGI_STOPNI.slice(0, maks);
     let r = los() * wagi.reduce((a, b) => a + b, 0);
