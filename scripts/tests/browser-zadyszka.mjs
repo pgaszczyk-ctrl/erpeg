@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { wejdz, zapamietaj } from './wejscie.mjs';
 import { preview } from 'vite';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const out = 'work/zadyszka'; await mkdir(out, { recursive: true });
@@ -25,10 +26,11 @@ async function otworz({ mobile = false, age = 12 } = {}) {
     if (fn === 'game_settings') json = {}; if (fn === 'server_now') json = new Date().toISOString();
     return r.fulfill({ json });
   });
+  await zapamietaj(context);
   const page = await context.newPage(), errors = []; page.on('pageerror', e => { errors.push(e.message); console.log('BŁĄD', e.stack.slice(0, 500)); });
-  await page.goto(`http://127.0.0.1:${port}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&nabor=0&lowiska=0&wysokoscSlonca=50#postac=Jam&kod=ANGELIKA`);
-  if (mobile) await page.getByRole('button', { name: 'Później' }).click({ timeout: 15000 }).catch(() => {});
-  await page.waitForFunction(() => window.__game?.scene.isActive('game') && document.getElementById('loading-map')?.hidden !== false, null, { timeout: 120000 }).catch(async e => { await page.screenshot({ path: `${out}/start.png` }); console.log(errors); throw e; });
+  await page.goto(`http://127.0.0.1:${port}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&nabor=0&lowiska=0&wysokoscSlonca=50`);
+  await wejdz(page);
+  await page.waitForFunction(() => window.__game?.scene.isActive('game') && document.getElementById('loading-map')?.hidden !== false, null, { timeout: 60000 }).catch(async e => { await page.screenshot({ path: `${out}/start.png` }); console.log(errors); throw e; });
   await page.waitForTimeout(2500);
   await page.evaluate(() => {
     const s = window.sc = window.__game.scene.getScene('game'), p = s.player;
@@ -88,13 +90,14 @@ try {
     const kier = await page.evaluate(async () => {
       const czekaj = ms => new Promise(r => setTimeout(r, ms)); odnow(); __gear.equip.bron = 'kijek'; __gear.skills.miecz = 0; sc.applySkill();
       const los = Math.random; Math.random = () => los() * 0.5; const e = wrog(-12, 0); e.lowiskoHome = undefined; e.brain = () => e.vel.set(0, 0); const hp = e.hp;
-      klaw('ArrowRight', true); await czekaj(200); e.setPosition(sc.player.x - 12, sc.player.y); const przed = sc.player.ostatniCios; klaw('Space', true); klaw('Space', false); while (sc.player.ostatniCios === przed) await czekaj(10); await czekaj(20);
+      await czekaj(700); klaw('ArrowRight', true); await czekaj(200); e.setPosition(sc.player.x - 12, sc.player.y); const przed = sc.player.ostatniCios; klaw('Space', true); klaw('Space', false); while (sc.player.ostatniCios === przed) await czekaj(10); await czekaj(20);
       const zaPlecami = e.hp === hp, patrzy = sc.player.facing.x > 0.9, sily = __zasoby.s; klaw('ArrowRight', false); await czekaj(700);
       sc.player.setPosition(2880, 2880); e.setPosition(2868, 2880); sc.player.face(-1, 0); klaw('Space', true); klaw('Space', false); await czekaj(400);
       const trafiony = e.hp < hp; Math.random = los; odnow(); return { zaPlecami, patrzy, sily, trafiony };
     });
     console.log('kierunek', kier);
     assert.ok(kier.zaPlecami && kier.patrzy && kier.trafiony && kier.sily < 93);
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.evaluate(() => { window.toasty = []; const t = sc.toast; sc.toast = function (x, ...r) { toasty.push(x); return t.call(this, x, ...r); }; });
     // The breath: stop, then slow steps; no blow and no dodge; about a third of the stamina back.
     const oddech = await page.evaluate(async () => {
       const czekaj = ms => new Promise(r => setTimeout(r, ms)); odnow(); wrog(150, 0).brain = function () {}; sc.enemies[0].brain = () => sc.enemies[0]?.vel.set(0, 0);
@@ -104,7 +107,16 @@ try {
       const zablokowane = p.ostatniCios === at && p.kolejnyUnik === u; return { start, stoi, zablokowane };
     });
     await page.screenshot({ path: `${out}/zadyszka.png` });
+    // No words on the screen – the stamina tube blinks and trembles while it lasts.
+    const rura = () => page.evaluate(() => { const e = document.querySelector('#hud-tel .tel-rura.st'); return { on: e.classList.contains('zadyszka'), anim: getComputedStyle(e).animationName }; });
+    const rurka = await rura();
+    const barwy = await page.evaluate(async () => { const e = document.querySelector('#hud-tel .tel-rura.st'), b = new Set(); for (let i = 0; i < 30; i++) { b.add(getComputedStyle(e).backgroundColor); await new Promise(r => setTimeout(r, 16)); } return [...b]; });
+    assert.ok(barwy.length === 2 && barwy.includes('rgb(216, 69, 44)'), barwy.join());
+    const slowa = await page.evaluate(() => JSON.stringify(toasty) + sc.children.list.map(o => o.text ?? '').join(' ') + __game.scene.getScene('ui').children.list.map(o => o.text ?? '').join(' '));
+    assert.ok(rurka.on && rurka.anim.includes('zadyszka-drzy')); assert.ok(!/zadyszk|oddech|skupienie/i.test(slowa), slowa);
+    await page.screenshot({ path: `${out}/rurka.png`, clip: { x: 0, y: 0, width: 200, height: 110 } });
     const po = await page.evaluate(async () => { while (sc.time.now < sc.player.zadyszkaDo + 60) await new Promise(r => setTimeout(r, 30)); klaw('ArrowRight', false); return __zasoby.s; });
+    await page.waitForTimeout(300); assert.equal((await rura()).on, false);
     console.log('oddech', oddech, po, await page.evaluate(() => [sc.scene.isPaused(), __game.loop.running, window.dialogi, sc.player.zadyszkaDo, sc.time.now, sc.enemies.length]));
     assert.ok(oddech.start && oddech.stoi < 3 && oddech.zablokowane && po > 30 && po < 45);
     // A mage: about ten spells, then the focus breaks.
@@ -141,6 +153,17 @@ try {
     await page.evaluate(async () => { odnow(); sc.home = null; const p = sc.player; p.setPosition(3100, 2880); p.face(1, 0.3); __gear.equip.bron = 'kijek'; sc.applySkill(); wrog(290, 0).brain = () => {}; await new Promise(r => setTimeout(r, 1500)); __zasoby.s = 3; });
     await page.keyboard.press('Space'); await page.waitForTimeout(700);
     await page.screenshot({ path: `${out}/poza.png`, clip: { x: 220, y: 110, width: 200, height: 200 } });
+    // The bow: no instant kills; a critical is 2.5 × the arrow, also on a boss.
+    const luk = await page.evaluate(async () => {
+      const cz = ms => new Promise(r => setTimeout(r, ms)); odnow(); __gear.equip = { ...__gear.equip, bron: 'luk', dystans: null, zbroja: null, helm: null, buty: null }; __gear.skills.luk = 0; __gear.ammo.strzaly = 200; sc.applySkill();
+      const p = sc.player, e = wrog(12, 0); e.kindId = 'herszt'; e.odpornosc = {}; e.brain = () => e.vel.set(0, 0); e.hp = e.hpMax = 1e6; const rany = { zwykle: [], krytyczne: [] };
+      const hit = e.hit; e.hit = function (f, n, d, fx) { rany[fx.krytyk ? 'krytyczne' : 'zwykle'].push(+d.toFixed(2)); return hit.call(this, f, n, d, fx); };
+      const strzal = async (los, naKryt) => { const L = Math.random; const ile = rany.zwykle.length + rany.krytyczne.length; __zasoby.s = 100; __gear.equip.zbroja = naKryt ? 'kaftan_lowcy_jakosc4' : null; Math.random = () => los + L() * 0.001;
+        for (let i = 0; i < 40 && rany.zwykle.length + rany.krytyczne.length === ile; i++) { e.setPosition(p.x + 12, p.y); if (i % 12 === 0) { p.face(1, 0); klaw('Space', true); klaw('Space', false); } await cz(60); } Math.random = L; await cz(900); };
+      await strzal(0.1, false); await strzal(0.1, true); await strzal(0.1, false); const zyje = !e.isDead; odnow(); __gear.equip.zbroja = null; return { rany, zyje };
+    });
+    console.log('luk', JSON.stringify(luk)); assert.ok(luk.zyje && luk.rany.zwykle.length >= 2 && luk.rany.krytyczne.length >= 1);
+    assert.ok(Math.abs(luk.rany.krytyczne[0] / luk.rany.zwykle[0] - 2.5) < 0.02);
     // The Arena has the same rules with its own breath counter.
     const arena = await page.evaluate(async () => {
       const cz = ms => new Promise(r => setTimeout(r, ms)); odnow(); __gear.equip.bron = 'kijek'; sc.applySkill();
@@ -165,7 +188,7 @@ try {
     const r = await q.evaluate(async () => { const e = wrog(-12, 0); e.lowiskoHome = undefined; e.brain = () => e.vel.set(0, 0); sc.player.face(1, 0); const l = Math.random; Math.random = () => l() * 0.5; const hp = e.hp; klaw('Space', true); klaw('Space', false); await new Promise(r => setTimeout(r, 500)); Math.random = l; const t = e.hp < hp || e.isDead;
       await new Promise(r => setTimeout(r, 600)); wrog(60, 0); __zasoby.s = 5; klaw('Space', true); klaw('Space', false); for (let i = 0; i < 60 && !sc.player.zadyszkaDo; i++) await new Promise(r => setTimeout(r, 15)); return { obraca: t, ms: sc.player.zadyszkaDo - sc.player.zadyszkaOd }; });
     await q.screenshot({ path: `${out}/rodzinny-telefon.png` });
-    console.log('rodzinny', r); assert.ok(r.obraca && r.ms === 1000); await c.close();
+    console.log('rodzinny', r); assert.ok(r.obraca && Math.round(r.ms) === 1000); await c.close();
   }
   console.log('PASS');
 } finally { await browser.close(); await server.httpServer.close(); }

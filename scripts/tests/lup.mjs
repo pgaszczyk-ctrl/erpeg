@@ -15,7 +15,7 @@ function compile(file){
 }
 compile('src/content/stwory.ts');compile('src/content/rzadkosc.ts');
 const {losujLup,ustawStwory,DOMYSLNY_LUP,ZWIERZETA}=await import(path.join(root,'content/stwory.js'));
-const {rzadkoscPrzedmiotu}=await import(path.join(root,'content/rzadkosc.js'));
+const {rzadkoscPrzedmiotu,gwiazdkiPrzedmiotu}=await import(path.join(root,'content/rzadkosc.js'));
 const {PRZEDMIOTY}=await import(path.join(root,'content/przedmioty.js'));
 const sprzet=(co)=>co.startsWith('los_')||PRZEDMIOTY.some(p=>p.id===co);
 // Defaults: animals carry neither gold nor gear; imps and bandits do carry gold.
@@ -27,12 +27,17 @@ assert.deepEqual(losujLup('wilk',()=>0),[{co:'kiel',ile:2}]);
 assert.deepEqual(losujLup('glut',()=>0).map(x=>x.co),['zloto','zelazny']);
 ustawStwory({});
 for(let i=0;i<500;i++)for(const r of ['wilk','warg','koziol'])for(const x of losujLup(r)??[])assert(x.co!=='zloto'&&!sprzet(x.co));
-// Rarity from quality; mythic = unique.
-assert.equal(rzadkoscPrzedmiotu('zelazny_jakosc0'),'kiepski');
+// Colour = magic, stars = quality (22 Dec 2026).
 assert.equal(rzadkoscPrzedmiotu('zelazny'),'zwykly');
-assert.equal(rzadkoscPrzedmiotu('zelazny_jakosc2'),'niepospolity');
-assert.equal(rzadkoscPrzedmiotu('zelazny_jakosc3'),'rzadki');
-assert.equal(rzadkoscPrzedmiotu('skorzana_zbroja_jakosc4'),'epicki');
+for(let q=0;q<5;q++) for(const b of ['zelazny','skorzana_zbroja']){
+  const id=q===1?b:`${b}_jakosc${q}`;
+  assert.equal(rzadkoscPrzedmiotu(id),'zwykly');assert.equal(gwiazdkiPrzedmiotu(id),q+1);
+  assert.match(PRZEDMIOTY.find(p=>p.id===id).nazwa,new RegExp(`[^★]★{${q+1}}$`));
+}
+assert.equal(gwiazdkiPrzedmiotu('szabla_hartowana'),2);
+for(const id of ['swietlisty','excalibur','kocie_oko','paczek','kilof','miecz_rekruta']) assert.equal(gwiazdkiPrzedmiotu(id),null,id);
+for(const id of ['kocie_oko','mlot_burzowy','buty_biegacza']) assert.equal(rzadkoscPrzedmiotu(id),'niepospolity',id);
+assert.equal(PRZEDMIOTY.find(p=>p.id==='excalibur').nazwa,'Excaliboo');
 assert.equal(rzadkoscPrzedmiotu('swietlisty'),'unikat');
 assert.equal(rzadkoscPrzedmiotu('korona'),'unikat');
 assert.equal(rzadkoscPrzedmiotu('paczek'),'zwykly');
@@ -43,7 +48,7 @@ const {losujSprzet,wolnoUpuscic}=await import(path.join(root,'content/stwory.js'
 const nowe=PRZEDMIOTY.filter(p=>p.gdzie==='lup');
 assert.equal(nowe.length,7);
 for(const p of nowe){
-  assert.equal(rzadkoscPrzedmiotu(p.id),'rzadki');
+  assert.equal(rzadkoscPrzedmiotu(p.id),'zwykly');assert.equal(gwiazdkiPrzedmiotu(p.id),4);
   assert(!p.zywiol && !p.efekt);
   for(const r of ZWIERZETA) assert(!wolnoUpuscic(r,p.id));
 }
@@ -63,9 +68,9 @@ for(const r of ['herszt','wielki_herszt','rabus_herszt','krasnolud_wodz','kajman
     const los=[(i+.5)/100,(j+.5)/28];
     const id=losujSprzet(r,['wielki_glut','rabus_dynamitard'].includes(r),()=>los.shift());
     assert(PRZEDMIOTY.some(p=>p.id===id),r);
-    const k=rzadkoscPrzedmiotu(id);
+    const k=gwiazdkiPrzedmiotu(id);assert.equal(rzadkoscPrzedmiotu(id),'zwykly');
     rozklad[k]=(rozklad[k]??0)+1;
   }
-  assert.deepEqual(rozklad,{zwykly:840,niepospolity:980,rzadki:896,epicki:84});
+  assert.deepEqual(rozklad,{2:840,3:980,4:896,5:84});
 }
 console.log('PASS: rare gear, animal exclusion, guaranteed boss item and quality distribution.');

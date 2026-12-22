@@ -1,3 +1,4 @@
+import { imieWDialogu } from '../content/imiona';
 import { inneExp } from '../balans/pamiec';
 import { addPotion } from '../inventory';
 import { SKALA_POSTACI } from '../skala';
@@ -291,7 +292,7 @@ export class Story {
     const st = this.state;
     const m = { ...HISTORIA.mag, imie: this.sageName() };
     if (st.st === 'koniec') {
-      this.host.dialog({ title: `🧙 ${m.imie}`, text: `Słyszałem o tobie, ${session.name}, ${st.title}! Smoki jeszcze o tobie usłyszą.`, buttons: ['Do zobaczenia'], onChoose: () => {} });
+      this.host.dialog({ title: `🧙 ${m.imie}`, text: `Słyszałem o tobie, ${imieWDialogu(session.name)}, ${st.title}! Smoki jeszcze o tobie usłyszą.`, buttons: ['Do zobaczenia'], onChoose: () => {} });
       return;
     }
     if (poziomPostaci(session.exp) < m.wymaganyPoziom) {
@@ -301,7 +302,7 @@ export class Story {
     }
     // Smoki wyłączone na razie (content/smoki.ts SMOKI_WLACZONE): mag nie wysyła na smoka.
     if (!SMOKI_WLACZONE) {
-      this.host.dialog({ title: `🧙 ${m.imie}`, text: tr({ pl: `Cień, który widziałeś, ucichł, ${session.name}. Coś zasnęło daleko stąd – na razie nie ma czego szukać. Wróć do mnie za jakiś czas.`, en: `The shadow you saw has gone quiet, ${session.name}. Something has fallen asleep far from here – there is nothing to look for yet. Come back to me in a while.` }), buttons: [tr({ pl: 'Dobrze', en: 'All right' })], onChoose: () => {} });
+      this.host.dialog({ title: `🧙 ${m.imie}`, text: tr({ pl: `Cień, który widziałeś, ucichł, ${imieWDialogu(session.name)}. Coś zasnęło daleko stąd – na razie nie ma czego szukać. Wróć do mnie za jakiś czas.`, en: `The shadow you saw has gone quiet, ${imieWDialogu(session.name)}. Something has fallen asleep far from here – there is nothing to look for yet. Come back to me in a while.` }), buttons: [tr({ pl: 'Dobrze', en: 'All right' })], onChoose: () => {} });
       return;
     }
     this.host.dialog({
@@ -449,7 +450,7 @@ export class Story {
     }
     this.host.dialog({
       title: '🏅 Nowy tytuł!',
-      text: `Od dziś jesteś: ${session.name}, ${title}!\n\nNagroda: ${HISTORIA.nagroda.monety} monet i ${HISTORIA.nagroda.exp} EXP.\n\nCiąg dalszy historii nastąpi…`,
+      text: `Od dziś jesteś: ${imieWDialogu(session.name)}, ${title}!\n\nNagroda: ${HISTORIA.nagroda.monety} monet i ${HISTORIA.nagroda.exp} EXP.\n\nCiąg dalszy historii nastąpi…`,
       buttons: ['Wspaniale!', '📸 Pochwal się'],
       onChoose: (i) => {
         this.busy = false;

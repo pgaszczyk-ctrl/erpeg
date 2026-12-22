@@ -1,4 +1,5 @@
 // VITE_TEST=1 with local Vite preview. Playwright only, synthetic login, no live RPC or external connections.
+// PIEC=1 tests refuelling, combat, and the actual HUD. PIEC_LIGHT=1 lowers emulated memory.
 // PIERWSZA=1 [PODEJSCIE=1] [NATYCHMIAST=1] [HULAJNOGA=1] [NAGRAJ=1] live first ride.
 // POROWNAJ=1 records a P06 baseline without applying P07 assertions.
 // TELEFON=1 [PION=1], MIASTO=berlin, DODATKOWE=1 refresh/attack, SZYBKO=1 no perf run, FILM=1, FILM=rower, FILM=para or NPC=1 for game canvas capture.
@@ -16,12 +17,17 @@ const sample = process.env.REGION ? null : await readFile(`data/world-sample/${M
 // Lublin: Krakowskie Przedmieście (pedestrian street); Berlin: city centre.
 const LL = MIASTO === 'lublin' ? (process.env.FILM ? [51.24791,22.56080] : [51.24779, 22.56205]) : [52.5180,13.4000];
 
-const browser = await chromium.launch({ executablePath:process.env.BROWSER_EXECUTABLE || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-webgl'] });
+const browser = await chromium.launch({ executablePath:process.env.BROWSER_EXECUTABLE || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-webgl',...(process.env.PIEC_LIGHT?['--disable-gpu','--disable-accelerated-2d-canvas','--disable-dev-shm-usage','--no-zygote','--single-process','--js-flags=--max-old-space-size=256 --optimize-for-size','--enable-low-end-device-mode','--num-raster-threads=1','--disable-software-rasterizer']:[])] });
 const ctx = await browser.newContext(TELEFON
-  ? { viewport: { ...(process.env.PION ? {width:390,height:844} : {width:844,height:390}) }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'pl-PL' }
+  ? { viewport: { ...(process.env.PION ? {width:390,height:844} : {width:844,height:390}) }, isMobile: true, hasTouch: true, deviceScaleFactor: process.env.PIEC_LIGHT?1:2, locale: 'pl-PL' }
   : { viewport: { width: 1280, height: 720 }, locale: 'pl-PL' });
+if(process.env.PIEC_LIGHT) await ctx.addInitScript(()=>{Object.defineProperty(navigator,"deviceMemory",{value:2});Object.defineProperty(navigator,"hardwareConcurrency",{value:2});});
 let lastSave, saves=0;
 const save = { wersjaExp: 2, coins: 140, bag:[{item:"rower"}], chest:{slots:[{item:"hulajnoga_parowa"}]}, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 }, ...(sample ? { tu: { m: `w:${LL[0].toFixed(4)},${LL[1].toFixed(4)}`, x: 0, y: 0, s: 1.92 } } : {}) };
+if(process.env.PIEC){
+ save.resources={wegiel:12};
+ save.bag.push({goods:'drewno',counts:{drewno:7,chrust:12}});
+}
 await ctx.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
 await ctx.routeWebSocket('**/*',ws=>ws.close());
 await ctx.route('**/*.supabase.co/**', (r) => {
@@ -53,7 +59,7 @@ async function wejdz(p=undefined) {
   await p.addInitScript(() => { try { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'LOCALXYZ' })); localStorage.setItem('exp-instalacja-proponowana', '1'); } catch { /* */ } });
   const world = sample ? `&world=http://127.0.0.1:${PORT}/sample.pmtiles` : '';
   await p.goto(`http://127.0.0.1:${PORT}/?wysokoscSlonca=40&pora=lato&lang=pl&ostrosc=1&pogoda=czysto&slonce=0${world}`);
-  const go = p.locator('button', { hasText: 'Kontynuuj' });
+  const go = p.locator('#menu .m-device button', { hasText: 'Jam' });
   await go.waitFor({ timeout: 90000 });
   await p.waitForTimeout(1500); // the menu's own background loading settles, as for a player reading it
   await p.evaluate(() => document.querySelectorAll('dialog#instalacja').forEach((d) => d.remove()));
@@ -102,7 +108,7 @@ async function wybierz(p,i,dwa=false) {
 }
 async function stan(p){
   const res=await p.evaluate(()=>[g.pojazd??'-',g.parking?.typ??'-',__session.coins,
-    document.getElementById('hud-ride')?.textContent,g.doWsiadania??'-',r.przejscie,pos(),pl.level]);
+    document.getElementById('hud-ride')?.title,g.doWsiadania??'-',r.przejscie,pos(),pl.level]);
   console.log(res);
   return res.slice(0,3);
 }
@@ -193,6 +199,19 @@ async function test(p){
  await wybierz(p,0,true);
  await p.waitForFunction(()=>!r.przejscie);
  assert.deepEqual(await stan(p),['rower','-',120]);
+ assert.equal(await p.locator('#hud-ride').getAttribute('title'),'Zejdź z roweru');
+ assert.equal(await p.locator('#hud-palenisko').isVisible(),false);
+ assert.ok(await p.locator('#hud-ride.jedzie .strzalka').isVisible());
+ await p.screenshot({path:dir+'/rower-ikona.png'});
+ if(process.env.TYLKO_ROWER){
+   await hud(p);
+   assert.equal(await p.locator('#hud-ride').getAttribute('title'),'Wsiądź na rower');
+   await hud(p);
+   assert.deepEqual(await stan(p),['rower','-',120]);
+   assert.deepEqual(errs,[]);
+   console.log('PASS bicycle button, dismount, remount and no stove');
+   return;
+ }
  await poziomy(p);
  console.log('snapshot',saves,lastSave?.wynajem,lastSave?.dawnePojazdy);
  assert.equal(lastSave.coins,120);
@@ -609,4 +628,147 @@ async function pierwsza(p){
 
   console.log('PASS real-time first ride, both wheels driven by distance throughout turns');
 }
-try {const p=await wejdz();await (process.env.PIERWSZA?pierwsza(p):process.env.FILM==='rower'||process.env.FILM==='para'?filmP05(p,process.env.FILM==='rower'):process.env.NPC?ulica(p):process.env.FILM?film(p):test(p))} finally {await browser.close()}
+async function testPieca(p){
+ await stojak(p);
+ await wybierz(p,1);
+ await p.waitForFunction(()=>!r.przejscie);
+ const ride=p.locator('#hud-ride'), button=p.locator('#hud-palenisko'), panel=p.locator('#menu-pieca');
+ const click=async b=>TELEFON?b.tap({timeout:4000}):b.click({timeout:4000});
+ const screen=async name=>p.screenshot({path:dir+'/'+name+'.png'});
+ const fuel=async f=>p.evaluate(f=>window.__gear.resources.counts[f]??0,f);
+ const zakres=async()=>p.evaluate(()=>document.querySelector('#hud-piec').title);
+ const krok=async(v,t)=>p.evaluate(([v,t])=>{
+   const x=pl.x,y=pl.y;
+   pl.vel.set(v,0);
+   g.moveActor(pl,t);
+   pl.vel.set(0,0);
+   return Math.hypot(pl.x-x,pl.y-y);
+ },[v,t]);
+ assert.ok(await p.locator('#hud-ride.jedzie .strzalka').isVisible());
+ assert.equal(await ride.innerText(),'');
+ assert.equal(await ride.getAttribute('title'),'Zejdź z hulajnogi');
+ await screen('empty');
+ assert.equal(await krok(20,.1),0);
+ await click(button);
+ await p.waitForFunction(()=>[...document.querySelectorAll('#menu-pieca img')].every(i=>i.naturalWidth>0));
+ await p.waitForTimeout(300);
+ await screen('piecyk');
+ console.log('menu',await panel.innerText());
+ assert.equal(await panel.locator('[data-paliwo]').count(),3);
+ assert.doesNotMatch(await panel.innerText(),/arkion|odzysk|zsiądź/i);
+ assert.deepEqual(await panel.locator('[data-paliwo] span').allTextContents(),['0/10','0/5','0/10']);
+ assert.equal(await panel.locator('strong').innerText(),'0 m');
+ assert.ok(await p.locator('#hud-palenisko .kula').isVisible());
+ const heights=await p.evaluate(()=>['.tel-rura.ogien','#hud-ride','#hud-palenisko'].map(id=>{
+   const el=document.querySelector(id);
+   return [el.offsetHeight,el.getBoundingClientRect().toJSON(),getComputedStyle(el).boxShadow];
+ }));
+ const [[bar,glass],[upper,vehicle],[bottom,stove]]=heights;
+ assert.ok(upper<bar/2 && bottom<bar/2);
+ assert.ok(heights.every(h=>h[2]===heights[0][2] && h[2]!=='none'));
+ const axis=process.env.PION?['left','right']:['top','bottom'];
+ assert.ok(Math.abs(vehicle[axis[0]]-glass[axis[0]])<1 && Math.abs(stove[axis[1]]-glass[axis[1]])<1);
+ const boxes=await p.evaluate(()=>['#hud-piec','#hud-ride','#hud-palenisko','#menu-pieca'].map(id=>{
+   const el=document.querySelector(id),r=el.getBoundingClientRect();
+   const w=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+   return [r.x,r.y,r.right,r.bottom,el.contains(w),el.scrollWidth<=el.clientWidth];
+ }));
+ console.log('boxes',JSON.stringify(boxes));
+ assert.ok(boxes.every(b=>b[4]&&b[5]));
+ const [tube,top,lower,menu]=boxes;
+ if(process.env.PION) assert.ok(top[3]<=tube[1] && top[2]<=lower[0] && menu[3]<=top[1]);
+ else assert.ok(tube[2]<=top[0] && top[3]<=lower[1] && lower[2]<=menu[0]);
+ await click(panel.locator('[data-paliwo=wegiel] button').first());
+ assert.equal(await panel.locator('strong').innerText(),'667 m');
+ assert.equal(await panel.locator('[data-paliwo] span').innerText(),'1/10');
+ await screen('jedna');
+ await click(panel.locator('[data-paliwo=wegiel] .pelny'));
+ assert.equal(await fuel('wegiel'),2);
+ assert.equal(await panel.locator('strong').innerText(),'6,67 km');
+ await click(panel.locator('header button'));
+ await p.evaluate(()=>{
+   const feet=g.tryFeet;
+   try {
+     g.tryFeet=()=>false;
+     pl.vel.set(15,0);g.moveActor(pl,1);pl.vel.set(0,0);
+   } finally {g.tryFeet=feet;}
+ });
+ await p.waitForTimeout(600);
+ await screen('pelny');
+ assert.match(await zakres(),/100%/);
+ const anchor=await p.evaluate(()=>{
+   const a=g.partyHeroAnchor();
+   const x=a.x,y=a.y+.38*a.height;
+   return document.documentElement.classList.contains('exp-obrot')?[y,document.body.clientWidth-x]:[x,y];
+ });
+ console.log('anchor',anchor);
+ if(TELEFON)await p.touchscreen.tap(...anchor);else await p.mouse.click(...anchor);
+ await p.waitForTimeout(250);
+ await screen('tap');
+ assert.equal(await panel.isVisible(),true);
+ assert.equal(await panel.locator('[data-paliwo] span').innerText(),'10/10');
+ assert.ok(await panel.locator('[data-paliwo] button').isDisabled());
+ await click(button);
+ await hud(p);
+ assert.equal(await fuel('wegiel'),12);
+ assert.equal(await ride.getAttribute('title'),'Wsiądź na hulajnogę');
+ assert.ok(!await p.locator('#hud-piec').isVisible());
+ assert.ok(!await button.isVisible());
+ await hud(p);
+ await click(button);
+ await click(panel.locator('[data-paliwo=drewno] .pelny'));
+ assert.equal(await panel.locator('[data-paliwo] span').innerText(),'5/5');
+ await click(p.locator('#hud-piec'));
+ await p.waitForTimeout(450);
+ assert.match(await zakres(),/100%/);
+ await hud(p);
+ assert.equal(await p.evaluate(()=>__gear.bag.reduce((n,s)=>n+(s?.counts?.drewno??0),0)),7);
+ await hud(p);
+ await click(button);
+ // Exhaust the first twig in one oversized tick on a clear test line.
+ await click(panel.locator('[data-paliwo=chrust] button').first());
+ await click(button);
+ const dx=await p.evaluate(()=>{
+   const x=pl.x,y=pl.y,feet=g.tryFeet;
+   try {
+     g.tryFeet=()=>true;
+     pl.vel.set(400,0);
+     g.moveActor(pl,1);
+     return pl.x-x;
+   } finally {g.tryFeet=feet;pl.setPosition(x,y);pl.vel.set(0,0);}
+ });
+ assert.ok(Math.abs(dx-320)<1e-5);
+ assert.equal(await krok(20,.1),0);
+ await click(button);
+ await click(panel.locator('[data-paliwo=chrust] button').first());
+ await click(button);
+ await p.waitForTimeout(550);
+ assert.match(await zakres(),/10%/);
+ const before=await p.evaluate(()=>{
+   window.testDistance=0;
+   const move=g.moveSegment.bind(g);
+   g.moveSegment=(a,dt)=>{
+     const {x,y}=a;move(a,dt);
+     if(a===pl)window.testDistance+=Math.hypot(a.x-x,a.y-y);
+   };
+   return pos();
+ });
+ await p.keyboard.down('ArrowRight');await p.waitForTimeout(950);await p.keyboard.up('ArrowRight');await p.waitForTimeout(600);
+ const after=await p.evaluate(()=>pos());
+ console.log('travel',before,after,await zakres());
+ assert.notDeepEqual(before,after);
+ await click(button);
+ await screen('droga');
+ await click(button);
+ await p.evaluate(()=>{pl.ochronaM=0;pl.drain(1)});
+ await p.waitForTimeout(1000);
+ assert.ok(!await button.isVisible());
+ assert.ok(lastSave.piecHulajnogi.chrust>0 && lastSave.piecHulajnogi.chrust<1000/6);
+ assert.equal(lastSave.bag.reduce((n,s)=>n+(s?.counts?.chrust??0),0),10);
+ const distance=await p.evaluate(()=>window.testDistance);
+ assert.ok(Math.abs((1000/6-lastSave.piecHulajnogi.chrust)*1.92-distance)<1e-5);
+ console.log('PASS empty stop, hidden Arkion, both tap targets, full loads, refund, drive, combat and save',lastSave.piecHulajnogi);
+ assert.deepEqual(errs,[]);
+}
+
+try {const p=await wejdz();await (process.env.PIEC?testPieca(p):process.env.PIERWSZA?pierwsza(p):process.env.FILM==='rower'||process.env.FILM==='para'?filmP05(p,process.env.FILM==='rower'):process.env.NPC?ulica(p):process.env.FILM?film(p):test(p))} finally {await browser.close()}

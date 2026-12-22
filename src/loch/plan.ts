@@ -18,6 +18,7 @@ export interface Komnata {
 }
 
 export interface PlanLochu {
+  kanal?:boolean;
   astral?:boolean;
   sala?: import('../kampania/gra/komora').Sala;
   rodzaj: RodzajLochu;
@@ -71,7 +72,7 @@ export interface PlanLochu {
 }
 
 /** Jaskinie i kopalnie: wielkość i surowce z miejsca (content/kopalnie.ts). */
-export interface OpcjePlanu { skala?: SkalaLochu; surowce?: [Surowiec, number][]; wRegionie?: boolean }
+export interface OpcjePlanu { kanal?: boolean; skala?: SkalaLochu; surowce?: [Surowiec, number][]; wRegionie?: boolean }
 
 export function hashLochu(s: string) {
   let h = 2166136261;
@@ -110,8 +111,8 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
   const zakres = jaskinia && Sk.wezly ? Sk.wezly : O.wezly;
   // Większe poziomy: więcej węzłów (pole × obszar), ale z górną granicą (płótno na telefonie).
   const mn = Math.sqrt(jaskinia ? Sk.obszar : 1);
-  const cols = tutorial ? 2 : Math.min(MAKS_WEZLOW[0], Math.round(losuj(zakres[0][0], zakres[1][0]) * mn));
-  const rows = tutorial ? 2 : Math.min(MAKS_WEZLOW[1], Math.round(losuj(zakres[0][1], zakres[1][1]) * mn));
+  const cols = opcje.kanal ? 3 : tutorial ? 2 : Math.min(MAKS_WEZLOW[0], Math.round(losuj(zakres[0][0], zakres[1][0]) * mn));
+  const rows = tutorial || opcje.kanal ? 2 : Math.min(MAKS_WEZLOW[1], Math.round(losuj(zakres[0][1], zakres[1][1]) * mn));
   const S = L.odstep, kMax = L.komnata[1];
   const M = L.sciana + 2 + (jaskinia ? 3 : 0);
   const w = M * 2 + (cols - 1) * S + kMax + 2;
@@ -212,7 +213,7 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
   const komnaty: Komnata[] = [];
   const pol = Math.floor(L.korytarz / 2);
   for (let k = 0; k < n; k++) {
-    const duza = tutorial || k === wej || k === skarb || r() < (jaskinia ? 0.7 : L.szansaKomnaty);
+    const duza = opcje.kanal || tutorial || k === wej || k === skarb || r() < (jaskinia ? 0.7 : L.szansaKomnaty);
     // Jaskinie: komnaty większe (do kMax + 2), leże ze skarbem największe.
     const kM = jaskinia && !tutorial ? kMax + 2 : kMax;
     let bw: number, bh: number;

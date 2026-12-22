@@ -13,7 +13,8 @@ import { KoordynacjaFal } from '../balans/koordynacja';
 import { OprawaFal } from '../balans/oprawa';
 import { cenaEsencji } from '../content/esencje';
 import { ochronaEliksiru } from '../inventory';
-import { Posilki, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
+import { Kratki, wKomnatach, type Wlaz } from '../balans/kanaly';
+import { Posilki, seedKanalu, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
 import { parametryCzlonka, silaTerenu } from '../balans/grupy';
 import { profilObrony } from '../balans/odpornosc';
 import { premiaGrupy, expCzlonka } from '../balans/nagrody';
@@ -72,6 +73,8 @@ import { TEX, PLAYER_TEX, makePlayerTexture, GOODS_TEX, artScale, peakTexture } 
 import { OSTROSC, zoomZPrzyblizeniem, nastepnePrzyblizenie, automatycznaKamera, KameraSpaceru } from '../screen';
 import { hdOn, fitHd, useHdHero, isHd, ensureRed, ensureHd, heroTextureKey, walkHd } from '../sprites';
 import { STALE_HD } from '../content/wyglad';
+import { piecHulajnogi as piec } from '../quests';
+import type { Paliwo } from '../pojazdy/piec';
 import { wynajem, ceny, type Postoj } from '../pojazdy/wynajem';
 import type { RodzajP01 } from '../chibi/pojazd';
 import { Rowerzysci } from '../pojazdy/rowerzysci';
@@ -172,7 +175,7 @@ import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
-  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
+  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
@@ -227,7 +230,7 @@ import { teleskop } from '../ui/hud';
 import { pokazGdzieKliknac } from '../ui/samouczek';
 import { PROM } from '../content/porty';
 import { cenaRejsu, krajPortu, mojeProsby, nazwaKraju, odleglosc, poprosOLinie, portKey, portMapId, portPrzy, portyBlisko, rejsyZ, trasaDo, wczytajPorty, type Port, type Rejs } from '../porty';
-import { codeLink } from '../ui/codeCard';
+import { wznowLink } from '../pamiecPostaci';
 import { SamouczekStartu } from './SamouczekStartu';
 import { naIPhonie, proponowac, zaproponowano, zainstaluj } from '../instalacja';
 import { keepResume } from '../update';
@@ -265,6 +268,7 @@ import { ustawZasobyHud, ustawInterakcjeHud } from '../ui/hudLive';
 import { comicHud } from '../ui/comicHud';
 import { comicBurst } from '../ui/comicBurst';
 import { OprawaWalki, kolorySmugi } from '../walka/oprawa';
+import { ProwadzenieSciezka } from '../prowadzenieSciezka';
 import { DynamikaRuchu } from '../ruch';
 
 /** Footstep sound and dust colour by the ground under the boots (src/ruch.ts, audio/syntezaWalki.ts). */
@@ -638,6 +642,13 @@ export class GameScene extends Phaser.Scene {
     }).catch(failure);
   }
   private naped=new Naped();
+  dolozPaliwo(f:Paliwo,n:number){
+    if (this.pojazd!=='hulajnoga' || this.player.isDead || this.travelling || this.leaving ||
+        !this.scene.isActive() || this.story.busy || !piec.doloz(f,n)) return false;
+    this.emitHud();
+    this.zapisSpotkania();
+    return true;
+  }
   get pojazd() {
     const r=this.ludzik3d?.p01;
     return r && !r.pieszo ? r.typ : undefined;
@@ -669,6 +680,10 @@ export class GameScene extends Phaser.Scene {
     if(!r || (!walka && (this.wHali || this.travelling))) return;
     if(r.typ && (!r.pieszo||walka)){
       this.naped.stop();
+      if(this.pojazd==='hulajnoga') {
+        piec.zwroc();
+        if(walka) this.zapisSpotkania();
+      }
       if(this.pojazd && wynajem.aktywny) Object.assign(wynajem.aktywny,this.pozycja());
       if(walka) r.wybierz();
       else {
@@ -700,18 +715,19 @@ export class GameScene extends Phaser.Scene {
     this.ludzik3d?.przygotujPojazdy(this.pozycja().kat,true);
     const title=tx('Wypożyczalnia','Vehicle rental');
     const moj=this.pojazd??this.doWsiadania;
-    const oddaj=()=>{this.ludzik3d?.p01.wybierz();this.naped.stop();wynajem.zwrot();this.save(true);};
+    const oddaj=()=>{piec.zwroc();this.ludzik3d?.p01.wybierz();this.naped.stop();wynajem.zwrot();this.save(true);};
     const wybierz=(typ:RodzajP01)=>{
       if(!mozna() || !this.city.dlaPojazdu(this.player.x,this.player.y+FEET.dy,0)) return;
       if(!wynajem.wydaj(typ,this.pozycja(),stary,session.coins,spend))
         return this.toast(tx('Za mało monet.','Not enough coins.'));
+      piec.zwroc();
       this.naped.stop();
       this.ludzik3d!.p01.wsiadz(typ,wynajem.aktywny!.kat);
       this.emitHud();
       this.save(true);
     };
-    this.dialog({title,text:tx('Płacisz raz. Powrót do pojazdu jest bezpłatny. Po sesji odbierze go miasto.',
-      'Pay once. Remount for free. The city collects it when your session ends.'),
+    this.dialog({title,text:tx('Płacisz raz na sesję. Hulajnoga wymaga opału. Stuknij ikonę pieca.',
+      'Pay once per session. The scooter needs fuel. Tap the stove icon.'),
       buttons:[moj==='rower'?tx('Twój rower · bez opłaty','Your bicycle · free'):tx(`Rower · ${ceny.rower} monet`,`Bicycle · ${ceny.rower} coins`),
         moj==='hulajnoga'?tx('Twoja hulajnoga · bez opłaty','Your scooter · free'):tx(`Hulajnoga parowa · ${ceny.hulajnoga} monet`,`Steam scooter · ${ceny.hulajnoga} coins`),
         ...(stary?[tx('Oddaj pojazd','Return vehicle')]:[]),tx('Wyjdź','Leave')],
@@ -732,7 +748,7 @@ export class GameScene extends Phaser.Scene {
           buttons:[tx('Zmień pojazd','Replace'),tx('Anuluj','Cancel')],onChoose:n=>{if(n===0) wybierz(typ);}});
       }});
   }
-  private ulica(now:number,dt:number){
+  private ulica(now:number,dt:number,ruch?:RuchUliczny){
     if(this.city.loch || !this.ludzik3d) return;
     const p=this.player,q=this.kameraTerenu?.quarter??0;
     this.stacje.krok(this.city,p,now);
@@ -758,7 +774,7 @@ export class GameScene extends Phaser.Scene {
     if(!p.level && !this.prolog?.protectingStart && !this.nabor?.trwa) {
       this.rowerzysci.krok(this.city,p,dt,now,q,this.obrazy,
         [{x:p.x,y:p.y+FEET.dy},...this.folk.naUlicy(),...this.fixed.positions(),...this.npcs.list,...this.training.visibleNpcs()],
-        (x,y)=>this.freeFeet(x,y),t=>pointInPolygon(this.vision,t.x,t.y));
+        (x,y)=>this.freeFeet(x,y),t=>pointInPolygon(this.vision,t.x,t.y),ruch);
     }
     this.obrazy.koniec();
   }
@@ -771,6 +787,7 @@ export class GameScene extends Phaser.Scene {
   private magia?: MagiaZywiolow;
   /** Movement feel: run-up/braking, look-ahead camera, dust, footsteps (src/ruch.ts). */
   private ruch?: DynamikaRuchu;
+  private prowadzenie = new ProwadzenieSciezka();
   /** Monsters as code-drawn clay chibis (chibi/StworyChibi.ts); the 3D models then draw only the townsfolk. */
   private stworyChibi?: StworyChibi;
   /** Townsfolk, fixed characters, coachmen, the wizard and the dog as code-drawn chibis (src/chibi/LudzieChibi.ts). */
@@ -799,9 +816,8 @@ export class GameScene extends Phaser.Scene {
     return this.nabor?.trening ? 0 : maxStaminy(poziomPostaci(session.exp)) * GameScene.UNIK.koszt;
   }
 
-  private ruchUniku(now: number, blokada: boolean) {
+  private ruchUniku(now: number, blokada: boolean, zadany: boolean) {
     const p = this.player, u = GameScene.UNIK;
-    const zadany = consumeUnik();
     if (blokada || p.isDead || this.travelling || this.leaving || (this.wSieci && now < this.wSieci.do)) {
       p.unikDo = 0;
       return;
@@ -940,12 +956,69 @@ export class GameScene extends Phaser.Scene {
   private streets!: StreetEnemies;
   private surface?: SurfaceCombat;
   private posilki?: Posilki<Enemy>;
+  private kratki?:Kratki;
+  private wlazy:Wlaz[]=[];
+  private odswiezWlazy=0;
+  private pokazWlazy(now:number) {
+    if(!this.kratki || now<this.odswiezWlazy)return;
+    this.odswiezWlazy=now+180;
+    const p=this.player;
+    const blisko=(q:{x:number;y:number})=>Math.abs(p.x-q.x)<250*PX_PER_M && Math.abs(p.y-q.y)<250*PX_PER_M;
+    const lista:Wlaz[]=(this.surface?.wlazy()??[]).filter(blisko);
+    for(const {m,numer,alarm} of this.posilki?.wlazy()??[]){
+      if(blisko(m))lista.push({x:m.x,y:m.y,id:punktSpotkania(m),numer,alarm,miejsce:m});
+    }
+    for(const g of this.streets.grupy){
+      const m=g.grupa?.miejsce;
+      if(!m || m.gatunek!=='glut' || g.wstrzymany || !blisko(m) || lista.some(l=>Math.hypot(l.x-m.x,l.y-m.y)<5))continue;
+      lista.push({x:m.x,y:m.y,id:punktSpotkania(m),numer:0,alarm:false});
+    }
+    this.wlazy=lista;
+    this.kratki.pokaz(lista);
+  }
+
+  private przyWlazie(w:Wlaz) {
+    const n=w.numer, m=w.miejsce, dol=!!m?.podZiemia;
+    const blisko=()=>!this.player.level && !this.travelling && !this.player.isDead &&
+      Math.hypot(this.player.x-w.x,this.player.y-w.y)<=9*PX_PER_M;
+    if(!n || w.alarm || !blisko())return;
+    if(this.inCombat()){this.toast(LOCH_TEKSTY.wWalce,1800);return}
+    const naDol=!!m && n>=3;
+    const wejdz=tx('Schodzę do kanału','Enter the sewers');
+    const przywolaj=tx('Wołam na ulicę','Call them out');
+    const opcje=dol?[wejdz]:naDol?[przywolaj,wejdz]:[przywolaj];
+    const wskazowka=n<3?tx('Zwiadowcy pokonani. Pod kratą słychać kroki.','The scouts are down. You hear footsteps below.')
+      :tx('Przyda się mróz. U alchemika kupisz esencję do broni.','Frost helps. An alchemist sells essences for your weapon.');
+    this.dialog({
+      title:tx('Kanały','Sewers')+'  '+'★'.repeat(n),
+      text:wskazowka+' '+(dol?tx('Dalsza walka toczy się pod ziemią.','The fight continues underground.'):
+        naDol?tx('Wywab ich na ulicę albo zejdź i przeszukaj komnaty.','Lure them out or explore the chambers below.'):
+        tx('Zastukasz w kratę?','Knock on the grate?')),
+      buttons:[...opcje,tx('Odchodzę','Leave')],zamknij:opcje.length,
+      onChoose:i=>{
+        if(!blisko() || !opcje[i] || this.inCombat())return;
+        if(opcje[i]===wejdz && m && this.posilki?.wlazy().some(v=>v.m===m && v.numer===n && !v.alarm)){
+          void this.zejdzDoLochu({id:w.id,rodzaj:'podziemia',seed:seedKanalu(m),kanal:n,x:w.x,y:w.y,nazwa:tx('Kanały','Sewers')});
+        }else if(opcje[i]===przywolaj){
+          const ok=m?this.posilki?.wezwij(m,n,this.player):w.wspolny && this.surface?.wezwij(w.wspolny,n);
+          if(ok){this.odswiezWlazy=0;this.toast(tx('Pod kratą rozlega się stukot ','Knocking below the grate ')+'★'.repeat(n),2000)}
+        }
+      }
+    });
+  }
   private oprawaFal?: OprawaFal;
   private koordynacja = new KoordynacjaFal();
   private obslugaPierwszej() {
     const fale = this.posilki;
     return fale ? {
-      poPierwszej: (m: Miejsce) => { if(!this.processingShared) fale.poPierwszej(m,this.player); },
+      poPierwszej: (m: Miejsce) => {
+        if(this.processingShared || !fale.poPierwszej(m,this.player))return;
+        this.game.events.emit('victory');
+        if(m.gatunek==='glut'){
+          this.odswiezWlazy=0;
+          this.toast(tx('Podejdź do świecącej kraty i wybierz Akcję.','Use Action at the glowing grate.'),4200);
+        }
+      },
       rozbite: (m: Miejsce) => fale.rozbite(m),
       trwa: (m: Miejsce) => fale.trwa(m),
       stanowisko: (x: number,y: number) => this.freeFeet(x,y),
@@ -953,7 +1026,7 @@ export class GameScene extends Phaser.Scene {
   }
   private parametryFali(m: Miejsce, c: RolaFali) {
     return parametryCzlonka(c, ENEMY_KINDS[c.kind].hp, {
-      trudnosc: session.level, pogoda: weather.kind, gwiazdki: this.city.huntStars(m.x,m.y),
+      trudnosc: session.level, pogoda: weather.kind, gwiazdki: this.city.loch?.kanal ? 0 : this.city.huntStars(m.x,m.y),
     });
   }
 
@@ -961,7 +1034,10 @@ export class GameScene extends Phaser.Scene {
     this.posilki = undefined;
     this.oprawaFal = undefined;
     this.koordynacja = new KoordynacjaFal();
-    if (!live() || demo.on || this.city.loch) return;
+    this.wlazy=[];this.odswiezWlazy=0;this.kratki=undefined;
+    const kanal=this.city.loch?.kanal ? this.city.loch : undefined;
+    if (!live() || demo.on || (this.city.loch && !kanal)) return;
+    if(!kanal)this.kratki=new Kratki(this);
     const oprawa = this.oprawaFal = new OprawaFal(this, m => this.posilki?.stan(m), () => this.kameraTerenu?.quarter ?? 0, session.nonce);
     const otoczenie: Otoczenie = {
       city:this.city, gracz:this.player, przyNpc:this.omijajPrzyTworzeniu,
@@ -969,22 +1045,23 @@ export class GameScene extends Phaser.Scene {
       zajete:(x,y)=>this.enemies.some(e=>!e.isDead && Math.hypot(x-e.x,y-e.y)<6),
     };
     const posilki = this.posilki = new Posilki<Enemy>(session.nonce, this.city.id, PX_PER_M, {
-      ustaw: (m, plan, zywi) => ustawPosilki(otoczenie,m,plan,zywi),
+      ustaw: (m, plan, zywi) => kanal ? wKomnatach(kanal,plan,zywi) : ustawPosilki(otoczenie,m,plan,zywi),
       maxHp: (m,c) => this.parametryFali(m,c).maxHp,
       stworz: (u, p, o) => {
         const { miejsce:m, czlonek:c } = u;
         const par = this.parametryFali(m,c);
         const e = this.spawnEnemy(p.x, p.y, undefined, c.kind, true);
-        e.udzial = u;
+        e.udzial = kanal ? {...u,miejsce:{...m,x:p.x,y:p.y}} : u;
+        e.setData('gwiazdyGrupy',u.plan.ranga);
         oznacz(e,{k:punktSpotkania(m),i:u.plan.czlonkowie.indexOf(c),ile:u.plan.czlonkowie.length,
           fala:u.plan.fala,ranga:u.plan.ranga});
         e.temp = true;
-        e.huntStars = session.level.wiek === 6 ? 0 : this.city.huntStars(m.x,m.y);
+        e.huntStars = kanal || session.level.wiek === 6 ? 0 : this.city.huntStars(m.x,m.y);
         e.power = par.power;
         e.ustawZycieFali(o.hp,o.maxHp);
         e.obronaFali = profilObrony(c);
         e.lider = c.stopien !== 'zwykly';
-        e.lowiskoHome = { x:m.x, y:m.y, r:c.poscigM * PX_PER_M };
+        e.lowiskoHome = { x:kanal?p.x:m.x, y:kanal?p.y:m.y, r:c.poscigM * PX_PER_M };
         e.leash = e.lowiskoHome;
         e.roam = 10;
         oprawa.aktor(e,u);
@@ -997,6 +1074,7 @@ export class GameScene extends Phaser.Scene {
         if (e.active) e.destroy();
       },
       sygnal: (m,plan,zd) => {
+        if (zd.typ === 'zwyciestwo') this.game.events.emit('victory');
         if (zd.typ === 'zapowiedz') przygotujKierunek(otoczenie,m,plan);
         oprawa.sygnal(m,plan,zd);
       },
@@ -1004,10 +1082,13 @@ export class GameScene extends Phaser.Scene {
         const k=punktSpotkania(m), wpis=stanSpotkania(k);
         const lup = premiaGrupy(plan, wpis ? losowanie(k,wpis.cykl,'fala'+plan.fala) : Math.random);
         if (wpis) (wpis.premie??={})[plan.fala]=lup.map(t=>({...t}));
-        if (lup.length) this.lupZPanelu(m.x,m.y,lup);
+        if (lup.length) this.lupZPanelu(kanal?this.player.x:m.x,kanal?this.player.y:m.y,lup);
+        this.odswiezWlazy=0;
+        if(m.gatunek==='glut' && plan.fala<5) this.toast(kanal?
+          tx('Droga w dół jest wolna.','You can go deeper.'):tx('Podejdź do świecącej kraty i wybierz Akcję.','Approach the glowing grate and use Action.'),3500);
         return true;
       },
-    });
+    },kanal);
     this.events.once('shutdown', () => posilki.odloz());
   }
   // Share one snapshot across group planning, spawning and pursuit during this frame.
@@ -1047,7 +1128,7 @@ export class GameScene extends Phaser.Scene {
 
   private uliczny(s: Enemy) {
     return !this.loch && !s.duel && !s.cwiczebny && !s.peaceful &&
-      !!(s.restored || s.grupaUliczna || s.ambient || s.lowisko || s.scenka || s.lowiskoHome || s.folkQuest || s.owner || s.kindId === 'bandyta');
+      !!(s.restored || s.getData('partyOnly') || s.grupaUliczna || s.ambient || s.lowisko || s.scenka || s.lowiskoHome || s.folkQuest || s.owner || s.kindId === 'bandyta');
   }
 
   // A replayed fight is allowed at the arrival point, but only after R01 expires.
@@ -1068,11 +1149,12 @@ export class GameScene extends Phaser.Scene {
     for (const g of this.streets.grupy) {
       if (!g.wstrzymany && this.streets.trwa(g) && blisko(g, g.r)) ruch.strefa(g, g.r);
     }
+    for(const w of this.wlazy)if(w.alarm)ruch.atak(w,true);
     const alarm = !p.ochronaM && !p.level && !this.przyStalym(p.x, p.y);
     for (const s of this.enemies) {
       if (!s.active || s.isDead || !this.uliczny(s) || !blisko(s)) continue;
       if (alarm && this.atakuje(s) && !this.przyStalym(s.x, s.y) &&
-          !(this.chronDom(s) && (this.przyDomu(s.x, s.y) || this.przyDomu(p.x, p.y)))) ruch.atak(s);
+          !(this.chronDom(s) && (this.przyDomu(s.x, s.y) || this.przyDomu(p.x, p.y)))) ruch.atak(s,s.kindId==='glut' || s.kindId==='wielki_glut' || s.udzial?.plan.gatunek==='glut');
       else ruch.strefa(s);
     }
     return ruch;
@@ -1246,6 +1328,7 @@ export class GameScene extends Phaser.Scene {
     this.portyAt = 0;
     this.portyRzekl = false;
     this.city = this.registry.get('city') as CityMap;
+    this.prowadzenie.przerwij();
     this.odkrycia = live() && !this.city.loch
       ? new Odkrycia(this, this.city, session.flagi) : undefined;
     if (!this.city.id.startsWith('w:')) {
@@ -1291,6 +1374,7 @@ export class GameScene extends Phaser.Scene {
     if (TEST) (window as unknown as { __przejete?: unknown }).__przejete = { mapa: () => this.mapView.przejecia, dzien: dzienPrzejec, wyglad: wygladDomu };
     if (makietaWzgorz()) new MakietaWzgorz(this, this.city, () => [...((this.mapView as unknown as { chunks: Map<string, never> }).chunks.values())], () => this.player);
     this.naped.stop();
+    piec.zwroc();
     this.stacje=new Stacje();
     this.rowerzysci=new Rowerzysci();
     this.obrazy=new Obrazy(this);
@@ -2181,8 +2265,9 @@ export class GameScene extends Phaser.Scene {
         this.wilki.get(s as Enemy)?.destroy();
         this.wilki.delete(s as Enemy);
         },
+        wygrana:()=>this.game.events.emit('victory'),
         dead:(s,f)=>this.sharedDeath(s as Enemy,f),
-        notify:n=>this.toast(n?tx('⚔ Nadchodzi fala ','⚔ Incoming wave ')+n:tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
+        notify:n=>this.toast(n?tx('⚔ Nadchodzą ','⚔ Incoming ')+'★'.repeat(n):tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
       });
       const warning=(s:Slime,target:boolean)=>{
         const mark=this.add.text(s.x,s.y-28,target?'!!':'!',{fontSize:'14px',fontStyle:'bold',
@@ -2198,6 +2283,16 @@ export class GameScene extends Phaser.Scene {
       bindPartyWorld(this, () => !astral.inside && this.scene.isVisible() && !this.wHali && !this.leaving &&
         !this.travelling && !loadingGame() && !artilleryTransit.active && !this.nocleg?.settled && !this.player.isDead,
         (x,y) => pointInPolygon(this.vision,x,y));
+    }
+    if(!TEST&&!offline.demo&&!this.city.loch&&!demo.on&&!widok3dAktywny&&session.token&&!session.token.startsWith('pilot:')){
+      const life=new AbortController();
+      this.events.once('shutdown',()=>life.abort());
+      void import('../near/street').then(({connectStreet})=>connectStreet(this,life.signal)).catch(()=>{ /* The local world remains playable. */ });
+    }
+    if(!this.city.loch&&!demo.on&&!widok3dAktywny&&session.token?.startsWith('pilot:')){
+      const life=new AbortController();
+      this.events.once('shutdown',()=>life.abort());
+      void import('../near/client').then(({connect})=>connect(this,life.signal));
     }
     if(this.city.loch?.astral){
       bindRift(this,()=>this.scene.isVisible()&&!this.travelling);
@@ -2415,6 +2510,7 @@ export class GameScene extends Phaser.Scene {
     this.updateResidents(now, dt, ruch);
     this.folk.update(dt, this.player.x, this.player.y, now, (x, y) => pointInPolygon(this.vision, x, y), ruch,
       [...this.fixed.positions(), ...this.npcs.list, ...this.training.visibleNpcs()], !this.player.level);
+    return ruch;
   }
 
   private updateEncounters(now: number, dt: number) {
@@ -2438,6 +2534,7 @@ export class GameScene extends Phaser.Scene {
     this.rysujZaslone(now);
     this.streets.update(this.player.x, this.player.y, now);
     this.posilki?.krok(this.player,dt*1000);
+    this.pokazWlazy(now);
     const noc = this.folk.noc && !this.nabor?.trwa && !this.prolog?.protectingStart && session.level.potwory > 0;
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
       () => [...this.streets.grupy.filter(g => !g.wstrzymany), ...(this.lowiska?.pakiety ?? [])], this.cameras.main.worldView);
@@ -2561,8 +2658,9 @@ export class GameScene extends Phaser.Scene {
     const aim = this.prowadzCelowanie(weapon, bezCelowania, delta / 1000);
     if (aim) this.player.face(aim.x, aim.y);
     const kd = keyboardDir();
+    const unik = live() && consumeUnik();
     const moving = kd.x !== 0 || kd.y !== 0;
-    if (zajety) this.player.move(0, 0, now);
+    if (zajety) { this.prowadzenie.przerwij(); this.player.move(0, 0, now); }
     else {
       // Screen directions → map directions: on the tilted camera (walka/live.ts) a push "up the screen" covers
       // more map ground vertically; the push's strength (joystick distance) stays.
@@ -2575,10 +2673,23 @@ export class GameScene extends Phaser.Scene {
         ix = (ix / l2) * len;
         iy = (ny / l2) * len;
       }
+      const p = this.player;
+      if (moving && !kd.recznie && !bezCelowania && !aim && !unik && !p.unikDo && !p.level &&
+          !this.city.loch && !this.ludzik3d?.p01.przejscie && !this.musicState()?.combat) {
+        const y = p.y + FEET.dy;
+        ({ x: ix, y: iy } = this.prowadzenie.kierunek(
+          this.city.liniePrzyStopach(p.x, y), p.x, y, { x: ix, y: iy },
+          PX_PER_M, !!this.pojazd, kd.x ? k : 1 / k));
+      } else this.prowadzenie.przerwij();
       this.player.move(ix, iy, now, !aim);
     }
     if (this.ludzik3d?.p01.przejscie && now >= this.player.stunnedUntil) this.player.vel.set(0,0);
-    if (this.pojazd && !zajety && !this.ludzik3d?.p01.przejscie && now >= this.player.stunnedUntil)
+    const hulajnoga=this.pojazd==='hulajnoga';
+    if (this.ludzik3d) this.ludzik3d.p01.zimnyPiec=hulajnoga && !piec.paliwo;
+    if (hulajnoga && !piec.paliwo) {
+      this.player.vel.set(0,0);
+      this.naped.stop();
+    } else if (this.pojazd && !zajety && !this.ludzik3d?.p01.przejscie && now >= this.player.stunnedUntil)
       this.naped.krok(this.pojazd,this.player.vel,dt,this.player.speed);
     else this.naped.stop();
     const pieszo = !this.pojazd;
@@ -2630,7 +2741,7 @@ export class GameScene extends Phaser.Scene {
     const walking = protectedBeforeMove && !zajety && now >= this.player.stunnedUntil && this.player.vel.lengthSq() > 0;
     const bx = this.player.x;
     const by = this.player.y;
-    if (live()) this.ruchUniku(now, !pieszo || bezCelowania || now < this.player.zadyszkaDo);
+    if (live()) this.ruchUniku(now, !pieszo || bezCelowania || now < this.player.zadyszkaDo, unik);
     if (this.player.unikDo > 0) {
       // Sample every map pixel, even in a slow frame. Stop at a wall, never skip it.
       const u = GameScene.UNIK;
@@ -2710,6 +2821,8 @@ export class GameScene extends Phaser.Scene {
     this.player.minHp = this.prolog?.state?.status === 'active' || session.story.nabor?.status === 'aktywny' ? 1 : 0;
     if (this.prolog?.protectingStart) this.noHurtUntil = Math.max(this.noHurtUntil, now + 1000);
     // Underground: none of the surface's life (people, gangs, trees, hunting grounds, training).
+    let ruch:RuchUliczny|undefined;
+    if(this.city.loch?.kanal)this.posilki?.krok(this.player,dt*1000);
     if (!podZiemia) {
     this.orchards.update(this.player.x, this.player.y, now);
     if (this.chopping.size) this.updateChopping(now);
@@ -2718,7 +2831,7 @@ export class GameScene extends Phaser.Scene {
     this.landmarks.update(this.player.x, this.player.y);
     this.updateHarvests(now);
     this.updateCzynnosc(now);
-    this.updatePeople(now, dt);
+    ruch=this.updatePeople(now, dt);
     if (this.duelHp !== null) {
       // Walked away from the duel: the townsman gives up.
       const d = this.enemies.find((e) => e.duel);
@@ -2866,7 +2979,7 @@ export class GameScene extends Phaser.Scene {
     if (now < this.player.stunnedUntil || this.player.isDead) this.wyczyscCelowanie();
     this.ludzik3d?.update(this.player, dt, hold.active ? this.celowanieReczne.poza : undefined,
       this.krokAtaku);
-    this.ulica(now,dt);
+    this.ulica(now,dt,ruch);
     this.aktualizujZoom(delta, walczy);
     this.oprawa?.update();
     this.magia?.update(now);
@@ -3182,10 +3295,28 @@ export class GameScene extends Phaser.Scene {
     // Slow frames and knockback use the same subpixel sweep as a dodge.
     const n=a===this.player ? Math.max(1,Math.ceil(a.vel.length()*dt)) : Math.max(1, Math.ceil(dt / .05));
     // Only the accepted substeps count. Corrections, camera changes and teleports happen outside this sweep.
+    const parowy = a===this.player && this.pojazd==='hulajnoga';
+    const speed = parowy ? a.vel.length() : 0;
     for (let i = 0; i < n; i++) {
+      if (parowy && !piec.paliwo) break;
       const x = a.x, y = a.y;
-      this.moveSegment(a, dt / n);
-      if (walking) this.player.krokOchrony(Math.hypot(a.x - x, a.y - y) / PX_PER_M);
+      // Cap the last substep before collision resolution. Charge only the
+      // resulting movement, including sliding along walls and braking.
+      this.moveSegment(a, speed ? Math.min(dt/n,piec.metry*PX_PER_M/speed) : dt/n);
+      if (walking || parowy) {
+        const m=Math.hypot(a.x-x,a.y-y)/PX_PER_M;
+        if (walking) this.player.krokOchrony(m);
+        if (parowy) {
+          piec.jedz(m);
+          if (!piec.paliwo) {
+            a.vel.set(0,0);
+            this.naped.stop();
+            this.zapisSpotkania();
+            this.toast(tx('Piec wygasł.', 'Out of fuel.'),3000);
+            break;
+          }
+        }
+      }
     }
   }
 
@@ -3359,12 +3490,24 @@ export class GameScene extends Phaser.Scene {
   private interactionMark?: Phaser.GameObjects.Graphics;
   private interactionLabel?: Phaser.GameObjects.Text;
 
+  // The actual 74 px door check still runs at the current pose. Only the
+  // broad search is shared until we leave the margin or the map gains places.
+  private okolicaDrzwi?:{city:CityMap; n:number; x:number; y:number; lista:CityPlace[]};
+  private pobliskieDrzwi(){
+    const {x,y}=this.player, city=this.city, n=city.places.length, cache=this.okolicaDrzwi;
+    if(cache && cache.city===city && cache.n===n && Math.abs(cache.x-x)<74 && Math.abs(cache.y-y)<74)
+      return cache.lista;
+    const lista=city.places.filter(p=>Math.abs(p.door.x-x)<148 && Math.abs(p.door.y-y)<148);
+    this.okolicaDrzwi={city,n,x,y,lista};
+    return lista;
+  }
   private interactionCandidates(): InteractionTarget[] {
     if (this.player.level) return [];
     const out: InteractionTarget[]=[];
     if(this.city.loch?.astral&&this.astralScroll)out.push(this.astralScroll);
     const add=(id:string, p:{x:number;y:number}, kind:InteractionTarget['kind'], name:string, run:()=>void, range=36)=>{
-      if(Math.hypot(p.x-this.player.x,p.y-this.player.y)>INTERAKCJA_PX+4)return;
+      const dx=p.x-this.player.x,dy=p.y-this.player.y;
+      if(dx*dx+dy*dy>(INTERAKCJA_PX+4)**2)return;
       out.push({id,x:p.x,y:p.y,kind,label:name,run,range});
     };
     if (!this.loch) for (const z of this.zloza?.lista ?? []) if (this.zloza.dostepne(z)) add(`ore:${z.id}`, z, 'use', 'Złoże żelaza', () => this.mine(z), 28);
@@ -3376,11 +3519,13 @@ export class GameScene extends Phaser.Scene {
     const robot=this.elzet?.interactionTarget();if(robot)out.push(robot);
     out.push(...(this.zlozaPierwotne?.interactionTargets()??[]));
     const wizard=this.story.wizardSpot();if(wizard)add('wizard',wizard,'talk',tx('Mag','Wizard'),()=>this.story.talkToWizard());
+    for(const w of this.wlazy)if(w.numer && !w.alarm && Math.hypot(w.x-this.player.x,w.y-this.player.y)<=9*PX_PER_M)
+      add('kanal:'+w.id,w,'use',tx('Kanały ','Sewers ')+'★'.repeat(w.numer),()=>this.przyWlazie(w),9*PX_PER_M);
     for(const w of this.lochy?.lista??[])add(`dungeon:${w.id}`,w,'enter',w.misja?.nazwa??w.nazwa??(w.dom?tx('Zajęty dom','Occupied house'):w.rodzaj==='jaskinia'?tx('Jaskinia','Cave'):w.rodzaj==='kopalnia'?tx('Kopalnia','Mine'):tx('Piwnica','Cellar')),()=>this.lochDotyk(new Phaser.Math.Vector2(w.x,w.y-FEET.dy),w));
     if(this.loch) {
       const l=this.loch;
       const dom=!!l.plan.dom,pz=l.plan.poziom;
-      add('dungeon:stairs',l.schody,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
+      add('dungeon:stairs',l.schody,'enter',l.plan.kanal?tx('Wyjście na ulicę','Street exit'):l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
       const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
       const pw=l.piwnica;if(pw)add('dungeon:cellar',pw,'enter',tx('Piwnica','Cellar'),()=>this.lochDotyk(new Phaser.Math.Vector2(pw.x,pw.y)));
       const wy=l.wyrwa;if(wy)add('dungeon:breach',wy,'enter',tx('Wyrwa','Breach'),()=>this.lochDotyk(new Phaser.Math.Vector2(wy.x,wy.y)));
@@ -3388,7 +3533,7 @@ export class GameScene extends Phaser.Scene {
       for(const z of l.zyly)if(l.zylaDostepna(z))add(`vein:${z.i}`,{x:z.x,y:z.y+l.plan.T*0.5},'use',ZYLY_TEKSTY.nazwa(z.s),()=>this.kopZyle(z),28);
       if(!out.some(t=>t.id==='prolog:chest')&&(this.city.loch?.tutorial||(l.skrzyniaPowod()!=='pusta'&&l.skrzyniaPowod()!=='brak')))add('dungeon:chest',l.skrzynia,'use',tx('Skrzynia','Chest'),()=>this.otworzSkrzynieLochu());
     }
-    for (const p of this.city.places) {
+    for (const p of this.pobliskieDrzwi()) {
       if (Math.abs(p.door.x-this.player.x)>=74 || Math.abs(p.door.y-this.player.y)>=74) continue;
       const id = `place:${p.id}`, sign = this.placeSigns.get(id);
       // A shared door can have several services. The highlighted sign already identifies one.
@@ -3557,6 +3702,11 @@ export class GameScene extends Phaser.Scene {
     ustawInterakcjeHud(true, label, t.krotko);
   }
   private worldTargetAt(sx:number,sy:number, outOfReach = false):WorldInteraction|null {
+    if (!outOfReach && this.pojazd==='hulajnoga') {
+      const a=this.partyHeroAnchor();
+      if (a && Math.abs(sx-a.x)<=Math.max(22,a.width*.85) && Math.abs(sy-a.y-a.height*.34)<=Math.max(16,a.height*.24))
+        return {kind:'use',run:()=>this.game.events.emit('piec-hulajnogi')};
+    }
     if (this.player.level) return null;
     if(this.interactionBlocked())return null;
     const {x,y}=this.punktMapy(sx,sy),k=this.cameraPitch();
@@ -3679,13 +3829,7 @@ export class GameScene extends Phaser.Scene {
     p.zadyszkaDo = now + t.stoiMs + t.krokMs;
     this.wyczyscCelowanie();
     dyszenie(p.zadyszkaDo - now);
-    if (now > this.zadyszkaToast) {
-      this.zadyszkaToast = now + 45_000;
-      this.toast(magia ? tx('💧 Skupienie prysło! Złap oddech.', '💧 Your focus broke! Catch your breath.')
-        : tx('😮‍💨 Zadyszka! Złap oddech.', '😮‍💨 Out of breath!'), 1800);
-    }
   }
-  private zadyszkaToast = 0;
 
   /** The tube fills up while the hero pants; puffs of breath and the field of Płaszcz Kopuły. */
   private krokZadyszki(lvl: number) {
@@ -4942,6 +5086,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private sharedEnemy(s:Enemy) {
+    if(s.okaz && session.token?.startsWith('pilot:'))return false;
     return !this.loch && !this.city.loch && !s.duel && !s.missionId && !s.peaceful &&
       !s.folkQuest && !s.kukla && !s.elzet && !s.cwiczebny && s.kindId!=='smok' &&
       !s.udzial && !!(s.lowisko || s.scenka || (s.ambient && celAktora(s)) || s.grupaUliczna || s.getData('nightSlot'));
@@ -4950,9 +5095,9 @@ export class GameScene extends Phaser.Scene {
   private processingShared=false;
   private sharedDeath(s:Enemy,f:CombatEnemy) {
     const cel=celAktora(s),token=session.token,scene=this.surface;
-    const finish=(credit:boolean)=>{
+    const finish=(credit:boolean,share?:(xp:number)=>number)=>{
       this.processingShared=true;
-      try {this.onEnemyKilled(s,!credit)}
+      try {this.onEnemyKilled(s,!credit,share)}
       finally {
         this.processingShared=false;
         s.awaitingCredit=false;
@@ -4965,9 +5110,9 @@ export class GameScene extends Phaser.Scene {
     const claim=async()=>{
       if(!valid())return;
       try {
-        const status=await rewards.settle(death,s.kindId,cel?'ruchy':'extra',()=>{
+        const status=await rewards.settle(death,s.kindId,cel?'ruchy':'extra',share=>{
           if(!valid() || (cel && zaplacono(cel)))return false;
-          finish(true);
+          finish(true,share);
           return true;
         });
         if(!valid())return;
@@ -4985,7 +5130,7 @@ export class GameScene extends Phaser.Scene {
     void claim();
   }
 
-  private onEnemyKilled(s: Enemy, shared=false) {
+  private onEnemyKilled(s: Enemy, shared=false, share?:(xp:number)=>number) {
     const cel=celAktora(s);
     if (s.ambient || s.scenka || cel) {
       if (this.rozliczeniGrup.has(s)) return;
@@ -5034,7 +5179,7 @@ export class GameScene extends Phaser.Scene {
     const nagroda = (s.getData('nagroda') as number | undefined) ?? 1;
     if (cel && zaplacono(cel)) { this.enemies=this.enemies.filter(e=>e!==s); return; }
     const wynik=cel && wyplata({...cel,kind:s.kindId,pietro:s.poziomLochu||1,
-      mnoznik:nagroda,straznik:!!s.getData('straznikSkarbu')},session.exp,()=>ustawione?.exp??s.kind.exp);
+      mnoznik:nagroda,straznik:!!s.getData('straznikSkarbu')},session.exp,()=>ustawione?.exp??s.kind.exp,share);
     if(wynik) this.zapisSpotkania();
     const zPanelu = wynik ? wynik.lup : live() ? losujLup(s.kindId) : null;
     const lup = zPanelu ?? [];
@@ -5051,9 +5196,11 @@ export class GameScene extends Phaser.Scene {
     this.enemies = this.enemies.filter((e) => e !== s);
     // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
     const expBaza = expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
-    session.exp += wynik?.suma ?? extraExp(
-      s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda),
-      'wrog',s.kindId,s.poziomLochu||1,nagroda);
+    if(wynik) session.exp+=wynik.suma;
+    else {
+      const pool=s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda);
+      session.exp+=extraExp(share?share(pool):pool,'wrog',s.kindId,s.poziomLochu||1,nagroda);
+    }
     if (nagroda > 1) {
       const zloto = Math.round(expBaza * (nagroda - 1) * OBSADA.lowiska.nagroda.zlotaZaExp);
       if (zloto > 0) this.dropPickup(s.x, s.y, false, zloto, { x: s.x, y: s.y - 4 }, 120);
@@ -6391,7 +6538,7 @@ export class GameScene extends Phaser.Scene {
     if (zKufra) return item;
     this.time.delayedCall(opozn + 520, () => {
       if (!item.active) return;
-      const nazwa = it.nazwa.split(' — ')[0];
+      const nazwa = it.nazwa;
       // Several finds at once: names stack upwards instead of covering each other.
       const teraz = this.time.now;
       this.lupNapisy = this.lupNapisy.filter((t) => teraz - t < 1500);
@@ -6912,6 +7059,20 @@ export class GameScene extends Phaser.Scene {
     const loch = this.loch;
     if (!loch) return false;
     const co = loch.przy(hit.x, hit.y) ?? loch.przy(this.player.x, this.player.y) ?? loch.przy(this.player.x, this.player.y + FEET.dy);
+    if(loch.plan.kanal && (co==='schody'||co==='zejscie')){
+      const dol=co==='zejscie';
+      if(dol && !this.posilki?.moznaNizej){
+        this.toast(tx('Najpierw pokonaj pozostałe chochliki.','Defeat the remaining imps first.'),2300);
+        return true;
+      }
+      const n=loch.plan.poziom+1;
+      this.dialog({title:loch.nazwaPoziomu,
+        text:dol?tx('Zejść głębiej? ','Go deeper? ')+'★'.repeat(n):tx('Wracasz na ulicę?','Return to the street?'),
+        buttons:[dol?LOCH_TEKSTY.schodzeNizej:LOCH_TEKSTY.wychodze,LOCH_TEKSTY.zostaje],zamknij:1,
+        onChoose:i=>{if(i===0){if(!dol)this.wyjdzZLochu();else if(this.posilki?.moznaNizej)this.przejdzPoziom(n)}}
+      });
+      return true;
+    }
     if (co === 'wyrwa') {
       this.dialog({
         title: GLEBIA_TEKSTY.wyrwa,
@@ -7081,10 +7242,10 @@ export class GameScene extends Phaser.Scene {
     if (this.travelling) return;
     this.travelling = true;
     const ll = this.city.toLatLon(w.x, w.y);
-    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + (w.sala ? 0 : 6), nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
+    lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + (w.sala || w.kanal ? 0 : 6), nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
     lochSesja.misja = w.misja ?? null;
     // The tutorial owns its stable instance globally; entering the ordinary dungeon earlier never consumes it.
-    const tutorialId = w.sala ? undefined : this.prolog?.prepareDungeon(w);
+    const tutorialId = w.sala || w.kanal ? undefined : this.prolog?.prepareDungeon(w);
     session.tu = { m: this.city.id, x: w.x, y: lochSesja.powrot.y };
     this.keepFog(); // the scene restarts underground: what was explored here must already be in the session
     if (tutorialId) {
@@ -7100,7 +7261,7 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(500, 0, 0, 0);
     if (w.dom && !w.mur) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
     const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
-    const id = tutorialId ?? idLochu({ sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
+    const id = tutorialId ?? idLochu({ kanal:!!w.kanal, poziom:w.kanal, sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
     if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {
@@ -7370,7 +7531,7 @@ export class GameScene extends Phaser.Scene {
     } catch {
       // Not saved: the reload still brings the new version, from the last save.
     }
-    if (session.name && session.idik) location.hash = new URL(codeLink(session.name, session.idik)).hash;
+    if (session.name && session.idik) location.hash = new URL(wznowLink(session.name, session.konto)).hash;
     return null;
   }
 
@@ -7388,7 +7549,7 @@ export class GameScene extends Phaser.Scene {
   /**
    * After the demo's dream (src/demo.ts wakeUp): the real character wakes up in front of Targi Lublin behind the
    * blackout; once the view is painted the screen clears, a short word, then the HUD portrait is shown – it holds
-   * the character's code and the account link (Kufer). Then the ordinary game, nothing ends after some metres.
+   * the character's chest (Kufer). Then the ordinary game, nothing ends after some metres.
    */
   /**
    * The start tutorial (owner, 26 Oct 2026): walking, the blow, talking, then the arrow to the nearest newsboy.
@@ -7559,6 +7720,7 @@ export class GameScene extends Phaser.Scene {
   async leave() {
     if (this.leaving || this.nocleg) return;
     this.leaving = true;
+    piec.zwroc();
     wynajem.zwrot();
     // The QR demo: out to the ordinary start screen (without the demo link).
     if (demo.on || makieta) {
@@ -7575,6 +7737,7 @@ export class GameScene extends Phaser.Scene {
 
   /** `reopen`: show this character right away (the ghost screen after dying). */
   backToMenu(reopen?: { name: string; code: string }) {
+    piec.zwroc();
     wynajem.zwrot();
     const game = this.game;
     this.keepFog();
@@ -9307,6 +9470,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     p.vel.set(0,0);
     const camp = new Biwak(this, this.ludzik3d, !!gear.equip.helm, this.nextBag().max > 20);
+    piec.zwroc();
     wynajem.zwrot();
     this.ludzik3d?.p01.wybierz();
     this.nocleg = new Nocleg(camp, p.x, p.y, () => this.backToMenu());
@@ -10514,13 +10678,12 @@ export class GameScene extends Phaser.Scene {
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
-          const instant = !foe.obronaFali?.chroniony && !foe.cwiczebny && shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
-          // Kaftan łowcy: a double hit (content/pancerz.ts STROJE).
-          const krytyk = !instant && shot.skill === 'luk' && !foe.cwiczebny && stroj() === 'krytyk' && Math.random() < STROJE.krytyk.szansa;
-          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant || krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
+          // The server counts party fights itself and doesn't know criticals yet – no promise of one there.
+          const krytyk = shot.skill === 'luk' && !foe.cwiczebny && !foe.partyHit && Math.random() < szansaKrytyku(shot.weapon);
+          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
           const hpPrzed = foe.hp;
-          const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe) * (krytyk ? STROJE.krytyk.mnoznik : 1);
-          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, instant ? foe.hp : dmg, fx)) this.onEnemyKilled(foe);
+          const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe) * (krytyk ? WALKA.luk.krytyk.mnoznik : 1);
+          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, dmg, fx)) this.onEnemyKilled(foe);
           else if (foe.hp < hpPrzed) {
             this.essenceHit(imb, foe, now);
             if (shot.ogluszaMs && !foe.heavy) foe.daze(now, shot.ogluszaMs);
@@ -10731,7 +10894,7 @@ export class GameScene extends Phaser.Scene {
         out.push(...all.filter((p) => !owns(p.id)));
         continue;
       }
-      if (miejsce === 'zbroja') out.push(...PRZEDMIOTY.filter((p) => p.stroj && (p.gdzie ?? 'sklep') === where && !owns(p.id)));
+      if (miejsce === 'zbroja') out.push(...PRZEDMIOTY.filter((p) => p.stroj && (!p.baza || p.baza === p.id) && (p.gdzie ?? 'sklep') === where && !owns(p.id)));
       const best = Math.max(0, ...all.filter((p) => owns(p.id)).map((p) => p.moc), miejsce === 'bron' && !rodzaj ? 1 : 0);
       const next = all.filter((p) => p.moc > best).sort((a, b) => a.moc - b.moc)[0];
       if (next) out.push(next);
@@ -11604,6 +11767,12 @@ export class GameScene extends Phaser.Scene {
       if(this.city.loch?.astral){
         if(astral.stage!=='lost')return [];
         const text=tx('Wróć przez szczelinę.','Return through the rift.');
+        return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text,pos:null,color:'#ffb35c'}];
+      }
+      if(this.loch.plan.kanal){
+        const ile=this.posilki?.pozostalo??0;
+        const text=ile?tx('Pozostałe chochliki','Imps left')+' · '+ile
+          :this.posilki?.moznaNizej?tx('Zejdź niżej w najdalszej komnacie.','Go down in the farthest chamber.'):tx('Wróć na ulicę drabiną przy wejściu.','Return to the street by the entrance ladder.');
         return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text,pos:null,color:'#ffb35c'}];
       }
       const n = this.loch.zostalo;

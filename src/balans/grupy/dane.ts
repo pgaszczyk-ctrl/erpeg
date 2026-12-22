@@ -41,6 +41,7 @@ interface Rodzina {
   lider: RodzajWroga;
   kontra: Zywiol;
   opory: readonly [Zywiol, Zywiol, Zywiol];
+  warta?: { hp: Partial<Record<Ranga, number>>; dobosz: Partial<Record<Ranga, number>> };
   sklad: Record<Exclude<Ranga, 1>, readonly Miejsce[]>;
 }
 
@@ -56,6 +57,8 @@ const wataha: Rodzina['sklad'] = {
 export const RODZINY: Record<GatunekGrupy, Rodzina> = {
   glut: {
     lider: 'wielki_glut', kontra: 'mroz', opory: ['ogien', 'fizyczny', 'magia'],
+    // HP podąża za rangą. Po odwrocie role i kolejność ocalałych pozostają z oryginalnej fali.
+    warta: { hp: { 3: 94, 4: 116, 5: 150 }, dobosz: { 3: 0, 4: 1, 5: 1 } },
     sklad: {
       2: ['psotnik', 'miotacz', 'psotnik', ['miotacz', 'psotnik']],
       3: ['dobosz', 'psotnik', 'flanka', 'miotacz', ['psotnik', 'miotacz']],
@@ -89,3 +92,17 @@ export const RODZINY: Record<GatunekGrupy, Rodzina> = {
   } },
   szczur: { lider: 'szczurzy_krol', kontra: 'mroz', opory: ['swiatlo', 'fizyczny', 'magia'], sklad: wataha },
 };
+
+/** Także dla czempiona. Inne rodziny i samodzielny strażnik kampanii mają własny balans. */
+export function bazaHpFali(kind: RodzajWroga, ranga: Ranga) {
+  const hp = kind === 'glut' || kind === RODZINY.glut.lider ? RODZINY.glut.warta?.hp[ranga] : undefined;
+  return hp ?? RANGI[ranga].hp;
+}
+
+/** Od trzech gwiazdek jeden dobosz tłumi zwykłe ciosy. Drugi opór nigdy nie odbiera kontry mrozem. */
+export function oporWarty(fala: Ranga, ranga: Ranga, i: number, drugi: boolean, typ: number): Zywiol | undefined {
+  const dobosz = RODZINY.glut.warta?.dobosz[fala];
+  if (ranga < 3 || dobosz == null) return;
+  if (i === dobosz) return 'fizyczny';
+  if (i === 0 && drugi) return typ < .5 ? 'ogien' : 'magia';
+}

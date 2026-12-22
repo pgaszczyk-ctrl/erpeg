@@ -3,9 +3,19 @@ import assert from 'node:assert/strict';
 import {createRequire, stripTypeScriptTypes} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {blueprints, lastPlan, remember, drawPlan, freezeLegacy, GRYZEL_XP} from '../../src/astral/memory.ts';
-import {createCombatRewards} from '../../src/party/combatRewards.ts';
+import {createCombatRewards,xpShare} from '../../src/party/combatRewards.ts';
 
-assert.equal(GRYZEL_XP,1050);
+assert.equal(GRYZEL_XP,2000);
+for(const [weights,expected] of [
+  [['99000000','1000000'],[1980,20]],
+  [['19800000','80200000'],[396,1604]],
+  [['1','1','1'],[667,667,666]],
+  [['99999999','1'],[2000,0]],
+]){
+  const earned=weights.map((_,index)=>xpShare({weights,index})(GRYZEL_XP));
+  assert.deepEqual(earned,expected);
+  assert.equal(earned.reduce((a,b)=>a+b),GRYZEL_XP);
+}
 for(const lang of ['pl','en']){
   const flags={},seen=new Set();
   for(const [id,n,allowed] of [['Gryzel',19,[1,2,3,5,6]],['Oby',12,[4,7,8,9]],['Flor',6,[10,11]]]){
@@ -35,24 +45,26 @@ const flags={};
 // Simulate a lost save acknowledgement and retry with the real D06 client.
 // No second counter, inventory grant or independent claim is needed.
 const death={deathId:crypto.randomUUID(),enemyKey:'Gryzel|1|0|test'};
-let count=0,saves=0,stored,credit=true;
+let count=0,saves=0,stored,credit=true,awarded=0;
 const rewards=createCombatRewards({
   realm:'test', token:()=> 'test', kills:()=>count, next:()=>count+1, exp:String,
   async rpc(fn,args) {
-    if(fn==='party_rewards_d06')return credit?[{...death,at:new Date().toISOString()}]:[];
+    if(fn==='party_rewards_d06')return credit?[{...death,at:new Date().toISOString(),split:{weights:['99000000','1000000'],index:1}}]:[];
     assert.equal(fn,'party_save_d06');
     if(!saves++) { stored=structuredClone(args);credit=false;throw Error('missing ack'); }
     assert.deepEqual(args,stored);return true;
   },
 });
-const settle=()=>rewards.settle(death,'Gryzel','extra',()=>{freezeLegacy(flags,count);count++;return true});
+const settle=()=>rewards.settle(death,'Gryzel','extra',share=>{awarded+=share(GRYZEL_XP);freezeLegacy(flags,count);count++;return true});
 assert.equal(await settle(),'staged');
 const data={stats:{kills:{Gryzel:count}},bag:[],flagi:{...flags,gryzel:Date.now(),gryzelMapa:2,gryzelBiom:1}};
-await assert.rejects(rewards.capture()('test',data,GRYZEL_XP),/missing ack/);
+await assert.rejects(rewards.capture()('test',data,awarded),/missing ack/);
 assert.equal(await settle(),'duplicate');
-await rewards.capture()('test',data,GRYZEL_XP);
+await rewards.capture()('test',data,awarded);
 assert.equal(await settle(),'unavailable');
 assert.equal(count,1);
+assert.equal(awarded,20);
+assert.equal(stored.p_exp,'20');
 const saved=JSON.parse(JSON.stringify(stored.p_save));
 assert.equal(lastPlan(saved.flagi,1,'pl'),undefined);
 assert.deepEqual(saved.bag,[]);

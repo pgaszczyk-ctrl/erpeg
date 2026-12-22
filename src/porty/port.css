@@ -16,3 +16,17 @@ body:has(#komora) {overflow:hidden}
 @keyframes port-obrot{to{transform:rotate(360deg)}}
 @media(max-height:520px){.rozmowa-port .okienko-port{display:none}.rozmowa-port .m-box{padding:12px;gap:7px}.rozmowa-port .m-box p{min-height:3em}}
 @media(prefers-reduced-motion:reduce){.port-transfer,.port-transfer:before,.port-transfer:after{animation:none}}
+
+#sieci-portow{box-sizing:border-box;width:min(34rem,96vw);max-height:92dvh;background:#211524;color:#ffefc4;border:3px ridge #d9a25c;border-radius:12px;padding:0;box-shadow:0 12px 40px #100710aa;font:600 clamp(14px,2.1vh,18px)/1.35 system-ui}
+#sieci-portow::backdrop{background:#140b1ab8}
+#sieci-portow header{position:sticky;top:0;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;background:#452731;border-bottom:1px solid #ae7547}
+#sieci-portow section{padding:0 16px 14px}
+#sieci-portow :is(input,button){box-sizing:border-box;font:inherit;width:100%;margin:4px 0;padding:9px 12px;min-height:44px;background:#603a35;color:inherit;border:2px solid #cf9351;border-radius:7px;cursor:pointer}
+#sieci-portow input{background:#120f1c;cursor:text}
+#sieci-portow input::placeholder{color:#d8b8a2}
+#sieci-portow header button{width:auto;margin-left:10px}
+#sieci-portow button:hover{background:#80503a}
+#sieci-portow button:disabled{opacity:.55;cursor:default}
+#sieci-portow h3{margin:12px 0 6px;color:#ffca66}
+#sieci-portow p{margin:9px 0}
+#sieci-portow small{display:block;margin:8px 0 4px;color:#d9bd95}

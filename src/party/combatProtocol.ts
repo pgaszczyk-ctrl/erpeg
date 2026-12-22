@@ -6,7 +6,7 @@ export type CombatScope = { partyId: string; groupKey: string };
 export type CombatWave = 1 | 2 | 3 | 4 | 5;
 export type Effect = 'normal'|'heavy'|'sweep'|'bleed'|'burn';
 export type CombatCommand = CombatScope & (
-  | ({ op: 'start'; wave: CombatWave; enemies: CombatSpawn[] } & CombatPoint)
+  | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[] } & CombatPoint)
   | { op: 'read' | 'reset' }
   | { op: 'hit'; effect?:Effect; lifeId: string; actionId: string; at: number }
 );

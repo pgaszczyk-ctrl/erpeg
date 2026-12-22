@@ -3,7 +3,7 @@ import { PRZEDMIOTY, type Przedmiot } from './przedmioty';
 /**
  * Ciężar stroju (właściciel, 22.12.2026: „zbroi mocnych nie mogą nosić bez odpowiednio wysokiej krzepy”).
  * Metal i kość wymagają krzepy (Przedmiot.wymaganaKrzepa, przedmioty.ts). Za ciężka, ale już założona część chroni
- * najwyżej jak zwykła skórzana. Metal przeszkadza w czarach i odbiera łucznikowi krytyki kaftana.
+ * najwyżej jak zwykła skórzana. Metal przeszkadza w czarach, a łucznikowi odbiera krytyki z całego sprzętu poza łukiem.
  */
 export const CIEZAR = {
   skorzane: { zbroja: 6, helm: 3, buty: 2 } as Record<string, number>,
@@ -19,7 +19,6 @@ export const STROJE = {
   kopula: { ms: 1000, coMs: 8000 },
   /** Unik dłuższy i chroniony przez cały ruch. */
   mgla: { metry: 13 },
-  krytyk: { szansa: 0.15, mnoznik: 2 },
 };
 export const metalowy = (p?: Przedmiot) => !!p?.wymaganaKrzepa;
 
@@ -43,8 +42,8 @@ export function poPancerzu(obrazenia: number, pancerz: number, fizyczne = true, 
 /** One armour drop at most; admin loot tables replace this fallback. */
 export function losujPancerz(los: () => number, jakosc: (los: () => number) => number): string | null {
   if (los() >= .12) return null;
-  const rodziny = ['skorzana_zbroja', 'skorzany_helm', 'skorzane_buty'];
-  const id = rodziny[Math.min(2, Math.floor(Math.max(0, los()) * 3))];
+  const rodziny = ['skorzana_zbroja', 'skorzany_helm', 'skorzane_buty', 'kaftan_lowcy'];
+  const id = rodziny[Math.min(3, Math.floor(Math.max(0, los()) * 4))];
   const q = jakosc(los);
   return q === 1 ? id : `${id}_jakosc${q}`;
 }

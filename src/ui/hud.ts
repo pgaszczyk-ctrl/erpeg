@@ -1,12 +1,8 @@
 import { tx } from '../i18n';
-import { stanGry } from '../stanGry';
 import { itemAssetUrl } from './itemIcon';
-import { session } from '../quests';
-import { demo } from '../demo';
-import { obracajMonete, zatrzymajMonete } from './monetaPortretu';
 import { createMachineV5 } from './hudMachineV5';
 import { createReservoirHud } from './hudReservoir';
-import { MAPA_GLADKA, lupaGladka, SAKIEWKA_GLADKA, DIAMENT_GLADKI, zamontujTeleskop, odmontujTeleskop, twarzTeleskopu, ustawTeleskop, teleskopAwatar, teleskopPortret, teleskopWidoczny, teleskopRurki } from './hudTeleskop';
+import { MAPA_GLADKA, lupaGladka, SAKIEWKA_GLADKA, DIAMENT_GLADKI, zamontujTeleskop, odmontujTeleskop, ustawTeleskop, teleskopAwatar, teleskopPortret, teleskopWidoczny, teleskopRurki } from './hudTeleskop';
 import { live } from '../walka/live';
 import { hudKompakt, zastosujKompakt, pokazNaChwile } from './kompakt';
 import { zamontujHudLive, odmontujHudLive, hudLiveWidoczny, ustawHudLive } from './hudLive';
@@ -469,25 +465,16 @@ export function mountHud(on: HudHandlers) {
     const ride=document.createElement('button');
     ride.id='hud-ride';
     ride.hidden=true;
-    ride.style.cssText='left:60px;top:69px;min-width:55px;height:40px;padding:0 6px;border:2px solid #e3b764;border-radius:12px;background:#372531;color:#fff2c2;box-shadow:0 2px 0 #160f18;font:bold 14px Alegreya Sans,sans-serif';
+    ride.innerHTML=`<svg class="strzalka" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">
+      <path fill="#89401e" d="M1 12V8h1V6h2V4h3V3h4v1h2v2h2v2h1v3h3v2h-1v2h-2v2h-2v2h-2v-2h-2v-2H8v-2H7v-2h4V9h-1V8H8V7H6v1H4v2H3v2Z"/>
+      <path fill="#f3a332" d="M1 11V7h1V5h2V3h2V2h5v1h2v2h2v2h1v3h3v2h-2v2h-2v2h-1v1h-2v-1h-1v-2H9v-2H7v-2h4V8h-1V7H8V6H6v1H4v1H3v2H2v1Z"/>
+      <path fill="#ffdb59" d="M1 10V7h1V5h2V3h2V2h4v1h2v2h2v2h1v4h2v1h-2v2h-1v1h-2v-1h-1v-2H9v-1h3V8h-1V6H9V5H6v1H4v1H3v2H2v1Z"/>
+      <path fill="#fff3ac" d="M2 7V5h2V3h2V2h4v1h2v1H6v1H4v2ZM7 10h5v1H7zM16 10h3v1h-3Z"/>
+      <path fill="#fff" d="M6 2h3v1H6zM4 3h2v1H4z"/>
+    </svg>`;
     ride.onclick=()=>on.vehicle?.(ride.dataset.typ==='hulajnoga'?'hulajnoga':'rower');
     document.getElementById('hud-tel')?.append(ride);
   }
-  // The coin over the portrait while the character has no account (owner, 26 Oct 2026; ui/monetaPortretu.ts).
-  obracajMonete({
-    pokazuj: () => !!session.idik && !session.konto && !demo.on && !stanGry.walka && !document.querySelector('#hud.dim'),
-    twarz: () => {
-      if (teleskop()) return twarzTeleskopu();
-      const r = avPic.getBoundingClientRect();
-      if (!r.width || avPic.closest('#hud')?.classList.contains('dim')) return null;
-      const k = r.width / 42;
-      const copy = document.createElement('canvas');
-      copy.width = copy.height = 32;
-      copy.getContext('2d')!.drawImage(avPic, 5, 5, 32, 32, 0, 0, 32, 32);
-      return { rect: new DOMRect(r.left + 5 * k, r.top + 5 * k, 32 * k, 32 * k), twarz: copy };
-    },
-    otworz: () => on.character(),
-  });
   layout();
   window.addEventListener('resize', layout);
   // A slow bubble in each tube.
@@ -495,7 +482,6 @@ export function mountHud(on: HudHandlers) {
 }
 
 export function unmountHud() {
-  zatrzymajMonete();
   odmontujTeleskop();
   odmontujHudLive();
   window.removeEventListener('resize', layout);
@@ -521,8 +507,8 @@ export function setHudVehicles(rower: boolean, hulajnoga: boolean, active: 'pies
   const ride=document.getElementById('hud-ride');
   if(ride) {
     ride.hidden=!rower&&!hulajnoga;
-    ride.dataset.typ=hulajnoga?'hulajnoga':'rower';
-    ride.textContent=active==='pieszo'?tx('Wsiądź','Mount'):tx('Zsiądź','Get off');
+    ride.dataset.typ=active==='pieszo' ? (hulajnoga?'hulajnoga':'rower') : active;
+    ride.classList.toggle('jedzie',active!=='pieszo');
   }
   const selected = hulajnoga && hulajnogaGotowa ? 'hulajnoga' : 'rower';
   for (const vehicle of ['rower', 'hulajnoga'] as const) {
@@ -536,6 +522,10 @@ export function setHudVehicles(rower: boolean, hulajnoga: boolean, active: 'pies
     b.setAttribute('aria-pressed', String(mounted));
     b.setAttribute('aria-label', label);
     b.title = label;
+    if(ride && ride.dataset.typ===vehicle) {
+      ride.title=label;
+      ride.setAttribute('aria-label',label);
+    }
   }
   layout();
 }

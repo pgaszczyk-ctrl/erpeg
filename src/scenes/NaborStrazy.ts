@@ -1,3 +1,4 @@
+import { imieWDialogu } from '../content/imiona';
 import { inneExp } from '../balans/pamiec';
 import { live } from '../walka/live';
 import { skroty } from '../skroty';
@@ -1006,7 +1007,7 @@ export class NaborStrazy {
     switch (s.etap) {
       case 'dostawa':
         return void this.zmien(() => { s.papiery = s.papiery.filter((q) => q !== 'zgloszenie'); przejdz(s, 'dostawa', 'trener'); },
-          () => this.dlg({ title, text: this.zadanie(tx(`No to co, rekrucie ${session.name}. Pora na pierwsze zadanie. Spokojnie, będzie łatwo.`, `Well then, recruit ${session.name}. Time for your first task. Relax, it will be easy.`), tx('zgłoś się do trenera na placu ćwiczeń.', 'report to the trainer at the training square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+          () => this.dlg({ title, text: this.zadanie(tx(`No to co, rekrucie ${imieWDialogu(session.name)}. Pora na pierwsze zadanie. Spokojnie, będzie łatwo.`, `Well then, recruit ${imieWDialogu(session.name)}. Time for your first task. Relax, it will be easy.`), tx('zgłoś się do trenera na placu ćwiczeń.', 'report to the trainer at the training square.')), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
       case 'decyzja': return this.decyzja();
       case 'c_luk':
         return void this.zmien(() => {
@@ -1019,7 +1020,7 @@ export class NaborStrazy {
           s.papiery = s.papiery.filter((q) => q !== 'dokument_luk');
           przejdz(s, 'luk_dokument', 'koniec');
           razem(s, 'koniec', () => { session.exp += inneExp(100); session.missions[NABOR_ID] = 'done'; session.flagi.samouczek = 1; s.pozyczone = []; });
-        }, () => this.dlg({ title, text: tx(`Zapisane: ${session.name}, strażnik. Szkolenie ukończone – sprzęt jest teraz twój. Przy posterunku czeka piekarka. Podobno ktoś ukradł jej smoka. Jeśli masz inne plany, zajrzyj później na tablicę albo zapytaj gazeciarza.`, `Recorded: ${session.name}, guard. Training complete – the kit is yours now. A baker at the post says someone stole her dragon. If you have other plans, check a noticeboard or ask a newsboy later.`), buttons: [tx('Dziękuję', 'Thank you')], wazne: true, onChoose: () => {} }));
+        }, () => this.dlg({ title, text: tx(`Zapisane: ${imieWDialogu(session.name)}, strażnik. Szkolenie ukończone – sprzęt jest teraz twój. Przy posterunku czeka piekarka. Podobno ktoś ukradł jej smoka. Jeśli masz inne plany, zajrzyj później na tablicę albo zapytaj gazeciarza.`, `Recorded: ${imieWDialogu(session.name)}, guard. Training complete – the kit is yours now. A baker at the post says someone stole her dragon. If you have other plans, check a noticeboard or ask a newsboy later.`), buttons: [tx('Dziękuję', 'Thank you')], wazne: true, onChoose: () => {} }));
       default:
         this.dlg({ title, text: tx('Masz swoje zadanie. Strzałka i dziennik pokazują następny krok.', 'You have your task. The arrow and the journal show the next step.'), buttons: [tx('Wracam do zadania', 'Back to it')], onChoose: () => {} });
     }

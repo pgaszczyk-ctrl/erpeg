@@ -3,11 +3,11 @@ import { palecPrzewija, ustawTrzymanie } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { tx } from '../i18n';
 import { item, goodsN, goodsLabel, imbueOf, gear, type Slot, type Place } from '../inventory';
-import { JAKOSCI_BRONI, JAKOSCI_PANCERZA, PLECAK, MIEJSCA, type Miejsce } from '../content/przedmioty';
+import { PLECAK, MIEJSCA, type Miejsce } from '../content/przedmioty';
 import { GRUPY } from '../content/sklepy';
 import { nazwaFlakonu, opisFlakonu, celFlakonu } from './flakony';
 import { esencja } from '../content/esencje';
-import { rzadkoscPrzedmiotu, RZADKOSCI } from '../content/rzadkosc';
+import { gwiazdkiPrzedmiotu, rzadkoscPrzedmiotu, RZADKOSCI } from '../content/rzadkosc';
 
 // Item grids shared by the character sheet (equipment + backpack) and the
 // chest (chest + backpack): one look for a slot, and dragging things between
@@ -27,15 +27,14 @@ function el(tag: string, cls = '', text = '') {
   return e;
 }
 
-/** Five pixel squares; the filled count is the quality rank, also accessible as text. */
+/** Five stars (index.html .weapon-quality); the filled count is the quality rank, also accessible as text. */
 export function qualityDots(id: string) {
-  const p = item(id);
-  const q = p?.jakosc;
-  const nazwy = p?.miejsce === 'bron' ? JAKOSCI_BRONI : JAKOSCI_PANCERZA;
-  if (q === undefined) return null;
+  const gwiazdki = gwiazdkiPrzedmiotu(id);
+  if (gwiazdki === null) return null;
+  const q = gwiazdki - 1;
   const dots = el('span', 'weapon-quality');
-  dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', `Jakość: ${nazwy[q]}, ${q + 1} z 5`);
-  dots.title = nazwy[q];
+  dots.setAttribute('role', 'img'); dots.setAttribute('aria-label', tx(`Jakość: ${gwiazdki} z 5 gwiazdek`, `Quality: ${gwiazdki} of 5 stars`));
+  dots.title = '★'.repeat(gwiazdki);
   for (let i = 0; i < 5; i++) dots.append(el('i', i <= q ? 'filled' : ''));
   return dots;
 }
@@ -93,7 +92,7 @@ export function slotCell(s: Slot | null, place: Place, extra = '') {
     if ('esencja' in s && !rzeczUrl(`esencja_${s.esencja}`)) c.append(el('span', 'sl-flask', '🧪'));
     if ('item' in s) {
       const dots = qualityDots(s.item); if (dots) c.append(dots);
-      // Better than common glows in its rarity's colour (uncommon green, rare blue, epic purple, unique orange).
+      // Magic glows in its colour (content/rzadkosc.ts); quality alone stays white and shows as stars.
       const rz = rzadkoscPrzedmiotu(s.item);
       if (RZADKOSCI[rz].poziom > 0) { c.classList.add('rz', `rz-${rz}`); c.style.setProperty('--rz', RZADKOSCI[rz].css); }
       // A quiver shows the arrows left (owner, 8 Dec 2026).

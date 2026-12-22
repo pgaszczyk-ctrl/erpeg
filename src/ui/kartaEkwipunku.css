@@ -14,8 +14,7 @@
 #character .k-wrap .k-card .c-card-icon { width:52px; height:56px }
 #character .k-wrap .k-card .c-card-icon .item-ico { width:100%;height:100% }
 #character .k-wrap .k-card .c-card-name { font-size:clamp(15px,6cqi,21px);line-height:1.04;hyphens:auto }
-#character .k-card .weapon-quality { bottom:0;max-width:38px;gap:1px }
-#character .k-card .weapon-quality i { height:4px }
+#character .k-card .weapon-quality { bottom:0;max-width:64px;gap:2px }
 .k-operacje {display:flex;gap:4px}
 #character .k-akcja {
   position:relative;display:grid;place-items:center;cursor:pointer;box-sizing:border-box;
@@ -193,4 +192,66 @@ html.exp-obrot #character .k-opcje p{margin:3px 0;font-size:12px}
   /* Leave the 20 live slots at their full size, even with both controls above them. */
   #character .k-bag-head:has(.c-btn+.k-namiot)+.sl-bag .k-zablokowane span {height:calc(var(--sl) - 7px)}
   #character .k-bag-head .c-btn+.k-namiot img {width:23px;height:23px}
+}
+
+/* The first row belongs to the whole trunk. On phones it opens the Stats tab. */
+#character .k-podstawy {
+  grid-column:1/-1; margin:3px; padding:10px 0; display:grid;
+  grid-template-columns:1fr 1.4fr repeat(3,1fr); background:#22180f;
+  box-shadow:var(--ramka3),var(--krawedz); font-variant-numeric:tabular-nums;
+}
+#character .k-cecha {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
+  gap:5px;min-width:0;padding:0 clamp(10px,1.3vw,26px);
+  font-size:clamp(17px,1.3vw,25px);font-weight:700;line-height:1.1;
+}
+#character .k-cecha + .k-cecha {border-left:2px solid #684927}
+#character .k-cecha dd {margin:0;color:#ffcf74;font-size:1.4em;overflow-wrap:anywhere}
+#character .k-cecha:nth-child(2) dd {color:#ffb6a2}
+#character .k-cecha .k-tube {flex:1 0 90%;height:7px;border-radius:0;border:1px solid #926b35}
+#character .k-cecha .k-tube::after {display:none}
+#character .k-cecha:nth-child(n+3) .k-tube-fill {background:#74b8a6}
+#character .k-szczegoly {border-top:1px solid #684927}
+#character .k-szczegoly summary {
+  cursor:pointer;color:#ffcf74;font-size:clamp(16px,1.2vw,22px);font-weight:700;padding:10px 3px 4px;
+}
+#character .k-szczegoly summary:hover {color:#fff3cb}
+#character .k-szczegoly summary:focus-visible {outline:2px solid #ffcf74}
+#character .k-szczegoly .k-skill-info {color:#dec5a1}
+@media (max-width:960px) {
+  #character .k-cecha {flex-direction:column;align-items:center;font-size:15px;gap:3px;padding:0 3px}
+  #character .k-cecha .k-tube {flex:none;width:84%;height:5px}
+  #character .k-cecha dd {font-size:18px}
+}
+@media (max-width:600px) {
+  html:not(.exp-obrot) #character .k-podstawy {grid-template-columns:repeat(6,1fr);row-gap:12px}
+  html:not(.exp-obrot) #character .k-cecha {grid-column:span 2}
+  html:not(.exp-obrot) #character .k-cecha:nth-child(-n+2) {grid-column:span 3}
+  html:not(.exp-obrot) #character .k-cecha:nth-child(3) {border-left:0}
+}
+
+/* Size both item grids from their actual columns, with a second limit for short screens. */
+@media (min-width:961px) {
+  #character .k-box {max-width:clamp(1140px,93vw,1900px);height:min(100%,max(760px,94dvh),1320px)}
+  #character .k-top .k-tabs .k-tab {font-size:clamp(16px,1.25vw,23px);height:clamp(44px,5dvh,64px)}
+  #character .k-tab-ic {font-size:clamp(18px,1.4vw,27px)}
+  #character .k-plate, #character .k-wrap .k-bag-head .k-sub {font-size:clamp(16px,1.18vw,22px)}
+  #character #k-postac > .k-plate {display:none}
+  #character #k-postac .k-wrap {grid-template-columns:minmax(0,1fr) minmax(0,1.08fr) minmax(0,1.14fr);gap:clamp(14px,1.4vw,28px)}
+  #character #k-postac .k-lewa {--styl-max:clamp(40px,3vw,60px);padding-top:8px;gap:14px}
+  #character #k-postac .k-lewa > * {--sl:min(126px,calc((100cqi - 40px)/4.1),max(56px,calc((100dvh - 360px)/4.5)))}
+  #character #k-postac .sl-bag {--sl:min(115px,calc((100cqi - 20px)/5),max(52px,calc((100dvh - 320px)/6)))}
+  #character #k-postac .sl-tag {font-size:clamp(10px,calc(var(--sl) * .17),16px);color:#e2cfae}
+  #character #k-postac .sl-n, #character #k-postac .k-nixbadge {font-size:clamp(13px,1vw,18px)}
+  #character #k-postac .k-card.c-actions {height:auto;min-height:320px;align-self:stretch}
+  #character #k-postac .k-card .c-card-body {contain:size}
+  #character .k-wrap .k-card .c-card-name {font-size:clamp(19px,5.6cqi,30px)}
+  #character .k-wrap .k-card .c-card-icon {width:clamp(54px,15cqi,85px);height:clamp(58px,16cqi,92px)}
+  #character .k-wrap .k-card .k-akcja {width:clamp(40px,10cqi,56px);height:clamp(40px,10cqi,56px)}
+  #character .k-wrap .k-card .k-akcja svg {width:80%;height:80%}
+  #character .k-wrap .k-card .k-opis {padding:clamp(9px,3cqi,20px)}
+  #character .k-wrap .k-card .c-card-body .c-stat {font-size:clamp(17px,4.2cqi,23px)}
+  #character .k-wrap .k-card .c-card-body .c-stat:first-child {font-size:clamp(21px,5cqi,28px)}
+  #character .k-wrap .k-card .c-card-desc, #character #k-postac .k-podpowiedz,
+  #character .k-cols :is(.k-res-name,.k-sub,.k-titleline,.k-skill-info,.k-skill-name,.k-lbl,.k-val) {font-size:clamp(16px,1.12vw,21px)}
 }

@@ -41,6 +41,8 @@ ustawPancerze({});assert.equal(inv.item('skorzana_zbroja').moc,6);
 assert(pancerze().every(p=>kluczPancerza(p.id).length<=40));
 assert.equal(losujPancerz(()=>.5,losujJakosc),null);
 const rolls=[0,0,0];assert.equal(losujPancerz(()=>rolls.shift(),losujJakosc),'skorzana_zbroja_jakosc0');
+for(const id of ['stalowy~mroz2.wampir3#k7f3a2','stalowy_jakosc2#k7f3a2','stalowy~mroz1'])assert.equal(inv.normalizeSlot({item:id})?.item,id,'future magic items survive this version');
+for(const id of ['stalowyy','stalowy~','stalowy#abc','<b>~x'])assert.equal(inv.normalizeSlot({item:id}),null,id);
 assert.equal(inv.normalizeSlot({item:'skorzany_helm_jakosc4'}).item,'skorzany_helm_jakosc4');
 console.log('PASS: armour families, sums, mitigation, magic bypass, weak hits, loot qualities, settings reset and save/equip compatibility.');
 // Bone needs krzepa (22 Dec 2026): too heavy = protects at most like plain leather (6 + 3).

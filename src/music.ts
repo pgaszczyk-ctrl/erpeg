@@ -51,8 +51,14 @@ export function setMusicEnabled(value: boolean) {
   try { localStorage.setItem(ENABLED_KEY, value ? '1' : '0'); } catch { /* optional */ }
   applyVolume();
 }
+let conversation=false;
+export function voiceMix(active:boolean) {
+  if(active===conversation)return;
+  conversation=active;
+  if(context && master)master.gain.setTargetAtTime(enabled ? volume*(active?.36:1) : 0,context.currentTime,.12);
+}
 function applyVolume() {
-  if (context && master) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .03);
+  if (context && master) master.gain.setTargetAtTime(enabled ? volume*(conversation?.36:1) : 0, context.currentTime, .03);
   if (!enabled || !volume) pause(); else unlock();
 }
 function pause() { for (const t of tracks) t.media.pause(); }
@@ -90,7 +96,7 @@ function unlock(gesture = false) {
   try {
     if (!context) {
       context = new AudioContext();
-      master = context.createGain(); master.gain.value = volume;
+      master = context.createGain(); master.gain.value = volume*(conversation?.36:1);
       zwezStereo(context, master).connect(context.destination);
       tracks = FILES.map((name, i) => {
         const media = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);

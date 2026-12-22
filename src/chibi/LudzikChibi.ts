@@ -1,3 +1,4 @@
+import { ownGesture, setOwnGesture } from '../near/gesture';
 import { narysujBron, type BazaKroku, type Stroj } from './bronWRuchu';
 import { zapiszAtak } from '../party/atak';
 import { pozaBiwaku, postep, SEN } from './biwak';
@@ -373,8 +374,11 @@ class Pracownia {
         // Party members' poses change faster than they are drawn: the oldest waiting one is the stalest,
         // so it makes room instead of refusing the new request (it used to freeze their legs).
         const czeka = this.kolejka.filter(z => z.klucz.startsWith('D03|'));
-        if (czeka.length >= Pracownia.MAKS_DRUZYNY_W_KOLEJCE)
-          this.kolejka.splice(this.kolejka.indexOf(czeka.reduce((a, b) => a.pr < b.pr || (a.pr === b.pr && a.id < b.id) ? a : b)), 1);
+        if (czeka.length >= Pracownia.MAKS_DRUZYNY_W_KOLEJCE) {
+          const stale = czeka.reduce((a, b) => a.pr < b.pr || (a.pr === b.pr && a.id < b.id) ? a : b);
+          if (pr < stale.pr) return undefined;
+          this.kolejka.splice(this.kolejka.indexOf(stale), 1);
+        }
       }
       if (grupa === 'B' && pr >= 30 && pr < 50) {
         const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
@@ -1020,7 +1024,7 @@ export class LudzikChibi {
     const p = pracownia!;
     let kl: Klatka | undefined;
     const jazda = this.p01?.krok(dt, idzie ? dlugosc*40/(CHIBI.wysokosc*this.skala) : 0, kierunek);
-    const komin=jazda?.poza.typ==='hulajnoga' && !jazda.poza.zejscie ? jazda.kat : undefined;
+    const komin=jazda?.poza.typ==='hulajnoga' && !this.p01.zimnyPiec && !jazda.poza.zejscie ? jazda.kat : undefined;
     if(komin!==undefined) this.obloczkiPary??=new Para();
     this.obloczkiPary?.krok(dt,komin,krok.x,krok.y,this.skala);
     if(komin===undefined && !this.obloczkiPary?.dymki.length) this.obloczkiPary=undefined;
@@ -1208,6 +1212,15 @@ export class LudzikChibi {
       // Walking must never show a standing frame (owner, 20 Dec 2026): the stand-in walker before the last frame.
       if (!kl && idzie && !unik && !this.biwak) kl = p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', k, faza);
     }
+    let gestIndex: number|null = null;
+    if (import.meta.env.VITE_NEAR === '1' && ownGesture) {
+      if (jazda || unik || cc || cel || this.biwak || idzie || player.isDead) setOwnGesture();
+      else {
+        const gest = ownGesture.sample(this.strojO, (o,pr)=>p.klatka(o,k,0,pr,CHIBI.detal,'D03'), true, performance.now());
+        if (gest) { kl = gest; gestIndex = ownGesture.index; }
+        if (ownGesture.done) setOwnGesture();
+      }
+    }
     kl ??= this.ostatniaKlatka;
     if (!kl) {
       // Preserve the base hero when the atlas is unavailable.
@@ -1222,6 +1235,8 @@ export class LudzikChibi {
       this.image = this.scene.add.image(player.x, player.y, kl.klucz);
       this.image.setData('chibiObraz', true).setData('chibiStopa', STOPA_TEKSTURY);
     }
+    if (import.meta.env.VITE_NEAR === '1' && this.image.getData('nearGesture') !== gestIndex)
+      this.image.setData('nearGesture',gestIndex);
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
     let tekstura = kl.klucz;
     if(kl.kola && jazda){

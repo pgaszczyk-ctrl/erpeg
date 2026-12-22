@@ -1,0 +1,90 @@
+import {setupStreet} from './street-db.mjs'
+import assert from 'node:assert/strict'
+const {db,add,call}=await setupStreet()
+const tokens={},actors={}
+const here={lat:51.249,lon:22.56,level:0,lift:0,walking:false,angle:0}
+const hero={level:3,outfit:{}}
+const advance=()=>db.exec("update street146.live set seen=now()-interval '200 ms'")
+async function poll(name,cmd=null,pose=here,known={}){
+ await advance()
+ return call({p_token:tokens[name],p_pose:pose,p_hero:hero,p_cmd:cmd,p_known:known})
+}
+const say=(mode,text)=>({type:'speech',mode,text})
+const invite=(to,kind='party')=>({type:'invite',kind,to})
+const answer=(id,yes)=>({type:'answer',id,yes})
+const voice={type:'voice',value:true}
+try{
+ for(const name of ['A','B','C'])actors[name]=await add(name,tokens[name]=crypto.randomUUID(),name!=='C')
+ assert.equal(await call({p_token:'bad',p_pose:here,p_hero:hero}),null)
+ assert.equal(await poll('A',null,{...here,lat:92}),null)
+ assert.equal(await poll('A',null,{...here,token:'invalid'}),null)
+ const a=await poll('A',voice)
+ const b=await poll('B',voice)
+ assert.equal(a.peers.length,0);assert.equal(b.peers[0].name,'A')
+ for(const v of Object.values({...actors,...Object.fromEntries(Object.entries(tokens).map(([k,v])=>[k+'t',v]))}))assert(!JSON.stringify(b).includes(v))
+ assert.equal((await poll('B',null,here,{[a.self.id]:b.peers[0].v})).peers[0].outfit,undefined)
+ assert.equal((await poll('B',null,{...here,level:-1})).peers.length,0)
+ const move=d=>({...here,lat:here.lat+d/111195.08})
+ assert.equal((await poll('B',null,move(499.9))).peers.length,1)
+ assert.equal((await poll('B',null,move(500.1))).peers.length,0)
+ assert.equal((await poll('A',invite(b.self.id))).notice,'gone')
+ await poll('B',null,move(230))
+ assert.equal((await poll('A',invite(b.self.id))).notice,'gone')
+ await poll('B')
+ await poll('A',say('say','private'))
+ assert.equal((await poll('B')).speeches.length,0)
+ await poll('A',say('quick','0'))
+ assert.equal((await poll('B')).speeches[0].text,'0')
+ const c=await poll('C',voice)
+ assert(!c.voiceEnabled&&!c.friendVoice)
+ assert.equal((await poll('C',invite(b.self.id,'voice'))).notice,'busy')
+ assert.equal((await poll('A',invite(b.self.id,'voice'))).notice,'sent')
+ let i=(await poll('B')).invite
+ assert(i.expires>Date.now()-5000 && i.expires<Date.now()+16000)
+ assert.equal((await poll('C',answer(i.id,true))).contacts.length,0)
+ assert.equal((await poll('B',answer(i.id,true))).contacts.length,1)
+ assert.equal((await poll('A')).contacts[0],b.self.id)
+ await poll('A',{type:'signal',to:b.self.id,data:{kind:'ready',id:'1-1'}})
+ assert.equal((await poll('C')).signals.length,0)
+ assert.equal((await poll('B')).signals.length,1)
+ assert.equal((await poll('B')).signals.length,0)
+ await poll('B',null,move(510))
+ assert.equal((await poll('A')).contacts.length,0)
+ await poll('B')
+ for(let n=1;n<=5;n++){
+   await db.exec("update street146.live set asked=null;update street146.limits set until_at=now()-interval '1 second'")
+   assert.equal((await poll('A',invite(b.self.id))).notice,'sent')
+   i=(await poll('B')).invite
+   assert.equal((await poll('B',answer(i.id,false))).partyId,null)
+   const {rows:[q]}=await db.query("select refusals, round(extract(epoch from until_at-now()))::int seconds,to_char(until_at at time zone 'Europe/Warsaw','HH24:MI') clock from street146.limits")
+   assert.equal(q.refusals,n)
+   if(n<5)assert.equal(q.seconds,n<3?30:300)
+   else assert.equal(q.clock,'04:23')
+   await db.exec("update street146.live set asked=null")
+   assert.equal((await poll('A',invite(b.self.id))).notice,'wait')
+ }
+ await db.exec('delete from street146.limits')
+ assert.equal((await poll('A',invite(b.self.id))).notice,'sent')
+ i=(await poll('B')).invite
+ const joined=await poll('B',answer(i.id,true))
+ assert(joined.partyId)
+ assert(joined.peers.find(p=>p.name==='A').partySeat>0)
+ assert.equal((await poll('A')).partyId,joined.partyId)
+ assert.equal((await poll('B',answer(i.id,true))).notice,'gone')
+ let s=await poll('C',{type:'block',to:a.self.id})
+ assert.equal(s.blockedUsers.length,1)
+ assert(!s.peers.some(p=>p.name==='A'))
+ assert(!(await poll('A')).peers.some(p=>p.name==='C'))
+ assert.equal((await poll('C',{type:'unblock',to:s.blockedUsers[0].id})).peers.length,2)
+ await poll('C',null,null)
+ assert.equal((await poll('A')).peers.length,1)
+ await db.exec("update street146.live set seen=now()-interval '7 seconds'")
+ assert.equal((await call({p_token:tokens.A,p_pose:here,p_hero:hero})).peers.length,0)
+ for(const [lat,lon0,lon1] of [[46.05,14.51,14.512],[1,179.999,-179.999],[89.999,0,180]]){
+   await poll('A',null,{...here,lat,lon:lon0})
+   assert.equal((await poll('B',null,{...here,lat,lon:lon1})).peers.length,1)
+ }
+ await db.exec('update street146.budget set used=80000000')
+ assert((await poll('A')).limited)
+ console.log('PASS private sessions, radius, basement, 200 m invitations, quick-only, voice permissions, expiry, consent, no replay, pair-only signaling, 5 refusals, D02, blocks, removal, Ljubljana, antimeridian, poles, budget')
+}finally{await db.close()}

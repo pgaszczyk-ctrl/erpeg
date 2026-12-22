@@ -40,6 +40,7 @@ export class BootScene extends Phaser.Scene {
   private menuReady?: Promise<void>;
   private loadingText!: Phaser.GameObjects.Text;
 
+  private pilot = new URLSearchParams(location.search).get('multi')==='1'
   preload() {
     ponawiajZasoby(this);
     this.load.spritesheet('stada', stada, {frameWidth:48,frameHeight:48});
@@ -57,7 +58,7 @@ export class BootScene extends Phaser.Scene {
     // Fetch the map/font while Phaser downloads the artwork, not afterwards.
     void Promise.all([document.fonts?.load('19px "Alegreya Sans"'), document.fonts?.load('bold 19px "Alegreya Sans"')]).catch(() => {});
     this.worldReady = Promise.all([getMap('lublin'), loadWorld()]).then(([city]) => city);
-    if (!qrDemo && !makieta) {
+    if (!qrDemo && !makieta && !this.pilot) {
       // The form can open as soon as the map indices are ready, while artwork is still loading.
       this.menuReady = this.worldReady.then(city => showMenu(city));
       void this.menuReady.catch(() => {});
@@ -124,6 +125,7 @@ export class BootScene extends Phaser.Scene {
           return this.playDemo(qr, city);
         }
         text.setText('');
+        if (this.pilot) return import('../near/pair').then(m=>m.lobby(this.game));
         if (makieta) return this.playMakieta(city);
         return this.menuReady!.then(() => enterWorld(this.game));
       })

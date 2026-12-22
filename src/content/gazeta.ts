@@ -247,7 +247,11 @@ export interface Wiesc {
 export const NOWOSCI: Wiesc[] = [
   {
     data: '22.12.2026', tytul: { pl: 'Walka z oddechem', en: 'Mind your breath' },
-    tresc: { pl: 'Cios mieczem idzie tam, gdzie idziesz, a stojąc sam wybierasz kierunek. Każdy atak męczy. Gdy zabraknie sił albo many, łapie cię zadyszka: przystajesz i przez chwilę nie walczysz. Wrogowie celują dłużej, więc uciekaj unikiem, a nie bieganiem w kółko. Żelazne zbroje wymagają krzepy, a metal przeszkadza w czarach. Dla magów są trzy nowe płaszcze w bibliotekach, dla łuczników kaftan łowcy w sklepach.', en: 'A sword blow goes the way you walk, and standing still you choose the direction. Every attack tires you. When stamina or mana runs out you lose your breath: you stop and cannot fight for a moment. Enemies track you longer, so dodge instead of running in circles. Iron armour needs Strength, and metal gets in the way of spells. Mages will find three new cloaks in libraries, archers a hunter’s jerkin in shops.' },
+    tresc: { pl: 'Cios mieczem idzie tam, gdzie idziesz, a stojąc sam wybierasz kierunek. Każdy atak męczy. Gdy zabraknie sił albo many, łapie cię zadyszka: przystajesz i przez chwilę nie walczysz. Wrogowie celują dłużej, więc uciekaj unikiem, a nie bieganiem w kółko. Żelazne zbroje wymagają krzepy, a metal przeszkadza w czarach. Dla magów są trzy nowe płaszcze w bibliotekach, dla łuczników kaftan łowcy w sklepach. Strzała nie zabija już fartem za jednym razem, ale może trafić krytycznie, 2,5 raza mocniej. Szansa rośnie z wprawą i lekkim strojem.', en: 'A sword blow goes the way you walk, and standing still you choose the direction. Every attack tires you. When stamina or mana runs out you lose your breath: you stop and cannot fight for a moment. Enemies track you longer, so dodge instead of running in circles. Iron armour needs Strength, and metal gets in the way of spells. Mages will find three new cloaks in libraries, archers a hunter’s jerkin in shops. Arrows no longer win by a lucky instant kill, but they can land a critical hit 2.5 times as hard. The chance grows with practice and light gear.' },
+  },
+  {
+    data: '22.12.2026', tytul: { pl: 'Kolor to magia, gwiazdki to jakość', en: 'Colour is magic, stars are quality' },
+    tresc: { pl: 'Jakość broni i pancerza pokazują teraz gwiazdki, od jednej do pięciu. Kolor zostaje dla magii: biały sprzęt jest zwykły, niebieski ma magiczną właściwość, a złoty jest jedyny w swoim rodzaju. Siła Twoich rzeczy się nie zmieniła. Excalibur nazywa się teraz Excaliboo i podobno mieszka w nim duch.', en: 'Stars, one to five, now show the quality of weapons and armour. Colour is kept for magic: white gear is ordinary, blue has a magical property and gold is one of a kind. Your things are as strong as before. Excalibur is now called Excaliboo, and they say a ghost lives in it.' },
   },
   {
     data: '07.12.2026', tytul: { pl: 'Rozmowy pisane na żywo', en: 'Talks written as you watch' },
@@ -311,7 +315,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '26.10.2026', tytul: { pl: 'Porażka to nie koniec', en: 'Defeat is not the end' },
-    tresc: { pl: 'Pokonany bohater budzi się w najbliższym szpitalu. Traci złoto z plecaka i połowę postępu na bieżącym poziomie – ale żyje dalej. Nowe postacie od razu wchodzą do gry z krótkim samouczkiem, który prowadzi do gazeciarza po pierwsze zlecenie. Urządzenie pamięta twoją postać, ale kod zapisz sobie w Kufrze albo połącz postać z kontem.', en: 'A defeated hero wakes up in the nearest hospital, losing the gold in the backpack and half of the progress in the current level – but lives on. New characters go straight into the game with a short tutorial that leads to a newsboy for the first errand. Your device remembers your character, but keep the code from the Trunk or link the character to an account.' },
+    tresc: { pl: 'Pokonany bohater budzi się w najbliższym szpitalu. Traci złoto z plecaka i połowę postępu na bieżącym poziomie – ale żyje dalej. Nowe postacie od razu wchodzą do gry z krótkim samouczkiem, który prowadzi do gazeciarza po pierwsze zlecenie.', en: 'A defeated hero wakes up in the nearest hospital, losing the gold in the backpack and half of the progress in the current level – but lives on. New characters go straight into the game with a short tutorial that leads to a newsboy for the first errand.' },
   },
   {
     data: '21.10.2026', tytul: { pl: 'Nowe ludziki', en: 'New little people' },
@@ -323,7 +327,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '18.10.2026', tytul: { pl: 'Nowy początek przygody', en: 'A new start to the adventure' },
-    tresc: { pl: 'Nowi gracze zaczynają od snu pod Zamkiem Lubelskim: wystarczy wpisać imię. Jabłko spada na głowę, wraca pamięć, a na dziedzińcu czeka smok – walka idzie na tury, z podpowiedziami jak uderzać i jak się leczyć. Po pobudce przed Targami Lublin czeka Hela Trybik, a kod postaci jest w Kufrze, w zakładce Statystyki. Zamknięte podwórka mają teraz bramy.', en: 'New players start with a dream below Lublin Castle: just type a name. An apple falls on your head, your memory comes back, and a dragon waits in the courtyard – the fight is turn-based, with hints on how to strike and heal. After waking up in front of Targi Lublin, Hela Trybik is waiting, and your character code is in the Trunk, on the Statistics tab. Closed courtyards now have gates.' },
+    tresc: { pl: 'Nowi gracze zaczynają od snu pod Zamkiem Lubelskim: wystarczy wpisać imię. Jabłko spada na głowę, wraca pamięć, a na dziedzińcu czeka smok – walka idzie na tury, z podpowiedziami jak uderzać i jak się leczyć. Po pobudce przed Targami Lublin czeka Hela Trybik. Zamknięte podwórka mają teraz bramy.', en: 'New players start with a dream below Lublin Castle: just type a name. An apple falls on your head, your memory comes back, and a dragon waits in the courtyard – the fight is turn-based, with hints on how to strike and heal. After waking up in front of Targi Lublin, Hela Trybik is waiting. Closed courtyards now have gates.' },
   },
   {
     data: '15.10.2026', tytul: { pl: 'Nowa łamigłówka: Królowe', en: 'A new puzzle: Queens' },

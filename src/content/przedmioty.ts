@@ -35,7 +35,9 @@ export interface Przedmiot {
   /** Armour of metal or bone: this much krzepa to put it on (content/pancerz.ts CIEZAR). */
   wymaganaKrzepa?: number;
   /** A robe or coat with its own trick (content/pancerz.ts STROJE). */
-  stroj?: 'iskry' | 'kopula' | 'mgla' | 'krytyk';
+  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca';
+  /** Bow, quiver, light gear, talisman: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
+  krytyk?: number;
   /** Cena w sklepie (0 = nie do kupienia). */
   cena: number;
   /** Premium price; charged instead of coins. */
@@ -189,9 +191,9 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'plaszcz_mgly', miejsce: 'zbroja', moc: 3, cena: 7000, gdzie: 'biblioteka', stroj: 'mgla',
     get nazwa() { return tx('Płaszcz Mgły', 'Cloak of Mist'); },
     get opis() { return tx('Unik niesie dalej i przez cały skok nic cię nie trafi.', 'Your dodge carries you farther and nothing can hit you on the way.'); } },
-  { id: 'kaftan_lowcy', miejsce: 'zbroja', moc: 2, cena: 6000, stroj: 'krytyk',
+  { id: 'kaftan_lowcy', miejsce: 'zbroja', moc: 2, cena: 6000, stroj: 'lowca',
     get nazwa() { return tx('Kaftan łowcy', 'Hunter’s jerkin'); },
-    get opis() { return tx('Strzał ma 15% szans zadać podwójne obrażenia. Nie działa razem z metalowym hełmem ani butami.', 'A shot has a 15% chance of double damage. Does not work with a metal helmet or boots.'); } },
+    get opis() { return tx('Lekki i cichy. Twoje strzały częściej trafiają krytycznie.', 'Light and quiet. Your shots land critical hits more often.'); } },
   { id: 'skorzany_helm', nazwa: 'Skórzany hełm', miejsce: 'helm', moc: 1, cena: 800 },
   { id: 'zelazny_helm', nazwa: 'Żelazny hełm', miejsce: 'helm', moc: 2, cena: 5200 },
   { id: 'helm_rogaty', nazwa: 'Złoty rogaty hełm', miejsce: 'helm', moc: 6, cena: 15000, opis: 'Złocisty, z nosalem i dwoma białymi rogami.' },
@@ -205,8 +207,8 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // w prawdziwym miejscu). Hasła i nagrody ustawia się w panelu admina.
   { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', zywiol: 'swiatlo', mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
   // Unique weapons are to be per country (owner: Excalibur only in England) – how it is found comes later.
-  { id: 'excalibur', nazwa: 'Excalibur', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
-    opis: 'Miecz z jeziora. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excalibura.' },
+  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
+    get opis() { return tx('Miecz legendarnego ducha. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excaliboo.', 'The sword of a legendary ghost. Requires level 10 and Strength 5. Its light and Excaliboo’s Radiance awaken at Strength 7.'); } },
   // Talizmany (miejsce na szyi): tylko w nagrodę za misje.
   { id: 'podkowa_szczescia', nazwa: 'Podkowa Szczęścia', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', opis: 'Dopóki ją nosisz, każdy potwór i każda rozbita banda dają 10% więcej monet.' },
   { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', zywiol: 'piorun',
@@ -263,15 +265,18 @@ for (const p of PRZEDMIOTY) if (p.miejsce === 'bron') p.wymaganySkill = WYMAGANI
 
 /** Five qualities for the three families whose ranges the owner approved (29 Oct 2026).
  * Existing IDs are the ordinary quality; never rename save/quest identifiers. */
+/** Jakość w nazwie jako gwiazdki: „Stalowy miecz ★★★”. */
+const zGwiazdkami = (nazwa: string, q: number) => `${nazwa} ${'★'.repeat(q + 1)}`;
+export const nazwaBezJakosci = (nazwa: string) => nazwa.replace(/\s*(★+| — .*)$/, '');
 export const JAKOSCI_BRONI = ['Kiepski', 'Zwykły', 'Solidny', 'Doskonały', 'Mistrzowski'];
 const RODZINY_BRONI: [string, number, number][] = [['kijek', 3, 5], ['zelazny', 5, 7], ['stalowy', 7, 10]];
 for (const [id, min, max] of RODZINY_BRONI) {
   const p = PRZEDMIOTY.find(p => p.id === id)!;
   const nazwa = p.nazwa;
   p.baza = id; p.jakosc = 1; p.obrazenia = [min + 1, max + 1];
-  p.nazwa = `${nazwa} — ${JAKOSCI_BRONI[1].toLowerCase()}`;
+  p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
-    nazwa: `${nazwa} — ${JAKOSCI_BRONI[q].toLowerCase()}`, obrazenia: [min + q, max + q] });
+    nazwa: zGwiazdkami(nazwa, q), obrazenia: [min + q, max + q] });
 }
 
 /** Armour qualities share save IDs and artwork with their ordinary variant. */
@@ -285,9 +290,35 @@ for (const [id, wartosci] of RODZINY_PANCERZA) {
   const p = PRZEDMIOTY.find(p => p.id === id)!;
   const nazwa = p.nazwa;
   p.baza = id; p.jakosc = 1; p.moc = wartosci[1];
-  p.nazwa = `${nazwa} — jakość: ${JAKOSCI_PANCERZA[1].toLowerCase()}`;
+  p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
-    nazwa: `${nazwa} — jakość: ${JAKOSCI_PANCERZA[q].toLowerCase()}`, moc: wartosci[q] });
+    nazwa: zGwiazdkami(nazwa, q), moc: wartosci[q] });
+}
+
+/** Kaftan łowcy: pancerz prawie bez zmian, z gwiazdkami rośnie krytyk (KRYTYK_JAKOSCI). */
+{
+  const p = PRZEDMIOTY.find(p => p.id === 'kaftan_lowcy')!;
+  const kaftan = (q: number) => ({ baza: p.id, jakosc: q, moc: [1, 2, 2, 3, 4][q],
+    get nazwa() { return zGwiazdkami(tx('Kaftan łowcy', 'Hunter’s jerkin'), q); }, get opis() { return p.opis; } });
+  for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ id: `${p.id}_jakosc${q}`, miejsce: p.miejsce, cena: p.cena, stroj: p.stroj, ...kaftan(q) } as Przedmiot);
+  Object.defineProperties(p, Object.getOwnPropertyDescriptors(kaftan(1)));
+}
+
+/**
+ * Krytyk strzału, w punktach procentowych (właściciel, 22.12.2026: każdy łuk ma 5%, lepszy sprzęt dodaje od 2 do 10,
+ * wprawa do 15; najlepszy zestaw ok. 90%, około 10. poziomu ok. 45%). Sprzęt z gwiazdkami: 1–5★ po kolei.
+ */
+const KRYTYK: Record<string, number> = {
+  luk_marcina: 2, luk_refleksyjny: 3, dlugi_luk: 5, kusza: 7, pistolet_parowy: 8, karabin_trybunal: 10,
+  kolczan_lowcy: 3, kolczan_zloty: 9, kapelusz: 4,
+  kocie_oko: 4, zegarek_czeladnika: 7, zlota_pilka: 7, pioro_trybunalu: 7,
+};
+const KRYTYK_JAKOSCI: Record<string, number[]> = {
+  kaftan_lowcy: [2, 4, 6, 8, 10], skorzany_helm: [2, 3, 5, 7, 10], skorzane_buty: [2, 3, 5, 7, 10],
+};
+for (const p of PRZEDMIOTY) {
+  const n = KRYTYK_JAKOSCI[p.baza ?? '']?.[p.jakosc ?? 1] ?? KRYTYK[p.id];
+  if (n) p.krytyk = n;
 }
 
 /** Krzepa do metalowych i kościanych części (właściciel, 22.12.2026: „od 5, a mocniejsze nawet wyżej”): rodzina,

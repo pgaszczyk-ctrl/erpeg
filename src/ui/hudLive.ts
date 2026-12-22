@@ -426,7 +426,7 @@ export function ustawZasobyHud(z: LiveZasoby) {
     el.unik.setAttribute('aria-disabled', String(!u.stac || u.czas > 0));
     el.unik.title = el.unik.ariaLabel = tx('Unik', 'Dodge') + ' (' + skroty.unik + ')' + ' · ' + (u.koszt ? tx('10% sił', '10% stamina') : tx('za darmo', 'free'));
   }
-  ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany });
+  ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany, zadyszka: !!z.zadyszka });
   if (!el) return;
   el.atak.classList.toggle('zadyszka', !!z.zadyszka);
   if (comicHud) {

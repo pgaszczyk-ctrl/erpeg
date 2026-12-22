@@ -16,7 +16,7 @@
 //    miecz: `mocnyMnoznik` razy mocniej, `zasiegMiecz` razy dalej, zawsze
 //           trafia i ogłusza na `ogluszenieMs`;
 //    łuk:   `mocnyMnoznik` razy mocniej, własna tabela trafienia.
-//  Łuk ma też szansę `natychmiast` (%) zabić zwykłego potwora jednym strzałem
+//  Strzał z łuku może trafić krytycznie (`krytyk`; szansa z łuku, wprawy i lekkiego stroju – przedmioty.ts KRYTYK)
 //  (nie działa na hersztów i smoki). Pudło: nad wrogiem napis „pudło!”.
 //
 //  Animacja ciosu: obrazek broni z ręki przelatuje łukiem `lukStopnie`
@@ -51,7 +51,9 @@ export const WALKA = {
     trafienie: [[1, 70], [2, 72], [3, 74], [5, 78], [10, 85], [15, 90], [20, 95]] as Tabela,
     mocnyTrafienie: [[1, 80], [2, 83], [3, 86], [5, 92], [10, 97], [15, 99], [20, 100]] as Tabela,
     mocnyMnoznik: 2,
-    natychmiast: [[1, 5], [20, 15]] as Tabela,
+    /** Krytyk zamiast zabicia jednym strzałem (właściciel, 22.12.2026): każdy łuk `baza` %, z poziomem celności do `poziomy`,
+     *  reszta ze sprzętu; razem najwyżej `maks` %. */
+    krytyk: { baza: 5, poziomy: [[1, 0], [20, 15]] as Tabela, mnoznik: 2.5, maks: 90 },
     /** Właściciel 8.12.2026 („łuk musi mieć 10% lepszy zasięg i obrażenia”): mnożniki tylko dla łuku/kuszy/pistoletu.
      *  22.12.2026: obrażenia 1,1 → 1,25 (dystans bije mocniej, ale w lekkim stroju i z zadyszką). */
     zasiegMnoznik: 1.1,
@@ -59,8 +61,6 @@ export const WALKA = {
     /** Tyle strzał wbitych w potwora wraca jako łup, gdy zginie (każda osobno, właściciel 8.12.2026: 80%). */
     zwrotStrzal: 0.8,
   },
-  /** Na nich jeden strzał nigdy nie zabija. */
-  bezNatychmiast: ['herszt', 'wielki_herszt', 'koziol', 'upior', 'smok', 'wojownik'] as string[],
   /** Magia na razie: mocny czar tyle razy mocniej (pełna magia przyjdzie później). */
   mnoznikCzaru: 2.2,
   lukStopnie: 120,

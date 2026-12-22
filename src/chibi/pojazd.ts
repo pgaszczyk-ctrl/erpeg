@@ -28,6 +28,9 @@ export const Z_H_PRZOD = 7.85, Z_H_TYL = -8.32;
 export const PROMIEN_TYL = 3.77 + .57;
 export const PRZELOZENIE = 2;
 export const CYKL = 2 * Math.PI * PROMIEN_TYL * PRZELOZENIE;
+// On a stop the rider settles lower, with no residual pedalling bounce.
+export const uniesienieRowerzysty = (o: PozaP01, sw: number) =>
+  (5.32 + .18 * sw * sw) * (1 - o.podpora) + 3.65 * o.podpora;
 export const przesuniecie = (o: PozaP01) => 9 * o.zejscie;
 export const krokWTyl = (o: PozaP01) => 11 * o.zejscie ** 2;
 // Steering axis through the fork crown. Grip targets follow the same turn as the bars.
@@ -86,7 +89,17 @@ export function pojazd(dodaj: Add, o: PozaP01, ty: number, kd: Record<string,str
     const stopa = [mix(x,s*1.55),mix(y,1.04)+(s<0?5:0)*Math.sin(Math.PI*t),mix(z,.35)];
     const kolano = [stopa[0],mix(ky,3.1)+(s<0?3:0)*Math.sin(Math.PI*t),mix(kz,0)];
     const kostka = [stopa[0],stopa[1]+.76,stopa[2]-.34];
-    dodaj(kaps([s*1.39,ty-1.81,-.16],kolano,1.13),'spodnie');
+    const biodro = [s*1.39,ty-1.81,-.16];
+    if (rower && s > 0 && o.podpora) {
+      // The planted leg runs straight from hip to ankle, regardless of crank angle.
+      // Fade back to the ordinary standing pose as the rider steps off.
+      const opora = o.podpora * (1-t);
+      biodro[0] += .5 * opora;
+      stopa[2] += .45 * opora; // toe extends forward, ankle stays directly below hip in profile
+      for (let i=0; i<3; i++)
+        kolano[i] = kolano[i]*(1-o.podpora) + (biodro[i]+kostka[i])*.5*o.podpora;
+    }
+    dodaj(kaps(biodro,kolano,1.13),'spodnie');
     dodaj(kaps(kolano,kostka,1.04),'spodnie');
     dodaj(rbox(stopa,[1.44,1.04,1.83],.75),'buty',{podeszwa:stopa[1]-1.04});
     if(buty?.cholewa) dodaj(kaps(kostka,kolano,1.23),'buty',{fasety:true});
@@ -141,8 +154,8 @@ export function pojazd(dodaj: Add, o: PozaP01, ty: number, kd: Record<string,str
       rur([s*.83,4.14,1.24],[s*1.04,py,pz],.26);
       pud([s*2.07,py,pz],[1.19,.25,.71],'opona');
       const u=s>0 ? o.podpora : 0;
-      noga(s,s*(2.12+1.6*u),(py+1.29)*(1-u)+1.04*u,(pz+.27)*(1-u),
-        7.88+(py-4.14)*.45-2*u,2.25+.6*pz);
+      noga(s,s*(2.12+.94*u),(py+1.29)*(1-u)+1.04*u,(pz+.27)*(1-u)+.18*u,
+        7.88+(py-4.14)*.45,2.25+.6*pz);
     }
   }else{
     pud([0,1.78,-.72],[2.04,.46,6.56],'blacha');

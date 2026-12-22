@@ -13,7 +13,7 @@ import { rozliczAtak, zastosujEfekty, type ObronaFali, type ZrodlaAtaku } from '
 export interface TrafienieFx {
   rodzaj?: 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
   mocny?: boolean;
-  /** The arrow's instant kill (WALKA instaKill) – the game's only critical. */
+  /** A critical shot (WALKA.luk.krytyk) – the game's only critical. */
   krytyk?: boolean;
   /** The hero's own blow or projectile (only those stop the picture and nudge the camera). */
   bohater?: boolean;
@@ -195,7 +195,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const imie = karta?.rodzaje.length === 1 ? karta.nazwa() : this.kind.name;
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
       : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.okaz ? tx('Okaz · ', 'Trophy · ') + imie : imie;
-    const stars = Math.min(5, this.poziomLochu || this.huntStars);
+    const stars = Math.min(5, this.getData('gwiazdyGrupy') || this.poziomLochu || this.huntStars);
     return stars ? '★'.repeat(stars) + '\n' + nazwa : nazwa;
   }
 

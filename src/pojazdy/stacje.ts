@@ -13,9 +13,14 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
   const x0=i*krok,y0=j*krok,x1=x0+krok,y1=y0+krok;
   const w=(p:Punkt)=>p.x>=x0 && p.x<x1 && p.y>=y0 && p.y<y1;
   const srodek={x:x0+krok/2,y:y0+krok/2};
-  const cele=[...city.rentals.filter(w),...city.places.filter(p=>p.kind==='station'&&w(p.door)).map(p=>p.door)];
+  // One snapshot per planned cell. Include neighbours across the seam:
+  // the largest clearance is 26 px, and the two side probes need 8 + 14.
+  const near=(p:Punkt)=>p.x>=x0-26 && p.x<=x1+26 && p.y>=y0-26 && p.y<=y1+26;
+  const miejsca=city.places.filter(t=>near(t.door));
+  const tablice=city.tablice.filter(near);
+  const cele=[...city.rentals.filter(w),...miejsca.filter(p=>p.kind==='station'&&w(p.door)).map(p=>p.door)];
   const opcje=[], lampy:Punkt[]=[];
-  for(const l of city.query({x0,y0,x1,y1}).lines){
+  for(const l of city.queryLines({x0,y0,x1,y1})){
     const typ=drogi.indexOf(l.kind);
     if(typ<0 || l.elevated || l.bridge) continue;
     const a=l.pts;
@@ -28,7 +33,8 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
         if(len<.01) continue;
         for(;t<len;t+=skok){
           const d=(l.width/2+2*M)*bok;
-          lampy.push({x:a[n-2]+(dx*t-dy*d)/len,y:a[n-1]+(dy*t+dx*d)/len});
+          const lampa={x:a[n-2]+(dx*t-dy*d)/len,y:a[n-1]+(dy*t+dx*d)/len};
+          if(near(lampa)) lampy.push(lampa);
           bok=-bok;
         }
         t-=len;
@@ -64,10 +70,10 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
       const q=obok(od);
       if(Math.min(q.x-x0,x1-q.x,q.y-y0,y1-q.y)<17) continue;
       if(lampy.some(t=>odleglosc(t,q)<22)) continue;
-      if(city.tablice.some(t=>odleglosc(t,q)<26)||city.places.some(t=>odleglosc(t.door,q)<25)) continue;
+      if(tablice.some(t=>odleglosc(t,q)<26)||miejsca.some(t=>odleglosc(t.door,q)<25)) continue;
       if(![-8,0,8].every(r=>{
         const {x,y}=bok(q,kat,r);
-        return boardSpace(city,x,y)&&city.dlaPojazdu(x,y,0);
+        return boardSpace(city,x,y,miejsca)&&city.dlaPojazdu(x,y,0);
       })) continue;
       // Leave a walkable path from the lane, including both ends.
       let ok=true;

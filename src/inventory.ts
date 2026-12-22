@@ -36,12 +36,15 @@ export function goodsN(s: Goods) {
   return Object.values(s.counts).reduce((a, b) => a + (b ?? 0), 0);
 }
 
+/** Ids of magic items (`stalowy~mroz2#k7f3a2`, docs/przedmioty-magiczne.md): this version can't use them yet, but must never delete them. */
+const ID_MAGICZNE = /^[a-z0-9_]{1,40}(?=[~#])(~[a-z0-9.]{1,60})?(#[a-z0-9]{6})?$/;
+
 /** A slot from an old save ({ fruit, n }) or a new one. */
 export function normalizeSlot(s: unknown): Slot | null {
   const o = s as { item?: string; fruit?: Owoc; n?: number; goods?: Grupa; counts?: Goods['counts']; esencja?: string } | null;
   if (!o || item(o.item)?.pojazd) return null;
   if (o.esencja) return esencja(o.esencja) ? { esencja: o.esencja } : null;
-  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item)) ? { item: o.item } : null;
+  if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item) || ID_MAGICZNE.test(o.item)) ? { item: o.item } : null;
   if (o.goods && GRUPY[o.goods]) return { goods: o.goods, counts: { ...o.counts } };
   if (o.fruit && OWOCE[o.fruit] && o.n) return { goods: OWOCE[o.fruit].grupa, counts: { [o.fruit]: o.n } };
   return null;
@@ -181,7 +184,7 @@ export function loadGear(save: {
   for (const [id, n] of Object.entries(save.zuzycie ?? {})) {
     const p = item(id);
     if (p?.wytrzymalosc && n > 0) g.wear[id] = Math.min(n, p.wytrzymalosc);
-    else if (!p && /^nowy_[a-z0-9_]{1,27}$/.test(id) && Number.isFinite(n) && n > 0) g.wear[id] = n;
+    else if (!p && (/^nowy_[a-z0-9_]{1,27}$/.test(id) || ID_MAGICZNE.test(id)) && Number.isFinite(n) && n > 0) g.wear[id] = n;
   }
   // Characters from before arrows get a full quiver, so their bow keeps working.
   const fill = (n: number | undefined, start: number) => Math.max(0, Math.min(STRZALY.kolczan, Math.round(n ?? start)));
@@ -264,11 +267,8 @@ export function mnoznikStrojuMagii() {
   return CZESCI.reduce((k, m) => k - (metalowy(item(gear.equip[m])) ? CIEZAR.czary[m] : 0), 1)
     + (stroj() === 'iskry' ? STROJE.iskry.czary : 0);
 }
-/** The worn robe's trick; the hunter's jerkin works only without metal. */
-export function stroj() {
-  const s = item(gear.equip.zbroja)?.stroj;
-  return s === 'krytyk' && CZESCI.some((m) => metalowy(item(gear.equip[m]))) ? undefined : s;
-}
+/** The worn robe's trick. */
+export const stroj = () => item(gear.equip.zbroja)?.stroj;
 /** Heavy pieces cost more stamina. */
 export const kosztStroju = () => 1 + CIEZAR.koszt * CZESCI.filter((m) => (item(gear.equip[m])?.wymaganaKrzepa ?? 0) >= CIEZAR.ciezkaOd).length;
 /** Shield + metal body armour: the knight keeps walking when out of breath. */
@@ -309,9 +309,12 @@ export function strongFactor(skill: Umiejetnosc) {
   return WALKA.mnoznikCzaru;
 }
 
-/** Chance (0–1) that an arrow kills an ordinary monster at once. */
-export function instaKillChance() {
-  return zTabeli(WALKA.luk.natychmiast, skillLevel('luk')) / 100;
+/** Chance (0–1) of a critical shot with that bow: the bow, the archer's level and light gear; with any metal on, the worn gear adds nothing. */
+export function szansaKrytyku(bron = gear.equip.bron) {
+  const k = WALKA.luk.krytyk;
+  const lekko = !CZESCI.some((m) => metalowy(item(gear.equip[m])));
+  const sprzet = lekko ? [...CZESCI, 'dystans' as Miejsce, ...TALIZMANY].reduce((n, m) => n + (item(gear.equip[m])?.krytyk ?? 0), 0) : 0;
+  return Math.min(k.maks, k.baza + zTabeli(k.poziomy, skillLevel('luk')) + (item(bron)?.krytyk ?? 0) + sprzet) / 100;
 }
 
 /** Skills the character can use (shown on the character sheet). */

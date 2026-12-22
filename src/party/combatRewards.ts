@@ -1,7 +1,27 @@
 // One instance per client, shared across scene restarts. No socket, timer or storage.
 import type { SaveData } from '../api';
 
-export type Credit = { deathId: string; enemyKey: string; at: string };
+export type Split = {weights:string[]; index:number};
+export type Share = (pool:number)=>number;
+export type Credit = { deathId: string; enemyKey: string; at: string; split?:Split|null };
+
+// The server sends anonymous integer weights in the same per-death tie order
+// used by the save validator. No minimum per participant and no last-hit bonus.
+export function xpShare(split:Split):Share {
+  const {weights,index}=split;
+  if (!Array.isArray(weights)||!Number.isInteger(index)||index<0||index>=weights.length||
+      weights.some(x=>typeof x!=='string'||!(/^[1-9][0-9]{0,39}$/).test(x))) throw Error('Invalid damage allocation');
+  const units=weights.map(s=>BigInt(s));
+  const sum=units.reduce((a,b)=>a+b,0n);
+  return pool=>{
+    if(!Number.isSafeInteger(pool)||pool<0)throw Error('Invalid EXP pool');
+    const parts=units.map(n=>n*BigInt(pool));
+    const remaining=BigInt(pool)-parts.reduce((s,n)=>s+n/sum,0n);
+    const rest=parts[index]%sum;
+    const before=parts.filter((n,i)=>n%sum>rest||(n%sum===rest&&i<index)).length;
+    return Number(parts[index]/sum)+(BigInt(before)<remaining?1:0);
+  };
+}
 export type SharedDeath = Pick<Credit,'deathId'|'enemyKey'>;
 type Journal = 'ruchy'|'extra';
 type Claim = SharedDeath & { kind: string; journal: Journal; seq: number; attempt: string };
@@ -47,7 +67,7 @@ export function createCombatRewards(host: Host) {
 
   // D05 invokes the ordinary synchronous kill path ONLY inside apply.
   // Return false for a stale actor before making any change. Never await inside.
-  async function settle(death: SharedDeath, kind: string, journal: Journal, apply: ()=>boolean) {
+  async function settle(death: SharedDeath, kind: string, journal: Journal, apply: (share?:Share)=>boolean) {
     const s = current();
     check(s);
     const deathId = death.deathId.toLowerCase(), enemyKey = death.enemyKey;
@@ -59,11 +79,12 @@ export function createCombatRewards(host: Host) {
       check(s);
       if (credit?.deathId !== deathId || credit.enemyKey !== enemyKey) return 'unavailable';
       if (s.staged.size >= 256) throw Error('D06: save required');
+      const share=credit.split==null?undefined:xpShare(credit.split);
       const before = host.kills(kind), seq = host.next(journal);
       // A quest checkpoint can take a snapshot inside the callback.
       s.staged.set(deathId,{deathId,enemyKey,kind,journal,seq,attempt:crypto.randomUUID()});
       try {
-        const applied = apply();
+        const applied = apply(share);
         if (applied === false && host.kills(kind) === before && host.next(journal) === seq) {
           s.staged.delete(deathId);
           return 'skipped';

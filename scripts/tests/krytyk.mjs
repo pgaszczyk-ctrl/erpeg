@@ -1,0 +1,26 @@
+// Krytyki strzałów (22.12.2026): 5% każdy łuk, do 15 z wprawy, sprzęt 2–10; ok. 45% koło 10. poziomu, najlepszy zestaw 90%.
+// Run: node scripts/tests/krytyk.mjs
+import {stripTypeScriptTypes} from 'node:module';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const root=path.resolve('work/krytyk-modules');const seen=new Set();
+function compile(file){
+ file=path.resolve(file);if(seen.has(file))return;seen.add(file);
+ const js=stripTypeScriptTypes(readFileSync(file,'utf8'),{mode:'transform',disableExperimentalWarning:true});
+ const out=js.replaceAll('import.meta.env.VITE_TEST', "'1'").replace(/(from\s*['"])(\.[^'"]+)(['"])/g,(_,a,b,c)=>{compile(path.resolve(path.dirname(file),b+'.ts'));return a+b+'.js'+c;});
+ const dest=path.join(root,path.relative(path.resolve('src'),file)).replace(/\.ts$/,'.js');mkdirSync(path.dirname(dest),{recursive:true});writeFileSync(dest,out);
+}
+compile('src/inventory.ts');
+const inv=await import(path.join(root,'inventory.js'));
+const {PRZEDMIOTY}=await import(path.join(root,'content/przedmioty.js'));
+for(const p of PRZEDMIOTY) if(p.krytyk!==undefined) assert(p.krytyk>=2&&p.krytyk<=10,p.id);
+const licz=(poziom,equip)=>{inv.loadGear({equip:{bron:'luk',...equip}});inv.gear.skills.luk=inv.pointsForLevel(poziom);return Math.round(inv.szansaKrytyku()*100);};
+const start=licz(1,{});assert.equal(start,5);
+const sredni=licz(8,{bron:'dlugi_luk',dystans:'kolczan_lowcy',zbroja:'kaftan_lowcy_jakosc2',helm:'skorzany_helm_jakosc2',buty:'skorzane_buty_jakosc2',talizman:'kocie_oko'});
+const sredniZloty=licz(10,{bron:'dlugi_luk',dystans:'kolczan_zloty',zbroja:'kaftan_lowcy_jakosc2',helm:'skorzany_helm_jakosc2',buty:'skorzane_buty_jakosc2',talizman:'kocie_oko'});
+const maks={bron:'karabin_trybunal',dystans:'kolczan_zloty',zbroja:'kaftan_lowcy_jakosc4',helm:'skorzany_helm_jakosc4',buty:'skorzane_buty_jakosc4',talizman:'zegarek_czeladnika',talizman2:'zlota_pilka',talizman3:'pioro_trybunalu'};
+const best=licz(20,maks), metal=licz(20,{...maks,helm:'zelazny_helm'});
+console.log({start,sredni,sredniZloty,best,metal});
+assert(sredni>=36&&sredniZloty>=43&&sredniZloty<=47);assert.equal(best,90);assert.equal(metal,30);
+console.log('PASS');

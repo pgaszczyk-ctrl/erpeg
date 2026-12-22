@@ -3,7 +3,7 @@
 // tony światła z północnego zachodu, obrys #1e1a24 – jak bryły generatora świata.
 import { WOZ, pyskKonia, skrec } from './zaprzeg.ts';
 import { promienieRoweru, wKuli, wokolOdcinka } from './promienieRoweru.ts';
-import { przechylRoweru, chwytRoweru, pojazd, przesuniecie, krokWTyl } from './pojazd.ts';
+import { uniesienieRowerzysty, przechylRoweru, chwytRoweru, pojazd, przesuniecie, krokWTyl } from './pojazd.ts';
 const INK = [0x1e, 0x1a, 0x24];
 const E = 32 * Math.PI / 180; // kamera 32° z góry
 
@@ -57,6 +57,10 @@ const n3 = v => { const d = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / d,
 export function pozaReki(pz, sx, ty) {
   const bark = [sx * 2.8, ty + 1.6, 0];
   let dir, w;
+  if (pz.typ === 'gest') {
+    const [x, y, z] = sx === 1 ? pz.prawa : pz.lewa;
+    return { dlon: [x, ty + y, z], w: [0, 1, 0] };
+  }
   if (pz.typ === 'lina') {
     const a = pz.a;
     const bok = pz.bok || 0, wys = pz.wys || 0;
@@ -271,7 +275,7 @@ function model(o, faza) {
     Math.sign(u) * (podp * o.cyklModelu + wybieg * Math.tanh(odcinek * o.cyklModelu / wybieg)) : 0;
   const ciezar = marsz ? Math.sin(4 * Math.PI * faza) * (bieg ? .27 : .19) : 0;
   const jazda = o.jazda;
-  const bob = jazda ? (1-jazda.zejscie)*(jazda.typ==='rower'?5.32+.18*sw*sw:3.18+.15*sw) : -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : .7) - .28 + ciezar : -.46 * oddech) - (o.przycup ? .7 : 0);
+  const bob = jazda ? (1-jazda.zejscie)*(jazda.typ==='rower'?uniesienieRowerzysty(jazda,sw):3.18+.15*sw) : -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : .7) - .28 + ciezar : -.46 * oddech) - (o.przycup ? .7 : 0);
   const nogaL = marsz ? krok : chod ? sw * (bok ? (bieg ? .9 : .63) : bieg ? 2.85 : 1.92) * tyl : 0, nogaP = -nogaL;
   const uniesienie = marsz ? (bieg ? 2.12 : 1.4) : (bieg ? 1.85 : 1.1);
   const podL = Math.max(0, przejscie) * uniesienie, podP = Math.max(0, -przejscie) * uniesienie;

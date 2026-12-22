@@ -4,7 +4,7 @@ import {astralParty} from '../party/client';
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
-import { pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { krytykRows, pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
@@ -45,69 +45,9 @@ import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
 import { MISJE } from '../content/fabula';
-import { prettyCode, saveCodePicture, linkToAccount } from './codeCard';
 import { pokazGdzieKliknac } from './samouczek';
 import { wygladGracza, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
 import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
-
-/**
- * The character's code and, until it is done, linking it to an account (owner, 18 Oct 2026: the HUD portrait opens
- * this, so a new player finds the code there instead of a screen before the game).
- */
-function kodPostaci() {
-  // Owner, 18 Oct 2026: smaller, narrower, quieter; one icon on the right opens the choice (save / link an account).
-  const box = el('div', 'k-kod');
-  if (!session.idik) return box;
-  const msg = el('div', 'k-kod-msg');
-  const menu = el('div', 'k-kod-menu');
-  menu.hidden = true;
-  const btn = el('button', 'k-kod-btn', '🔑') as HTMLButtonElement;
-  btn.type = 'button';
-  btn.title = tx('Zapisz kod albo połącz postać z kontem', 'Save the code or link the character to your account');
-  btn.setAttribute('aria-label', btn.title);
-  const pozycja = (tekst: string, fn: () => void) => {
-    const b = el('button', 'k-kod-opcja', tekst) as HTMLButtonElement;
-    b.type = 'button';
-    b.onclick = () => { menu.hidden = true; fn(); };
-    return b;
-  };
-  const pokazMenu = () => {
-    menu.replaceChildren(pozycja(tx('📷 Zapisz kod na urządzeniu', '📷 Save code on this device'), () => void saveCodePicture(session.name, session.idik)));
-    if (!session.konto) menu.append(pozycja(tx('👤 Połącz z kontem e-mail', '👤 Link to an email account'), async () => {
-      msg.textContent = '';
-      try {
-        const email = await linkToAccount(session.name, session.idik);
-        if (email === null) return;
-        session.konto = true;
-        msg.textContent = `✅ Połączona z kontem${email ? ' ' + email : ''}.`;
-      } catch (e) {
-        msg.textContent = `❌ ${(e as Error).message}`;
-      }
-    }));
-    menu.append(pozycja(tx('Cofnij', 'Back'), () => {}));
-    menu.hidden = false;
-  };
-  btn.onclick = () => (menu.hidden ? pokazMenu() : (menu.hidden = true));
-  const tekst = el('div', 'k-kod-tekst');
-  // Hidden until tapped (owner, 26 Oct 2026): nobody reads it over the player's shoulder or from a screenshot.
-  const kod = el('button', 'k-kod-code k-kod-ukryty', '•••• ••••') as HTMLButtonElement;
-  kod.type = 'button';
-  kod.title = tx('Pokaż kod', 'Show code');
-  kod.setAttribute('aria-label', tx('Pokaż kod postaci', 'Show character code'));
-  let widac = false;
-  kod.onclick = () => {
-    widac = !widac;
-    kod.textContent = widac ? prettyCode(session.idik) : '•••• ••••';
-    kod.classList.toggle('k-kod-ukryty', !widac);
-    kod.title = widac ? tx('Ukryj kod', 'Hide code') : tx('Pokaż kod', 'Show code');
-    kod.setAttribute('aria-label', kod.title);
-  };
-  tekst.append(el('span', 'k-kod-title', tx('🔑 Kod postaci · dotknij, by pokazać', '🔑 Character code · tap to reveal')), kod);
-  const row = el('div', 'k-kod-row');
-  row.append(tekst, btn);
-  box.append(row, menu, msg);
-  return box;
-}
 
 // The "Kufer" (owner's spec from the 🎨 Grafika chat, 5 Oct 2026): a steampunk trunk of dark
 // wood and brass over the paused, blurred world. On a computer three tabs – Kufer (three columns:
@@ -141,9 +81,8 @@ let page: Page = 'kufer';
 let closed: (() => void) | null = null;
 /** Our entry in the browser history (the phone's back button closes the trunk). */
 let historyEntry = false;
-/** Closes the spotlight on the code (first visit without an account). */
+/** Closes the appearance hint. */
 let zamknijPokaz: (() => void) | null = null;
-const POKAZANY_KOD = 'exp-kod-pokazany:';
 
 export function isCharacterOpen() {
   return !!open;
@@ -687,28 +626,56 @@ function show(host: CharacterHost) {
     return s;
   };
 
+  // Keep the five headline values together, even before a new hero owns a bow or learns magic.
+  const nazwaCechy = (k: Umiejetnosc) => tx(UMIEJETNOSCI[k].nazwa, { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[k]);
+  const podstawy = () => {
+    const lista = el('dl', 'k-podstawy');
+    lista.setAttribute('aria-label', tx('Postać', 'Character'));
+    const cecha = (nazwa: string, wartosc: string, udzial: number, opis: string, rodzaj: 'xp' | 'hp' = 'xp') => {
+      const pole = el('div', 'k-cecha');
+      pole.title = opis;
+      pole.append(el('dt', '', nazwa), el('dd', '', wartosc), tube(udzial, rodzaj, opis));
+      lista.append(pole);
+    };
+    const lvl = poziomPostaci(session.exp), pr = postepPostaci(session.exp);
+    cecha(tx('Poziom', 'Level'), String(lvl), pr.udzial, tx(`Do poziomu ${lvl + 1} brakuje ${pr.brakuje} EXP`, `${pr.brakuje} EXP to level ${lvl + 1}`));
+    const zdrowie = `${Math.round(hp * 10) / 10} / ${maxHp}`;
+    cecha('HP', zdrowie, hp / maxHp, tx('Zdrowie ', 'Health ') + zdrowie, 'hp');
+    for (const k of ['miecz', 'magia', 'luk'] as const) {
+      const {level, into, need} = skillProgress(k);
+      const postep = level >= MAKS_POZIOM ? tx('maks.', 'max') : `${into} / ${need}`;
+      cecha(nazwaCechy(k), String(level), into / need, nazwaCechy(k) + ' · ' + postep);
+    }
+    return lista;
+  };
+
+  // Keep expanded sections open while the player equips items or eats.
+  const rozwiniete = new Set<string>();
+  const szczegoly = (tytul: string) => {
+    const d = document.createElement('details');
+    d.className = 'k-szczegoly';
+    d.open = rozwiniete.has(tytul);
+    d.append(el('summary', '', tytul));
+    d.ontoggle = () => {
+      if (!d.isConnected) return;
+      if (d.open) rozwiniete.add(tytul);
+      else rozwiniete.delete(tytul);
+      slider.update();
+    };
+    return d;
+  };
+
   // ---------------------------------------------------------------- Kufer: Stan
   const sectionStan = () => {
-    const s = section(tx('Statystyki', 'Stats'));
-    // The character's code lives here (owner, 18 Oct 2026), not on the equipment page.
-    s.append(kodPostaci());
+    const s = section(tx('Rozwój postaci', 'Character progress'));
+    s.append(el('div', 'c-stat', session.konto ? tx('Zapis na koncie', 'Saved to account') : tx('Grasz jako gość na tym urządzeniu', 'Playing as a guest on this device')));
     const lvl = poziomPostaci(session.exp);
     const postep = postepPostaci(session.exp);
-    const lv = el('div', 'k-level');
-    const nix = el('div', 'k-nixies');
-    const poziom = tx('Poziom', 'Level');
-    if (lvl >= 1000) lv.style.flexWrap = 'wrap';
-    if (lvl < 100000) {
-      for (const d of String(lvl).padStart(2, '0')) nix.append(el('span', 'k-nix', d));
-    } else nix.append(el('span', 'k-big', String(lvl)));
-    nix.setAttribute('aria-label', `${poziom} ${lvl}`);
     const lvInfo = el('div', 'k-level-info');
-    lvInfo.append(el('span', 'k-big', poziom));
     if (session.story.title) lvInfo.append(el('span', 'k-titleline', `🏅 ${session.story.title}`));
     // Profession (report #25): chosen at the guard chief from level PROFESJA.odPoziomu.
     lvInfo.append(el('span', 'k-titleline', profesja.id ? `${PROFESJE[profesja.id].ikona} ${tr(PROFESJE[profesja.id].nazwa)}` : lvl >= PROFESJA.odPoziomu ? ((session.flagi.sluzby ?? 0) >= PROFESJA.sluzb ? tx('🛡 Profesja: wybierz u szefa straży', '🛡 Profession: choose at the guard chief') : tx(`🛡 Profesja: najpierw ${PROFESJA.sluzb - (session.flagi.sluzby ?? 0)} zlecenia straży (posterunek)`, `🛡 Profession: first ${PROFESJA.sluzb - (session.flagi.sluzby ?? 0)} guard assignments (guard post)`)) : tx(`🛡 Profesja od ${PROFESJA.odPoziomu}. poziomu`, `🛡 Profession from level ${PROFESJA.odPoziomu}`)));
-    lv.append(nix, lvInfo);
-    s.append(lv);
+    s.append(lvInfo);
     const exp = el('div', 'k-row');
     const nazwa = tx('Doświadczenie', 'Experience');
     const licznik = postep.exp < 1_000_000_000n ? drums(postep.exp, 6) : el('span', 'k-val', String(postep.exp));
@@ -716,23 +683,20 @@ function show(host: CharacterHost) {
     exp.append(el('span', 'k-lbl', nazwa), licznik, el('span', 'k-unit', 'EXP'));
     const pasek = `${postep.zdobyto} / ${postep.koszt} EXP`;
     const brak = tx(`Do poziomu ${lvl + 1}`, `To level ${lvl + 1}`);
-    s.append(exp, tube(postep.udzial, 'xp', `${nazwa} · ${pasek}`),
-      el('div', 'k-sub', `${pasek} · ${brak}: ${postep.brakuje} EXP`));
-    const life = el('div', 'k-row');
-    const hpText = `${hp / 2} / ${maxHp / 2} ❤`;
-    life.append(el('span', 'k-lbl', tx('Zdrowie', 'Health')), el('span', 'k-val', hpText));
-    s.append(life, tube(hp / maxHp, 'hp', tx('Zdrowie ', 'Health ') + hpText));
+    s.append(exp, el('div', 'k-sub', `${pasek} · ${brak}: ${postep.brakuje} EXP`));
+    const bonusy = szczegoly(tx('Obrona i premie poziomu', 'Defence and level bonuses'));
     const premiaHP = zyciePostaci(session.level.serca, session.exp) - session.level.serca * 2;
     // Tabela B00 zaokrągla połówki do parzystej cyfry (38,625% → 38,62%). Walka używa pełnej premii.
     const format = { style: 'percent', maximumFractionDigits: 2, roundingMode: 'halfEven' } as const;
     const procent = (n: number) => '+' + n.toLocaleString(tx('pl-PL', 'en-US'), format);
-    s.append(rows([
+    bonusy.append(rows([
       [tx('❤ Życie z poziomu', '❤ Health from level'), `+${premiaHP} HP`],
       [tx('⚔ Obrażenia z poziomu', '⚔ Damage from level'), procent(premiaBroni(lvl, 1).postac)],
       [tx('👢 Ruch z poziomu', '👢 Speed from level'), procent(szybkoscPostaci(session.exp) - 1)],
       [tx('⚡ Maks. stamina / mana', '⚡ Max stamina / mana'), `${maxStaminy(lvl)} / ${maxMany(lvl)}`],
       [tx('🛡 Pancerz', '🛡 Armour'), String(defense())],
     ]));
+    const sesja = szczegoly(tx('Ta sesja', 'This session'));
     // Hunt analyser: this play session's gains (EXP per hour, gold earned, creatures beaten).
     if (poczatekSesji.t) {
       const ms = Math.max(60_000, Date.now() - poczatekSesji.t);
@@ -740,7 +704,7 @@ function show(host: CharacterHost) {
       const e = postep.exp - BigInt(poczatekSesji.exp), g = session.stats.earned - poczatekSesji.earned;
       const naGodzine = (e * 3_600_000n + (e < 0n ? -1n : 1n) * (BigInt(ms) / 2n)) / BigInt(ms);
       const k = Object.values(session.stats.kills).reduce((a, b) => a + b, 0) - poczatekSesji.kills;
-      s.append(el('div', 'k-sub', tx('Ta sesja', 'This session')), rows([
+      sesja.append(rows([
         [tx('⏱ Czas gry', '⏱ Play time'), `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min`],
         [tx('✨ Doświadczenie', '✨ Experience'), `${e >= 0n ? '+' : ''}${e} EXP (${naGodzine}/h)`],
         [tx('💰 Zarobione złoto', '💰 Gold earned'), `+${g} (${Math.round(g / h)}/h)`],
@@ -749,7 +713,8 @@ function show(host: CharacterHost) {
     }
     const n = host.fruitPerHeal ?? LECZENIE_OWOCAMI.owocow;
     const canEat = totalFruit() >= n && hp < maxHp;
-    const eatBtn = el('button', `c-btn${canEat ? '' : ' c-muted'}`, tx(`🍎 Zjedz ${n} owoców → +1 ❤`, `🍎 Eat ${n} fruit → +1 ❤`)) as HTMLButtonElement;
+    const leczenie = 2 * LECZENIE_OWOCAMI.serduszek;
+    const eatBtn = el('button', `c-btn${canEat ? '' : ' c-muted'}`, tx(`🍎 Zjedz ${n} owoców → +${leczenie} HP`, `🍎 Eat ${n} fruit → +${leczenie} HP`)) as HTMLButtonElement;
     eatBtn.disabled = !canEat;
     eatBtn.title = hp >= maxHp ? tx('Masz pełne zdrowie', 'Full health') : tx(`Masz ${totalFruit()} owoców`, `You have ${totalFruit()} fruit`);
     eatBtn.onclick = () => {
@@ -758,12 +723,12 @@ function show(host: CharacterHost) {
       render();
     };
     s.append(eatBtn);
-    s.append(el('div', 'k-sub k-head', tx('Umiejętności', 'Skills')));
+    const umiejetnosci = szczegoly(tx('Trening i skuteczność', 'Training and combat'));
     for (const k of availableSkills()) {
       const pr = skillProgress(k);
       const top = pr.level >= MAKS_POZIOM;
       const row = el('div', 'k-skill');
-      const nazwa = tx(UMIEJETNOSCI[k].nazwa, { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[k]);
+      const nazwa = nazwaCechy(k);
       const postepy = top ? '' : `${pr.into}/${pr.need} ${tx('do następnego', 'to next level')} · `;
       const trafia = k === 'magia' ? '' : ` · ${tx('trafia', 'hit chance')} ${Math.round(hitChance(k, false, session.level.celnosc) * 100)}%`;
       row.append(
@@ -771,8 +736,10 @@ function show(host: CharacterHost) {
         el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}`),
         tube(pr.into / pr.need, 'xp', `${nazwa}: ${Math.round((pr.into / pr.need) * 100)}%`),
       );
-      s.append(row);
+      umiejetnosci.append(row);
     }
+    s.append(umiejetnosci, bonusy);
+    if (poczatekSesji.t) s.append(sesja);
     return s;
   };
 
@@ -1016,7 +983,7 @@ function show(host: CharacterHost) {
     }
     if (page === 'kufer') {
       const cols = el('div', 'k-cols');
-      cols.append(sectionPostac(), sectionStan(), sectionZasoby());
+      cols.append(podstawy(), sectionPostac(), sectionStan(), sectionZasoby());
       body.append(cols);
     } else if (page === 'postac') body.append(sectionPostac());
     else {
@@ -1024,7 +991,7 @@ function show(host: CharacterHost) {
       dispose = null;
       if (page === 'stan') {
         const cols = el('div', 'k-cols2');
-        cols.append(sectionStan(), sectionZasoby());
+        cols.append(podstawy(), sectionStan(), sectionZasoby());
         body.append(cols);
       }
       else if (page === 'zasoby') body.append(sectionZasoby());
@@ -1058,10 +1025,10 @@ function show(host: CharacterHost) {
 
   render();
   if (scrollTo) document.getElementById(scrollTo)?.scrollIntoView({ block: 'start' });
-  if (!pokazKodRaz(render) && host.page !== 'gold') pokazWygladRaz(root);
+  if (host.page !== 'gold') pokazWygladRaz(root);
 }
 
-// Wait for an equipment visit. Opening the journal or the code first must not consume this hint.
+// Wait for an equipment visit. Opening the journal first must not consume this hint.
 function pokazWygladRaz(root: HTMLElement) {
   if (session.immortal || !root.querySelector('.k-styl-toggle')) return;
   const klucz = 'exp-wyglad-pokazany:' + session.name.toLowerCase();
@@ -1080,35 +1047,6 @@ function pokazWygladRaz(root: HTMLElement) {
   }, 350);
 }
 
-/**
- * Owner, 26 Oct 2026: the first time a character without an account opens the trunk, everything goes dark but the
- * button that saves the code on the device – one may play without signing in, but must keep the code somewhere.
- */
-function pokazKodRaz(render: () => void): boolean {
-  if (session.konto || !session.idik || session.immortal) return false;
-  const klucz = POKAZANY_KOD + session.name.toLowerCase();
-  try {
-    if (localStorage.getItem(klucz)) return false;
-  } catch { return false; }
-  if (page !== 'kufer' && page !== 'stan') {
-    page = 'stan';
-    render();
-  }
-  const root = open;
-  const btn = () => root?.querySelector<HTMLButtonElement>('.k-kod-btn') ?? null;
-  btn()?.scrollIntoView({ block: 'center' });
-  window.setTimeout(() => {
-    if (open !== root || !btn()) return;
-    try { localStorage.setItem(klucz, '1'); } catch { return; }
-    const zamknij = pokazGdzieKliknac('#character .k-kod-btn',
-      tx('Grasz bez konta. Zapisz kod postaci na swoim urządzeniu lub połącz postać z kontem.', 'Playing without an account? Save the character code on your device or link your character to an account.'),
-      () => { zamknij(); zamknijPokaz = null; btn()?.click(); },
-      () => { zamknij(); zamknijPokaz = null; });
-    zamknijPokaz = zamknij;
-  }, 350);
-  return true;
-}
-
 /** A label/value list, one stat per row (the shop's item card uses the same pattern: `dl.s26-stats`). */
 function rows(list: ([string, string] | [string, string, string])[]) {
   const out = el('div', 'c-statlist');
@@ -1122,7 +1060,8 @@ function rows(list: ([string, string] | [string, string, string])[]) {
 
 function statRows(id: string, offHand: boolean): StatRow[] {
   const it = item(id);
-  if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
+  if (it?.miejsce === 'talizman') return krytykRows(it);
+  if (!it || it.miejsce === 'amulet' || it.pojazd) return [];
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
   const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
   const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
@@ -1166,7 +1105,7 @@ function itemCard(id: string, offHand: boolean) {
   const big = card.classList.contains('weapon-card') ? itemLargeUrl(id) : null;
   const pic = icon.querySelector('img');
   if (big && pic && big !== pic.getAttribute('src')) { pic.src = big; pic.classList.add('item-hd'); }
-  if (it?.jakosc !== undefined) { const dots = qualityDots(id); if (dots) icon.append(dots); }
+  const dots = qualityDots(id); if (dots) icon.append(dots);
   head.append(icon, el('div', 'c-card-name', it ? shopName(it) : id));
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);

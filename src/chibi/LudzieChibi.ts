@@ -67,6 +67,10 @@ export class LudzieChibi {
   private sloty = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, Slot>();
   private p;
   private nastepnySkan = 0;
+  // ADDED_TO_SCENE covers new sprites immediately. Recheck old objects that
+  // received their role later in small batches instead of one large spike.
+  private scan: Phaser.GameObjects.GameObject[] = [];
+  private scanned = 0;
   private kandydaci: (Phaser.GameObjects.Sprite | Phaser.GameObjects.Image)[] = [];
   // Some spawners attach chibiLudz only after adding the sprite to the display list.
   // Classify at update time, before the next draw, without rescanning the entire city.
@@ -84,9 +88,9 @@ export class LudzieChibi {
   private strojDla(a: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image): Stroj | undefined {
     // An own outfit given by the code that made the sprite: a whole outfit ('chibiLudz', „Nabór do straży” guards)
     // or the name of a fixed character's outfit ('chibiStroj': port captain, hall trader).
-    const wlasny = a.getData?.('chibiLudz') as Stroj | undefined;
+    const wlasny = a.data?.get('chibiLudz') as Stroj | undefined;
     if (wlasny) return { H: wlasny.H, o: { ...wlasny.o, rolaNPC: 'straz' } };
-    const nazwany = a.getData?.('chibiStroj') as string | undefined;
+    const nazwany = a.data?.get('chibiStroj') as string | undefined;
     if (nazwany && STALI[nazwany]) return STALI[nazwany];
     const key = a.texture.key;
     const osoba = key.startsWith('hd-') || key === TEX.wizard || key === TEX.dog || key === 'sporty' || /^folk\d+$/.test(key) || (key === TEX.hero && a.isTinted);
@@ -123,21 +127,23 @@ export class LudzieChibi {
   update(forceScan = false) {
     const sc = this.scene, now = sc.time.now, view = sc.cameras.main.worldView;
     const obrot = ((sc.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?: number}).quarter ?? 0) * Math.PI / 2;
-    // Find new people a few times a second (the NPC modules make and destroy their sprites freely).
-    if (forceScan || now >= this.nastepnySkan) {
+    const first = !this.nastepnySkan;
+    if (forceScan || first || (now >= this.nastepnySkan && !this.scan.length)) {
       this.nastepnySkan = now + 300;
-      const pomin = new Set(this.pomin());
-      this.kandydaci = [];
-      for (const o of sc.children.list) {
-        if (!(o instanceof Phaser.GameObjects.Sprite || o instanceof Phaser.GameObjects.Image) || o instanceof Slime || pomin.has(o)) continue;
-        if (this.sloty.has(o)) { this.kandydaci.push(o); continue; }
-        if (o.getData?.('chibiObraz')) continue;
-        if (this.strojDla(o)) this.kandydaci.push(o);
-      }
-    } else if (this.nowe.size) {
+      this.scan = sc.children.list.slice();
+      this.scanned = 0;
+      this.kandydaci = this.kandydaci.filter(a => a.active);
+    }
+    const end = forceScan || first ? this.scan.length : Math.min(this.scan.length,this.scanned+256);
+    for (;this.scanned<end;this.scanned++) {
+      const o=this.scan[this.scanned];
+      if (o instanceof Phaser.GameObjects.Sprite || o instanceof Phaser.GameObjects.Image) this.nowe.add(o);
+    }
+    if (this.scanned===this.scan.length) this.scan.length=this.scanned=0;
+    if (this.nowe.size) {
       const pomin = new Set(this.pomin());
       for (const a of this.nowe) {
-        if (!a.active || a instanceof Slime || pomin.has(a) || a.getData('chibiObraz') || this.sloty.has(a)) continue;
+        if (!a.active || a instanceof Slime || pomin.has(a) || a.data?.get('chibiObraz') || this.sloty.has(a)) continue;
         if (this.strojDla(a)) this.kandydaci.push(a);
       }
     }
@@ -163,15 +169,15 @@ export class LudzieChibi {
       if (!widac) continue;
       const idzie = d > .01 || now - s.stoi < 220;
       // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
-      const patrz = a.getData?.('chibiPatrz') as { x: number; y: number } | undefined;
+      const patrz = a.data?.get('chibiPatrz') as { x: number; y: number } | undefined;
       if (patrz) s.yaw = Math.atan2(patrz.x - a.x, patrz.y - a.y);
       let k = this.katIdx(s.yaw - (s.stroj === STALI.woznica ? 0 : obrot));
       if (!s.ostatnia) this.p.klatka(s.stroj.o, k, 0, 26, s.stroj.H, 'N');
       let kl: Klatka | undefined;
       // Data 'chibiPoza' {typ, a} = a weapon pose (swing) while it is set; the plain frame until it is computed.
-      const poza = a.getData?.('chibiPoza') as { typ: string; a: number } | undefined;
+      const poza = a.data?.get('chibiPoza') as { typ: string; a: number } | undefined;
       if (poza) kl = this.p.klatka(Object.assign({}, s.stroj.o, { poza }), k, 0, 4, s.stroj.H, 'N');
-      if (!kl && !poza && !idzie && !s.stroj.o.stwor && a.getData?.('chibiBezOddechu') !== true) {
+      if (!kl && !poza && !idzie && !s.stroj.o.stwor && a.data?.get('chibiBezOddechu') !== true) {
         // A glance aside now and then, after standing a moment.
         if (now >= s.nastZerk && now - s.stoi > 1500) {
           s.zerk = Math.random() < 0.5 ? -1 : 1;
@@ -204,12 +210,13 @@ export class LudzieChibi {
       const skala = 0.5 * this.skalaSceny;
       if (s.img.texture.key !== kl.klucz) s.img.setTexture(kl.klucz);
       // Sprites placed by their feet (data 'chibiStopy') need no fitHd offset.
-      const stopy = a.getData?.('chibiStopy') ? 0 : (8 * SKALA_POSTACI) / 0.5;
-      s.img.setData('chibiStopa', stopy);
+      const stopy = a.data?.get('chibiStopy') ? 0 : (8 * SKALA_POSTACI) / 0.5;
+      if(s.img.data?.get('chibiStopa')!==stopy)s.img.setData('chibiStopa', stopy);
       s.img.setScale(skala).setOrigin(kl.ox / kl.w, (kl.oy - stopy) / kl.h)
-        .setPosition(a.x, a.y).setDepth(a.depth + 0.01).setAlpha(a.alpha);
+        .setPosition(a.x, a.y).setAlpha(a.alpha);
+      if(s.img.depth!==a.depth+.01)s.img.setDepth(a.depth+.01);
       // A colour kept on purpose (data 'chibiTint': quest ghosts' blue, the hall's warm light).
-      const tint = a.getData?.('chibiTint') as number | undefined;
+      const tint = a.data?.get('chibiTint') as number | undefined;
       if (tint !== undefined) s.img.setTint(tint); else if (s.img.isTinted) s.img.clearTint();
     }
     for (const [a, s] of this.sloty) {
@@ -238,6 +245,7 @@ export class LudzieChibi {
     for (const [a, s] of this.sloty) { s.img.destroy(); if (a.active) a.setCrop(); }
     this.scene.events.off(Phaser.Scenes.Events.ADDED_TO_SCENE, this.dodano);
     this.nowe.clear();
+    this.scan.length=this.kandydaci.length=0;
     this.sloty.clear();
   }
 }
