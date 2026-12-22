@@ -1,6 +1,6 @@
 # Przedmioty magiczne: gwiazdki, kolory i cechy (propozycja, 22 XII 2026)
 
-Status: **niepodłączone**. Nowe są tylko `src/content/afiksy.ts`, `scripts/tests/afiksy.{mjs,ts}` i ten plik.
+Status: **niepodłączone**. Nowe są tylko `src/content/afiksy.ts`, `src/content/zaklecia.ts`, `scripts/tests/afiksy.{mjs,ts}` i ten plik.
 Gra ich nie importuje. Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
 
 ## Zasada
@@ -8,7 +8,7 @@ Gra ich nie importuje. Liczby są startowe. Test: `node scripts/tests/afiksy.mjs
 - **Gwiazdki (1–5) = jakość wykonania**: istniejące `jakosc` 0–4, te same obrażenia i pancerz co dziś.
 - **Kolor = liczba cech magicznych**: biały 0, niebieski 1, żółty 2, fioletowy 3, złoty = przedmiot imienny. Zielony zostaje dla zestawów.
 - **Gwiazdki ma każdy sprzęt, który może być magiczny.** Dziś pięć wersji jakości ma tylko 9 rodzin; resztę liczy `wersjeJakosci`,
-  a obecna sztuka zostaje bez zmian jako 2 gwiazdki. Id nowych wersji jak dziś: `<id>_jakosc<q>`.
+  a obecna sztuka zostaje bez zmian jako 2 gwiazdki. Wszystkie bronie, także 3 rodziny z katalogu, dostają mniejszy krok (ok. +6% na gwiazdkę), więc posiadane 3–5★ miecze lekko osłabną. Id nowych wersji jak dziś: `<id>_jakosc<q>`.
 - Każdy stopień cechy ma własną nazwę (Spragniony / Żarłoczny / Wampirzy).
 - **Bez krwi i okrucieństwa w słownictwie** (właściciel: grają też młodsi). „Krwawienie” topora dwuręcznego w obecnej grze
   (`weaponStats.ts`) też zmienić, np. na „Zadrapanie”.
@@ -37,7 +37,34 @@ zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zm
 3. **Podział żywiołów działa dziś tylko dla drugiej ręki i tylko w falach** (`rozliczAtak`: `cel.obronaFali && …`).
    Trzeba go uogólnić na listę wkładów u każdego wroga. Część ataków woła samo `meleeDamage`/`shotDamage` i żywiołu nie dzieli.
 4. **Esencja dziś zastępuje cały żywioł broni.** Propozycja: zmienia tylko część własną, a magiczna zostaje.
-5. **Zużycie i esencja są zapisane po id**, więc dwie identyczne sztuki mają je wspólne. Tak jest już dziś.
+5. **Zużycie i esencja są zapisane po id**, więc dwie identyczne sztuki mają je wspólne. Rozwiązanie: numer sztuki
+   `stalowy~mroz2#k7f3a2` (`nowyNumer`). Dostaje go każda rzecz magiczna przy wypadnięciu, a biała przy pierwszym zaklęciu
+   (zamiana id w tym samym miejscu plecaka lub na postaci). Numer musi być wolny we wszystkich rzeczach postaci, także w skrzyni.
+   Porównania z katalogiem (misje, `takeItem`, `owns`, obrazek, wygląd, serwer) idą przez `bazaId`.
+6. **Esencje w drużynie nie działają**: `combat_roll` nie czyta `nasycenia`. Zaklęcia i esencje dodać w tej samej migracji.
+
+## Siła (cel: magia pomaga, nie wygrywa)
+
+Przeciw zwykłemu wrogowi, przy tej samej liczbie gwiazdek: niebieski do +10%, żółty do +18%, fioletowy do +27%
+(`szacunekSily`, pilnuje tego test). 5★ do 2★: najwyżej +25%. Żywioł: 80/20, 75/30, 70/40. Pierwotne 90/50 dawało
+z gwiazdkami +84%.
+
+## Łup
+
+- Progi poziomu postaci są twarde, także przy zakładaniu (`wymaganyPoziom`): niebieski 4, żółty 10, fioletowy 20, złoty 25.
+- Szanse, gdy sprzęt już wypadł: `SZANSE_KOLORU`; gwiazdki: `SZANSE_GWIAZDEK`, 4★ od 8., 5★ od 15. poziomu.
+- Szacunek czasu (założenie: 4 szefów, 3 skrzynie, 2 rzeczy ze zwykłych wrogów na godzinę; NIE pomiar): niebieski ok. 2 h,
+  żółty ok. 20 h, fioletowy ok. 240 h, złoty ok. 360 h. Przed wdrożeniem policzyć prawdziwą liczbę znalezisk na godzinę.
+- W drużynie próg liczy się według poziomu postaci, która podnosi swój łup.
+- Złote i część fioletowych lepiej dawać też za trudne misje: 0,04% z szefa to za mało, żeby być celem samym w sobie.
+
+## Zaklęcia u kowala (`zaklecia.ts`)
+
+- Jedno na sztukę, wspólne miejsce z esencją alchemika; także na złote. Kolor i nazwa bez zmian, turkusowa wstążka z czasem.
+- 60 min walki; czas ucieka tylko założonej rzeczy (`uplywWalki`). Obecne esencje zostają na 10 min zegara.
+- Żywioł przenosi część własnych obrażeń, suma się nie zmienia. Ta sama cecha się nie sumuje (`silniejsza`).
+- Zapis: nowe pole `zaklecia: { "<id z numerem>": { z, stopien, ms } }`, zapisywane zwykłym zapisem, nie co klatkę.
+  Starsza gra nie zna tego pola i zgubi zaklęcie przy zapisie, więc wchodzi dopiero po kroku 2.
 
 ## Kolejność podłączenia
 
@@ -49,7 +76,8 @@ zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zm
 | 4 | To samo w walce drużynowej | nowa migracja SQL |
 | 5 | Przedrostki | `cooldown`, `hitChance`, `gearAimBonus`, `luckyCoins`, `defense`, obsługa `trafienie` w `GameScene.ts` |
 | 6 | Losowanie w łupie i skrzyniach, karta przedmiotu | `losujSprzet`, `losujLup` w `stwory.ts`, skrzynia i `upuscPrzedmiot` w `GameScene.ts`, `character.ts` `itemCard` |
-| 7 | Moce fioletowe i przedmioty imienne | `obszar()` i łańcuch piorunów już istnieją |
+| 7 | Zaklęcia: zakładka u mechanika, `inCombat()` jako zegar, wstążka w `slots.ts` i na karcie | `zaklecia.ts`, `GameScene.ts`, migracja z kroku 4 |
+| 8 | Moce fioletowe i przedmioty imienne | `obszar()` i łańcuch piorunów już istnieją |
 
 Nowe id `_jakosc<q>` dla 27 pozycji też są nieznane starszej grze i `combat_weapon`, więc mogą wypadać dopiero po krokach 2 i 4.
 W kroku 1 te rzeczy tylko pokazują swoje obecne gwiazdki (2, a stałe znaleziska bandytów i kości 4).
@@ -58,6 +86,7 @@ Krok 1 sam usuwa zgłoszony problem, nie dotyka zapisów ani serwera i może wyj
 
 ## Uwagi do balansu
 
+- Zestawy (zielone) odłożone: `docs/worek-na-pozniej.md` punkt 14.
 - Bohater zaczyna z 10 punktami życia. Leczenie 1 punktu przy każdym trafieniu dawałoby ok. 23% życia na sekundę na
   początku i ponad 5 punktów na sekundę przy krzepie 20. Stąd limit czasu w `wysysanie()`.
 - Żaden z 50 zwykłych wrogów w `ODPORNOSCI` nie jest odporny na piorun ani magię. Bez kilku takich wpisów „burzy”

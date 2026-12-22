@@ -1,6 +1,8 @@
 // Propozycja przedmiotów magicznych (src/content/afiksy.ts) na prawdziwym katalogu i prawdziwych odpornościach.
 import * as A from '../../src/content/afiksy';
 import { PRZEDMIOTY } from '../../src/content/przedmioty';
+import * as K from '../../src/content/zaklecia';
+import { OWOCE } from '../../src/content/sklepy';
 import { bazaBroni } from '../../src/content/bron';
 import { setLanguage } from '../../src/i18n';
 import { ODPORNOSCI, type Zywiol } from '../../src/content/zywioly';
@@ -69,45 +71,83 @@ for (const p of magiczne.filter((x) => !x.baza)) {
   bezRodziny++;
   const z = p.miejsce === 'bron' ? bazaBroni(p) : undefined, w = A.wersjeJakosci(p, z), dzis = w[p.jakosc ?? 1];
   ok(w.length === 5 && (z ? dzis.obrazenia![0] === z[0] && dzis.obrazenia![1] === z[1] : dzis.moc === p.moc), `dzisiejsze liczby: ${p.id}`);
-  ok(w.every((x, i) => !i || (z ? x.obrazenia![0] >= w[i - 1].obrazenia![0] && x.obrazenia![1] > w[i - 1].obrazenia![1] : x.moc >= w[i - 1].moc)), `gwiazdki rosną: ${p.id}`);
+  ok(w.every((x, i) => !i || (z ? x.obrazenia![0] >= w[i - 1].obrazenia![0] && x.obrazenia![1] >= w[i - 1].obrazenia![1] : x.moc >= w[i - 1].moc)), `gwiazdki rosną: ${p.id}`);
 }
 console.log('Przedmioty bez wersji jakości dziś:', bezRodziny, '· rodziny z jakością:', new Set(magiczne.filter((x) => x.baza).map((x) => x.baza)).size);
 ok(n('Żelazne buty', 'x~wiatr2.twardy1') === 'Twarde żelazne buty wiatru', 'liczba mnoga');
 
 // 4. Podział obrażeń i opory.
 const c = (id: string) => A.odczytajId(id)!.cechy;
-ok(rowne(A.poOporach(10, c('x~mroz1')), 10) && rowne(A.poOporach(10, c('x~mroz2')), 13) && rowne(A.poOporach(10, c('x~mroz3')), 14), 'sumy 100/130/140%');
-ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.glut), 11.5), 'chochlik słaby na mróz');
-ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.zombie), 7), 'zombie niewrażliwy na mróz: zostaje część fizyczna');
-ok(rowne(A.poOporach(10, c('x~magia2'), undefined, 'magia'), 13) && A.wklady(c('x~magia2'), 'magia').length === 1, 'różdżka zaklęć');
+ok(rowne(A.poOporach(10, c('x~mroz1')), 10) && rowne(A.poOporach(10, c('x~mroz2')), 10.5) && rowne(A.poOporach(10, c('x~mroz3')), 11), 'sumy 100/105/110%');
+ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.glut), 11), 'chochlik słaby na mróz');
+ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.zombie), 8), 'zombie niewrażliwy na mróz: zostaje część fizyczna');
+ok(rowne(A.poOporach(10, c('x~magia2'), undefined, 'magia'), 10.5) && A.wklady(c('x~magia2'), 'magia').length === 1, 'różdżka zaklęć');
 ok(rowne(A.poOporach(10, c('x~wampir1'), ODPORNOSCI.szkielet), 7.5), 'sam przedrostek nie zmienia żywiołu');
 
 // 5. Wampirze: limit niezależny od tempa ciosów.
-for (const [stopien, maks] of [[1, 20], [2, 24], [3, 30]] as const) {
+for (const [stopien, maks] of [[1, 5], [2, 7], [3, 10]] as const) {
   let od = 0, leczenia = 0;
   for (let t = 0; t < 60000; t += 173) { const nast = A.wysysanie(c(`x~wampir${stopien}`), t, od, 5); if (nast !== null) { od = nast; leczenia++; } }
   ok(leczenia <= maks && leczenia >= maks - 2, `leczenie na minutę: ${leczenia}/${maks}`);
 }
 ok(A.wysysanie(c('x~wampir1'), 9999, 0, 0) === null, 'pudło nie leczy');
 
-// 6. Losowanie: rozkład kolorów, stopnie według poziomu, wynik zawsze poprawny.
-const N = 60000;
+// 6. Siła: kolor daje przewagę, ale nie przepaść.
+const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || x.id in A.PRZYROSTKI_ZYWIOLU; });
+const naj: Record<string, number> = {};
+for (const id of wszystkieBroni) { const x = c(id), k = A.kolorCech(x); naj[k] = Math.max(naj[k] ?? 0, A.szacunekSily(x)); }
+console.log('Najsilniejsze cechy przeciw zwykłemu wrogowi:', Object.entries(naj).map(([k, v]) => `${k} +${Math.round((v - 1) * 100)}%`).join(' · '));
+ok(naj.niebieski <= 1.101 && naj.zolty <= 1.18 && naj.fioletowy <= 1.28, 'limity siły kolorów');
+for (const p of magiczne.filter((x) => x.miejsce === 'bron' && (!x.baza || x.baza === x.id))) {
+  const w = A.wersjeJakosci(p, bazaBroni(p)).map((x) => (x.obrazenia![0] + x.obrazenia![1]) / 2);
+  ok(w[4] > w[0] && w[4] / w[1] <= 1.25, `5★ do 2★: ${p.id} ${(w[4] / w[1]).toFixed(2)}`);
+}
+
+// 7. Losowanie: progi poziomów są twarde, a szanse zgodne z tabelą.
+const N = 200000;
 for (const zr of Object.keys(A.SZANSE_KOLORU) as A.ZrodloLupu[]) {
-  ok(rowne(A.SZANSE_KOLORU[zr].reduce((a, b) => a + b, 0), 100), `suma szans ${zr}`);
-  const ile4 = [0, 0, 0, 0];
-  for (let i = 0; i < N; i++) {
-    const cc = A.losujCechy(item('stalowy'), zr, 6, los);
-    ile4[A.KOLORY[A.kolorCech(cc)].cech]++;
-    if (!A.odczytajId(A.kodujId('stalowy', cc))) ok(false, `niepoprawny los ${JSON.stringify(cc)}`);
+  ok(rowne(A.SZANSE_GWIAZDEK[zr].reduce((a, b) => a + b, 0), 100), `suma gwiazdek ${zr}`);
+  for (const poziom of [1, 3, 4, 9, 10, 19, 20, 24, 25]) {
+    const ile4: Record<string, number> = {}; let maxGw = 0;
+    for (let i = 0; i < N / 10; i++) {
+      const k = A.losujKolor(zr, poziom, los); ile4[k] = (ile4[k] ?? 0) + 1;
+      ok(poziom >= A.KOLORY[k].odPoziomu, `${k} na poziomie ${poziom}`);
+      maxGw = Math.max(maxGw, A.losujGwiazdki(zr, poziom, los));
+    }
+    ok(maxGw <= (poziom < 3 ? 2 : poziom < 8 ? 3 : poziom < 15 ? 4 : 5), `gwiazdki na poziomie ${poziom}`);
   }
-  ile4.forEach((x, i) => ok(Math.abs(x / N * 100 - A.SZANSE_KOLORU[zr][i]) < 1, `rozkład ${zr}[${i}] ${(x / N * 100).toFixed(1)}`));
+  let z = 0; for (let i = 0; i < N; i++) if (A.losujKolor(zr, 25, los) === 'zolty') z++;
+  ok(Math.abs(z / N * 100 - A.SZANSE_KOLORU[zr].zolty) < 0.15, `żółty ${zr} ${(z / N * 100).toFixed(2)}%`);
 }
-for (const [poziom, maks] of [[1, 1], [2, 1], [3, 2], [5, 2], [6, 3], [20, 3]]) {
-  let naj = 0;
-  for (let i = 0; i < 3000; i++) { const x = A.cechyO('bron', 2, poziom, los); naj = Math.max(naj, x.przyrostek!.stopien, x.przedrostek!.stopien); }
-  ok(naj === maks, `poziom ${poziom}: najwyższy stopień ${naj}`);
+for (const [wrog, postac, maks] of [[1, 25, 1], [6, 4, 1], [3, 12, 2], [6, 12, 2], [6, 19, 2], [6, 20, 3]]) {
+  let n3 = 0;
+  for (let i = 0; i < 3000; i++) { const x = A.cechyO('bron', 2, wrog, postac, los); n3 = Math.max(n3, x.przyrostek!.stopien, x.przedrostek!.stopien); }
+  ok(n3 === maks, `wróg ${wrog}, postać ${postac}: najwyższy stopień ${n3}`);
 }
-for (let i = 0; i < 5000; i++) ok(A.kolorCech(A.losujCechy(item('kolczuga'), 'ukryta', 6, los)) !== 'fioletowy', 'pancerz nie jest fioletowy');
+for (let i = 0; i < 20000; i++) {
+  const x = A.losujCechy(item(i % 2 ? 'kolczuga' : 'stalowy'), 'ukryta', 6, 25, los);
+  ok(x === null || (A.odczytajId(A.kodujId('x', x)) && !(i % 2 && x.moc)), 'poprawny los');
+}
+
+// 7b. Numer sztuki i zaklęcia.
+const nr1 = A.nowyNumer(new Set(), los), nr2 = A.nowyNumer(new Set([nr1]), los);
+ok(nr1 !== nr2 && A.odczytajId(`stalowy#${nr1}`)?.nr === nr1 && A.kodujId('stalowy', c('x~mroz2'), nr1) === `stalowy~mroz2#${nr1}`, 'numer sztuki');
+ok(A.odczytajId(`stalowy~mroz2#${nr1}`)?.cechy.przyrostek?.id === 'mroz' && A.bazaId(`stalowy_jakosc2~mroz2#${nr1}`) === 'stalowy_jakosc2' && A.bazaId(`stalowy#${nr1}`) === 'stalowy', 'baza z numerem');
+for (const zle of ['stalowy#', 'stalowy#abc', 'stalowy#abcdef#abcdef', 'stalowy#abcdef~mroz1']) ok(A.odczytajId(zle) === null, `zły numer: ${zle}`);
+const zak = (z: string, stopien: 1 | 2 | 3, ms: number = K.KOWAL.czasMs): K.Zaklety => ({ z, stopien, ms });
+ok(Object.values(K.ZAKLECIA).every((z) => OWOCE[z.trofeum]), 'trofea istnieją w grze');
+const w2 = K.wkladyZaklete(c('x~mroz1'), zak('ogien', 2));
+ok(w2.length === 3 && rowne(w2[0].czesc, 0.6) && rowne(w2[1].czesc, 0.2) && rowne(w2[2].czesc, 0.2), 'miecz chłodu z płomieniem: 60/20/20');
+for (const z of Object.keys(K.ZAKLECIA)) for (const q of [1, 2, 3] as const) for (const id of ['x', 'x~mroz3', 'x~ogien1.zwinny2']) {
+  const suma = (l: { czesc: number }[]) => l.reduce((a, b) => a + b.czesc, 0);
+  ok(rowne(suma(K.wkladyZaklete(c(id), zak(z, q))), suma(A.wklady(c(id)))), `zaklęcie nie dodaje obrażeń ${z}${q} ${id}`);
+  ok(!/undefined/.test(K.opisZaklecia(zak(z, q), Z) + K.opisZaklecia(zak(z, q), Z, 'en')), `opis ${z}`);
+}
+ok(rowne(K.wkladyZaklete(c('x~mroz1'), zak('mroz', 1))[1].czesc, 0.35), 'ten sam żywioł łączy się w jeden wkład');
+ok(K.uplywWalki(zak('mroz', 1, 5000), 500, false, true)!.ms === 5000 && K.uplywWalki(zak('mroz', 1, 5000), 500, true, false)!.ms === 5000, 'poza walką i w plecaku czas stoi');
+ok(K.uplywWalki(zak('mroz', 1, 5000), 500, true, true)!.ms === 4500 && K.uplywWalki(zak('mroz', 1, 5000), 600000, true, true)!.ms === 4000 && K.uplywWalki(zak('mroz', 1, 300), 500, true, true) === null, 'upływ w walce');
+ok(K.silniejsza('wysysanie', 12, 9) === 9 && K.silniejsza('tempo', 3, 5) === 5 && K.silniejsza('wysysanie', 0, 9) === 9, 'nie sumuje się');
+ok(K.odczytajZaklecie({ z: 'constructor', stopien: 1, ms: 5 }) === null && K.odczytajZaklecie({ z: 'mroz', stopien: 4, ms: 5 }) === null && K.odczytajZaklecie({ z: 'mroz', stopien: 1, ms: 9e9 })!.ms === K.KOWAL.czasMs, 'zepsuty wpis zaklęcia');
 
 // 7. Składanie wpisu nie rusza wspólnego katalogu.
 const przed = JSON.stringify(item('zelazne_buty'));

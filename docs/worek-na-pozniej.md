@@ -108,6 +108,14 @@ wychodzi poza próbkę), a gra stawia – test przeglądarkowy trzeba zaczynać 
 
 ---
 
+## 14. Zestawy przedmiotów, zielone (22.12.2026, właściciel: „zapomniałem o zestawach, to na kiedyś”)
+
+- W grze działa już podstawa: `katalog.ts` (`zestawy`, bonusy za 2 części, 3 części, komplet) i edytor w panelu admina. Kolor zielony jest dla nich zarezerwowany.
+- Do wymyślenia: jakie zestawy, skąd wypadają części i od którego poziomu, oraz jak mają się do cech magicznych, gwiazdek i zaklęć z `docs/przedmioty-magiczne.md`.
+- Na start: części zestawu nie losują cech, ale mogą mieć gwiazdki i zaklęcie u kowala. Komplet nie powinien być silniejszy od fioletowych rzeczy na tych samych miejscach.
+
+---
+
 ## Zamknięte
 
 - **5. Grafika znika po wyjściu z katakumb** (zrobione 05.12.2026, TEST): kolejka rysowania mapy pomija już niepotrzebne zlecenia, a narysowana okolica i wysokie budynki są zapamiętywane na czas pobytu w lochu – po wyjściu kadr jest pełny w ok. 0,1–0,4 s (wcześniej do ~55 s); pomysł z heksami niepotrzebny.
