@@ -1,3 +1,8 @@
+## 22.12.2026 · S01 · ochrona kopii i próby zapasowe
+
+- Na prośbę właściciela wykonano kopię 50998218004 i test pominięcia powtórki 50999145760. Workflow kopia-bazy.yml, scripts/kopie/r2-day.py i test, cloudflare/s01 oraz docs/kopie/S01-nadzor.md. R2: jeden klucz dziennie, zapis warunkowy i uzupełnianie sumy. Próba odtworzenia wymaga zgodności schematu. Kontrole GitHub 05:30–06:20 co 5 minut. Alarm w ChatGPT o 07:00. Worker wymaga aktywacji na koncie właściciela i sekretu Actions. Nie wyłączać zapasowych kontroli przed potwierdzeniem.
+- 8 testów Python + 6 Node, YAML i składnia Bash. Produkcyjny zapis warunkowy do potwierdzenia po pierwszym nowym eksporcie. Bez zmian gry, PRODUKCJA i SQL.
+
 ## 17.12.2026 · Wydanie 1.125 · TEST i produkcja
 
 - Na prośbę właściciela pełna wersja 01–11, 07b i F2. TEST 3564d48a ma to samo drzewo co lokalne a6e0f46c. Wydanie cee7d9f3 zmienia tylko WERSJA na 1.125. PRODUKCJA wskazuje ten commit. Poprzedni pin 9731680f50652d1306dedf6b76eb3026323119be. Bez łatek produkcja/ i bez zmian SQL. Na gałęzi zachowano automatyczną aktualizację próbki OSM Tatr f2d4815c.
