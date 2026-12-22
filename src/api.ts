@@ -18,6 +18,7 @@ const WRITES = new Set(['create_character', 'save_game', 'save_game_v2', 'heartb
 /** `bearer`: a signed-in Google user's access token (for account functions). */
 export async function rpc<T>(fn: string, args: Record<string, unknown>, keepalive = false, bearer?: string, signal?: AbortSignal): Promise<T> {
   if (offline.demo && WRITES.has(fn)) return true as T;
+  if (typeof args.p_token==='string' && args.p_token.startsWith('pilot:')) throw Error('Postać próbna nie używa zapisu konta.');
   let res: Response;
   try {
     res = await fetch(URL + fn, {
@@ -36,6 +37,7 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, keepaliv
 }
 
 export interface SaveData {
+  piecHulajnogi?: import("./pojazdy/piec").Zapas;
   wynajem?: import("./pojazdy/wynajem").Umowa | null;
   dawnePojazdy?: {id:string;miejsce:string}[];
   swiat?: import("./balans/pamiec").Swiat;

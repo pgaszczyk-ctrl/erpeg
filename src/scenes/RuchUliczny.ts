@@ -4,6 +4,9 @@ type Punkt = { x: number; y: number };
 type Strefa = Punkt & { r: number };
 export const ODSTEP = 18 * M;
 const ALARM = 34 * M;
+const CHOCHLIKI = 200 * M;
+type Wolne = (x: number, y: number) => boolean;
+type Rower = { wolne: Wolne; obroc: (cel: Punkt) => boolean };
 const odleglosc = (a: Punkt, b: Punkt) => Math.hypot(a.x - b.x, a.y - b.y);
 const kopia = (p: Punkt) => ({ x: p.x, y: p.y });
 
@@ -13,6 +16,9 @@ export interface Ucieczka {
   droga: Punkt[];
   sprawdz: number;
   czekaj: number;
+  kanal?: boolean;
+  slepe?: Punkt[];
+  cofa?: boolean;
 }
 
 /** One local snapshot per frame. A patrol is an obstacle, only an ongoing attack raises the alarm. */
@@ -20,12 +26,34 @@ export class RuchUliczny {
   private strefy: Strefa[] = [];
   private walka: Punkt[] = [];
   private planowano = false;
+  private chochliki: Punkt[] = [];
+  private proby = 24; // shared by all fleeing pedestrians and riders per frame
 
   constructor(private wolne: (x: number, y: number) => boolean,
               private mur: (x: number, y: number) => boolean) {}
 
   strefa(p: Punkt, r = ODSTEP) { this.strefy.push({ x: p.x, y: p.y, r }); }
-  atak(p: Punkt) { this.walka.push(kopia(p)); }
+  atak(p: Punkt, chochlik = false) {
+    const q = kopia(p);
+    this.walka.push(q);
+    if (chochlik) this.chochliki.push(q);
+  }
+
+  private najblizszy(p: Punkt) {
+    let od = CHOCHLIKI ** 2, cel: Punkt | undefined;
+    for (const w of this.chochliki) {
+      const d = (w.x - p.x) ** 2 + (w.y - p.y) ** 2;
+      if (d < od) { od = d; cel = w; }
+    }
+    return cel;
+  }
+
+  pozaChochlikami(p: Punkt) { return !this.najblizszy(p); }
+
+  /** Skip searching all nearby roads when a single alarm covers the whole area. */
+  calyObszarZagrozony(p: Punkt, r: number) {
+    return r < CHOCHLIKI && this.chochliki.some(w => odleglosc(p, w) + r < CHOCHLIKI);
+  }
 
   // A newly streamed zone can include someone already standing here. Allow steps out.
   bezpiecznie(x: number, y: number, z?: Punkt) {
@@ -37,11 +65,12 @@ export class RuchUliczny {
     return true;
   }
 
-  przejscie(a: Punkt, b: Punkt) {
-    const n = Math.max(1, Math.ceil(odleglosc(a, b)));
+  przejscie(a: Punkt, b: Punkt, wolne = this.wolne, probka = 1) {
+    if (this.chochliki.length && !this.pozaChochlikami(b) && this.pozaChochlikami(a)) return false;
+    const n = Math.max(1, Math.ceil(odleglosc(a, b) / probka));
     for (let i = 1; i <= n; i++) {
       const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n;
-      if (!this.bezpiecznie(x, y, a) || !this.wolne(x, y)) return false;
+      if (!this.bezpiecznie(x, y, a) || !wolne(x, y)) return false;
     }
     return true;
   }
@@ -52,7 +81,7 @@ export class RuchUliczny {
     return d;
   }
 
-  pozaWalka(p: Punkt) { return this.dystans(p) >= ODSTEP; }
+  pozaWalka(p: Punkt) { return this.pozaChochlikami(p) && this.dystans(p) >= ODSTEP; }
 
   private zasloniety(p: Punkt) {
     for (const w of this.walka) {
@@ -96,32 +125,70 @@ export class RuchUliczny {
     return droga;
   }
 
+  /** Probe a short, walkable leg away from the closest imp. Try tangents at
+   * walls instead of running the shelter search for the whole neighbourhood. */
+  private wybieg(f: Punkt, w: Punkt, u: Ucieczka, wolne?: Wolne) {
+    const kat = Math.atan2(f.y - w.y, f.x - w.x);
+    const skok = 4 * M;
+    const z = u.slad[u.slad.length - 2];
+    // Continue along the same side of a wall if two turns are equally safe.
+    const strona = z && (f.x - w.x) * (f.y - z.y) < (f.y - w.y) * (f.x - z.x) ? -1 : 1;
+    for (const j of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]) {
+      if (!this.proby) break;
+      this.proby--;
+      const a = kat + strona * j * Math.PI / 8;
+      const p = { x: f.x + skok * Math.cos(a), y: f.y + skok * Math.sin(a) };
+      // Don't oscillate between two walls or between two nearby attackers.
+      const obok = (q: Punkt) => (q.x - p.x) ** 2 + (q.y - p.y) ** 2 < (skok / 2) ** 2;
+      if (u.slad.some(obok) || u.slepe?.some(obok)) continue;
+      if (j && odleglosc(p, w) < Math.min(10 * M, odleglosc(f, w))) continue;
+      if (this.przejscie(f, p, wolne, .5)) return [p];
+    }
+    // A blind courtyard. Retreat one checked segment and try the other fork.
+    if (this.proby && u.slad.length > 1 && (u.slepe?.length ?? 0) < 40) {
+      (u.slepe ??= []).push(kopia(f));
+      u.cofa = true;
+      return [u.slad[u.slad.length-2]];
+    }
+    return [];
+  }
+
   /** Retrace the checked waypoints. Recheck even the return leg against late tiles. */
-  ewakuuj(f: Punkt & { ucieczka?: Ucieczka }, dt: number, now: number) {
+  ewakuuj(f: Punkt & { ucieczka?: Ucieczka }, dt: number, now: number, rower?: Rower) {
     let u = f.ucieczka;
-    const blisko = this.dystans(f) < ALARM;
+    const w = this.najblizszy(f);
+    const blisko = !!w || (!rower && this.dystans(f) < ALARM);
     if (!u && !blisko) return false;
     if (!u) u = f.ucieczka = { slad: [kopia(f)], droga: [], sprawdz: 0, czekaj: 0 };
-    if (blisko || this.dystans(u.slad[0]) < ALARM) u.czekaj = now + 800;
+    if (w && !u.kanal) { u.kanal = true; u.droga.length = 0; u.sprawdz = 0; }
+    if (blisko || !this.pozaChochlikami(u.slad[0]) || (!rower && this.dystans(u.slad[0]) < ALARM))
+      u.czekaj = now + 800;
     const powrot = now >= u.czekaj;
-    if (powrot) {
+    if (powrot || (u.kanal && !blisko)) {
       u.droga.length = 0;
+      u.cofa = false;
       u.sprawdz = 0;
-    } else if (blisko && !u.droga.length && now >= u.sprawdz && !this.planowano &&
-               (!u.sprawdz || !this.pozaWalka(f) || !this.zasloniety(f))) {
-      // Spread the search over frames when several witnesses react at once.
-      this.planowano = true;
+    } else if (blisko && !u.droga.length && now >= u.sprawdz && dt > 0 &&
+               (w ? this.proby > 0 : !this.planowano && (!u.sprawdz || !this.pozaWalka(f) || !this.zasloniety(f)))) {
       // Save bends even when a new threat interrupts the trip back.
       if (odleglosc(f, u.slad[u.slad.length - 1]) > 0.01) u.slad.push(kopia(f));
-      u.droga = this.oslona(f);
-      u.sprawdz = now + 900;
+      if (w) {
+        u.cofa = false;
+        u.droga = this.wybieg(f, w, u, rower?.wolne);
+        u.sprawdz = u.droga.length ? 0 : now + 300;
+      } else {
+        this.planowano = true;
+        u.droga = this.oslona(f);
+        u.sprawdz = now + 900;
+      }
     }
     const cel = powrot ? u.slad[u.slad.length - 1] : u.droga[0];
     if (!cel || !dt) return true;
-    const d = odleglosc(f, cel), krok = (powrot ? 17 : 35) * dt;
+    const d = odleglosc(f, cel), krok = (rower ? (powrot ? 12 : 22) * M : powrot ? 17 : 35) * dt;
+    if (rower && d > .01 && !rower.obroc(cel)) return true;
     const t = d <= krok ? 1 : krok / d;
     const p = { x: f.x + (cel.x - f.x) * t, y: f.y + (cel.y - f.y) * t };
-    if (!this.przejscie(f, p)) {
+    if (d > .01 && !this.przejscie(f, p, rower?.wolne)) {
       if (!powrot) { u.droga.length = 0; u.sprawdz = now + 250; }
       return true;
     }
@@ -132,6 +199,7 @@ export class RuchUliczny {
         u.slad.pop();
         if (!u.slad.length) f.ucieczka = undefined;
       } else {
+        if (u.cofa) { u.slad.pop(); u.cofa = false; }
         u.droga.shift();
         if (u.droga.length) u.slad.push(kopia(f));
       }

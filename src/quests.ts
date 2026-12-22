@@ -1,3 +1,5 @@
+import { Piec } from './pojazdy/piec';
+import { addFruit, fruitCount, takeFruit } from './inventory';
 import { wynajem } from './pojazdy/wynajem';
 import { rewards } from './party/rewardClient';
 import { ZleceniaDoZapisu } from './balans/zlecenia';
@@ -181,6 +183,24 @@ export const session = {
   productionLook: { ...DEFAULT_LOOK } as Look,
 };
 
+// A mineral sample is quest evidence. Only a separate, future discovery
+// enables burning loose nuggets. No existing knowledge flag grants this.
+export const piecHulajnogi = new Piec({
+  zna:f => f!=='arkion' || session.flagi.piecArkion===1,
+  ile:f => f==='arkion' ? session.flagi.grudkiArkionu??0 : fruitCount(f),
+  wez:(f,n)=>{
+    if (f!=='arkion') return takeFruit(f,n);
+    if ((session.flagi.grudkiArkionu??0)<n) return false;
+    session.flagi.grudkiArkionu-=n;
+    return true;
+  },
+  oddaj:f=>{
+    if (f!=='arkion') return addFruit(f);
+    session.flagi.grudkiArkionu=(session.flagi.grudkiArkionu??0)+1;
+    return true;
+  }
+});
+
 export const CHEST_SLOTS = 100;
 
 export function freshChest(): NonNullable<SaveData['chest']> {
@@ -363,6 +383,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.artilleryHero=p.save.artilleryHero??null;
   session.coins = p.save.coins ?? 0;
   loadGear(p.save);
+  piecHulajnogi.wczytaj(p.save.piecHulajnogi);
   // Potions used to be a counter (save.mikstury); now they lie in the backpack, MIKSTURY_MAKS per slot. What doesn't
   // fit stays in the counter (still drinkable) and moves in at a later login.
   while (session.mikstury > 0 && addPotion()) session.mikstury--;
@@ -423,6 +444,7 @@ export function saveNow(hp: number, final?: {
   session.hp = hp;
   const { gen, missions, potwierdz: zatwierdzZlecenia } = zleceniaDoZapisu.migawka(session.gen, session.missions);
   const data: SaveData = {
+    piecHulajnogi: piecHulajnogi.zapisz(),
     wynajem: wynajem.zapisz(), dawnePojazdy,
     swiat: zapiszSwiat(),
     wersjaExp: EXP_V2,

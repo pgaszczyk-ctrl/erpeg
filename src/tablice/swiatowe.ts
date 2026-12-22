@@ -295,9 +295,9 @@ export async function planMiasta(city: CityMap, m: MiastoTablic): Promise<{ plan
 }
 
 /** City boards and danger signs share the same roadside clearance. */
-export function boardSpace(city: CityMap, x: number, y: number) {
+export function boardSpace(city: CityMap, x: number, y: number, places = city.places) {
   return clearVerge(city,x,y) && !city.isBlocked(x,y) && city.isFree(x,y,6,4)
-    && !city.places.some(p => Math.hypot(p.door.x-x,p.door.y-y)<14);
+    && !places.some(p => Math.hypot(p.door.x-x,p.door.y-y)<14);
 }
 
 export function wolneMiejsce(city: CityMap, sp: Spot) {

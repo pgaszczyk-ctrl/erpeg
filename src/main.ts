@@ -13,7 +13,7 @@ import { installTouchControls } from './controls';
 import { installErrorLog, watchGraphics, report } from './errlog';
 import { installFpsLog } from './fpslog';
 import { session } from './quests';
-import { codeLink } from './ui/codeCard';
+import { wznowLink } from './pamiecPostaci';
 import { api } from './api';
 import { watchUpdates } from './update';
 import { catchGoogleReturn } from './google';
@@ -116,13 +116,13 @@ installFpsLog(game);
 if ((window.devicePixelRatio || 1) / OSTROSC !== Math.round((window.devicePixelRatio || 1) / OSTROSC)) game.canvas.style.imageRendering = 'auto';
 installLeaveGuard(game);
 pilnujPowrotu(game);
-ustawGre(game, () => (session.name && session.idik ? codeLink(session.name, session.idik) : null));
+ustawGre(game, () => (session.name && session.idik ? wznowLink(session.name, session.konto) : null));
 // A new version went live: a bar offers to save and reload (every 30 min).
 watchUpdates(game);
 // Reloading after lost graphics goes straight back into the game (the link loads the character).
 watchGraphics(
   game.canvas,
-  () => (session.name && session.idik ? codeLink(session.name, session.idik) : null),
+  () => (session.name && session.idik ? wznowLink(session.name, session.konto) : null),
   async () => {
     if (!session.token) return;
     const s = game.scene.getScene('game') as Phaser.Scene & { saveForReload?: () => Promise<void> };

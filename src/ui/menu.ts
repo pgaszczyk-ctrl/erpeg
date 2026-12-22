@@ -1,20 +1,20 @@
+import { pokazPostacie } from './listaPostaci';
 import type { CityMap } from '../map/CityMap';
 import { api, type LoginResult } from '../api';
 import { startSession, loadContent, saveNow, session } from '../quests';
 import { PX_PER_M } from '../map/CityMap';
-import { codeCard, codeFromLink } from './codeCard';
 import { lang, tx } from '../i18n';
 import { LADOWANIE } from '../content/ladowanie';
 import { googleSignOut, googleToken, googleUser } from '../google';
 import { askAccount, liniaRegulaminu } from './account';
 import { logoTekst } from './logo';
 import { wersjaNapis, TEST, TEST_POSTACIE } from '../version';
-import { TRUDNOSCI, trudnoscZWieku } from '../content/trudnosc';
+import { TRUDNOSCI } from '../content/trudnosc';
 import { trybyPrzygody } from './trybyPrzygody';
 import { podgladRekruta } from './rekrutMenu';
 import { BOHATEROWIE } from '../content/wyglad';
 import { randomLook, type Look } from '../look';
-import { zapamietanaPostac, zapomnijPostac } from '../pamiecPostaci';
+import { zapamietanaPostac, zapomnijPostac, wznowienie } from '../pamiecPostaci';
 import { ukryjInstalacje, proponowacNaStarcie, safariIOS, mobilna } from '../instalacja';
 import { oknoInstalacji } from './oknoInstalacji';
 import { loadSettings } from '../settings';
@@ -24,7 +24,7 @@ import { przedWejsciem, anulujWejscie } from './poziomo';
 import { sciezkaGry } from '../sciezka';
 import { randomModul } from './modulPostac';
 import { wyborPlci, BRAK_PLCI } from './wyborPlci';
-import { losowaNazwaPostaci, MAKS_NAZWY_POSTACI } from '../content/tytulyPostaci';
+import { bladNazwy, losowaNazwaPostaci, MAKS_NAZWY_POSTACI } from '../content/tytulyPostaci';
 import { przygotujMiasta, znajdzMiejsceStartu, type MiejsceStartu } from '../miastaStartu';
 import { getMap, nameWorldMap } from '../travel';
 import { worldMapId } from '../map/worldRules';
@@ -32,6 +32,8 @@ import { worldMapId } from '../map/worldRules';
 // The start screen (an HTML overlay above the game): new character, load
 // character. Resolves once a character is ready to play.
 
+// Dawne nazwy mogą być dłuższe. Limit kreatora nie dotyczy logowania.
+const SZKIC_NAZWY = 'exp-new-character-language';
 const DEFAULT_START = 'Plac Zamkowy';
 /** Living characters per account (the server checks it too). */
 
@@ -55,11 +57,6 @@ function button(text: string, onClick: () => void, cls = '') {
   return el('button', { type: 'button', className: `m-btn ${cls}`, onclick: onClick }, [text]);
 }
 
-function formatDate(iso: string | null) {
-  if (!iso) return '';
-  return new Date(iso).toLocaleDateString(tx('pl-PL', 'en-GB'), { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
 /** `reopen`: go straight to this character (e.g. after dying in the game). */
 export function showMenu(city: CityMap, reopen?: { name: string; code: string }): Promise<void> {
   showLoginMap();
@@ -72,7 +69,11 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
     const box = el('div', { className: 'm-box' });
     root.append(box);
 
+    let watch: AbortController | undefined;
     const screen = (...children: (Node | string)[]) => {
+      watch?.abort();
+      box.classList.remove('m-signed');
+      box.parentElement!.scrollTop = 0;
       box.replaceChildren(el('h1', {}, [logoTekst()]), el('p', { className: 'm-sub' }, [tx('Przygoda palcem po mapie', 'Finger-on-the-map adventure')]), ...children, el('p', { className: 'm-ver' }, [wersjaNapis()]), el('p', { className: 'm-ver' }, [tx('Mapy: © OpenStreetMap · Pogoda: MET Norway · Śnieg: Open-Meteo.com', "Maps: © OpenStreetMap · Weather: MET Norway · Snow: Open-Meteo.com")]));
       const languages = el('select', { 'ariaLabel': 'Language / Język' }, [el('option', {value:'pl'}, ['Polski']), el('option', {value:'en'}, ['English'])]);
       languages.value = lang;
@@ -80,7 +81,12 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         try { localStorage.setItem('exp-language', languages.value); } catch { /* URL still works */ }
         const url = new URL(location.href);
         url.searchParams.set('lang', languages.value);
-        if (box.querySelector('.m-warianty')) url.hash = 'nowa';
+        if (box.querySelector('.m-warianty')) {
+          url.hash = 'nowa';
+          const name = box.querySelector<HTMLInputElement>('input[data-edited-name]')?.value;
+          const plec = box.querySelector<HTMLElement>('[data-plec][aria-checked="true"]')?.dataset.plec;
+          try { sessionStorage.setItem(SZKIC_NAZWY, JSON.stringify({ name, plec })); } catch { /* private mode */ }
+        }
         location.href = url.href;
       };
       box.append(languages);
@@ -108,12 +114,13 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         if (waiting) btn.replaceChildren(...label);
       }
     };
-    const play = async (r: LoginResult, gdzie?: MiejsceStartu | null) => {
-      przedWejsciem(); // a code link logs in without a tap: the page still turns before the loading cover
+    const play = async (r: LoginResult, gdzie?: MiejsceStartu | null, rememberDevice = true) => {
+      przedWejsciem(); // a restored session starts without a tap: the page still turns before the loading cover
+      watch?.abort();
       if (root) beginMapIntro(root);
       // Show the response before session/scene preparation can occupy the thread.
       await Promise.all([contentReady, new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))]);
-      startSession(r);
+      startSession(r, rememberDevice);
       // A start outside the Lublin map (owner, 8 Nov 2026): the load point is that spot on its world map
       // (home stays in Lublin, like for every hotel guest); enterWorld finds a walkable spot near it.
       if (r.newCharacter && gdzie) {
@@ -127,23 +134,31 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       resolve();
     };
 
-    // The character played last on this device (a cookie: owner, 26 Oct 2026 – „temporary account”):
-    // one tap carries on. Without the code or an account it's at the player's own risk.
     const kontynuuj = () => {
       const z = zapamietanaPostac();
       if (!z) return [];
       const err = error();
-      const b: HTMLButtonElement = button(`▶ ${tx('Kontynuuj', 'Continue')}: ${z.name}`, () =>
+      const b: HTMLButtonElement = button('▶ ' + z.name, () =>
         busy(b, err, async () => {
           try {
-            await login(z.name, z.code, undefined, undefined, true);
+            await login(z.name, z.code, 'device');
           } catch (e) {
             if (/Nie ma takiej postaci/i.test((e as Error).message)) zapomnijPostac();
             throw e;
           }
         }, tx('Wchodzisz do gry…', 'Entering the game…')), 'm-primary');
-      const forget = el('button', { type: 'button', className: 'm-link', onclick: () => { zapomnijPostac(); main(); } }, [tx('Zapomnij tę postać na tym urządzeniu', 'Forget this character on this device')]);
-      return [b, err, forget];
+      const note = el('small', { className: 'm-sub' }, [tx(
+        'Ta przeglądarka pamięta postać. Do gry potrzebujesz połączenia z serwerem.',
+        'This browser remembers your character. Playing requires a server connection.')]);
+      const forget = el('button', { type: 'button', className: 'm-link', onclick: () => {
+        if (!confirm(tx('Usunąć skrót z tego urządzenia? Jeśli postać nie jest na koncie, możesz utracić do niej dostęp.',
+          'Remove the shortcut from this device? You may lose access if the character is not linked to an account.'))) return;
+        zapomnijPostac();
+        main();
+      } }, [tx('Zapomnij tę postać na tym urządzeniu', 'Forget this character on this device')]);
+      return [el('section', {className:'m-device'}, [
+        el('strong', {}, [tx('Skrót na tym urządzeniu', 'Shortcut on this device')]), b, err, note, forget,
+      ])];
     };
 
     // „📲 Zainstaluj grę” under the start buttons (owner, 26 Oct 2026: an icon on the phone/computer like an app).
@@ -156,19 +171,35 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       return [b];
     };
 
+    const signOut = () => {
+      googleSignOut();
+      main();
+    };
+    const accountActions = () => {
+      const open = async (via?: 'google') => {
+        if (await askAccount(undefined, via)) account();
+      };
+      return [
+        button(tx('Zaloguj przez Google', 'Sign in with Google'), () => open('google'), 'm-google'),
+        button(tx('Zaloguj przez e-mail', 'Sign in with email'), () => open()),
+      ];
+    };
+
     // The test server: only loading the test characters (and the one played last on this device).
-    const main = () =>
-      TEST ? load() : screen(
+    const main = (): void => {
+      if (googleUser()) return void account();
+      screen(
+        ...accountActions(),
         ...kontynuuj(),
-        button(tx('Nowa postać', "New character"), newCharacter, zapamietanaPostac() ? '' : 'm-primary'),
-        button(tx('Wczytaj postać', "Load character"), load),
+        button(TEST ? tx('Podgląd kreatora','Preview character creator') : tx('Nowa postać', 'New character'), () => newCharacter(), zapamietanaPostac() ? '' : 'm-primary'),
         ...instaluj(),
       );
+    };
 
     const newCharacter = () => {
       let poDemo = false;
       try { poDemo = localStorage.getItem(PO_DEMO_KLUCZ) === '1'; } catch { /* no storage: the normal form */ }
-      const name = input({ maxLength: MAKS_NAZWY_POSTACI, placeholder: tx('np. Dobrawa Łaskawa', 'e.g. John the Builder') });
+      const name = input({ maxLength: MAKS_NAZWY_POSTACI, placeholder: tx('np. Gniewko Miedzianooki', 'e.g. Aldren Blackthorn') });
       // A ready name (owner, 8 Nov 2026): the player may keep it or type their own.
       name.value = losowaNazwaPostaci();
       name.addEventListener('focus', () => name.select(), { once: true });
@@ -222,7 +253,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       const tryby = trybyPrzygody();
       const err = error();
       plec.el.addEventListener('click', () => { if (err.textContent === BRAK_PLCI()) err.textContent = ''; });
-      // Optionally assigned to the player's account (then loaded from a list, no code needed).
+      // Optionally assign the new character to this account.
       const linkBox = el('div', { className: 'm-field' });
       const linkCheck = el('input', { type: 'checkbox', checked: true });
       const showLink = () => {
@@ -235,9 +266,8 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       const go: HTMLButtonElement = button(tx('Stwórz postać', 'Create character'), () =>
         busy(go, err, async () => {
           const nazwa = name.value.trim();
-          if (nazwa.length < 2 || nazwa.length > MAKS_NAZWY_POSTACI) {
-            throw new Error(tx('Imię musi mieć od 2 do 40 znaków.', 'The name must be 2 to 40 characters long.'));
-          }
+          const blad = bladNazwy(nazwa);
+          if (blad) throw new Error(blad);
           const p0 = plec.plec();
           if (!p0) throw new Error(BRAK_PLCI());
           // Every hero starts as a young guard; the gender is the player's (owner, 22 Nov 2026), the rest is drawn.
@@ -261,11 +291,10 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
           const token = googleUser() && linkCheck.checked ? await googleToken() : null;
           const r = await api.createCharacter(nazwa, place, p.x, p.y, PX_PER_M, TRUDNOSCI[tryby.wybrany()].wiek, look);
           if (!poDemo) r.newCharacter = true;
-          if (token) await api.linkGoogle(r.player.name, r.player.idik, token).catch(() => {});
+          const linked = token && await api.linkGoogle(r.player.name, r.player.idik, token).catch(() => null);
           if (poDemo) try { localStorage.removeItem(PO_DEMO_KLUCZ); } catch { /* nothing to clear */ }
-          // Straight into the game (owner, 26 Oct 2026: no code screen first – the code waits in the Kufer,
-          // the HUD portrait reminds about it, the device remembers the character).
-          await play(r, gdzie);
+          if (linked && linked.ok) r.player.konto = true;
+          await play(r, gdzie, !r.player.konto);
         }), 'm-primary');
       if (TEST) {
         go.disabled = true;
@@ -290,6 +319,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
         liniaRegulaminu(),
         button(tx('Wstecz', "Back"), main),
       );
+      return { name, plec };
     };
 
     /** Signs in to the player account (e-mail or Google), then runs `then`. */
@@ -298,136 +328,106 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       if (await askAccount()) then();
     };
 
-    /**
-     * The account's characters: the last played on top, then "new
-     * character", then the others.
-     */
-    const account = async () => {
+    const account = async (): Promise<void> => {
+      const user = googleUser();
+      if (!user) return main();
       const err = error();
-      const list = el('div', { className: 'm-list m-chars' }, [tx('Wczytuję…', "Loading…")]);
-      const u = googleUser();
-      screen(
-        el('h2', {}, [tx('Twoje postacie', "Your characters")]),
-        el('p', { className: 'm-sub' }, [u?.email ?? '']),
-        list, err,
-        button(tx('Wyloguj z konta', "Sign out"), () => {
-          googleSignOut();
-          load();
-        }),
-        button(tx('Wstecz', "Back"), load),
-      );
+      const list = el('div', {className:'m-list m-chars m-roster'}, [tx('Wczytuję…','Loading…')]);
+      const heading = el('p', {className:'m-identity'}, [
+        tx('Zalogowano','Signed in'), el('strong', {}, [user.email || tx('Konto gracza','Player account')]),
+      ]);
+      const logout = button(tx('Wyloguj','Sign out'), signOut);
+      const create = button(TEST ? tx('Podgląd kreatora','Preview character creator') : tx('Nowa postać','New character'), () => newCharacter());
+      screen(heading, list, err, logout, create, ...instaluj());
+      box.classList.add('m-signed');
+      const current = () => {
+        if (!list.isConnected) return false;
+        const now = googleUser();
+        if (now && now.email === user.email) return true;
+        main();
+        return false;
+      };
+      // Switching accounts or signing out in another tab must clear an open list.
+      watch = new AbortController();
+      window.addEventListener('storage', () => { current(); }, {signal:watch.signal});
       try {
         const token = await googleToken();
-        if (!token) return load(undefined, tx('Sesja wygasła – zaloguj się ponownie.', "Your session expired. Sign in again."));
+        if (!current()) return;
+        if (!token) throw new Error();
         const chars = await api.myCharacters(token);
-        const row = (c: (typeof chars)[number], first = false) => {
-          const mode = TRUDNOSCI[trudnoscZWieku(c.age ?? 12)];
-          const lvl = tx(mode.nazwa, mode.en);
-          const b = el('button', { type: 'button', className: `m-btn m-char${first ? ' m-primary' : ''}` }, [
-            el('b', {}, [c.name]),
-            el('small', {}, [`${c.exp} EXP${lvl ? ` · ${lvl}` : ''}${c.last_seen ? ` · ${tx('grano', 'played')} ${formatDate(c.last_seen)}` : ''}`]),
-          ]);
-          b.onclick = () => busy(b, err, () => login(c.name, c.idik), tx('Wchodzisz do gry…', 'Entering the game…'));
-          return b;
-        };
-        const newBtn = el('button', { type: 'button', className: 'm-btn' }, [tx('➕ Nowa postać', "➕ New character")]);
-        newBtn.onclick = newCharacter;
-        const [lastOne, ...rest] = chars;
-        list.replaceChildren(...(lastOne ? [row(lastOne, true)] : []), newBtn, ...rest.map((c) => row(c)));
-        if (!chars.length) list.append(el('p', {}, [tx('Na tym koncie nie ma jeszcze postaci. Stwórz nową albo przypisz istniejącą przyciskiem przy kodzie postaci.', "This account has no characters yet. Create one or link an existing character using the button next to its code.")]));
-      } catch (e) {
-        list.replaceChildren();
-        err.textContent = (e as Error).message;
+        if (!current()) return;
+        pokazPostacie(list, chars, (c, b) => busy(b, err, async () => {
+          if (!current()) return;
+          box.inert = true;
+          try {
+            if (!await googleToken()) throw new Error(tx('Odśwież logowanie.', 'Please sign in again.'));
+            if (current()) await login(c.name, c.idik, 'account');
+          } finally { box.inert = false; }
+        }, tx('Wchodzisz do gry…','Entering the game…')));
+      } catch {
+        if (!current()) return;
+        list.replaceChildren(button(tx('Spróbuj ponownie','Retry'), account));
+        err.textContent = tx('Nie udało się wczytać postaci. Sprawdź połączenie lub zaloguj się ponownie.',
+          'Could not load characters. Check your connection or sign in again.');
       }
     };
-
-    /** After creating a character (or when an old one got its new code). */
-    const showCode = (r: LoginResult, title: string) => {
-      const err = error();
-      const go: HTMLButtonElement = button('Mam kod – graj', () => busy(go, err, async () => {
-        remember(r.player.name, r.player.idik, box.querySelector<HTMLFormElement>('.m-remember'));
-        await play(r.player.dead ? await api.szpitalPowrot(r.player.name, r.player.idik) : r);
-      }, tx('Wchodzisz do gry…', 'Entering the game…')), 'm-primary');
-      screen(
-        el('h2', {}, [title]),
-        el('p', {}, ['Tym kodem zalogujesz się do postaci. Możesz też połączyć ją z kontem e-mail.']),
-        codeCard(r.player.name, r.player.idik),
-        rememberForm(r.player.name, r.player.idik),
-        err, go,
-      );
-    };
-
-    const login = async (name: string, code: string, password?: string, form?: HTMLFormElement, zUrzadzenia = false) => {
-      if (TEST && !zUrzadzenia && !TEST_POSTACIE.some((n) => n.toLowerCase() === name.toLowerCase())) {
+    const login = async (name: string, key: string, source: 'device' | 'account' | 'hospital') => {
+      if (TEST && source !== 'device' && !TEST_POSTACIE.some(n => n.toLowerCase() === name.toLowerCase())) {
         throw new Error('Na serwerze testowym grają tylko postacie testowe.');
       }
-      const r = await api.login(name, code.replace(/[^0-9a-z]/gi, ''), password);
-      if (r.new_code) return showCode(r, 'Nowy kod postaci');
-      remember(r.player.name, r.player.idik, form);
-      // Death isn't final any more (owner, 26 Oct 2026): a character that died in the old game wakes up in hospital.
-      await play(r.player.dead ? await api.szpitalPowrot(r.player.name, r.player.idik) : r);
+      const r = await api.login(name, key);
+      const ready = r.player.dead ? await api.szpitalPowrot(r.player.name, r.player.idik) : r;
+      await play(ready, undefined, source !== 'account' && !ready.player.konto);
     };
 
-    const load = (prefill?: { name: string; code: string }, prefillError?: string) => {
-      // A real form with username/password fields, so the browser offers to remember them.
-      const name = input({ maxLength: MAKS_NAZWY_POSTACI, value: prefill?.name ?? '', name: 'username', autocomplete: 'username' });
-      const code = input({
-        maxLength: 9, placeholder: tx('8 znaków', "8 characters"), className: 'm-upper', value: prefill?.code ?? '',
-        type: 'password', name: 'password', autocomplete: 'current-password',
-      });
-      const eye = el('button', {
-        type: 'button', className: 'm-eye', title: tx('Pokaż kod', "Show code"),
-        onclick: () => (code.type = code.type === 'password' ? 'text' : 'password'),
-      }, ['👁']);
-      const pass = input({ type: 'password', autocomplete: 'off' });
-      // Old characters (a 6-character IDIK) still need their password once.
-      const passField = field(tx('Hasło', "Password"), pass, tx('Tylko stare postacie z 6-znakowym IDIK-iem, ostatni raz – potem dostaniesz nowy kod.', "For older characters with a 6-character code. You will get a new code after signing in."));
-      const oldCode = () => code.value.replace(/[^0-9a-z]/gi, '').length === 6;
-      const update = () => (passField.style.display = oldCode() ? '' : 'none');
-      code.oninput = update;
-      update();
-      const err = error();
-      if (prefillError) err.textContent = prefillError;
-      const go = el('button', { type: 'submit', className: 'm-btn m-primary' }, [tx('Wczytaj', "Load")]);
-      const form = el('form', { className: 'm-card', action: '#', method: 'post' }, [
-        field(tx('Imię', "Name"), name),
-        el('label', { className: 'm-field' }, [el('span', {}, [tx('Kod postaci', "Character code")]), el('div', { className: 'm-pass' }, [code, eye])]),
-        passField, err, go,
-      ]);
-      form.onsubmit = (e) => {
-        e.preventDefault();
-        busy(go, err, () => login(name.value.trim(), code.value, oldCode() ? pass.value : undefined, form), tx('Wchodzisz do gry…', 'Entering the game…'));
-      };
-      const gErr = error();
-      const gBtn: HTMLButtonElement = button(tx('👤 Wczytaj z konta (e-mail lub Google)', "👤 Load from account (email or Google)"), () =>
-        busy(gBtn, gErr, async () => {
-          if (googleUser() && (await googleToken())) return account();
-          await signInThen(gErr, account);
-        }), 'm-google');
-      // (the test characters' names are not shown: they are only for the owner)
-      if (TEST) return screen(...kontynuuj(), el('h2', {}, [tx('Wczytaj postać testową', 'Load test character')]), form, ...(mobilna() ? instaluj() : []), button(tx('Podgląd kreatora', 'Preview character creator'), newCharacter));
-      screen(el('h2', {}, [tx('Wczytaj postać', "Load character")]), gBtn, gErr, el('p', { className: 'm-or' }, [tx('albo imieniem i kodem:', "or use a name and character code:")]), form, button(tx('Wstecz', "Back"), main));
+    const resume = async (choice: {name: string; konto: boolean}) => {
+      if (choice.konto) {
+        const token = await googleToken();
+        if (token) {
+          const chars = await api.myCharacters(token);
+          const hero = chars.find(c => c.name === choice.name);
+          if (hero && token === googleUser()?.access_token) return login(hero.name, hero.idik, 'account');
+        }
+      } else {
+        const saved = zapamietanaPostac();
+        if (saved?.name === choice.name) return login(saved.name, saved.code, 'device');
+      }
+      main();
     };
 
-    // Keep account dialogs and automatic login behind the first-run offer.
     const start = () => {
-      // Opened from the QR code / shared link: load that character right away.
-      const fromLink = codeFromLink() ?? reopen;
-      if (fromLink) {
+      const choice = wznowienie();
+      if (reopen || choice) {
         screen(el('p', {}, [LADOWANIE[Math.floor(Math.random() * LADOWANIE.length)]]));
-        login(fromLink.name, fromLink.code).catch((e) => load(fromLink, (e as Error).message));
+        const enter = reopen ? login(reopen.name, reopen.code, 'hospital') : resume(choice!);
+        void enter.catch(() => { anulujWejscie(); main(); });
         return;
       }
       // Links from the landing page (/news): #nowa, #wczytaj, #konto open that screen.
       const goTo = location.hash.slice(1);
       if (['nowa', 'wczytaj', 'konto'].includes(goTo)) history.replaceState(null, '', sciezkaGry() + location.search);
-      if (goTo === 'nowa') newCharacter();
-      else if (goTo === 'wczytaj') load();
+      if (goTo === 'nowa') {
+        const { name, plec } = newCharacter();
+        // Jednorazowo po zmianie języka. Zwykła sugestia losuje się w nowym języku.
+        try {
+          const raw = sessionStorage.getItem(SZKIC_NAZWY);
+          sessionStorage.removeItem(SZKIC_NAZWY);
+          if (!raw) return;
+          const draft = JSON.parse(raw);
+          if (typeof draft.name === 'string' && draft.name.length <= MAKS_NAZWY_POSTACI) {
+            name.value = draft.name;
+            name.dataset.editedName = '1';
+          }
+          if (draft.plec === 'k' || draft.plec === 'm') {
+            plec.el.querySelector<HTMLButtonElement>(`[data-plec="${draft.plec}"]`)?.click();
+          }
+        } catch { /* storage unavailable or invalid draft */ }
+      }
+      else if (goTo === 'wczytaj') main();
       else if (goTo === 'konto' && !TEST) {
         main();
         void (async () => {
-          if (googleUser() && (await googleToken())) return account();
-          if (await askAccount()) account();
+          if (!googleUser() && await askAccount()) account();
         })();
       } else main();
     };
@@ -438,26 +438,4 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       });
     } else start();
   });
-}
-
-/** Lets the browser (password manager) remember name + code. */
-function remember(name: string, code: string, form?: HTMLFormElement | null) {
-  try {
-    const PC = (window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name: string }) => Credential }).PasswordCredential;
-    if (PC) navigator.credentials.store(new PC({ id: name, password: code, name })).catch(() => {});
-    // Other browsers notice a submitted form with a password field.
-    else if (form && form.classList.contains('m-remember')) form.requestSubmit();
-  } catch {
-    // Not supported: nothing to do.
-  }
-}
-
-/** A hidden form with name + code, submitted so browsers offer to save them. */
-function rememberForm(name: string, code: string) {
-  const f = el('form', { className: 'm-remember', action: '#', method: 'post' }, [
-    el('input', { name: 'username', autocomplete: 'username', value: name, readOnly: true }),
-    el('input', { type: 'password', name: 'password', autocomplete: 'new-password', value: code, readOnly: true }),
-  ]);
-  f.onsubmit = (e) => e.preventDefault();
-  return f;
 }

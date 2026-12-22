@@ -1,5 +1,6 @@
 import { api, type LoginResult } from '../api';
-import { losoweImie } from '../content/imiona';
+import { bladNazwy, losowaNazwaPostaci, MAKS_NAZWY_POSTACI } from '../content/tytulyPostaci';
+import { tx } from '../i18n';
 import { googleToken, googleUser } from '../google';
 import { askAccount, liniaRegulaminu } from './account';
 import { logoImage } from './logo';
@@ -33,8 +34,8 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
     const box = el('form', { className: 'm-box' }) as HTMLFormElement;
     root.append(box);
     document.body.append(root);
-    const name = el('input', { maxLength: 20, placeholder: 'np. Zbyszko', autocomplete: 'nickname', spellcheck: false, className: 'm-input', enterKeyHint: 'go' }) as HTMLInputElement;
-    name.value = losoweImie();
+    const name = el('input', { maxLength: MAKS_NAZWY_POSTACI, placeholder: tx('np. Gniewko Miedzianooki', 'e.g. Aldren Blackthorn'), autocomplete: 'nickname', spellcheck: false, className: 'm-input', enterKeyHint: 'go' }) as HTMLInputElement;
+    name.value = losowaNazwaPostaci();
     name.addEventListener('focus', () => name.select(), { once: true });
     const err = el('p', { className: 'm-error' });
     const go = el('button', { type: 'submit', className: 'm-btn m-primary' }, [DEMO_TEKSTY.formularzStart]) as HTMLButtonElement;
@@ -46,7 +47,7 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
         el('span', {}, [DEMO_TEKSTY.formularzKonto]),
         u
           ? el('small', {}, [`✅ Postać trafi na konto ${u.email || ''}`.trim()])
-          : el('button', { type: 'button', className: 'm-btn m-google', onclick: async () => { if (await askAccount('Zaloguj się albo załóż konto – postać wczytasz potem z listy, bez kodu.')) showKonto(); } }, ['👤 E-mail albo Google']),
+          : el('button', { type: 'button', className: 'm-btn m-google', onclick: async () => { if (await askAccount('Zaloguj się albo załóż konto – postać wczytasz potem z listy.')) showKonto(); } }, ['👤 E-mail albo Google']),
       );
     };
     showKonto();
@@ -58,7 +59,7 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
     const logo = logoImage(110, 'm-demo-logo');
     // Every hero starts as a young guard; only the gender is picked (owner, 22 Nov 2026).
     const rekrut = podgladRekruta();
-    const plec = wyborPlci(name, losoweImie, rekrut.ustaw);
+    const plec = wyborPlci(name, losowaNazwaPostaci, rekrut.ustaw);
     rekrut.panel.prepend(plec.el);
     plec.el.addEventListener('click', () => { if (err.textContent === BRAK_PLCI()) err.textContent = ''; });
     const tryby = trybyPrzygody();
@@ -89,9 +90,9 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
     box.onsubmit = async (e) => {
       e.preventDefault();
       if (go.disabled) return;
-      err.textContent = '';
       const imie = name.value.trim();
-      if (imie.length < 2) { err.textContent = 'Imię musi mieć co najmniej 2 znaki.'; return; }
+      err.textContent = bladNazwy(imie);
+      if (err.textContent) return;
       const p0 = plec.plec();
       if (!p0) { err.textContent = BRAK_PLCI(); return; }
       go.disabled = true;
@@ -106,7 +107,6 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
         if (token) {
           await api.linkGoogle(r.player.name, r.player.idik, token).then(() => { r.player.konto = true; }).catch(() => {});
         }
-        rememberCode(r.player.name, r.player.idik);
         root.remove();
         resolve({ r, look });
       } catch (x) {
@@ -116,12 +116,4 @@ export function demoStartForm(city: CityMap): Promise<{ r: LoginResult; look: Lo
       }
     };
   });
-}
-
-/** Lets the browser offer to keep the name + code (like the menu's code screen). */
-function rememberCode(name: string, code: string) {
-  try {
-    const PC = (window as unknown as { PasswordCredential?: new (d: { id: string; password: string; name: string }) => Credential }).PasswordCredential;
-    if (PC) navigator.credentials.store(new PC({ id: name, password: code, name })).catch(() => {});
-  } catch { /* not supported */ }
 }

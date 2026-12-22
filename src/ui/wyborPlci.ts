@@ -2,7 +2,7 @@
 // łucznik czy mag to już jego sprawa, ale płeć musi zostać”). Two buttons, none picked at first – the player must choose;
 // the choice is saved in the look (modul.p + guard3d) and nothing in the game changes it later.
 import { tx } from '../i18n';
-import { losoweImie } from '../content/imiona';
+import { losowaNazwaPostaci } from '../content/tytulyPostaci';
 
 export type Plec = 'k' | 'm';
 
@@ -13,10 +13,12 @@ export interface WyborPlci {
 }
 
 /** `imie`: the name field – while it still holds the ready-made name, it changes to one of the chosen gender. */
-export function wyborPlci(imie?: HTMLInputElement, losuj: (p: Plec) => string = losoweImie, onChange?: (p: Plec) => void): WyborPlci {
+export function wyborPlci(imie?: HTMLInputElement, losuj: (p: Plec) => string = losowaNazwaPostaci, onChange?: (p: Plec) => void): WyborPlci {
   styl();
   let wybrana: Plec | null = null;
   let gotowe = imie?.value ?? '';
+  // Nawet ręczne wpisanie identycznej nazwy oznacza wybór gracza.
+  imie?.addEventListener('input', () => { imie.dataset.editedName = '1'; });
   const box = document.createElement('div');
   box.className = 'm-field m-plec';
   const napis = document.createElement('span');
@@ -45,7 +47,7 @@ export function wyborPlci(imie?: HTMLInputElement, losuj: (p: Plec) => string = 
       }
       box.classList.remove('m-plec-brak');
       // An untouched ready-made name follows the gender (a woman isn't offered „Zbyszko”).
-      if (imie && imie.value === gotowe) { gotowe = losuj(p); imie.value = gotowe; }
+      if (imie && !imie.dataset.editedName && imie.value === gotowe) { gotowe = losuj(p); imie.value = gotowe; }
     };
     przyciski[p] = b;
     rzad.append(b);

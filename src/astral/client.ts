@@ -1,6 +1,6 @@
 import {lang,tx} from '../i18n';
 import {parchment} from './parchment';
-import {GRYZEL_XP,lastPlan,remember,drawPlan,freezeLegacy} from './memory';
+import {GRYZEL_XP,LEGACY_RIFT_XP,lastPlan,remember,drawPlan,freezeLegacy} from './memory';
 import {session,saveNow} from '../quests';
 import {rpc} from '../api';
 import {TEST} from '../version';
@@ -24,6 +24,8 @@ export function bindRift(game:GameScene,ready:()=>boolean){
   let cmd:Record<string,unknown>|undefined,notice='',until=0;
   let appeared=0,departure=0,leaving=false;
   let dropTitle='',dropDetail='';
+  // Preserve the server's allocation if a save acknowledgement needs retrying.
+  let allocation:{id:string,amount:number}|undefined;
   let removeScroll:(()=>void)|undefined,scrollUntil=0,staged=false;
   let marker:Phaser.GameObjects.Image|undefined;
   const inside=!!game.city.loch?.astral;
@@ -68,9 +70,11 @@ export function bindRift(game:GameScene,ready:()=>boolean){
     paying=true;
     screen?.status(tx('Zapisuję wyprawę…','Saving…'));
     try{
-      const state=await rewards.settle({deathId:r.id,enemyKey:id+'|1|0|'+r.id},id,'extra',()=>{
+      const state=await rewards.settle({deathId:r.id,enemyKey:id+'|1|0|'+r.id},id,'extra',share=>{
         if(closed||r.id!==run?.id||screen!==view)return false;
-        session.exp+=extraExp(GRYZEL_XP,'wrog',id);
+        const earned=share ? share(GRYZEL_XP) : LEGACY_RIFT_XP;
+        allocation={id:r.id,amount:earned};
+        session.exp+=extraExp(earned,'wrog',id);
         const kills=session.stats.kills as Record<string,number>;
         freezeLegacy(session.flagi,kills.Gryzel??0);
         kills[id]=(kills[id]??0)+1;
@@ -86,7 +90,7 @@ export function bindRift(game:GameScene,ready:()=>boolean){
       if(closed||r.id!==run?.id||screen!==view)return;
       paid=r.id;
       if(state==='unavailable'){drop(tx('Brak nowej nagrody.','No new reward.'));return}
-      game.astralNotice('+'+GRYZEL_XP+tx(' EXP',' XP'),true);
+      if(allocation?.id===r.id)game.astralNotice('+'+allocation.amount+tx(' EXP',' XP'),true);
       const prize=drawPlan(session.flagi,session.stats.kills.Gryzel??0,r.seed,id);
       if(prize===undefined||!screen){drop(tx('Wszystkie schematy poznane','All blueprints known'));return}
       scrollUntil=performance.now()+60000;

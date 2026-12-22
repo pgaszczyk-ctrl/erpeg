@@ -1,3 +1,5 @@
+import { Gesture, setOwnGesture } from '../near/gesture';
+import { CrowdBudget } from '../near/crowd';
 import type Phaser from 'phaser';
 import type { Player } from '../objects/Player';
 import { type CityMap, PX_PER_M } from '../map/CityMap';
@@ -13,7 +15,7 @@ import { ostatniAtak, historiaAtakow, validHistoria, AttackCursor, enqueueAttack
 export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; lift: number;
   /** The last attack (counter 1…999999, kind, facing measured like `angle`), sent for 1.5 s after it starts. */
   attack?: number; attackKind?: RodzajAtaku; attackAngle?: number; attacks?: HistoriaAtakow };
-type Report = { seat: number; pose: Pose; ageMs: number };
+export type Report = { seat: number; pose: Pose; ageMs: number };
 type Data = Record<string, unknown>;
 const record = (v: unknown): Data => v && typeof v === 'object' && !Array.isArray(v) ? v as Data : {};
 const colour = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
@@ -71,15 +73,38 @@ type Street = {
 };
 let street: Street | undefined;
 const peers = new Map<number, Peer>();
+// Visible D02 actors for this frame, before drawing the public street.
+const visibleParty = new Map<number, Peer>();
+function visiblePeer(seat:number) {
+  const actor = peers.get(seat);
+  return actor && seat < 0 ? visibleParty.get(actor.partySeat) ?? actor : actor;
+}
+let budget = new CrowdBudget();
+let mobile = false;
+export function gestureNear(seat:number|undefined,index:number) {
+  if (seat === undefined || !street?.ready()) return;
+  const g = new Gesture(index);
+  if (g.done) return;
+  if (seat === 0) setOwnGesture(g);
+  else visiblePeer(seat)?.startGesture(g);
+}
 const attackCursors = new Map<number, AttackCursor>();
-export function resetPartyAttackCursors() { attackCursors.clear(); }
+export function resetPartyAttackCursors() {
+  for (const seat of attackCursors.keys()) if (seat > 0) attackCursors.delete(seat);
+}
 const TTL = 6000;
 const RANGE = 180 * PX_PER_M;
+export function nearLabel(seat:number){return visiblePeer(seat)?.anchor()}
 const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+const wrapLongitude = (lon:number) => lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon;
 
 /** Bind only to the 2.5D surface. Player, Slime, contacts and saves never see these actors. */
 export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Street['visible']) {
   clearPeers();
+  attackCursors.clear();
+  setOwnGesture();
+  budget = new CrowdBudget();
+  mobile = window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 900;
   // The legacy world projection can itself be rotated. The normal terrain
   // camera is a second, view-only rotation, accounted for while drawing.
   const ll = host.city.toLatLon(0,0);
@@ -88,6 +113,8 @@ export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Stre
   host.events.once('shutdown', () => {
     if (street !== map) return;
     clearPeers();
+    attackCursors.clear();
+    setOwnGesture();
     street = undefined;
   });
 }
@@ -96,7 +123,7 @@ export function localPose(): Pose | null {
   if (!street?.ready() || document.hidden) return null;
   const { host, south } = street, p = host.player;
   const {lat,lon} = host.city.toLatLon(p.x,p.y);
-  const pose: Pose = { lat:+lat.toFixed(7), lon:+lon.toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
+  const pose: Pose = { lat:+lat.toFixed(7), lon:+wrapLongitude(lon).toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
     angle:+turn(Math.atan2(p.facing.x,p.facing.y) - south).toFixed(4),
     walking: !host.scene.isPaused() && p.vel.lengthSq() > 1 };
   const now = performance.now();
@@ -115,23 +142,37 @@ function clearPeers() {
   street?.host.events.off('postupdate', draw);
   for (const actor of peers.values()) actor.destroy();
   peers.clear();
+  visibleParty.clear();
 }
 
-export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
-  const seats = new Set(members.filter(m => !m.self).map(m => m.seat));
-  for (const seat of attackCursors.keys()) if (!seats.has(seat)) attackCursors.delete(seat);
-  if (!poses.length || !street?.ready() || !members.some(m => m.self === true)) {
-    if (peers.size) clearPeers();
-    return;
-  }
-  const map = street, { city, player } = map.host;
+export function receivePoses(poses: Report[], members: (Hero & {partySeat?:number|null})[], rtt = 0, nearby=false) {
+  updatePeers(poses, members, rtt, nearby ? 'pilot' : 'party');
+}
+
+/** Independent snapshots. Local negative seats never collide with D02 or the QR pilot. */
+export function receiveStreet(poses: Report[], members: (Hero & {partySeat?:number|null})[], rtt = 0) {
+  updatePeers(poses, members, rtt, 'street');
+}
+
+function updatePeers(poses: Report[], members: (Hero & {partySeat?:number|null})[], rtt: number, source: 'pilot' | 'party' | 'street') {
+  const publicStreet = source === 'street', nearby = source !== 'party';
+  const own = (seat:number) => publicStreet ? seat < 0 : seat > 0;
+  const seats = new Map(members.filter(m => m.self === false && own(m.seat)).map(m => [m.seat,m]));
+  for (const seat of attackCursors.keys()) if (own(seat) && !seats.has(seat)) attackCursors.delete(seat);
+  const map = street;
+  if (!map?.ready()) return clearPeers();
+  const { city, player } = map.host;
+  if (!publicStreet && !members.some(m => m.self === true)) poses = [];
   const active = new Set<number>(), now = performance.now();
-  for (const { seat, pose, ageMs } of poses.slice(0,8)) {
+  // Use the nearest longitude on a flat map spanning the antimeridian.
+  const origin = city.toLatLon(player.x,player.y).lon;
+  for (const { seat, pose, ageMs } of poses.slice(0,nearby?100:8)) {
     if (!Number.isSafeInteger(seat) || active.has(seat) || !valid(pose) || !between(ageMs,0,TTL)) continue;
-    const hero = members.find(m => m.seat === seat && m.self === false);
-    if (!hero || ((pose.level === -1) !== (player.level === -1))) continue;
-    const {x,y} = city.fromLatLon(pose.lat,pose.lon);
-    if (!(Math.hypot(x-player.x, y-player.y) <= RANGE)) continue;
+    const hero = seats.get(seat);
+    if (!hero || typeof hero.name !== 'string' || ((pose.level === -1) !== (player.level === -1))) continue;
+    const lon = Math.abs(pose.lon-origin)>180 ? origin + wrapLongitude(pose.lon-origin) : pose.lon;
+    const {x,y} = city.fromLatLon(pose.lat,lon);
+    if (!(Math.hypot(x-player.x, y-player.y) <= (nearby?500*PX_PER_M:RANGE))) continue;
     active.add(seat);
     let cursor = attackCursors.get(seat);
     if (!cursor) attackCursors.set(seat, cursor = new AttackCursor());
@@ -139,11 +180,14 @@ export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
     const freshOnly = !actor;
     if (!actor) {
       if (!peers.size) map.host.events.on('postupdate',draw);
-      peers.set(seat,actor = new Peer(map,hero.name,x,y,pose));
+      peers.set(seat,actor = new Peer(map,hero.name,x,y,pose,nearby));
     }
+    if (publicStreet) actor.partySeat=hero.partySeat??0;
+    if (nearby) actor.rank = active.size - 1; // client sends nearest first
     actor.receive(x,y,pose,hero,now,ageMs,cursor.receive(pose,now,ageMs + Math.max(0,rtt),freshOnly));
   }
-  for (const [seat,actor] of peers) if (!active.has(seat)) {
+  for (const [seat,actor] of peers) if (own(seat) && !active.has(seat)) {
+    if (seat > 0) visibleParty.delete(seat);
     actor.destroy();
     peers.delete(seat);
   }
@@ -153,11 +197,22 @@ export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
 function draw() {
   if (!street?.ready()) return clearPeers();
   const now = performance.now();
+  visibleParty.clear();
+  budget.tick(now, peers.size, mobile);
   for (const [seat,actor] of peers) {
     if (actor.expires <= now) {
       actor.destroy();
       peers.delete(seat);
-    } else actor.draw(now);
+    } else if (seat > 0) {
+      actor.draw(now);
+      if (actor.anchor()) visibleParty.set(seat, actor);
+    }
+  }
+  // Both streams can describe the same person. Keep the street position ready
+  // outside the shorter party range or when a party packet is late.
+  for (const [seat, actor] of peers) if (seat < 0) {
+    if (visibleParty.has(actor.partySeat)) actor.hide();
+    else actor.draw(now);
   }
   if (!peers.size) clearPeers();
 }
@@ -178,6 +233,14 @@ type Atak = OdebranyAtak & { lista: Poza[]; od?: number; zgloszony: number; dura
 class Peer {
   private image?: Phaser.GameObjects.Image;
   private label?: Phaser.GameObjects.Text;
+  private friend=false;
+  private talking=false;
+  private outfit?: Data;
+  private gesture?: Gesture;
+  private anchorPos?: {x:number;y:number};
+  private refresh=0;
+  rank=0;
+  startGesture(g:Gesture) { this.gesture = g; }
   private shadow?: Phaser.GameObjects.Graphics;
   private frame?: Klatka;
   private from: {x:number;y:number;lift:number;angle:number};
@@ -196,8 +259,9 @@ class Peer {
   private zamowione = '';
   private zamowioneDo = 0;
   private klatki = 0;
+  partySeat = 0;
   expires = 0;
-  constructor(private map: Street, private name: string, private x: number, private y: number, private pose: Pose) {
+  constructor(private map: Street, private name: string, private x: number, private y: number, private pose: Pose, private nearby=false) {
     this.from = this.to = { x,y,lift:pose.lift,angle:pose.angle };
   }
 
@@ -210,24 +274,12 @@ class Peer {
 
   receive(x:number,y:number,pose:Pose,hero:Hero,now:number,ageMs:number, attacks: OdebranyAtak[]) {
     this.expires = now + TTL - ageMs;
-    const outfit = safeOutfit(hero.outfit);
-    const key = JSON.stringify(outfit);
-    if (this.key !== key) {
-      this.key = key;
-      const base = { ...outfit, detalBohatera:true, cyklModelu:40/(CHIBI.wysokosc*CHIBI.cyklNaPx) };
-      this.poses = [poza({...base,oddech:1}), poza({...base,chod:1}), poza({...base,bieg:1,pochyl:.22})];
-      // The same coarse arm poses the hero uses for a blow while walking (LudzikChibi PZ_KROK).
-      const z = (p: Data) => poza({ ...base, poza: p });
-      const zamach = [-.9,.6,2.1,3.3].map(a => z({typ:'zamach',a}));
-      this.ataki = {
-        cios: zamach, cios2: [...zamach].reverse(),
-        mocny: [-.9,.6,2.1,2.1].map(a => z({typ:'cios',a})),
-        luk: [z({typ:'luk',a:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0})],
-        czar: [z({typ:'czar',a:0}), z({typ:'czar',a:1}), z({typ:'czar',a:1})],
-      };
-      this.wRuchu.clear();
-      this.zamowione = '';
+    if(this.nearby){
+      this.friend=(hero as Hero & {party?:boolean}).party===true;
+      this.name=hero.name;
+      this.talking=(hero as Hero & {voice?:boolean}).voice===true;
     }
+    if (!this.nearby || this.outfit !== hero.outfit || !this.poses.length) this.changeOutfit(hero.outfit);
     this.pose = pose;
     enqueueAttacks(this.kolejka, attacks, now);
     // Duplicate reports do not restart a stride. Never run through intervening
@@ -244,6 +296,28 @@ class Peer {
     if (!snap) {
       const v = Math.hypot(x-from.x,y-from.y) / this.duration * 1000;
       this.bieg = v >= this.map.host.player.speed * (CHIBI.biegOd + (this.bieg ? -.07 : .05));
+    }
+  }
+
+  private changeOutfit(raw:Data) {
+    this.outfit = raw;
+    const outfit = safeOutfit(raw);
+    const key = JSON.stringify(outfit);
+    if (this.key !== key) {
+      this.key = key;
+      const base = { ...outfit, detalBohatera:true, cyklModelu:40/(CHIBI.wysokosc*CHIBI.cyklNaPx) };
+      this.poses = [poza({...base,oddech:1}), poza({...base,chod:1}), poza({...base,bieg:1,pochyl:.22})];
+      // The same coarse arm poses the hero uses for a blow while walking (LudzikChibi PZ_KROK).
+      const z = (p: Data) => poza({ ...base, poza: p });
+      const zamach = [-.9,.6,2.1,3.3].map(a => z({typ:'zamach',a}));
+      this.ataki = {
+        cios: zamach, cios2: [...zamach].reverse(),
+        mocny: [-.9,.6,2.1,2.1].map(a => z({typ:'cios',a})),
+        luk: [z({typ:'luk',a:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0})],
+        czar: [z({typ:'czar',a:0}), z({typ:'czar',a:1}), z({typ:'czar',a:1})],
+      };
+      this.wRuchu.clear();
+      this.zamowione = '';
     }
   }
 
@@ -329,6 +403,14 @@ class Peer {
     }
   }
 
+  anchor() {
+    return this.image?.visible ? this.anchorPos ?? null : null;
+  }
+  hide() {
+    this.image?.setVisible(false);
+    this.label?.setVisible(false);
+    this.shadow?.setVisible(false);
+  }
   draw(now:number) {
     const {host, visible, south} = this.map;
     const {x,y,lift,angle} = this.at(now);
@@ -336,10 +418,8 @@ class Peer {
     this.x = x; this.y = y;
     const p = host.player;
     const range = Math.hypot(x-p.x,y-p.y);
-    if (range > RANGE || (this.pose.level === -1) !== (p.level === -1) || !visible(x,y)) {
-      this.image?.setVisible(false);
-      this.label?.setVisible(false);
-      this.shadow?.setVisible(false);
+    if (range > (this.nearby?500*PX_PER_M:RANGE) || (this.pose.level === -1) !== (p.level === -1) || !visible(x,y)) {
+      this.hide();
       return;
     }
     this.step = (this.step + distance*CHIBI.cyklNaPx) % 1;
@@ -351,6 +431,18 @@ class Peer {
     const dir = kierunek(angle);
     let frame: Klatka | undefined;
     const atak = this.biezacyAtak(now, kierunek);
+    const ordinary = this.nearby && !this.friend && !this.talking;
+    const background = ordinary && this.rank >= budget.full;
+    let gest: number|null = null;
+    if (this.gesture) {
+      if (atak || this.pose.walking) this.gesture = undefined;
+      else if (!moving) {
+        frame = this.gesture.sample(this.poses[0].o,
+          (o,pr)=>this.pool().klatka(o,this.k(dir),0,pr,CHIBI.detal,'D03'),false,now);
+        if (frame) gest = this.gesture.index;
+        if (this.gesture.done) this.gesture = undefined;
+      }
+    }
     if (atak) {
       const {a, t} = atak, d = kierunek(a.angle);
       const i = Math.min(a.lista.length - 1, Math.floor(t * a.lista.length));
@@ -361,7 +453,21 @@ class Peer {
       for (let j = i - 1; !frame && j >= 0; j--) frame = this.najblizsza(a.lista[j], d, 0);
       frame ??= this.najblizsza(stoi, d, 0);
     }
-    if (!frame) {
+    if (!frame && background && !atak) {
+      // Keep interpolating positions at game speed. Limit only the far actors'
+      // *pose* sampling. Their two contact phases use the existing 8-way atlas
+      // until a worker supplies their own outfit. No exhaustive angle search.
+      const d = Math.round(dir/2)*2 % KIERUNKI;
+      const f = gait ? this.step < .5 ? .25 : .75 : 0;
+      const pose = this.poses[gait];
+      frame = this.gotowa(pose,d,f);
+      if (!frame && now >= this.refresh) {
+        this.refresh = now + (budget.trim ? 120 : 75) + this.rank % 17 * 3;
+        frame = this.zamow(pose,d,f,27.5);
+      }
+      if (!frame && gait) frame = this.gotowa(pose,d,1-f)
+        ?? this.pool().zastepczyKrok(pose.o.plec === 'k' ? 'k':'m',this.k(d),f);
+    } else if (!frame) {
       frame = this.zamow(this.poses[gait], dir, phase, PR.teraz)
         ?? this.najblizsza(this.poses[gait], dir, phase)
         ?? (gait ? this.najblizsza(this.poses[3 - gait], dir, phase) : undefined);
@@ -371,7 +477,7 @@ class Peer {
       if (!frame && gait && this.frame?.ruch) frame = this.frame;
       frame ??= gait ? undefined : this.najblizsza(this.poses[0], dir, 0);
     }
-    this.zamowNaZapas(gait, dir, now);
+    if (!background) this.zamowNaZapas(gait, dir, now);
     const pool = this.pool();
     const scale = .5*CHIBI.wysokosc/(frame?.H ?? CHIBI.detal), foot = 8*SKALA_POSTACI;
     if (gait && !atak && frame && !frame.ruch) this.image?.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
@@ -386,24 +492,47 @@ class Peer {
       image.setData('partyKlatki', ++this.klatki);
     }
     if (!this.image) return;
-    this.image.setData('partyAtak', atak ? atak.a.kind : null);
-    this.image.setData('partyAtakId', atak?.a.id ?? null);
-    this.image.setData('partyAtakKat', atak?.a.angle ?? null);
-    this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
+    if (this.nearby && this.image.getData('nearGesture') !== gest) this.image.setData('nearGesture', gest);
+    if (atak || this.image.getData('partyAtak') !== null) {
+      this.image.setData('partyAtak', atak ? atak.a.kind : null);
+      this.image.setData('partyAtakId', atak?.a.id ?? null);
+      this.image.setData('partyAtakKat', atak?.a.angle ?? null);
+      this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
+    }
     const off = rotate(lift*.27,-lift,-q);
     const depth = (this.pose.level ? 970000 : y) - .04;
     const alpha = Math.min(1,(this.expires-now)/650) * (range < 4 ? .58 : 1);
+    if(this.nearby)this.image.setData('nearName',this.name);
     this.image.setPosition(x+off.x,y+off.y).setDepth(depth).setVisible(true).setAlpha(alpha);
-    const shadow = this.shadow ??= host.add.graphics().fillStyle(0x180f26,.55).fillEllipse(0,foot+.38,8.65,2.6);
-    shadow.setPosition(x+off.x,y+off.y).setRotation(-q*Math.PI/2).setDepth(depth-.03).setVisible(true).setAlpha(alpha);
+    if (background && budget.trim) this.shadow?.setVisible(false);
+    else {
+      const shadow = this.shadow ??= host.add.graphics().fillStyle(0x180f26,.55).fillEllipse(0,foot+.38,8.65,2.6);
+      shadow.setPosition(x+off.x,y+off.y).setRotation(-q*Math.PI/2).setDepth(depth-.03).setVisible(true).setAlpha(alpha);
+    }
+    // Bubbles, meeting controls and panning use the head position even when
+    // this person's permanent name was suppressed in a crowd.
+    const top = rotate(0,-(.5*CHIBI.wysokosc-foot+1.6),-q);
+    this.anchorPos = {x:x+off.x+top.x,y:y+off.y+top.y};
+    if (ordinary && this.rank >= budget.labels && gest === null) {
+      this.label?.setVisible(false);
+      return;
+    }
     const label = this.label ??= host.add.text(x,y,this.name.slice(0,24),{
       fontFamily:'ComicNeue, sans-serif',fontSize:'15px',fontStyle:'bold',
       color:'#adfff0',stroke:'#11172a',strokeThickness:4,
     }).setOrigin(.5,1).setScale(.25);
+    if(this.nearby){
+      const tag=(this.friend?'★ ':'')+this.name.slice(0,24);
+      if(label.text!==tag)label.setText(tag).setColor(this.friend?'#ffe075':'#adfff0');
+      const rel = rotate(this.anchorPos.x-p.x,this.anchorPos.y-p.y,q);
+      if (!budget.placeName(rel.x,rel.y-foot,label.displayWidth,label.displayHeight,.5*CHIBI.wysokosc,!ordinary || gest!==null)) {
+        label.setVisible(false);
+        return;
+      }
+    }
     // Map projection halves the model height. A label sits just above the
     // head and follows the same layer as a visible creature's health bar.
-    const top = rotate(0,-(.5*CHIBI.wysokosc-foot+1.6),-q);
-    label.setPosition(x+off.x+top.x,y+off.y+top.y).setDepth(1_000_100).setVisible(true).setAlpha(Math.min(1,(this.expires-now)/650));
+    label.setPosition(this.anchorPos.x,this.anchorPos.y).setDepth(1_000_100).setVisible(true).setAlpha(Math.min(1,(this.expires-now)/650));
   }
 
   destroy() {

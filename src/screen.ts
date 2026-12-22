@@ -20,14 +20,17 @@ const slow = (() => {
 /** A computer (mouse, no touch screen): its screen usually has 1–1.5 device px per CSS px. */
 const komputer = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches && !matchMedia('(pointer: coarse)').matches;
 /**
- * Computers draw at least 2 canvas px per CSS px (owner, 11 Oct 2026: on a computer the game looked
+ * Smaller desktop windows draw at least 2 canvas px per CSS px (owner, 11 Oct 2026: on a computer the game looked
  * „poszarpana”): at 1 px the world's pixels landed on 2 or 3 screen px by turns; now every world pixel
  * is a whole number of canvas px and the browser shrinks the picture smoothly to the screen.
  */
 /** A laptop running on battery (index.html asks the Battery API before the game loads; Chrome/Edge only). */
 export const NA_BATERII = (globalThis as { __naBaterii?: boolean }).__naBaterii === true;
+// A native 1:1 desktop already displays every rendered pixel. Don't allocate
+// a 7+ MP buffer for a Full HD window on the first visit (before watchSpeed).
+const duzeOkno = komputer && window.devicePixelRatio === 1 && window.innerWidth * window.innerHeight >= 1_600_000;
 // Start at the lighter resolution on iPhone, including the first session. Keep the explicit override.
-export const OSTROSC = forced >= 1 && forced <= 3 ? Math.floor(forced) : slow || naIPhonie() ? 1
+export const OSTROSC = forced >= 1 && forced <= 3 ? Math.floor(forced) : slow || duzeOkno || naIPhonie() ? 1
   : komputer && !NA_BATERII ? Math.max(2, Math.min(3, Math.ceil(window.devicePixelRatio || 1)))
   : Math.max(1, Math.min(2, Math.floor(window.devicePixelRatio || 1)));
 

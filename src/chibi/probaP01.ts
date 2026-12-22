@@ -24,6 +24,7 @@ export function zakret(strona:number) {
 
 export class ProbaP01 {
   typ?: RodzajP01;
+  zimnyPiec = false;
   pieszo = false;
   get przejscie() { return this.pieszo ? this.zejscie < 1 : this.zejscie > 0; }
   private droga = 0;

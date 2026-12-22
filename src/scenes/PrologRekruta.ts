@@ -1,3 +1,4 @@
+import { imieWDialogu } from '../content/imiona';
 import { live } from '../walka/live';
 import { ZNAK_ZADANIA } from '../ui/pisanie';
 import Phaser from 'phaser';
@@ -346,7 +347,7 @@ export class PrologRekruta {
     const near=(q:{x:number;y:number})=>this.near(q)&&(!at||Math.hypot(q.x-at.x,q.y-at.y)<1);
     const p=this.state; if(!p || this.busy || !p.anchors.mentor)return false;
     if(p.status==='completed'&&this.local&&near(this.point('mentor')!)) {
-      this.h.dialog({title:tx('Starszy strażnik','Senior guard'),text:tx(`${session.name}, dobra robota. Pierwszą służbę masz już za sobą. Następne zlecenie będzie inne.`,`${session.name}, good work. Your first duty is complete. Your next assignment will be different.`),buttons:[tx('Do zobaczenia','See you')],onChoose:()=>{}});return true;
+      this.h.dialog({title:tx('Starszy strażnik','Senior guard'),text:tx(`${imieWDialogu(session.name)}, dobra robota. Pierwszą służbę masz już za sobą. Następne zlecenie będzie inne.`,`${imieWDialogu(session.name)}, good work. Your first duty is complete. Your next assignment will be different.`),buttons:[tx('Do zobaczenia','See you')],onChoose:()=>{}});return true;
     }
     if(p.status!=='active')return false;
     if(this.local) {

@@ -15,7 +15,7 @@ const role: Record<Rola, [string,string]> = {
   flanka: ['Flanka','Flanker'], skok: ['Skok','Leaper'], dowodca: ['Dowódca','Leader'],
 };
 const uzyj: Record<Zywiol, string> = { fizyczny:'broni', ogien:'ognia', mroz:'mrozu', piorun:'pioruna', swiatlo:'światła', magia:'magii' };
-const stopnie = ['', 'I', 'II', 'III', 'IV', 'V'];
+
 const css = `
 #hud-ster .fala-hud{position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
   color:#fff1cf;background:#241d29f5;border:2px solid #171220;border-radius:6px;box-shadow:inset 0 0 0 1px #98683b,0 2px 3px #1117;
@@ -65,8 +65,7 @@ export class HudFal {
     const nazwa = cel ? cel.stopien === 'czempion' ? '♛ ' + tx('Czempion','Champion')
       : (cel.stopien === 'elita' ? '◆ ' : '') + tx(...role[cel.rola])
       : tx(...rodzina[plan.gatunek]);
-    const ranga = plan.fala === plan.ranga ? '' : tx(' · Ranga ',' · Rank ') + stopnie[plan.ranga];
-    const tytul = tx('Fala ','Wave ') + stopnie[plan.fala] + ranga + ' · ' + nazwa;
+    const tytul = '★'.repeat(plan.ranga) + ' · ' + nazwa;
     const opory: Zywiol[] = [];
     for (const c of cel ? [cel] : plan.czlonkowie) if (c.profilOdpornosci) opory.push(c.profilOdpornosci);
     const klucz = tytul + opory.join() + plan.kontra;

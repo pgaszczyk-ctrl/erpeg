@@ -218,6 +218,8 @@ const KEY_DIRS: Record<string, [number, number]> = {
 };
 const ATTACK_KEYS = new Set(['Space', 'KeyJ', 'Enter']);
 const heldKeys = new Set<string>();
+// Latch on the event itself. A tap can begin and end between two slow frames.
+let recznie = false;
 
 /** Keyboard direction from the held arrow/WASD keys, each axis -1..1. */
 export function keyboardDir() {
@@ -230,7 +232,7 @@ export function keyboardDir() {
       y += d[1];
     }
   }
-  return { x: Math.sign(x), y: Math.sign(y) };
+  return { x: Math.sign(x), y: Math.sign(y), recznie };
 }
 
 /** True once per attack press (key, click or tap on the right side). */
@@ -262,6 +264,7 @@ export function cancelPress() {
 
 export function resetKeys() {
   heldKeys.clear();
+  recznie = false;
 }
 
 export function resetTouch() {
@@ -469,6 +472,8 @@ export function installTouchControls(el: HTMLElement) {
       const code = e.code || e.key;
       if (KEY_DIRS[code]) {
         heldKeys.add(code);
+        const { x, y } = keyboardDir();
+        if (x && y) recznie = true;
         activity.last = performance.now();
         e.preventDefault();
       } else if (live() ? klawisz(e) === skroty.lecz : code === 'KeyH') {
@@ -494,10 +499,11 @@ export function installTouchControls(el: HTMLElement) {
     'keyup',
     (e) => {
       heldKeys.delete(e.code || e.key);
+      if (!heldKeys.size) recznie = false;
       if (hold.active && hold.mode === 'key' && (e.code === 'Space' || e.code === 'KeyJ')) endHold();
       // A released modifier or unknown key can hide other keyups on some
       // systems; with no direction keys reported down we start clean.
-      if (e.key === 'Meta' || e.key === 'Alt' || e.key === 'Control') heldKeys.clear();
+      if (e.key === 'Meta' || e.key === 'Alt' || e.key === 'Control') resetKeys();
     },
     true,
   );

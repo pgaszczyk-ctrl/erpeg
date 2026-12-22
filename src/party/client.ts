@@ -87,3 +87,14 @@ export function request(cmd: Command): Promise<Snapshot> {
 }
 export const inParty = () => enabled() && identity === session.token && !!group;
 export const partySize = () => inParty() ? size : 0;
+
+// A street invitation can establish a real D02 party while the solo HUD is
+// asleep. Read the authoritative roster through the same serial request queue.
+// A late street packet cannot force a join or leave. The server decides both.
+let streetReload: Promise<void> | undefined;
+export async function refreshStreetParty(partyId: string | null): Promise<void> {
+  if (!enabled() || TEST || !partyId || (inParty() && group === partyId)) return;
+  if (streetReload) return streetReload;
+  streetReload = request({op:'read'}).then(() => {}).finally(() => { streetReload = undefined; });
+  return streetReload;
+}

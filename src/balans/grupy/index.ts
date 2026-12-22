@@ -5,7 +5,7 @@ import { GRUPKA_SLABA } from '../../content/gangi';
 import { WPLYW_NA_POTWORY, type Pogoda } from '../../content/pogoda';
 import { TRUDNOSCI, DOMYSLNA_TRUDNOSC, type Trudnosc } from '../../content/trudnosc';
 import type { Zywiol } from '../../content/zywioly';
-import { RANGI, RODZINY, ROLE, type GatunekGrupy, type Ranga, type Rola } from './dane';
+import { bazaHpFali, oporWarty, RANGI, RODZINY, ROLE, type GatunekGrupy, type Ranga, type Rola } from './dane';
 
 export type { GatunekGrupy, Ranga, Rola } from './dane';
 
@@ -85,8 +85,10 @@ export function planGrupy(dane: DaneGrupy): PlanGrupy {
 
   const miejsca = sklad[fala];
   const szanse = RANGI[ranga];
-  const maOpor = los('opor') < szanse.opor;
-  const indeks = Math.floor(los('typ') * opory.length);
+  const warta = gatunek === 'glut' && ranga >= 3;
+  const maOpor = warta || los('opor') < szanse.opor;
+  const typ = los('typ');
+  const indeks = Math.floor(typ * opory.length);
   const dodatkowy = maOpor && los('drugi') < szanse.drugiOpor;
   const strona = los('strona') < 0.5 ? -1 : 1;
   const role = miejsca.map((m, i) => typeof m === 'string' ? m : m[los('wariant' + i) < 0.5 ? 0 : 1]);
@@ -100,7 +102,8 @@ export function planGrupy(dane: DaneGrupy): PlanGrupy {
     // strzelcy w drugim szeregu, wolne przejście po przeciwnej stronie.
     const odchylenie = skrzydlo(rola) ? odchylenia.pop()! : odchylenia.shift()!;
     const kat = kierunekRad + strona * odchylenie;
-    const profil = i === 0 && maOpor ? opory[indeks]
+    const profil = warta ? oporWarty(fala, ranga, i, dodatkowy, typ)
+      : i === 0 && maOpor ? opory[indeks]
       : i === 1 && dodatkowy ? opory[(indeks + 1) % opory.length] : undefined;
     return {
       id: fala + '/' + i, ranga, kind: i === 0 && fala === 5 ? lider : gatunek, rola, poscigM,
@@ -133,7 +136,7 @@ export function parametryCzlonka(c: CzlonekGrupy, bazoweHp: number, warunki: War
   const gwiazdki = trudnosc.wiek === 6 ? 0 : warunki.gwiazdki;
   const teren = silaTerenu(gwiazdki);
   const sila = WPLYW_NA_POTWORY[c.kind]?.[pogoda]?.sila ?? 1;
-  const zycie = (r.hp ?? bazoweHp) * rola.hp * (trudnosc.hpWrogow * teren);
+  const zycie = (bazaHpFali(c.kind, c.ranga) ?? bazoweHp) * rola.hp * (trudnosc.hpWrogow * teren);
   const hp = sila === 1 ? zycie : Math.max(1, Math.round(zycie * sila));
   const power = r.cios * rola.cios * teren * sila;
   // Tylko do rejestru zdrowia B03 i pomiarów. StworAI sam stosuje te

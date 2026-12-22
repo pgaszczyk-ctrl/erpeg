@@ -46,6 +46,35 @@ export function zapamietanaPostac(): ZapamietanaPostac | null {
 
 export function zapomnijPostac() {
   usunStareCookie();
+  try { sessionStorage.removeItem(pending()); } catch { /* no storage */ }
   try { localStorage.removeItem(KLUCZ); } catch { /* no storage */ }
   try { sessionStorage.removeItem('erpeg-resume:' + sciezkaGry()); } catch { /* no storage */ }
+}
+
+
+// Resume only the selected account or the saved device shortcut. Never read credentials from a URL.
+const pending = () => 'erpeg-choice:' + sciezkaGry();
+export function wznowLink(name: string, konto: boolean) {
+  const path = location.origin + sciezkaGry();
+  try {
+    sessionStorage.setItem(pending(), JSON.stringify({name, konto, until:Date.now()+300000}));
+    return path + '#wznow';
+  } catch { return path; }
+}
+
+export function wznowienie(): {name: string; konto: boolean} | null {
+  const hash = location.hash.slice(1);
+  const fields = new URLSearchParams(hash);
+  if (hash !== 'wznow' && !['postac','kod','resume'].some(k => fields.has(k))) return null;
+  history.replaceState(null, '', sciezkaGry() + location.search);
+  try {
+    sessionStorage.removeItem('erpeg-resume:' + sciezkaGry());
+    if (hash !== 'wznow') return null;
+    const raw = sessionStorage.getItem(pending());
+    sessionStorage.removeItem(pending());
+    const item = JSON.parse(raw ?? 'null');
+    if (item?.until > Date.now() && typeof item.name === 'string' && typeof item.konto === 'boolean')
+      return {name:item.name, konto:item.konto};
+  } catch { /* The ordinary menu remains available. */ }
+  return null;
 }

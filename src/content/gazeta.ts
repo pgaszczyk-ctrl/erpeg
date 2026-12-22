@@ -307,7 +307,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '26.10.2026', tytul: { pl: 'Porażka to nie koniec', en: 'Defeat is not the end' },
-    tresc: { pl: 'Pokonany bohater budzi się w najbliższym szpitalu. Traci złoto z plecaka i połowę postępu na bieżącym poziomie – ale żyje dalej. Nowe postacie od razu wchodzą do gry z krótkim samouczkiem, który prowadzi do gazeciarza po pierwsze zlecenie. Urządzenie pamięta twoją postać, ale kod zapisz sobie w Kufrze albo połącz postać z kontem.', en: 'A defeated hero wakes up in the nearest hospital, losing the gold in the backpack and half of the progress in the current level – but lives on. New characters go straight into the game with a short tutorial that leads to a newsboy for the first errand. Your device remembers your character, but keep the code from the Trunk or link the character to an account.' },
+    tresc: { pl: 'Pokonany bohater budzi się w najbliższym szpitalu. Traci złoto z plecaka i połowę postępu na bieżącym poziomie – ale żyje dalej. Nowe postacie od razu wchodzą do gry z krótkim samouczkiem, który prowadzi do gazeciarza po pierwsze zlecenie.', en: 'A defeated hero wakes up in the nearest hospital, losing the gold in the backpack and half of the progress in the current level – but lives on. New characters go straight into the game with a short tutorial that leads to a newsboy for the first errand.' },
   },
   {
     data: '21.10.2026', tytul: { pl: 'Nowe ludziki', en: 'New little people' },
@@ -319,7 +319,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '18.10.2026', tytul: { pl: 'Nowy początek przygody', en: 'A new start to the adventure' },
-    tresc: { pl: 'Nowi gracze zaczynają od snu pod Zamkiem Lubelskim: wystarczy wpisać imię. Jabłko spada na głowę, wraca pamięć, a na dziedzińcu czeka smok – walka idzie na tury, z podpowiedziami jak uderzać i jak się leczyć. Po pobudce przed Targami Lublin czeka Hela Trybik, a kod postaci jest w Kufrze, w zakładce Statystyki. Zamknięte podwórka mają teraz bramy.', en: 'New players start with a dream below Lublin Castle: just type a name. An apple falls on your head, your memory comes back, and a dragon waits in the courtyard – the fight is turn-based, with hints on how to strike and heal. After waking up in front of Targi Lublin, Hela Trybik is waiting, and your character code is in the Trunk, on the Statistics tab. Closed courtyards now have gates.' },
+    tresc: { pl: 'Nowi gracze zaczynają od snu pod Zamkiem Lubelskim: wystarczy wpisać imię. Jabłko spada na głowę, wraca pamięć, a na dziedzińcu czeka smok – walka idzie na tury, z podpowiedziami jak uderzać i jak się leczyć. Po pobudce przed Targami Lublin czeka Hela Trybik. Zamknięte podwórka mają teraz bramy.', en: 'New players start with a dream below Lublin Castle: just type a name. An apple falls on your head, your memory comes back, and a dragon waits in the courtyard – the fight is turn-based, with hints on how to strike and heal. After waking up in front of Targi Lublin, Hela Trybik is waiting. Closed courtyards now have gates.' },
   },
   {
     data: '15.10.2026', tytul: { pl: 'Nowa łamigłówka: Królowe', en: 'A new puzzle: Queens' },
