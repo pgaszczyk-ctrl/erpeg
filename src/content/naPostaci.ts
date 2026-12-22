@@ -102,6 +102,10 @@ export const NA_POSTACI: Record<string, NaPostaci> = {
   skorzana_zbroja: { typ: 'zbroja', ksztalt: 'skora', kolor: SKORA, kolor2: '#5b3620' },
   kolczuga: { typ: 'zbroja', ksztalt: 'kolczuga', kolor: '#a9b1bd', kolor2: '#6b727c' },
   klasztorny_pochlaniacz: { typ: 'zbroja', ksztalt: 'szata', kolor: '#5a4234', kolor2: '#3a2a22', zdobienie: MOSIADZ, naramiennik: true },
+  plaszcz_iskier: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#c4552a', kolor2: '#3a2430', zdobienie: ZLOTO },
+  plaszcz_kopuly: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#2f6f9a', kolor2: '#223348', zdobienie: '#a8e4f0' },
+  plaszcz_mgly: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#7f8798', kolor2: '#3a3f4c', zdobienie: '#d8deea' },
+  kaftan_lowcy: { typ: 'zbroja', ksztalt: 'skora', kolor: '#4f6b35', kolor2: '#6b4527', zdobienie: MOSIADZ },
   plaszcz_cechmistrza: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#a02a2a', kolor2: '#3a2a3a', zdobienie: ZLOTO },
   // ---- nakrycia głowy ----
   kapelusz_szkolny: { typ: 'helm', ksztalt: 'spiczasta', kolor: '#5a7ab8', zdobienie: '#5b3620' },

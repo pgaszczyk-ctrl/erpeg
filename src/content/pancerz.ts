@@ -1,5 +1,28 @@
 import { PRZEDMIOTY, type Przedmiot } from './przedmioty';
 
+/**
+ * Ciężar stroju (właściciel, 22.12.2026: „zbroi mocnych nie mogą nosić bez odpowiednio wysokiej krzepy”).
+ * Metal i kość wymagają krzepy (Przedmiot.wymaganaKrzepa, przedmioty.ts). Za ciężka, ale już założona część chroni
+ * najwyżej jak zwykła skórzana. Metal przeszkadza w czarach i odbiera łucznikowi krytyki kaftana.
+ */
+export const CIEZAR = {
+  skorzane: { zbroja: 6, helm: 3, buty: 2 } as Record<string, number>,
+  /** O tyle słabsze czary za metalową część (razem 30%). */
+  czary: { zbroja: 0.2, helm: 0.05, buty: 0.05 } as Record<string, number>,
+  /** Od tej krzepy część jest „ciężka”: każda dokłada tyle do kosztu staminy. */
+  ciezkaOd: 8, koszt: 0.1,
+};
+/** Stroje z charakterem (Przedmiot.stroj). */
+export const STROJE = {
+  iskry: { czary: 0.2 },
+  /** Pole po uniku: gaśnie po jednym ciosie, wraca co `coMs`. */
+  kopula: { ms: 1000, coMs: 8000 },
+  /** Unik dłuższy i chroniony przez cały ruch. */
+  mgla: { metry: 13 },
+  krytyk: { szansa: 0.15, mnoznik: 2 },
+};
+export const metalowy = (p?: Przedmiot) => !!p?.wymaganaKrzepa;
+
 export const jestPancerzem = (p: Przedmiot) => ['zbroja', 'helm', 'buty'].includes(p.miejsce);
 export const pancerze = () => PRZEDMIOTY.filter(jestPancerzem).sort((a, b) =>
   (a.baza ?? a.id).localeCompare(b.baza ?? b.id) || (a.jakosc ?? 0) - (b.jakosc ?? 0));

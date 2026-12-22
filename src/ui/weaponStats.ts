@@ -1,4 +1,5 @@
 import { styl } from '../balans/style';
+import { CIEZAR } from '../content/pancerz';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, type Przedmiot } from '../content/przedmioty';
 import { gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
@@ -56,6 +57,7 @@ export function requirementRows(p: Przedmiot): StatRow[] {
     rows.push(current < required ? [label, value, 'brak'] : [label, value]);
   }
   if (p.wymaganyPoziom) add(tx('Wymaga poziomu', 'Requires level'), p.wymaganyPoziom, poziomTeraz());
+  if (p.wymaganaKrzepa) add(tx('Wymaga krzepy', 'Requires Strength'), p.wymaganaKrzepa, skillLevel('miecz'));
   if (p.miejsce === 'bron') {
     const skill = p.rodzaj ?? 'miecz';
     const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
@@ -80,4 +82,13 @@ export function cardName(p: Przedmiot) {
   if (!name) return p.nazwa;
   const quality = p.jakosc === undefined ? undefined : ['poor', 'ordinary', 'solid', 'excellent', 'masterwork'][p.jakosc];
   return tx(p.nazwa, quality ? name + ' — ' + quality : name);
+}
+
+/** Armour: what its metal does to a mage and an archer (content/pancerz.ts CIEZAR). */
+export function pancerzRows(p: Przedmiot): StatRow[] {
+  if (!p.wymaganaKrzepa) return [];
+  const row: StatRow[] = [];
+  row.push([tx('Metal: czary', 'Metal: spells'), `−${Math.round((CIEZAR.czary[p.miejsce] ?? 0) * 100)}%`]);
+  if (p.wymaganaKrzepa >= CIEZAR.ciezkaOd) row.push([tx('Ciężar: koszt ciosów', 'Weight: attack cost'), `+${Math.round(CIEZAR.koszt * 100)}%`]);
+  return row;
 }

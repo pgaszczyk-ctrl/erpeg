@@ -344,7 +344,7 @@ export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zat
   if (v.s !== undefined && v.sMax) {
     rurki.stP!.style.height = `${Math.max(0, Math.min(1, v.s / v.sMax)) * 100}%`;
     rurki.st!.classList.toggle('mana', !!v.mana);
-    rurki.st!.classList.toggle('slabo', !v.mana && !!v.slabo);
+    rurki.st!.classList.toggle('slabo', !!v.slabo);
     rurki.st!.title = `${v.mana ? 'Mana' : 'Siły'} ${Math.round(v.s)} / ${Math.round(v.sMax)}`;
   }
 }

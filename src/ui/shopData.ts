@@ -1,5 +1,5 @@
 import { tx } from '../i18n';
-import { cardName, requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { cardName, pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import type { Przedmiot } from '../content/przedmioty';
 import { itemPictureUrl, itemLargeUrl, goodsPicture, rzeczUrl } from './itemIcon';
 import { OWOCE, type Owoc } from '../content/sklepy';
@@ -56,7 +56,7 @@ export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy'
     stats.push(...weaponRows(p, mode));
   } else if (!p.pojazd && (p.miejsce === 'dystans' || ['helm', 'zbroja', 'buty'].includes(p.miejsce))) {
     const label = p.rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : p.rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
-    stats.push([label, String(p.moc)]);
+    stats.push([label, String(p.moc)], ...pancerzRows(p));
   }
   if (!p.pojazd && p.miejsce !== 'bron') stats.push(...requirementRows(p));
   if (p.wytrzymalosc) {

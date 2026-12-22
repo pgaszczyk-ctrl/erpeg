@@ -43,7 +43,9 @@ assert.equal(losujPancerz(()=>.5,losujJakosc),null);
 const rolls=[0,0,0];assert.equal(losujPancerz(()=>rolls.shift(),losujJakosc),'skorzana_zbroja_jakosc0');
 assert.equal(inv.normalizeSlot({item:'skorzany_helm_jakosc4'}).item,'skorzany_helm_jakosc4');
 console.log('PASS: armour families, sums, mitigation, magic bypass, weak hits, loot qualities, settings reset and save/equip compatibility.');
+// Bone needs krzepa (22 Dec 2026): too heavy = protects at most like plain leather (6 + 3).
+assert.match(inv.weaponRequirement('kosciana_zbroja'),/6/);
 inv.loadGear({equip:{bron:'kijek',zbroja:'kosciana_zbroja',helm:'kosciany_helm',buty:null},bag:[]});
-assert.equal(inv.defense(),12);
+assert.equal(inv.defense(),9);
 inv.loadGear(JSON.parse(JSON.stringify(inv.saveGear())));
-assert.equal(inv.defense(),12);
+assert.equal(inv.defense(),9);

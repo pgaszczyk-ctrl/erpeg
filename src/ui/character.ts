@@ -4,7 +4,7 @@ import {astralParty} from '../party/client';
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
-import { requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
@@ -1126,13 +1126,14 @@ function statRows(id: string, offHand: boolean): StatRow[] {
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
   const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
   const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
-  const out: [string, string][] = [[what, rodzaj ? `+${it.moc}` : String(it.moc)]];
+  const out: StatRow[] = [[what, rodzaj ? `+${it.moc}` : String(it.moc)]];
   const worn = item(gear.equip[it.miejsce]);
   if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
     const d = it.moc - worn.moc;
     out.push([tx('Masz założone', 'Equipped'), `${rodzaj ? '+' : ''}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : tx(', tyle samo', ', same')}`]);
   }
   if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
+  out.push(...pancerzRows(it));
   return out;
 }
 

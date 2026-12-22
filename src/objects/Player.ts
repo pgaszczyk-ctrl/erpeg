@@ -74,6 +74,14 @@ export class Player extends Phaser.GameObjects.Sprite {
   unikY = 0;
   odpornyDo = 0;
   kolejnyUnik = 0;
+  /** Out of breath (content/zasoby.ts ZADYSZKA): from, standing still until, over at. */
+  zadyszkaOd = 0;
+  zadyszkaStoi = 0;
+  zadyszkaDo = 0;
+  /** An ordinary blow slows the walk until then. */
+  ciosDo = 0;
+  /** Płaszcz Kopuły: the field stops one blow until then. */
+  poleDo = 0;
 
   /** `texture`/`anim`: the player's own drawn hero ('hero-me' / 'me'), or the default one. */
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string = TEX.hero, private anim = 'hero') {
@@ -143,6 +151,11 @@ export class Player extends Phaser.GameObjects.Sprite {
     const doMs = ochronaFali === undefined ? this.invulnerableUntil - PLAYER.hurtInvulnerable * (1 - pace)
       : Math.min(this.invulnerableUntil, this.ochronaFaliDo);
     if (now < this.odpornyDo || now < doMs || this.isDead) return false;
+    if (now < this.poleDo) {
+      this.poleDo = 0;
+      this.invulnerableUntil = this.ochronaFaliDo = now + 300; // the burst field covers the same moment
+      return false;
+    }
     // The potion's bonus heart goes first.
     const przed = this.hp + this.extra;
     const fromExtra = Math.min(this.extra, damage);

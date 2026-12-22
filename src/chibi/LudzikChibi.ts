@@ -991,6 +991,11 @@ export class LudzikChibi {
       o = idle > 7000 ? this.z({ oddech: 1, glowaSkret: 0.32 }) : this.z({ oddech: 1 });
       faza = Math.floor((now % 2800) / 700) / 4;
     }
+    // Out of breath: bent over, chest heaving.
+    if (now < player.zadyszkaDo && !cc && !idzie) {
+      o = this.z({ pochyl: 0.5, wykrok: 0.3, oddech: 1 });
+      faza = Math.floor((now % 640) / 160) / 4;
+    }
     const kamera = this.kameraTerenu();
     const unik = now < player.unikDo;
     const t = unik ? (now - player.unikStart) / (player.unikDo - player.unikStart) : 0;

@@ -52,9 +52,10 @@ export const WALKA = {
     mocnyTrafienie: [[1, 80], [2, 83], [3, 86], [5, 92], [10, 97], [15, 99], [20, 100]] as Tabela,
     mocnyMnoznik: 2,
     natychmiast: [[1, 5], [20, 15]] as Tabela,
-    /** Właściciel 8.12.2026 („łuk musi mieć 10% lepszy zasięg i obrażenia”): mnożniki tylko dla łuku/kuszy/pistoletu. */
+    /** Właściciel 8.12.2026 („łuk musi mieć 10% lepszy zasięg i obrażenia”): mnożniki tylko dla łuku/kuszy/pistoletu.
+     *  22.12.2026: obrażenia 1,1 → 1,25 (dystans bije mocniej, ale w lekkim stroju i z zadyszką). */
     zasiegMnoznik: 1.1,
-    obrazeniaMnoznik: 1.1,
+    obrazeniaMnoznik: 1.25,
     /** Tyle strzał wbitych w potwora wraca jako łup, gdy zginie (każda osobno, właściciel 8.12.2026: 80%). */
     zwrotStrzal: 0.8,
   },
@@ -76,6 +77,8 @@ export const WALKA = {
   /** Magia działa tak samo jak łuk (właściciel 6.12.2026), tylko naprowadzanie łapie wroga w szerszym wachlarzu. */
   wachlarzMagii: 100,
   bliskiMnoznik: 0.5,
+  /** Czary: tyle razy mocniej (22.12.2026, razem z zadyszką i lekkim strojem maga). */
+  magiaObrazeniaMnoznik: 1.15,
   /** ATAK bez celowania (klawisz, stuknięcie przycisku): najbliższy widoczny wróg w zasięgu, w dowolną stronę. */
   celAutoStopnie: 180,
   ciosMs: 150,

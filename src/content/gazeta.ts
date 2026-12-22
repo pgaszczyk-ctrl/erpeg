@@ -246,6 +246,10 @@ export interface Wiesc {
 /** „Co nowego” – newest first. Written for players, short and without jargon. Update with each release. */
 export const NOWOSCI: Wiesc[] = [
   {
+    data: '22.12.2026', tytul: { pl: 'Walka z oddechem', en: 'Mind your breath' },
+    tresc: { pl: 'Cios mieczem idzie tam, gdzie idziesz, a stojąc sam wybierasz kierunek. Każdy atak męczy. Gdy zabraknie sił albo many, łapie cię zadyszka: przystajesz i przez chwilę nie walczysz. Wrogowie celują dłużej, więc uciekaj unikiem, a nie bieganiem w kółko. Żelazne zbroje wymagają krzepy, a metal przeszkadza w czarach. Dla magów są trzy nowe płaszcze w bibliotekach, dla łuczników kaftan łowcy w sklepach.', en: 'A sword blow goes the way you walk, and standing still you choose the direction. Every attack tires you. When stamina or mana runs out you lose your breath: you stop and cannot fight for a moment. Enemies track you longer, so dodge instead of running in circles. Iron armour needs Strength, and metal gets in the way of spells. Mages will find three new cloaks in libraries, archers a hunter’s jerkin in shops.' },
+  },
+  {
     data: '07.12.2026', tytul: { pl: 'Rozmowy pisane na żywo', en: 'Talks written as you watch' },
     tresc: { pl: 'Rozmowy i zadania pojawiają się litera po literze. Dotknięcie pokazuje od razu cały akapit, a odpowiedzi czekają, aż przeczytasz wszystko. Tempo zmienisz w Ustawieniach (wolno, normalnie, szybko, od razu). Przy tworzeniu postaci wariant przygody wybierasz z dużych kart – przesuń palcem albo użyj strzałek.', en: 'Talks and quests now appear letter by letter. A tap shows the whole paragraph at once, and the answers wait until you have read it all. Change the pace in Settings (slow, normal, fast, instant). When you create a character, pick the adventure mode from big cards – swipe or use the arrow keys.' },
   },
