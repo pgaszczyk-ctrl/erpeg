@@ -43,7 +43,7 @@
   box-shadow:var(--ramka3),var(--krawedz),7px 8px 0 #0007;
 }
 #rift-hud[data-stage=ask] .rf-icon {height:58px;justify-self:center}
-#rift-hud[data-stage=ask] .rf-title {font:700 18px/1.05 'Pixelify Sans',var(--font-karty)}
+#rift-hud[data-stage=ask] .rf-title {font:700 18px/1.05 'Jersey Exp',var(--font-karty)}
 #rift-hud[data-stage=ask] .rf-sub {font-size:15px;margin-top:5px;font-weight:500}
 #rift-hud .rf-meter {grid-column:1/-1;height:8px;background:#1a110b;border:2px solid #110c08;box-shadow:0 1px #805a31}
 #rift-hud .rf-fill {width:100%;height:100%;transform-origin:left;background:#e4ac49;box-shadow:inset 0 2px #ffdc84,inset 0 -2px #965724}

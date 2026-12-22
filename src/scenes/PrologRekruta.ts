@@ -238,7 +238,7 @@ export class PrologRekruta {
     else if(tex===TEX.target)sprite.setOrigin(.5,1);
     this.objects.push(sprite);
     if (live() && tex !== TEX.target) return;
-    const text = this.h.scene.add.text(at.x,at.y-17,name,{fontFamily:'Alegreya Sans, sans-serif',fontSize:'6px',resolution:4,color:'#fff2d0',backgroundColor:'#241d29',padding:{x:2,y:1}}).setOrigin(.5,1).setDepth(at.y+100);
+    const text = this.h.scene.add.text(at.x,at.y-17,name,{fontFamily:'Jersey Exp, sans-serif',fontSize:'6px',resolution:4,color:'#fff2d0',backgroundColor:'#241d29',padding:{x:2,y:1}}).setOrigin(.5,1).setDepth(at.y+100);
     this.objects.push(text);
     this.nameplates.set(`prolog:${k}`, text);
   }
@@ -271,7 +271,7 @@ export class PrologRekruta {
   /** A short speech bubble over the senior guard, bobbing gently until he is talked to. */
   private callOut(text: string) {
     const at = this.point('mentor'); if (!at) return;
-    const t = this.h.scene.add.text(at.x, at.y - 27, text, { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '7px', resolution: 4,
+    const t = this.h.scene.add.text(at.x, at.y - 27, text, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', resolution: 4,
       color: '#241d29', backgroundColor: '#fff2d0', padding: { x: 3, y: 2 } }).setOrigin(.5, 1).setDepth(at.y + 101);
     piszWTekscie(t, text);
     this.h.scene.tweens.add({ targets: t, y: at.y - 30, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });

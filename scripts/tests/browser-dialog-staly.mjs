@@ -37,7 +37,7 @@ try {
       localStorage.setItem('exp-instalacja-proponowana', '1');
     });
     await p.goto(base + '?lang=pl&ostrosc=1&pogoda=czysto');
-    const go = p.getByRole('button', { name: /Kontynuuj/ });
+    const go = p.getByRole('button', { name: /Kontynuuj|▶ Jam/ });
     await go.waitFor({ timeout: 90000 });
     await p.evaluate(() => document.querySelectorAll('dialog#instalacja').forEach(d => d.remove()));
     await go.click();

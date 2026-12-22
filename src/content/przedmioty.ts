@@ -298,8 +298,10 @@ for (const [id, wartosci] of RODZINY_PANCERZA) {
 /** Kaftan łowcy: pancerz prawie bez zmian, z gwiazdkami rośnie krytyk (KRYTYK_JAKOSCI). */
 {
   const p = PRZEDMIOTY.find(p => p.id === 'kaftan_lowcy')!;
+  // Taken before the getters below replace it on `p` itself – reading p.opis there would call itself forever.
+  const opis = Object.getOwnPropertyDescriptor(p, 'opis')!.get!;
   const kaftan = (q: number) => ({ baza: p.id, jakosc: q, moc: [1, 2, 2, 3, 4][q],
-    get nazwa() { return zGwiazdkami(tx('Kaftan łowcy', 'Hunter’s jerkin'), q); }, get opis() { return p.opis; } });
+    get nazwa() { return zGwiazdkami(tx('Kaftan łowcy', 'Hunter’s jerkin'), q); }, get opis() { return opis.call(p); } });
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ id: `${p.id}_jakosc${q}`, miejsce: p.miejsce, cena: p.cena, stroj: p.stroj, ...kaftan(q) } as Przedmiot);
   Object.defineProperties(p, Object.getOwnPropertyDescriptors(kaftan(1)));
 }

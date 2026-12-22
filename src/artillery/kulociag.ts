@@ -281,7 +281,7 @@ function tablica(g: CanvasRenderingContext2D, nazwa: string) {
   c.height = h;
   const m = c.getContext('2d', { willReadFrequently: true })!;
   let px = 15;
-  const font = (n: number) => `700 ${n}px 'Alegreya Sans', 'Georgia', serif`;
+  const font = (n: number) => `700 ${n}px 'Jersey Exp', serif`;
   m.font = font(px);
   while (px > 7 && m.measureText(nazwa).width > w - 8) m.font = font(--px);
   m.textAlign = 'center';

@@ -518,7 +518,7 @@ class Peer {
       return;
     }
     const label = this.label ??= host.add.text(x,y,this.name.slice(0,24),{
-      fontFamily:'ComicNeue, sans-serif',fontSize:'15px',fontStyle:'bold',
+      fontFamily:'Jersey Exp, sans-serif',fontSize:'15px',fontStyle:'bold',
       color:'#adfff0',stroke:'#11172a',strokeThickness:4,
     }).setOrigin(.5,1).setScale(.25);
     if(this.nearby){

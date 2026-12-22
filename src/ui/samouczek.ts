@@ -11,7 +11,7 @@ const CSS = `
 #samouczek .sm-ring { position: fixed; border-radius: 50%; border: 3px solid #ffd76a; pointer-events: none; animation: sm-puls 1.1s ease-in-out infinite; }
 #samouczek .sm-reka { position: fixed; font-size: 40px; line-height: 1; pointer-events: none; animation: sm-stuk 1.1s ease-in-out infinite; filter: drop-shadow(0 2px 2px #000); }
 #samouczek .sm-tekst { position: fixed; left: 50%; transform: translateX(-50%); max-width: min(86vw, 440px); padding: 12px 16px; border-radius: 10px;
-  background: #2a2230; border: 2px solid #c9a24a; color: #fff2d0; font: 18px/1.35 'Alegreya Sans', system-ui, sans-serif; text-align: center; pointer-events: none; }
+  background: #2a2230; border: 2px solid #c9a24a; color: #fff2d0; font: 18px/1.35 'Jersey Exp', sans-serif; text-align: center; pointer-events: none; }
 @keyframes sm-puls { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.18); opacity: 0.35; } }
 @keyframes sm-stuk { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(-6px, -8px); } }
 @media (prefers-reduced-motion: reduce) { #samouczek .sm-ring, #samouczek .sm-reka { animation: none; } }

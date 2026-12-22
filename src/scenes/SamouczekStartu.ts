@@ -24,7 +24,7 @@ const CSS = `
 #samouczek-krok { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 92px); transform: translateX(-50%); z-index: 7;
   width: max-content; max-width: min(88vw, 460px); padding: 10px 14px 8px; border-radius: 10px; pointer-events: none;
   background: rgba(32, 24, 30, 0.92); border: 2px solid #c9a24a; color: #fff2d0; text-align: center;
-  font: 17px/1.35 'Alegreya Sans', system-ui, sans-serif; box-shadow: 0 3px 10px rgba(0,0,0,0.45); transition: opacity 0.3s; }
+  font: 17px/1.35 'Jersey Exp', sans-serif; box-shadow: 0 3px 10px rgba(0,0,0,0.45); transition: opacity 0.3s; }
 #samouczek-krok.ukryty { opacity: 0; }
 #samouczek-krok .sk-nr { display: block; font-size: 12px; color: #d9b870; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 2px; }
 #samouczek-krok .sk-pomin { pointer-events: auto; margin-top: 6px; background: none; border: 0; color: #c9b38a; font: inherit; font-size: 13px;

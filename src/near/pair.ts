@@ -9,7 +9,7 @@ function screen(){
   const root=document.createElement('div')
   root.id='pair37'
   root.innerHTML=`<style>
-  #pair37{position:fixed;inset:0;z-index:240;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 30% 10%,#23554b,#102622 78%);font:17px/1.45 system-ui;color:#f8eaca;touch-action:pan-y}
+  #pair37{position:fixed;inset:0;z-index:240;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 30% 10%,#23554b,#102622 78%);font:17px/1.45 var(--font-karty);color:#f8eaca;touch-action:pan-y}
   #pair37 article{padding:clamp(16px,4vw,36px);max-width:640px;margin:auto}
   #pair37 h1{font:700 clamp(29px,5vw,47px)/1.04 Georgia;color:#ffdc89;margin:12px 0}
   #pair37 small{letter-spacing:.13em;color:#9be2c8;font-size:12px;font-weight:bold}

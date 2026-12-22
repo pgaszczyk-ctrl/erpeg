@@ -33,8 +33,8 @@ function ask(onQuit: () => void) {
   if (document.getElementById('quit-ask')) return;
   const box = document.createElement('div');
   box.id = 'quit-ask';
-  box.style.cssText = 'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(10,8,14,.7);font-family:monospace;padding:16px;';
-  box.innerHTML = `<div style="background:#1e1a24;border:3px solid #f7c531;border-radius:10px;padding:18px;max-width:420px;color:#fff;font-size:17px;text-align:center"><p style="margin:0 0 16px"></p><div style="display:flex;gap:10px;justify-content:center"><button data-a="stay" style="font:bold 16px monospace;padding:10px 16px;background:#3fa34d;color:#fff;border:2px solid #9be29b;border-radius:8px">${tx('Zostaję', 'Stay')}</button><button data-a="quit" style="font:16px monospace;padding:10px 16px;background:#4a4a55;color:#fff;border:2px solid #999;border-radius:8px">${tx('Wyłącz', 'Quit')}</button></div></div>`;
+  box.style.cssText = 'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(10,8,14,.7);font-family:Jersey Exp,sans-serif;padding:16px;';
+  box.innerHTML = `<div style="background:#1e1a24;border:3px solid #f7c531;border-radius:10px;padding:18px;max-width:420px;color:#fff;font-size:17px;text-align:center"><p style="margin:0 0 16px"></p><div style="display:flex;gap:10px;justify-content:center"><button data-a="stay" style="font:bold 16px Jersey Exp, sans-serif;padding:10px 16px;background:#3fa34d;color:#fff;border:2px solid #9be29b;border-radius:8px">${tx('Zostaję', 'Stay')}</button><button data-a="quit" style="font:16px Jersey Exp, sans-serif;padding:10px 16px;background:#4a4a55;color:#fff;border:2px solid #999;border-radius:8px">${tx('Wyłącz', 'Quit')}</button></div></div>`;
   box.querySelector('p')!.textContent = TEXT();
   box.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).dataset.a;

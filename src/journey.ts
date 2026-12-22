@@ -76,7 +76,7 @@ export function showJourney(j: Journey): Promise<void> {
   document.getElementById('journey')?.remove();
   const box = document.createElement('div');
   box.id = 'journey';
-  box.style.cssText = 'position:fixed;inset:0;z-index:70;background:#141a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;font-family:monospace;color:#fff;text-align:center;';
+  box.style.cssText = 'position:fixed;inset:0;z-index:70;background:#141a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;font-family:Jersey Exp,sans-serif;color:#fff;text-align:center;';
   const icon = j.statek ? '⛴' : j.train ? '🚂' : '🐴';
   box.innerHTML = `
     <div style="font-size:20px;color:#f7c531">${icon} ${j.statek ? 'Na morzu' : 'W drodze'}</div>

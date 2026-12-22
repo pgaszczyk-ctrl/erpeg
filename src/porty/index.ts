@@ -196,7 +196,7 @@ export class Porty{
   this.next=t+180
   const k=this.targets()[0]
   if(!k||dyst(k,this.h.player)>68){this.tag?.setVisible(false);return}
-  this.tag??=this.h.sc.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:'12px',fontStyle:'bold',stroke:'#21182a',strokeThickness:4,color:'#ffe3a3',resolution:2}).setOrigin(.5,1).setDepth(1e7)
+  this.tag??=this.h.sc.add.text(0,0,'',{fontFamily:'Jersey Exp, sans-serif',fontSize:'12px',fontStyle:'bold',stroke:'#21182a',strokeThickness:4,color:'#ffe3a3',resolution:2}).setOrigin(.5,1).setDepth(1e7)
   const cam=this.h.sc.cameras.main
   this.tag.setScale(1.34*OSTROSC/cam.zoomX,1.34*OSTROSC/cam.zoomY).setText(k.label).setPosition(k.x,k.y-25).setVisible(true)
  }

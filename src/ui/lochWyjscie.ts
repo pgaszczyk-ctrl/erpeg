@@ -10,7 +10,7 @@ export function pasekWyjsciaZLochu(wyjdz: () => void) {
         left:50%; transform:translate(-50%,-6px); min-height:32px; max-width:calc(100% - 32px);
         box-sizing:border-box; padding:5px 14px; border:2px solid #1e1a24; border-radius:6px;
         background:#caa052; color:#241b15; box-shadow:0 2px 0 #1e1a24,inset 0 1px 0 #ffe2a0;
-        font:800 14px/1.15 'Alegreya Sans',system-ui,sans-serif; white-space:nowrap; cursor:pointer;
+        font:800 14px/1.15 'Jersey Exp',sans-serif; white-space:nowrap; cursor:pointer;
         touch-action:manipulation; opacity:0; pointer-events:none;
         transition:opacity .9s ease, transform .9s ease; }
       #loch-wyjscie.on { opacity:1; transform:translate(-50%,0); pointer-events:auto; }

@@ -189,7 +189,7 @@ export function bigText(text: string, ms = 2400) {
   const el = layer('demo-big', 'display:flex;align-items:center;justify-content:center;padding:16px;');
   const t = document.createElement('div');
   t.textContent = text;
-  t.style.cssText = `white-space:pre-line;font:bold ${text.length > 30 ? 'clamp(22px,6vw,46px)' : 'clamp(28px,9vw,64px)'} monospace;color:#f7c531;text-align:center;text-shadow:0 0 0 #000,-3px -3px 0 #1e1a24,3px -3px 0 #1e1a24,-3px 3px 0 #1e1a24,3px 3px 0 #1e1a24,0 6px 0 #1e1a24;transform:scale(.3);opacity:0;transition:transform .35s cubic-bezier(.2,1.6,.4,1),opacity .35s;`;
+  t.style.cssText = `white-space:pre-line;font:bold ${text.length > 30 ? 'clamp(22px,6vw,46px)' : 'clamp(28px,9vw,64px)'} Jersey Exp Gruby, sans-serif;color:#f7c531;text-align:center;text-shadow:0 0 0 #000,-3px -3px 0 #1e1a24,3px -3px 0 #1e1a24,-3px 3px 0 #1e1a24,3px 3px 0 #1e1a24,0 6px 0 #1e1a24;transform:scale(.3);opacity:0;transition:transform .35s cubic-bezier(.2,1.6,.4,1),opacity .35s;`;
   el.append(t);
   requestAnimationFrame(() => {
     t.style.transform = 'scale(1)';

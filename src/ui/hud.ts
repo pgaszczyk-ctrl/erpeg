@@ -98,7 +98,7 @@ const STEP = BUTTON + 8;
 const CAMERA_X = CX + 3 - STEP;
 
 const CSS = `
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: 'Pixelify Sans', monospace; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; font-family: 'Jersey Exp', sans-serif; }
 #hud.off { display: none; }
 #hud.dim .hud-m, #hud.dim .hud-plate, #hud.dim .hud-quest, #hud.dim .hud-picks { opacity: 0.45; }
 #hud.dim, #hud.dim * { pointer-events: none !important; }
@@ -112,7 +112,7 @@ const CSS = `
 #hud .hud-vehicle[hidden] { display: none; }
 #hud .hud-vehicle img { position: absolute; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
 #hud .hud-wcount { position: absolute; box-sizing: border-box; background: #1a110b; color: #f1e3c2; text-align: center; font-weight: 700; pointer-events: none;
-  border: 1px solid #b8893b; font: 700 11px/12px 'Pixelify Sans', monospace; height: 14px; min-width: 16px; padding: 0 3px; white-space: nowrap; }
+  border: 1px solid #b8893b; font: 700 11px/12px 'Jersey Exp', sans-serif; height: 14px; min-width: 16px; padding: 0 3px; white-space: nowrap; }
 #hud .hud-wcount.warn { background: #7a1e14; color: #ffe0d8; }
 #hud .hud-wcount:empty { display: none; }
 #hud .hud-heal.low { animation: hud-pulse 0.9s ease-in-out infinite; }
@@ -578,7 +578,7 @@ function layout() {
   // The count stays readable however small the machine is.
   Object.assign(parts.count.style, {
     left: `${(CX + railExtra + 21) * s}px`, top: `${(HY + 18) * s}px`, minWidth: '16px', height: '14px', padding: '0 3px',
-    border: '1px solid #b8893b', font: "700 11px/12px 'Pixelify Sans', monospace",
+    border: '1px solid #b8893b', font: "700 11px/12px 'Jersey Exp', sans-serif",
   });
   if (machineV5) machineV5.layout();
   // The ☰ button top left, or the telescopic HUD's portrait + EXP tube there.

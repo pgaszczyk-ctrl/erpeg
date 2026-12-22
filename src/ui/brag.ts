@@ -100,16 +100,16 @@ function drawCard(shot: HTMLCanvasElement | null | undefined, name: string, b: B
     ctx.fillRect(-330, 39, 660, 5);
     ctx.fillStyle = '#fff2c8';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 30px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = 'bold 30px Jersey Exp, sans-serif';
     ctx.fillText(tx('📖 NOWY W KSIĘDZE', '📖 NEW IN THE BOOK'), 0, -6);
-    ctx.font = 'bold 26px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = 'bold 26px Jersey Exp, sans-serif';
     ctx.fillText(b.wstazka, 0, 28);
     ctx.restore();
   }
   // Words.
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff2a8';
-  ctx.font = 'bold 54px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = 'bold 54px Jersey Exp, sans-serif';
   let y = BOK - 380;
   if (b.top) {
     ctx.fillText(b.top, BOK / 2, y);
@@ -117,18 +117,18 @@ function drawCard(shot: HTMLCanvasElement | null | undefined, name: string, b: B
   }
   ctx.fillStyle = '#f7c531';
   const size = b.podpis ? 70 : 96;
-  ctx.font = `bold ${size}px ui-monospace, Menlo, Consolas, monospace`;
+  ctx.font = `bold ${size}px Jersey Exp, sans-serif`;
   if (b.podpis) y += 30;
   for (const line of wrap(ctx, b.title, BOK - 120).slice(0, 3)) {
     y += size;
     ctx.fillText(line, BOK / 2, y);
   }
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 50px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = 'bold 50px Jersey Exp, sans-serif';
   y += 72;
   ctx.fillText(name, BOK / 2, y);
   ctx.fillStyle = '#c9c3d6';
-  ctx.font = '34px ui-monospace, Menlo, Consolas, monospace';
+  ctx.font = '34px Jersey Exp, sans-serif';
   const date = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
   if (b.sub) ctx.fillText(b.sub, BOK / 2, BOK - 92);
   ctx.fillText(`${date} · exp-lore.app`, BOK / 2, BOK - 44);

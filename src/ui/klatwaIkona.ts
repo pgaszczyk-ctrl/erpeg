@@ -30,7 +30,7 @@ export function ikonaKlatwy(t: 'udar' | 'pech' | null, sekundy = 0, toast?: (s: 
       + 'animation:klatwaPuls 1.6s ease-in-out infinite;';
     const s = document.createElement('style');
     s.textContent = '@keyframes klatwaPuls{0%,100%{box-shadow:0 0 0 1px #1e1a24,0 0 0 0 rgba(200,40,40,.0)}50%{box-shadow:0 0 0 1px #1e1a24,0 0 8px 2px rgba(200,40,40,.55)}}'
-      + '#klatwa-ikona b{position:absolute;right:-6px;bottom:-6px;font:700 10px/1 "Pixelify Sans",sans-serif;color:#fff;background:#1e1a24;border-radius:6px;padding:1px 3px}';
+      + '#klatwa-ikona b{position:absolute;right:-6px;bottom:-6px;font:700 10px/1 "Jersey Exp",sans-serif;color:#fff;background:#1e1a24;border-radius:6px;padding:1px 3px}';
     el.append(s);
     el.addEventListener('pointerdown', (ev) => { ev.stopPropagation(); if (typ) toast?.(`${KLATWA_TEKSTY[typ].nazwa()}: ${KLATWA_TEKSTY[typ].opis()}`); });
     document.body.append(el);

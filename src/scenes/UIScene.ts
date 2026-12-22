@@ -53,7 +53,9 @@ import { OSTROSC, poziomPrzyblizenia } from '../screen';
 import { loadingMapVisible, loadingGame } from '../ui/loadingMap';
 
 /** Font of the dialogs (index.html loads it from Google Fonts; BootScene waits for it). */
-export const DIALOG_FONT = '"Alegreya Sans", "Trebuchet MS", sans-serif';
+export const DIALOG_FONT = '"Jersey Exp", sans-serif';
+/** The bold cut of the game's font, for headings only. */
+export const NAGLOWEK_FONT = '"Jersey Exp Gruby", "Jersey Exp", sans-serif';
 const KOLOR_ZADANIA = '#e0935a';
 import { session } from '../quests';
 import { offline } from '../api';
@@ -141,7 +143,6 @@ export class UIScene extends Phaser.Scene {
   }
 
   create() {
-    void document.fonts?.load("italic 19px 'Alegreya Sans'").catch(() => {});
     // Hitch log: each method and helper gets its own section (src/odcinki.ts).
     mierzScene(this, 'u');
     for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'u'));
@@ -185,7 +186,7 @@ export class UIScene extends Phaser.Scene {
       .text(0, 0, '☰', { fontFamily: 'sans-serif', fontSize: `${12 * this.ui}px`, color: '#ffffff', stroke: '#1e1a24', strokeThickness: this.ui * 2 })
       .setOrigin(0, 0);
     const label = (size: number, color = '#ffffff') =>
-      this.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: `${size}px`, color, stroke: '#1e1a24', strokeThickness: 4, align: 'center' });
+      this.add.text(0, 0, '', { fontFamily: 'Jersey Exp, sans-serif', fontSize: `${size}px`, color, stroke: '#1e1a24', strokeThickness: 4, align: 'center' });
     this.goalText = label(14, '#fff2a8').setOrigin(0.5, 0);
     this.arrows = [0, 1, 2, 3].map(() => this.add.image(0, 0, TEX.arrow).setScale(this.ui).setVisible(false));
     this.toastText = label(18, '#ffffff').setOrigin(0.5).setAlpha(0).setDepth(10);
@@ -329,7 +330,7 @@ export class UIScene extends Phaser.Scene {
     if (!window.matchMedia('(pointer: coarse)').matches) {
       const hint = this.add
         .text(this.view.width / 2, this.view.height - 12, (() => { const r = rangedWeapon(); const pl = r ? (r.rodzaj === 'magia' ? 'czar' : 'strzał') : 'miecz', en = r ? (r.rodzaj === 'magia' ? 'spell' : 'shot') : 'sword'; return tx(`WASD / strzałki – ruch    SPACJA lub klik – ${pl}    ${skroty.moc} – umiejętność    ${skroty.akcja} – akcja    ${skroty.unik} – unik`, `WASD / arrows – move    SPACE or click – ${en}    ${skroty.moc} – skill    ${skroty.akcja} – action    ${skroty.unik} – dodge`); })(), {
-          fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 4,
+          fontFamily: 'Jersey Exp, sans-serif', fontSize: '14px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 4,
         })
         .setOrigin(0.5, 1);
       this.tweens.add({ targets: hint, alpha: 0, delay: 6000, duration: 1000 });
@@ -348,10 +349,10 @@ export class UIScene extends Phaser.Scene {
     this.levelPopup = popup;
     this.toastText.setY(height * .17);
     const big = this.add
-      .text(0, 0, wygrana ? tx('Zwycięstwo!', 'Victory!') : tx(`Poziom ${level}!`, `Level ${level}!`), { fontFamily: 'monospace', fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
+      .text(0, 0, wygrana ? tx('Zwycięstwo!', 'Victory!') : tx(`Poziom ${level}!`, `Level ${level}!`), { fontFamily: NAGLOWEK_FONT, fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
       .setOrigin(0.5).setScale(0.2).setAlpha(0);
     const sub = wygrana ? null : this.add
-      .text(0, big.height * 0.75, tx('⭐ Awans! ⭐', '⭐ Level up! ⭐'), { fontFamily: 'monospace', fontSize: '20px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 5 })
+      .text(0, big.height * 0.75, tx('⭐ Awans! ⭐', '⭐ Level up! ⭐'), { fontFamily: 'Jersey Exp, sans-serif', fontSize: '20px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 5 })
       .setOrigin(0.5).setAlpha(0);
     // A burst of stars around it.
     const burst: Phaser.GameObjects.Image[] = [];
@@ -905,7 +906,7 @@ export class UIScene extends Phaser.Scene {
     const w = Math.min(width - 24, 620);
     const P = d.kto ? (this.touch ? 60 : 78) : 0;
     const side = P ? P + 10 : 0;
-    const t = this.add.text(0, 0, d.title, { fontFamily: DIALOG_FONT, fontSize: '23px', fontStyle: 'bold', wordWrap: { width: w - 32 - 2 * side } });
+    const t = this.add.text(0, 0, d.title, { fontFamily: NAGLOWEK_FONT, fontSize: '23px', wordWrap: { width: w - 32 - 2 * side } });
     const headH = Math.max(t.height, P);
     t.destroy();
     const stacked = przyciski > 2;
@@ -983,8 +984,7 @@ export class UIScene extends Phaser.Scene {
     // Portraits (owner 12 Oct 2026; every server since 1.032): who speaks on the left, the hero on the right.
     const P = d.kto ? (this.touch ? 60 : 78) : 0;
     const side = P ? P + 10 : 0;
-    // A book-like readable font (owner 7.10.2026: the monospace dialogs were „zbyt nieczytelne”).
-    const title = this.add.text(tekstX + side, 0, d.title, { fontFamily: DIALOG_FONT, fontSize: '23px', fontStyle: 'bold', color: '#f7c531', wordWrap: { width: tekstW - 2 * side } });
+    const title = this.add.text(tekstX + side, 0, d.title, { fontFamily: NAGLOWEK_FONT, fontSize: '23px', color: '#f7c531', wordWrap: { width: tekstW - 2 * side } });
     if (kwestia?.prawa) title.setX(tekstX + tekstW - title.width);
     const btnH = kwestia && height < 460 ? 38 : 44;
     // Up to two buttons side by side; longer lists (a shop) one under another.
@@ -1087,7 +1087,7 @@ export class UIScene extends Phaser.Scene {
       if (linia.includes(ZNAK_ZADANIA)) zadanie = true;
       else if (!linia.trim()) zadanie = false;
       const t = this.add.text(tekstX, cursorY, linia.split(ZNAK_ZADANIA).join(''), zadanie
-        ? { fontFamily: DIALOG_FONT, fontSize: '19px', fontStyle: 'italic', color: KOLOR_ZADANIA }
+        ? { fontFamily: DIALOG_FONT, fontSize: '19px', color: KOLOR_ZADANIA }
         : { fontFamily: DIALOG_FONT, fontSize: '19px', color: '#f6eedb' });
       if (kwestia?.prawa) t.setX(tekstX + tekstW - t.width);
       scrollRows.push({ y: cursorY, h: lineH, objs: [t], texts: [t] });
@@ -1646,15 +1646,15 @@ export class UIScene extends Phaser.Scene {
     const s = this.hud;
     const bg = this.add.rectangle(0, 0, width, height, 0x000000, 0.7).setOrigin(0);
     const title = this.add
-      .text(width / 2, 0, 'Zginąłeś!', { fontFamily: 'monospace', fontSize: '42px', color: '#e43b44', stroke: '#000', strokeThickness: 6 })
+      .text(width / 2, 0, 'Zginąłeś!', { fontFamily: NAGLOWEK_FONT, fontSize: '42px', color: '#e43b44', stroke: '#000', strokeThickness: 6 })
       .setOrigin(0.5, 0);
     const info = this.add
       .text(width / 2, 0, `Zdobyte doświadczenie: ${s?.exp ?? 0} EXP`, {
-        fontFamily: 'monospace', fontSize: '17px', color: '#ffffff', align: 'center', wordWrap: { width: width - 40 }, lineSpacing: 4,
+        fontFamily: 'Jersey Exp, sans-serif', fontSize: '17px', color: '#ffffff', align: 'center', wordWrap: { width: width - 40 }, lineSpacing: 4,
       })
       .setOrigin(0.5, 0);
     const sub = this.add
-      .text(width / 2, 0, 'Dotknij ekranu, kliknij lub naciśnij spację', { fontFamily: 'monospace', fontSize: '15px', color: '#bbbbbb', align: 'center', wordWrap: { width: width - 40 } })
+      .text(width / 2, 0, 'Dotknij ekranu, kliknij lub naciśnij spację', { fontFamily: 'Jersey Exp, sans-serif', fontSize: '15px', color: '#bbbbbb', align: 'center', wordWrap: { width: width - 40 } })
       .setOrigin(0.5, 0);
     // Stack the three texts in the middle of the screen.
     const gap = 24;

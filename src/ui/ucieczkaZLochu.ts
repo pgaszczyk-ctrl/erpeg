@@ -43,7 +43,7 @@ export function animacjaUcieczki(ms: number): { zamknij: () => void } {
   cv.style.cssText = 'image-rendering:pixelated;display:block;max-width:100%';
   const napis = document.createElement('div');
   napis.textContent = LOCH_TEKSTY.uciekaszNapis;
-  napis.style.cssText = "margin-top:14px;color:#f3e2b8;font:700 17px/1.2 'Alegreya Sans',system-ui,sans-serif;text-shadow:0 2px 0 #000;letter-spacing:.02em";
+  napis.style.cssText = "margin-top:14px;color:#f3e2b8;font:700 17px/1.2 'Jersey Exp',sans-serif;text-shadow:0 2px 0 #000;letter-spacing:.02em";
   el.append(cv, napis);
   for (const t of ['pointerdown', 'pointerup', 'click', 'touchstart', 'keydown']) el.addEventListener(t, (e) => e.stopPropagation());
   document.body.append(el);

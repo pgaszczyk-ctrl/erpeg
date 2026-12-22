@@ -424,7 +424,7 @@ export class Elzet {
       s.setScale(s.scaleX, s.scaleY * 0.78).setAngle(-6).setTint(0xa8a4a0);
     }
     const imie = k >= KROK.szuka && !session.flagi.elzet_bez_robota ? ELZET.imie : 'Robot';
-    this.napis = sc.add.text(at.x, at.y - 30 * SKALA_POSTACI, imie, { fontFamily: 'monospace', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
+    this.napis = sc.add.text(at.x, at.y - 30 * SKALA_POSTACI, imie, { fontFamily: 'Jersey Exp, sans-serif', fontSize: '7px', color: '#fff8e0', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 })
       .setOrigin(0.5, 1).setDepth(1_150_000).setVisible(!live());
   }
 

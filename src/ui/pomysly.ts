@@ -21,7 +21,7 @@ export function przybijPomysl(ramka: HTMLElement, miejsce: HTMLElement = ramka) 
   box-shadow: 3px 5px 0 #21160d88, inset 0 0 0 3px #8e5e2624;
   color: #483019;
   transform: rotate(2deg);
-  font: 700 17px/1.05 'Alegreya Sans', sans-serif;
+  font: 700 17px/1.05 'Jersey Exp', sans-serif;
   cursor: pointer;
 }
 #tablica .tb-pomysl::before {
@@ -60,7 +60,7 @@ export function przybijPomysl(ramka: HTMLElement, miejsce: HTMLElement = ramka) 
 #tablica .tb-pomysl-hint::before { content: attr(data-label); }
 #tablica .tb-pomysl-dialog { z-index:4; }
 #tablica .tb-pomysl-dialog .tb-papier { box-sizing:border-box; transform:none; clip-path:none; max-height:90%; }
-#tablica .tb-pomysl-dialog textarea { box-sizing:border-box; width:100%; min-height:100px; max-height:25vh; resize:vertical; font:16px 'Alegreya Sans',sans-serif; padding:8px; color:#302315; background:#fffaf0; }
+#tablica .tb-pomysl-dialog textarea { box-sizing:border-box; width:100%; min-height:100px; max-height:25vh; resize:vertical; font:16px 'Jersey Exp',sans-serif; padding:8px; color:#302315; background:#fffaf0; }
 #tablica .tb-pomysl-dialog button:disabled { opacity:.55; cursor:default; }
 `;
   ramka.append(styl);

@@ -54,7 +54,7 @@ export interface LiveZasoby {
 export const ODSTEP_OD_KRAWEDZI = 40;
 
 const CSS = `
-#hud-ster{position:fixed;inset:0;z-index:6;pointer-events:none;font-family:'Alegreya Sans',system-ui,sans-serif}
+#hud-ster{position:fixed;inset:0;z-index:6;pointer-events:none;font-family:'Jersey Exp',sans-serif}
 #hud-ster.off{display:none}#hud-ster.dim{opacity:.4}#hud-ster.dim *{pointer-events:none!important}
 #hud-ster .hs{position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
   border-radius:50%;display:grid;place-items:center;cursor:pointer;padding:0;color:#fff3ce}
@@ -76,16 +76,16 @@ const CSS = `
 #hud-ster .hs-miernik .iskra{fill:#fffbe6;stroke:#f7c531;stroke-width:1;opacity:0;shape-rendering:crispEdges}
 #hud-ster .hs-miernik .iskra.blysk{animation:hs-iskra .6s steps(4) both}
 @keyframes hs-iskra{0%{opacity:1;fill:#ffffff}50%{opacity:1;fill:#fff1a8}100%{opacity:0}}
-#hud-ster .hs-miernik text{font:800 11px 'Alegreya Sans',sans-serif;fill:#f7c531;stroke:#1e1a24;stroke-width:3;paint-order:stroke}
+#hud-ster .hs-miernik text{font:800 11px 'Jersey Exp',sans-serif;fill:#f7c531;stroke:#1e1a24;stroke-width:3;paint-order:stroke}
 #hud-ster .hs-amm{position:absolute;left:50%;transform:translateX(-50%);bottom:-34px;padding:1px 7px;border-radius:9px;background:#24170b;border:1px solid #c9973f;
-  color:#ffe6a8;font:800 12px/16px 'Alegreya Sans',sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 0 #1e1a24}
+  color:#ffe6a8;font:800 12px/16px 'Jersey Exp',sans-serif;white-space:nowrap;pointer-events:none;box-shadow:0 1px 0 #1e1a24}
 #hud-ster .hs-amm.malo{color:#ff8a7a;border-color:#d9534f}
 @media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-amm{bottom:-27px}}
 html body.hud-kompakt #hud-ster .hs-amm{bottom:2px;font-size:11px;line-height:14px}
-#hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Alegreya Sans',sans-serif;letter-spacing:1px;
+#hud-ster small{position:absolute;left:50%;transform:translateX(-50%);bottom:-17px;font:800 10px/1 'Jersey Exp',sans-serif;letter-spacing:1px;
   color:#fff3ce;text-shadow:0 1px 0 #000,0 0 3px #000;white-space:nowrap;pointer-events:none}
 #hud-ster .hs-cel{position:absolute;top:calc(7px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(222px,calc(100% - 255px));box-sizing:border-box;padding:2px 7px 5px;
-  color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:500 14px/18px 'Alegreya Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  color:#ffe2a1;background:#24202bed;border:2px solid #14111b;border-radius:6px;box-shadow:inset 0 0 0 1px #926335;text-align:center;font:500 14px/18px 'Jersey Exp',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hud-ster .hs-cel:empty{display:none}
 #hud-ster .hs-cel.lider{font-weight:900;color:#ffda74;-webkit-text-stroke:.35px currentColor}
 #hud-ster .hs-cel:after{content:"";display:block;height:5px;border:1px solid #100d1c;
@@ -110,7 +110,7 @@ html body.hud-kompakt #hud-ster .hs-unik{right:calc(var(--kr) + 137px * var(--k)
 #hud-ster .hs-akcja svg{width:100%;height:100%}
 #hud-ster .nie{filter:grayscale(.85) brightness(.7)}
 #hud-ster .hs-n{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;border-radius:9px;background:#24170b;border:1px solid #c9973f;
-  font:700 11px/16px sans-serif;color:#fff;text-align:center;pointer-events:none}
+  font:700 11px/16px var(--font-karty);color:#fff;text-align:center;pointer-events:none}
 #hud-ster .hs-cd{position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(rgba(0,0,0,.55) var(--cd,0%),transparent 0)}
 @media (max-height:420px), (orientation:portrait) and (pointer:coarse){#hud-ster .hs-atak{bottom:calc(30px + env(safe-area-inset-bottom));width:90px;height:90px}
   #hud-ster .hs-spec{bottom:calc(32px + env(safe-area-inset-bottom));right:calc(${142 + ODSTEP_OD_KRAWEDZI}px + env(safe-area-inset-right));width:62px;height:62px}
@@ -137,7 +137,7 @@ html body.hud-kompakt #hud-ster .hs-akcja:not(.gotowa),html body.hud-kompakt #hu
 html body.hud-kompakt #hud-ster .hs-akcja.gotowa{opacity:.95}
 /* The verb of the selected object (owner, 30 Nov 2026: „przycisk pokazuje napis Zbierz jabłka albo Ścinaj”) – above the
    button, also on the compact HUD where the other labels are hidden. */
-#hud-ster .hs-anapis{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:800 12px/1 'Alegreya Sans',sans-serif;
+#hud-ster .hs-anapis{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);font:800 12px/1 'Jersey Exp',sans-serif;
   color:#fff3ce;background:#272224;border:2px solid #171519;padding:3px 6px;white-space:nowrap;pointer-events:none;text-shadow:0 1px 0 #000}
 #hud-ster .hs-anapis[hidden]{display:none}
 /* Desktop HUD stacks HEAL right above ACT: the plate goes to the left of the button there. */
@@ -146,7 +146,7 @@ html body.hud-kompakt #hud-ster .hs-anapis{font-size:calc(11px * var(--k))}
 html body.hud-kompakt #hud-ster .hs-picker{right:calc(var(--kr) + 168px * var(--k))!important;bottom:calc(var(--kb) + 26px * var(--k))!important;width:calc(78px * var(--k))!important}
 #hud-ster .hs-koszt{display:none}
 html body.hud-kompakt #hud-ster .hs-koszt:not(:empty){display:block;position:absolute;right:0;bottom:2px;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
-  border:2px solid #19171b;border-radius:3px;background:#e4b34c;color:#201a17;font:900 10px/12px sans-serif;text-align:center;pointer-events:none}
+  border:2px solid #19171b;border-radius:3px;background:#e4b34c;color:#201a17;font:900 10px/12px var(--font-karty);text-align:center;pointer-events:none}
 html body.hud-kompakt #hud-ster .hs-koszt.czeka{background:#302b28;color:#fff1c9}
 `;
 

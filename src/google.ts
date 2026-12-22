@@ -298,10 +298,10 @@ export async function emailReset(email: string) {
 
 /** The page the reset link opens: a form for the new password. */
 function newPasswordPage(token: string) {
-  const css = 'font:18px monospace;color:#fff;background:#1b2a1b;padding:40px;text-align:center;min-height:100vh;box-sizing:border-box';
+  const css = 'font:18px Jersey Exp, sans-serif;color:#fff;background:#1b2a1b;padding:40px;text-align:center;min-height:100vh;box-sizing:border-box';
   document.body.innerHTML = `<form style="${css}"><p>🔑 ${tx('Nowe hasło do konta gry', 'New password for your game account')}</p>
-    <input type="password" autocomplete="new-password" minlength="8" required style="font:18px monospace;padding:8px;width:260px"><br><br>
-    <button style="font:18px monospace;padding:8px 20px">${tx('Zapisz', 'Save')}</button><p class="msg"></p></form>`;
+    <input type="password" autocomplete="new-password" minlength="8" required style="font:18px Jersey Exp, sans-serif;padding:8px;width:260px"><br><br>
+    <button style="font:18px Jersey Exp, sans-serif;padding:8px 20px">${tx('Zapisz', 'Save')}</button><p class="msg"></p></form>`;
   const form = document.querySelector('form')!;
   const msg = form.querySelector('.msg')!;
   form.onsubmit = async (e) => {

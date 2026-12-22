@@ -313,7 +313,7 @@ export class Drogowskazy {
     if (najblizszy?.napis) najblizszy.napis.setVisible(true);
     else if (najblizszy) {
       const z = najblizszy;
-      z.napis = this.scene.add.text(z.x, z.y - 34, this.opis(z), { fontFamily: 'Alegreya Sans, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center', wordWrap: { width: 520 } })
+      z.napis = this.scene.add.text(z.x, z.y - 34, this.opis(z), { fontFamily: 'Jersey Exp, sans-serif', fontSize: '22px', color: '#ffe9c7', stroke: '#1e1a24', strokeThickness: 5, align: 'center', wordWrap: { width: 520 } })
         .setOrigin(0.5, 1).setScale(0.25).setResolution(2).setDepth(1_040_000);
     }
   }

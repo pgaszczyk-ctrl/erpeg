@@ -91,7 +91,7 @@ export class DemoRun {
     d.textContent = DEMO_TEKSTY.sterowanie;
     Object.assign(d.style, {
       position: 'fixed', left: '50%', bottom: '28px', transform: 'translateX(-50%)', zIndex: '8', pointerEvents: 'none',
-      font: "600 18px/1.3 'Alegreya Sans', sans-serif", color: '#fff4d0', background: '#1e1a24e8', border: '2px solid #e9c46a',
+      font: "600 18px/1.3 'Jersey Exp', sans-serif", color: '#fff4d0', background: '#1e1a24e8', border: '2px solid #e9c46a',
       borderRadius: '12px', padding: '10px 16px', boxShadow: '0 4px 14px #0009', whiteSpace: 'nowrap',
     });
     document.body.append(d);
@@ -208,7 +208,7 @@ export class DemoRun {
     }
     if (!this.hint) {
       this.hint = this.scene.add.text(0, 0, DEMO_TEKSTY.podpowiedz, {
-        fontFamily: '"Alegreya Sans", sans-serif', fontSize: '22px', fontStyle: 'bold', color: '#fff2a8',
+        fontFamily: '"Jersey Exp Gruby", sans-serif', fontSize: '22px', fontStyle: 'bold', color: '#fff2a8',
         stroke: '#1e1a24', strokeThickness: 5, align: 'center', resolution: 3,
       }).setOrigin(0.5, 0).setDepth(1_250_000).setScale(1 / 3);
       this.scene.tweens.add({ targets: this.hint, alpha: 0.55, duration: 650, yoyo: true, repeat: -1 });

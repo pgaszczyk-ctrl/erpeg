@@ -246,7 +246,7 @@ class Okolica {
         if (x < 0 || y < 0 || x > c.width || y > c.height) continue;
         const duzy = n.r >= 20 || n.stolica;
         const f = (duzy ? 15 : 12.5) * dpr;
-        g.font = `${duzy ? 700 : 600} ${f}px 'Alegreya Sans', Georgia, serif`;
+        g.font = `${duzy ? 700 : 600} ${f}px 'Jersey Exp', serif`;
         const w = g.measureText(n.t).width, h = f * 1.2;
         const ty = y - (n.r >= 20 ? 0 : f * 0.9);
         const box = { x: x - w / 2 - 4, y: ty - h / 2, w: w + 8, h };

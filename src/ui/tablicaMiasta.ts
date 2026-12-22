@@ -73,7 +73,7 @@ const STYL = `
   box-shadow: 0 0 0 2px #1e1a24, 0 0 0 6px #b8862b, inset 0 0 0 1px #f2d488, 0 0 0 8px #1e1a24, 9px 9px 0 8px rgba(0,0,0,.45); }
 #tablica .tb-gora { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 0 8px; position: relative; }
 #tablica .tb-gora span { padding: 3px 26px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: 700 19px 'Pixelify Sans', sans-serif; letter-spacing: 2px; color: #3a2210; text-transform: uppercase;
+  font: 700 19px 'Jersey Exp Gruby', sans-serif; letter-spacing: 2px; color: #3a2210; text-transform: uppercase;
   background: #d9a441; box-shadow: 0 0 0 2px #1e1a24, inset 0 2px 0 #f5d98a, inset 0 -2px 0 #9c6a22, 4px 4px 0 2px rgba(0,0,0,.35); }
 #tablica .tb-gora button { position: absolute; right: 0; top: -2px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #1e1a24;
   background: radial-gradient(circle at 35% 30%, #f5d98a, #c8962e 60%, #8a6020); color: #2a1808;
@@ -84,17 +84,17 @@ const STYL = `
 #tablica canvas { display: block; touch-action: none; cursor: pointer; box-shadow: 0 0 0 2px #1e1a24, inset 0 0 0 1px #000; }
 #tablica .tb-karta { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(92%, 360px);
   background: linear-gradient(180deg, #5a3a1e, #3e2412); color: #f6e6c2; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
-  font: 16px 'Alegreya Sans', sans-serif; border-radius: 3px;
+  font: 16px 'Jersey Exp', sans-serif; border-radius: 3px;
   box-shadow: 0 0 0 2px #1e1a24, 0 0 0 4px #c8962e, 0 0 0 6px #1e1a24, 5px 5px 0 6px rgba(0,0,0,.4); }
 #tablica .tb-karta b { font-size: 18px; color: #f5d98a; }
 #tablica .tb-karta small { opacity: .85; font-size: 14px; }
 #tablica .tb-karta div { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
-#tablica .tb-karta button { font: 700 16px 'Alegreya Sans', sans-serif; min-height: 44px; padding: 0 14px; border: 2px solid #1e1a24; border-radius: 3px;
+#tablica .tb-karta button { font: 700 16px 'Jersey Exp', sans-serif; min-height: 44px; padding: 0 14px; border: 2px solid #1e1a24; border-radius: 3px;
   background: linear-gradient(180deg, #f5d98a, #c8962e); color: #2a1808; cursor: pointer; box-shadow: inset 0 -3px 0 #8a6020; }
 #tablica .tb-karta button.tb-cicho { background: linear-gradient(180deg, #8fb0a0, #5f8070); min-width: 44px; }
 /* The note nailed over the board's top-left corner (code-drawn until the artist's order 47 part C). */
 #tablica .tb-kartka { position: absolute; left: -14px; top: -12px; z-index: 2; width: 104px; min-height: 76px; padding: 14px 8px 8px; cursor: pointer;
-  font: 600 12px 'Alegreya Sans', sans-serif; color: #3a2a1c; transform: rotate(-4deg); transition: transform .15s;
+  font: 600 12px 'Jersey Exp', sans-serif; color: #3a2a1c; transform: rotate(-4deg); transition: transform .15s;
   box-shadow: 3px 4px 0 rgba(0,0,0,.35); background: #efe2c0; clip-path: polygon(0 3%, 12% 0, 30% 2%, 52% 0, 70% 3%, 88% 0, 100% 2%, 98% 30%, 100% 62%, 97% 100%, 74% 97%, 50% 100%, 26% 96%, 4% 100%, 2% 66%, 0 34%); }
 #tablica .tb-kartka:hover, #tablica .tb-kartka:focus-visible { transform: rotate(-1deg) translateY(-4px) scale(1.05); outline: none; }
 #tablica .tb-kartka b { display: block; font-size: 13px; line-height: 1.1; margin-bottom: 3px; }
@@ -105,20 +105,20 @@ const STYL = `
 #tablica .tb-kartka.urzedowa, #tablica .tb-kartka-duza.urzedowa .tb-papier { background: #f6f1e4; }
 #tablica .tb-kartka.stara, #tablica .tb-kartka-duza.stara .tb-papier { background: #dcc48e; }
 #tablica .tb-kartka.wzieta { filter: saturate(.6) brightness(.85); }
-#tablica .tb-pieczec { position: absolute; right: 6px; bottom: 6px; font: 700 11px 'Pixelify Sans', sans-serif; color: #b0262c;
+#tablica .tb-pieczec { position: absolute; right: 6px; bottom: 6px; font: 700 11px 'Jersey Exp', sans-serif; color: #b0262c;
   border: 2px solid #b0262c; padding: 1px 4px; transform: rotate(-12deg); opacity: .85; letter-spacing: 1px; }
 #tablica .tb-kartka-duza { z-index:3; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10,8,14,.45); }
 #tablica .tb-papier { position: relative; width: min(88%, 380px); max-height: 86%; overflow: auto; padding: 26px 20px 16px; background: #efe2c0; color: #3a2a1c;
-  font: 16px 'Alegreya Sans', sans-serif; box-shadow: 6px 7px 0 rgba(0,0,0,.4); transform: rotate(-1.5deg);
+  font: 16px 'Jersey Exp', sans-serif; box-shadow: 6px 7px 0 rgba(0,0,0,.4); transform: rotate(-1.5deg);
   clip-path: polygon(0 2%, 12% 0, 30% 1.5%, 52% 0, 70% 2%, 88% 0, 100% 1.5%, 99% 30%, 100% 62%, 98.5% 100%, 74% 98%, 50% 100%, 26% 97.5%, 3% 100%, 1% 66%, 0 34%); }
 #tablica .tb-papier::before { content: ''; position: absolute; left: 50%; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #f5d98a, #8a6020 70%); box-shadow: 0 0 0 1px #1e1a24; }
-#tablica .tb-papier h3 { margin: 0 0 8px; font: 700 20px 'Playfair Display', 'Alegreya Sans', serif; text-align: center; }
-#tablica .tb-papier .tb-gonczy-naglowek { text-align: center; font: 700 13px 'Pixelify Sans', sans-serif; letter-spacing: 3px; color: #7a1a1e; margin-bottom: 4px; }
+#tablica .tb-papier h3 { margin: 0 0 8px; font: 700 20px var(--font-naglowki); text-align: center; }
+#tablica .tb-papier .tb-gonczy-naglowek { text-align: center; font: 700 13px 'Jersey Exp', sans-serif; letter-spacing: 3px; color: #7a1a1e; margin-bottom: 4px; }
 #tablica .tb-papier p { margin: 0 0 10px; line-height: 1.35; }
 #tablica .tb-papier .tb-zleca { font-size: 14px; opacity: .8; }
 #tablica .tb-papier div { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
-#tablica .tb-papier button { font: 700 16px 'Alegreya Sans', sans-serif; min-height: 44px; padding: 0 16px; border: 2px solid #1e1a24; border-radius: 3px;
+#tablica .tb-papier button { font: 700 16px 'Jersey Exp', sans-serif; min-height: 44px; padding: 0 16px; border: 2px solid #1e1a24; border-radius: 3px;
   background: linear-gradient(180deg, #f5d98a, #c8962e); color: #2a1808; cursor: pointer; box-shadow: inset 0 -3px 0 #8a6020; }
 #tablica .tb-papier button.tb-cicho { background: linear-gradient(180deg, #8fb0a0, #5f8070); }
 `;
@@ -209,8 +209,8 @@ export function otworzTablice(h: TablicaHost, onClose?: () => void) {
 
   let rys = rysujPlan(h, W, H, dpr);
   // The game's pixel font may still be on its way: draw again once it's in.
-  if (document.fonts && !document.fonts.check("16px 'Pixelify Sans'"))
-    void Promise.all([document.fonts.load("700 16px 'Pixelify Sans'"), document.fonts.load("500 14px 'Pixelify Sans'")]).then(() => {
+  if (document.fonts && !document.fonts.check("16px 'Jersey Exp'"))
+    void Promise.all([document.fonts.load("700 16px 'Jersey Exp'"), document.fonts.load("16px 'Jersey Exp Gruby'")]).then(() => {
       if (otwarta === root) { rys = rysujPlan(h, W, H, dpr); ustawCele(); }
     }).catch(() => {});
   // For browser tests: what can be tapped (CSS px on the canvas).
@@ -574,7 +574,7 @@ function rysujPlan(h: TablicaHost, W: number, H: number, dpr: number) {
   const cele: { p: PunktTablicy; sx: number; sy: number; box?: [number, number, number, number] }[] = [];
   // Low screens (phones sideways): smaller plates.
   const f = H < 420 ? 0.82 : 1;
-  const duza = `700 ${Math.round(16 * f)}px 'Pixelify Sans', sans-serif`, mala = `500 ${Math.round(14 * f)}px 'Pixelify Sans', sans-serif`;
+  const duza = `700 ${Math.round(16 * f)}px 'Jersey Exp Gruby', sans-serif`, mala = `500 ${Math.round(14 * f)}px 'Jersey Exp', sans-serif`;
   const wiersz = 17 * f;
   // Dots on the board (the city and a little around it): the plates keep clear of them.
   const kropki: { p: PunktTablicy; sx: number; sy: number }[] = [];
@@ -658,7 +658,7 @@ function rysujPlan(h: TablicaHost, W: number, H: number, dpr: number) {
   n.fillStyle = '#ff8a80';
   n.fillRect(hx - 3, hy - 4, 3, 2);
   const tu = tx('Tu jesteś', 'You are here');
-  n.font = "700 15px 'Pixelify Sans', sans-serif";
+  n.font = "700 15px 'Jersey Exp', sans-serif";
   n.textAlign = 'center';
   n.textBaseline = 'middle';
   const tw = n.measureText(tu).width + 14;
@@ -671,7 +671,7 @@ function rysujPlan(h: TablicaHost, W: number, H: number, dpr: number) {
   if (h.punkty.some((p) => p.rodzaj === 'armata')) legenda.push(`${IKONA_HUBA.armata} ${tx('armata', 'cannon')}`);
   if (h.punkty.some((p) => p.rodzaj === 'metro')) legenda.push(`${IKONA_HUBA.metro} ${tx('metro (pinball)', 'metro (pinball)')}`);
   legenda.push(tx('stuknij znak', 'tap a sign'));
-  n.font = "500 14px 'Pixelify Sans', sans-serif";
+  n.font = "500 14px 'Jersey Exp', sans-serif";
   n.textAlign = 'left';
   const lt = legenda.join('   ·   ');
   const lw = n.measureText(lt).width + 18;
