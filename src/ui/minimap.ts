@@ -119,8 +119,8 @@ function showMinimap(game: GameScene, questId?: string) {
   }
   const legend = document.createElement('span');
   // Every icon explained (report #20: no legend).
-  legend.textContent = tx('○ Cel zadania · ▲ Ty · ⚔ sklep · ✚ szpital · ★ straż · ¶ biblioteka · ✝ świątynia · ✎ szkoła · § urząd · $ targ · ♨ wytwórca · ⚒ warsztat · ⚓ port',
-    '○ Quest objective · ▲ You · ⚔ shop · ✚ hospital · ★ guard · ¶ library · ✝ temple · ✎ school · § office · $ market · ♨ maker · ⚒ workshop · ⚓ port');
+  legend.textContent = tx('○ Cel zadania · ▲ Ty · W wypożyczalnia · P postój · ⚔ sklep · ✚ szpital · ★ straż · ¶ biblioteka · ✝ świątynia · ✎ szkoła · § urząd · $ targ · ♨ wytwórca · ⚒ warsztat · ⚓ port',
+    '○ Quest objective · ▲ You · W rental · P parked vehicle · ⚔ shop · ✚ hospital · ★ guard · ¶ library · ✝ temple · ✎ school · § office · $ market · ♨ maker · ⚒ workshop · ⚓ port');
   legend.style.cssText = 'color:#fff1ce;font-size:12px;max-width:min(96vw,720px);text-align:center;line-height:1.4';
   legend.style.pointerEvents = 'none';
   const setZoom = (z: number) => {
@@ -730,6 +730,20 @@ function render(game: GameScene, canvas: HTMLCanvasElement, R: number, c: { x: n
     return toS(p.x, p.y);
   }, 99);
   if (!game.mamMapePodroznika() && R > 3000 * PX_PER_M) mapHint(ctx, S, u, game.mapyPodroznika().length > 0);
+  ctx.save();
+  ctx.font='bold '+(13*u)+'px sans-serif';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  const znak=(p:{x:number;y:number},litera:string,kolor:string)=>{
+    const [x,y]=toS(p.x,p.y);
+    ctx.beginPath();ctx.arc(x,y,9*u,0,Math.PI*2);
+    ctx.fillStyle=kolor;ctx.fill();
+    ctx.strokeStyle='#291a27';ctx.lineWidth=2*u;ctx.stroke();
+    ctx.fillStyle='#211725';ctx.fillText(litera,x,y);
+  };
+  if(R<3000*PX_PER_M) for(const s of game.stacje.lista) znak(s,'W','#86ded1');
+  if(game.parking) znak(game.parking,'P','#ffcc57');
+  ctx.restore();
   const [hx, hy] = toS(game.player.x, game.player.y);
   const a = Math.atan2(game.player.facing.y, game.player.facing.x);
   ctx.save();

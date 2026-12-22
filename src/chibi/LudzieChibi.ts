@@ -189,11 +189,16 @@ export class LudzieChibi {
       if (idzie) for (const f of [.25,.75]) this.p.klatka(o,k,f,15,s.stroj.H,'N');
       kl ??= this.p.klatka(o, k, faza, idzie ? 13 : 3, s.stroj.H, 'N') ?? this.najblizsza(o, k, faza, s.stroj.H)
         ?? (idzie ? this.najblizsza(o,k,faza < .5 ? .25 : .75,s.stroj.H) : undefined);
-      // A walker without a computed step stays hidden (owner, 20 Dec 2026: no gliding figures); the frames of the
-      // shared outfits come ready from the atlas, so this only waits for rare own outfits.
+      // Never replace a walking chibi with a standing chibi. On atlas failure, temporarily use the source sprite.
       if (!kl && idzie) kl = s.ostatnia?.ruch ? s.ostatnia : undefined;
       else kl ??= this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
-      if (!kl) { s.img.setVisible(false); continue; }
+      if (!kl) {
+        s.img.setVisible(false);
+        if (this.p.atlasNiedostepny('ludzie')) { if (a.isCropped) a.setCrop(); }
+        else if (!a.isCropped) a.setCrop(0, 0, 0, 0);
+        continue;
+      }
+      if (!a.isCropped) a.setCrop(0, 0, 0, 0);
       if (idzie && !kl.ruch && !poza) s.img.setData('chibiStoiWRuchu', (s.img.getData('chibiStoiWRuchu') ?? 0) + 1);
       s.ostatnia = kl;
       const skala = 0.5 * this.skalaSceny;
@@ -224,7 +229,7 @@ export class LudzieChibi {
     for (const [a, s] of this.sloty) {
       if (!a.active || !a.visible || a.alpha <= 0) continue;
       if (a.x < view.x || a.x > view.right || a.y < view.y || a.y > view.bottom) continue;
-      if (!s.ostatnia) return false;
+      if (!s.ostatnia && !(this.p.atlasNiedostepny('ludzie') && !a.isCropped)) return false;
     }
     return true;
   }

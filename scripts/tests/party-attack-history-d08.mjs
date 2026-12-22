@@ -86,7 +86,7 @@ const burst=make();
 for(let i=0;i<4;i++)burst.zapisz(kinds[i],angles[i],60*i);
 const lagged=new AttackCursor();lagged.receive({},0,0);
 const buffered=lagged.receive(pose(burst,1000),2800,1800);
-for(let i=0;i<4;i++)assert.equal(nextAttack(buffered,2800+i*500)?.kind,kinds[i]);
+for(let i=0;i<4;i++)assert.equal(nextAttack(buffered,2800+i*750)?.kind,kinds[i]);
 assert.deepEqual(lagged.receive(pose(burst,1000),2900,1900),[]);
 const stale=new AttackCursor();stale.receive({},0,0);
 assert.deepEqual(stale.receive(pose(burst,1000),3200,2200),[]);

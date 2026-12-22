@@ -89,16 +89,12 @@ export async function testRift({a,b,pages,db,shot,pos,errors,network}){
       await wait(240);
     }
     const ids=await live();
-    await Promise.all(pages.map((p,i)=>shot(p,'kijanki-'+i)));
     assert.equal(ids[0].length,13);assert.deepEqual(ids[0],ids[1]);
     console.log('same 13 shared ids',ids);
-    await a.evaluate(id=>{
-      const s=__game.scene.getScene('game'),e=s.enemies.find(v=>v.getData('tadpole')===id);
-      e.hit(s.player,s.time.now,1,{bohater:true,rodzaj:'magia',zywiol:'ogien'});
-    },ids[0][0]);
     // The first leap overlaps the exposure window. The inherited flying
     // demon rule must never disable targeting Flor in midair.
-    const jumping=await Promise.all(pages.map(p=>p.evaluate(async()=>{
+    // Start measurements before screenshots or RPCs can miss the 870 ms leap.
+    const measurement=Promise.all(pages.map(p=>p.evaluate(async()=>{
       const boss=__game.scene.getScene('game').enemies.find(v=>v.astralBoss);
       const start=performance.now();let low=Infinity,high=-Infinity,immune=false;
       while(performance.now()-start<2100){
@@ -108,10 +104,17 @@ export async function testRift({a,b,pages,db,shot,pos,errors,network}){
       }
       return [high-low,immune];
     })));
+    await a.evaluate(id=>{
+      const s=__game.scene.getScene('game'),e=s.enemies.find(v=>v.getData('tadpole')===id);
+      e.hit(s.player,s.time.now,1,{bohater:true,rodzaj:'magia',zywiol:'ogien'});
+    },ids[0][0]);
+    const jumping=await measurement;
+    console.log('leap samples',jumping);
     for(const [rise,immune] of jumping){assert(rise>.01);assert(!immune)}
     console.log('targetable throughout exposed leap',jumping);
     for(const list of await live())assert.deepEqual(list,ids[0].slice(1));
     console.log('one magic hit, same 12 remaining on both clients');
+    await Promise.all(pages.map((p,i)=>shot(p,'kijanki-'+i)));
   }
   // Drive the real weapon from the normal shortcut. Keep the fixture hero
   // in range during the contact frame even if the opening move is a dive.
@@ -182,9 +185,12 @@ export async function testRift({a,b,pages,db,shot,pos,errors,network}){
   await a.waitForTimeout(2100);await shot(a,'departure');
   for(const [i,p] of pages.entries()){
     await p.waitForFunction(()=>!__game.scene.getScene('game').city.loch);
-    const after=await pos(p);assert(Math.hypot(after[1]-before[i][1],after[2]-before[i][2])<4);
+    const after=await pos(p);
+    console.log('return',i,before[i],after);
+    assert.equal(after[0],before[i][0]);
+    assert(Math.hypot(after[1]-before[i][1],after[2]-before[i][2])<4);
   }
   await wait(1000);await a.keyboard.press('i');await a.locator('[data-strona=ksiega]').click();
   await a.getByText('Pamiętnik postaci').waitFor();await shot(a,'journal');
-  assert.deepEqual(errors,[]);console.log('Gryzel browser OK');
+  assert.deepEqual(errors,[]);console.log(r.demon,'browser OK');
 }

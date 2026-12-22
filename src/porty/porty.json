@@ -1,0 +1,82 @@
+[
+  {
+    "id": "p01",
+    "name": "Lublin",
+    "country": "Polska",
+    "flag": "pl",
+    "continent": "Europa",
+    "map": "lot-0",
+    "path": "lotniska/port-0.json",
+    "bounds": {
+      "minLat": 51.225,
+      "maxLat": 51.252,
+      "minLon": 22.681,
+      "maxLon": 22.751
+    },
+    "doors": [
+      {
+        "lat": 51.234509909652324,
+        "lon": 22.716168297908432
+      },
+      {
+        "lat": 51.23411711444569,
+        "lon": 22.710472506236773
+      }
+    ],
+    "timezone": "Europe/Warsaw",
+    "geometry": 2,
+    "operator": 0,
+    "ident": "EPLB"
+  },
+  {
+    "id": "p02",
+    "name": "Luqa",
+    "country": "Malta",
+    "flag": "mt",
+    "continent": "Europa",
+    "map": "lot-1",
+    "path": "lotniska/port-1.json",
+    "bounds": {
+      "minLat": 35.826,
+      "maxLat": 35.87,
+      "minLon": 14.451,
+      "maxLon": 14.515
+    },
+    "doors": [
+      {
+        "lat": 35.849995687157445,
+        "lon": 14.491798523806523
+      }
+    ],
+    "timezone": "Europe/Malta",
+    "geometry": 2,
+    "operator": 2,
+    "ident": "LMML"
+  },
+  {
+    "id": "p03",
+    "name": "Katania",
+    "country": "Włochy",
+    "flag": "it",
+    "continent": "Europa",
+    "map": "lot-2",
+    "path": "lotniska/port-2.json",
+    "annex": "LICC",
+    "timezone": "Europe/Rome",
+    "geometry": 1,
+    "doors": [
+      {
+        "lat": 37.4668,
+        "lon": 15.0664
+      }
+    ],
+    "bounds": {
+      "minLat": 37.464727693343406,
+      "maxLat": 37.46887230665659,
+      "minLon": 15.063799044312121,
+      "maxLon": 15.069000955687878
+    },
+    "operator": 3,
+    "ident": "LICC"
+  }
+]

@@ -3,6 +3,7 @@ import { zapiszAtak } from '../party/atak';
 import { pozaBiwaku, postep, SEN } from './biwak';
 import { WorkerGrafiki } from '../workerGrafiki';
 import { PamiecKlatek } from './pamiecKlatek';
+import { utworzLadowanieAtlasow } from './atlasLadowanie';
 import { WYSOKOSC_LUDZI } from './strojeLudzi';
 import { ZASTEPCZY, H_ZASTEPCZY, zChodem } from './atlasPozy';
 // The hero as a small „clay” chibi drawn by code (owner, 24 Nov 2026: „jebiemy się z tymi postaciami 3d… glina…
@@ -19,7 +20,11 @@ import { SKALA_POSTACI } from '../skala';
 import { session } from '../quests';
 import { obrazKatalogu, type PrzedmiotKatalogu } from '../content/katalog';
 import { gear, item } from '../inventory';
-import { testVehicle, hasTestVehicle } from '../testTransport';
+import type { PozaP01, RodzajP01 } from './pojazd';
+import { Para } from '../pojazdy/para';
+import { KolaRoweru } from './kolaRoweru';
+import { kierunkiJazdy, odepchniecieAwaryjne, planWypozyczalni, ProbaP01, PRZECHYL_W_LUKU, zakret } from './probaP01';
+
 import { SKORY_51, WLOSY_51, STROJ_CHIBI } from '../content/wygladPostaci';
 import { wygladGracza, fryzura } from '../ui/postacEdytor';
 import { renderuj, czubek, kula, E, punktyCiecia, rzutKontaktu } from './rysownik';
@@ -175,7 +180,7 @@ type Cios = {
   oburacz?: RuchOburacz; miecz?: WariantMiecza; luk?: WariantLuku; pierwszy: boolean;
 };
 type PunktOstrza = { x: number; y: number; z: number };
-type Klatka = { klucz: string; /** Render height (frame px per figure); world scale = 0.5 × CHIBI.wysokosc / H. */ H?: number; /** From the ready-made atlas. */ atlas?: boolean; /** A walking/running frame (legs moving). */ ruch?: boolean; baza?: BazaKroku; ox: number; oy: number; w: number; h: number; lina?: PunktOstrza; ostrze?: { kontakt?: boolean; koniec: PunktOstrza; srodek: PunktOstrza } };
+type Klatka = { klucz: string; kola?: {yaw:number;luk:number;hulajnoga:boolean}; /** Render height (frame px per figure); world scale = 0.5 × CHIBI.wysokosc / H. */ H?: number; /** From the ready-made atlas. */ atlas?: boolean; /** A walking/running frame (legs moving). */ ruch?: boolean; baza?: BazaKroku; ox: number; oy: number; w: number; h: number; lina?: PunktOstrza; ostrze?: { kontakt?: boolean; koniec: PunktOstrza; srodek: PunktOstrza } };
 type OpcjeAtaku = { oburacz?: RuchOburacz; czasMs?: number; mocny?: boolean; strzal?: 'luk' | 'magia'; wir?: boolean; kierowany?: boolean; specjalny?: boolean;
   moznaPchnac?: boolean; luk?: boolean; krok?: Kierunek };
 type Efekt = { typ: string; t0: number; zyc: number; x: number; y: number; vx?: number; vy?: number; kol?: string; seed?: number; r?: number };
@@ -188,45 +193,7 @@ export const WERSJA_RYSOWNIKA = typeof __WERSJA_RYSOWNIKA__ === 'string' ? __WER
 const pamiec = new PamiecKlatek(WERSJA_RYSOWNIKA);
 
 /** Ready-made frames (scripts/chibi-atlas.mjs): full key → its place in an atlas picture. */
-const atlasKlatek = new Map<string, { img: HTMLImageElement; r: number[]; H: number; ruch: boolean }>();
-const atlasy = new Map<string, 'laduje' | 'jest' | 'brak'>();
-function wczytajAtlas(nazwa: string, retry = 0): Promise<void> {
-  if (atlasy.has(nazwa) || !WERSJA_RYSOWNIKA || typeof fetch === 'undefined') return Promise.resolve();
-  atlasy.set(nazwa, 'laduje');
-  const dir = nazwa.includes('/') ? nazwa.slice(0, nazwa.lastIndexOf('/') + 1) : '';
-  return fetch(`chibi/${nazwa}.json`, { cache: 'no-cache', signal: AbortSignal.timeout?.(8000) })
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((m: { wersja: string; png: string; pozy: { p: string; r: number[][] }[] }) => {
-      if (m.wersja !== WERSJA_RYSOWNIKA) throw new Error('old atlas');
-      return new Promise<void>((ok, no) => {
-        const img = new Image();
-        const timeout = setTimeout(() => {
-          img.onload = img.onerror = null;
-          no(new Error('atlas timeout'));
-        }, 8000);
-        img.onload = () => {
-          clearTimeout(timeout);
-          for (const { p, r } of m.pozy) {
-            const H = Number(p.split('|')[1]), ruch = /"(chod|bieg)":1/.test(p);
-            for (const f of r) atlasKlatek.set(p + '|' + f[0] + '|' + f[1], { img, r: f, H, ruch });
-          }
-          atlasy.set(nazwa, 'jest');
-          ok();
-        };
-        img.onerror = () => { clearTimeout(timeout); no(new Error('atlas picture')); };
-        img.src = `chibi/${dir}${m.png}`;
-      });
-    })
-    .catch(() => {
-      // Keep worker-rendered frames available while the connection recovers.
-      atlasy.set(nazwa, 'brak');
-      if (retry < 2) setTimeout(() => {
-        if (atlasy.get(nazwa) !== 'brak') return;
-        atlasy.delete(nazwa);
-        void wczytajAtlas(nazwa, retry + 1);
-      }, retry ? 6000 : 1200);
-    });
-}
+const { atlasKlatek, atlasy, wczytajAtlas } = utworzLadowanieAtlasow(WERSJA_RYSOWNIKA);
 // Townsfolk and the stand-in walkers: wanted on every map, fetched while the menu is up.
 wczytajAtlas('ludzie');
 (window as unknown as { __atlasChibi: unknown }).__atlasChibi = { atlasy, klatek: () => atlasKlatek.size, klucze: () => [...atlasKlatek.keys()], pamiec };
@@ -290,6 +257,7 @@ class Pracownia {
   }
   /** A computed (or device-cached) frame becomes a texture in the cache. */
   private przyjmij(z: Zadanie, d: Omit<Klatka, 'klucz'> & { px: ArrayBuffer }) {
+    if (this.gotowe.has(z.klucz)) return; // A live turn may already have filled this request.
     if (this.textures && (!z.klucz.startsWith('B|') || z.klucz.startsWith(this.strojBohatera))) {
       const c = document.createElement('canvas');
       c.width = d.w; c.height = d.h;
@@ -297,7 +265,9 @@ class Pracownia {
       const key = 'chibi:' + ++Pracownia.nrTekstury;
       const tex = this.textures.addCanvas(key, c);
       tex?.setFilter(Phaser.Textures.FilterMode.NEAREST);
-      this.gotowe.set(z.klucz, { klucz: key, H: z.H, ruch: !!(z.o.chod || z.o.bieg), baza: d.baza, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze, lina: d.lina });
+      const jazda=z.o.jazda as PozaP01|undefined;
+      const kola=jazda?.toczenie ? {yaw:z.yaw,luk:jazda.luk??0,hulajnoga:jazda.typ==='hulajnoga'} : undefined;
+      this.gotowe.set(z.klucz, { klucz: key, kola, H: z.H, ruch: !!(z.o.chod || z.o.bieg), baza: d.baza, ox: d.ox, oy: d.oy, w: d.w, h: d.h, ostrze: d.ostrze, lina: d.lina });
       // A stream of different party outfits must not grow the shared texture cache indefinitely.
       if (z.klucz.startsWith('D03|')) {
         this.partyFrames.add(z.klucz);
@@ -340,6 +310,19 @@ class Pracownia {
     this.gotowe.set(klucz, kl);
     return kl;
   }
+  private podejscie=false;
+  // A continuous gait can keep both workers busy until the player stops.
+  // Reserve one slot for nearby racks. Current actions and attacks still win.
+  private nastepne(){
+    if(this.podejscie && this.kolejka[0].pr<40){
+      const zajety=[...this.wToku.values()].some(z=>!z.zPamieci && z.o.jazda && z.klucz.startsWith('B|'));
+      if(!zajety){
+        const i=this.kolejka.findIndex(z=>z.o.jazda && z.klucz.startsWith('B|'));
+        if(i>=0)return this.kolejka.splice(i,1)[0];
+      }
+    }
+    return this.kolejka.shift()!;
+  }
   private pompuj() {
     if (!this.kolejka.length) return;
     // Device-cached frames need no worker.
@@ -350,13 +333,13 @@ class Pracownia {
     if (!this.wolne.length) return;
     this.kolejka.sort((a, b) => b.pr - a.pr);
     while (this.wolne.length && this.kolejka.length) {
-      const z = this.kolejka.shift()!;
+      const z = this.nastepne();
       if (this.gotowe.has(z.klucz) || this.zAtlasu(z.klucz)) continue;
       this.wToku.set(z.id, z);
       const w = this.wolne.pop()!;
       w.zlec(z.id, z, () => {
         // If workers are blocked, do not rasterize speculative poses on the main thread.
-        if (z.pr < 3) {
+        if (z.pr < 3 || (z.o.jazda && z.pr<30)) {
           this.wToku.delete(z.id);
           this.wolne.push(w);
           this.pompuj();
@@ -395,7 +378,7 @@ class Pracownia {
       }
       if (grupa === 'B' && pr >= 30 && pr < 50) {
         const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
-        if (pilne.length >= Pracownia.MAKS_NOWYCH_POZ) this.kolejka.splice(this.kolejka.indexOf(pilne.reduce((a,b) => a.pr <= b.pr ? a : b)), 1);
+        if (pilne.length >= (o.jazda ? 4 : Pracownia.MAKS_NOWYCH_POZ)) this.kolejka.splice(this.kolejka.indexOf(pilne.reduce((a,b) => a.pr <= b.pr ? a : b)), 1);
       }
       this.kolejka.push({ id: ++this.nr, klucz, o, yaw: (k * Math.PI * 2) / CHIBI.katy, faza, pr, H, krok });
     }
@@ -406,10 +389,11 @@ class Pracownia {
   ma(o: Record<string, unknown>, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { const kl = Pracownia.klucz(o, k, faza, H, grupa); return this.gotowe.get(kl) ?? this.zAtlasu(kl); }
   /** Like `ma`, with the pose already as JSON (cheap enough to try many angles and phases every frame). */
   maJson(json: string, k: number, faza: number, H = CHIBI.detal, grupa = 'B') { const kl = grupa + '|' + H + '|' + json + '|' + k + '|' + faza; return this.gotowe.get(kl) ?? this.zAtlasu(kl); }
-  /** Loads a ready-made atlas (public/chibi/<nazwa>.json) once; frames come from it from then on. */
+  /** Queues a ready-made atlas once; the loader owns bounded retries. */
   wczytajAtlas(nazwa: string) { return wczytajAtlas(nazwa); }
-  /** The atlas is in (or failed / not there): no more waiting for it. */
+  /** The atlas is in (or failed / not there): no more waiting for it, even during recovery. */
   atlasGotowy(nazwa: string) { const s = atlasy.get(nazwa); return s === 'jest' || s === 'brak'; }
+  atlasNiedostepny(nazwa: string) { return atlasy.get(nazwa) === 'brak'; }
   /**
    * A stand-in walking frame from the atlas (a plain recruit of that gender, nearest of its 8 directions) for the
    * hero / a party member whose own walking frames are not computed yet – never a standing frame in motion.
@@ -445,8 +429,37 @@ class Pracownia {
     return this.klatka(o, k, faza, pr, CHIBI.detal, 'B', true);
   }
 
-  /** Discard stale walking requests on a turn, including contacts of the previous gait.
-   * In-flight jobs, cached textures, attacks and camp poses are never cancelled. */
+  // If a player turns immediately after choosing a bike, resolve only the
+  // missing heading now. The two workers continue the rest of the ring.
+  naLuku(o:Record<string,unknown>,k:number,faza:number){
+    const H=CHIBI.detal, klucz=Pracownia.klucz(o,k,faza,H,'B');
+    const g=this.gotowe.get(klucz);
+    if(g){this.uzyjKlatkiBohatera(klucz);return g;}
+    const yaw=k*Math.PI*2/CHIBI.katy;
+    const r=renderuj(o,yaw,faza,H);
+    this.przyjmij({id:++this.nr,o,yaw,H,faza,pr:49,klucz},{...r,px:r.px.buffer});
+    return this.gotowe.get(klucz);
+  }
+  zacznijPodejscie(){
+    this.podejscie=true;
+  }
+  przerwijPodejscie(){
+    this.podejscie=false;
+    this.kolejka=this.kolejka.filter(z=>!(z.o.jazda && z.klucz.startsWith('B|') && z.pr<30));
+  }
+  zmianaPojazdu(typ?:RodzajP01,kier?:number) {
+    this.podejscie=false;
+    this.kolejka = this.kolejka.filter(z => {
+      if(!z.klucz.startsWith('B|'))return true;
+      if(!z.o.jazda)return !z.krok;
+      const j=z.o.jazda as PozaP01;
+      if(j.typ!==typ)return false;
+      return Math.abs(j.luk??0)===PRZECHYL_W_LUKU ||
+        (!j.podpora && !j.kop && z.faza===0) ||
+        (kier!==undefined && z.yaw===kier*Math.PI*2/CHIBI.katy);
+    });
+  }
+  /** Discard stale walking requests on a turn, including contacts of the previous gait. */
   zmianaKierunku() {
     this.kolejka = this.kolejka.filter(z => !z.krok);
   }
@@ -460,6 +473,14 @@ export function pracowniaChibi(textures: Phaser.Textures.TextureManager) { praco
 export type { Klatka };
 
 export class LudzikChibi {
+  private postojP01?: string;
+  private cyklP01?: string;
+  private zakretyP01?: string;
+  private plan?:ReturnType<typeof planWypozyczalni>;
+  private kierunekPlanu=-1;
+  private zmianaPlanu=0;
+  private kola?: KolaRoweru;
+  readonly p01 = new ProbaP01();
   private image?: Phaser.GameObjects.Image;
   private ostatniaKlatka?: Klatka;
   private ciecie?: { tekstura: Phaser.Textures.CanvasTexture; obraz: ImageData };
@@ -467,6 +488,8 @@ export class LudzikChibi {
   obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
+  private obloczkiPary?: Para;
+  private para?: Phaser.GameObjects.Graphics;
   private cien?: Phaser.GameObjects.Graphics;
   private ped?: Phaser.GameObjects.Graphics;
   private skala = 1;
@@ -548,6 +571,8 @@ export class LudzikChibi {
     const s = JSON.stringify(o);
     if (s === this.stroj) return false;
     this.stroj = s;
+    if(this.kierunekPlanu!==-1)pracownia!.przerwijPodejscie();
+    this.plan=undefined;this.kierunekPlanu=-1;this.zakretyP01=undefined;
     this.kierKroku = -1;
     this.strojO = o;
     this.dlonLiny = undefined;
@@ -832,14 +857,55 @@ export class LudzikChibi {
     return !!kl;
   }
 
+  // Four requests per approach frame. On opening the menu promote both mounts.
+  // Never run speculative vehicle work on the page if workers are unavailable.
+  przygotujPojazdy(kat?:number,menu=false){
+    if(this.disposed || !pracownia || !this.stroj)return;
+    if(kat===undefined || this.p01.typ){
+      if(this.kierunekPlanu!==-1){
+        this.plan=undefined;this.kierunekPlanu=-1;
+        if(!this.p01.typ)pracownia.przerwijPodejscie();
+      }
+      return;
+    }
+    const q=this.kameraTerenu()?.quarter??0;
+    const k=(Math.round(kat*8/Math.PI)-4*q+32)%16*4;
+    if(this.kierunekPlanu!==k || menu){
+      const teraz=performance.now();
+      if(!menu && this.kierunekPlanu!==-1 && teraz<this.zmianaPlanu)return;
+      if(this.kierunekPlanu!==k)pracownia.przerwijPodejscie();
+      pracownia.zacznijPodejscie();
+      this.kierunekPlanu=k;
+      this.zmianaPlanu=teraz+350;
+      this.plan=planWypozyczalni(k);
+    }
+    for(let n=0;this.plan && n<(menu?18:4);n++){
+      const zad=this.plan.next();
+      if(zad.done){this.plan=undefined;break;}
+      const {poza,kier,faza,pr}=zad.value;
+      pracownia.klatka(this.z({jazda:poza}),kier,faza,menu?pr+12:pr);
+    }
+  }
+  private przygotujRower(){
+    if(!pracownia)return;
+    if(this.zakretyP01===this.stroj)return;
+    this.zakretyP01=this.stroj;
+    for(const [od,krok,pr] of [[0,8,28.8],[4,8,28.6],[2,4,28.4]])
+      for(let i=od;i<CHIBI.katy;i+=krok)
+        for(const strona of [-1,1]){
+          const f=zakret(strona);
+          pracownia.klatka(this.z({jazda:f.poza}),i,f.faza,pr);
+        }
+  }
+
   update(player: Player, dt: number, cel?: PozaCelowania, przebyty?: Kierunek) {
     if (this.disposed) return;
-    const riding = testVehicle !== 'pieszo' && hasTestVehicle(testVehicle);
+    this.para?.setVisible(false);
     const now = this.scene.time.now;
     if (this.ubierz()) this.zamowRuch();
     this.ped?.clear();
     this.cien?.setVisible(false);
-    if (riding || player.isDead) { this.smuga.length = 0; this.cios = undefined; this.schowaj(player); return; }
+    if (player.isDead) { this.smuga.length = 0; this.cios = undefined; this.schowaj(player); return; }
     const poprzedni = this.ostatnio;
     this.ostatnio = { x: player.x, y: player.y };
     const krok = przebyty ?? (poprzedni ? { x: player.x - poprzedni.x, y: player.y - poprzedni.y } : { x: 0, y: 0 });
@@ -867,7 +933,7 @@ export class LudzikChibi {
     if (idzie) {
       this.biegKatem = kierunek;
       this.faza = (this.faza + dlugosc * CHIBI.cyklNaPx) % 1;
-      if (Math.floor(this.faza * 2) !== Math.floor(this.ostatniaFaza * 2)) this.onKrok?.();
+      if (!this.p01?.typ && Math.floor(this.faza * 2) !== Math.floor(this.ostatniaFaza * 2)) this.onKrok?.();
       this.ostatniaFaza = this.faza;
     }
     if (!cel && Math.abs(roznicaKata(poprzedniKat, this.kat)) > 0.5) this.krokCelowania = 'przod';
@@ -948,121 +1014,199 @@ export class LudzikChibi {
     const k = this.katIdx(yaw - q*Math.PI/2);
     const p = pracownia!;
     let kl: Klatka | undefined;
-    const animacja = !!(cc || cel) && !unik && !this.biwak;
+    const jazda = this.p01?.krok(dt, idzie ? dlugosc*40/(CHIBI.wysokosc*this.skala) : 0, kierunek);
+    const komin=jazda?.poza.typ==='hulajnoga' && !jazda.poza.zejscie ? jazda.kat : undefined;
+    if(komin!==undefined) this.obloczkiPary??=new Para();
+    this.obloczkiPary?.krok(dt,komin,krok.x,krok.y,this.skala);
+    if(komin===undefined && !this.obloczkiPary?.dymki.length) this.obloczkiPary=undefined;
+    const animacja = !jazda && !!(cc || cel) && !unik && !this.biwak;
     const atakWRuchu = idzie && animacja;
-    if (idzie && !unik && !this.biwak) {
-      // Precompute only the current gait and heading. Get both contacts and
-      // passing poses first, then fill the gaps while the player keeps going.
-      const kier = Math.round(this.katIdx(kierunek - q * Math.PI / 2) / 4) * 4 % CHIBI.katy;
-      const klucz = kier + (bieg ? CHIBI.katy : 0);
-      if (klucz !== this.kierKroku) {
-        this.kierKroku = klucz;
-        p.zmianaKierunku();
-        const ruch = this.z(bieg ? { bieg: 1, pochyl: .22 } : { chod: 1 });
-        for (let n = 4; n <= CHIBI.fazyChodu; n *= 2) {
-          const od = Math.floor(this.faza * n);
-          for (let i = 0; i < n; i++) {
-            const j = (od + i) % n;
-            if (n === 4 || j % 2) p.klatkaKroku(ruch, kier, j / n, n === 4 ? 42 : n === 8 ? 29 : 18);
+    if (jazda) {
+      const luk=jazda.poza.luk;
+      const krokKata=luk ? 2 : 4;
+      const kier = Math.round((jazda.kat-q*Math.PI/2)*CHIBI.katy/(Math.PI*2*krokKata))*krokKata;
+      const kierIdx=(kier%CHIBI.katy+CHIBI.katy)%CHIBI.katy;
+      // Preserve the outfit prefix for the shared worker queue, LRU and IndexedDB.
+      // Weapon layers are removed on the renderer's copy, never in the inventory.
+      const cykl = this.stroj + jazda.poza.typ + kierIdx + '/' + (luk??0);
+      const zmiana = this.cyklP01 !== cykl;
+      if (zmiana) {
+        p.zmianaPojazdu(jazda.poza.typ,kierIdx);
+        // A short approach may have prepared only the mounting steps. Promote
+        // all departure headings of the chosen model ahead of extra phases.
+        if(!this.cyklP01){
+          for(const f of kierunkiJazdy(Math.round(kierIdx/4)*4%64,[jazda.poza.typ]))
+            p.klatka(this.z({jazda:f.poza}),f.kier,f.faza,29.3+(f.pr-15)*.6);
+        }
+        if (jazda.poza.typ!=='rower') this.zakretyP01=undefined;
+        else this.przygotujRower();
+        this.postojP01 = undefined;
+      }
+      if(luk){
+        // Keep the inside pedal raised for the entire curve. Wheel phase is
+        // independent and is composited below, including on the very first turn.
+        const f=zakret(Math.sign(luk));
+        kl=p.naLuku(this.z({jazda:f.poza}),kierIdx,f.faza);
+      }else kl = p.klatka(this.z({jazda:jazda.poza}), kierIdx, jazda.faza, 49);
+      // A coasting substitute would erase the entire kick on a slow device.
+      // Resolve at most one extra pose per heading, even when every phase misses.
+      if (!kl && jazda.poza.typ==='hulajnoga' && jazda.poza.kop>0) {
+        const f=odepchniecieAwaryjne();
+        kl=p.naLuku(this.z({jazda:f.poza}),kierIdx,f.faza);
+      }
+      if (kl) jazda.gotowa();
+      else if (idzie && !jazda.poza.zejscie) {
+        // Until the desired phase arrives, prefer a nearby phase at this exact heading.
+        let odleglosc = Infinity;
+        for (const f of this.p01!.cykl()) {
+          const d = Math.abs(f.faza-jazda.faza);
+          const blad = Math.min(d,1-d);
+          if (blad >= odleglosc) continue;
+          const kadr = p.ma(this.z({jazda:f.poza}), kierIdx, f.faza);
+          if (kadr) { kl = kadr; odleglosc = blad; }
+        }
+      }
+      if(!kl && idzie && !jazda.poza.zejscie && !jazda.poza.podpora)
+        kl=p.naLuku(this.z({jazda:jazda.poza}),kierIdx,jazda.faza);
+      const postoj = cykl + '/' + jazda.faza;
+      if (!idzie && this.postojP01 !== postoj) {
+        this.postojP01 = postoj;
+        for (const f of this.p01!.ruszanie()) p.klatka(this.z({jazda:f.poza}), kierIdx, f.faza, 29);
+        for (let i=1;i<=8;i++) {
+          const poza={...jazda.poza, zejscie:i/8, podpora:1};
+          p.klatka(this.z({jazda:poza}), kierIdx, jazda.faza, 29);
+        }
+      }
+      if (zmiana) {
+        this.cyklP01 = cykl;
+        // During a turn favour the next headings over unused phases of a passing heading.
+        if(luk) {
+          const f=zakret(Math.sign(luk));
+          for(const d of [0,2,4,6,8]) {
+            const next=(kierIdx+CHIBI.katy+d*Math.sign(luk))%CHIBI.katy;
+            p.klatka(this.z({jazda:f.poza}),next,f.faza,29.8-d*.05);
+          }
+        } else for (const f of this.p01!.cykl()) p.klatka(this.z({jazda:f.poza}), kierIdx, f.faza, 28, CHIBI.detal, 'B', true);
+      }
+    } else {
+      if(this.cyklP01){
+        p.zmianaPojazdu();
+        this.cyklP01=this.zakretyP01=undefined;
+      }
+      if (idzie && !unik && !this.biwak) {
+        // Precompute only the current gait and heading. Get both contacts and
+        // passing poses first, then fill the gaps while the player keeps going.
+        const kier = Math.round(this.katIdx(kierunek - q * Math.PI / 2) / 4) * 4 % CHIBI.katy;
+        const klucz = kier + (bieg ? CHIBI.katy : 0);
+        if (klucz !== this.kierKroku) {
+          this.kierKroku = klucz;
+          p.zmianaKierunku();
+          const ruch = this.z(bieg ? { bieg: 1, pochyl: .22 } : { chod: 1 });
+          for (let n = 4; n <= CHIBI.fazyChodu; n *= 2) {
+            const od = Math.floor(this.faza * n);
+            for (let i = 0; i < n; i++) {
+              const j = (od + i) % n;
+              if (n === 4 || j % 2) p.klatkaKroku(ruch, kier, j / n, n === 4 ? 42 : n === 8 ? 29 : 18);
+            }
           }
         }
       }
-    }
-    if (this.biwak) kl = this.biwak;
-    else if (unik) {
-      const bok = Math.round(k / 8) * 8 % CHIBI.katy;
-      kl = p.klatka(o, bok, faza, 44) ?? this.najblizsza(o, bok, faza, 16);
-      if (!kl && player.unikTyp === 0) kl = p.klatka(o, bok, 0, 45) ?? this.najblizsza(o, bok, 0, 16);
-    } else if (atakWRuchu) {
-      // Prefer the full torso turn. On a cache miss the arms still follow
-      // the blade path on top of a walking body at the same stride phase.
-      const ruch = cc ? this.krokAtaku(o, krok, Math.PI / 2 - cc.kat) : o;
-      faza = Math.floor(this.faza * 4) / 4;
-      kl = p.klatka(ruch, k, faza, 40) ?? this.najblizsza(ruch, k, faza, 4);
-      if (cc && (cc.miecz || cc.oburacz)) {
-        const ahead = Math.min(.09, cc.D * (1 - cc.p));
-        const next = this.pozaCiosu({ ...cc, p: cc.p + ahead / cc.D });
-        const step = Math.floor((this.faza + ahead * v * CHIBI.cyklNaPx) * 4) % 4 / 4;
-        p.klatka(this.krokAtaku(next.o, krok, Math.PI / 2 - cc.kat),
-          this.katIdx(cc.kat + next.obrot - q * Math.PI / 2), step, 38);
-      }
-      if (!kl) {
-        const bazowy = bieg ? this.z({ bieg: 1, pochyl: .22 }) : this.z({ chod: 1 });
-        const kier = this.katIdx(kierunek - q * Math.PI / 2);
-        kl = p.klatka(bazowy, kier, faza, 42) ?? this.najblizsza(bazowy, kier, faza, 8);
-        // During a cold walk/run transition, reuse the other gait at the same phase.
-        if (!kl) kl = this.najblizsza(bieg ? this.z({ chod: 1 }) : this.z({ bieg: 1, pochyl: .22 }), kier, faza, 8);
-        if (!kl) for (const offset of [.25, .75, .5]) {
-          kl = this.najblizsza(bazowy, kier, (faza + offset) % 1, 8);
-          if (kl) break;
+      if (this.biwak) kl = this.biwak;
+      else if (unik) {
+        const bok = Math.round(k / 8) * 8 % CHIBI.katy;
+        kl = p.klatka(o, bok, faza, 44) ?? this.najblizsza(o, bok, faza, 16);
+        if (!kl && player.unikTyp === 0) kl = p.klatka(o, bok, 0, 45) ?? this.najblizsza(o, bok, 0, 16);
+      } else if (atakWRuchu) {
+        // Prefer the full torso turn. On a cache miss the arms still follow
+        // the blade path on top of a walking body at the same stride phase.
+        const ruch = cc ? this.krokAtaku(o, krok, Math.PI / 2 - cc.kat) : o;
+        faza = Math.floor(this.faza * 4) / 4;
+        kl = p.klatka(ruch, k, faza, 40) ?? this.najblizsza(ruch, k, faza, 4);
+        if (cc && (cc.miecz || cc.oburacz)) {
+          const ahead = Math.min(.09, cc.D * (1 - cc.p));
+          const next = this.pozaCiosu({ ...cc, p: cc.p + ahead / cc.D });
+          const step = Math.floor((this.faza + ahead * v * CHIBI.cyklNaPx) * 4) % 4 / 4;
+          p.klatka(this.krokAtaku(next.o, krok, Math.PI / 2 - cc.kat),
+            this.katIdx(cc.kat + next.obrot - q * Math.PI / 2), step, 38);
         }
-        // On a sudden reversal use a prepared step at the nearest heading
-        // until the new profile is ready, not the last dodge or idle texture.
-        kl ??= this.najblizsza(bazowy, kier, faza)
-          ?? this.najblizsza(bieg ? this.z({ chod: 1 }) : this.z({ bieg: 1, pochyl: .22 }), kier, faza)
-          ?? this.krokGdziekolwiek(bazowy, kier)
-          ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza)
-          ?? this.najblizsza(this.strojO, kier, 0);
-      }
-    } else if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
-      kl = p.klatka(o, k, 0, 37) ?? this.najblizsza(o, k, 0, 8);
-      if (!kl && poza?.tnie) {
-        const kontakt = this.pozaCiosu({ ...cc, p: cc.oburacz ? 1 / 3 : 0 }).o;
-        kl = p.ma(kontakt, k, 0) ?? this.najblizsza(kontakt, k, 0, 8);
-      }
-    } else if (cc) {
-      kl = p.klatka(o, k, 0, 37) ?? this.najblizsza(o, k, 0, 6);
-    } else if (cel && !cc) {
-      const stoj = this.pozaCelowania(cel.rodzaj, cel.uniesienie < 0.55 ? 0.25 : 1);
-      const ka = Math.round(k / 4) * 4 % CHIBI.katy;
-      kl = p.klatka(o, ka, faza, 36) ?? p.klatka(stoj, ka, 0, 35)
-        ?? this.najblizsza(stoj, ka, 0, 5);
-    } else if (idzie) {
-      const bazowy = this.z(bieg ? { bieg: 1, pochyl: .22 } : { chod: 1 });
-      const kier = Math.round(k / 4) * 4 % CHIBI.katy;
-      // Do not fill the cache with start/turn variants for every fleeting angle.
-      kl = p.klatkaKroku(bazowy, kier, faza, 32);
-      if (o.przycup || o.glowaSkret || o.pochyl !== bazowy.pochyl) {
-        kl = p.klatkaKroku(o, kier, Math.floor(faza * 4) / 4, 19) ?? kl;
-      }
-      if (!kl) {
-        const f = Math.floor(faza * 4) / 4;
-        kl = p.ma(bazowy, kier, Math.floor(faza * 8) / 8)
-          ?? this.najblizsza(bazowy, kier, f, 8)
-          ?? this.najblizsza(this.z(bieg ? { chod: 1 } : { bieg: 1, pochyl: .22 }), kier, f, 8);
-        // Keep a moving pose through a cold turn, including immediately after a hit.
-        if (!kl) for (const offset of [.25, .75, .5]) {
-          kl = this.najblizsza(bazowy, kier, (f + offset) % 1, 8);
-          if (kl) break;
+        if (!kl) {
+          const bazowy = bieg ? this.z({ bieg: 1, pochyl: .22 }) : this.z({ chod: 1 });
+          const kier = this.katIdx(kierunek - q * Math.PI / 2);
+          kl = p.klatka(bazowy, kier, faza, 42) ?? this.najblizsza(bazowy, kier, faza, 8);
+          // During a cold walk/run transition, reuse the other gait at the same phase.
+          if (!kl) kl = this.najblizsza(bieg ? this.z({ chod: 1 }) : this.z({ bieg: 1, pochyl: .22 }), kier, faza, 8);
+          if (!kl) for (const offset of [.25, .75, .5]) {
+            kl = this.najblizsza(bazowy, kier, (faza + offset) % 1, 8);
+            if (kl) break;
+          }
+          // On a sudden reversal use a prepared step at the nearest heading
+          // until the new profile is ready, not the last dodge or idle texture.
+          kl ??= this.najblizsza(bazowy, kier, faza)
+            ?? this.najblizsza(bieg ? this.z({ chod: 1 }) : this.z({ bieg: 1, pochyl: .22 }), kier, faza)
+            ?? this.krokGdziekolwiek(bazowy, kier)
+            ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza)
+            ?? this.najblizsza(this.strojO, kier, 0);
         }
-        // Still nothing: any computed step of this outfit, then the atlas's stand-in walker – never standing.
-        kl ??= this.krokGdziekolwiek(bazowy, kier) ?? this.krokGdziekolwiek(this.z(bieg ? { chod: 1 } : { bieg: 1, pochyl: .22 }), kier)
-          ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza);
+      } else if (cc && (cc.miecz || cc.luk || cc.oburacz)) {
+        kl = p.klatka(o, k, 0, 37) ?? this.najblizsza(o, k, 0, 8);
+        if (!kl && poza?.tnie) {
+          const kontakt = this.pozaCiosu({ ...cc, p: cc.oburacz ? 1 / 3 : 0 }).o;
+          kl = p.ma(kontakt, k, 0) ?? this.najblizsza(kontakt, k, 0, 8);
+        }
+      } else if (cc) {
+        kl = p.klatka(o, k, 0, 37) ?? this.najblizsza(o, k, 0, 6);
+      } else if (cel && !cc) {
+        const stoj = this.pozaCelowania(cel.rodzaj, cel.uniesienie < 0.55 ? 0.25 : 1);
+        const ka = Math.round(k / 4) * 4 % CHIBI.katy;
+        kl = p.klatka(o, ka, faza, 36) ?? p.klatka(stoj, ka, 0, 35)
+          ?? this.najblizsza(stoj, ka, 0, 5);
+      } else if (idzie) {
+        const bazowy = this.z(bieg ? { bieg: 1, pochyl: .22 } : { chod: 1 });
+        const kier = Math.round(k / 4) * 4 % CHIBI.katy;
+        // Do not fill the cache with start/turn variants for every fleeting angle.
+        kl = p.klatkaKroku(bazowy, kier, faza, 32);
+        if (o.przycup || o.glowaSkret || o.pochyl !== bazowy.pochyl) {
+          kl = p.klatkaKroku(o, kier, Math.floor(faza * 4) / 4, 19) ?? kl;
+        }
+        if (!kl) {
+          const f = Math.floor(faza * 4) / 4;
+          kl = p.ma(bazowy, kier, Math.floor(faza * 8) / 8)
+            ?? this.najblizsza(bazowy, kier, f, 8)
+            ?? this.najblizsza(this.z(bieg ? { chod: 1 } : { bieg: 1, pochyl: .22 }), kier, f, 8);
+          // Keep a moving pose through a cold turn, including immediately after a hit.
+          if (!kl) for (const offset of [.25, .75, .5]) {
+            kl = this.najblizsza(bazowy, kier, (f + offset) % 1, 8);
+            if (kl) break;
+          }
+          // Still nothing: any computed step of this outfit, then the atlas's stand-in walker – never standing.
+          kl ??= this.krokGdziekolwiek(bazowy, kier) ?? this.krokGdziekolwiek(this.z(bieg ? { chod: 1 } : { bieg: 1, pochyl: .22 }), kier)
+            ?? p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', kier, faza);
+        }
+      } else kl = p.klatka(o, k, faza, 20);
+      // A ready pose facing backwards is worse than a neutral one at the correct angle.
+      if (!kl && cc && !atakWRuchu) {
+        const prosto = this.katIdx(cc.kat - q*Math.PI/2);
+        kl = this.najblizsza(this.strojO, prosto, 0, 8) ?? p.klatka(this.strojO, prosto, 0, 36);
       }
-    } else kl = p.klatka(o, k, faza, 20);
-    // A ready pose facing backwards is worse than a neutral one at the correct angle.
-    if (!kl && cc && !atakWRuchu) {
-      const prosto = this.katIdx(cc.kat - q*Math.PI/2);
-      kl = this.najblizsza(this.strojO, prosto, 0, 8) ?? p.klatka(this.strojO, prosto, 0, 36);
-    }
-    if (!kl && !atakWRuchu && (!idzie || cc || cel || unik)) kl = this.najblizsza(o, k, faza, 8) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
-    if (cc?.oburacz === 'ziemia' && !cc.uderzyl && cc.p >= 1 / 3) {
-      const punkt = kl?.ostrze?.kontakt ? kl.ostrze.koniec
-        : rzutKontaktu(this.pozaCiosu({ ...cc, p: 1 / 3 }).o, k * 2 * Math.PI / CHIBI.katy, CHIBI.detal);
-      if (punkt) {
-        const delta = kamera?.relief?.delta(player.x, player.y);
-        const skala = MAPA_NA_TEKSEL * this.skala * (kamera?.relief?.active ? 1 + .14 * (delta?.amount ?? 0) : 1);
-        this.efektyCiosu(cc, player, now, rotate(punkt.x * skala, 8 * SKALA_POSTACI * this.skala + punkt.y * skala, -q));
+      if (!kl && !atakWRuchu && (!idzie || cc || cel || unik)) kl = this.najblizsza(o, k, faza, 8) ?? this.najblizsza(idzie ? this.z(bieg ? { bieg: 1, pochyl: 0.22 } : { chod: 1 }) : this.strojO, k, faza) ?? this.najblizsza(this.strojO, k, 0);
+      if (cc?.oburacz === 'ziemia' && !cc.uderzyl && cc.p >= 1 / 3) {
+        const punkt = kl?.ostrze?.kontakt ? kl.ostrze.koniec
+          : rzutKontaktu(this.pozaCiosu({ ...cc, p: 1 / 3 }).o, k * 2 * Math.PI / CHIBI.katy, CHIBI.detal);
+        if (punkt) {
+          const delta = kamera?.relief?.delta(player.x, player.y);
+          const skala = MAPA_NA_TEKSEL * this.skala * (kamera?.relief?.active ? 1 + .14 * (delta?.amount ?? 0) : 1);
+          this.efektyCiosu(cc, player, now, rotate(punkt.x * skala, 8 * SKALA_POSTACI * this.skala + punkt.y * skala, -q));
+        }
       }
+      // A cache miss is not a request to bring back the legacy player sheet.
+      // Keep following the player with the last complete pose during a gear swap.
+      // Walking must never show a standing frame (owner, 20 Dec 2026): the stand-in walker before the last frame.
+      if (!kl && idzie && !unik && !this.biwak) kl = p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', k, faza);
     }
-    // A cache miss is not a request to bring back the legacy player sheet.
-    // Keep following the player with the last complete pose during a gear swap.
-    // Walking must never show a standing frame (owner, 20 Dec 2026): the stand-in walker before the last frame.
-    if (!kl && idzie && !unik && !this.biwak) kl = p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', k, faza);
     kl ??= this.ostatniaKlatka;
     if (!kl) {
-      // Nothing computed yet: keep the drawn hero hidden for a moment, then show him until frames are in.
-      if (performance.now() - this.start < CHIBI.czekajMs) { player.setVisible(false); this.pokazany = true; this.image?.setVisible(false); }
+      // Preserve the base hero when the atlas is unavailable.
+      if (!p.atlasNiedostepny('ludzie') && performance.now() - this.start < CHIBI.czekajMs) { player.setVisible(false); this.pokazany = true; this.image?.setVisible(false); }
       else this.schowaj(player);
       return;
     }
@@ -1075,6 +1219,10 @@ export class LudzikChibi {
     }
     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
     let tekstura = kl.klucz;
+    if(kl.kola && jazda){
+      const kola=this.kola??=new KolaRoweru(this.scene.textures);
+      tekstura=kola.narysuj(kl,kl.kola.yaw,kl.kola.luk,this.p01.drogaKol,kl.kola.hulajnoga);
+    }
     let dynamiczna: ReturnType<typeof narysujBron> | undefined;
     if (animacja && kl.baza && kl.baza.bron === this.strojO.warstwaBroni) {
       // Only one small mutable texture per hero. The normal sprite owns
@@ -1100,6 +1248,22 @@ export class LudzikChibi {
     this.image.setRotation(0);
     const lift = rotate(.27*player.lift,-player.lift,-q);
     if (player.lift) this.image.setPosition(player.x+lift.x,player.y+lift.y);
+    if (this.obloczkiPary?.dymki.length) {
+      const para = this.para ??= this.scene.add.graphics();
+      para.clear().setPosition(this.image.x,this.image.y).setRotation(-q*Math.PI/2)
+        .setDepth(player.depth-.015).setAlpha(player.alpha).setVisible(true);
+      const stopa=8*SKALA_POSTACI*this.skala;
+      this.obloczkiPary.rysuj((d,wys,promien,a)=>{
+        const w=d.wzor;
+        const dryf=d.wiek*(w.dryf+.52*Math.sin(w.faza+d.wiek*4))*this.skala;
+        const {x,y:od}=rotate(d.x+dryf,d.y,q);
+        const y=stopa+od*sE-(12*.6*cE+wys)*this.skala, r=promien*this.skala;
+        para.fillStyle(0xafcdd4,a*.33).fillCircle(x,y,r*1.14)
+          .fillStyle(0xe5f6fa,a*.68).fillCircle(x,y,r*.84);
+        for(const f of w.platki) para.fillStyle(f.y>0?0xc2dce6:0xffffff,a*.59)
+          .fillCircle(x+r*f.x,y+r*f.y,r*f.r);
+      });
+    }
     // Ground plane follows the feet, never the airborne image. The inner patch anchors the boots.
     if (!player.immersion && !this.biwak && player.alpha > 0) {
       // KameraTerenu sorts by the rotated object origin. Use the same origin as
@@ -1134,7 +1298,7 @@ export class LudzikChibi {
       }
     }
     // Test counter: frames shown while plainly walking that are not walking frames (must stay 0).
-    if (idzie && !unik && !this.biwak && !cc && !cel && !kl.ruch) this.image.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
+    if (!jazda && idzie && !unik && !this.biwak && !cc && !cel && !kl.ruch) this.image.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
     if (this.ostatniaKlatka !== kl) {
       p.trzymaj(kl);
       if (this.ostatniaKlatka) p.zwolnij(this.ostatniaKlatka);
@@ -1267,14 +1431,17 @@ export class LudzikChibi {
 
   destroy() {
     this.disposed = true;
+    if(this.kierunekPlanu!==-1)pracownia?.przerwijPodejscie();
     this.image?.destroy();
     if (this.ciecie) this.scene.textures.remove(this.ciecie.tekstura.key);
     this.ciecie = undefined;
+    this.kola?.usun();
     if (this.ostatniaKlatka) pracownia?.zwolnij(this.ostatniaKlatka);
     this.ostatniaKlatka = undefined;
     this.efektyG?.destroy();
     this.ziemiaG?.destroy();
     this.ped?.destroy();
+    this.para?.destroy();
     this.cien?.destroy();
     this.image = undefined;
   }

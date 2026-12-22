@@ -93,7 +93,10 @@ export class AttackCursor {
         if (total < limit) {
           // A burst that passed the freshness check needs enough display time
           // even on a busy device. Never admit a stale event after a reconnect.
-          const playback = h.events.length > 1 ? 2000 : 0;
+          // Reserve one compressed swing (250 ms) plus frame preparation
+          // (95 ms rounded up) per preceding *accepted* event. Duplicate
+          // snapshots cannot extend the deadline of an existing queue item.
+          const playback = h.events.length > 1 ? Math.min(ATAK_KOLEJKA_MS, 2000 + out.length * 350) : 0;
           out.push({ id: h.stream + ':' + seq, kind, angle, expires: t + Math.max(playback, ATAK_KOLEJKA_MS - total) });
         }
       }

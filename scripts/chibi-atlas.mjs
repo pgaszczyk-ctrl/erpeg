@@ -18,7 +18,7 @@ import { PNG } from 'pngjs';
 import { wersjaRysownika } from './chibi-atlas/wersja.mjs';
 
 const OUT = 'public/chibi';
-const WEJSCIA = ['scripts/chibi-atlas.mjs', 'scripts/chibi-atlas/wejscie.ts', 'src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts',
+const WEJSCIA = ['scripts/chibi-atlas.mjs', 'scripts/chibi-atlas/wejscie.ts', 'src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts', 'src/chibi/pojazd.ts', 'src/chibi/promienieRoweru.ts',
   'src/chibi/strojeLudzi.ts', 'src/chibi/strojeStworow.ts', 'src/chibi/atlasPozy.ts', 'src/content/naPostaci.ts',
   'src/content/wygladPostaci.ts', 'src/objects/Slime.ts'];
 /** Mimicry and „no spiders” looks take their size from this kind (StworyChibi.H uses the actor's own kind). */
@@ -75,6 +75,7 @@ async function glowny() {
       dodaj('ludzie', 'N', s.H, m.pozyLudzi(s.o), m.KIERUNKI_LUDZI);
     }
     for (const s of Object.values(m.STALI)) dodaj('ludzie', 'N', s.H, m.pozyLudzi(s.o), m.KIERUNKI_LUDZI);
+    dodaj('ludzie', 'P', 36, m.pozyRowerzystow(), 16);
     for (const o of Object.values(m.ZASTEPCZY)) dodaj('ludzie', 'Z', m.H_ZASTEPCZY, [{ o: m.zChodem(o), fazy: m.FAZY4 }], m.KIERUNKI_LUDZI);
   }
   for (const [klucz, st] of Object.entries(m.START_STWOROW)) {

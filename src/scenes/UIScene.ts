@@ -31,7 +31,6 @@ import { comicHud, paintBrassPad } from '../ui/comicHud';
 const STRZALKI_ZADAN = { promien: 0.3 };
 import { OWOCE, type Owoc } from '../content/sklepy';
 import { mountHud, unmountHud, setHud, showHud, hudPickup, setHudAvatar, setHudPortrait, hudZoom, setHudVehicles, teleskop } from '../ui/hud';
-import { hasTestVehicle, testVehicle, setTestVehicle } from '../testTransport';
 import { PORTRETY_POSTACI } from '../content/portrety';
 import { MIESZKANCY_HD, STALE_HD } from '../content/wyglad';
 /** Sheet id (`hd-<id>`) → its file name, so a portrait may be named after either. */
@@ -211,9 +210,9 @@ export class UIScene extends Phaser.Scene {
       zoom: () => (this.scene.get('game') as GameScene).toggleZoom(),
       zoomOn: poziomPrzyblizenia() === 2,
       camera: () => this.takePhoto(),
-      vehicle: (vehicle) => setTestVehicle(testVehicle === vehicle ? 'pieszo' : vehicle),
+      vehicle: () => (this.scene.get('game') as GameScene).akcjaPojazdu(),
       menu: () => this.openGameMenu(),
-      brakPojazdu: () => this.toast('🚲 Nie masz pojazdu. Rower i hulajnogę kupisz w sklepie sportowym.', 3000),
+      brakPojazdu: () => this.toast(tx('Rower lub hulajnogę wynajmiesz przy stojaku W.', 'Rent a bike or scooter at a rack marked W.'), 3000),
     });
     this.events.once('shutdown', partyHud(() => {
       if (this.overlay || this.hasDialog || loadingMapVisible() || isCharacterOpen() ||
@@ -627,7 +626,9 @@ export class UIScene extends Phaser.Scene {
     if (hasInvite() && !loadingMapVisible() && !this.hasDialog && !this.overlay &&
         !isCharacterOpen() && !tablicaOtwarta() && !isMinimapOpen() && this.scene.isActive('game') &&
         (this.scene.get('game') as GameScene).firstViewReady()) this.openCharacter('party');
-    setHudVehicles(hasTestVehicle('rower'), hasTestVehicle('hulajnoga'), testVehicle);
+    const gra=this.scene.get('game') as GameScene;
+    const typ=gra.pojazd??gra.doWsiadania;
+    setHudVehicles(typ==='rower',typ==='hulajnoga',gra.pojazd??'pieszo');
     this.lowLife(time);
     if (this.pisanie) this.piszDalej(time);
     // The HTML HUD steps aside for dialogs and the game-over screen (they sit where it is).
@@ -1336,12 +1337,7 @@ export class UIScene extends Phaser.Scene {
       opcje: [
         [tx('Ustawienia gry', 'Game settings'), () => this.openSettingsMenu()],
         [tx('Aparat', 'Camera'), () => this.takePhoto()],
-        [testVehicle !== 'pieszo' ? tx('Zsiądź', 'Dismount') : tx('Pojazd', 'Vehicle'), () => {
-          if (testVehicle !== 'pieszo') setTestVehicle('pieszo');
-          else if (hasTestVehicle('hulajnoga')) setTestVehicle('hulajnoga');
-          else if (hasTestVehicle('rower')) setTestVehicle('rower');
-          else this.toast(tx('Pojazd kupisz w sklepie sportowym.', 'Get a vehicle at a sports shop.'),3000);
-        }],
+        [tx('Pojazd', 'Vehicle'), () => (this.scene.get('game') as GameScene).akcjaPojazdu()],
         [tx('Menu i wyjście z gry', 'Menu and exit'), () => this.openGameMenu()],
       ],
       goodsIcon: (f) => goodsPicture(f) ?? (f in GOODS_TEX ? this.iconOf(GOODS_TEX[f as Owoc]) : undefined),

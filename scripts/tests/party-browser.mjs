@@ -96,6 +96,14 @@ async function login(name,url,mobile) {
     exp:mobile?500:1500,age:12,dead:false,konto:true,
     save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,...(astral?{swordSkill:2}:{}),tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
       story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
+  // The full-map spawn falls outside most --bbox extracts. Only adjust
+  // the two initial test saves, never reposition a connected character.
+  if((attackMode===2 || (astral && !walk)) && process.env.PARTY_SPAWN){
+    const coords=process.env.PARTY_SPAWN.split(',').map(Number);
+    assert(coords.length===4 && coords.every(Number.isFinite),'PARTY_SPAWN=x1,y1,x2,y2');
+    const [x,y]=coords.slice(mobile?2:0);
+    player.save.tu={m:'lublin',x,y,s:1.92};
+  }
   if(walk){
     // Place the two test saves near open ground. The walk script uses direct
     // keyboard input, not a city route planner or a position change mid-run.

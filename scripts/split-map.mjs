@@ -112,6 +112,7 @@ const index = {
   tiles: [...tiles.keys()],
   bld,
   places,
+  rentals: full.rentals,
   postsPx: city.posts.map((p) => [r(p.x), r(p.y)]),
   streets,
   tablice: boards,

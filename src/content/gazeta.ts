@@ -367,7 +367,7 @@ export const NOWOSCI: Wiesc[] = [
   },
   {
     data: '9.10.2026', tytul: { pl: 'Rowery i parowe hulajnogi', en: 'Bicycles and steam scooters' },
-    tresc: { pl: 'W sklepach sportowych kupisz rower albo parową hulajnogę – i pojedziesz szybciej niż na piechotę.', en: 'Sports shops sell bicycles and steam scooters – faster than walking.' },
+    tresc: { pl: 'Rower lub parową hulajnogę wynajmiesz za monety przy stojaku W. Wróć do tego samego pojazdu bez dodatkowej opłaty.', en: 'Rent a bicycle or steam scooter for coins at a rack marked W. Remount the same vehicle for free.' },
   },
   {
     data: '9.10.2026', tytul: { pl: '25 bohaterów do wyboru', en: '25 heroes to choose from' },

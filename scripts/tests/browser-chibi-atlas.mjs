@@ -6,6 +6,7 @@
 // Run: npx vite preview --port 4173 & PORT=4173 node scripts/tests/browser-chibi-atlas.mjs
 //   TELEFON=1 (phone), MIASTO=krakow (world sample data/world-sample/krakow.pmtiles), POMIN_RUCH=1 (load time only),
 //   POWTORZ=1 (a second visit in the same browser profile: device-cached frames).
+//   AWARIA=siec|png|limit (isolated atlas failure, recovery, retry cap; use a fresh context for each).
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -20,15 +21,29 @@ const sample = MIASTO !== 'lublin' ? await readFile(`data/world-sample/${MIASTO}
 // Lublin: Krakowskie Przedmieście (pedestrian street); Kraków: the Main Square's edge.
 const LL = MIASTO === 'lublin' ? [51.24830, 22.56330] : [50.0590, 19.9372];
 
-const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
+const AWARIA = process.env.AWARIA || '';
 const ctx = await browser.newContext(TELEFON
-  ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'pl-PL' }
-  : { viewport: { width: 1280, height: 720 }, locale: 'pl-PL' });
+  ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'pl-PL', serviceWorkers: AWARIA ? 'block' : 'allow' }
+  : { viewport: { width: 1280, height: 720 }, locale: 'pl-PL', serviceWorkers: AWARIA ? 'block' : 'allow' });
+assert(['', 'siec', 'png', 'limit'].includes(AWARIA));
+assert(!AWARIA || (!STARY && process.env.POWTORZ !== '1'), 'fault cases need a fresh, current build');
+await ctx.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+await ctx.routeWebSocket('**/*',ws=>ws.close());
+let blokada = !!AWARIA;
+const zapytania = { json: 0, png: 0 };
+if (AWARIA) await ctx.route(u => /\/chibi\/ludzie(?:\.json|[^/]*\.png)$/.test(u.pathname), async r => {
+  const json = r.request().url().endsWith('.json');
+  zapytania[json ? 'json' : 'png']++;
+  if (blokada && AWARIA !== 'png' && json) return r.abort('internetdisconnected');
+  if (blokada && AWARIA === 'png' && !json) return r.fulfill({ status: 200, contentType: 'image/png', body: 'corrupt PNG' });
+  return r.continue();
+});
 const save = { wersjaExp: 2, coins: 10, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 }, ...(sample ? { at: { m: `w:${LL[0].toFixed(4)},${LL[1].toFixed(4)}`, x: 0, y: 0, s: 1.92 } } : {}) };
 await ctx.route('**/*.supabase.co/**', (r) => {
   const n = new URL(r.request().url()).pathname.split('/').pop();
   let body = null;
-  if (n === 'login') body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'x', start_x: 7600, start_y: 6400, map_scale: 1.92, save, exp: '450', dead: false, age: 12, konto: true, immortal: true } };
+  if (n === 'login') body = { token: 't', player: { name: 'Jam', idik: 'LOCALXYZ', start_place: 'x', start_x: 7600, start_y: 6400, map_scale: 1.92, save, exp: '450', dead: false, age: 12, konto: true, immortal: true } };
   if (/game_content|school_quizzes|game_ports|kurier_wiesci|my_characters/.test(n)) body = [];
   if (n === 'game_settings') body = {};
   if (n === 'server_now') body = new Date().toISOString();
@@ -47,9 +62,9 @@ const errs = [];
 async function wejdz() {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errs.push(e.message));
-  await p.addInitScript(() => { try { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'ANGELIKA' })); localStorage.setItem('exp-instalacja-proponowana', '1'); } catch { /* */ } });
+  await p.addInitScript(() => { try { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'LOCALXYZ' })); localStorage.setItem('exp-instalacja-proponowana', '1'); } catch { /* */ } });
   const world = sample ? `&world=http://127.0.0.1:${PORT}/sample.pmtiles` : '';
-  await p.goto(`http://127.0.0.1:${PORT}/?lang=pl&ostrosc=1&pogoda=czysto&slonce=0${world}`);
+  await p.goto(`http://127.0.0.1:${PORT}/?wysokoscSlonca=40&lang=pl&ostrosc=1&pogoda=czysto&slonce=0${world}`);
   const go = p.locator('button', { hasText: 'Kontynuuj' });
   await go.waitFor({ timeout: 90000 });
   await p.waitForTimeout(1500); // the menu's own background loading settles, as for a player reading it
@@ -116,6 +131,79 @@ const STAN = () => {
 const { p, ms, czasy } = await wejdz();
 console.log(`${MIASTO} ${TELEFON ? 'telefon' : 'komputer'}: ładowanie ${ms} ms`, czasy);
 const wynik = { miasto: MIASTO, telefon: TELEFON, ladowanieMs: ms, czasy };
+if (AWARIA) {
+  const stanAtlasu = () => window.__atlasChibi.atlasy.get('ludzie');
+  const siec = async online => p.evaluate(online => {
+    // Simulate the OS connectivity signal while keeping the local map/RPC fixtures accessible.
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
+    window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+  }, online);
+  const wieleWywolan = () => p.evaluate(() => {
+    const prac = window.__game.scene.getScene('game').ludzieChibi.p;
+    for (let i = 0; i < 500; i++) prac.wczytajAtlas('ludzie');
+  });
+  const czekajNaLiczbe = async (n, timeout = 100000) => {
+    const t = Date.now();
+    while (zapytania.json < n && Date.now() - t < timeout) await p.waitForTimeout(100);
+    assert.equal(zapytania.json, n);
+    await p.waitForFunction(() => window.__atlasChibi.atlasy.get('ludzie') === 'brak');
+  };
+  await p.waitForFunction(() => window.__atlasChibi?.atlasy.get('ludzie') === 'brak');
+  assert.equal(await p.evaluate(() => window.__atlasChibi.klucze().filter(k => /^(N|Z)\|/.test(k)).length), 0,
+    'failed atlas must not publish incomplete frames');
+  if (AWARIA === 'limit') {
+    await czekajNaLiczbe(4);
+    await wieleWywolan();
+    await p.waitForTimeout(1600);
+    assert.equal(zapytania.json, 4, 'render loop must not reset the retry budget');
+    await siec(false); await siec(true);
+    await czekajNaLiczbe(5);
+    await siec(false); await siec(true); await wieleWywolan();
+    await p.waitForTimeout(1600);
+    assert.equal(zapytania.json, 5, 'even repeated connectivity events must have a hard cap');
+    assert.deepEqual(errs, []);
+    console.log('OK: retry limit', zapytania);
+    await browser.close();
+    process.exit(0);
+  }
+  // Hold the outage while a real game scene is running, then verify the visible fallbacks.
+  await siec(false);
+  await p.waitForTimeout(500); // let already-started routes settle
+  const przed = { ...zapytania };
+  await wieleWywolan();
+  await p.waitForTimeout(1600);
+  assert.deepEqual(zapytania, przed, 'no new network requests while offline');
+  await p.evaluate(([lat, lon]) => {
+    const g = window.__game.scene.getScene('game');
+    const t = g.city.fromLatLon(lat, lon), q = g.city.reachableNear?.(t.x, t.y) ?? g.city.freeNear(t.x, t.y);
+    g.player.setPosition(q.x, q.y); g.cameras.main.centerOn(q.x, q.y);
+  }, LL);
+  await p.waitForFunction(() => {
+    const g = window.__game.scene.getScene('game'), v = g.cameras.main.worldView;
+    return [...(g.ludzieChibi?.sloty ?? [])].some(([a]) => a.active && a.visible && a.alpha > 0 && v.contains(a.x, a.y));
+  }, null, { timeout: 30000 });
+  wynik.awariaWidocznosc = await p.evaluate(() => {
+    const g = window.__game.scene.getScene('game'), v = g.cameras.main.worldView;
+    const npc = [...g.ludzieChibi.sloty].filter(([a]) => a.active && a.visible && a.alpha > 0 && v.contains(a.x, a.y));
+    return { bohater: !!(g.ludzik3d?.obrazy?.().some(o => o.visible) || g.player.visible),
+      npc: npc.length, niewidoczni: npc.filter(([a, s]) => !s.img.visible && a.isCropped).length };
+  });
+  assert(wynik.awariaWidocznosc.bohater && wynik.awariaWidocznosc.npc > 0);
+  assert.equal(wynik.awariaWidocznosc.niewidoczni, 0, 'NPC must retain a visible fallback');
+  await p.screenshot({ path: `work/chibi-atlas/awaria-${AWARIA}-${TELEFON ? 'tel' : 'pc'}.png` });
+  blokada = false;
+  await siec(true);
+  await p.waitForFunction(() => window.__atlasChibi.atlasy.get('ludzie') === 'jest', null, { timeout: 60000 });
+  assert(await p.evaluate(() => window.__atlasChibi.klucze().some(k => k.startsWith('N|'))));
+  if (AWARIA === 'png') {
+    assert.equal(zapytania.json, 1, 'a valid manifest is not downloaded again after PNG decode failure');
+    assert(zapytania.png >= 2 && zapytania.png <= 5);
+  } else assert(zapytania.json >= 2 && zapytania.json <= 5);
+  const po = { ...zapytania };
+  await wieleWywolan(); await p.waitForTimeout(1500);
+  assert.deepEqual(zapytania, po, 'loaded atlas is not requested again');
+  wynik.awaria = { typ: AWARIA, zapytania: po, stan: await p.evaluate(stanAtlasu) };
+}
 // In the browser too: an atlas frame and the same frame drawn by the worker give the same picture.
 if (!STARY) wynik.pikseleJakZWorkera = await p.evaluate(async () => {
   const prac = window.__game.scene.getScene('game').ludzieChibi.p, tex = window.__game.textures;

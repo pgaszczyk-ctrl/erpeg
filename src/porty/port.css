@@ -1,0 +1,18 @@
+#komora{position:fixed;inset:0;border:0;width:100%;height:100%;z-index:2147483645;background:#231622}
+body:has(#komora) {overflow:hidden}
+.m-screen.rozmowa-port{align-items:flex-end;justify-content:center;padding-bottom:5vh;background:linear-gradient(transparent 27%,#100917b5 95%)}
+.rozmowa-port .m-box{width:min(670px,95vw);max-width:95vw;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;border:3px solid #b07e42;box-shadow:0 0 0 4px #211316,inset 0 0 0 3px #4e3226,0 8px 0 #120b10cc;background:linear-gradient(150deg,#452c20,#261b19 57%);padding:20px;outline:none}
+.rozmowa-port .m-box h2,.rozmowa-port .m-box p,.rozmowa-port .okienko-port {grid-column:1/-1;margin:0;text-align:left}
+.rozmowa-port[data-mowca="Gracz"] h2{text-align:right;color:#a6e2d6}
+.rozmowa-port .m-box p{min-height:4.2em;line-height:1.4;font-size:clamp(16px,1.65vw,20px);font-family:'Trebuchet MS',Arial,sans-serif;color:#fff4d8}
+.rozmowa-port .m-box .m-btn{font-size:16px;margin:0;line-height:1.15;white-space:normal;width:100%;height:auto;min-height:40px}
+.rozmowa-port .m-box .m-btn:last-child:nth-last-child(1):nth-of-type(odd){grid-column:1/-1}
+.rozmowa-port .okienko-port{background-size:100% 400%;aspect-ratio:3;margin:-6px;border:2px solid #744a2c;max-height:24vh;justify-self:center;width:min(72vh,100%)}
+.port-transfer{position:fixed;inset:0;display:grid;place-items:center;pointer-events:all;color:#f8e9be;background:radial-gradient(circle,#173431 0 15%,#081817 52%,#090811);font:bold clamp(18px,3vw,36px) Georgia,serif;text-shadow:0 3px #15111a;animation:port-wejscie .57s ease-out both;z-index:2147483645}
+.port-transfer:before,.port-transfer:after{content:'';position:absolute;inset:0;margin:auto;width:min(70vw,62vh);aspect-ratio:1;border:8px dashed #7ac7ae88;box-shadow:0 0 0 5px #4e685b,0 0 0 8px #997445,0 0 50px #35d4c175,inset 0 0 30px #4bfff544;border-radius:50%;animation:port-obrot 13s linear infinite}
+.port-transfer:after{width:min(82vw,72vh);border:4px dotted #f0c684aa;animation-direction:reverse}
+.port-transfer.port-odslon{animation:port-wejscie .4s ease-in reverse both}
+@keyframes port-wejscie{from{opacity:0;transform:scale(1.14)}to{opacity:1;transform:scale(1)}}
+@keyframes port-obrot{to{transform:rotate(360deg)}}
+@media(max-height:520px){.rozmowa-port .okienko-port{display:none}.rozmowa-port .m-box{padding:12px;gap:7px}.rozmowa-port .m-box p{min-height:3em}}
+@media(prefers-reduced-motion:reduce){.port-transfer,.port-transfer:before,.port-transfer:after{animation:none}}

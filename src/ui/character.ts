@@ -789,6 +789,8 @@ function show(host: CharacterHost) {
     const gold = line('🪙', tx('Złoto', 'Gold'), session.coins, 7);
     gold.classList.add('k-gold');
     s.append(gold);
+    const memory=session.story.f07?.kamien;
+    if(memory&&!memory.depozyt)s.append(line('🪨',tx('Kamień pamięci','Memory stone'),1,1));
     if (session.diamenty) {
       const pic = document.createElement('img');
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl('diament')}`;

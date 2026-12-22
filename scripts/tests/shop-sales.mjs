@@ -57,7 +57,7 @@ assert.equal(sellBagItem(sword), 0, 'stale callback cannot sell the remaining du
 assert.equal(sellBagItem(helmet), Math.floor(item(helmet.item).cena * .4));
 assert.deepEqual(gear.bag, [null, duplicate, null]);
 assert.equal(sellBagItem(duplicate), 600); assert.deepEqual(gear.bag, [null, null, null]);
-for (const slot of [{ item: 'korona' }, { item: 'miecz_rekruta' }, { item: 'paczek' }, { item: 'hulajnoga_parowa' }, { item: 'unknown' }, { esencja: 'dab' }, { goods: 'owoce', counts: { jablko: 2 } }]) {
+for (const slot of [{ item: 'korona' }, { item: 'miecz_rekruta' }, { item: 'paczek' }, { item: 'rower' }, { item: 'hulajnoga_parowa' }, { item: 'unknown' }, { esencja: 'dab' }, { goods: 'owoce', counts: { jablko: 2 } }]) {
   gear.bag = [slot]; const before = JSON.stringify(gear);
   assert.equal(bagSaleOffer(slot).price, 0); assert(bagSaleOffer(slot).reason);
   assert.equal(sellBagItem(slot), 0); assert.equal(JSON.stringify(gear), before);

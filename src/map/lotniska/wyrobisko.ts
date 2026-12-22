@@ -1,5 +1,8 @@
 import type { CityMap } from '../CityMap'
 import index from './index.json'
+import { indeks } from './okolica'
+type RecordPlan = [number,number,number,number,string]
+const nearby = indeks(index as RecordPlan[], ([minLon,minLat,maxLon,maxLat])=>({minLon,minLat,maxLon,maxLat}))
 
 type XY = { x: number; y: number }
 type Box = { x0: number; y0: number; x1: number; y1: number }
@@ -201,7 +204,10 @@ export class Wyrobiska {
       pad = 600 * this.m
     const box = { x0: v.left - pad, y0: v.top - pad, x1: v.right + pad, y1: v.bottom + pad }
     this.lights?.clear()
-    for (const [w, s, e, n, url] of index as [number, number, number, number, string][]) {
+    const corners = [box.x0,box.x1].flatMap(x=>[box.y0,box.y1].map(y=>this.map.toLatLon(x,y)))
+    const lons=corners.map(p=>p.lon), lats=corners.map(p=>p.lat)
+    const plans=nearby({minLat:Math.min(...lats),maxLat:Math.max(...lats),minLon:Math.min(...lons),maxLon:Math.max(...lons)})
+    for (const [w, s, e, n, url] of plans) {
       const pts = [w, e].flatMap((x) => [s, n].map((y) => this.map.fromLatLon(y, x)))
       const xs = pts.map((p) => p.x),
         ys = pts.map((p) => p.y)
@@ -211,11 +217,17 @@ export class Wyrobiska {
       if (!mine) {
         if (now < (this.retry.get(url) ?? 0)) continue
         this.retry.set(url, Infinity)
-        fetch(url, { signal: AbortSignal.timeout(8000) })
-          .then((r) => r.json())
+        fetch(import.meta.env.BASE_URL+url, { signal: AbortSignal.timeout(8000) })
+          .then((r) => {
+            if(!r.ok)throw Error('Brak planu wyrobiska')
+            return r.json()
+          })
           .then((data) => {
             if (this.dead) return
-            this.loaded.set(url, project(data, this.map))
+            const mine=project(data,this.map)
+            if(!mine.pits.length||mine.pits.some(zone=>!zone.length)||!mine.stairs.length||mine.stairs.some(r=>r.length!==3))
+              throw Error('Niekompletny plan wyrobiska')
+            this.loaded.set(url, mine)
             this.redraw(bounds)
           })
           .catch(() => this.retry.set(url, now + 30000))
