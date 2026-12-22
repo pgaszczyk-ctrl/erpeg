@@ -218,7 +218,7 @@ export const IMIENNE: Record<string, { nazwa: Txt; opis: Txt }> = {
 const RODZAJE: [RegExp, Rodzaj][] = [
   [/\bbuty\b/i, 'mn'],
   [/(szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
-  [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart)/i, 'm'],
+  [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart|płaszcz|kaftan|cloak|jerkin)/i, 'm'],
 ];
 export function rodzajNazwy(nazwa: string): Rodzaj | null {
   return RODZAJE.find(([wzor]) => wzor.test(nazwa))?.[1] ?? null;

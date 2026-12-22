@@ -14,30 +14,32 @@ export const ZASOBY = {
   /** Inside a red mist stamina comes back at this share (still enough to fight; owner: "szybko się odnawia"). */
   wMgleRazy: 0.7,
 
+  /** In a fight (a hostile creature within walkaM metres) both come back this much slower – and hardly at all on the
+   *  run (owner, 22 Dec 2026: circling a gang and hacking away must not work). */
+  walkaRazy: 0.5,
+  walkaBiegRazy: 0.1,
+  walkaM: 80,
+
   /** Costs (paid once when the action starts). */
   koszt: {
-    /** An ordinary sword swing that lands near an enemy (a swing at nothing is free). */
-    cios: 4,
+    /** An ordinary sword swing – in a fight also one that misses (a swing with nobody around is free). */
+    cios: 8,
     /** The strong attack / skill with a sword or bow. */
     mocny: 25,
     /** An ordinary bow shot. */
-    strzal: 6,
-    /** An ordinary spell (with 0 mana it still goes, but weak: brief – zero never takes away defence). */
+    strzal: 9,
+    /** An ordinary spell; the last one may take what is left, then the mage is out of breath. */
     czar: 6,
     /** The strong spell / magic skill. */
     mocnyCzar: 20,
     /** Running inside a red mist, per second (D2-like: you can't run and fight forever). */
     biegNaS: 3,
   },
-  /** Exhausted (stamina under this share): sword swings come slower, walking a bit slower. */
-  wyczerpanyPonizej: 0.12,
-  wyczerpanyCios: 1.6,
-  wyczerpanyChod: 0.85,
-  /** Bow: at empty stamina the shot hits this much worse (points) and this much weaker (share of damage). */
-  lukCelnoscMinus: 25,
-  lukSilaMin: 0.6,
-  /** Spell at 0 mana: share of the damage. */
-  czarBezMany: 0.4,
+  /** The tube warns (and the hero pants) under this share: the next few attacks end in ZADYSZKA. */
+  wyczerpanyPonizej: 0.25,
+  /** Bow: a tired archer hits this much worse (points) and this much weaker (share of damage). */
+  lukCelnoscMinus: 15,
+  lukSilaMin: 0.8,
 
   /** Life coming back in a safe zone: half-hearts per second, after this long without a blow. */
   zycieNaS: 0.5,
@@ -45,6 +47,18 @@ export const ZASOBY = {
   /** Strong attack / skill cooldown (s), on top of its cost. */
   mocnyCooldownS: 4 / WALKA.tempoGracza,
 };
+
+/**
+ * Out of breath (owner, 22 Dec 2026): an attack that empties stamina (mana for a mage) makes the hero stop, then walk
+ * slowly – no attack, no dodge, enemies can strike. A shield with metal body armour skips the full stop (the knight's
+ * advantage). Family difficulty: shorter. `wraca` = share of the tube back at the end.
+ */
+export const ZADYSZKA = {
+  stoiMs: 800, krokMs: 1200, chod: 0.3, wraca: 0.35, wracaMana: 0.4,
+  rodzinny: { stoiMs: 400, krokMs: 600 },
+};
+/** An ordinary blow slows the hero for a moment, so it can't be thrown at a full run. */
+export const CIOS_W_BIEGU = { ms: 250, chod: 0.4 };
 
 function limit(z: typeof ZASOBY.stamina, poziom: number) {
   const stopnie = Math.max(0, Math.min(POZIOM_BAZOWY, poziom) - 1);
@@ -87,13 +101,14 @@ export function wydajMane(n: number, poziom: number, wymagaj = true) {
 }
 
 /** One step of active play (dt s): both come back, faster in a safe zone. */
-export function regenerujZasoby(dt: number, poziom: number, bezpiecznie: boolean) {
+export function regenerujZasoby(dt: number, poziom: number, bezpiecznie: boolean, walka = false, biegnie = false) {
   zasoby.czas += dt;
-  const k = bezpiecznie ? ZASOBY.bezpiecznieRazy : ZASOBY.wMgleRazy;
+  const bitwa = walka ? biegnie ? ZASOBY.walkaBiegRazy : ZASOBY.walkaRazy : 0;
+  const k = bitwa || (bezpiecznie ? ZASOBY.bezpiecznieRazy : ZASOBY.wMgleRazy);
   if (zasoby.czas - zasoby.sAt >= ZASOBY.stamina.opoznienieS)
     zasoby.s = Math.min(maxStaminy(poziom), zasoby.s + regeneracja(ZASOBY.stamina, poziom) * k * dt);
   if (zasoby.czas - zasoby.mAt >= ZASOBY.mana.opoznienieS)
-    zasoby.m = Math.min(maxMany(poziom), zasoby.m + regeneracja(ZASOBY.mana, poziom) * (bezpiecznie ? ZASOBY.bezpiecznieRazy : 1) * dt);
+    zasoby.m = Math.min(maxMany(poziom), zasoby.m + regeneracja(ZASOBY.mana, poziom) * (bitwa || (bezpiecznie ? ZASOBY.bezpiecznieRazy : 1)) * dt);
 }
 
 /** Share of stamina 0..1. */
@@ -115,6 +130,6 @@ export const zapiszZasoby = () => ({ s: Math.round(zasoby.s), m: Math.round(zaso
 
 /** Read before paying the cost. Inspecting a weapon must never spend stamina or mana. */
 export function silaStrzalu(skill: 'luk' | 'magia', poziom: number) {
-  if (skill === 'magia') return zasoby.m < ZASOBY.koszt.czar ? ZASOBY.czarBezMany : 1;
+  if (skill === 'magia') return 1;
   return ZASOBY.lukSilaMin + (1 - ZASOBY.lukSilaMin) * udzialStaminy(poziom);
 }

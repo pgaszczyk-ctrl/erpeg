@@ -35,6 +35,8 @@ export interface LiveZasoby {
   mMax: number;
   magia: boolean;
   wyczerpany: boolean;
+  /** Out of breath: attack, special and dodge don't answer. */
+  zadyszka?: boolean;
   bezpiecznie: boolean;
   umiej: { nazwa: string; ikona: string };
   wybor?: { id: string; nazwa: string }[];
@@ -63,6 +65,7 @@ const CSS = `
   background:radial-gradient(circle at 40% 35%,#b98a4c,#5e3f1c);border:2px solid #efcf93;box-shadow:0 4px 10px rgba(0,0,0,.4);pointer-events:none;
   display:grid;place-items:center}
 #hud-ster .hs-atak .nub img{width:32px;height:32px;image-rendering:pixelated}
+#hud-ster .hs-atak.zadyszka{filter:grayscale(.8) brightness(.6)}
 #hud-ster .hs-atak .nub b{font-size:22px;line-height:1}
 #hud-ster .hs-atak.on{border-color:#ffe2a0;box-shadow:inset 0 0 0 7px rgba(255,214,120,.4),0 0 18px rgba(255,190,80,.45)}
 #hud-ster .hs-miernik{position:absolute;left:-14px;top:-14px;width:calc(100% + 28px);height:calc(100% + 28px);overflow:visible;pointer-events:none;opacity:0;transition:opacity .5s}
@@ -423,8 +426,9 @@ export function ustawZasobyHud(z: LiveZasoby) {
     el.unik.setAttribute('aria-disabled', String(!u.stac || u.czas > 0));
     el.unik.title = el.unik.ariaLabel = tx('Unik', 'Dodge') + ' (' + skroty.unik + ')' + ' · ' + (u.koszt ? tx('10% sił', '10% stamina') : tx('za darmo', 'free'));
   }
-  ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany });
+  ustawRurki({ s: z.magia ? z.m : z.s, sMax: z.magia ? z.mMax : z.sMax, mana: z.magia, slabo: z.wyczerpany, zadyszka: !!z.zadyszka });
   if (!el) return;
+  el.atak.classList.toggle('zadyszka', !!z.zadyszka);
   if (comicHud) {
     if (el.specIk.dataset.icon !== z.aktywna) { el.specIk.innerHTML = comicIcon(z.aktywna ?? 'mocny'); el.specIk.dataset.icon = z.aktywna; }
   } else el.specIk.textContent = z.umiej.ikona;

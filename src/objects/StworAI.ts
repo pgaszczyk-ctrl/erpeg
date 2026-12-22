@@ -100,6 +100,8 @@ interface Pocisk {
 }
 
 const M = PX_PER_M;
+/** Attacks whose direction follows the hero in the first part of the wind-up. */
+const SLEDZACE = new Set<string>(['doskok', 'skok', 'klin', 'ugryz', 'zamach', 'rogi', 'rzut', 'taran', 'szarza']);
 // Telegraphs (owner, 20 Nov 2026: red areas looked technical): an ordinary creature's blow is a dark shadow on the
 // ground with a dusty edge that darkens as it comes and flashes a warm rim just before it lands; a boss's special
 // is cracked ground glowing amber. Same shapes and timing as before – they still show where the blow will land.
@@ -425,7 +427,13 @@ export class StworAI {
 
       case 'zapowiedz':
         s.vel.set(0, 0);
-        // Pocisk i taran celują do końca zapowiedzi w miarę wolno – ostatnie 40% to blokada kierunku.
+        // Cel śledzony przez pierwsze 60% zapowiedzi, potem kierunek zablokowany: biegnący w kółko nie jest już
+        // bezpieczny, unik w porę nadal działa (właściciel, 22.12.2026). Rodzinny: jak dawniej, od startu.
+        if (SLEDZACE.has(this.atak) && !this.h.rodzinny?.() && this.until - now > this.zapowiedzMs() * 0.4) {
+          this.cel.set(this.h.player.x, this.h.player.y);
+          this.kat = Math.atan2(this.h.player.y - s.y, this.h.player.x - s.x);
+          if (s.modelAttack) s.modelAttack.aim = this.kat;
+        }
         this.rysujZapowiedz(now);
         if (now >= this.until) this.uderz(now);
         return;

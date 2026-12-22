@@ -1,7 +1,8 @@
 import { styl } from '../balans/style';
+import { CIEZAR } from '../content/pancerz';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedmioty';
-import { gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
+import { miazdzaca, szansaKrytyku, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
 
@@ -34,6 +35,7 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
     const share = min === max ? String(min) : format(hit.druga);
     rows.push([tx('W tym druga ręka', 'Off-hand share'), max ? share : tx('Nieaktywna', 'Inactive')]);
   }
+  if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}%`]);
   if (mode !== 'off' && worn && worn.id !== p.id) {
     rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem)]);
   }
@@ -44,6 +46,11 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
       [tx('Kondycja','Stamina'), '×'+s.koszt],
       [tx('Efekt','Effect'), p.oburacz==='miecz' ? tx('Drugi cel 38%','2nd target 38%') :
         p.oburacz==='topor' ? tx('Zadrapanie','Scratch') : tx('Przebicie i zachwianie','Pierce and stagger')]);
+    if (miazdzaca(p)) {
+      const M = WALKA.miazdzacy, pct = (n: number) => `${Math.round(n * 100)}%`;
+      rows.push([tx('Miażdżący cios', 'Crushing blow'), pct(M.szansa)],
+        [tx('Zabiera życia (boss)', 'Takes life (boss)'), `${pct(M.zycie)} (${pct(M.boss)})`]);
+    }
   }
   return rows;
 }
@@ -56,6 +63,7 @@ export function requirementRows(p: Przedmiot): StatRow[] {
     rows.push(current < required ? [label, value, 'brak'] : [label, value]);
   }
   if (p.wymaganyPoziom) add(tx('Wymaga poziomu', 'Requires level'), p.wymaganyPoziom, poziomTeraz());
+  if (p.wymaganaKrzepa) add(tx('Wymaga krzepy', 'Requires Strength'), p.wymaganaKrzepa, skillLevel('miecz'));
   if (p.miejsce === 'bron') {
     const skill = p.rodzaj ?? 'miecz';
     const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
@@ -79,4 +87,16 @@ export function cardName(p: Przedmiot) {
   const name = p.miejsce === 'bron' ? englishNames[p.baza ?? p.id] : undefined;
   if (!name) return nazwaBezJakosci(p.nazwa);
   return tx(nazwaBezJakosci(p.nazwa), name);
+}
+
+/** Light gear and quivers: their part of a shot's critical chance. */
+export const krytykRows = (p: Przedmiot): StatRow[] => p.krytyk ? [[tx('Krytyk z łuku', 'Bow critical'), `+${p.krytyk}%`]] : [];
+
+/** Armour: what its metal does to a mage and an archer (content/pancerz.ts CIEZAR). */
+export function pancerzRows(p: Przedmiot): StatRow[] {
+  if (!p.wymaganaKrzepa) return krytykRows(p);
+  const row: StatRow[] = [[tx('Metal: krytyki z łuku', 'Metal: bow criticals'), tx('bez premii stroju', 'no gear bonus')]];
+  row.push([tx('Metal: czary', 'Metal: spells'), `−${Math.round((CIEZAR.czary[p.miejsce] ?? 0) * 100)}%`]);
+  if (p.wymaganaKrzepa >= CIEZAR.ciezkaOd) row.push([tx('Ciężar: koszt ciosów', 'Weight: attack cost'), `+${Math.round(CIEZAR.koszt * 100)}%`]);
+  return row;
 }

@@ -16,6 +16,7 @@ import { ochronaEliksiru } from '../inventory';
 import { Kratki, wKomnatach, type Wlaz } from '../balans/kanaly';
 import { Posilki, seedKanalu, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
 import { parametryCzlonka, silaTerenu } from '../balans/grupy';
+import { jestBossem, zycieBossa } from '../content/bossowie';
 import { profilObrony } from '../balans/odpornosc';
 import { premiaGrupy, expCzlonka } from '../balans/nagrody';
 import { losujAtak } from '../balans/odpornosc/atak';
@@ -39,7 +40,7 @@ import { oknoTrudnosci } from '../ui/trudnoscPozy';
 import { PROFESJE, PROFESJA, profesja, type ProfesjaId } from '../content/profesje';
 import { czytelnaNazwa } from '../transliteracja';
 import { stanGry } from '../stanGry';
-import { pipe, brzdek, upadekLupu, fanfaraLupu, skrzyniaOtwiera } from '../sfx';
+import { dyszenie, pipe, brzdek, upadekLupu, fanfaraLupu, skrzyniaOtwiera } from '../sfx';
 import { przygotujTekstury as przygotujLup, grudkaKlucz, podzielZloto, wyrzuc, miejsceObok, animujLup, pokazFx, dodajBlysk, dodajPoswiate, LUP_FX } from '../lup/lupFx';
 import { RZADKOSCI, rzadkoscPrzedmiotu } from '../content/rzadkosc';
 import { opisNaPostaci } from '../content/naPostaci';
@@ -175,7 +176,7 @@ import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
-  weaponRequirement, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, instaKillChance, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
+  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
@@ -261,7 +262,8 @@ import type { DuchAreny } from '../api';
 import { sciezkaGry } from '../sciezka';
 import { live, skrotKamery } from '../walka/live';
 import { wymusPoziom, zwolnijPoziom } from '../ui/poziomo';
-import { ZASOBY, zasoby, wydajStamine, wydajMane, silaStrzalu, udzialStaminy, wyczerpany, regenerujZasoby, maxStaminy, maxMany } from '../content/zasoby';
+import { STROJE } from '../content/pancerz';
+import { ZADYSZKA, CIOS_W_BIEGU, ZASOBY, zasoby, wydajStamine, wydajMane, silaStrzalu, udzialStaminy, wyczerpany, regenerujZasoby, maxStaminy, maxMany } from '../content/zasoby';
 import { kolorGracza, rysujPasekHp } from '../ui/paskiHp';
 import { ustawZasobyHud, ustawInterakcjeHud } from '../ui/hudLive';
 import { comicHud } from '../ui/comicHud';
@@ -809,6 +811,8 @@ export class GameScene extends Phaser.Scene {
   private wektorUniku = new Phaser.Math.Vector2();
   private static readonly UNIK = { czas: 340, ochrona: 100, przerwa: 1500, metry: 9, koszt: 0.1 };
 
+  private kopulaOd = 0;
+
   private kosztUniku() {
     return this.nabor?.trening ? 0 : maxStaminy(poziomPostaci(session.exp)) * GameScene.UNIK.koszt;
   }
@@ -829,10 +833,15 @@ export class GameScene extends Phaser.Scene {
       p.unikY = this.wektorUniku.y;
       p.unikStart = now;
       p.unikTyp = (p.unikTyp + 1) % 3;
-      this.wektorUniku.scale(u.metry * PX_PER_M * 1000 / u.czas);
+      const mgla = stroj() === 'mgla';
+      this.wektorUniku.scale((mgla ? STROJE.mgla.metry : u.metry) * PX_PER_M * 1000 / u.czas);
       this.przebiegUniku = 0;
       p.unikDo = now + u.czas;
-      p.odpornyDo = now + u.ochrona;
+      p.odpornyDo = now + (mgla ? u.czas : u.ochrona);
+      if (stroj() === 'kopula' && now >= this.kopulaOd) {
+        p.poleDo = p.unikDo + STROJE.kopula.ms;
+        this.kopulaOd = now + STROJE.kopula.coMs;
+      }
       this.noHurtUntil = Math.max(this.noHurtUntil, p.odpornyDo);
       p.kolejnyUnik = now + u.przerwa;
       this.dustPuff();
@@ -851,7 +860,7 @@ export class GameScene extends Phaser.Scene {
     this.protectUntil = this.noHurtUntil = 0;
     this.player.ochronaM = metres;
     this.player.vel.set(0, 0);
-    this.player.stunnedUntil = this.player.unikDo = 0;
+    this.player.stunnedUntil = this.player.unikDo = this.player.zadyszkaDo = this.player.zadyszkaStoi = 0;
     this.ruch?.zeruj();
     this.wSieci = null;
     this.spowolnienieDo = 0;
@@ -2687,7 +2696,12 @@ export class GameScene extends Phaser.Scene {
     const pieszo = !this.pojazd;
     const slow = this.celowanieReczne.predkosc(pieszo && !!aim && ammoOf(weapon ?? undefined) === 'strzaly', delta / 1000);
     if (pieszo && !bezCelowania) this.player.vel.scale(slow);
-    if (live() && wyczerpany(poziomPostaci(session.exp))) this.player.vel.scale(ZASOBY.wyczerpanyChod);
+    this.biegnie = this.player.vel.lengthSq() > 1;
+    if (live() && now >= this.player.stunnedUntil) {
+      if (now < this.player.zadyszkaStoi) this.player.vel.set(0, 0);
+      else if (now < this.player.zadyszkaDo) this.player.vel.scale(ZADYSZKA.chod);
+      else if (now < this.player.ciosDo) this.player.vel.scale(CIOS_W_BIEGU.chod);
+    }
     if (this.player.vel.x || this.player.vel.y) {
       // What the ground is (content/podloze.ts): roads full speed, paths, grass, forest, sand slower.
       const depth=this.city.waterDepth(this.player.x,this.player.y+FEET.dy,this.player.level);
@@ -2728,7 +2742,7 @@ export class GameScene extends Phaser.Scene {
     const walking = protectedBeforeMove && !zajety && now >= this.player.stunnedUntil && this.player.vel.lengthSq() > 0;
     const bx = this.player.x;
     const by = this.player.y;
-    if (live()) this.ruchUniku(now, !pieszo || bezCelowania, unik);
+    if (live()) this.ruchUniku(now, !pieszo || bezCelowania || now < this.player.zadyszkaDo, unik);
     if (this.player.unikDo > 0) {
       // Sample every map pixel, even in a slow frame. Stop at a wall, never skip it.
       const u = GameScene.UNIK;
@@ -3766,8 +3780,9 @@ export class GameScene extends Phaser.Scene {
     const wMgle = this.streets.wMgle(x, y) || !!this.lowiska?.wMgle(x, y);
     this.bezpiecznie = !wMgle;
     if (this.player.hp < this.hpWas) zasoby.ranyAt = zasoby.czas;
-    regenerujZasoby(dt, lvl, !wMgle);
     const ruch = Math.hypot(x - bx, y - by) / Math.max(dt, 1e-3);
+    this.krokZadyszki(lvl);
+    regenerujZasoby(dt, lvl, !wMgle, this.bitwa(), ruch > this.player.speed * 0.5);
     if (wMgle && ruch > this.player.speed * 0.6) wydajStamine(ZASOBY.koszt.biegNaS * dt, lvl, false);
     if (!this.player.ochronaM && !wMgle && !this.inCombat() && zasoby.czas - zasoby.ranyAt > ZASOBY.zyciePoS && this.player.hp > 0 && this.player.hp < PLAYER.maxHp) {
       this.zycieCarry += ZASOBY.zycieNaS * dt;
@@ -3781,6 +3796,63 @@ export class GameScene extends Phaser.Scene {
     if (this.time.now > this.zasobyAt) {
       this.zasobyAt = this.time.now + 120;
       this.emitZasoby();
+    }
+  }
+
+  /** Walking by the player's will this frame (before the slowdowns). */
+  private biegnie = false;
+  private zadyszkaG?: Phaser.GameObjects.Graphics;
+  private zadyszkaMagia = false;
+
+  /** Is a hostile creature near enough to call it a fight (stamina then comes back slowly)? */
+  private bitwa() {
+    const p = this.player, r = ZASOBY.walkaM * PX_PER_M;
+    return !p.level && this.enemies.some((e) => e.active && !e.isDead && !e.peaceful && !e.kukla && Math.hypot(e.x - p.x, e.y - p.y) < r);
+  }
+
+  /** Pays for an attack (stamina, or mana for a spell); the one that empties the tube leaves the hero out of breath. */
+  private zaplacAtak(skill: Umiejetnosc, koszt: number) {
+    if (!live() || this.nabor?.trening) return;
+    const lvl = poziomPostaci(session.exp), magia = skill === 'magia';
+    if (magia) wydajMane(koszt, lvl, false);
+    else wydajStamine(koszt * kosztStroju(), lvl, false);
+    this.sprawdzOddech(magia);
+    this.emitZasoby();
+  }
+
+  private sprawdzOddech(magia: boolean) {
+    const now = this.time.now, p = this.player;
+    if ((magia ? zasoby.m : zasoby.s) > 0.5 || now < p.zadyszkaDo || this.nabor?.trening) return;
+    const t = session.level.wiek === 6 ? ZADYSZKA.rodzinny : ZADYSZKA;
+    this.zadyszkaMagia = magia;
+    p.zadyszkaOd = now;
+    p.zadyszkaStoi = rycerskiStroj() ? 0 : now + t.stoiMs;
+    p.zadyszkaDo = now + t.stoiMs + t.krokMs;
+    this.wyczyscCelowanie();
+    dyszenie(p.zadyszkaDo - now);
+  }
+
+  /** The tube fills up while the hero pants; puffs of breath and the field of Płaszcz Kopuły. */
+  private krokZadyszki(lvl: number) {
+    const p = this.player, now = this.time.now, dyszy = now < p.zadyszkaDo, pole = now < p.poleDo;
+    if (dyszy) {
+      const f = (now - p.zadyszkaOd) / (p.zadyszkaDo - p.zadyszkaOd);
+      if (this.zadyszkaMagia) zasoby.m = Math.max(zasoby.m, f * ZADYSZKA.wracaMana * maxMany(lvl));
+      else zasoby.s = Math.max(zasoby.s, f * ZADYSZKA.wraca * maxStaminy(lvl));
+    }
+    if (!dyszy && !pole) { this.zadyszkaG?.setVisible(false); return; }
+    const g = (this.zadyszkaG ??= this.add.graphics()).setVisible(true).clear().setPosition(p.x, p.y)
+      .setRotation(-(this.kameraTerenu?.quarter ?? 0) * Math.PI / 2).setDepth(p.depth + 0.7);
+    if (dyszy) for (let i = 0; i < 2; i++) {
+      const u = ((now - p.zadyszkaOd) / 620 + i * 0.5) % 1, bok = i ? 1 : -1;
+      g.fillStyle(this.zadyszkaMagia ? 0x9be7ff : 0xf4f1e6, 0.85 * (1 - u));
+      const w = 1.5 + Math.round(u * 3) * 0.5;
+      g.fillRect(Math.round((bok * (3 + 5 * u)) * 2) / 2, Math.round((-9 - 5 * u) * 2) / 2, w, w);
+    }
+    if (pole) {
+      const drga = 0.5 * Math.sin(now / 60);
+      g.fillStyle(0x8fd8f0, 0.16).fillEllipse(0, -4, 20 + drga, 25 + drga);
+      g.lineStyle(1, 0xc8f4ff, 0.9).strokeEllipse(0, -4, 20 + drga, 25 + drga);
     }
   }
 
@@ -3818,10 +3890,10 @@ export class GameScene extends Phaser.Scene {
     this.oprawaFal?.cel(cel);
     ustawZasobyHud({
       unik: { czas: Math.max(0, this.player.kolejnyUnik - this.time.now) / GameScene.UNIK.przerwa,
-        stac: zasoby.s >= kosztUniku && !this.pojazd, koszt: kosztUniku },
+        stac: zasoby.s >= kosztUniku && !this.pojazd && this.time.now >= this.player.zadyszkaDo, koszt: kosztUniku },
       cel: cel && { nazwa: cel.nazwaWalki.replace(/\s+/g, ' '), hp: cel.udzialZycia, kolor: cel.kolorZycia, lider: !!cel.lider || cel.okaz || LIDERZY.has(cel.kindId) },
       s: zasoby.s, sMax: maxStaminy(lvl), m: zasoby.m, mMax: maxMany(lvl),
-      magia: this.handSkill() === 'magia', wyczerpany: wyczerpany(lvl), bezpiecznie: this.bezpiecznie,
+      magia: this.handSkill() === 'magia', wyczerpany: this.handSkill() === 'magia' ? zasoby.m / maxMany(lvl) < ZASOBY.wyczerpanyPonizej : wyczerpany(lvl), zadyszka: this.time.now < this.player.zadyszkaDo, bezpiecznie: this.bezpiecznie,
       umiej: u, aktywna: u.id,
       // No choice any more: the special comes from the equipment (owner, 24 Nov 2026).
       wybor: undefined,
@@ -3936,8 +4008,7 @@ export class GameScene extends Phaser.Scene {
     if (seria && !cele.length) return void this.toast(tx('Brak celu w zasięgu liny.', 'No target in reach.'), 1100);
     if (seria && !this.zaplacMocny('miecz')) return;
     if (!seria && live() && cele.length) {
-      wydajStamine(ZASOBY.koszt.cios * stylWalki().koszt, poziomPostaci(session.exp), false);
-      this.emitZasoby();
+      this.zaplacAtak('miecz', ZASOBY.koszt.cios * stylWalki().koszt);
     }
     this.playerAttacks();
     const ruch = seria ? 'lina' : RZUTY[this.kolejnyRzut++ % RZUTY.length];
@@ -4006,6 +4077,11 @@ export class GameScene extends Phaser.Scene {
     const ziemia = ruch === 'ziemia';
     const czasMs = wir ? 760 : this.player.attackCooldown;
     this.atakOburacz = true;
+    if (live() && !wir) {
+      if (this.bitwa()) this.zaplacAtak('miecz', ZASOBY.koszt.cios * stylWalki().koszt);
+      // The slow swing holds the feet until it lands.
+      this.player.ciosDo = this.time.now + czasMs / 3 + 80;
+    }
     this.animateMelee(aim, wir || ziemia, wir, false, ruch, czasMs);
     if (!this.ludzik3d?.widoczny) this.swingWeapon(aim, wir || ziemia);
     this.time.delayedCall(czasMs / 3, () => {
@@ -4015,7 +4091,7 @@ export class GameScene extends Phaser.Scene {
         const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
         this.drawSweep(0, 2 * Math.PI, r);
         const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => meleeDamage(Math.random) * W.mnoznik,
-          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() });
+          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() }, undefined, true);
         if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
       } else {
         const hit = new Phaser.Math.Vector2(this.player.x + Math.cos(aim) * PLAYER.attackReach,
@@ -4102,8 +4178,10 @@ export class GameScene extends Phaser.Scene {
     const single = live() ? this.enemies.filter(s => {
       if (s.isDead || s.inAir || s.peaceful || !s.visible) return false;
       const dx = s.x - this.player.x, dy = s.y - (this.player.y + 2);
-      const angle = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim));
-      return Math.hypot(dx, dy) <= reach + s.size && angle <= (szeroki ? TECHNIKI.kat : WALKA.ciosStopnie) * Math.PI / 360;
+      const angle = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim)), d = Math.hypot(dx, dy);
+      // Body to body, anyone on the side the hero faces is hit; a creature behind his back never.
+      const kat = d < s.size + 5 ? 180 : szeroki ? TECHNIKI.kat : WALKA.ciosStopnie;
+      return d <= reach + s.size && angle <= kat * Math.PI / 360;
     }).sort((a, b) => Math.hypot(a.x - hit.x, a.y - hit.y) - Math.hypot(b.x - hit.x, b.y - hit.y)).slice(0, szeroki ? 2 : 1) : null;
     // The weapon flies across only in a fight or at a training station; otherwise just a faint trace of the arm.
     if (!kontakt && (!ranged || gathering)) {
@@ -4126,7 +4204,7 @@ export class GameScene extends Phaser.Scene {
       }
       const imb = imbueOf(gear.equip.bron)?.e;
       landed = true;
-      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined) };
+      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined), miazdzenie: this.miazdzy(s) };
       const cios = fx.zrodla.razem * power * this.essenceBoost(imb, s) * (szeroki && hits > 1 ? TECHNIKI.ciecie : 1);
       const lancuch = lancuchBroni();
       if (lancuch && Math.random() < lancuch.szansa) this.time.delayedCall(60, () => this.lancuchPiorunow(s, cios, lancuch, this.time.now));
@@ -4147,10 +4225,10 @@ export class GameScene extends Phaser.Scene {
     if (!hits && this.loch?.uderzSciane(hit.x, hit.y, this.player.x, this.player.y)) return;
     // A blow that landed wears the sword (content/zuzycie.ts).
     if (landed) this.wearWeapon(gear.equip.bron);
-    // New controls test: a swing at an enemy tires (a swing at nothing is free; a strong one was paid before).
-    if (live() && hits && !strong) {
-      wydajStamine(ZASOBY.koszt.cios * stylWalki().koszt, poziomPostaci(session.exp), false);
-      this.emitZasoby();
+    // A swing in a fight tires whether it lands or not (a strong one and a two-handed one were paid before).
+    if (live() && !strong && !kontakt) {
+      this.player.ciosDo = now + CIOS_W_BIEGU.ms;
+      if (hits || this.bitwa()) this.zaplacAtak('miecz', ZASOBY.koszt.cios * stylWalki().koszt);
     }
     // In a fight the swing is only for the enemies.
     if (fighting) {
@@ -4708,7 +4786,7 @@ export class GameScene extends Phaser.Scene {
     s.gatunek = g;
     if (story) s.hp = Math.max(s.hp, Math.round(GameScene.SMOK_CIOSOW * meleeDamage() * (s.power ?? 1) * s.mnoznikHp));
     else if (!s.getData('smokZycie')) {
-      s.hp = Math.round((GATUNKI_SMOKOW[g].zycie || 400) * (s.power ?? 1) * s.mnoznikHp); // 'cien' called on the test server: 400
+      s.hp = Math.round((GATUNKI_SMOKOW[g].zycie || 400) * (s.power ?? 1) * s.mnoznikHp * zycieBossa(poziomPostaci(session.exp))); // 'cien' called on the test server: 400
       s.setData('smokZycie', true);
     }
     this.dragons.set(s, new SmokAI(this, s, g, this.smokHost()));
@@ -5196,7 +5274,7 @@ export class GameScene extends Phaser.Scene {
   spawnEnemy(x: number, y: number, missionId?: string, kind: RodzajWroga = 'glut', outdoor = false) {
     const stars = outdoor && session.level.wiek !== 6 && !this.city.loch ? this.city.huntStars(x, y) : 0;
     const strength = huntStrength(stars);
-    const s = new Slime(this, x, y, kind, session.level.hpWrogow * strength) as Enemy;
+    const s = new Slime(this, x, y, kind, session.level.hpWrogow * strength * (jestBossem(kind) ? zycieBossa(poziomPostaci(session.exp)) : 1)) as Enemy;
     s.huntStars = stars;
     s.power = strength;
     s.missionId = missionId;
@@ -9910,15 +9988,25 @@ export class GameScene extends Phaser.Scene {
     this.akcjaPojazdu(true);
     if (this.player.level) return;
     if (this.atakOburacz) return;
+    if (now < this.player.zadyszkaDo) return;
     this.clickWorld = klik ? this.punktMapy(klik.x, klik.y) : null;
-    if (this.clickWorld) this.player.face(this.clickWorld.x - this.player.x, this.clickWorld.y - (this.player.y + 2));
-    this.faceFoe();
-    const cd = this.player.attackCooldown;
-    if (live() && wyczerpany(poziomPostaci(session.exp))) this.player.attackCooldown = cd * ZASOBY.wyczerpanyCios;
+    this.zwrocDoCiosu(1, this.clickWorld && { x: this.clickWorld.x - this.player.x, y: this.clickWorld.y - (this.player.y + 2) });
     const hit = this.player.tryAttack(now);
-    this.player.attackCooldown = cd;
     this.samouczek?.uderzyl();
     if (hit) this.resolveAttack(hit, now);
+  }
+
+  /**
+   * Where a blow goes (owner, 22 Dec 2026: „wymach ma być w kierunku w którym szedł”): on the move always the way the
+   * hero walks, standing the way chosen by the click or the stick, else the way he looks. The help that turns him to the
+   * nearest enemy stays for the bow, magic and the rope, on Family difficulty and in the old controls.
+   */
+  private zwrocDoCiosu(far = 1, wybor?: { x: number; y: number } | null) {
+    const dystans = !!rangedWeapon() || item(gear.equip.bron)?.oburacz === 'lina';
+    if (!live() || dystans || session.level.wiek === 6) {
+      if (wybor) this.player.face(wybor.x, wybor.y);
+      this.faceFoe(far);
+    } else if (wybor && !this.biegnie) this.player.face(wybor.x, wybor.y);
   }
 
   /** Direction of the current aim, or null when not aiming. */
@@ -9990,6 +10078,7 @@ export class GameScene extends Phaser.Scene {
       for (let d = 10; d < range; d += 7) this.aimLine.fillRect(this.player.x + aim.x * d - 1, this.player.y + aim.y * d - 1, 2, 2);
     }
     if (this.atakOburacz) return;
+    if (live() && now < this.player.zadyszkaDo) { this.celowanieReczne.wyczysc(); return; }
     if (!r) {
       if (!hold.active) this.celowanieReczne.wyczysc();
       return;
@@ -10003,10 +10092,7 @@ export class GameScene extends Phaser.Scene {
         this.resolveAttack(this.player.hitPoint(WALKA.zasiegMiecz), now, true);
       } else if (!strong && live() && r.mode === 'touch' && (r.dragged || r.held >= AIM_DELAY) && !this.story.busy && !this.demoRun?.busy && !this.player.isDead) {
         // The attack stick (new controls): dragged = swing that way, held a moment = swing at the nearest enemy.
-        if (r.dragged) {
-          const d = this.dirFor(r.mode, r.dx, r.dy, true);
-          this.player.face(d.x, d.y);
-        } else this.faceFoe();
+        this.zwrocDoCiosu(1, r.dragged ? this.dirFor(r.mode, r.dx, r.dy, true) : null);
         const hit = this.player.tryAttack(now);
         if (hit) this.resolveAttack(hit, now);
       }
@@ -10038,13 +10124,14 @@ export class GameScene extends Phaser.Scene {
     if (!live()) return true;
     const lvl = poziomPostaci(session.exp);
     if (zasoby.czas - zasoby.mocnyAt < ZASOBY.mocnyCooldownS) return false;
-    const ok = skill === 'magia' ? wydajMane(ZASOBY.koszt.mocnyCzar, lvl) : wydajStamine(ZASOBY.koszt.mocny, lvl);
+    const ok = skill === 'magia' ? wydajMane(ZASOBY.koszt.mocnyCzar, lvl) : wydajStamine(ZASOBY.koszt.mocny * kosztStroju(), lvl);
     if (!ok) {
       if (this.time.now - this.noManaToast > 1500) this.toast(skill === 'magia' ? '💧 Za mało many na mocny czar.' : '😮‍💨 Za mało sił na mocny atak – odpocznij chwilę.', 1500);
       this.noManaToast = this.time.now;
       return false;
     }
     zasoby.mocnyAt = zasoby.czas;
+    this.sprawdzOddech(skill === 'magia');
     this.emitZasoby();
     return true;
   }
@@ -10057,7 +10144,7 @@ export class GameScene extends Phaser.Scene {
   /** The special button / Q (new controls): the weapon's chosen skill, paid in stamina or mana. */
   private specjalny(now: number) {
     if (this.player.level) return;
-    if (this.atakOburacz) return;
+    if (this.atakOburacz || now < this.player.zadyszkaDo) return;
     if (weaponRequirement(gear.equip.bron)) { this.toast(weaponRequirement(gear.equip.bron)!, 1500); return; }
     if (this.story.busy || this.demoRun?.busy || this.witam || this.player.isDead) return;
     const u = this.umiejetnosc();
@@ -10116,8 +10203,15 @@ export class GameScene extends Phaser.Scene {
   private rodzajSpecjalu?: string;
   private pokazanoSpecjal = false;
 
+  /** Miażdżący cios ciężkiej broni (WALKA.miazdzacy): jaką część życia zabierze ten cios (najczęściej 0). */
+  private miazdzy(e: Enemy) {
+    const M = WALKA.miazdzacy;
+    if (!miazdzaca(item(gear.equip.bron)) || e.partyHit || e.astralBoss || e.cwiczebny || Math.random() >= M.szansa) return 0;
+    return e.lider || e.okaz || e.elzet || jestBossem(e.kindId) || LIDERZY.has(e.kindId) ? M.boss : M.zycie;
+  }
+
   /** A cone or a circle around the hero: everyone in it is hit with `dmg`; returns whether anyone was. */
-  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void) {
+  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void, miazdzy = false) {
     if (this.player.level) return false;
     let landed = false;
     for (const e of [...this.enemies]) {
@@ -10129,7 +10223,7 @@ export class GameScene extends Phaser.Scene {
       const hpPrzed = e.hp;
       const rzut = dmg();
       const ile = typeof rzut === 'number' ? rzut : rzut.ile;
-      const efekt = typeof rzut === 'number' ? fx : { ...fx, zrodla: rzut.zrodla };
+      const efekt = { ...fx, ...(typeof rzut === 'number' ? {} : { zrodla: rzut.zrodla }), miazdzenie: miazdzy ? this.miazdzy(e) : 0 };
       if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, ile, efekt)) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) po?.(e);
     }
@@ -10191,7 +10285,7 @@ export class GameScene extends Phaser.Scene {
    * a knock-back and a short stun. It lands because it is wide, not because it never misses.
    */
   private mocnyLuk(now: number) {
-    this.faceFoe(WALKA.zasiegMiecz);
+    this.zwrocDoCiosu(WALKA.zasiegMiecz);
     const aim = Math.atan2(this.player.facing.y, this.player.facing.x);
     const reach = this.swingReach(WALKA.zasiegMiecz);
     const arc = (WALKA.mocnyLukStopnie * Math.PI) / 180;
@@ -10220,7 +10314,7 @@ export class GameScene extends Phaser.Scene {
   /** Uderzenie tarczą (sword + shield): a short shove ahead – everyone in the arc is knocked back and stunned. */
   private uderzenieTarcza(now: number) {
     const T = WALKA_SPECJALNE.tarcza;
-    this.faceFoe(T.zasieg);
+    this.zwrocDoCiosu(T.zasieg);
     const aim = Math.atan2(this.player.facing.y, this.player.facing.x);
     const reach = this.swingReach(T.zasieg);
     const arc = (T.katStopnie * Math.PI) / 180;
@@ -10405,6 +10499,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     // A blow with the bow (or the wand/staff).
+    this.zaplacAtak(skill, skill === 'magia' ? ZASOBY.koszt.czar / 2 : ZASOBY.koszt.cios);
     this.playerAttacks();
     this.lastShot = now;
     this.animateMelee(aim, false);
@@ -10488,7 +10583,7 @@ export class GameScene extends Phaser.Scene {
       this.emitHud();
     }
     // New controls test (content/zasoby.ts): a bow tires the archer (worse and weaker when tired), a spell takes mana
-    // (with none left it still goes, but weak). A strong one is paid by its button (specjalny) or here when held.
+    // (the one that empties the tube: ZADYSZKA). A strong one is paid by its button (specjalny) or here when held.
     let sila = 1, celnoscMinus = 0;
     if (live() && !this.bezKosztuStrzalu) {
       const lvl = poziomPostaci(session.exp);
@@ -10496,12 +10591,8 @@ export class GameScene extends Phaser.Scene {
       if (skill === 'luk') {
         const f = udzialStaminy(lvl);
         celnoscMinus = ZASOBY.lukCelnoscMinus * (1 - f);
-        wydajStamine(ZASOBY.koszt.strzal, lvl, false);
-      } else if (!wydajMane(ZASOBY.koszt.czar, lvl)) {
-        if (now - this.noManaToast > 3000) this.toast('💧 Brak many – czar jest słaby. Mana sama wraca.', 1800);
-        this.noManaToast = now;
       }
-      this.emitZasoby();
+      this.zaplacAtak(skill, skill === 'luk' ? ZASOBY.koszt.strzal : ZASOBY.koszt.czar);
     }
     this.playerAttacks();
     this.player.facing.set(dir.x, dir.y);
@@ -10595,11 +10686,12 @@ export class GameScene extends Phaser.Scene {
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
-          const instant = !foe.obronaFali?.chroniony && !foe.cwiczebny && shot.skill === 'luk' && !WALKA.bezNatychmiast.includes(foe.kindId) && !foe.duel && Math.random() < instaKillChance();
-          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk: instant, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
+          // The server counts party fights itself and doesn't know criticals yet – no promise of one there.
+          const krytyk = shot.skill === 'luk' && !foe.cwiczebny && !foe.partyHit && Math.random() < szansaKrytyku(shot.weapon);
+          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
           const hpPrzed = foe.hp;
-          const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe);
-          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, instant ? foe.hp : dmg, fx)) this.onEnemyKilled(foe);
+          const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe) * (krytyk ? WALKA.luk.krytyk.mnoznik : 1);
+          if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, dmg, fx)) this.onEnemyKilled(foe);
           else if (foe.hp < hpPrzed) {
             this.essenceHit(imb, foe, now);
             if (shot.ogluszaMs && !foe.heavy) foe.daze(now, shot.ogluszaMs);
@@ -10802,14 +10894,15 @@ export class GameScene extends Phaser.Scene {
   private offers(where: 'sklep' | 'biblioteka') {
     const out: Przedmiot[] = [];
     const groups: [Przedmiot['miejsce'], Przedmiot['rodzaj']?][] =
-      where === 'biblioteka' ? [['bron', 'magia'], ['dystans', 'magia'], ['helm']] : [['bron'], ['bron', 'luk'], ['dystans'], ['dystans', 'luk'], ['zbroja'], ['helm'], ['buty']];
+      where === 'biblioteka' ? [['bron', 'magia'], ['dystans', 'magia'], ['helm'], ['zbroja']] : [['bron'], ['bron', 'luk'], ['dystans'], ['dystans', 'luk'], ['zbroja'], ['helm'], ['buty']];
     for (const [miejsce, rodzaj] of groups) {
-      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.oburacz && !p.narzedzie);
+      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.oburacz && !p.narzedzie && !p.stroj);
       if (miejsce === 'helm') {
         // Headwear is also about looks: every one not owned yet is on offer.
         out.push(...all.filter((p) => !owns(p.id)));
         continue;
       }
+      if (miejsce === 'zbroja') out.push(...PRZEDMIOTY.filter((p) => p.stroj && (!p.baza || p.baza === p.id) && (p.gdzie ?? 'sklep') === where && !owns(p.id)));
       const best = Math.max(0, ...all.filter((p) => owns(p.id)).map((p) => p.moc), miejsce === 'bron' && !rodzaj ? 1 : 0);
       const next = all.filter((p) => p.moc > best).sort((a, b) => a.moc - b.moc)[0];
       if (next) out.push(next);

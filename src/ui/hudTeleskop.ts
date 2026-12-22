@@ -67,6 +67,13 @@ html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)
 @media (prefers-reduced-motion:no-preference) {
   #hud-tel .tel-rura.hp.malo i.p { animation: puls-zycia ${pulsHp}ms ease-in-out infinite; }
 }
+/* Out of breath: the empty tube blinks and trembles (no text on the screen – owner, 22 Dec 2026). */
+#hud-tel .tel-rura.st.zadyszka { animation: zadyszka-blysk .32s steps(1) infinite; }
+@media (prefers-reduced-motion:no-preference) {
+  #hud-tel .tel-rura.st.zadyszka { animation: zadyszka-blysk .32s steps(1) infinite, zadyszka-drzy .18s linear infinite; }
+}
+@keyframes zadyszka-blysk { 50% { background: #d8452c; } }
+@keyframes zadyszka-drzy { 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
 @media (prefers-reduced-motion:reduce) { #hud-tel .tel-rura i { transition: none; } }
 #hud-tel .tel-rura.hp i.b { background: linear-gradient(90deg, #1d4f9c, #4aa3ff 50%, #1d4f9c); }
 #hud-tel .tel-rura.st i.p { background: linear-gradient(90deg, #8a5a0c, #f0b429 45%, #ffe48a 60%, #a8700f); }
@@ -329,7 +336,7 @@ export function teleskopRurki(on: boolean) {
 }
 
 /** Fills the tubes: `hp`/`extra` in half-hearts of `hpMax`; stamina or mana `s` of `sMax`. Missing parts stay. */
-export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zatruty?: boolean; s?: number; sMax?: number; mana?: boolean; slabo?: boolean }) {
+export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zatruty?: boolean; s?: number; sMax?: number; mana?: boolean; slabo?: boolean; zadyszka?: boolean }) {
   if (!rurki.hp) return;
   if (v.hp !== undefined && v.hpMax) {
     const f = Math.max(0, Math.min(1, v.hp / v.hpMax));
@@ -345,7 +352,8 @@ export function ustawRurki(v: { hp?: number; hpMax?: number; extra?: number; zat
   if (v.s !== undefined && v.sMax) {
     rurki.stP!.style.height = `${Math.max(0, Math.min(1, v.s / v.sMax)) * 100}%`;
     rurki.st!.classList.toggle('mana', !!v.mana);
-    rurki.st!.classList.toggle('slabo', !v.mana && !!v.slabo);
+    rurki.st!.classList.toggle('slabo', !!v.slabo);
+    rurki.st!.classList.toggle('zadyszka', !!v.zadyszka);
     rurki.st!.title = `${v.mana ? 'Mana' : 'Siły'} ${Math.round(v.s)} / ${Math.round(v.sMax)}`;
   }
 }

@@ -12,6 +12,9 @@ import type { Slime } from '../objects/Slime';
 import { ARENA, ARENA_ZYWA as Z } from '../content/arena';
 import { W } from '../skala';
 import { WALKA } from '../content/walka';
+import { CIOS_W_BIEGU, ZADYSZKA, ZASOBY } from '../content/zasoby';
+import { session } from '../quests';
+import { dyszenie } from '../sfx';
 import { poPancerzu } from '../content/pancerz';
 import { OSTROSC } from '../screen';
 import { TEX } from '../art';
@@ -20,7 +23,7 @@ import {
   attackAim, mouse,
 } from '../controls';
 import {
-  ammoOf, cooldown, defense, gearAimBonus, hitChance, meleeDamage, rangedWeapon, shotDamage, strongFactor, takeAmmo,
+  kosztStroju, rycerskiStroj, stylWalki, ammoOf, cooldown, defense, gearAimBonus, hitChance, meleeDamage, rangedWeapon, shotDamage, strongFactor, takeAmmo,
 } from '../inventory';
 import { ustawRurki } from '../ui/hudTeleskop';
 import type { DuchAreny } from '../api';
@@ -55,6 +58,9 @@ export class ArenaWalka {
   private skonczona = false;
   private mocnyAt = -Infinity;
   private lastShot = -Infinity;
+  /** The hero's breath in this fight (0–100), apart from the street's stamina and mana. */
+  private sily = 100;
+  private biegnie = false;
   private krazy = Math.random() < 0.5 ? 1 : -1;
   private pociski: Pocisk[] = [];
   private gfx: Phaser.GameObjects.Graphics;
@@ -129,6 +135,11 @@ export class ArenaWalka {
     const kd = keyboardDir();
     const klaw = kd.x !== 0 || kd.y !== 0;
     p.move(klaw ? kd.x : touchInput.x, klaw ? kd.y : touchInput.y, now);
+    this.biegnie = p.vel.lengthSq() > 1;
+    const dyszy = now < p.zadyszkaDo;
+    if (now >= p.stunnedUntil) p.vel.scale(now < p.zadyszkaStoi ? 0 : dyszy ? ZADYSZKA.chod : now < p.ciosDo ? CIOS_W_BIEGU.chod : 1);
+    if (dyszy) this.sily = Math.max(this.sily, 100 * ZADYSZKA.wraca * (now - p.zadyszkaOd) / (p.zadyszkaDo - p.zadyszkaOd));
+    else this.sily = Math.min(100, this.sily + ZASOBY.stamina.regen * (this.biegnie ? ZASOBY.walkaBiegRazy : ZASOBY.walkaRazy) * dt);
     this.przesun(p, p.vel.x * dt, p.vel.y * dt, HERO_R);
     if (consumeHeal()) this.leczSie();
     consumeInteraction();
@@ -160,11 +171,12 @@ export class ArenaWalka {
   private bohaterAtakuje(now: number) {
     const p = this.h.player, e = this.h.rywal;
     const bron = this.bron();
+    if (now < p.zadyszkaDo) { consumeAttack(); consumeRelease(); consumeStrong(); return; }
     const atak = consumeAttack();
     if (atak) {
       if (attackAim) {
         const w = this.naSwiat(attackAim.x, attackAim.y);
-        p.face(w.x - p.x, w.y - (p.y + 2));
+        if (bron || !this.biegnie) p.face(w.x - p.x, w.y - (p.y + 2));
       } else this.patrzNaRywala(1.6);
       if (bron) this.strzal(now, bron, false, this.kierunekStrzalu());
       else this.cios(now, false);
@@ -185,11 +197,22 @@ export class ArenaWalka {
         this.cios(now, true);
       } else if (r && r.dragged && r.mode === 'touch') {
         const k = this.kierunek(r.mode, r.dx, r.dy);
-        p.face(k.x, k.y);
+        if (!this.biegnie) p.face(k.x, k.y);
         this.cios(now, false);
       }
     }
     void e;
+  }
+
+  /** Pays for an attack; the one that empties the breath stops the hero (the street's ZADYSZKA). */
+  private zaplac(now: number, koszt: number) {
+    this.sily = Math.max(0, this.sily - koszt * kosztStroju());
+    if (this.sily > 0) return;
+    const p = this.h.player, t = session.level.wiek === 6 ? ZADYSZKA.rodzinny : ZADYSZKA;
+    p.zadyszkaOd = now;
+    p.zadyszkaStoi = rycerskiStroj() ? 0 : now + t.stoiMs;
+    p.zadyszkaDo = now + t.stoiMs + t.krokMs;
+    dyszenie(t.stoiMs + t.krokMs);
   }
 
   private mocnyGotowy(now: number) {
@@ -217,6 +240,8 @@ export class ArenaWalka {
   /** Turns the hero to the rival when it's near (like faceFoe on the street). */
   private patrzNaRywala(razy: number) {
     const p = this.h.player, e = this.h.rywal;
+    // A blade goes the way the hero walks or looks (GameScene.zwrocDoCiosu); the help stays for shots and Family.
+    if (!this.bron() && session.level.wiek !== 6) return;
     if (!e.active || e.isDead) return;
     if (Math.hypot(e.x - p.x, e.y - p.y) <= (PLAYER.attackReach + PLAYER.attackRadius) * razy + e.size) p.face(e.x - p.x, e.y - p.y);
   }
@@ -237,6 +262,8 @@ export class ArenaWalka {
     if (!mocny && !p.tryAttack(now)) return;
     const aim = Math.atan2(p.facing.y, p.facing.x);
     this.h.zamach(aim);
+    p.ciosDo = now + CIOS_W_BIEGU.ms;
+    this.zaplac(now, mocny ? ZASOBY.koszt.mocny : ZASOBY.koszt.cios * stylWalki().koszt);
     if (!e.active || e.isDead) return;
     const zasieg = (PLAYER.attackReach + PLAYER.attackRadius) * (mocny ? WALKA.zasiegMiecz : 1) + e.size;
     const d = Math.hypot(e.x - p.x, e.y - p.y);
@@ -255,6 +282,7 @@ export class ArenaWalka {
     const ammo = ammoOf(bron);
     if (ammo && !takeAmmo(ammo)) return this.h.napis(p.x, p.y - 20, 'brak amunicji', '#ffd0c0', 900);
     this.lastShot = now;
+    this.zaplac(now, mocny ? ZASOBY.koszt.mocny : ZASOBY.koszt.strzal);
     const v = Z.pociskPx;
     const obraz = this.h.scene.add.image(p.x, p.y - 4, skill === 'magia' ? TEX.magicShot : TEX.arrowShot)
       .setRotation(Math.atan2(k.y, k.x)).setDepth(1_100_000);
@@ -491,5 +519,10 @@ export class ArenaWalka {
     }
     const f = p.hp / PLAYER.maxHp;
     rysujPasekHp(g, p.x, p.y - 24, 22, f, kolorGracza(f, this.h.scene.time.now), p.extra / PLAYER.maxHp);
+    g.fillStyle(0x1e1a24, 0.8).fillRect(p.x - 11, p.y - 21, 22, 2);
+    // Out of breath: the bar blinks and trembles, no words.
+    const t = this.h.scene.time.now, dyszy = t < p.zadyszkaDo, dx = dyszy ? Math.round(Math.sin(t / 25)) : 0;
+    if (dyszy && t % 260 < 130) g.fillStyle(0xff5a3c).fillRect(p.x - 11 + dx, p.y - 21, 22, 2);
+    g.fillStyle(this.sily < 25 ? 0xd2552a : 0xf0b429).fillRect(p.x - 11 + dx, p.y - 21, 22 * this.sily / 100, 2);
   }
 }

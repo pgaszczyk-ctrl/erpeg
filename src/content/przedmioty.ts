@@ -32,6 +32,12 @@ export interface Przedmiot {
   obrazenia?: [number, number];
   /** Minimum weapon skill (never character level). Quality variants share the family threshold. */
   wymaganySkill?: number;
+  /** Armour of metal or bone: this much krzepa to put it on (content/pancerz.ts CIEZAR). */
+  wymaganaKrzepa?: number;
+  /** A robe or coat with its own trick (content/pancerz.ts STROJE). */
+  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca';
+  /** Bow, quiver, light gear: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
+  krytyk?: number;
   /** Cena w sklepie (0 = nie do kupienia). */
   cena: number;
   /** Premium price; charged instead of coins. */
@@ -175,6 +181,19 @@ export const PRZEDMIOTY: Przedmiot[] = [
     get opis() { return tx('Rzędy żeber na skórzanym kaftanie i kościane naramienniki.', 'Ribs over a leather jerkin with bone shoulder plates.'); } },
   { id: 'skorzana_zbroja', nazwa: 'Skórzana zbroja', miejsce: 'zbroja', moc: 2, cena: 1600 },
   { id: 'kolczuga', nazwa: 'Kolczuga', miejsce: 'zbroja', moc: 4, cena: 9600 },
+  // Stroje z charakterem (właściciel, 22.12.2026): prawie bez obrony, za to z własną sztuczką (content/pancerz.ts STROJE).
+  { id: 'plaszcz_iskier', miejsce: 'zbroja', moc: 3, cena: 7000, gdzie: 'biblioteka', stroj: 'iskry',
+    get nazwa() { return tx('Płaszcz Iskier', 'Cloak of Sparks'); },
+    get opis() { return tx('Czary są o 20% mocniejsze.', 'Spells are 20% stronger.'); } },
+  { id: 'plaszcz_kopuly', miejsce: 'zbroja', moc: 3, cena: 7000, gdzie: 'biblioteka', stroj: 'kopula',
+    get nazwa() { return tx('Płaszcz Kopuły', 'Cloak of the Dome'); },
+    get opis() { return tx('Po uniku przez sekundę otacza cię pole, które zatrzyma jeden cios. Odnawia się co 8 sekund.', 'After a dodge a field surrounds you for a second and stops one blow. Recharges in 8 seconds.'); } },
+  { id: 'plaszcz_mgly', miejsce: 'zbroja', moc: 3, cena: 7000, gdzie: 'biblioteka', stroj: 'mgla',
+    get nazwa() { return tx('Płaszcz Mgły', 'Cloak of Mist'); },
+    get opis() { return tx('Unik niesie dalej i przez cały skok nic cię nie trafi.', 'Your dodge carries you farther and nothing can hit you on the way.'); } },
+  { id: 'kaftan_lowcy', miejsce: 'zbroja', moc: 2, cena: 6000, stroj: 'lowca',
+    get nazwa() { return tx('Kaftan łowcy', 'Hunter’s jerkin'); },
+    get opis() { return tx('Lekki i cichy. Twoje strzały częściej trafiają krytycznie.', 'Light and quiet. Your shots land critical hits more often.'); } },
   { id: 'skorzany_helm', nazwa: 'Skórzany hełm', miejsce: 'helm', moc: 1, cena: 800 },
   { id: 'zelazny_helm', nazwa: 'Żelazny hełm', miejsce: 'helm', moc: 2, cena: 5200 },
   { id: 'helm_rogaty', nazwa: 'Złoty rogaty hełm', miejsce: 'helm', moc: 6, cena: 15000, opis: 'Złocisty, z nosalem i dwoma białymi rogami.' },
@@ -274,6 +293,44 @@ for (const [id, wartosci] of RODZINY_PANCERZA) {
   p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
     nazwa: zGwiazdkami(nazwa, q), moc: wartosci[q] });
+}
+
+/** Kaftan łowcy: pancerz prawie bez zmian, z gwiazdkami rośnie krytyk (KRYTYK_JAKOSCI). */
+{
+  const p = PRZEDMIOTY.find(p => p.id === 'kaftan_lowcy')!;
+  // Taken before the getters below replace it on `p` itself – reading p.opis there would call itself forever.
+  const opis = Object.getOwnPropertyDescriptor(p, 'opis')!.get!;
+  const kaftan = (q: number) => ({ baza: p.id, jakosc: q, moc: [1, 2, 2, 3, 4][q],
+    get nazwa() { return zGwiazdkami(tx('Kaftan łowcy', 'Hunter’s jerkin'), q); }, get opis() { return opis.call(p); } });
+  for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ id: `${p.id}_jakosc${q}`, miejsce: p.miejsce, cena: p.cena, stroj: p.stroj, ...kaftan(q) } as Przedmiot);
+  Object.defineProperties(p, Object.getOwnPropertyDescriptors(kaftan(1)));
+}
+
+/**
+ * Krytyk strzału, w punktach procentowych (właściciel, 22.12.2026: każdy łuk ma 5%, lepszy sprzęt dodaje od 2 do 10,
+ * wprawa do 15; najlepszy zestaw 67%, około 10. poziomu ok. 40%). Talizmany dają trafienie, nie krytyk.
+ * Sprzęt z gwiazdkami: 1–5★ po kolei.
+ */
+const KRYTYK: Record<string, number> = {
+  luk_marcina: 2, luk_refleksyjny: 3, dlugi_luk: 5, kusza: 7, pistolet_parowy: 8, karabin_trybunal: 10,
+  kolczan_lowcy: 3, kolczan_zloty: 7, kapelusz: 4,
+};
+const KRYTYK_JAKOSCI: Record<string, number[]> = {
+  kaftan_lowcy: [2, 4, 6, 8, 10], skorzany_helm: [2, 3, 5, 7, 10], skorzane_buty: [2, 3, 5, 7, 10],
+};
+for (const p of PRZEDMIOTY) {
+  const n = KRYTYK_JAKOSCI[p.baza ?? '']?.[p.jakosc ?? 1] ?? KRYTYK[p.id];
+  if (n) p.krytyk = n;
+}
+
+/** Krzepa do metalowych i kościanych części (właściciel, 22.12.2026: „od 5, a mocniejsze nawet wyżej”): rodzina,
+ *  a świetna i doskonała jakość o 1 i 2 więcej. */
+const KRZEPA_PANCERZA: Record<string, number> = {
+  kolczuga: 5, zelazny_helm: 5, zelazne_buty: 5, kosciany_helm: 5, kosciana_zbroja: 6, helm_rogaty: 8,
+};
+for (const p of PRZEDMIOTY) {
+  const k = KRZEPA_PANCERZA[p.baza ?? p.id];
+  if (k) p.wymaganaKrzepa = k + (p.baza ? Math.max(0, (p.jakosc ?? 1) - 2) : 0);
 }
 
 /** Talizman szybkości (efekt 'szybkosc'): o tyle szybciej chodzisz za każdy noszony. */

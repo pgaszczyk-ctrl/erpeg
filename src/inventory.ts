@@ -3,6 +3,7 @@ import { freeCell, putInFreeCell } from './bag';
 import { LAMPA_TALIZMANU } from './content/talizmany';
 import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
+import { CIEZAR, STROJE, metalowy } from './content/pancerz';
 import { silaStrzalu } from './content/zasoby';
 import { bazaBroni, premiaBroni, losujTrafienie, type ZakresTrafienia } from './content/bron';
 import { WALKA, WALKA_SPECJALNE, zTabeli } from './content/walka';
@@ -232,6 +233,7 @@ export function weaponRequirement(id: string | null | undefined): string | null 
   const p = item(id);
   if (!p) return null;
   if (p.wymaganyPoziom && poziomPostaciFn() < p.wymaganyPoziom) return `Wymaga poziomu postaci: ${p.wymaganyPoziom}`;
+  if (p.wymaganaKrzepa && skillLevel('miecz') < p.wymaganaKrzepa) return tx(`Wymaga krzepy: ${p.wymaganaKrzepa}`, `Requires Strength: ${p.wymaganaKrzepa}`);
   if (p.miejsce !== 'bron') return null;
   const skill: Umiejetnosc = p.rodzaj === 'magia' ? 'magia' : p.rodzaj === 'luk' ? 'luk' : 'miecz';
   const required = p.wymaganySkill ?? 1;
@@ -253,6 +255,24 @@ export function practice(skill: Umiejetnosc, points = 1): number | null {
   const after = skillLevel(skill);
   return after > before ? after : null;
 }
+
+const CZESCI: Miejsce[] = ['zbroja', 'helm', 'buty'];
+/** A worn piece that is too heavy (from before the rule) protects at most like plain leather. */
+function mocCzesci(m: Miejsce) {
+  const p = item(gear.equip[m]);
+  return !p ? 0 : weaponRequirement(p.id) ? Math.min(p.moc, CIEZAR.skorzane[m]) : p.moc;
+}
+/** Spells: a robe helps, metal gets in the way. */
+export function mnoznikStrojuMagii() {
+  return CZESCI.reduce((k, m) => k - (metalowy(item(gear.equip[m])) ? CIEZAR.czary[m] : 0), 1)
+    + (stroj() === 'iskry' ? STROJE.iskry.czary : 0);
+}
+/** The worn robe's trick. */
+export const stroj = () => item(gear.equip.zbroja)?.stroj;
+/** Heavy pieces cost more stamina. */
+export const kosztStroju = () => 1 + CIEZAR.koszt * CZESCI.filter((m) => (item(gear.equip[m])?.wymaganaKrzepa ?? 0) >= CIEZAR.ciezkaOd).length;
+/** Shield + metal body armour: the knight keeps walking when out of breath. */
+export const rycerskiStroj = () => metalowy(item(gear.equip.zbroja)) && !weaponRequirement(gear.equip.zbroja) && !!gear.equip.dystans?.startsWith('tarcza_');
 
 /** Time between attacks of that kind, in ms. */
 export function cooldown(skill: Umiejetnosc) {
@@ -289,10 +309,16 @@ export function strongFactor(skill: Umiejetnosc) {
   return WALKA.mnoznikCzaru;
 }
 
-/** Chance (0–1) that an arrow kills an ordinary monster at once. */
-export function instaKillChance() {
-  return zTabeli(WALKA.luk.natychmiast, skillLevel('luk')) / 100;
+/** Chance (0–1) of a critical shot with that bow: the bow, the archer's level and light gear; with any metal on, the worn gear adds nothing. */
+export function szansaKrytyku(bron = gear.equip.bron) {
+  const k = WALKA.luk.krytyk;
+  const lekko = !CZESCI.some((m) => metalowy(item(gear.equip[m])));
+  const sprzet = lekko ? [...CZESCI, 'dystans' as Miejsce].reduce((n, m) => n + (item(gear.equip[m])?.krytyk ?? 0), 0) : 0;
+  return Math.min(k.maks, k.baza + zTabeli(k.poziomy, skillLevel('luk')) + (item(bron)?.krytyk ?? 0) + sprzet) / 100;
 }
+
+/** Two-handed hammer, mace or axe: may land a crushing blow (WALKA.miazdzacy). */
+export const miazdzaca = (p: Przedmiot | undefined) => (p?.oburacz === 'mlot' || p?.oburacz === 'topor') && !isBroken(p.id);
 
 /** Skills the character can use (shown on the character sheet). */
 export function availableSkills(): Umiejetnosc[] {
@@ -476,7 +502,7 @@ function parametryBroni(p: Przedmiot | undefined, strzal: boolean, nowa: boolean
   const premia = premiaBroni(poziom, stopien);
   const sprawna = p && (strzal || !p.rodzaj) && (nowa || !isBroken(p.id));
   const baza = bazaBroni(sprawna ? p : undefined);
-  const mnoznik = premia.mnoznik * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
+  const mnoznik = premia.mnoznik * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : skill === 'magia' ? WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii() : 1);
   return { baza, mnoznik, skill, stopien, premia, sprawna } as const;
 }
 
@@ -502,7 +528,7 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   } else if (strzal && main && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
     && (!main.obrazenia || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.
-    const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : 1);
+    const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
     druga = { baza: [extra, extra], mnoznik: 1 };
   }
   return { pierwsza, druga };
@@ -639,7 +665,7 @@ export function defense(zWoskiem = true) {
   // Talismans with the 'obrona' effect count too (Filtr aetherowy).
   const charms = TALIZMANY.reduce((sum, m) => sum + (item(gear.equip[m])?.efekt === 'obrona' ? item(gear.equip[m])!.moc : 0), 0);
   const wosk = zWoskiem && imbueOf(gear.equip.zbroja)?.e.cel === 'zbroja' ? OCHRONA.wosk : 0;
-  return wosk + (['zbroja', 'helm', 'buty'] as Miejsce[]).reduce((sum, m) => sum + (item(gear.equip[m])?.moc ?? 0), shield + charms + bonusZestawu('pancerz', gear.equip));
+  return wosk + CZESCI.reduce((sum, m) => sum + mocCzesci(m), shield + charms + bonusZestawu('pancerz', gear.equip));
 }
 
 /** Legacy arena snapshots keep their field; armour now mitigates damage instead. */

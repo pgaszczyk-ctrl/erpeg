@@ -13,7 +13,7 @@ import { rozliczAtak, zastosujEfekty, type ObronaFali, type ZrodlaAtaku } from '
 export interface TrafienieFx {
   rodzaj?: 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
   mocny?: boolean;
-  /** The arrow's instant kill (WALKA instaKill) – the game's only critical. */
+  /** A critical shot (WALKA.luk.krytyk); a crushing blow is shown the same way. */
   krytyk?: boolean;
   /** The hero's own blow or projectile (only those stop the picture and nudge the camera). */
   bohater?: boolean;
@@ -24,6 +24,8 @@ export interface TrafienieFx {
   /** A burn tick or a flame passed on (walka/magiaZywiolow.ts): never starts another element effect. */
   podpalenie?: boolean;
   mlot?: boolean;
+  /** A crushing blow (WALKA.miazdzacy): this share of the life left after the blow goes too. */
+  miazdzenie?: number;
   rana?: boolean;
 }
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
@@ -652,6 +654,12 @@ export class Slime extends Phaser.GameObjects.Sprite {
       }
     }
     if (now < this.odslonietyDo && damage > 0) damage *= 1.5;
+    // Miażdżący cios: część życia, które zostałoby po tym ciosie (dlatego sam nie dobija). W drużynie i na arenie
+    // astralnej życie prowadzi serwer (GameScene.miazdzy).
+    if (fx.miazdzenie && damage > 0) {
+      const zostanie = this.hp - damage;
+      if (zostanie > 0) { damage += zostanie * fx.miazdzenie; fx = { ...fx, krytyk: true }; }
+    }
     const prog = this.prog;
     if (prog) damage = Math.min(damage, Math.max(0, this.hp - prog.hp));
     const applied = Math.min(Math.max(0, damage), this.hp);

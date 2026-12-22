@@ -25,6 +25,8 @@ export const ITEM_PICTURES = [
   'kostur_krysztalowy', 'kolczan_zloty', 'kolczan_lowcy', 'helm_rogaty', 'ksiega_grimuar',
   // Order 53 (13 Dec 2026): talismans made from trophies in the workshop.
   'latarenka_blon', 'naszyjnik_swietlikow', 'serce_arkionu', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
+  // Robes with a trick (22 Dec 2026): code-drawn icons (scripts/ikony-strojow.py) until the artist's.
+  'plaszcz_iskier', 'plaszcz_kopuly', 'plaszcz_mgly', 'kaftan_lowcy',
 ];
 // Vehicle pictures already load with MATERIAL_PICTURES; recognise them as backpack/shop items.
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)

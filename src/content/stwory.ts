@@ -219,7 +219,7 @@ export function wolnoUpuscic(rodzaj: string, co: string) {
 // Nie wywołujemy go przy powtórnych losowaniach trofeów okazu.
 const BANDYCI = new Set(['bandyta', 'rabus_zabijaka', 'rabus_rewolwerowiec', 'rabus_dynamitard']);
 const SZEFOWIE = new Set(['herszt', 'wielki_herszt', 'upior', ...Object.values(ZALOGI).map(z => z.szef)]);
-const RODZINY_SZEFA = ['zelazny', 'skorzana_zbroja', 'skorzany_helm', 'skorzane_buty'];
+const RODZINY_SZEFA = ['zelazny', 'skorzana_zbroja', 'skorzany_helm', 'skorzane_buty', 'kaftan_lowcy'];
 const CIEZKI_SPRZET = ['stalowy', 'kolczuga', 'zelazny_helm', 'zelazne_buty'];
 
 export function losujSprzet(rodzaj: string, straznikSkarbu = false, los: () => number = Math.random): string | null {

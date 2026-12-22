@@ -250,3 +250,22 @@ export function skrzyniaOtwiera() {
   // And a little "ta-da".
   [523, 659, 784, 1047].forEach((f, i) => ton(a, a.destination, t + 0.5 + i * 0.08, f, 0.35, 0.07));
 }
+
+/** The hero out of breath: soft puffs of filtered noise for `ms`. */
+export function dyszenie(ms: number) {
+  const a = audio();
+  if (!a) return;
+  const n = Math.max(1, Math.round(ms / 520));
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * 0.4), a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / d.length) ** 2;
+  for (let i = 0; i < n; i++) {
+    const t = a.currentTime + 0.05 + i * 0.52, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = buf;
+    f.type = 'bandpass';
+    f.frequency.value = i % 2 ? 900 : 1300;
+    f.Q.value = 0.9;
+    g.gain.value = 0.1;
+    src.connect(f).connect(g).connect(a.destination);
+    src.start(t);
+  }
+}
