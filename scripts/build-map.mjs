@@ -6,6 +6,9 @@
 // y to the south, with (0,0) at the north-west corner of the city boundary.
 // Every polyline/ring is a flat [x0, y0, dx1, dy1, dx2, dy2, ...] array.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import { batchMapSweep } from './map-sweep.mjs';
 import { gunzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { przyciagnijBudynki } from './snap-buildings.mjs';
@@ -24,10 +27,17 @@ const OUT = arg('out') ?? 'public/map/lublin.json';
 const BBOX = arg('bbox')?.split(',').map(Number);
 const UNITS_PER_M = 2;
 
-if (existsSync(OUT) && statSync(OUT).mtimeMs > Math.max(statSync(SRC).mtimeMs, statSync(new URL(import.meta.url)).mtimeMs, statSync(new URL('./lublin-area.json', import.meta.url)).mtimeMs)) {
+// The same output path can be used for a test rectangle and a whole city.
+// A newer timestamp alone cannot tell those projections apart.
+const stamp = '.cache/map-inputs/' + createHash('sha256').update(resolve(OUT)).digest('hex');
+const inputs = JSON.stringify([resolve(SRC), BBOX, statSync(SRC).mtimeMs, ...[
+  './build-map.mjs', './map-sweep.mjs', './snap-buildings.mjs', './lublin-area.json',
+].map(path => statSync(new URL(path, import.meta.url)).mtimeMs), ClipperLib.version]);
+if (existsSync(OUT) && existsSync(stamp) && readFileSync(stamp, 'utf8') === inputs) {
   console.log('map: up to date');
   process.exit(0);
 }
+batchMapSweep(ClipperLib);
 
 // One GeoJSON feature per line (optionally prefixed with the RS character).
 const features = gunzipSync(readFileSync(SRC))
@@ -177,7 +187,7 @@ const areas = [];
 const lines = [];
 const buildings = [];
 const addrNodes = [];
-const pois = [];
+const pois = [], rentals = [];
 const groceries = [];
 const huntTowns = [];
 // Post offices, post boxes and parcel lockers: only decorations (the pneumatic post pillar).
@@ -248,6 +258,7 @@ for (const f of features) {
   if (t.shop === 'convenience' && (t.brand || t.name)) {
     groceries.push({ kind: 'shop', name: t.brand || t.name, p: proj(centroidLL(g)), a: address(t) });
   }
+  if (t.amenity === 'bicycle_rental') rentals.push(proj(centroidLL(g)));
   const poi = poiOf(t);
   if (poi) pois.push({ kind: poi[0], name: poi[1], p: proj(centroidLL(g)), a: address(t), detail: poi[0] === 'gear' ? t.shop : t.amenity === 'kindergarten' ? 'kindergarten' : t['isced:level'] });
   if (t.amenity === 'post_office' || t.amenity === 'post_box' || t.amenity === 'parcel_locker') posts.push(proj(centroidLL(g)));
@@ -629,11 +640,15 @@ const out = {
   lines: lines.map((l) => [l.kind, l.bridge | (l.pass << 1), l.pts, l.name || 0]),
   buildings: merged.map((b) => [b.rings, b.a || 0, b.name || 0, b.levels]),
   // [kind, name, x, y, address, optional school level or gear shop type]
+  rentals,
   pois: pois.map((p) => [p.kind, p.name, p.p[0], p.p[1], p.a || 0, ...(p.detail ? [String(p.detail)] : [])]),
   posts: posts.map((p) => [p[0], p[1]]),
 };
-mkdirSync(OUT.replace(/\/[^/]*$/, ''), { recursive: true });
+mkdirSync(dirname(OUT), { recursive: true });
 const json = JSON.stringify(out);
+mkdirSync(dirname(stamp), { recursive: true });
+writeFileSync(stamp, '');
 writeFileSync(OUT, json);
+writeFileSync(stamp, inputs);
 const withAddr = buildings.filter((b) => b.a).length;
 console.log(`map: ${W - X0}x${H - Y0} m, pois: ${JSON.stringify(Object.fromEntries(['shop', 'school', 'church', 'office', 'hospital', 'police', 'library', 'merchant', 'station', 'hotel', 'bank', 'university', 'alchemist', 'gear', 'camp'].map((k) => [k, pois.filter((p) => p.kind === k).length])))}, ${buildings.length} buildings (${withAddr} with address, ${matched} address nodes matched), ${lines.length} lines, ${areas.length} areas, ${(json.length / 1e6).toFixed(1)} MB`);

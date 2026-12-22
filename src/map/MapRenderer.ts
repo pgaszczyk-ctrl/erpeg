@@ -1,4 +1,5 @@
 import { Wyrobiska } from './lotniska/wyrobisko'
+import { mapyPortow } from '../porty/registry'
 import { CrossingView } from "./CrossingView";
 import { miejsceNauki, wiezeNauki } from './nauka';
 import { rotate } from './obrot';
@@ -716,7 +717,7 @@ export class MapRenderer {
           if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
     };
     map.siedliskaSluchacze.add(naSiedlisko);
-    if (!architectureOnly && !map.loch) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
+    if (!architectureOnly && !map.loch && !mapyPortow.get(map.id)?.virtual) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
     scene.events.once('shutdown', () => {
       map.siedliskaSluchacze.delete(naSiedlisko);
       off();

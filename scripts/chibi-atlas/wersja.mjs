@@ -2,7 +2,7 @@
 // (vite.config.ts) and ignores a frame atlas or a device-cached frame made by another version.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-export const PLIKI_RYSOWNIKA = ['src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts'];
+export const PLIKI_RYSOWNIKA = ['src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts', 'src/chibi/pojazd.ts', 'src/chibi/promienieRoweru.ts'];
 export function wersjaRysownika(root = '.') {
   const h = createHash('sha256');
   for (const f of PLIKI_RYSOWNIKA) h.update(readFileSync(`${root}/${f}`));

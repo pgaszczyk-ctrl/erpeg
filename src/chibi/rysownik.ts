@@ -2,6 +2,8 @@
 // Rysownik ludzików-chibi: małe bryły 3D (SDF) śledzone promieniem piksel po pikselu,
 // tony światła z północnego zachodu, obrys #1e1a24 – jak bryły generatora świata.
 import { WOZ, pyskKonia, skrec } from './zaprzeg.ts';
+import { promienieRoweru, wKuli, wokolOdcinka } from './promienieRoweru.ts';
+import { przechylRoweru, chwytRoweru, pojazd, przesuniecie, krokWTyl } from './pojazd.ts';
 const INK = [0x1e, 0x1a, 0x24];
 const E = 32 * Math.PI / 180; // kamera 32° z góry
 
@@ -24,28 +26,28 @@ function rampa(hex) {
 
 // ---------- prymitywy SDF ----------
 const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
-const sph = (c, r) => p => len3(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r;
-const elip = (c, rr) => p => { const x = (p[0] - c[0]) / rr[0], y = (p[1] - c[1]) / rr[1], z = (p[2] - c[2]) / rr[2]; const k = Math.sqrt(x * x + y * y + z * z); return (k - 1) * Math.min(rr[0], rr[1], rr[2]); };
+const sph = (c, r) => wKuli(c,r,p => len3(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r);
+const elip = (c, rr) => wKuli(c,Math.max(...rr),p => { const x = (p[0] - c[0]) / rr[0], y = (p[1] - c[1]) / rr[1], z = (p[2] - c[2]) / rr[2]; const k = Math.sqrt(x * x + y * y + z * z); return (k - 1) * Math.min(rr[0], rr[1], rr[2]); });
 const kaps = (a,b,r) => {
   // The axis is constant over thousands of ray samples of this frame.
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=dx*dx+dy*dy+dz*dz;
   if (!len) return sph(a,r);
-  return p=>{
+  return wokolOdcinka(a,b,r,p=>{
     const x=p[0]-a[0],y=p[1]-a[1],z=p[2]-a[2];
     const h=Math.max(0,Math.min(1,(x*dx+y*dy+z*dz)/len));
     return len3(x-dx*h,y-dy*h,z-dz*h)-r;
-  };
+  });
 };
-const rbox = (c, hs, r, rotZ = 0) => { const cs = Math.cos(rotZ), sn = Math.sin(rotZ); return p => {
+const rbox = (c, hs, r, rotZ = 0) => { const cs = Math.cos(rotZ), sn = Math.sin(rotZ); return wKuli(c,Math.hypot(...hs),p => {
   let x = p[0] - c[0], y = p[1] - c[1]; const z = p[2] - c[2]; if (rotZ) { const xx = cs * x + sn * y; y = -sn * x + cs * y; x = xx; }
   const qx = Math.abs(x) - hs[0] + r, qy = Math.abs(y) - hs[1] + r, qz = Math.abs(z) - hs[2] + r;
-  return len3(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; }; };
-const cyl = (c, r, h) => p => { const d = Math.hypot(p[0] - c[0], p[2] - c[2]) - r, e = Math.abs(p[1] - c[1]) - h; return Math.min(Math.max(d, e), 0) + Math.hypot(Math.max(d, 0), Math.max(e, 0)); };
-const torusX = (c, R, r) => p => { const q = Math.hypot(p[1] - c[1], p[2] - c[2]) - R; return Math.hypot(q, p[0] - c[0]) - r; };
+  return len3(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r; }); };
+const cyl = (c, r, h) => wKuli(c,Math.hypot(r,h),p => { const d = Math.hypot(p[0] - c[0], p[2] - c[2]) - r, e = Math.abs(p[1] - c[1]) - h; return Math.min(Math.max(d, e), 0) + Math.hypot(Math.max(d, 0), Math.max(e, 0)); });
+const torusX = (c, R, r) => wKuli(c,R+r,p => { const q = Math.hypot(p[1] - c[1], p[2] - c[2]) - R; return Math.hypot(q, p[0] - c[0]) - r; });
 // zwężający się walec od a (promień ra) do b (rb): rogi, czubki kapeluszy, kryształy (przybliżone SDF, wystarcza w tej skali)
-const stozek = (a, b, ra, rb) => p => { const pa = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+const stozek = (a, b, ra, rb) => wokolOdcinka(a,b,Math.max(ra,rb),p => { const pa = [p[0] - a[0], p[1] - a[1], p[2] - a[2]], ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const h = Math.max(0, Math.min(1, (pa[0] * ba[0] + pa[1] * ba[1] + pa[2] * ba[2]) / (ba[0] * ba[0] + ba[1] * ba[1] + ba[2] * ba[2])));
-  return (len3(pa[0] - ba[0] * h, pa[1] - ba[1] * h, pa[2] - ba[2] * h) - (ra + (rb - ra) * h)) * 0.9; };
+  return (len3(pa[0] - ba[0] * h, pa[1] - ba[1] * h, pa[2] - ba[2] * h) - (ra + (rb - ra) * h)) * 0.9; });
 const lancuch = (add, pts, r0, r1, mat, ext) => { for (let i = 0; i + 1 < pts.length; i++) add(stozek(pts[i], pts[i + 1], r0 + (r1 - r0) * i / (pts.length - 1), r0 + (r1 - r0) * (i + 1) / (pts.length - 1)), mat, ext); };
 const ciemniej = (hex, dl = -0.14) => { const c = przesun(hexc(hex), 0, 0, dl); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); };
 
@@ -268,7 +270,8 @@ function model(o, faza) {
   const krok = marsz ? odcinek <= 0 ? u * o.cyklModelu :
     Math.sign(u) * (podp * o.cyklModelu + wybieg * Math.tanh(odcinek * o.cyklModelu / wybieg)) : 0;
   const ciezar = marsz ? Math.sin(4 * Math.PI * faza) * (bieg ? .27 : .19) : 0;
-  const bob = -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : .7) - .28 + ciezar : -.46 * oddech) - (o.przycup ? .7 : 0);
+  const jazda = o.jazda;
+  const bob = jazda ? (1-jazda.zejscie)*(jazda.typ==='rower'?5.32+.18*sw*sw:3.18+.15*sw) : -1.65 * przysiad + (chod ? (1 - sw * sw) * (bieg ? 1.24 : .7) - .28 + ciezar : -.46 * oddech) - (o.przycup ? .7 : 0);
   const nogaL = marsz ? krok : chod ? sw * (bok ? (bieg ? .9 : .63) : bieg ? 2.85 : 1.92) * tyl : 0, nogaP = -nogaL;
   const uniesienie = marsz ? (bieg ? 2.12 : 1.4) : (bieg ? 1.85 : 1.1);
   const podL = Math.max(0, przejscie) * uniesienie, podP = Math.max(0, -przejscie) * uniesienie;
@@ -279,10 +282,13 @@ function model(o, faza) {
   const k = o.kolory;
   const eq = o.eq || {};
   const kd = Object.assign({}, o.kolDod || {}, koloryEkwipunku(eq));
-  const hy = 12.3 + bob * 0.86 + (chod ? 0.13 * Math.sin(4 * Math.PI * faza) : 0), hr = A ? 5.0 : 4.7; // głowa
+  const hy = 12.3 + bob * (jazda ? 1 : .86) + (chod ? 0.13 * Math.sin(4 * Math.PI * faza) : 0), hr = A ? 5.0 : 4.7; // głowa
   const ty = 6.2 + bob;
 
+  const ster = jazda && pojazd(add,jazda,ty,kd,{kaps,sph,rbox,torusX,elip,cyl},eq.buty);
+  if (jazda?.pusty) return {czesci,k,A,hy,hr,ty,kolory:kd};
   // buty i nogi
+  if (!jazda)
   for (const [strona, krok, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
     // A planted lunge must not overpower the alternating stride of a moving swordsman.
     const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * (chod && o.poza?.typ === 'ostrze' ? .45 : 1.85);
@@ -354,6 +360,11 @@ function model(o, faza) {
       const siega = sx > 0 ? ogien : rozwin;
       dlon = [sx*(3.6+2.2*siega+1.6*reka-2*bok), ty-1.4-1.3*siega+reka*(7+3*zdejmij), 1+4*siega+2*bok];
     }
+    if (ster) {
+      const t = jazda.zejscie;
+      const chwyt = chwytRoweru(jazda,sx,ster);
+      dlon = dlon.map((v,i)=>chwyt[i]*(1-t)+v*t);
+    }
     if (o.przewrot) dlon = [sx * 2.4, ty + .35, 3.2];
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
     if (o.detalBohatera && !pz && !o.przewrot && !o.biwak && (bron ? eq.bron : eq.druga)?.ksztalt === 'pistolet') {
@@ -399,7 +410,7 @@ function model(o, faza) {
   if (A) { add(sph([-hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); add(sph([hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); }
   // włosy
   const detalWlosow = o.detalBohatera || (npc && !o.helm && !eq.helm) || (o.portret && !!o.fryzId);
-  const hairCut = (base, niz) => p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * (detalWlosow ? .66 : .55) : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); };
+  const hairCut = (base, niz) => wKuli(base.srodek,base.promien,p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * (detalWlosow ? .66 : .55) : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); });
   const kryjeWlosy = o.biwak?.zdejmij > .2 ? false : eq.helm ? (eq.helm.ksztalt === 'czaszka' || eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
   if (npc === 'bandyta') {
     // An open hood with a high face wrap. Leave an eye slit even at H=20.
@@ -516,7 +527,7 @@ function model(o, faza) {
     add(elip([0,ty+1.6,.24],[3.17,.87,2.52]),'szal');
     add(kaps([-1.85,ty+1.58,1.76],[-.65,ty+.54,2.04],.54),'szal');
     add(sph([1.66,ty+1.37,2.01],.48),'mosiadz');
-    const wiatr = (chod ? 1.5 + bieg * 1.6 : 0) + opoznienieDodatkow;
+    const wiatr = jazda ? 3.1*(1-jazda.zejscie)*(1-jazda.podpora) : (chod ? 1.5 + bieg * 1.6 : 0) + opoznienieDodatkow;
     add(kaps([-1.8,ty+1.7,-1.7],[-3.4+opoznienieDodatkow+falowanie,ty-1.6+wiatr*.69+falowanie*.55,-3.2-wiatr-(marsz ? 1.45 : 0)],o.detalBohatera ? 1.02 : .76),'szal');
     add(kaps([-1.8,ty+1.66,-1.78],[-2.2+falowanie*.62,ty-2.24+wiatr*.55-falowanie*.43,-2.8-wiatr],.6),'szal');
     add(rbox([-2.48,ty-.9,.41],[.86,1,1.2],.32),'pas');
@@ -872,6 +883,8 @@ const KOLOR_MAT = k => ({
 // ---------- render ----------
 // zwraca {w, h, px: Uint8ClampedArray, ox, oy} – stopy w (ox, oy)
 function renderuj(o, yaw, faza, H) {
+  if (o.jazda) o = { ...o, bron: undefined, tarcza: false, oburacz: undefined, warstwaBroni: undefined,
+    eq: { ...o.eq, bron: undefined, druga: undefined } };
   if (o.biwak) {
     const zdjety = o.biwak.zdejmij === 1;
     o = { ...o, ...o.biwak, bron: undefined, tarcza: false, helm: !zdjety && o.helm,
@@ -892,9 +905,9 @@ function renderuj(o, yaw, faza, H) {
   const margines = !o.stwor && H > 20 ? 4 : 0;
   // A lowered blade and its glow can extend several pixels below the feet.
   // Stworzy i małe postacie też: stopy wysunięte ku kamerze rzutują się pod punkt stóp – bez zapasu ucinało nogi.
-  const dol = o.detalBohatera ? 15 : margines ? 10 : Math.ceil(H * 0.3);
+  const dol = o.jazda ? Math.ceil(H*.55) : o.detalBohatera ? 15 : margines ? 10 : Math.ceil(H * 0.3);
   const zap = o.stwor === 'zaprzeg';
-  const W = zap ? Math.ceil(H * 3.6) + 4 : Math.ceil(H * 1.7) + 4 + 2 * margines, HH = zap ? Math.ceil(H * 3.0) + 4 : Math.ceil(H * 1.4) + 4 + margines + dol;
+  const W = o.jazda?.zejscie ? Math.ceil(H*2.15)+4 : zap ? Math.ceil(H * 3.6) + 4 : Math.ceil(H * 1.7) + 4 + 2 * margines, HH = zap ? Math.ceil(H * 3.0) + 4 : Math.ceil(H * 1.4) + 4 + margines + dol;
   const ox = W / 2, oy = zap ? HH - Math.ceil(H * 1.0) - 3 : HH - 3 - dol;
   const m = zap ? modelZaprzegu(Object.assign({}, o), faza) : o.stwor ? modelStwora(Object.assign({}, o), faza) : model(Object.assign({}, o), faza);
   const kol = Object.assign(KOLOR_MAT(m.k), m.kolory || {});
@@ -903,10 +916,12 @@ function renderuj(o, yaw, faza, H) {
   let bryly = m.czesci;
   const sdf = p => { let best = 1e9, idx = -1; for (let i = 0; i < bryly.length; i++) { const d = bryly[i].sdf(p); if (d < best) { best = d; idx = i; } } return [best, idx]; };
   // całe ciało: uniesienie (skok), spłaszczenie przy lądowaniu, pochylenie w biegu, przechył przy uniku
-  const un = o.unos || 0, sy0 = o.sy || 1, pch = o.pochyl || 0, prz = o.przechyl || ((!o.stwor && !o.poza && (o.chod || o.bieg)) ? Math.cos(faza*2*Math.PI) * (o.bieg ? -.048 : -.034) : 0);
+  const un = o.unos || 0, sy0 = o.sy || 1, pch = o.pochyl || 0, prz = o.jazda?.luk ? przechylRoweru(o.jazda.luk) : o.przechyl || ((!o.stwor && !o.poza && (o.chod || o.bieg)) ? Math.cos(faza*2*Math.PI) * (o.bieg ? -.048 : -.034) : 0);
   const cp = Math.cos(pch), sp = Math.sin(pch), cr = Math.cos(prz), sr = Math.sin(prz);
   const wyp = o.wypad || 0;
-  const T = (q) => { let x = q[0], y = (q[1] - un) / sy0, z = q[2] - wyp;
+  const tylJazdy = o.jazda ? krokWTyl(o.jazda) : 0;
+  const bokJazdy = o.jazda ? przesuniecie(o.jazda) : 0;
+  const T = (q) => { let x = q[0]-bokJazdy, y = (q[1] - un) / sy0, z = q[2] - wyp + tylJazdy;
     if (pch) { const yy = y * cp + z * sp; z = -y * sp + z * cp; y = yy; }
     if (prz) { const xx = x * cr + y * sr; y = -x * sr + y * cr; x = xx; }
     return [x, y, z]; };
@@ -931,10 +946,13 @@ function renderuj(o, yaw, faza, H) {
     }
     return null;
   };
+  const pojazdZPostacia = o.jazda && !o.portret && !o.jazda.pusty && !pch && sy0===1;
+  const szybki = pojazdZPostacia ? promienieRoweru(bryly,W,HH,ox,oy,s,([x,y,z])=>
+    T(loc([x,y*U[1]+z*B[1],y*U[2]+z*B[2]]))) : null;
   // przebieg zgrubny: jeden promień na piksel; pełne próbkowanie tylko przy sylwetce
   const zgrub = new Uint8Array(W * HH);
   const trafienia = wyrazisty ? new Array(W * HH) : null;
-  if (!o.portret)
+  if (!o.portret && !szybki)
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
     const hit = promien((px + 0.5 - ox) / s, (oy - py - 0.5) / s);
     if (wyrazisty) trafienia[py * W + px] = hit;
@@ -942,14 +960,19 @@ function renderuj(o, yaw, faza, H) {
   }
   const buf = new Array(W * HH);
   for (let py = 0; py < HH; py++) for (let px = 0; px < W; px++) {
-    let blisko = !!o.portret;
+    let blisko = !!o.portret || !!szybki;
     for (let dy = -1; dy <= 1 && !blisko; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = px + dx, yy = py + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < HH && zgrub[yy * W + xx]) { blisko = true; break; } }
     if (!blisko) { buf[py * W + px] = null; continue; }
     if(o.portret && !o.calyStroj && (Math.abs(px-ox)>H*.55 || py>oy+10 || py<oy-H*1.14)) continue;
     const i = py * W + px;
     const srodek = wyrazisty && zgrub[i] && zgrub[i-1] && zgrub[i+1] && zgrub[i-W] && zgrub[i+W];
     const probki = srodek ? [trafienia[i]] : [];
-    if (!srodek) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+    if (szybki) {
+      for (let a=0;a<2;a++) for (let b=0;b<2;b++) {
+        const hit=szybki(px*2+a,py*2+b);
+        if(hit) probki.push(hit);
+      }
+    } else if (!srodek) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const hit = promien((px + (a + 0.5) / N - ox) / s, (oy - (py + (b + 0.5) / N)) / s);
       if (hit) probki.push(hit);
     }
@@ -966,6 +989,18 @@ function renderuj(o, yaw, faza, H) {
     // normalna uśredniona z próbek tego materiału
     let n = [0, 0, 0], tt = 0, cnt = 0, czesc = -1;
     probki.forEach((h, i) => { if (mats[i] !== mat) return; const e = 0.02, p = h.q;
+      if(szybki){
+        const f=bryly[h.idx].sdf, l=h.p;
+        const g=[0,0,0];
+        for(let k=0;k<3;k++){
+          const v=l[k];
+          l[k]=v+e;const a=f(l);l[k]=v-e;g[k]=a-f(l);l[k]=v;
+        }
+        const gn=nrm(g);
+        n[0]+=gn[0]*cr-gn[1]*sr; n[1]+=gn[0]*sr+gn[1]*cr; n[2]+=gn[2];
+        tt+=h.t;cnt++;czesc=h.idx;
+        return;
+      }
       const g = [dist([p[0] + e, p[1], p[2]]) - dist([p[0] - e, p[1], p[2]]), dist([p[0], p[1] + e, p[2]]) - dist([p[0], p[1] - e, p[2]]), dist([p[0], p[1], p[2] + e]) - dist([p[0], p[1], p[2] - e])];
       const gn = nrm(g); n[0] += gn[0]; n[1] += gn[1]; n[2] += gn[2]; tt += h.t; cnt++; czesc = h.idx; });
     n = nrm(n);
@@ -1050,7 +1085,7 @@ function renderuj(o, yaw, faza, H) {
   const odwT = (v, kier) => { let x = v[0], y = v[1], z = v[2];
       if (prz) { const xx = x * cr - y * sr; y = x * sr + y * cr; x = xx; }
       if (pch) { const yy = y * cp - z * sp; z = y * sp + z * cp; y = yy; }
-      if (!kier) { y = y * sy0 + un; z += wyp; } return [x, y, z]; };
+      if (!kier) { x += bokJazdy; y = y * sy0 + un; z += wyp - tylJazdy; } return [x, y, z]; };
   // Oczy: dwa czyste piksele 1×2 tam, gdzie oko wypada na twarzy (próbkowanie dawało plamy i nierówne oczy);
   // tylko gdy ta strona twarzy patrzy w oko kamery i piksel należy do głowy (nie zasłania go hełm ani włosy).
   const gi = m.czesci.findIndex(c => c.glowa);

@@ -40,7 +40,7 @@ export function createReservoirHud(p: Parts) {
   load('apple', `${import.meta.env.BASE_URL || '/'}hud/v5/jablko.png`);
   load('potion', `${import.meta.env.BASE_URL || '/'}hud/v5/mikstura.png`);
   load('pipes', `${import.meta.env.BASE_URL || '/'}hud/v5/rurki.png`);
-  // The approved vehicle art is requested only when that vehicle is in the backpack.
+  // The approved vehicle art is requested when the corresponding socket is visible.
 
   const removers: (() => void)[] = [];
   for (const b of p.m.querySelectorAll('button')) {

@@ -84,10 +84,24 @@ async function test(label,point,count,kind,old=false){
    assert.equal(next.driver,seat);assert.equal(hp(next),hp(two));
    await move(b,position(160));
    for(let i=0;i<24;i++){await advance(500);prev=await call(b,read)}
-   assert(prev.enemies.every(e=>e.state==='idle'));
-   console.log('return',label,min(prev.enemies),Math.max(...prev.enemies.map((e,i)=>distance(e,first.enemies[i]))));
-   assert(min(prev.enemies)>expected-.1);
-   assert(prev.enemies.every((e,i)=>distance(e,first.enemies[i])<.1));
+   // A killed foe stays where it fell. Only survivors walk home.
+   const alive=prev.enemies.filter(e=>e.hp>0);
+   const fallen=prev.enemies.filter(e=>e.hp===0);
+   assert.equal(alive.length+fallen.length,count);
+   assert.equal(fallen.length,label==='dateline_ko'?1:0);
+   for(const e of fallen){
+     assert.equal(e.lifeId,enemy.lifeId);
+     assert.equal(e.state,'dead');
+     const hit=two.enemies.find(f=>f.lifeId===e.lifeId);
+     assert.ok(hit.deathId);
+     assert.equal(e.deathId,hit.deathId);
+     assert(distance(e,hit)<.001);
+   }
+   assert(alive.every(e=>e.state==='idle'));
+   const home=e=>distance(e,first.enemies.find(f=>f.lifeId===e.lifeId));
+   console.log('return',label,alive.length,fallen.length,min(alive),Math.max(...alive.map(home)));
+   assert(min(alive)>expected-.1);
+   assert(alive.every(e=>home(e)<.1));
  }
  await parties(b,{op:'leave'});if(old)await parties(a,{op:'leave'});
 }
@@ -108,6 +122,11 @@ try{
  await test('lublin',pl,6,'bandyta');
  await test('berlin',de,6,'bandyta');
  await test('south',{lat:-33.8688,lon:151.2093},4,'warg');
+ // Exercise both ends of the stick's damage range in the disposable fixture.
+ const maximum=await val("select hi as v from party_d02_private.combat_weapon where weapon='kijek'");
+ await run("update party_d02_private.combat_weapon set hi=lo where weapon='kijek'");
  await test('dateline',{lat:0,lon:179.99999},12,'szczur');
+ await run("update party_d02_private.combat_weapon set lo=$1,hi=$1 where weapon='kijek'",maximum);
+ await test('dateline_ko',{lat:0,lon:179.99999},12,'szczur');
 } catch(e){console.error(e.message,e.where,e.detail,e.position,e.stack?.slice(0,600));process.exitCode=1}
 finally{await db.close()}

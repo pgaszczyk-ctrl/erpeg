@@ -38,6 +38,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   level: import("../map/poziomy").Level = 0;
   immersion = 0; // visual waterline in map pixels
   lift = 0; // projected px only, never fed back to movement
+  poRanie?: () => void;
   hp = PLAYER.maxHp;
   /** Remaining player-controlled path after login or rescue, independent of game time. */
   ochronaM = 0;
@@ -149,6 +150,7 @@ export class Player extends Phaser.GameObjects.Sprite {
     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (damage - fromExtra));
     // The hero's wounds: red numbers sinking from him, never the star of his own blows (ui/comicBurst.ts).
     const rana = przed - this.hp - this.extra;
+    if (rana > 0) this.poRanie?.();
     if (comicHud && live() && rana > 0) comicBurst(this.scene, this.x, this.y, 'rana', rana, { nad: 18 });
     this.invulnerableUntil = now + PLAYER.hurtInvulnerable;
     this.ochronaFaliDo = now + (ochronaFali ?? PLAYER.hurtInvulnerable);
@@ -171,6 +173,7 @@ export class Player extends Phaser.GameObjects.Sprite {
   /** A tick of a lingering effect (burning, acid, poison): no knock-back, no blink, the potion's bonus goes first. */
   drain(n: number) {
     if (this.ochronaM || this.isDead || n <= 0) return;
+    this.poRanie?.();
     const fromExtra = Math.min(this.extra, n);
     this.extra -= fromExtra;
     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (n - fromExtra));

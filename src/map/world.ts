@@ -251,6 +251,13 @@ const tileY = (lat: number) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.
 const lonOf = (x: number) => (x / n) * 360 - 180;
 const latOf = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
 
+// ensure() can legitimately return an empty tile outside a regional archive.
+// For a transfer we need to distinguish that case from an open field.
+const loadedWorld = new WeakMap<CityMap, Set<number>>()
+export function worldCovered(city:CityMap,lat:number,lon:number) {
+  return loadedWorld.get(city)?.has(tileX(lon)*n+tileY(lat)) ?? false
+}
+
 const ROAD: Record<string, string | null> = {
   motorway: 'major', trunk: 'major', primary: 'major', motorway_link: 'major', trunk_link: 'major', primary_link: 'major',
   secondary: 'medium', secondary_link: 'medium', tertiary: 'medium', tertiary_link: 'medium',
@@ -423,6 +430,9 @@ function worldLoader(map: CityMap): WorldLoader {
     const t = await file.getZxy(Z, tx, ty, AbortSignal.timeout?.(14000));
     if (!t) return out;
     const vt = new VectorTile(new PbfReader(new Uint8Array(t.data)));
+    let coverage=loadedWorld.get(map)
+    if(!coverage)loadedWorld.set(map,coverage=new Set())
+    coverage.add(tx*n+ty)
     const lon0 = lonOf(tx), lon1 = lonOf(tx + 1), lat0 = latOf(ty), lat1 = latOf(ty + 1);
     // Tile coordinates → map units (half-metres), as CityMap stores them.
     const proj = (ext: number) => (q: { x: number; y: number }) => {
@@ -565,6 +575,10 @@ function worldLoader(map: CityMap): WorldLoader {
         const [cx, cy] = pr(f.loadGeometry()[0][0]);
         castles.push({ x: cx, y: cy, name: nm });
       }
+      if ([f.properties.kind,f.properties.kind_detail,f.properties.amenity].includes('bicycle_rental')) {
+        const [x,y]=pr(f.loadGeometry()[0][0]);
+        (out.rentals??=[]).push([x*k,y*k]);
+      }
       const kind = placeKind(f.properties);
       if (!kind) return;
       const point = f.loadGeometry()[0][0];
@@ -673,6 +687,7 @@ function worldLoader(map: CityMap): WorldLoader {
     const inBox = (x: number, y: number) => x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
     return {
       townM,
+      rentals: all.flatMap(t=>(t.rentals??[]).filter(([x,y])=>inBox(x,y))),
       a: all.flatMap((t) => t.a),
       l: all.flatMap((t) => t.l),
       b: all.flatMap((t) => t.b),

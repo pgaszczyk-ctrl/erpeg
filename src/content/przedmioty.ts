@@ -14,7 +14,7 @@ export const TALIZMANY: Miejsce[] = ['talizman', 'talizman2', 'talizman3'];
 import type { Amunicja } from './zuzycie';
 import type { Zywiol } from './zywioly';
 import type { IdUmiejetnosci } from './umiejetnosci';
-import { POJAZDY } from './sklepy';
+
 import { WYTWORCY } from './wytworcy';
 
 export type Umiejetnosc = 'miecz' | 'luk' | 'magia';
@@ -80,7 +80,7 @@ export interface Przedmiot {
   szklany?: boolean;
   /** A tool: works from the backpack too (the axe turns felled trees into wood instead of brushwood). */
   narzedzie?: 'siekiera' | 'kilof';
-  /** Vehicles stay in the backpack; their HUD buttons toggle riding. */
+  /** Legacy save identifiers only. No inventory slot or sale. */
   pojazd?: 'rower' | 'hulajnoga';
   /** Worn (any place): walking faster by this share (Buty biegacza 0.1 = +10%). */
   bieg?: number;
@@ -89,8 +89,8 @@ export interface Przedmiot {
 // Ceny są wysokie celowo: tanie rzeczy ok. 20× więcej niż na początku, najlepsze
 // ok. 50×, żeby na dobry sprzęt trzeba było popracować (owoce, zlecenia).
 export const PRZEDMIOTY: Przedmiot[] = [
-  { id: 'rower', nazwa: 'Welocyped parowy', miejsce: 'talizman', moc: 0, cena: POJAZDY.rower.monet, pojazd: 'rower', opis: 'Jazda o 25% szybciej. Trzymaj w plecaku. Obrazek na mapie pozwala wsiąść lub zejść.' },
-  { id: 'hulajnoga_parowa', nazwa: 'Hulajnoga parowa', miejsce: 'talizman', moc: 0, cena: 0, cenaDiamenty: POJAZDY.hulajnoga.diamenty, pojazd: 'hulajnoga', opis: 'Jazda o 40% szybciej. Trzymaj w plecaku. Obrazek na mapie pozwala wsiąść lub zejść.' },
+  { id: 'rower', nazwa: 'Welocyped parowy', miejsce: 'talizman', moc: 0, cena: 0, pojazd: 'rower', opis: 'Dawny wpis. Pojazdy można wynająć przy stojaku.' },
+  { id: 'hulajnoga_parowa', nazwa: 'Hulajnoga parowa', miejsce: 'talizman', moc: 0, cena: 0, pojazd: 'hulajnoga', opis: 'Dawny wpis. Pojazdy można wynająć przy stojaku.' },
   // Broń do ręki (klik)
   // Quest equipment has no resale value; one global reward per character.
   { id: 'miecz_rekruta', nazwa: 'Miecz ćwiczebny straży', miejsce: 'bron', moc: 2, cena: 0 },

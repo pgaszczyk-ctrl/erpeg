@@ -60,7 +60,10 @@ const worker = async () => {
       writeFileSync(path,JSON.stringify({...raw,odkryciaPx:entries,spans}));
   }
 };
-await Promise.all(Array.from({ length: Math.max(1, cpus().length) }, worker));
+// A full Lublin rebuild and concurrent test clients can share one machine.
+const requested = Number(process.env.MAP_WORKERS);
+const workers = Math.max(1, Math.min(cpus().length, Number.isSafeInteger(requested) && requested > 0 ? requested : Infinity));
+await Promise.all(Array.from({ length: workers }, worker));
 console.log(`towns: ${towns.length} town maps (${built} rebuilt)`);
 
 const rail = existsSync('data/rail.json') ? JSON.parse(readFileSync('data/rail.json', 'utf8')) : { edges: [] };

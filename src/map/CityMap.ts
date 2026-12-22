@@ -123,6 +123,7 @@ type RawMap = {
   areas: [string, ...number[][]][];
   lines: [string, number, number[], string | 0][];
   buildings: [number[][], string | 0, string | 0, number][];
+  rentals?: [number,number][];
   pois?: [string, string, number, number, string | 0, string?][];
   /** Post offices, post boxes, parcel lockers (map units; the tiled index has them in px as postsPx). */
   posts?: [number, number][];
@@ -189,6 +190,7 @@ export type RawTile = {
   /** World map tiles only: mountain peaks [name, height m, x, y] (px). */
   k?: [string, number, number, number][];
   /** World maps: post offices, post boxes, parcel lockers (px). */
+  rentals?: [number,number][];
   q?: [number, number][];
   /** World maps: odd places (ruins, towers, shrines…) [kind, name, x, y] (px). */
   o?: [string, string, number, number][];
@@ -626,6 +628,7 @@ export class CityMap {
   /** The map spans minX..width and minY..height (px); minX/minY are ≤ 0. */
   readonly minX: number;
   readonly minY: number;
+  readonly rentals: {x:number;y:number}[] = [];
   readonly places: Place[] = [];
   readonly serviceSites: {x:number;y:number}[] = [];
   readonly odkrycia = new Grid<Odkrycie>([]);
@@ -722,6 +725,7 @@ export class CityMap {
     }
     this.origin = raw.origin ?? { lon: raw.bounds.minLon, lat: raw.bounds.maxLat, lat0: (raw.bounds.minLat + raw.bounds.maxLat) / 2 };
     const k = PX_PER_M / raw.unitsPerM;
+    for (const [x,y] of raw.rentals ?? []) this.rentals.push({x:x*k,y:y*k});
     this.huntTowns = (raw.huntTowns ?? []).map(([x, y, radius]) => ({ x: x*k, y: y*k, radius }));
     if (!this.huntTowns.length) {
       this.huntTowns = this.namedTowns.filter(t => t.name === 'Lublin').map(t => ({ ...t, radius: 6000 }));
@@ -1076,6 +1080,7 @@ export class CityMap {
     }
     this.cutStadiums();
     this.cutCourtyards();
+    for (const [x,y] of t.rentals ?? []) this.rentals.push({x,y});
     for (const [x, y] of t.q ?? []) this.posts.push({ x, y });
     for (const [rodzaj, nazwa, x, y] of t.o ?? []) {
       if (!this.osobliwe.some((q) => Math.abs(q.x - x) < 40 && Math.abs(q.y - y) < 40)) this.osobliwe.push({ x, y, rodzaj, nazwa });
@@ -1677,6 +1682,12 @@ export class CityMap {
     for(const l of lines) if(!l.elevated && (l.bridge || ROAD_KINDS.has(l.kind)||l.kind==='rail'||l.kind==='tram')
       && distToPolyline(l.pts,x,y)<=l.width/2) return 0;
     return depth/PX_PER_M;
+  }
+
+  dlaPojazdu(x:number,y:number,level:number) {
+    if (level) return true; // validated separately by crossings.step
+    if (this.waterDepth(x,y,0,true)) return false;
+    return !this.lineGrid.at(x,y).some(l=>l.kind==='steps' && distToPolyline(l.pts,x,y)<=l.width/2);
   }
 
   heroFree(x: number, y: number, hw: number, hh: number) {

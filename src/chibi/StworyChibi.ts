@@ -106,9 +106,9 @@ export class StworyChibi {
       const sk = strojStwora(a);
       if (!sk) continue;
       const st = sk.st;
-      // This kind's ready-made frames (fetched once, when it first comes near).
-      if (this.start.has(sk.klucz)) this.p.wczytajAtlas('stwory/' + encodeURIComponent(sk.klucz));
       if (a.x < view.x - 80 || a.x > view.right + 80 || a.y < view.y - 80 || a.y > view.bottom + 80) continue;
+      // Queue only kinds approaching the viewport; the boot atlas/worker remains usable during recovery.
+      if (this.start.has(sk.klucz)) this.p.wczytajAtlas('stwory/' + encodeURIComponent(sk.klucz));
       widac.add(a);
       const H = this.H(a, st);
 

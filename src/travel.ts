@@ -1,3 +1,5 @@
+import { courtyard } from '../scripts/siec/dziedziniec.mjs';
+import { portyW, mapyPortow } from './porty/registry';
 import { recoverArtillery,finishArtilleryRecovery,rollbackArtilleryRecovery,artilleryTransit } from './artillery/client';
 import type Phaser from 'phaser';
 import { CityMap, PX_PER_M } from './map/CityMap';
@@ -67,7 +69,7 @@ export function worldInfo() {
 }
 
 export function rememberMap(city: CityMap) {
-  if (!worldOrigin(city.id) && !city.loch) registerSurfaceRegion(city.id, (lat, lon) => city.hasLatLon(lat, lon));
+  if (!worldOrigin(city.id) && !city.loch && !mapyPortow.get(city.id)?.virtual) registerSurfaceRegion(city.id, (lat, lon) => city.hasLatLon(lat, lon));
   // The same station twice (a bus station is both a building and its outline in OSM): keep one.
   const keep = city.places.filter((p, i, all) => p.kind !== 'station' || !all.some((q, j) => j < i && q.kind === 'station' && q.name === p.name && Math.hypot(q.door.x - p.door.x, q.door.y - p.door.y) < 300 * PX_PER_M));
   if (keep.length !== city.places.length) city.places.splice(0, city.places.length, ...keep);
@@ -102,7 +104,13 @@ export async function getMap(id: string) {
   }
   let pending = loadingMaps.get(id);
   if (!pending) {
-    pending = CityMap.load(id === 'lublin' ? 'map/lublin.json' : `map/towns/${id}.json`, id)
+    const station = mapyPortow.get(id);
+    // The fallback is deterministic. A regular static deployment has no pilot HTTP
+    // service generating JSON, and a return seal must work without that service.
+    const arrival = station?.virtual && station.id.startsWith('air-')
+      ? Promise.resolve(new CityMap(courtyard(station), id))
+      : CityMap.load(station?.path ?? (id === 'lublin' ? 'map/lublin.json' : `map/towns/${id}.json`), id);
+    pending = arrival
       .then(city => {
         installCrossings(city);
         if (Terrain.prepared && !location.search.includes('wzgorza='))
@@ -132,6 +140,8 @@ export async function getSurfaceMap(lat: number, lon: number): Promise<CityMap> 
     const city = await getMap(t.id);
     if (city.hasLatLon(lat, lon)) return city;
   }
+  const [port] = portyW({minLat:lat,maxLat:lat,minLon:lon,maxLon:lon})
+  if (port) return getMap(port.map)
   return getMap(id);
 }
 
@@ -139,6 +149,7 @@ export async function getSurfaceMap(lat: number, lon: number): Promise<CityMap> 
 export async function surfacePosition(at: { crossing?: string; level?: number; m: string; x: number; y: number }) {
   if (jestLochem(at.m)) return { city: await getMap(at.m), at: { ...at } };
   const old = await getMap(at.m);
+  if(mapyPortow.has(at.m)) return {city:old,at:{...at}};
   const ll = old.toLatLon(at.x, at.y);
   const city = await getSurfaceMap(ll.lat, ll.lon);
   const name = mapName(at.m);
@@ -302,6 +313,8 @@ export async function enterWorld(game: Phaser.Game) {
 }
 
 export function mapName(id: string) {
+  const port = mapyPortow.get(id);
+  if(port)return port.name;
   const loch = czytajIdLochu(id);
   if (loch) return (nazwyLochow.get(id) ?? LOCHY[loch.rodzaj].nazwa) + ((loch.poziom ?? 1) > 1 ? ` · ${LOCH_TEKSTY.poziom(loch.poziom!)}` : '');
   if (worldOrigin(id)) return worldNames.get(id) ?? 'Daleko';

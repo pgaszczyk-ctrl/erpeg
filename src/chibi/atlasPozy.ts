@@ -2,6 +2,7 @@
 // problem niezaładowanych zasobów”). Node-safe: the generator and the game build the same pose objects here, so a
 // frame's key (Pracownia.klucz = group|H|JSON|angle|phase) is identical in both and the atlas frame replaces the
 // worker's one pixel for pixel. Change a pose here and the atlas simply stops matching (the worker draws it again).
+import { CYKL, type RodzajP01 } from './pojazd';
 import { STROJ_CHIBI } from '../content/wygladPostaci';
 
 /** All angles of a chibi turn (CHIBI.katy). */
@@ -39,3 +40,25 @@ export const ZASTEPCZY: Record<'k' | 'm', Record<string, unknown>> = {
   k: { styl: 'A', rekrut: true, plec: 'k', kolory: { skora: '#e0ac85', wlosy: '#5e3e2a', mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie, szal: '#c64430' }, fryz: 'kucyk', bron: 'galaz', podwiniete: 1 },
 };
 export const H_ZASTEPCZY = 24;
+
+const ubrania=[
+  {skora:'#f1c7a5',wlosy:'#693525',mundur:'#337777',spodnie:'#3c4353',szal:'#d84328'},
+  {skora:'#cb8b5a',wlosy:'#312236',mundur:'#985631',spodnie:'#333749',szal:'#ffd685'}
+];
+export function pozaPojazdu(typ:RodzajP01,npc:number|undefined,faza:number,luk:number) {
+  const jazda={typ,droga:faza*CYKL,podpora:0,zejscie:0,kop:0,para:-1,pusty:npc===undefined,toczenie:npc!==undefined&&typ==='rower'||undefined,luk:luk||undefined};
+  return {styl:'A',plec:npc?'k':'m',detalBohatera:true,kolory:ubrania[npc??0],rekrut:true,fryz:npc?'kucyk':'krotkie',jazda};
+}
+
+// The two street cyclists share the atlas. On a bend they lift the inside pedal.
+export function pozyRowerzystow() {
+  const pozy:PozaAtlasu[]=[];
+  for(const npc of [0,1]){
+    for(let i=0;i<8;i++)pozy.push({o:pozaPojazdu('rower',npc,i/8,0),fazy:[i/8]});
+    for(const luk of [-1,1]){
+      const f=luk>0 ? 0 : .5;
+      pozy.push({o:pozaPojazdu('rower',npc,f,luk),fazy:[f]});
+    }
+  }
+  return pozy;
+}

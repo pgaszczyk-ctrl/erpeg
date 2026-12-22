@@ -466,6 +466,12 @@ export function mountHud(on: HudHandlers) {
     zamontujTeleskop(on.character);
     if (avatar) teleskopAwatar(avatar.src, avatar.sx, avatar.sy, avatar.sw, avatar.sh);
     if (live()) teleskopRurki(true);
+    const ride=document.createElement('button');
+    ride.id='hud-ride';
+    ride.hidden=true;
+    ride.style.cssText='left:60px;top:69px;min-width:55px;height:40px;padding:0 6px;border:2px solid #e3b764;border-radius:12px;background:#372531;color:#fff2c2;box-shadow:0 2px 0 #160f18;font:bold 14px Alegreya Sans,sans-serif';
+    ride.onclick=()=>on.vehicle?.(ride.dataset.typ==='hulajnoga'?'hulajnoga':'rower');
+    document.getElementById('hud-tel')?.append(ride);
   }
   // The coin over the portrait while the character has no account (owner, 26 Oct 2026; ui/monetaPortretu.ts).
   obracajMonete({
@@ -512,13 +518,21 @@ export function setHudVehicles(rower: boolean, hulajnoga: boolean, active: 'pies
   const key = `${rower}:${hulajnoga}:${active}:${hulajnogaGotowa}`;
   if (key === lastVehicles) return;
   lastVehicles = key;
+  const ride=document.getElementById('hud-ride');
+  if(ride) {
+    ride.hidden=!rower&&!hulajnoga;
+    ride.dataset.typ=hulajnoga?'hulajnoga':'rower';
+    ride.textContent=active==='pieszo'?tx('Wsiądź','Mount'):tx('Zsiądź','Get off');
+  }
   const selected = hulajnoga && hulajnogaGotowa ? 'hulajnoga' : 'rower';
   for (const vehicle of ['rower', 'hulajnoga'] as const) {
     const b = parts.vehicles[vehicle];
     b.hidden = reservoir ? vehicle !== selected : !(vehicle === 'rower' ? rower : hulajnoga);
     b.disabled = reservoir && vehicle === 'rower' && !rower;
     const mounted = !b.disabled && active === vehicle;
-    const label = b.disabled ? 'Brak dostępnego pojazdu' : vehicle === 'rower' ? (mounted ? 'Zejdź z roweru' : 'Wsiądź na rower') : (mounted ? 'Zejdź z hulajnogi' : 'Wsiądź na hulajnogę');
+    const label = b.disabled ? tx('Brak dostępnego pojazdu','No vehicle available') : vehicle === 'rower'
+      ? (mounted ? tx('Zejdź z roweru','Get off the bicycle') : tx('Wsiądź na rower','Mount the bicycle'))
+      : (mounted ? tx('Zejdź z hulajnogi','Get off the scooter') : tx('Wsiądź na hulajnogę','Mount the scooter'));
     b.setAttribute('aria-pressed', String(mounted));
     b.setAttribute('aria-label', label);
     b.title = label;
@@ -753,7 +767,7 @@ function draw() {
   if (railExtra > 0) drawBottomRail(c, ok(pics.baza));
 }
 
-/** Extend the original pipe and reuse its camera/quest frames, followed by the owned vehicles. */
+/** Extend the original pipe and reuse its camera/quest frames, followed by rental controls. */
 function drawBottomRail(c: CanvasRenderingContext2D, baseLoaded: boolean) {
   const y = BY + BUTTON / 2 - 2;
   const pipe = ['#1a110b', '#e2b25a', '#b8893b', '#6b4a1f', '#1a110b'];

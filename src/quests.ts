@@ -1,3 +1,4 @@
+import { wynajem } from './pojazdy/wynajem';
 import { rewards } from './party/rewardClient';
 import { ZleceniaDoZapisu } from './balans/zlecenia';
 import { wczytajSwiat, zapiszSwiat, potwierdz } from "./balans/pamiec";
@@ -37,7 +38,6 @@ import { WSKRZESZENIE } from './content/sklepy';
 import { odrostDrzew } from './map/drzewa09';
 import { TEST } from './version';
 import { testLook } from './testAppearance';
-import { setTestVehicle } from './testTransport';
 import { odswiezSlownictwoMisji } from './content/slownictwo';
 import type { Proba } from './content/probyMaga';
 import { live } from './walka/live';
@@ -56,6 +56,7 @@ export const MAX_HP = 6;
 
 /** The main story (content/historia.ts, scenes/Story.ts); positions carry their scale `s`. */
 export interface Story {
+  f07?: import('./porty/stan').F07;
   piec?: import("./kampania/gra/sprawa").DanePieca;
   /** Optional per-character snapshots. No campaign is started during load. */
   kampania?: ReturnType<typeof import("./kampania/stan").zapiszKampanie>;
@@ -272,6 +273,8 @@ export async function loadContent() {
 /** Where this play session started: the hunt analyser in the Kufer counts from here (report: „analizator huntu”). */
 export const poczatekSesji = { t: 0, exp: 0, earned: 0, kills: 0 };
 
+
+let dawnePojazdy: {id:string;miejsce:string}[]=[];
 export function startSession(r: LoginResult, remember = true) {
   // Validate the generation before replacing any part of the current session.
   const expV2 = odczytajExp(r.player.exp, r.player.save.wersjaExp);
@@ -286,6 +289,14 @@ export function startSession(r: LoginResult, remember = true) {
   ustawDzienPrzejec(); // zajęte budynki zmieniają się przy wejściu do gry, nie o północy
   session.name = p.name;
   session.idik = p.idik;
+  wynajem.start(p.idik,p.save.wynajem,PX_PER_M);
+  dawnePojazdy=[...(p.save.dawnePojazdy??[])];
+  const archiwum=(id:unknown,miejsce:string)=>{
+    if(id==='rower'||id==='hulajnoga_parowa') dawnePojazdy.push({id,miejsce});
+  };
+  p.save.bag?.forEach((s,i)=>{if(s && 'item' in s) archiwum(s.item,'bag:'+i);});
+  p.save.chest?.slots?.forEach((s,i)=>{if(s && 'item' in s) archiwum(s.item,'chest:'+i);});
+  for(const [k,id] of Object.entries(p.save.equip??{})) archiwum(id,'equip:'+k);
   session.konto = !!p.konto;
   if (remember) zapamietajPostac(p.name, p.idik);
   session.trudnoscWybrana = p.trudnosc_wybrana !== false;
@@ -306,7 +317,6 @@ export function startSession(r: LoginResult, remember = true) {
   session.daily = { ...(p.save.daily ?? {}) };
   session.productionLook = cleanLook(p.save.look);
   session.look = testLook(session.productionLook, p.name);
-  setTestVehicle('pieszo');
   // Convert from the map scale the start was stored in.
   const k = PX_PER_M / (p.map_scale ?? 4);
   session.startX = p.start_x * k;
@@ -413,6 +423,7 @@ export function saveNow(hp: number, final?: {
   session.hp = hp;
   const { gen, missions, potwierdz: zatwierdzZlecenia } = zleceniaDoZapisu.migawka(session.gen, session.missions);
   const data: SaveData = {
+    wynajem: wynajem.zapisz(), dawnePojazdy,
     swiat: zapiszSwiat(),
     wersjaExp: EXP_V2,
     language: lang, questResults:session.questResults, coins: session.coins, hp, missions, fog: session.fog, fogs: zmienioneMgly(), fogsCzesc: true, lokaty: session.lokaty, story: session.story, diamenty: session.diamenty, flagi: session.flagi, byl: session.byl, mikstury: session.mikstury, bezStrzalki: session.bezStrzalki, mapyPodroznika: session.mapyPodroznika, namioty: session.namioty, etap: session.etap, fabula: session.fabula,

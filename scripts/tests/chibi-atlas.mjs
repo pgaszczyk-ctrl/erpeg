@@ -31,6 +31,7 @@ for (const plec of ['k', 'm']) for (const wiek of ['dziecko', 'dorosly', 'starsz
 }
 for (const s of Object.values(m.STALI)) for (const p of m.pozyLudzi(s.o)) chcemy.push(`N|${s.H}|${JSON.stringify(p.o)}`);
 for (const o of Object.values(m.ZASTEPCZY)) chcemy.push(`Z|${m.H_ZASTEPCZY}|${JSON.stringify(m.zChodem(o))}`);
+for(const p of m.pozyRowerzystow()) chcemy.push(`P|36|${JSON.stringify(p.o)}`);
 const brak = chcemy.filter((p) => !prefiksy.has(p));
 assert.equal(brak.length, 0, `poses missing from the townsfolk atlas (outdated): ${brak.slice(0, 2).join(' / ')}`);
 let stworow = 0;

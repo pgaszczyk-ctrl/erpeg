@@ -36,6 +36,8 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>, keepaliv
 }
 
 export interface SaveData {
+  wynajem?: import("./pojazdy/wynajem").Umowa | null;
+  dawnePojazdy?: {id:string;miejsce:string}[];
   swiat?: import("./balans/pamiec").Swiat;
   wersjaExp?: number;
   artilleryHero?: import('./artillery/state').HeroState | null;

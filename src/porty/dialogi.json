@@ -1,0 +1,102 @@
+{
+  "start": [
+    ["Eryk", "Dwa razy… Pamiętam tylko, jak mnie niosłeś. A za pierwszym razem? Po co ja cię wtedy wołałem?"],
+    ["Gracz", "Po ludzi na wyspie. Sam mi ich pokazałeś. Kapitan mówił, że wysłał po nich dwie łodzie. Widziałeś je?"],
+    ["Eryk", "Ani jednej. Dziwne, bo spod dzwonu widać było spory kawał rzeki."],
+    ["Orwin", "Eryku, skąd przynosiłeś wodę, kiedy u młynarki wyschła studnia?"],
+    ["Eryk", "Z przystani za młynem. Rzeczywiście, od dzwonu zasłaniał ją dach."],
+    ["Gracz", "A gdyby stamtąd wypłynęli? Dało się dopłynąć do wyspy, zanim prąd zniósłby ich pod most?"],
+    ["Orwin", "Sprawdźmy na starym planie. Przewoźnicy zaznaczali na nim wszystkie przejścia między mieliznami."],
+    ["Eryk", "Po powodzi sam zawiozłem ocalałe plany do archiwum. Znajdziesz mi ten jeden? Chciałbym wreszcie wiedzieć, czy kapitan mówił prawdę."],
+    ["Gracz", "Mogę. Tylko powiedz, jak tam dotrzeć."],
+    ["Eryk", "Zejdź do portu w dawnym wyrobisku. Przy kondensatorze zapytaj o Mirę. Poproszę ją przez stroik, żeby przygotowała mój kamień."]
+  ],
+  "later": [
+    ["Eryk", "Dobrze. Zaczekam tutaj. Tylko pamiętaj, żeby w porcie zapytać o Mirę."]
+  ],
+  "mira": [
+    ["Gracz", "Szukam Miry. Eryk miał jej dać znać przez stroik. Muszę dostać się do archiwum."],
+    ["Mira", "To ja. Eryku, słyszysz mnie? Kiedy ostatnio tu byłeś, musiałam wejść na stołek, żeby dosięgnąć lady."],
+    ["Eryk", "Pamiętam. Kazałaś mi przysiąc, że znów cię odwiedzę w czwartek."],
+    ["Mira", "W najbliższy czwartek. No dobrze. A ty pokaż mi, proszę, swój stroik."],
+    ["Gracz", "Z tym stroikiem już raz trafiłem do wspomnienia Eryka. A teraz muszę naprawdę pojechać do archiwum i przywieźć plan."],
+    ["Mira", "W takim razie założę ci jeszcze tę obejmę na stroik. Oprzyj ją o pulpit i przesuń obrączkę do pierwszego nacięcia."]
+  ],
+  "wrong": [
+    ["Mira", "Drugim wyciszasz echo. Przesuń obrączkę o jedno nacięcie z powrotem. Na obejmie powinien się pojawić znak portu."]
+  ],
+  "token": [
+    ["Mira", "Ten znak to twoja pieczęć powrotu. Na kamieniu Eryka świeci się już tylko jedna żyła. Wystarczy na podróż w jedną stronę."],
+    ["Gracz", "A po co przełamałaś ten żeton?"],
+    ["Mira", "Połowę zostawiam u siebie. Drugą pokaż archiwiście. Wybije na niej numer odpisu, żebym wiedziała, co ci wydał."],
+    ["Eryk", "W tym kamieniu zachowało się moje wspomnienie tamtego portu. Stroik rozpozna po nim, dokąd chcesz trafić."],
+    ["Mira", "A tu, pod podłogą, mamy trzy piętra arkionu. Kondensator przeniesie cię tam w całości. Ustaw kręgi od największego."]
+  ],
+  "arrival": [
+    ["Eryk", "Widzisz po lewej gospodę z czerwonym dachem? Przejdź przez kuchnię. Z podwórza schodzi się prosto do archiwum."],
+    ["Gracz", "Po lewej jest kantor."],
+    ["Eryk", "A naprzeciwko?"],
+    ["Gracz", "Drugi kantor. Eryku, kiedy ostatnio tu byłeś?"],
+    ["Eryk", "Tak dawno, że nie umiem ci powiedzieć. A zapach tej mięty, którą suszyli przy kuchni, czuję do dziś."],
+    ["Gracz", "Przy wyjściu jest tablica z planem portu. Sprawdzę, czy chociaż podwórze zostało."]
+  ],
+  "sign": [
+    ["Gracz", "Przenieśli archiwum. Na planie obok nazwy jest koło z trzema szprychami."],
+    ["Eryk", "Takim znakiem pieczętowali skrzynie z mapami. Szukaj go nad wejściem."]
+  ],
+  "bruno": [
+    ["Bruno", "Połówka od Miry? Dobrze. Co mam ci skopiować?"],
+    ["Gracz", "Szukam planu przeprawy przy młynie. Chcę sprawdzić, którędy można było dopłynąć z przystani na wyspę w dniu powodzi."],
+    ["Bruno", "Mam trzy plany. Na każdym rzeka płynie trochę inaczej. Rozpoznasz młyn sprzed pożaru?"]
+  ],
+  "tower": [
+    ["Bruno", "Tę wieżę postawili po powodzi. Popatrz, tu jeszcze widać fundamenty spalonego młyna."]
+  ],
+  "river": [
+    ["Bruno", "Tu zaznaczyli dopiero, gdzie mają wbić pale pod most. Musimy poszukać czegoś późniejszego."]
+  ],
+  "plan": [
+    ["Gracz", "Ten. Tu jest dzwon, a za młynem dwie łodzie. Ktoś zaznaczył ołówkiem drogę z przystani na wyspę."],
+    ["Bruno", "Przytrzymaj ten róg. Widzisz, jak tu prześwitują litery? Odwróćmy arkusz."]
+  ],
+  "flip": [
+    ["Gracz", "„Po drugim kursie oddać wiosła młynarce. Jedno pęknięte już przy wydaniu”. A pod spodem dwa podpisy."],
+    ["Bruno", "Ten drugi wypadł akurat na zgięciu. Jak się przez lata składa papier w tym samym miejscu, w końcu tusz się wykrusza."],
+    ["Gracz", "Skopiujesz mi też tę stronę? Choćby tyle, ile zostało."],
+    ["Bruno", "Pewnie. Daj mi jeszcze żeton, wybiję numer. Obie strony pójdą na jednym kwicie."],
+    ["Bruno", "Proszę. Trzymaj za brzegi, bo rozmażesz. W drodze powrotnej zajrzyj do Almy przy kondensatorze. Pokaże ci, jak zapisać ten port w stroiku."]
+  ],
+  "alma": [
+    ["Alma", "Po palcach poznaję, że wracasz od Bruna. Każdemu mówi, żeby trzymać za brzegi, a potem sam łapie za środek."],
+    ["Gracz", "Powiedział, że możesz mi pokazać, jak zapisać wspomnienie. Co mam zrobić?"],
+    ["Alma", "Przyłóż stroik do kamienia. Już drży? To stąd będzie można wyruszyć. A teraz pomyśl, co chcesz opowiedzieć następnej osobie."],
+    ["Gracz", "Eryk zapamiętał zapach mięty w gospodzie. A ja te dwa kantory."],
+    ["Alma", "Zapisz więc to, co było tu dzisiaj. Wybierz pięć szczegółów. Przeczytaj całość i popraw, co ci nie pasuje."]
+  ],
+  "saved": [
+    ["Alma", "Zapis gotowy. Kiedy wrócisz do domu, znajdziesz go w dzienniku. Kamień zostaw mi przed wejściem do komory."],
+    ["Gracz", "Chciałem go zabrać ze sobą. Mira mogłaby otworzyć u nas drugie przejście."],
+    ["Alma", "Przez kondensator kamienia pamięci nie przeniesiesz. Jeśli wracasz pieczęcią, schowam go tutaj do twojego powrotu."],
+    ["Gracz", "A jeśli zejdę do przystani i zabiorę go na statek?"],
+    ["Alma", "Możesz. Gdy wysiądziesz, zanieś go do najbliższego kondensatora. Ktoś wejdzie do komory tutaj, a wyjdzie tam, gdzie osadzisz kamień."],
+    ["Alma", "Pieczęć zachowaj. Gdy zechcesz wrócić do domu, ustaw pierwsze nacięcie przy dowolnym pulpicie."]
+  ],
+  "return": [
+    ["Mira", "Udało się? Pokaż mi swoją połowę żetonu."],
+    ["Gracz", "Proszę. Bruno odbił obie strony. Numer na planie trochę się rozmazał."],
+    ["Mira", "To dlatego wybijamy go też na mosiądzu. Przyłóż swoją połówkę do mojej. Niech się zejdą krawędzie."]
+  ],
+  "finish": [
+    ["Mira", "Pasują. Zapiszę numer w księdze. Plan jest twój."],
+    ["Gracz", "Eryku, od przystani za młynem dało się dopłynąć do wyspy. Ktoś nawet zaznaczył, którędy. Ale spójrz na odwrotną stronę."],
+    ["Eryk", "„Oddać wiosła młynarce”… Przysuń stroik trochę bliżej tego drugiego podpisu. Jeszcze odrobinę."],
+    ["Gracz", "Myślisz, że to ona się tu podpisała?"],
+    ["Eryk", "Nie wiem. Musiałbym porównać ten podpis z czymś, co napisała."],
+    ["Orwin", "Eryku, a te worki mąki, które dostawałeś od niej na urodziny? Do każdego przywiązywała kartkę z życzeniami."],
+    ["Gracz", "Zachowałeś którąś?"],
+    ["Eryk", "Wszystkie dziesięć."]
+  ],
+  "farewell": [
+    ["Eryk", "Przynieś mi ten plan. Do twojego powrotu zdążę znaleźć kartki."]
+  ]
+}

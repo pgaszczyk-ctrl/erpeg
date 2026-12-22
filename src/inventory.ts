@@ -38,7 +38,7 @@ export function goodsN(s: Goods) {
 /** A slot from an old save ({ fruit, n }) or a new one. */
 export function normalizeSlot(s: unknown): Slot | null {
   const o = s as { item?: string; fruit?: Owoc; n?: number; goods?: Grupa; counts?: Goods['counts']; esencja?: string } | null;
-  if (!o) return null;
+  if (!o || item(o.item)?.pojazd) return null;
   if (o.esencja) return esencja(o.esencja) ? { esencja: o.esencja } : null;
   if (typeof o.item === 'string') return (item(o.item) || /^nowy_[a-z0-9_]{1,27}$/.test(o.item)) ? { item: o.item } : null;
   if (o.goods && GRUPY[o.goods]) return { goods: o.goods, counts: { ...o.counts } };
@@ -116,6 +116,7 @@ function collectResources(g: Gear, counts: Goods['counts']) {
 
 /** Put a whole drop or reward in the first free cell without replacing its neighbours. */
 export function storeSlot(slot: Slot, g = gear): boolean {
+  if ('item' in slot && item(slot.item)?.pojazd) return false;
   if (isResource(slot)) {
     collectResources(g, slot.counts);
     return true;
@@ -132,6 +133,9 @@ export function loadGear(save: {
   const g = freshGear();
   if (save.equip) Object.assign(g.equip, save.equip);
   else if (save.sword && item(save.sword)) g.equip.bron = save.sword; // old "sword" field
+  for(const m of Object.keys(g.equip) as Miejsce[]) {
+    if(item(g.equip[m])?.pojazd) g.equip[m]=m==='bron'?'kijek':null;
+  }
   // Reserve every existing position first, even when a resource stack leaves a gap.
   // Never repack two split stacks or use an item id as the identity of a slot.
   collectResources(g, save.resources ?? {});
@@ -486,7 +490,10 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   const off = item(gear.equip.dystans);
   const bron = aktywnaDrugaBron(main, off);
   let druga: { baza: ZakresTrafienia; mnoznik: number } | undefined;
-  if (bron && !(strzal && main?.id === bron.id)) {
+  // The same catalogue id can occupy both hands. Exclude only the
+  // off-hand weapon being previewed while the main hand holds something else.
+  const sameOffHand = strzal && main?.id === bron?.id && main?.id !== gear.equip.bron;
+  if (bron && !sameOffHand) {
     const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
     druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * (!main?.rodzaj && !bron.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL) };
   } else if (strzal && main && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
@@ -643,7 +650,8 @@ export function owns(id: string) {
 export function addItem(id: string): 'equipped' | 'bag' | false {
   const p = item(id);
   if (!p) return false;
-  if (p.pojazd || p.leczenie) return storeSlot({ item: id }) ? 'bag' : false;
+  if (p.pojazd) return false;
+  if (p.leczenie) return storeSlot({ item: id }) ? 'bag' : false;
   if (TALIZMANY.includes(p.miejsce) && storeSlot({ item: id })) return 'bag';
   const m = slotFor(p.miejsce);
   if (!konfliktRak(id, m) && !weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
@@ -690,7 +698,7 @@ export function zablokujPrzedmioty(ids: readonly string[]) {
   zablokowane.clear();
   for (const id of ids) zablokowane.add(id);
 }
-export const zablokowany = (id: string) => zablokowane.has(id);
+export const zablokowany = (id: string) => !!item(id)?.pojazd || zablokowane.has(id);
 
 // Check the selected instance again at confirmation. A same-name duplicate can occupy another slot.
 export function wyjmijDoUpuszczenia(at: Place, expected: Slot): Slot | undefined {
@@ -708,6 +716,7 @@ export function wyjmijDoUpuszczenia(at: Place, expected: Slot): Slot | undefined
 
 /** Takes one item away (a story item handed over in a mission): from the backpack first, else off the body. */
 export function takeItem(id: string): boolean {
+  if (item(id)?.pojazd) return false;
   const i = gear.bag.findIndex((s) => s && 'item' in s && s.item === id);
   if (i >= 0) {
     gear.bag[i] = null;
@@ -954,6 +963,7 @@ export function moveThing(from: Place, to: Place, chest?: (Slot | null)[]): stri
     else list(p.zone)[p.i] = s;
   };
   const a = get(from);
+  if ([a,get(to)].some(s=>s && 'item' in s && item(s.item)?.pojazd)) return 'Pojazd z archiwum.';
   if (!a || (from.zone === to.zone && (from.zone === 'eq' ? from.m === (to as { m: Miejsce }).m : from.i === (to as { i: number }).i))) return '';
   // Old home chests can still hold resources. Taking them never displaces a bag item.
   if (to.zone === 'bag' && isResource(a)) {
