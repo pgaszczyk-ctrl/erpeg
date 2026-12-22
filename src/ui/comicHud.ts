@@ -53,7 +53,8 @@ html body.hud-comic-a #hud-tel .tel-poziom{background:#302b28;border:2px solid #
 html body.hud-comic-a #hud-tel .tel-kolo .tlo{visibility:hidden}
 html body.hud-comic-a #hud-tel .tel-kolo{background:${frameUrl} center/36px 38px no-repeat}
 html body.hud-comic-a #hud-tel .tel-kolo .ik{filter:brightness(0) invert(1) sepia(.5) drop-shadow(1px 1px #19171b)}
-html body.hud-comic-a #hud-tel .tel-rura{width:12px;border-radius:2px;background:#252224;box-shadow:0 0 0 1px #19171b,0 0 0 2.5px #c99741,1px 2px 0 3.5px #19171b}
+html body.hud-comic-a #hud-tel{--rura-rog:2px;--rura-ramka:0 0 0 1px #19171b,0 0 0 2.5px #c99741,1px 2px 0 3.5px #19171b}
+html body.hud-comic-a #hud-tel .tel-rura{width:12px;background:#252224}
 /* The comic frames replace the old tube caps and feed pipes completely. Keep the
    frames apart, including their 3.5px ink shadows, at every telescope scale. */
 html body.hud-comic-a #hud-tel .tel-czapka,html body.hud-comic-a #hud-tel .tel-fajka{display:none}

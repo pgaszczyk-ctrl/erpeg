@@ -13,7 +13,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 }
 
 /** A signed-in session (asks for one if needed), or null. */
-export async function askAccount(why = tx('Zaloguj się na konto gry – postacie przypisane do konta wczytasz z listy, bez kodu.', "Sign in to load characters linked to your account without a code.")): Promise<GoogleSession | null> {
+export async function askAccount(why = tx('Zaloguj się, aby wczytać postacie zapisane na koncie.', "Sign in to load characters saved to your account."), startWith?: 'google'): Promise<GoogleSession | null> {
   if (googleUser() && (await googleToken())) return googleUser();
   return new Promise((resolve) => {
     const root = el('div', { className: 'm-screen', id: 'account' });
@@ -31,7 +31,6 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
     box.append(el('h2', {}, [tx('👤 Konto gry', "👤 Game account")]), el('p', {}, [why]), email, pass, msg, info, signIn, signUp, forgot, google, el('p', { className: 'account-terms' }, [tx('Zakładając konto, akceptujesz ', 'By creating an account, you accept '), termsLink(), '.']), cancel);
     root.append(box);
     document.body.append(root);
-    email.focus();
     const pending = new AbortController();
     const done = (s: GoogleSession | null) => {
       pending.abort();
@@ -79,11 +78,15 @@ export async function askAccount(why = tx('Zaloguj się na konto gry – postaci
         await emailReset(email.value);
         info.textContent = tx('📧 Jeśli to konto istnieje, wysłaliśmy link do ustawienia nowego hasła.', "📧 If this account exists, we sent you a password reset link.");
       });
-    google.onclick = () =>
+    const openGoogle = () =>
       run(google, async () => {
         done(await googleSignIn());
       });
+    google.onclick = openGoogle;
     cancel.onclick = () => done(null);
+    // Keep the popup in the original tap, with the same cancellation and error UI.
+    if (startWith === 'google') void openGoogle();
+    else email.focus();
   });
 }
 

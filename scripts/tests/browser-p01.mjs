@@ -12,11 +12,11 @@ const STARY = process.env.STARY === '1';
 
 const sample = await readFile(`data/world-sample/${MIASTO}.pmtiles`);
 // Lublin: Krakowskie Przedmieście (pedestrian street); Berlin: city centre.
-const LL = MIASTO === 'lublin' ? (process.env.FILM ? [51.24791,22.56080] : [51.24779, 22.56205]) : [52.5180,13.4000];
+const LL = MIASTO === 'lublin' ? (process.env.FILM ? [51.24791,22.56080] : [51.24779, 22.56205]) : process.env.SCIEZKA ? [52.52037,13.40334] : [52.5180,13.4000];
 
 const browser = await chromium.launch({ executablePath:process.env.BROWSER_EXECUTABLE || '/usr/bin/chromium', args: ['--no-sandbox', '--disable-webgl'] });
 const ctx = await browser.newContext(TELEFON
-  ? { viewport: { ...(process.env.PION ? {width:390,height:844} : {width:844,height:390}) }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'pl-PL' }
+  ? { viewport: { ...(process.env.PION ? {width:390,height:844} : {width:844,height:390}) }, isMobile: true, hasTouch: true, deviceScaleFactor: process.env.SCIEZKA ? 1 : 2, locale: 'pl-PL' }
   : { viewport: { width: 1280, height: 720 }, locale: 'pl-PL' });
 const save = { wersjaExp: 2, coins: 10, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 }, ...(sample ? { tu: { m: `w:${LL[0].toFixed(4)},${LL[1].toFixed(4)}`, x: 0, y: 0, s: 1.92 } } : {}) };
 await ctx.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
@@ -42,12 +42,13 @@ const errs = [];
 
 async function wejdz() {
   const p = await ctx.newPage();
+  if(process.env.SCIEZKA && TELEFON) await p.addInitScript(()=>Object.defineProperty(navigator,'hardwareConcurrency',{value:2}));
   p.on('pageerror', (e) => {console.error(e.message);errs.push(e.message)});
   p.on('request',r=>{if(/_(rower|hulajnoga)\.png/.test(r.url())) errs.push('legacy PNG')});
   await p.addInitScript(() => { try { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'LOCALXYZ' })); localStorage.setItem('exp-instalacja-proponowana', '1'); } catch { /* */ } });
   const world = sample ? `&world=http://127.0.0.1:${PORT}/sample.pmtiles` : '';
   await p.goto(`http://127.0.0.1:${PORT}/?p01=1&wysokoscSlonca=40&pora=lato&lang=pl&ostrosc=1&pogoda=czysto&slonce=0${world}`);
-  const go = p.locator('button', { hasText: 'Kontynuuj' });
+  const go = p.locator('#menu .m-device button', { hasText: 'Jam' });
   await go.waitFor({ timeout: 90000 });
   await p.waitForTimeout(1500); // the menu's own background loading settles, as for a player reading it
   await p.evaluate(() => document.querySelectorAll('dialog#instalacja').forEach((d) => d.remove()));
@@ -76,7 +77,7 @@ async function wejdz() {
     pl.facing.set(1,0);
     r?.wybierz('rower');
   }, LL);
-  await p.waitForTimeout(3500);
+  await p.waitForTimeout(process.env.SCIEZKA ? 250 : 3500);
   console.log('map',await p.evaluate(()=>[mapIdP01,pos(),g.city.origin]));
   if(MIASTO==='berlin') assert.match(await p.evaluate(()=>mapIdP01),/^w:/);
   return p;
@@ -195,6 +196,7 @@ async function test(p){
 }
 try {
   const p=await wejdz();
-  if(process.env.FILM) await film(p); else await test(p);
+  if(process.env.SCIEZKA) await (await import('./browser-sciezka.mjs')).sprawdz(p,dir);
+  else if(process.env.FILM) await film(p); else await test(p);
   assert.deepEqual(errs,[]);
 }finally {await browser.close()}

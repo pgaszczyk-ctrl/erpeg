@@ -175,7 +175,7 @@ export async function googleSignIn(): Promise<GoogleSession> {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
       if (!(await googleEnabled())) throw new Error(tx('Logowanie przez Google niedostępne.', 'Google sign-in unavailable.'));
       check();
-      const query = new URLSearchParams({ provider: 'google', redirect_to: backUrl(), hl: lang,
+      const query = new URLSearchParams({ provider: 'google', prompt: 'select_account', redirect_to: backUrl(), hl: lang,
         code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 's256' });
       win.location.replace(`${AUTH}/authorize?${query}`);
       return response;

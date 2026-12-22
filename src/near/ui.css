@@ -1,0 +1,87 @@
+/* A transparent sibling of #hud. Nothing here pauses Phaser or changes the existing HUD layout. */
+#near-hud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ffefcd;font:700 16px/1.12 'Alegreya Sans','Trebuchet MS',sans-serif;user-select:none;--gold:#e4b655;--ink:#19171b;--panel:#302929}
+body:has(#hud:is(.off,.dim)) #near-hud,#near-hud[hidden],#near-hud [hidden]{display:none!important}
+#near-hud *{box-sizing:border-box}
+#near-hud button,#near-hud select,#near-hud input{font:inherit;margin:0;color:inherit;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:#51403a;border:2px solid var(--ink);border-radius:5px;padding:4px 7px;min-height:38px;box-shadow:inset 0 2px #fff1bb40,inset 0 -3px #1c121977;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
+#near-hud canvas{image-rendering:pixelated;display:block;pointer-events:none}
+#near-hud :is(button,input,select):focus-visible{outline:2px solid #fff0a4;outline-offset:-3px}
+#near-hud button:active{filter:brightness(.88);box-shadow:inset 0 3px #1c121977}
+@media (hover:hover){#near-hud button:hover{filter:brightness(1.17)}}
+#near-hud .n-dock{position:absolute;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 16px + var(--drop));z-index:1;max-width:calc(100% - 24px)}
+html.exp-obrot #near-hud .n-dock{left:calc(env(safe-area-inset-bottom) + 12px);top:calc(env(safe-area-inset-left) + 16px + var(--drop))}
+#near-hud :is(.n-bar,.n-faces,.n-person,.n-invite,.n-nav,.n-write){display:flex;align-items:center;gap:4px}
+#near-hud .n-bar{gap:9px;height:53px}
+#near-hud .n-open,#near-hud .n-contact{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;background:#302929;box-shadow:inset 0 0 0 2px #c69544,inset 0 3px #fff4bb,0 2px var(--ink);border-radius:11px}
+#near-hud .n-open canvas{width:24px}
+#near-hud .n-open:is(.n-live,.n-mute)::after{content:'';position:absolute;bottom:-3px;right:-3px;width:10px;height:10px;border:2px solid var(--ink);background:#8adf75;border-radius:50%}
+#near-hud .n-open.n-mute::after{background:#ff935c}
+#near-hud .n-face{border:2px solid var(--gold);width:43px;height:43px;background:radial-gradient(ellipse at bottom,#9e7546,#463734);border-radius:10px;box-shadow:0 0 0 2px var(--ink)}
+#near-hud .n-contact .n-face{width:38px;height:38px}
+#near-hud .n-contact.speaking{box-shadow:0 0 0 2px #bafe86,0 0 10px #b5fe62;animation:near-speak .65s ease-in-out infinite alternate}
+#near-hud .n-invite,#near-hud .n-panel,#near-hud .n-toast{padding:5px 7px;border-radius:10px;background:linear-gradient(180deg,#403332,#292427);border:2px solid #cf9f51;box-shadow:0 0 0 2px var(--ink),0 3px 0 2px #19171ba8,inset 0 1px #fff3b747}
+#near-hud .n-invite{padding:4px;gap:5px;animation:near-appear .3s ease-out both}
+#near-hud .n-invite.n-out{animation:near-disappear .18s ease-in both}
+#near-hud .n-invite .n-id{width:90px;padding:0 2px;text-align:center;white-space:nowrap;line-height:1.13}
+#near-hud .n-invite small{display:flex;justify-content:center;gap:3px;color:#ffce72;font:700 14px/1.25 'Pixelify Sans',monospace}
+#near-hud .n-invite small span{overflow:hidden;text-overflow:ellipsis}
+#near-hud .n-invite small b{color:#bcf98b}
+#near-hud .n-invite strong{font-size:15px}
+#near-hud :is(.n-yes,.n-no){display:grid;place-items:center;height:42px;width:42px;padding:0;border-radius:8px;box-shadow:inset 0 3px #ffffaf7a,inset 0 -4px #3515115e}
+#near-hud .n-yes{background:#8fce57}
+#near-hud .n-no{background:#ff993d}
+#near-hud .n-invite button canvas{width:26px;height:26px}
+#near-hud .n-toast{font-size:14px;width:fit-content;max-width:260px;margin-top:8px;overflow-wrap:anywhere}
+#near-hud .n-panel{margin-top:8px;width:300px;max-width:100%;display:flex;flex-direction:column;gap:6px;max-height:var(--room);pointer-events:auto;animation:near-appear .16s ease-out}
+#near-hud .n-nav button{flex:1;padding:3px 5px}
+#near-hud .n-nav .n-close{font-size:23px;flex:0 0 33px}
+#near-hud .n-warn{color:#ffb598}
+#near-hud button:is(.n-gold,[aria-pressed=true]){background:var(--gold);color:var(--ink)}
+#near-hud .n-person{padding:2px 3px 4px;gap:10px;overflow-wrap:anywhere}
+#near-hud :is(.n-grid,.n-list,.n-emotes){display:grid;gap:4px;grid-template-columns:100%}
+#near-hud .n-list{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px;scrollbar-color:#d6a64d #302528}
+#near-hud .n-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#near-hud .n-emotes{grid-template-columns:repeat(4,minmax(0,1fr));font-size:22px}
+#near-hud .n-write select{max-width:35%;padding-inline:3px}
+#near-hud .n-write input{min-width:0;flex:1;background:#fff0cd;color:var(--ink);cursor:text;user-select:text}
+#near-hud .n-write input::placeholder{color:#745846}
+#near-hud .n-hit{position:absolute;left:0;top:0;width:32px;height:38px;background:none;border:0;box-shadow:none;padding:0}
+#near-hud .n-bubble{position:absolute;top:0;left:0;max-width:min(210px,45%);width:max-content;padding:6px 9px;border-radius:9px;overflow-wrap:anywhere;line-height:1.15;background:#fff3d8f5;color:#2e2320;box-shadow:0 2px #19171b99;border:2px solid var(--ink);text-align:center;unicode-bidi:plaintext}
+#near-hud .n-bubble::after{content:'';position:absolute;width:8px;height:8px;top:100%;left:50%;background:#fff3d8;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translate(-50%,-4px) rotate(45deg)}
+#near-hud .n-whisper{font-size:14px;font-style:italic;opacity:.87}
+#near-hud :is(.n-shout,.n-call){font-size:18px;font-weight:900}
+#near-hud .n-emote{font-size:24px}
+#near-hud .n-emote span{display:inline-block;animation:near-wave .42s ease-in-out 4 alternate}
+@keyframes near-appear{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:none}}
+@keyframes near-disappear{to{opacity:0;transform:translateY(-4px)}}
+@keyframes near-speak{to{box-shadow:0 0 0 3px #bafe86,0 0 15px #b5fe62}}
+@keyframes near-wave{to{transform:rotate(15deg) scale(1.18)}}
+@media(prefers-reduced-motion:reduce){#near-hud *{animation:none!important}}
+/* Reserve the central band for the game's temporary messages on small screens.
+   The launcher stays in place. The two controls remain 44 px tap targets. */
+@media(max-height:500px),(max-width:980px){
+  #near-hud .n-bar:has(.n-invite){height:92px;align-items:flex-start}
+  #near-hud .n-bar:has(.n-invite) .n-open{margin-top:5px}
+  #near-hud .n-invite{display:grid;grid-template-columns:repeat(2,49px);grid-template-rows:33px 44px;gap:4px;padding:4px}
+  #near-hud .n-invite .n-face{width:30px;height:30px}
+  #near-hud .n-invite .n-id{width:70px;margin-left:-20px;padding:0;line-height:1}
+  #near-hud .n-invite small{font-size:12px}
+  #near-hud .n-invite strong{font-size:12px}
+  #near-hud .n-invite button{width:49px;height:44px}
+  #near-hud .n-dock:has(.n-invite) .n-panel{max-height:calc(var(--room) - 39px)}
+}
+#near-hud .n-panel:has(.n-nav button:nth-child(6)){width:365px}
+#near-hud .n-nav:has(button:nth-child(6)) button:not(.n-close){padding-inline:3px;font-size:14px;flex:auto}
+#near-hud .n-friends{display:grid;gap:6px;min-width:0;font-size:15px}
+#near-hud .n-friends>strong{color:#ffd681}
+#near-hud .n-list>small{font-size:14px;line-height:1.2;color:#eedab9}
+#near-hud .n-list>small:empty{display:none}
+#near-hud .n-friend{display:grid;gap:4px;padding:7px;background:#1f1b1d;border-radius:6px;overflow-wrap:anywhere}
+#near-hud .n-friend>div{display:flex;gap:4px}
+#near-hud .n-friend button{flex:auto;font-size:14px}
+#near-hud .n-online{color:#b9ed97}
+@media(max-height:440px){
+  #near-hud .n-panel:has(.n-friends){padding-block:3px;gap:3px}
+  #near-hud .n-friends,#near-hud .n-friend{gap:2px}
+  #near-hud .n-friend{padding:4px 6px}
+  #near-hud .n-list:has(.n-friends){gap:2px}
+}

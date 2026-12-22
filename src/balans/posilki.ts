@@ -1,13 +1,15 @@
+import { hashLochu } from '../loch/plan';
 import { miejsca, stan, migawka } from './pamiec';
 import { punkt } from './rozliczenie';
-import { GRANICA_M, SesjaFal, type MiejsceFal, type NumerFali, type Ocalaly, type PunktFal,
+import { GRANICA_M, PRZERWA_MS, SesjaFal, type MiejsceFal, type NumerFali, type Ocalaly, type PunktFal,
   type SpotkanieFal, type ZdarzenieFali } from './fale/index';
 import { planGrupy } from './grupy/index';
 import type { GatunekGrupy } from './grupy/dane';
 
 export type Plan = ReturnType<typeof planGrupy>;
 export type RolaFali = Plan['czlonkowie'][number];
-export type Miejsce = MiejsceFal & PunktFal & { gatunek: GatunekGrupy };
+export type Miejsce = MiejsceFal & PunktFal & { gatunek: GatunekGrupy; podZiemia?: boolean };
+export const seedKanalu = (m:MiejsceFal) => hashLochu(`kanal|${punkt(m)}`);
 export type Udzial = { miejsce: Miejsce; plan: Plan; czlonek: RolaFali };
 export type Przydzial = { punkt: PunktFal; czlonek: RolaFali };
 export interface ObslugaFal<T extends { hp: number }> {
@@ -29,6 +31,7 @@ interface Wpis {
   zakonczono: boolean;
   oblicz: boolean;
   pamietaj?: boolean;
+  wezwana?: NumerFali;
 }
 type Rejestr = { sesja: SesjaFal; nonce: number; miejsca: Map<string, Wpis> };
 let rejestr: Rejestr | undefined;
@@ -49,7 +52,7 @@ export class Posilki<T extends { hp: number }> {
   private zywe = new Set<Wpis>();
   private odlozone = new Set<Wpis>();
   private kontrola = 0;
-  constructor(nonce: number, private mapa: string, private skala: number, private h: ObslugaFal<T>) {
+  constructor(nonce: number, private mapa: string, private skala: number, private h: ObslugaFal<T>, private kanal?: {seed:number; poziom:number}) {
     if (!rejestr || rejestr.nonce !== nonce) {
       const wpisy=miejsca().flatMap(([,s])=>s.fale?[s.fale]:[]);
       const sesja=new SesjaFal(String(nonce),{wersja:1,sesja:String(nonce),miejsca:wpisy.map(w=>w.zapis)});
@@ -64,6 +67,17 @@ export class Posilki<T extends { hp: number }> {
     migawka(()=>this.utrwal());
     for (const w of this.dane.miejsca.values()) {
       if (w.zakonczono) continue;
+      if (kanal) {
+        if (w.m.gatunek !== 'glut' || seedKanalu(w.m) !== kanal.seed) continue;
+        const s = w.seria.stan;
+        if ((s.oczekuje ?? s.fala) !== kanal.poziom || kanal.poziom < 3) continue;
+        w.m.podZiemia = true;
+        this.zywe.add(w);
+        w.oblicz = true;
+        if (s.oczekuje) w.wezwana = s.oczekuje;
+        continue;
+      }
+      if (w.m.podZiemia) continue;
       if (w.m.mapa !== mapa) {
         this.krokMiejsca(w, 0, Infinity, false);
         continue;
@@ -71,7 +85,7 @@ export class Posilki<T extends { hp: number }> {
       this.zywe.add(w);
       w.oblicz = true;
       const s = w.seria.stan;
-      if (s.oczekuje && s.oczekuje > 1)
+      if (s.oczekuje && s.oczekuje > 1 && (w.m.gatunek !== 'glut' || w.wezwana))
         this.h.sygnal(w.m, sklad(w,s.oczekuje), { typ:'zapowiedz',fala:s.oczekuje,ranga:s.oczekuje });
     }
   }
@@ -97,9 +111,41 @@ export class Posilki<T extends { hp: number }> {
     }
   }
   stan(k: MiejsceFal) { return this.dane.miejsca.get(klucz(k))?.seria.stan; }
+  // Zamknięty właz nie ma timera. Wyłącznie aktualna akcja przy tym
+  // konkretnym włazie może wywołać kolejną grupę na powierzchnię.
+  wezwij(m:Miejsce, numer:number, gracz:PunktFal) {
+    const w=this.dane.miejsca.get(klucz(m)), n=w?.seria.oczekuje;
+    if (!w || !n || n!==numer || w.wezwana || w.m.podZiemia || this.kanal ||
+        !this.zywe.has(w) || w.m.gatunek!=='glut' || w.seria.odlegloscM(gracz,this.skala)>9) return false;
+    w.wezwana=n;
+    this.h.sygnal(w.m,sklad(w,n),{typ:'zapowiedz',fala:n,ranga:n});
+    return true;
+  }
+  wlazy() {
+    const wynik:{m:Miejsce; numer:NumerFali; alarm:boolean}[]=[];
+    for (const w of this.dane.miejsca.values()) {
+      if(w.zakonczono || w.m.gatunek!=='glut' || w.m.mapa!==this.mapa) continue;
+      const n=w.seria.oczekuje ?? (w.m.podZiemia ? w.seria.stan.fala : 0);
+      if(n) wynik.push({m:w.m,numer:n,alarm:!!w.wezwana});
+    }
+    return wynik;
+  }
+  get pozostalo() {
+    for(const w of this.zywe) {
+      const s=w.seria.stan;
+      if (s.oczekuje && s.oczekuje===this.kanal?.poziom) return sklad(w,s.oczekuje).czlonkowie.length;
+      return s.ocalali.length;
+    }
+    return 0;
+  }
+  get moznaNizej() {
+    for(const w of this.zywe) if(this.kanal && w.seria.oczekuje===this.kanal.poziom+1) return true;
+    return false;
+  }
   trwa(k: MiejsceFal) {
     const w = this.dane.miejsca.get(klucz(k));
-    return !!w && !w.zakonczono && this.zywe.has(w);
+    return !!w && !w.zakonczono && this.zywe.has(w) &&
+      !(w.m.gatunek==='glut' && w.seria.oczekuje && !w.wezwana);
   }
   rozbite(k: MiejsceFal) { return this.dane.miejsca.has(klucz(k)); }
 
@@ -138,7 +184,7 @@ export class Posilki<T extends { hp: number }> {
         w.oblicz = true;
       }
     }
-    for (const w of this.zywe) this.krokMiejsca(w, dtMs, w.seria.odlegloscM(gracz,this.skala), porazka);
+    for (const w of this.zywe) this.krokMiejsca(w, dtMs, this.kanal ? 0 : w.seria.odlegloscM(gracz,this.skala), porazka);
   }
 
   private schowaj(w: Wpis) {
@@ -152,6 +198,7 @@ export class Posilki<T extends { hp: number }> {
 
   private krokMiejsca(w: Wpis, dtMs: number, dystans: number, porazka: boolean) {
     const { m, seria } = w;
+    if(m.gatunek==='glut' && seria.oczekuje && !w.wezwana) return;
     const odlegloscM = Number.isFinite(dystans) ? dystans : Number.MAX_SAFE_INTEGER;
     this.zapiszHp(w);
     w.czekaj -= dtMs;
@@ -163,7 +210,7 @@ export class Posilki<T extends { hp: number }> {
       return p;
     };
     const zdarzenia = seria.krok({
-      nr:seria.ostatniaKlatka+1, dtMs, odlegloscM, porazka,
+      nr:seria.ostatniaKlatka+1, dtMs:this.kanal && w.wezwana ? PRZERWA_MS : dtMs, odlegloscM, porazka,
       przygotuj: fala => {
         const plan = sklad(w,fala);
         miejsca = ustaw(plan,plan.czlonkowie);
@@ -176,6 +223,8 @@ export class Posilki<T extends { hp: number }> {
     });
     for (const zd of zdarzenia) {
       if (zd.typ === 'zgon') continue;
+      if (zd.typ === 'nadejscie') w.wezwana=undefined;
+      if (zd.typ === 'zapowiedz' && m.gatunek==='glut') continue;
       if (zd.typ === 'zwyciestwo' && zd.fala === 1) { seria.odbierz(1); continue; }
       const plan = sklad(w,zd.fala,zd.ranga);
       if (zd.typ === 'zwyciestwo') {

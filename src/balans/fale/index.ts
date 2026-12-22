@@ -87,6 +87,8 @@ export class SpotkanieFal {
   /** Migawka do odtworzenia widoku. Do samego pomiaru odległości wystarczy odlegloscM(). */
   get stan(): Readonly<StanFal> { return structuredClone(this.dane.stan); }
   zapisz() { return structuredClone(this.dane); }
+  // Bez klonowania pełnej historii spotkania w każdej klatce.
+  get oczekuje() { return this.dane.stan.oczekuje; }
   get ostatniaKlatka() { return this.dane.nr; }
 
   odlegloscM(pozycja: PunktFal, pxNaMetr: number) {

@@ -12,6 +12,7 @@ import {porty,portyW,mapyPortow,stacje,type Port} from './registry'
 import {rozpocznij,przejscie,odbierz,type F07} from './stan'
 import tekst from './dialogi.json'
 import './port.css'
+import {consolePort} from './siec'
 import {OSTROSC} from '../screen'
 
 type XY={x:number;y:number}
@@ -283,8 +284,32 @@ export class Porty{
   h.sc.scene.bringToTop('ui')
   if(this.f?.etap==='archiwum')h.toast(this.archiveOpen()?'Bruno ma wejście od ulicy. Wyjdź i idź za znacznikiem.':'Archiwum · podejdź do lady po lewej.')
  }
+ private async network(p:Port,f:F07){
+  const h=this.h,token=session.token
+  if(this.pending||this.dead||!h.can()||h.player.level)return
+  this.pending=true
+  const current=()=>!this.dead&&this.f===f&&session.token===token
+  try{
+   await consolePort(p,{token,f,current,save:h.save,hold:h.hold,
+    apply:r=>{f.portRev=r.rev;session.coins=r.money;h.hud()},
+    prepare:async dest=>{
+     if(!dest)throw Error('Brak mapy celu.')
+     const city=await getMap(dest.map),raw=xy(city,dest.doors[0])
+     await city.ensure(raw.x,raw.y,420*M)
+     const point=wejscie(city,dest)
+     if(!current()||!city.isFree(point.x,point.y,4,4)||city.waterDepth(point.x,point.y)>0||dyst(point,raw)>16)
+      throw Error('Nie ma bezpiecznego miejsca w porcie docelowym.')
+     return at=>{
+      if(at.m!==city.id||dyst({x:at.x*M/at.s,y:at.y*M/at.s},point)>2)throw Error('Mapa uległa zmianie.')
+      this.arrive(city,point,dest)
+     }
+    }
+   })
+  }finally{if(current()){this.pending=false;resetKeys();resetTouch()}}
+ }
  private panel(p:Port){
   const f=this.f!
+  if(f.odebrano&&f.etap==='gotowe')return void this.network(p,f)
   if(p.id===f.A){
    if(f.etap==='mira')return this.say('mira',()=>this.tune())
    if(f.etap==='bilet')return this.show(p,'bilet')

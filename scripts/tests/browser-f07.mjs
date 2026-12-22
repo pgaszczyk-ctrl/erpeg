@@ -48,7 +48,7 @@ async function wejdz(p=undefined) {
 
   await p.addInitScript(() => { try { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'LOCALXYZ' })); localStorage.setItem('exp-instalacja-proponowana', '1'); } catch { /* */ } });
   await p.goto(`http://127.0.0.1:${PORT}/?wysokoscSlonca=40&pora=lato&lang=pl&ostrosc=1&pogoda=czysto&slonce=0`);
-  const go = p.locator('button', { hasText: 'Kontynuuj' });
+  const go = p.locator('#menu .m-device button', { hasText: 'Jam' });
   await go.waitFor({ timeout: 90000 });
   await p.waitForTimeout(1500); // the menu's own background loading settles, as for a player reading it
   await p.evaluate(() => document.querySelectorAll('dialog#instalacja').forEach((d) => d.remove()));
@@ -199,11 +199,37 @@ try{
  await hall();await walk('w','y',492,-1);await act();await lines(3);if(extra){await btn('Później');await act();await lines(3)}await btn('Złóż żeton');await lines(8)
  await stage('gotowe');await snap('done');await pause(900);await act();await pause(900);await snap('closed');await walk('d','x',1377,1);await act();await snap('journal');await pause(1400)
  assert.equal(lastSave.story.f07.kamien.depozyt,'p02')
- assert.equal(lastSave.tu.m,'lot-0')
+ // A prepared regional map can own the same door as the port extract.
+ // Verify the actual saved position on the active map, then the restored player.
+ const home=async saved=>{
+  const check=await p.evaluate(({saved,doors,scale})=>{
+   const g=window.__game.scene.getScene('game'), c=g.city
+   const {x,y}=saved?{x:saved.x*scale/(saved.s||scale),y:saved.y*scale/(saved.s||scale)}:g.player
+   const metres=Math.min(...doors.map(d=>{
+    const door=c.fromLatLon(d.lat,d.lon)
+    return Math.hypot(x-door.x,y-door.y)/scale
+   }))
+   return {map:c.id,metres,stage:g.port.f?.etap,done:g.port.f?.odebrano,tickets:g.port.f?.kursy.length}
+  },{saved,doors:startPort.doors,scale:PX_PER_M})
+  if(saved)assert.equal(saved.m,check.map)
+  assert.ok(check.metres<=7,JSON.stringify(check))
+  assert.equal(check.stage,'gotowe')
+  assert.equal(check.done,true)
+  assert.equal(check.tickets,2)
+  console.log(saved?'Saved at door':'Reloaded at door',check)
+ }
+ await home(lastSave.tu)
  assert.equal(lastSave.story.f07.kursy.length,2)
  assert.equal(lastSave.story.piec.szczelina.progress.scene,12)
  assert.equal(lastSave.coins,140)
  assert.ok(lastSave.story.f07.odebrano)
+ if(!extra&&!remote){
+  await wejdz(p)
+  await home(null)
+  assert.equal(lastSave.story.f07.kamien.depozyt,'p02')
+  assert.equal(lastSave.coins,140)
+  await snap('wznow-dom')
+ }
  if(extra||remote){
   if(extra)assert.deepEqual(lastSave.story.f07.odpowiedzi,['II','I','tower','river','plan'])
   await btn('Zamknij')

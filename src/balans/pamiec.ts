@@ -32,9 +32,9 @@ export function stan(k:string) {
   return s && s.doMs>czas()?s:undefined;
 }
 export const zaplacono=(a:Aktor)=>Object.hasOwn(stan(a.k)?.wyplaty??{},idCelu(a));
-export function wyplata(a:Akcja,exp:number,baza:(id:string)=>number) {
+export function wyplata(a:Akcja,exp:number,baza:(id:string)=>number,share?:(xp:number)=>number) {
   const cykl=stan(a.k)?.cykl??generacja+'-'+(++licznik);
-  const wynik=rozlicz(dane,a,cykl,czas(),exp,baza);
+  const wynik=rozlicz(dane,a,cykl,czas(),exp,baza,share);
   ruchy.push({nr:++nr,inne:pozaWalka,a,cykl,suma:wynik.suma,lup:JSON.stringify(wynik.lup)});
   return wynik;
 }

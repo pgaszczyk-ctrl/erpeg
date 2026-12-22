@@ -1,3 +1,4 @@
+import { imieWDialogu } from './imiona';
 import { expNaPoziom } from './progresja';
 // The demo started from QR codes (src/demo.ts, scenes/Demo.ts), since 18 Oct 2026 the way new players start:
 // the name first (a real character is made at once), then a dream below Zamek Lubelski – eat apples, remember
@@ -66,8 +67,8 @@ export const DEMO_TEKSTY = {
   /** Over the apple tree next to the hero. */
   podpowiedz: 'Kliknij, żeby strącić owoce',
   /** The 5th apple knocked down falls on the hero's head (owner, 18 Oct 2026). */
-  jablkoWGlowe: (imie: string) => `Auć, jabłko uderzyło mnie w głowę!\nAle już pamiętam, jestem ${imie}…`,
-  kimJestem: (imie: string) => `Nazywam się ${imie} i poluję na smoki! Jeden przysiadł tuż za zamkiem, od północy – obejdę wzgórze.`,
+  jablkoWGlowe: (imie: string) => `Auć, jabłko uderzyło mnie w głowę!\nAle już pamiętam, jestem ${imieWDialogu(imie)}…`,
+  kimJestem: (imie: string) => `Nazywam się ${imieWDialogu(imie)} i poluję na smoki! Jeden przysiadł tuż za zamkiem, od północy – obejdę wzgórze.`,
   wPrzod: 'Smok mnie zauważył!',
   celSmok: 'Obejdź zamek – smok czeka na placu od północy!',
   smokPokonany: 'Smok pokonany! Ucieka w przestworza!',
@@ -76,11 +77,11 @@ export const DEMO_TEKSTY = {
   smokUciekl: 'Smok uciekł w przestworza!',
   zaDaleko: 'Oczy same się zamykają… Ten sen zaraz się skończy.',
   pobudkaTytul: '💤 Pobudka',
-  pobudka: (imie: string) => `To dopiero ekscytujący sen…\n\nJestem w Lublinie, na placu przed Targami Lublin. Smoki, zamki… Czas na prawdziwą przygodę, ${imie}!`,
+  pobudka: (imie: string) => `To dopiero ekscytujący sen…\n\nJestem w Lublinie, na placu przed Targami Lublin. Smoki, zamki… Czas na prawdziwą przygodę, ${imieWDialogu(imie)}!`,
   /** The short tutorial after waking up: where the hero's portrait is. */
   portret: (imie: string, konto: boolean) => konto
-    ? `To Ty, ${imie}! Dotknij swojego portretu – tam jest Twój kufer i kod postaci.`
-    : `To Ty, ${imie}! Dotknij swojego portretu – znajdziesz tam kod postaci i połączysz ją z kontem, żeby jej nie zgubić.`,
+    ? `To Ty, ${imieWDialogu(imie)}! Dotknij swojego portretu – tam jest Twój kufer. Postać jest zapisana na koncie.`
+    : `To Ty, ${imieWDialogu(imie)}! Dotknij swojego portretu – tam jest Twój kufer. Grasz jako gość na tym urządzeniu.`,
 };
 
 /** Where a character made right after the demo starts (owner 7.10.2026): the square in front of Targi Lublin, Dworcowa 11. */

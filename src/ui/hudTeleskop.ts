@@ -35,7 +35,8 @@ export interface TeleskopStan {
 
 const CSS = `
 #hud-tel { position: fixed; left: calc(env(safe-area-inset-left) + var(--tel-mx)); top: calc(env(safe-area-inset-top) + var(--tel-my));
-  z-index: 6; pointer-events: none; transform-origin: 0 0; width: 56px; height: 272px; }
+  z-index: 6; pointer-events: none; transform-origin: 0 0; width: 56px; height: 272px; --rura-h: 52px; --rura-y: 6px;
+  --rura-rog: 5px; --rura-ramka: 0 0 0 1px #2a1a0c, 0 0 0 2px #c9953f, 0 0 0 2.5px #7a5220, 0 1.5px 3px rgba(0,0,0,0.45); }
 html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)); top: calc(env(safe-area-inset-left) + var(--tel-my)); }
 #hud-tel.off { display: none; }
 #hud-tel.dim { opacity: 0.45; }
@@ -56,9 +57,9 @@ html.exp-obrot #hud-tel { left: calc(env(safe-area-inset-bottom) + var(--tel-mx)
    short brass pipe from the ring. Code-drawn until the artist's version (order 43-P001). */
 #hud-tel .tel-rurki { position: absolute; left: 58px; top: 2px; width: 30px; height: 62px; pointer-events: none; display: none; }
 #hud-tel.rurki .tel-rurki { display: block; }
-#hud-tel .tel-rura { position: absolute; top: 4px; width: 10px; height: 52px; border-radius: 5px; overflow: hidden;
+#hud-tel .tel-rura { position: absolute; top: 4px; width: 10px; height: var(--rura-h); border-radius: var(--rura-rog); overflow: hidden;
   background: linear-gradient(90deg, rgba(20,14,10,0.92), rgba(48,38,32,0.88) 45%, rgba(20,14,10,0.92));
-  box-shadow: 0 0 0 1px #2a1a0c, 0 0 0 2px #c9953f, 0 0 0 2.5px #7a5220, 0 1.5px 3px rgba(0,0,0,0.45); }
+  box-shadow: var(--rura-ramka); }
 #hud-tel .tel-rura i { position: absolute; left: 0; right: 0; bottom: 0; transition: height .15s linear; }
 #hud-tel .tel-rura.hp i.p { background-color: var(--zycie); background-image: linear-gradient(90deg, #0005, transparent 45%, #fff5 60%, #0004); }
 #hud-tel .tel-rura.hp.zatruty .ik::before { content: '☠︎'; clip-path:none; background:none; width:auto; height:auto; font: bold 11px/12px sans-serif; color: #e6ff97; text-shadow: 0 0 2px #190e21; }
@@ -369,6 +370,7 @@ function uklad() {
   root.style.setProperty('--tel-mx', `${L.margines.x}px`);
   root.style.setProperty('--tel-my', `${L.margines.y}px`);
   if (comicHud && document.body.classList.contains('hud-comic-a') && skala > 1) skala *= .8;
+  root.style.setProperty('--piec-skala',String(Math.min(skala,1.18)/skala));
   root.style.transform = skala === 1 ? '' : `scale(${skala})`;
   rysujZbiornik();
 }
@@ -616,6 +618,6 @@ export function twarzTeleskopu(): { rect: DOMRect; twarz: HTMLCanvasElement | nu
   }
   // The note goes right of the whole column, tubes included.
   let prawo = r.right;
-  for (const e of root.querySelectorAll('.tel-rurki *')) prawo = Math.max(prawo, (e as HTMLElement).getBoundingClientRect().right);
+  for (const e of root.querySelectorAll('.tel-rurki *, #hud-ride, #hud-palenisko')) prawo = Math.max(prawo, (e as HTMLElement).getBoundingClientRect().right);
   return { rect, twarz, prawo };
 }

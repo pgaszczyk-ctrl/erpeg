@@ -57,6 +57,7 @@ const LINIE_KIERUNKU = /^(major|medium|minor|service|pedestrian|path|footway|tra
 // ============================================================================ powierzchnia
 
 export interface WejscieLochu {
+  kanal?: number;
   sala?: import('../kampania/gra/komora').Sala;
   /** Stałe id (mapa + cmentarz/świątynia). */
   id: string;
@@ -1316,7 +1317,7 @@ export class LochWnetrze {
     const t0 = performance.now();
     this.maluj();
     (window as unknown as { __czasLochu?: number }).__czasLochu = performance.now() - t0;
-    if (!this.plan.sala) this.planujPotwory();
+    if (!this.plan.sala && !this.plan.kanal) this.planujPotwory();
     // Prologue: the old shortcut once the floor is clear. Every other dungeon: an escape button POZIOMY_LOCHU.przyciskPoS
     // seconds after arriving (owner, 24 Nov 2026), asking first and running up with a short animation.
     this.wyjscie = pasekWyjsciaZLochu(() => {
@@ -1347,6 +1348,7 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
+    if(this.plan.kanal) return tx('Kanały','Sewers')+' · '+'★'.repeat(this.plan.poziom);
     if(this.plan.astral){const b=biomes[this.plan.seed%4];return tx(b[0],b[1])}
     if (this.plan.sala === 'piec') return tx('Pod piecem', 'Under the Oven');
     if (this.plan.sala === 'kotly') return tx('Skład części', 'Parts yard');

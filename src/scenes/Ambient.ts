@@ -1,3 +1,4 @@
+import { naJezdni } from '../balans/kanaly';
 import { PamiecMiejsc, PierwszaGrupa, stanowisko, type OpcjeMiejsca } from '../balans/miejsca';
 import { grzybyWLesie } from '../content/poryRoku';
 import { zdejmijZListy, przywrocNaListe } from '../odlegle';
@@ -629,6 +630,13 @@ export class StreetEnemies {
       // One kind per group: wolves out in the green, imps elsewhere.
       const zielono = this.city.areaKindsAt(g.x, g.y).some((k) => ZIELONE.has(k));
       const kind: RodzajWroga = zielono ? 'wilk' : 'glut';
+      if(kind==='glut' && this.pamiec && g.kind===GRUPKA_SLABA){
+        const punkt=naJezdni(this.city,g,(x,y)=>!this.nearAvoid(x,y,GANG_OD_MIEJSC_M)
+          && !this.gangs.some(h=>h!==g && Math.hypot(x-h.x,y-h.y)<.6*(g.r+h.r))
+          && !this.city.siedliska.some(s=>Math.hypot(s.x-x,s.y-y)<g.r+80*PX_PER_M)
+          && stanowisko(this.city,x,y,this.events.stanowisko));
+        if(punkt) Object.assign(g,punkt);
+      }
       const spots: StreetSpawn[] = [];
       for (let t = 0; spots.length < want && t < want * 40; t++) {
         const a = r() * Math.PI * 2;

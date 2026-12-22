@@ -8,7 +8,7 @@ import { zyciePostaci } from './content/historia';
 import { loadGear, pointsForLevel, type Gear } from './inventory';
 import { MAKS_POZIOM } from './content/przedmioty';
 import type { Look } from './look';
-import { codeLink } from './ui/codeCard';
+import { wznowLink } from './pamiecPostaci';
 import { getMap, getSurfaceMap, prepareMap } from './travel';
 import { PX_PER_M, type CityMap } from './map/CityMap';
 import { worldMapId } from './map/worldRules';
@@ -106,9 +106,9 @@ export async function wakeUp(scene: Phaser.Scene) {
   demo.on = false;
   demo.pobudka = null;
   offline.demo = false;
-  startSession(r);
-  // A reload now loads this character, not the demo again (the boot clears the code from the address bar).
-  const link = new URL(codeLink(r.player.name, r.player.idik));
+  startSession(r, !r.player.konto);
+  // A reload now loads this character, not the demo again.
+  const link = new URL(wznowLink(r.player.name, !!r.player.konto));
   history.replaceState(null, '', link.pathname + link.hash);
   session.arrive = null;
   await city.ensure(session.startX, session.startY, 600 * PX_PER_M);

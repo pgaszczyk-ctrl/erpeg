@@ -1538,10 +1538,15 @@ export class CityMap {
     return c;
   }
 
+  /** Same deterministic road order as query, without collecting buildings and areas. */
+  queryLines(box: Box) {
+    return [...this.lineGrid.query(box)].sort((a, b) => a.id - b.id);
+  }
+
   query(box: Box) {
     return {
       areas: [...this.areaGrid.query(box)].sort((a, b) => a.id - b.id),
-      lines: [...this.lineGrid.query(box)].sort((a, b) => a.id - b.id),
+      lines: this.queryLines(box),
       buildings: [...this.buildingGrid.query(box)].sort((a, b) => a.id - b.id),
     };
   }
@@ -1625,6 +1630,11 @@ export class CityMap {
       if(ROAD_KINDS.has(l.kind) && distToPolyline(l.pts,x,y)<r+l.width/2)return true;
     }
     return false;
+  }
+
+  /** Candidates from the current spatial cell, including overlapping paths. */
+  liniePrzyStopach(x: number, y: number): readonly Line[] {
+    return this.lineGrid.at(x, y);
   }
 
   roadAt(x: number, y: number): Line | undefined {

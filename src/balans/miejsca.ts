@@ -40,6 +40,7 @@ export class PierwszaGrupa {
   }
   przywroc(i: number, obiekt: unknown) {
     oznacz(obiekt,this.cel(i));
+    (obiekt as {setData?:(k:string,n:number)=>void}).setData?.('gwiazdyGrupy',1);
     const stan = this.rany.get(i);
     if (!stan) return;
     const e = obiekt as Aktor;

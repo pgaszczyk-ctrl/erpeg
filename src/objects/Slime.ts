@@ -195,7 +195,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const imie = karta?.rodzaje.length === 1 ? karta.nazwa() : this.kind.name;
     const nazwa = this.rolaKrypty === 'tarczownik' ? tx('Szkielet tarczownik', 'Skeleton shieldbearer')
       : this.rolaKrypty === 'lucznik' ? tx('Szkielet łucznik', 'Skeleton archer') : this.okaz ? tx('Okaz · ', 'Trophy · ') + imie : imie;
-    const stars = Math.min(5, this.poziomLochu || this.huntStars);
+    const stars = Math.min(5, this.getData('gwiazdyGrupy') || this.poziomLochu || this.huntStars);
     return stars ? '★'.repeat(stars) + '\n' + nazwa : nazwa;
   }
 

@@ -1,3 +1,4 @@
+import { zamontujPiec } from '../ui/piec';
 import { hasInvite } from '../party/client';
 import { partyHud } from '../ui/party';
 import { klawisz, skroty } from '../skroty';
@@ -48,7 +49,6 @@ import { toggleMinimap, closeMinimap, isMinimapOpen } from '../ui/minimap';
 import { otworzTablice, tablicaOtwarta } from '../ui/tablicaMiasta';
 import { PLAYER } from '../objects/Player';
 import { toggleCharacter, closeCharacter, isCharacterOpen } from '../ui/character';
-import { showCodeOverlay } from '../ui/codeCard';
 import { OSTROSC, poziomPrzyblizenia } from '../screen';
 import { loadingMapVisible, loadingGame } from '../ui/loadingMap';
 
@@ -66,6 +66,7 @@ import { wygladGracza, portretPostaci, kluczWygladu, PORTRET_POSTACI_PX } from '
 // Runs on top of GameScene with its own unzoomed camera.
 
 export class UIScene extends Phaser.Scene {
+  private piec?:ReturnType<typeof zamontujPiec>;
   // Life, experience, healing, the character sheet, camera, gold, the town and the current
   // quest are the HTML HUD (src/ui/hud.ts, owner's spec 5 Oct 2026); here only what lives
   // in the canvas: the menu button, duel hearts, quest arrows, toasts, dialogs, the joystick.
@@ -73,6 +74,7 @@ export class UIScene extends Phaser.Scene {
   private menuBtn!: Phaser.GameObjects.Text;
   private lastLevel = 0;
   private pendingLevel = 0;
+  private zwyciestwa = 0;
   private levelPopup?: Phaser.GameObjects.Container;
   /** What the last HUD state held, for the "+1 marchewka" notes (null = nothing yet). */
   private lastGoods: Partial<Record<Owoc, number>> | null = null;
@@ -175,6 +177,7 @@ export class UIScene extends Phaser.Scene {
     this.lastCoins = null;
     this.lastLevel = 0;
     this.pendingLevel = 0;
+    this.zwyciestwa = 0;
     this.levelPopup = undefined;
     this.lastWarn = false;
     this.ui = Math.max(2, Math.round(Math.min(this.view.width, this.view.height) / 220));
@@ -214,6 +217,14 @@ export class UIScene extends Phaser.Scene {
       menu: () => this.openGameMenu(),
       brakPojazdu: () => this.toast(tx('Rower lub hulajnogę wynajmiesz przy stojaku W.', 'Rent a bike or scooter at a rack marked W.'), 3000),
     });
+    const piec=this.piec=zamontujPiec((f,n)=>(this.scene.get('game') as GameScene).dolozPaliwo(f,n));
+    if(piec){
+      this.game.events.on('piec-hulajnogi',piec.otworz);
+      this.events.once('shutdown',()=>{
+        this.game.events.off('piec-hulajnogi',piec.otworz);
+        piec.usun();
+      });
+    }
     this.events.once('shutdown', partyHud(() => {
       if (this.overlay || this.hasDialog || loadingMapVisible() || isCharacterOpen() ||
           tablicaOtwarta() || isMinimapOpen() || this.scene.isActive('arena') || this.scene.isActive('hala') ||
@@ -236,6 +247,8 @@ export class UIScene extends Phaser.Scene {
     const onDialog = (d: DialogRequest) => this.showDialog(d);
     const onToast = (t: string, ms?: number) => { if (t !== 'Gra zapisana') this.shop?.message(t); this.toast(t, ms); };
     this.game.events.on('dialog', onDialog);
+    const wygrana = () => { this.zwyciestwa++; };
+    this.game.events.on('victory', wygrana);
     this.game.events.on('toast', onToast);
     const onPractice = (p: { skill: string; into: number; need: number; max: boolean; gain?: number }) => this.showPractice(p);
     this.game.events.on('practice', onPractice);
@@ -247,8 +260,8 @@ export class UIScene extends Phaser.Scene {
         if (e.key === 'Escape') { e.preventDefault(); if (!this.shop.cancel()) this.chooseShop(this.shop.lastIndex); }
         return;
       }
-      // An HTML window on top (code card, chest, bug report, prompt…): game keys don't reach the world under it
-      // (8 Nov 2026 scan: Escape over the code card opened the game menu behind it); Escape presses its way out.
+      // An HTML window on top (chest, bug report, prompt…): game keys don't reach the world under it
+      // (8 Nov 2026 scan: Escape over a window opened the game menu behind it); Escape presses its way out.
       const okno = [...document.querySelectorAll<HTMLElement>('.m-screen')].filter((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0 && getComputedStyle(o).visibility !== 'hidden').pop();
       if (okno) {
         if (okno.id === 'kamien-milowy' && klawisz(e) === skroty.obrot && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -298,6 +311,7 @@ export class UIScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.game.events.off('hud', onHud);
       this.game.events.off('dialog', onDialog);
+      this.game.events.off('victory', wygrana);
       this.game.events.off('toast', onToast);
       this.game.events.off('practice', onPractice);
       offTap();
@@ -325,29 +339,38 @@ export class UIScene extends Phaser.Scene {
     if (missing.length) this.toast(`Nie znalazłem na mapie:\n${missing.join('\n')}`, 8000);
   }
 
-  /** A big "Poziom 2!" over the game after levelling up. */
-  private levelUp(level: number) {
+  /** Share the burst, resize handling and dialog pause. A victory has no subtitle. */
+  private gratulacje(level?: number) {
+    const wygrana = level === undefined;
+    const skala = wygrana ? .8 : 1;
     const { width, height } = this.view;
     const popup = this.add.container(width / 2, height * 0.38).setDepth(19); // Below dialogBox (20), even within the same frame.
     this.levelPopup = popup;
+    this.toastText.setY(height * .17);
     const big = this.add
-      .text(0, 0, tx(`Poziom ${level}!`, `Level ${level}!`), { fontFamily: 'monospace', fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
+      .text(0, 0, wygrana ? tx('Zwycięstwo!', 'Victory!') : tx(`Poziom ${level}!`, `Level ${level}!`), { fontFamily: 'monospace', fontSize: `${Math.round(Math.min(width, 560) / 7)}px`, color: '#f7c531', stroke: '#1e1a24', strokeThickness: 10 })
       .setOrigin(0.5).setScale(0.2).setAlpha(0);
-    const sub = this.add
+    const sub = wygrana ? null : this.add
       .text(0, big.height * 0.75, tx('⭐ Awans! ⭐', '⭐ Level up! ⭐'), { fontFamily: 'monospace', fontSize: '20px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 5 })
       .setOrigin(0.5).setAlpha(0);
     // A burst of stars around it.
     const burst: Phaser.GameObjects.Image[] = [];
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const st = this.add.image(0, 0, TEX.star).setScale(this.ui);
+      const st = this.add.image(0, 0, TEX.star).setScale(this.ui * skala);
       burst.push(st);
-      this.tweens.add({ targets: st, x: Math.cos(a) * width * 0.42, y: Math.sin(a) * width * 0.3, alpha: 0, angle: 180, duration: 1400, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
+      this.tweens.add({ targets: st, x: Math.cos(a) * width * 0.42 * skala, y: Math.sin(a) * width * 0.3 * skala, alpha: 0, angle: 180, duration: wygrana ? 950 : 1400, ease: 'Cubic.easeOut', onComplete: () => st.destroy() });
     }
-    popup.add([...burst, big, sub]);
-    this.tweens.add({ targets: big, scale: Math.min(1, width * 0.84 / big.width), alpha: 1, duration: 450, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 300 });
-    this.tweens.add({ targets: [big, sub], alpha: 0, delay: 2600, duration: 600, onComplete: () => { popup.destroy(); this.levelPopup = undefined; } });
+    const tekst = sub ? [big, sub] : [big];
+    popup.add([...burst, ...tekst]);
+    this.tweens.add({ targets: big, scale: Math.min(skala, width * 0.84 / big.width), alpha: 1, duration: wygrana ? 275 : 450, ease: 'Back.easeOut' });
+    if (sub) this.tweens.add({ targets: sub, alpha: 1, duration: 400, delay: 300 });
+    this.tweens.add({ targets: tekst, alpha: 0, delay: wygrana ? 1100 : 2600, duration: wygrana ? 350 : 600,
+      onComplete: () => {
+        popup.destroy();
+        this.levelPopup = undefined;
+        this.toastText.setY(this.view.height * .3);
+      } });
   }
 
   /** A quest may open a letter several frames after awarding EXP, once the save returns.
@@ -361,8 +384,11 @@ export class UIScene extends Phaser.Scene {
         if (waiting) tween.pause();
         else tween.resume();
       }
+    } else if (this.zwyciestwa && !waiting) {
+      this.zwyciestwa--;
+      this.gratulacje();
     } else if (this.pendingLevel && !waiting) {
-      this.levelUp(this.pendingLevel);
+      this.gratulacje(this.pendingLevel);
       this.pendingLevel = 0;
     }
   }
@@ -399,8 +425,8 @@ export class UIScene extends Phaser.Scene {
     const wrap = Math.min(width - 40, 520);
     // The quest strip expands across the right side at y=64. Leave it and the home sign clear.
     this.goalText.setWordWrapWidth(hudKompakt() ? Math.max(160, width - 380) : wrap)
-      .setPosition(width / 2, hudKompakt() ? 16 : height * 0.2);
-    this.toastText.setWordWrapWidth(wrap).setPosition(width / 2, height * 0.3);
+      .setPosition(width / 2, hudKompakt() || (this.scene.get('game') as GameScene)?.pojazd==='hulajnoga' ? 16 : height * 0.2);
+    this.toastText.setWordWrapWidth(wrap).setPosition(width / 2, height * (this.levelPopup ? .17 : .3));
     this.skillBar.setPosition(width / 2, height * (hudKompakt() ? 0.63 : 0.6));
 
     const r = JOY_RADIUS;
@@ -629,6 +655,8 @@ export class UIScene extends Phaser.Scene {
     const gra=this.scene.get('game') as GameScene;
     const typ=gra.pojazd??gra.doWsiadania;
     setHudVehicles(typ==='rower',typ==='hulajnoga',gra.pojazd??'pieszo');
+    this.piec?.pokaz(gra.pojazd==='hulajnoga' && !this.overlay && !this.hasDialog && this.scene.isActive('game'));
+    if (this.goalText.text && !hudKompakt()) this.goalText.y=gra.pojazd==='hulajnoga' ? 16 : this.view.height*.2;
     this.lowLife(time);
     if (this.pisanie) this.piszDalej(time);
     // The HTML HUD steps aside for dialogs and the game-over screen (they sit where it is).
@@ -649,7 +677,7 @@ export class UIScene extends Phaser.Scene {
     const game = this.scene.get('game');
     const waiting = (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
       || [...document.querySelectorAll<HTMLElement>('.m-screen')].some((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0);
-    if (this.pendingLevel || this.levelPopup) this.syncLevelPopup(waiting);
+    if (this.zwyciestwa || this.pendingLevel || this.levelPopup) this.syncLevelPopup(waiting);
     if (!game.scene.isPaused() || waiting) {
       this.pausedAlone = 0;
       return;
@@ -1417,17 +1445,16 @@ export class UIScene extends Phaser.Scene {
     if (this.hasDialog || this.overlay || !game.player || game.player.isDead) return;
     // „Wyjdź z gry” at the bottom, in red (owner, 28 Oct 2026: as the top button it was taken for closing the window).
     // Escape/Space pick „Graj dalej”, never the way out of the game.
-    const guziki = ['▶ Graj dalej', 'Mój kod postaci', '🐞 Znalazłem buga', '⚙ Ustawienia', '🚪 Wyjdź z gry'];
+    const guziki = ['▶ Graj dalej', '🐞 Znalazłem buga', '⚙ Ustawienia', '🚪 Wyjdź z gry'];
     this.showDialog({
       title: 'Menu',
       text: `${tx("Gra zapisuje się sama co kilka minut, przy budynkach i po misjach.", "The game saves itself every few minutes, at buildings and after missions.")}\n\nGra: ${wersjaNapis()}`,
       buttons: guziki,
       zamknij: 0,
-      grozny: 4,
+      grozny: 3,
       natychmiast: true,
       onChoose: (i) => {
-        if (i === 1) { showCodeOverlay(session.name, session.idik); return; }
-        if (i === 2) {
+        if (i === 1) {
           game.scene.pause();
           // The picture first (the menu is already gone from it), then the window.
           gameShotJpeg(this.game).then((shot) => askBug(game.bugContext(), shot)).then((sent) => {
@@ -1436,8 +1463,8 @@ export class UIScene extends Phaser.Scene {
           });
           return;
         }
-        if (i === 3) { this.openSettingsMenu(); return; }
-        if (i !== 4) return; // "Graj dalej": nothing to do, the dialog already closed
+        if (i === 2) { this.openSettingsMenu(); return; }
+        if (i !== 3) return; // "Graj dalej": nothing to do, the dialog already closed
         // Quitting in a fight is allowed (owner, 8 Dec 2026).
         game.leave();
       },

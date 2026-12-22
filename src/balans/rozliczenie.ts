@@ -43,7 +43,7 @@ export function losowanie(k:string,cykl:string,id:string) {
   return rng(n>>>0);
 }
 export const idCelu = (a:Aktor) => (a.fala??1)+'/'+a.i;
-export function rozlicz(dane:Dane,a:Akcja,cykl:string,ms:number,exp:number,baza:(id:string)=>number) {
+export function rozlicz(dane:Dane,a:Akcja,cykl:string,ms:number,exp:number,baza:(id:string)=>number,share?:(xp:number)=>number) {
   const t=typ(a.k), f=a.fala??1, r=a.ranga??f, p=a.pietro??1, mnoznik=a.mnoznik??1;
   const grupa=t==='ulica'||t==='scenka';
   if (![a.i,a.ile,f,r,p].every(Number.isSafeInteger) || a.ile<1 || a.ile>4096 || a.i<0 || a.i>=a.ile ||
@@ -83,6 +83,7 @@ export function rozlicz(dane:Dane,a:Akcja,cykl:string,ms:number,exp:number,baza:
     if (!Number.isSafeInteger(b) || b<0) throw Error('Nieznany przeciwnik');
     const trudnosc=grupa ? trudnoscFal[r] : t==='loch' ? 8+3*(p-1) : t==='lowisko' ? 7 : 18;
     suma=expWalki(expZaWrogaWLochu(b,p)*mnoznik*r/f,poziom,trudnosc);
+    if(share)suma=share(suma);
     lup=losujLup(a.kind,los);
     const sprzet=losujSprzet(a.kind,!!a.straznik,los);
     if (sprzet) (lup??=[]).push({co:sprzet,ile:1});

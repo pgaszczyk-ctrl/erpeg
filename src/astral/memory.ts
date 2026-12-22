@@ -34,7 +34,9 @@ const pieces = [
   },
 ] as const;
 
-export const GRYZEL_XP=1050;
+// Total for one rift boss, shared between contributors of all three encounters.
+export const GRYZEL_XP=2000;
+export const LEGACY_RIFT_XP=1050;
 type Flags=Record<string,number>;
 type Part={pl:readonly [string,string];en:readonly [string,string]};
 const part=(p:string,s:string,e:string,t:string):Part=>({pl:[p,s],en:[e,t]});
