@@ -1,6 +1,7 @@
 // Propozycja przedmiotów magicznych (src/content/afiksy.ts) na prawdziwym katalogu i prawdziwych odpornościach.
 import * as A from '../../src/content/afiksy';
 import { PRZEDMIOTY } from '../../src/content/przedmioty';
+import { bazaBroni } from '../../src/content/bron';
 import { setLanguage } from '../../src/i18n';
 import { ODPORNOSCI, type Zywiol } from '../../src/content/zywioly';
 
@@ -51,9 +52,27 @@ const n = (b: string, id: string) => A.nazwaMagiczna(b, A.odczytajId(id)!.cechy)
 ok(n('Krótki miecz', 'x~mroz1') === 'Krótki miecz chłodu', 'chłodu');
 ok(n('Krótki miecz', 'x~mroz2') === 'Krótki miecz mrozu', 'mrozu');
 ok(n('Krótki miecz', 'x~mroz3') === 'Krótki miecz zamieci', 'zamieci');
-ok(n('Krótki miecz', 'x~mroz2.wampir1') === 'Wampirzy krótki miecz mrozu', 'wampirzy');
-ok(n('Szabla hartowana', 'x~ogien3.wampir1') === 'Wampirza szabla hartowana pożogi', 'rodzaj żeński');
-ok(n('Żelazne buty', 'x~wiatr1.twardy1') === 'Twarde żelazne buty wiatru', 'liczba mnoga');
+ok(n('Krótki miecz', 'x~mroz2.wampir3') === 'Wampirzy krótki miecz mrozu', 'wampirzy');
+ok(n('Szabla hartowana', 'x~ogien3.wampir3') === 'Wampirza szabla hartowana pożogi', 'rodzaj żeński');
+ok(n('Krótki miecz', 'x~wampir1') === 'Spragniony krótki miecz' && n('Krótki miecz', 'x~wampir2') === 'Żarłoczny krótki miecz', 'stopnie przedrostka');
+ok(n('Kolczuga', 'x~zycie3.kolczasty1') === 'Szorstka kolczuga żubra' && n('Skórzane buty', 'x~kolczasty1') === 'Szorstkie skórzane buty', 'odmiana -ki');
+for (const j of ['pl', 'en'] as const) {
+  const wszystkie = [...Object.values(A.PRZEDROSTKI), ...Object.values(A.PRZYROSTKI_PANCERZA)].flatMap((x) => x.nazwy.map((t) => t[j])).concat(Object.values(A.PRZYROSTKI_ZYWIOLU).flatMap((t) => t.map((x) => x[j])));
+  ok(new Set(wszystkie).size === wszystkie.length, `każdy stopień ma osobną nazwę (${j})`);
+  const teksty = JSON.stringify([A.PRZEDROSTKI, A.MOCE, A.IMIENNE]) + wszystkie.join() + (['zadrapanie', 'wysysanie'] as const).map((e) => A.opisEfektu(e, 1, j)).join();
+  ok(!/krw[ai]|okrut|śmier|zabi|blood|bleed|slain|kill|cruel|doom/i.test(teksty), `łagodne słownictwo (${j})`);
+}
+ok(!!item('excalibur') && !!A.IMIENNE.excalibur, 'Excaliboo ma id Excalibura');
+// Gwiazdki: każdy przedmiot, który może być magiczny, ma 5 wersji, a dzisiejsza sztuka zachowuje swoje liczby.
+let bezRodziny = 0;
+for (const p of magiczne.filter((x) => !x.baza)) {
+  bezRodziny++;
+  const z = p.miejsce === 'bron' ? bazaBroni(p) : undefined, w = A.wersjeJakosci(p, z), dzis = w[p.jakosc ?? 1];
+  ok(w.length === 5 && (z ? dzis.obrazenia![0] === z[0] && dzis.obrazenia![1] === z[1] : dzis.moc === p.moc), `dzisiejsze liczby: ${p.id}`);
+  ok(w.every((x, i) => !i || (z ? x.obrazenia![0] >= w[i - 1].obrazenia![0] && x.obrazenia![1] > w[i - 1].obrazenia![1] : x.moc >= w[i - 1].moc)), `gwiazdki rosną: ${p.id}`);
+}
+console.log('Przedmioty bez wersji jakości dziś:', bezRodziny, '· rodziny z jakością:', new Set(magiczne.filter((x) => x.baza).map((x) => x.baza)).size);
+ok(n('Żelazne buty', 'x~wiatr2.twardy1') === 'Twarde żelazne buty wiatru', 'liczba mnoga');
 
 // 4. Podział obrażeń i opory.
 const c = (id: string) => A.odczytajId(id)!.cechy;
@@ -95,7 +114,7 @@ const przed = JSON.stringify(item('zelazne_buty'));
 const buty = A.zlozPrzedmiot(item('zelazne_buty'), c('x~wiatr2.twardy3'));
 ok(buty.id === 'zelazne_buty~wiatr2.twardy3' && buty.moc === item('zelazne_buty').moc + 3 && rowne(buty.bieg!, 0.03) && buty.baza === 'zelazne_buty', 'złożone buty');
 ok(JSON.stringify(item('zelazne_buty')) === przed, 'katalog nietknięty');
-ok(A.zlozPrzedmiot(item('stalowy'), c('x~mroz2.wampir1'), 'en', 'Steel sword').nazwa === 'Vampiric steel sword of Frost', 'nazwa angielska');
+ok(A.zlozPrzedmiot(item('stalowy'), c('x~mroz2.wampir1'), 'en', 'Steel sword').nazwa === 'Thirsty steel sword of Frost', 'nazwa angielska');
 ok(A.zlozPrzedmiot(item('stalowy'), {}) === item('stalowy'), 'bez cech ten sam wpis');
 
 // Liczby do dokumentu.

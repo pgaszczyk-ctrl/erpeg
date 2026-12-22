@@ -16,6 +16,12 @@ interface Txt { pl: string; en: string }
 /** Formy przymiotnika: miecz / szabla / ostrze / buty. */
 export type Rodzaj = 'm' | 'f' | 'n' | 'mn';
 type Formy = Record<Rodzaj, string>;
+/** Żwawy → Żwawa / Żwawe; Szorstki → Szorstka / Szorstkie. */
+export function odmien(m: string, r: Rodzaj) {
+  if (r === 'm') return m;
+  const rdzen = m.slice(0, -1);
+  return rdzen + (r === 'f' ? 'a' : m.endsWith('i') ? 'ie' : 'e');
+}
 
 export type Kolor = 'bialy' | 'niebieski' | 'zolty' | 'fioletowy' | 'zloty';
 export const KOLORY: Record<Kolor, { nazwa: Txt; css: string; cech: number; cena: number }> = {
@@ -49,7 +55,7 @@ export const PRZYROSTKI_ZYWIOLU: Record<ZywiolMagiczny, readonly [Txt, Txt, Txt]
 
 export type Grupa = 'bron' | 'pancerz';
 export type Efekt =
-  | 'wysysanie' | 'ogluszenie' | 'krwawienie' | 'tempo' | 'celnosc' | 'mocnyCios' | 'trwalosc' | 'monety' | 'pocalunek'
+  | 'wysysanie' | 'ogluszenie' | 'zadrapanie' | 'tempo' | 'celnosc' | 'mocnyCios' | 'trwalosc' | 'monety' | 'pocalunek'
   | 'pancerz' | 'kolce' | 'zycie' | 'bieg' | 'oslonaMagiczna' | 'swiatlo';
 
 interface Cecha {
@@ -61,37 +67,38 @@ interface Cecha {
   readonly zywiol?: ZywiolMagiczny;
 }
 
-export const PRZEDROSTKI: Record<string, Cecha & { formy: Formy; en: string }> = {
-  wampir: { grupa: 'bron', efekt: 'wysysanie', wartosci: [3, 2.5, 2], formy: { m: 'Wampirzy', f: 'Wampirza', n: 'Wampirze', mn: 'Wampirze' }, en: 'Vampiric' },
-  pocalunek: { grupa: 'bron', efekt: 'pocalunek', wartosci: [8, 11, 14], zywiol: 'mroz', formy: { m: 'Skuwający', f: 'Skuwająca', n: 'Skuwające', mn: 'Skuwające' }, en: 'Icebound' },
-  ogluch: { grupa: 'bron', efekt: 'ogluszenie', wartosci: [6, 9, 12], formy: { m: 'Ogłuszający', f: 'Ogłuszająca', n: 'Ogłuszające', mn: 'Ogłuszające' }, en: 'Stunning' },
-  krwawy: { grupa: 'bron', efekt: 'krwawienie', wartosci: [15, 20, 25], formy: { m: 'Krwawy', f: 'Krwawa', n: 'Krwawe', mn: 'Krwawe' }, en: 'Bloody' },
-  zwinny: { grupa: 'bron', efekt: 'tempo', wartosci: [6, 9, 12], formy: { m: 'Zwinny', f: 'Zwinna', n: 'Zwinne', mn: 'Zwinne' }, en: 'Swift' },
-  celny: { grupa: 'bron', efekt: 'celnosc', wartosci: [4, 7, 10], formy: { m: 'Celny', f: 'Celna', n: 'Celne', mn: 'Celne' }, en: 'Precise' },
-  okrutny: { grupa: 'bron', efekt: 'mocnyCios', wartosci: [10, 15, 20], formy: { m: 'Okrutny', f: 'Okrutna', n: 'Okrutne', mn: 'Okrutne' }, en: 'Cruel' },
-  chciwy: { grupa: 'bron', efekt: 'monety', wartosci: [5, 10, 15], formy: { m: 'Chciwy', f: 'Chciwa', n: 'Chciwe', mn: 'Chciwe' }, en: 'Greedy' },
-  niezlomny: { grupa: 'bron', efekt: 'trwalosc', wartosci: [50, 75, 100], formy: { m: 'Niezłomny', f: 'Niezłomna', n: 'Niezłomne', mn: 'Niezłomne' }, en: 'Unyielding' },
-  twardy: { grupa: 'pancerz', efekt: 'pancerz', wartosci: [1, 2, 3], formy: { m: 'Twardy', f: 'Twarda', n: 'Twarde', mn: 'Twarde' }, en: 'Sturdy' },
-  kolczasty: { grupa: 'pancerz', efekt: 'kolce', wartosci: [10, 15, 20], formy: { m: 'Kolczasty', f: 'Kolczasta', n: 'Kolczaste', mn: 'Kolczaste' }, en: 'Spiked' },
-  zaklety: { grupa: 'pancerz', efekt: 'oslonaMagiczna', wartosci: [4, 6, 8], formy: { m: 'Zaklęty', f: 'Zaklęta', n: 'Zaklęte', mn: 'Zaklęte' }, en: 'Warded' },
+/** Każdy stopień ma własną nazwę (rodzaj męski, resztę odmienia `odmien`). Słownictwo bez krwi i okrucieństwa: grają też dzieci. */
+export const PRZEDROSTKI: Record<string, Cecha & { nazwy: readonly [Txt, Txt, Txt] }> = {
+  wampir: { grupa: 'bron', efekt: 'wysysanie', wartosci: [3, 2.5, 2], nazwy: [{ pl: 'Spragniony', en: 'Thirsty' }, { pl: 'Żarłoczny', en: 'Voracious' }, { pl: 'Wampirzy', en: 'Vampiric' }] },
+  pocalunek: { grupa: 'bron', efekt: 'pocalunek', wartosci: [8, 11, 14], zywiol: 'mroz', nazwy: [{ pl: 'Oszroniony', en: 'Rimed' }, { pl: 'Skuwający', en: 'Icebound' }, { pl: 'Lodowcowy', en: 'Glacial' }] },
+  ogluch: { grupa: 'bron', efekt: 'ogluszenie', wartosci: [6, 9, 12], nazwy: [{ pl: 'Dudniący', en: 'Rumbling' }, { pl: 'Ogłuszający', en: 'Stunning' }, { pl: 'Druzgocący', en: 'Shattering' }] },
+  kasliwy: { grupa: 'bron', efekt: 'zadrapanie', wartosci: [15, 20, 25], nazwy: [{ pl: 'Drapiący', en: 'Scratchy' }, { pl: 'Szczypiący', en: 'Pinching' }, { pl: 'Kąśliwy', en: 'Snappish' }] },
+  zwinny: { grupa: 'bron', efekt: 'tempo', wartosci: [6, 9, 12], nazwy: [{ pl: 'Żwawy', en: 'Brisk' }, { pl: 'Zwinny', en: 'Swift' }, { pl: 'Niedościgły', en: 'Uncatchable' }] },
+  celny: { grupa: 'bron', efekt: 'celnosc', wartosci: [4, 7, 10], nazwy: [{ pl: 'Celny', en: 'Precise' }, { pl: 'Bystry', en: 'Keen' }, { pl: 'Nieomylny', en: 'Unerring' }] },
+  potezny: { grupa: 'bron', efekt: 'mocnyCios', wartosci: [10, 15, 20], nazwy: [{ pl: 'Silny', en: 'Strong' }, { pl: 'Potężny', en: 'Mighty' }, { pl: 'Tytaniczny', en: 'Titanic' }] },
+  bogaty: { grupa: 'bron', efekt: 'monety', wartosci: [5, 10, 15], nazwy: [{ pl: 'Zaradny', en: 'Thrifty' }, { pl: 'Bogaty', en: 'Wealthy' }, { pl: 'Królewski', en: 'Royal' }] },
+  niezlomny: { grupa: 'bron', efekt: 'trwalosc', wartosci: [50, 75, 100], nazwy: [{ pl: 'Trwały', en: 'Durable' }, { pl: 'Niezłomny', en: 'Unyielding' }, { pl: 'Wieczny', en: 'Eternal' }] },
+  twardy: { grupa: 'pancerz', efekt: 'pancerz', wartosci: [1, 2, 3], nazwy: [{ pl: 'Twardy', en: 'Sturdy' }, { pl: 'Pancerny', en: 'Armoured' }, { pl: 'Niezdobyty', en: 'Impregnable' }] },
+  kolczasty: { grupa: 'pancerz', efekt: 'kolce', wartosci: [10, 15, 20], nazwy: [{ pl: 'Szorstki', en: 'Rough' }, { pl: 'Najeżony', en: 'Bristling' }, { pl: 'Kolczasty', en: 'Spiked' }] },
+  zaklety: { grupa: 'pancerz', efekt: 'oslonaMagiczna', wartosci: [4, 6, 8], nazwy: [{ pl: 'Ochronny', en: 'Protective' }, { pl: 'Zaklęty', en: 'Warded' }, { pl: 'Runiczny', en: 'Runic' }] },
 };
 
-export const PRZYROSTKI_PANCERZA: Record<string, Cecha & { nazwa: Txt }> = {
-  niedzwiedz: { grupa: 'pancerz', efekt: 'zycie', wartosci: [1, 2, 3], nazwa: { pl: 'niedźwiedzia', en: 'of the Bear' } },
-  wiatr: { grupa: 'pancerz', efekt: 'bieg', wartosci: [2, 3, 4], nazwa: { pl: 'wiatru', en: 'of the Wind' } },
-  sokol: { grupa: 'pancerz', efekt: 'celnosc', wartosci: [2, 3, 5], nazwa: { pl: 'sokoła', en: 'of the Falcon' } },
-  lis: { grupa: 'pancerz', efekt: 'monety', wartosci: [3, 5, 8], nazwa: { pl: 'lisa', en: 'of the Fox' } },
-  swietlik: { grupa: 'pancerz', efekt: 'swiatlo', wartosci: [10, 15, 25], nazwa: { pl: 'świetlika', en: 'of the Firefly' } },
+export const PRZYROSTKI_PANCERZA: Record<string, Cecha & { nazwy: readonly [Txt, Txt, Txt] }> = {
+  zycie: { grupa: 'pancerz', efekt: 'zycie', wartosci: [1, 2, 3], nazwy: [{ pl: 'bobra', en: 'of the Beaver' }, { pl: 'niedźwiedzia', en: 'of the Bear' }, { pl: 'żubra', en: 'of the Bison' }] },
+  wiatr: { grupa: 'pancerz', efekt: 'bieg', wartosci: [2, 3, 4], nazwy: [{ pl: 'powiewu', en: 'of the Breeze' }, { pl: 'wiatru', en: 'of the Wind' }, { pl: 'wichru', en: 'of the Gale' }] },
+  ptak: { grupa: 'pancerz', efekt: 'celnosc', wartosci: [2, 3, 5], nazwy: [{ pl: 'sowy', en: 'of the Owl' }, { pl: 'sokoła', en: 'of the Falcon' }, { pl: 'orła', en: 'of the Eagle' }] },
+  skarb: { grupa: 'pancerz', efekt: 'monety', wartosci: [3, 5, 8], nazwy: [{ pl: 'sroki', en: 'of the Magpie' }, { pl: 'lisa', en: 'of the Fox' }, { pl: 'smoka', en: 'of the Dragon' }] },
+  swiatelko: { grupa: 'pancerz', efekt: 'swiatlo', wartosci: [10, 15, 25], nazwy: [{ pl: 'świetlika', en: 'of the Firefly' }, { pl: 'lampionu', en: 'of the Lantern' }, { pl: 'księżyca', en: 'of the Moon' }] },
 };
 
 /** Trzecia cecha (fiolet): zmienia SPOSÓB walki. Daje też drugie słowo własnej nazwy. Na razie tylko broń. */
 export const MOCE: Record<string, { rodzaj: Rodzaj; nazwa: Txt; opis: Txt }> = {
   lancuch: { rodzaj: 'f', nazwa: { pl: 'Sieć', en: 'Web' }, opis: { pl: '20% trafień przeskakuje na 2 sąsiednich wrogów z połową siły', en: '20% of hits jump to 2 nearby foes at half strength' } },
   echo: { rodzaj: 'n', nazwa: { pl: 'Echo', en: 'Echo' }, opis: { pl: '15% trafień powtarza się po chwili z połową siły', en: '15% of hits repeat a moment later at half strength' } },
-  wybuch: { rodzaj: 'f', nazwa: { pl: 'Zguba', en: 'Doom' }, opis: { pl: 'pokonany wróg wybucha żywiołem broni i rani wrogów obok (40% siły ciosu)', en: 'slain foes burst with the weapon’s element, hurting others nearby (40% of the hit)' } },
-  zniwo: { rodzaj: 'n', nazwa: { pl: 'Żniwo', en: 'Harvest' }, opis: { pl: 'każdy pokonany wróg oddaje pół serca, raz na 2 s', en: 'each slain foe returns half a heart, once every 2 s' } },
+  fala: { rodzaj: 'f', nazwa: { pl: 'Fala', en: 'Wave' }, opis: { pl: 'po pokonaniu wroga żywioł broni rozlewa się na wrogów obok (40% siły ciosu)', en: 'when a foe is beaten, the weapon’s element washes over others nearby (40% of the hit)' } },
+  tchnienie: { rodzaj: 'n', nazwa: { pl: 'Tchnienie', en: 'Breath' }, opis: { pl: 'każdy pokonany wróg oddaje pół serca, raz na 2 s', en: 'each beaten foe returns half a heart, once every 2 s' } },
   taniec: { rodzaj: 'm', nazwa: { pl: 'Taniec', en: 'Dance' }, opis: { pl: 'co piąte trafienie rani wszystkich dookoła', en: 'every fifth hit strikes everyone around you' } },
-  kres: { rodzaj: 'm', nazwa: { pl: 'Kres', en: 'End' }, opis: { pl: '+50% obrażeń wrogom poniżej ćwierci życia', en: '+50% damage to foes below a quarter of their life' } },
+  final: { rodzaj: 'm', nazwa: { pl: 'Finał', en: 'Finale' }, opis: { pl: '+50% obrażeń wrogom poniżej ćwierci życia', en: '+50% damage to foes below a quarter of their life' } },
 };
 const PRZYDOMKI: Record<ZywiolMagiczny, Formy & { en: string }> = {
   mroz: { m: 'Zimowy', f: 'Zimowa', n: 'Zimowe', mn: 'Zimowe', en: 'Winter’s' },
@@ -162,6 +169,37 @@ export function grupaPrzedmiotu(p: Przedmiot): Grupa | null {
   return p.miejsce === 'dystans' && !p.rodzaj ? 'pancerz' : null; // tarcze
 }
 
+// ---------------------------------------------------------------- gwiazdki na całym sprzęcie
+
+/**
+ * Pięć wersji jakości dla przedmiotu, który ma dziś tylko jedną (27 pozycji poza 9 rodzinami z katalogu).
+ * Obecna sztuka zostaje bez zmian jako 2 gwiazdki (albo tyle, ile ma w `jakosc`), więc nikomu nic się nie pogarsza.
+ * Krok rośnie z siłą: ok. 8% średnich obrażeń, tak jak dziś przy stalowym mieczu (+1); pancerz +1.
+ */
+export function wersjeJakosci(p: Przedmiot, zakres?: readonly [number, number]): { gwiazdki: number; obrazenia?: [number, number]; moc: number }[] {
+  const obecna = p.jakosc ?? 1;
+  const krok = zakres ? Math.max(1, Math.round((zakres[0] + zakres[1]) / 2 * 0.08)) : 1;
+  return [0, 1, 2, 3, 4].map((q) => {
+    const d = (q - obecna) * krok;
+    if (!zakres) return { gwiazdki: q + 1, moc: Math.max(1, p.moc + d) };
+    const min = Math.max(1, zakres[0] + d);
+    return { gwiazdki: q + 1, moc: p.moc, obrazenia: [min, Math.max(min + 1, zakres[1] + d)] };
+  });
+}
+
+// ---------------------------------------------------------------- przedmioty imienne
+
+/** Excaliboo ZASTĘPUJE Excalibura (właściciel, 22 XII 2026): to samo id, więc posiadacze go zachowują, a serwer drużynowy zna broń. */
+export const IMIENNE: Record<string, { nazwa: Txt; opis: Txt }> = {
+  excalibur: {
+    nazwa: { pl: 'Excaliboo', en: 'Excaliboo' },
+    opis: {
+      pl: 'Miecz legendarnego ducha. Świeci, przenika tarcze i pancerze, a po wygranej woła „Buu!” i płoszy sąsiadów pokonanego.',
+      en: 'The sword of a legendary ghost. It glows, passes through shields and armour, and after a win shouts "Boo!", scaring off nearby foes.',
+    },
+  },
+};
+
 // ---------------------------------------------------------------- nazwy
 
 const RODZAJE: [RegExp, Rodzaj][] = [
@@ -180,10 +218,10 @@ const zMalej = (s: string) => (s === 'Rope Dart' ? s : s[0].toLowerCase() + s.sl
 export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): { nazwa: string; podpis?: string } {
   const baza = nazwaBezJakosci(bazowa);
   const rodzaj = rodzajNazwy(baza) ?? 'm';
-  const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id];
-  const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?.[c.przyrostek.stopien - 1] ?? PRZYROSTKI_PANCERZA[c.przyrostek.id]?.nazwa);
+  const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id].nazwy[c.przedrostek.stopien - 1];
+  const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
   const opisowa = [
-    p ? `${jezyk === 'pl' ? p.formy[rodzaj] : p.en} ${zMalej(baza)}` : baza,
+    p ? `${jezyk === 'pl' ? odmien(p.pl, rodzaj) : p.en} ${zMalej(baza)}` : baza,
     s?.[jezyk],
   ].filter(Boolean).join(' ');
   if (!c.moc) return { nazwa: opisowa };
@@ -220,7 +258,7 @@ export function opisEfektu(efekt: Efekt, n: number, jezyk: Jezyk = 'pl'): string
     wysysanie: { pl: `trafienie leczy pół serca, najwyżej raz na ${v} s`, en: `hits heal half a heart, at most once every ${v} s` },
     pocalunek: { pl: `Pocałunek mrozu: ${v}% trafień skuwa wroga lodem na 1 s`, en: `Kiss of Frost: ${v}% of hits lock the foe in ice for 1 s` },
     ogluszenie: { pl: `${v}% trafień ogłusza na 0,75 s`, en: `${v}% of hits stun for 0.75 s` },
-    krwawienie: { pl: `${v}% trafień wywołuje krwawienie`, en: `${v}% of hits cause bleeding` },
+    zadrapanie: { pl: `${v}% trafień zostawia piekące zadrapanie (dodatkowe obrażenia przez chwilę)`, en: `${v}% of hits leave a stinging scratch (extra damage for a moment)` },
     tempo: { pl: `ataki o ${v}% szybsze`, en: `attacks ${v}% faster` },
     celnosc: { pl: `+${v} p.p. szansy trafienia`, en: `+${v} pp hit chance` },
     mocnyCios: { pl: `mocny atak +${v}% obrażeń`, en: `strong attack +${v}% damage` },

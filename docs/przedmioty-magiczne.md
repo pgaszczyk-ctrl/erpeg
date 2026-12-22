@@ -7,6 +7,12 @@ Gra ich nie importuje. Liczby są startowe. Test: `node scripts/tests/afiksy.mjs
 
 - **Gwiazdki (1–5) = jakość wykonania**: istniejące `jakosc` 0–4, te same obrażenia i pancerz co dziś.
 - **Kolor = liczba cech magicznych**: biały 0, niebieski 1, żółty 2, fioletowy 3, złoty = przedmiot imienny. Zielony zostaje dla zestawów.
+- **Gwiazdki ma każdy sprzęt, który może być magiczny.** Dziś pięć wersji jakości ma tylko 9 rodzin; resztę liczy `wersjeJakosci`,
+  a obecna sztuka zostaje bez zmian jako 2 gwiazdki. Id nowych wersji jak dziś: `<id>_jakosc<q>`.
+- Każdy stopień cechy ma własną nazwę (Spragniony / Żarłoczny / Wampirzy).
+- **Bez krwi i okrucieństwa w słownictwie** (właściciel: grają też młodsi). „Krwawienie” topora dwuręcznego w obecnej grze
+  (`weaponStats.ts`) też zmienić, np. na „Zadrapanie”.
+- **Excaliboo zastępuje Excalibura** pod tym samym id `excalibur` (`IMIENNE`).
 - Przyrostek broni zawsze oznacza żywioł i zawsze te same liczby, niezależnie od koloru przedmiotu.
 
 ## Skąd dzisiejszy błąd
@@ -17,7 +23,7 @@ z kolei od razu „Unikatem”, także talizmany robione u mechanika.
 
 ## Zapis
 
-Cechy są częścią id: `stalowy_jakosc2~mroz2.wampir1` (przyrostek.przedrostek.moc). Plecak, założone rzeczy, skrzynia,
+Cechy są częścią id: `stalowy_jakosc2~mroz2.wampir3` (przyrostek.przedrostek.moc). Plecak, założone rzeczy, skrzynia,
 zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zmienia.
 
 ## Ryzyka, od najważniejszego
