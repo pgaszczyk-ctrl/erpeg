@@ -621,7 +621,10 @@
       .weapon-quality i.filled { background: #ffcf64; }
       .weapon-quality { filter: drop-shadow(0 0 1px #160f0a) drop-shadow(0 1px 0 #160f0a); }
       #character .weapon-card .weapon-quality { bottom: 7px; max-width: 48px; gap: 3px; }
-      .sl-cell > .weapon-quality { z-index: 2; bottom: 3px; }
+      /* In a small cell only the earned stars, big enough for a phone, clear of the badge in the right corner. */
+      .sl-cell > .weapon-quality { z-index: 2; bottom: 3px; left: 3px; transform: none; display: flex; gap: 1px; max-width: none; width: calc(100% - 6px); }
+      .sl-cell > .weapon-quality i { flex: 0 1 9px; }
+      .sl-cell > .weapon-quality i:not(.filled) { display: none; }
       .sl-cell:has(> .weapon-quality) .sl-pic { transform: translateY(-3px); }
       #character .weapon-card .c-stat { gap: 8px; flex-wrap: wrap; }
       #character .weapon-card .c-stat-v { overflow-wrap: anywhere; }

@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { wejdz, zapamietaj } from './wejscie.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 await mkdir('work/lup', { recursive: true });
@@ -17,7 +18,7 @@ try {
   await context.route('**/*.supabase.co/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     let body = null;
-    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save: { coins: 100, story: { st: 'start', walked: 0 } }, exp: 400, dead: false, died_at: null, age: 12 } };
+    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save:{wersjaExp:2,coins: 100, story: { st: 'start', walked: 0 } }, exp: 400, dead: false, died_at: null, age: 12 } };
     if (path.endsWith('/game_settings') || path.endsWith('/game_stwory')) body = {};
     if (path.endsWith('/game_content') || path.endsWith('/school_quizzes')) body = [];
     if (path.endsWith('/server_now')) body = new Date().toISOString();
@@ -27,10 +28,12 @@ try {
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await context.addInitScript(() => { try { localStorage.setItem('exp-kod-pokazany:Jam', '1'); } catch {} });
+  await zapamietaj(context);
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|WebGL|GL_/.test(m.text()) && errors.push(m.text()));
-  await page.goto('http://127.0.0.1:4173/?lang=pl&pogoda=czysto&ostrosc=1&live=1#postac=Jam&kod=ANGELIKA');
+  await page.goto('http://127.0.0.1:4173/?lang=pl&pogoda=czysto&ostrosc=1&live=1');
+  await wejdz(page);
   await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 240000 });
   await page.waitForFunction(() => !document.querySelector('.lm-on'), null, { timeout: 60000 }).catch(() => {});
   await page.waitForTimeout(1500);
@@ -77,16 +80,18 @@ try {
   await g(([x, y]) => {
     const s = window.__game.scene.getScene('game');
     for (const p of [...s.pickups]) s.removePickup(p);
-    s.lupZPanelu(x, y, [{ co: 'zelazny', ile: 1 }, { co: 'zelazny_jakosc2', ile: 1 }, { co: 'stalowy_jakosc3', ile: 1 }, { co: 'kolczuga_jakosc4', ile: 1 }, { co: 'swietlisty', ile: 1 }, { co: 'diament', ile: 1 }, { co: 'zloto', ile: 60 }]);
+    s.lupZPanelu(x, y, [{ co: 'zelazny', ile: 1 }, { co: 'zelazny_jakosc2', ile: 1 }, { co: 'stalowy_jakosc3', ile: 1 }, { co: 'mlot_burzowy', ile: 1 }, { co: 'swietlisty', ile: 1 }, { co: 'diament', ile: 1 }, { co: 'zloto', ile: 60 }]);
     s.player.setPosition(x - 60, y);
   }, [spot.x + 30, spot.y]);
   await page.waitForTimeout(1600);
   const ziemia = await g(() => window.__game.scene.getScene('game').pickups.filter((i) => i.getData('lup')).map((i) => ({ kind: i.getData('kind'), tex: i.texture.key, fx: (i.getData('fx') ?? []).map((f) => f.rodzaj) })));
   console.log('na ziemi', JSON.stringify(ziemia));
-  const epic = ziemia.find((z) => z.kind === 'item:kolczuga_jakosc4');
-  assert(epic?.fx.includes('glow') && epic.fx.includes('slup'), 'epic gear has a glow and a light beam');
+  const epic = ziemia.find((z) => z.kind === 'item:swietlisty');
+  assert(epic?.fx.includes('glow') && epic.fx.includes('slup'), 'a named (gold) item has a glow and a light beam');
   assert(!ziemia.find((z) => z.kind === 'item:zelazny').fx.includes('glow'), 'common gear has no glow');
-  assert(ziemia.find((z) => z.kind === 'item:zelazny_jakosc2').fx.includes('glow'), 'uncommon gear glows');
+  for (const id of ['zelazny_jakosc2', 'stalowy_jakosc3']) assert(!ziemia.find((z) => z.kind === `item:${id}`).fx.includes('glow'), 'quality alone does not glow');
+  const magic = ziemia.find((z) => z.kind === 'item:mlot_burzowy');
+  assert(magic.fx.includes('glow') && !magic.fx.includes('slup'), 'magic (blue) gear glows without a beam');
   assert(ziemia.some((z) => z.tex === 'grudka-3' || z.tex === 'grudka-2'), 'a big sum makes a big nugget');
   await g(() => { const s = window.__game.scene.getScene('game'); s.cameras.main.setZoom(s.cameras.main.zoom); });
   await g(([x, y]) => { const s = window.__game.scene.getScene('game'); s.player.setPosition(x - 34, y); }, [spot.x + 30, spot.y]);
@@ -109,18 +114,18 @@ try {
   const plecak0 = await g(() => window.__gear.bag.length + Object.values(window.__gear.equip).filter(Boolean).length);
   await g(() => {
     const s = window.__game.scene.getScene('game');
-    s.upuscPrzedmiot(s.player.x + 16, s.player.y + 4, 'stalowy_jakosc3');
+    s.upuscPrzedmiot(s.player.x + 16, s.player.y + 4, 'mlot_burzowy');
   });
-  await page.waitForFunction(() => window.__gear.bag.some((b) => b.item === 'stalowy_jakosc3') || window.__gear.equip.bron === 'stalowy_jakosc3', null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__gear.bag.some((b) => b?.item === 'mlot_burzowy') || window.__gear.equip.bron === 'mlot_burzowy', null, { timeout: 15000 });
   const plecak1 = await g(() => window.__gear.bag.length + Object.values(window.__gear.equip).filter(Boolean).length);
-  assert(plecak1 > plecak0 || (await g(() => window.__gear.bag.some((b) => b.item === 'stalowy_jakosc3') || window.__gear.equip.bron === 'stalowy_jakosc3')), 'gear picked up');
+  assert(plecak1 > plecak0 || (await g(() => window.__gear.bag.some((b) => b?.item === 'mlot_burzowy') || window.__gear.equip.bron === 'mlot_burzowy')), 'gear picked up');
   // The trunk shows the rarity glow on the slot.
   await g(() => window.__game.scene.getScene('ui').openCharacter?.('eq'));
   if (!(await page.locator('.sl-cell').count())) await page.locator('.k-tab', { hasText: 'Postać' }).first().click();
-  await page.waitForSelector('.sl-cell.rz-rzadki', { timeout: 8000 }).catch(() => {});
-  const rzSloty = await page.locator('.sl-cell.rz-rzadki').count();
-  console.log('sloty rzadkie', rzSloty);
-  assert(rzSloty >= 1, 'a rare item glows blue in the trunk');
+  await page.waitForSelector('.sl-cell.rz-niepospolity', { timeout: 8000 }).catch(() => {});
+  const rzSloty = await page.locator('.sl-cell.rz-niepospolity').count();
+  console.log('sloty magiczne', rzSloty);
+  assert(rzSloty >= 1, 'a magic item glows blue in the trunk');
   await page.screenshot({ path: `work/lup/${tag}-kufer.png` });
   assert.deepEqual(errors, []);
   console.log(`PASS ${tag}`);
