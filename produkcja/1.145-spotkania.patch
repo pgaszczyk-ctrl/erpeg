@@ -1,0 +1,3956 @@
+diff --git a/docs/sql/near37.sql b/docs/sql/near37.sql
+new file mode 100644
+index 0000000..d119a0a
+--- /dev/null
++++ b/docs/sql/near37.sql
+@@ -0,0 +1,72 @@
++-- Private test pairing. The caller never supplies an account ID, player token or save.
++create schema if not exists near37;
++revoke all on schema near37 from public, anon, authenticated;
++create table if not exists near37.testers(owner uuid primary key);
++alter table near37.testers enable row level security;
++revoke all on near37.testers from public, anon, authenticated;
++-- Enrol only the already verified accounts. No new registrations enter the pilot.
++insert into near37.testers select id from auth.users
++ where email_confirmed_at is not null and deleted_at is null on conflict do nothing;
++create unlogged table if not exists near37.rooms(
++ owner uuid primary key, host uuid unique, guest uuid unique, invite uuid unique,
++ created timestamptz not null, deadline timestamptz not null, joined boolean default false,
++ sent bigint[] default array[0,0], received bigint[] default array[0,0],
++ body text[] default array['',''], stamp timestamptz[] default array['epoch','epoch']::timestamptz[],
++ daily date not null, bytes integer default 0, calls integer default 0, starts int default 1
++);
++alter table near37.rooms enable row level security;
++revoke all on near37.rooms from public, anon, authenticated;
++
++create or replace function public.near37_exchange(p_op text,p_ticket uuid,p_seq bigint,p_ack bigint,p_data text)
++returns jsonb language plpgsql security definer set search_path='' as $$
++declare
++ u uuid:=auth.uid(); t timestamptz:=clock_timestamp(); today date:=(t at time zone 'UTC')::date;
++ r near37.rooms%rowtype; i int; j int; sz int:=octet_length(p_data);
++begin
++ if p_op is null or p_ticket is null or p_seq is null or p_ack is null or p_data is null
++    or sz>49152 or p_seq<0 or p_ack<0 then return null; end if;
++ if p_op='create' then
++   if u is null or not exists(select 1 from near37.testers x join auth.users a on a.id=x.owner
++       where x.owner=u and a.deleted_at is null and a.email_confirmed_at is not null) then return null; end if;
++   insert into near37.rooms as old(owner,host,invite,created,deadline,daily)
++   values(u,gen_random_uuid(),gen_random_uuid(),t,t+interval '5 minutes',today)
++   on conflict(owner) do update set
++     guest=null,host=excluded.host,invite=excluded.invite,joined=false,created=t,deadline=excluded.deadline,
++     sent=array[0,0],received=array[0,0],body=array['',''],daily=today,
++     bytes=case when old.daily=today then old.bytes else 0 end,
++     calls=case when old.daily=today then old.calls else 0 end,
++     starts=case when old.daily=today then old.starts+1 else 1 end
++   where old.created<t-interval '5 seconds' and (old.daily<>today or old.starts<24)
++   returning * into r;
++   if not found then return null;end if;
++   return jsonb_build_object('ticket',r.host,'invite',r.invite);
++ elsif p_op='join' then
++   update near37.rooms set guest=gen_random_uuid(),invite=null,joined=true,deadline=t+interval '60 minutes'
++   where invite=p_ticket and not joined and deadline>t returning * into r;
++   if not found then return null;end if;
++   return jsonb_build_object('ticket',r.guest);
++ elsif p_op not in ('sync','stop') then return null;
++ end if;
++ select * into r from near37.rooms where host=p_ticket or guest=p_ticket for update;
++ if not found then return null;end if;
++ if r.deadline<=t or p_op='stop' or r.bytes+sz>33554432 or r.calls>=32000 then
++   update near37.rooms set host=null,guest=null,invite=null,body=array['',''],deadline=t where owner=r.owner;
++   return null;
++ end if;
++ if not r.joined then return jsonb_build_object('waiting',true);end if;
++ i:=case when r.host=p_ticket then 1 else 2 end;j:=3-i;
++ if r.stamp[i]>t-interval '160 milliseconds' then return jsonb_build_object('slow',true);end if;
++ if p_ack>r.sent[j] then return null;end if;
++ r.received[i]:=greatest(r.received[i],p_ack);
++ if r.received[i]=r.sent[j] then r.body[j]:=''; end if;
++ if sz>0 and p_seq=r.sent[i]+1 and r.received[j]=r.sent[i] then
++   r.sent[i]:=p_seq;r.body[i]:=p_data;r.bytes:=r.bytes+sz;
++ end if;
++ r.stamp[i]:=t;
++ update near37.rooms set sent=r.sent,received=r.received,body=r.body,stamp=r.stamp,bytes=r.bytes,calls=calls+1
++ where owner=r.owner;
++ return jsonb_build_object('seq',r.sent[j],'data',r.body[j],'sent',r.sent[i],'ack',r.received[j],
++    'remaining',floor(extract(epoch from (r.deadline-t))),'bytes',r.bytes);
++end;$$;
++revoke all on function public.near37_exchange(text,uuid,bigint,bigint,text) from public, anon, authenticated;
++grant execute on function public.near37_exchange(text,uuid,bigint,bigint,text) to anon,authenticated;
+diff --git a/scripts/near-fight-test.mjs b/scripts/near-fight-test.mjs
+new file mode 100644
+index 0000000..5335c72
+--- /dev/null
++++ b/scripts/near-fight-test.mjs
+@@ -0,0 +1,94 @@
++import assert from 'node:assert/strict';
++import {createArena} from '../src/near/arena.js';
++import {CombatReplica,combatHit} from '../src/party/combatProtocol.ts';
++
++const id=()=>crypto.randomUUID();
++const kinds={
++  glut:{hp:10,chaseSpeed:38,scale:1,damage:1},
++  wielki_glut:{hp:60,chaseSpeed:33,scale:2.2,damage:2}
++};
++for(const [city,lat,lon] of [['Lublin',51.25,22.56],['Ljubljana',46.05,14.51],['Dateline',1,179.99999]]){
++  let t=100000;
++  const host=createArena(kinds,()=>t);
++  const scope={partyId:'near-open',groupKey:'spawn:test'};
++  const center={lat,lon},p={...center,level:0,scope:'street'},far={...p,lat:lat+.004};
++  const move=m=>({...p,lat:lat+m/111195});
++  const read={op:'read',...scope};
++  const post=(id0,msg,pose=p)=>host.handle(id0,pose,{type:'combat',rid:id(),...msg});
++  const run=(c,cmd=read,pose=p)=>post(c,{commands:[cmd]},pose).results[0];
++  const start={...scope,...center,op:'start',wave:1,enemies:[{...center,kind:'wielki_glut',slot:'1/0'}]};
++  const foe=s=>s.enemies[0];
++  const attack=(s,n)=>({...combatHit(s,foe(s).lifeId),amount:n,weapon:'kijek'});
++  assert.equal(post('a',{commands:[start]},null).error,'denied');
++  assert.equal(post('a',{commands:[start]},{...p,level:-1}).error,'denied');
++  assert.equal(post('a',{commands:[start]},{...p,scope:'test'}).error,'denied');
++  assert.equal(run('a',start,far).error,'denied');
++  assert.equal(run('a',{...start,enemies:[...start.enemies,...start.enemies]}).error,'invalid');
++  const x=run('a',start),life=foe(x).lifeId;
++  assert.equal(post('b',{discover:true}).nearby[0].key,scope.groupKey);
++  assert.equal(post('third',{discover:true}).error,'denied');
++  assert.equal(foe(x).hp,120);assert.equal(foe(run('b')).lifeId,life);
++  const first=attack(x,200),wound=run('a',first);
++  assert.equal(foe(wound).hp,108);
++  assert.equal(run('a',first).ack.duplicate,true);
++  assert.equal(foe(run('b')).hp,108);
++  assert.equal(run('a',attack(wound,20)).error,'cooldown');
++  assert.equal(run('b',attack(wound,20),move(70)).error,'range');
++  assert.equal(run('b',attack(wound,20),far).error,'denied');
++  assert.equal(run('b',attack(wound,NaN)).error,'invalid');
++  assert.equal(run('b',{...attack(wound,1),weapon:'fake'}).error,'denied');
++  const r=new CombatReplica(scope);
++  r.receive(wound,1);
++  t+=300;
++  const wind=run('b',attack(wound,15));
++  assert.equal(foe(wind).state,'windup');
++  assert.equal(foe(wind).target,1);
++  r.receive(wind,1);
++  t+=750;
++  const strike=run('a');
++  assert.equal(r.receive(strike,1).events.length,1);
++  assert.equal(r.receive(strike,1).events.length,0);
++  assert.equal(r.receive(wound,1).applied,false);
++  let dead=strike,finish;
++  for(let i=0;i<8;i++){
++    t+=300;
++    finish=attack(dead,20);
++    dead=run(i%2?'b':'a',finish);
++  }
++  assert.equal(foe(dead).hp,0);assert(foe(dead).deathId);
++  assert.equal(run('b',finish).ack.duplicate,true);
++  assert.equal(run('a',attack(dead,100)).error,'dead');
++  for(const name of ['a','b']){
++    assert.equal(foe(run(name)).eligible,true);
++    const claim={...foe(dead),attempt:id()};
++    assert.equal(post(name,{claim:{...claim,enemyKey:'fake'}}).approved,false);
++    assert.equal(post(name,{claim}).approved,true);
++    assert.equal(post(name,{claim:{...claim,attempt:id()}}).approved,false);
++    assert.equal(post(name,{saved:claim}).approved,true);
++    assert.equal(post(name,{claim}).approved,false);
++  }
++  t+=20001;
++  const respawn=run('a',start);
++  assert.notEqual(foe(respawn).lifeId,life);
++  assert.equal(r.receive(respawn,1).applied,true);
++  assert.equal(run('a',finish).error,'late');
++  const grouped={...start,groupKey:'ulica:test',enemies:[{...center,kind:'glut',slot:'1/0'}]};
++  const firstWave=run('a',grouped);
++  run('b',attack(firstWave,25));
++  host.disconnect('b');
++  assert.equal(run('a',attack(firstWave,25)).nextAt,t+5000);
++  const second={...grouped,wave:2,enemies:Array.from({length:4},(_,i)=>({...center,kind:'glut',slot:'2/'+i}))};
++  assert.equal(run('a',second).error,'invalid');
++  assert.equal(foe(run('b',grouped)).eligible,false);
++  t+=5000;
++  const next=run('a',second);
++  assert.equal(next.enemies.length,4);assert.equal(next.wave,2);
++  assert.equal(foe(run('b',grouped)).lifeId,foe(next).lifeId);
++  const reset={...read,op:'reset',groupKey:grouped.groupKey};
++  assert.equal(run('a',reset,far).error,'nearby');
++  const retired=run('b',reset,far);
++  assert.equal(retired.closed,true);assert.equal(retired.rank,1);
++  host.close();
++  assert.equal(run('a',read).error,'missing');
++  console.log(city,'M37 shared HP, two seats, hit limits, receipts, disconnect, waves and reset OK');
++}
+diff --git a/scripts/near-meetings-test.mjs b/scripts/near-meetings-test.mjs
+new file mode 100644
+index 0000000..eba9538
+--- /dev/null
++++ b/scripts/near-meetings-test.mjs
+@@ -0,0 +1,133 @@
++import assert from 'node:assert/strict'
++import {Meetings,resetAt} from '../src/near/meetings.ts'
++
++for(const [start,end] of [
++  ['2026-03-28T13:00Z','2026-03-29T02:23Z'],['2026-10-24T11:00Z','2026-10-25T03:23Z'],
++  ['2026-10-24T00:01Z','2026-10-25T03:23Z']])
++  assert.equal(resetAt(Date.parse(start),true),Date.parse(end))
++let t=Date.parse('2026-12-22T11:00Z')
++const clock=()=>t
++const fightEvents=[]
++const combat={
++  handle(id,p,{rid}){fightEvents.push([id,p?.scope]);return {type:'combat',rid}},
++  disconnect(id){fightEvents.push([id,'offline'])}
++}
++const w=new Meetings({clock,combat})
++const messages=new Map()
++function open(id,child=false){
++  const events=[]
++  const user=w.open({id,child},m=>events.push(structuredClone(m)))
++  messages.set(user,events)
++  return user
++}
++const act=(user,type,opts={})=>w.handle(user,{type,...opts})
++const pos=(p,d,base=51.24,lon=22.5,level=0)=>act(p,'pose',{pose:{lat:base+d/6371008.8*180/Math.PI,lon,level,angle:0,lift:0,walking:true}})
++const voice=(p,value=true)=>act(p,'voice',{value})
++const ask=(a,b,kind='voice')=>act(a,'invite',{to:b.id,kind})
++const vote=(a,yes=true,id=a.request.id)=>act(a,'answer',{yes,id})
++const last=p=>messages.get(p).at(-1)
++const speak=(p,mode,text)=>act(p,'speech',{mode,text})
++const x=open('Gniewko'),y=open('Mira')
++const frame=(d=10)=>{pos(x,0);pos(y,d);w.tick()}
++voice(x);voice(y)
++for(const lat of [51.24,-33.87,89.995]){
++  pos(x,0,lat);pos(y,499.99,lat);w.tick()
++  assert.equal(last(x).peers[0].id,y.id)
++  assert.equal(last(x).peers.length,1)
++  pos(y,500.01,lat);w.tick();assert.deepEqual(last(x).gone,[y.id])
++}
++// Cross Greenwich and ±180° in both directions. The first pair lies on two sides of the Y=0 grid seam.
++for(const [a,b] of [[-.001,.001],[179.999,-179.999],[-179.999,179.999]]){
++  t+=1000;pos(x,0,0,a);pos(y,0,0,b);w.tick()
++  assert(Math.abs(last(x).peers[0].distance-222.39)<.1)
++  pos(y,0,0,b,-1);w.tick();assert.deepEqual(last(x).gone,[y.id])
++}
++frame(201);ask(x,y);assert(!y.request)
++frame();const signal=()=>act(x,'signal',{to:y.id,data:{kind:'ready',id:'a'}})
++signal();assert.notEqual(last(y).type,'signal')
++for(const duration of [30,30,300,300,0]){
++  ask(x,y);w.tick();assert.equal(last(y).invite.expires,t+15000)
++  vote(y,true,'wrong');assert(y.request);vote(y,false)
++  const until=duration?t+duration*1000:Date.parse('2026-12-23T03:23Z')
++  t=until-1;frame();ask(x,y);assert(!y.request)
++  assert.equal(last(x).type,'notice')
++  t++;frame()
++}
++ask(x,y);t+=15000;frame();assert(!y.request)
++ask(x,y);assert(!y.request)
++ask(y,x);vote(x);w.tick();assert(last(x).peers[0].voice)
++signal();assert.equal(last(y).type,'signal')
++t+=1200;frame();ask(x,y,'party');vote(y);assert(y.party.has(x))
++frame(501);assert(last(x).gone.includes(y.id));signal();assert.notEqual(last(y).type,'signal')
++t+=29000;frame();assert(last(x).peers[0].voice)
++frame(550);t+=30001;frame();assert(!x.voice&&!y.voice&&x.party.has(y))
++for(const [mode,d] of [['say',80],['whisper',10],['shout',150]]){
++  t+=4000;frame(d-.01);speak(x,mode,'Tak');assert.equal(last(y).text,'Tak')
++  t+=4000;frame(d+.01);speak(x,mode,'Nie');assert.notEqual(last(y).text,'Nie')
++}
++frame();act(x,'report',{to:y.id,reason:'abuse'})
++assert.equal(w.reports.size,1)
++act(x,'block',{to:y.id});w.tick();assert(!x.party&&!y.party)
++assert(last(x).gone.includes(y.id))
++w.close(y)
++const z=open(y.id)
++voice(z)
++pos(z,12);w.tick();ask(z,x);assert(!x.request)
++act(x,'unblock',{to:z.id});w.tick()
++assert.equal(last(x).peers[0].name,z.name)
++ask(z,x);vote(x);w.tick();assert(last(x).peers[0].voice)
++act(x,'combat',{rid:'ok'});assert.equal(last(x).rid,'ok')
++assert.deepEqual(fightEvents.at(-1),[x.id,'street'])
++t+=3001
++act(z,'signal',{to:x.id,data:{kind:'ready'}});assert.notEqual(last(x).type,'signal')
++act(x,'combat',{rid:'stale'});assert.deepEqual(fightEvents.at(-1),[x.id,undefined])
++w.tick();assert(last(x).gone.includes(z.id))
++pos(x,0);pos(z,10);w.tick()
++act(z,'pose',{pose:{lat:NaN,lon:123}});w.tick();assert(last(x).gone.includes(z.id))
++pos(z,10);w.tick();w.close(z);w.tick()
++assert(!x.voice&&!z.voice);assert(last(x).gone.includes(z.id))
++act(z,'pose',{pose:{}});assert(!z.pos)
++const kid=open('Test',true);pos(kid,20);voice(kid);assert(!kid.voiceEnabled)
++speak(kid,'say','secret');assert.notEqual(last(x).text,'secret')
++speak(kid,'quick','1');assert.equal(last(x).text,'1')
++w.close(kid)
++const start=messages.get(x).length
++for(let n=0;n<40;n++){t+=250;pos(x,0);w.tick()}
++assert(messages.get(x).length-start<=11)
++w.close(x);w.tick();assert.equal(w.users.size,0)
++const quota=new Meetings({clock,limit:16000})
++const a=quota.open({id:'Gniewko'},()=>{}),b=quota.open({id:'Mira'},()=>{})
++for(const p of [a,b]){
++  quota.handle(p,{type:'voice',value:true})
++  quota.handle(p,{type:'pose',pose:{lat:51,lon:22,angle:0,level:0,lift:0,walking:false}})
++}
++quota.handle(a,{type:'invite',kind:'voice',to:b.id})
++quota.handle(b,{type:'answer',id:b.request.id,yes:true})
++quota.tick();t+=800;quota.tick()
++assert.equal(quota.budget.state.quality,'low')
++t+=160;quota.tick();assert.equal(quota.budget.state.quality,'off')
++assert(!a.voice&&!b.voice)
++console.log('M37–44 sectors, boundaries, idle frames, 04:23 DST, refusal schedule, circles, stale inputs, cleanup, child and audio estimate OK')
++
++// Two towns cross many independent sector boundaries over a simulated minute.
++const towns=new Meetings({clock})
++const views=Array.from({length:100},()=>new Set())
++const seats=views.map((ids,i)=>towns.open({id:'hero'+i},m=>{
++  if(m.type!=='state')return
++  for(const id of m.gone)ids.delete(id)
++  for(const q of m.peers)ids.add(q.id)
++}))
++for(let n=0;n<240;n++){
++  for(const [i,p] of seats.entries()){
++    const lat=(i%2===0?51.25:46.05)+(i%10)*.0001+n*.0001
++    towns.handle(p,{type:'pose',pose:{lat,lon:i%2===0?22.56:14.51,angle:0,lift:0,walking:true,level:0}})
++  }
++  towns.tick()
++  for(const [idx,ids] of views.entries()){
++    assert.equal(ids.size,49)
++    assert(!ids.has('hero'+idx))
++    for(const id of ids)assert.equal(Number(id.substring(4))%2,idx%2)
++  }
++  t+=250
++}
++console.log('240 frames, 100 synthetic walkers split 50/50 between Lublin and Ljubljana, no cross-region peers')
+diff --git a/scripts/near/browser37.mjs b/scripts/near/browser37.mjs
+new file mode 100644
+index 0000000..0baedd9
+--- /dev/null
++++ b/scripts/near/browser37.mjs
+@@ -0,0 +1,108 @@
++import {createRequire} from 'node:module'
++import {setup} from './test-db.mjs'
++import {preview} from 'vite'
++import assert from 'node:assert/strict'
++const {chromium}=createRequire(import.meta.url)('playwright')
++const {db,call}=await setup()
++const vite=await preview({preview:{host:'127.0.0.1',port:4380,strictPort:true}})
++const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--disable-webgl','--no-sandbox','--disable-dev-shm-usage','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-background-timer-throttling','--allow-loopback-in-peer-connection','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
++const origin='http://127.0.0.1:4380'
++let a,b,ops=0
++const errors=[],requests=new Set()
++const open=async phone=>{
++ const c=await browser.newContext({viewport:phone?{width:844,height:390}:{width:1280,height:720},isMobile:phone,hasTouch:phone,locale:'pl-PL',serviceWorkers:'block',permissions:['microphone']})
++ await c.addInitScript(({phone,relay})=>{
++   if(!phone)localStorage.setItem('erpeg-google',JSON.stringify({access_token:'local-fixture',expires_at:Date.now()/1000+1200}))
++   localStorage.setItem('exp-instalacja-proponowana','1')
++   window.pcs=[]
++   const peer=window.RTCPeerConnection
++   window.RTCPeerConnection=class extends peer{
++     constructor(opts){super({...opts,iceServers:[]});window.pcs.push(this)}
++     createDataChannel(...args){if(relay)throw Error('offline');return super.createDataChannel(...args)}
++   }
++   const url=window.URL
++   window.URL=class extends url {set hash(val){super.hash=val;if(String(val).startsWith('para='))window.qr=this.href}get hash(){return super.hash}}
++ },{phone,relay:!!process.env.RELAY})
++ await c.route('**/*',async r=>{
++    const u=new URL(r.request().url())
++    if(u.origin===origin)return r.continue()
++    if(u.pathname.endsWith('/near37_exchange')){
++      ops++
++      const args=r.request().postDataJSON()
++      const m=await call(args,r.request().headers().authorization==='Bearer local-fixture')
++      return r.fulfill({status:200,json:m,headers:{'Access-Control-Allow-Origin':origin}})
++    }
++    requests.add(u.pathname.split('/').pop())
++    await r.abort()
++ })
++ const p=await c.newPage()
++ p.setDefaultTimeout(48000)
++ p.on('pageerror',e=>{errors.push(e.message);console.log('ERR',e.message.slice(0,200))})
++ return p
++}
++try{
++ a=await open(false);b=await open(true)
++ await a.goto(origin+'/?multi=1&lang=pl&ostrosc=1&wysokoscSlonca=40&pogoda=czysto')
++ await a.locator('#pair37 button').click()
++ await a.locator('#pair37 canvas').waitFor()
++ const qr=await a.evaluate(()=>window.qr)
++ console.log('QR created',!!qr)
++ await b.goto(qr)
++ await b.locator('#pair37 button').click()
++ const pages=[a,b]
++ await Promise.all(pages.map(async p=>{
++   await p.waitForSelector('#near-hud',{state:'attached',timeout:85000})
++   await p.waitForFunction(()=>window.__game.scene.getScene('game').firstViewReady(),null,{timeout:85000})
++   console.log(await p.evaluate(()=>[__session.name,__game.scene.getScene('game').scene.isPaused(),__session.exp]))
++ }))
++ await a.locator('.n-hit[aria-label="Mira"]').waitFor({state:'attached'})
++ await b.locator('.n-hit[aria-label="Gniewko"]').waitFor({state:'attached'})
++ await a.locator('#pilot-stats button[aria-controls]').click()
++ await a.waitForTimeout(2800)
++ console.log('Network',await a.locator('#pilot-values').innerText())
++ await a.getByText('Przywołaj wroga',{exact:true}).click()
++ await a.waitForFunction(()=>[...__game.scene.getScene('game').surface.bodies.values()].some(e=>e.life&&e.enemy.getData('worldSlot')?.[0]==='pilot'))
++ const life=await a.evaluate(()=>[...__game.scene.getScene('game').surface.bodies.values()].find(e=>e.enemy.getData('worldSlot')?.[0]==='pilot').life)
++ await b.waitForFunction(l=>[...__game.scene.getScene('game').surface.bodies.values()].some(e=>e.life===l),life)
++ console.log('Same combat entity on both devices')
++ await a.locator('#pilot-stats button[aria-controls]').click()
++ const menu=p=>p.locator('.n-open').click()
++ const go=(p,t)=>p.locator('#near-hud button').filter({hasText:t}).first().click()
++ for(const p of pages){
++   await menu(p);await go(p,'Opcje');await go(p,'Włącz rozmowy')
++   await p.getByText('Wyłącz rozmowy głosowe',{exact:true}).waitFor();await menu(p)
++ }
++ await menu(a);await go(a,'Obok');await go(a,'Mira');await go(a,'Pogadamy?')
++ await b.locator('.n-yes').waitFor()
++ await b.screenshot({path:'/tmp/m37invite.png'})
++ await b.locator('.n-yes').click()
++ for(const p of pages)await p.waitForFunction(async()=>{for(const pc of window.pcs)if(pc.connectionState==='connected'&&[...(await pc.getStats()).values()].some(x=>x.type==='inbound-rtp'&&x.bytesReceived>0))return true})
++ console.log('RTP both directions OK')
++ await menu(a);await a.locator('.n-write input').fill('Pogadamy?')
++ await a.locator('.n-write input').press('Enter')
++ await b.locator('.n-bubble').waitFor({state:'attached'})
++ if(await a.locator('.n-panel').isHidden())await menu(a)
++ await go(a,'Obok');await go(a,'Mira');await go(a,'Zaproś do drużyny')
++ await b.locator('.n-yes').click()
++ await menu(b);await go(b,'Opcje');await b.getByText('Opuść drużynę').waitFor()
++ await go(b,'Zakończ rozmowę')
++ await a.locator('.n-contact').waitFor({state:'detached'})
++ console.log('Party + bubble OK',ops)
++ await b.locator('#pilot-stats button[aria-controls]').click()
++ await b.getByText('550 m',{exact:true}).click()
++ await a.locator('.n-hit[aria-label="Mira"]').waitFor({state:'detached'})
++ await b.getByText('14 m',{exact:true}).click()
++ await a.locator('.n-hit[aria-label="Mira"]').waitFor({state:'attached'})
++ await b.getByText('Rozłącz na 10 s',{exact:true}).click()
++ await a.locator('.n-hit[aria-label="Mira"]').waitFor({state:'detached'})
++ await a.locator('.n-hit[aria-label="Mira"]').waitFor({state:'attached'})
++ assert.deepEqual(errors,[])
++ assert(!requests.has('save_game_v2'))
++ console.log('PASS',Array.from(requests))
++}finally{
++ for(const [i,p] of [a,b].entries())if(p){
++   console.log('end',i,await p.evaluate(()=>document.body.innerText.slice(-230)).catch(()=>'-'))
++   await p.screenshot({path:'/tmp/m37end'+i+'.png'}).catch(()=>{})
++ }
++ await browser.close();await vite.close();await db.close()
++}
+diff --git a/scripts/near/package.json b/scripts/near/package.json
+new file mode 100644
+index 0000000..267468f
+--- /dev/null
++++ b/scripts/near/package.json
+@@ -0,0 +1,9 @@
++{
++  "name": "exp-lore-near-tests",
++  "private": true,
++  "type": "module",
++  "devDependencies": {
++    "@electric-sql/pglite": "0.6.4",
++    "playwright": "1.62.1"
++  }
++}
+diff --git a/scripts/near/test-db.mjs b/scripts/near/test-db.mjs
+new file mode 100644
+index 0000000..12a34dc
+--- /dev/null
++++ b/scripts/near/test-db.mjs
+@@ -0,0 +1,37 @@
++import {readFileSync} from 'node:fs'
++import {createRequire} from 'node:module'
++import assert from 'node:assert/strict'
++const {PGlite}=createRequire(import.meta.url)('@electric-sql/pglite')
++export async function setup(){
++ const db=new PGlite()
++ const uid=crypto.randomUUID()
++ await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid,email_confirmed_at timestamptz,deleted_at timestamptz);create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('app.uid',true),'')::uuid $$;")
++ await db.query('insert into auth.users values($1,now(),null)',[uid])
++ await db.exec(readFileSync('docs/sql/near37.sql','utf8'))
++ return {db,call:async(args,signed=false)=>db.transaction(async tx=>{
++    await tx.exec('set local role '+(signed?'authenticated':'anon'))
++    await tx.query("select set_config('app.uid',$1,true)",[signed?uid:''])
++    return (await tx.query('select public.near37_exchange($1,$2,$3,$4,$5) as m',[args.p_op,args.p_ticket,args.p_seq,args.p_ack,args.p_data])).rows[0].m
++ })}
++}
++if(process.argv[1].endsWith('test-db.mjs')){
++ const {db,call}=await setup()
++ const send=(op,ticket,seq=0,ack=0,data='',signed=false)=>call({p_op:op,p_ticket:ticket,p_seq:seq,p_ack:ack,p_data:data},signed)
++ const k=crypto.randomUUID()
++ assert.equal(await send('create',k),null)
++ const a=await send('create',k,0,0,'',true)
++ assert((await send('sync',a.ticket)).waiting)
++ const b=await send('join',a.invite)
++ assert.equal(await send('join',a.invite),null)
++ assert.equal(await send('sync',k),null)
++ assert.equal((await send('sync',a.ticket,1,0,'ABC')).sent,1)
++ assert.equal((await send('sync',b.ticket)).data,'ABC')
++ await db.exec("update near37.rooms set stamp=array['epoch','epoch']::timestamptz[]")
++ assert.equal((await send('sync',b.ticket,1,1,'DEF')).data,'')
++ assert.equal((await send('sync',a.ticket)).data,'DEF')
++ await db.exec('update near37.rooms set bytes=33554432')
++ assert.equal(await send('sync',b.ticket,2,1,'over'),null)
++ assert.equal(await send('sync',a.ticket),null)
++ assert.equal((await db.query("select has_table_privilege('anon','near37.rooms','select') as ok")).rows[0].ok,false)
++ await db.close();console.log('PASS SQL: authentication, one use, relay, ack, quota, isolation')
++}
+diff --git a/src/api.ts b/src/api.ts
+index b267e83..068a39b 100644
+--- a/src/api.ts
++++ b/src/api.ts
+@@ -18,6 +18,7 @@ const WRITES = new Set(['create_character', 'save_game', 'save_game_v2', 'heartb
+ /** `bearer`: a signed-in Google user's access token (for account functions). */
+ export async function rpc<T>(fn: string, args: Record<string, unknown>, keepalive = false, bearer?: string, signal?: AbortSignal): Promise<T> {
+   if (offline.demo && WRITES.has(fn)) return true as T;
++  if (typeof args.p_token==='string' && args.p_token.startsWith('pilot:')) throw Error('Postać próbna nie używa zapisu konta.');
+   let res: Response;
+   try {
+     res = await fetch(URL + fn, {
+diff --git a/src/chibi/LudzikChibi.ts b/src/chibi/LudzikChibi.ts
+index e48ef58..782d9d9 100644
+--- a/src/chibi/LudzikChibi.ts
++++ b/src/chibi/LudzikChibi.ts
+@@ -1,3 +1,4 @@
++import { ownGesture, setOwnGesture } from '../near/gesture';
+ import { narysujBron, type BazaKroku, type Stroj } from './bronWRuchu';
+ import { zapiszAtak } from '../party/atak';
+ import { pozaBiwaku, postep, SEN } from './biwak';
+@@ -373,8 +374,11 @@ class Pracownia {
+         // Party members' poses change faster than they are drawn: the oldest waiting one is the stalest,
+         // so it makes room instead of refusing the new request (it used to freeze their legs).
+         const czeka = this.kolejka.filter(z => z.klucz.startsWith('D03|'));
+-        if (czeka.length >= Pracownia.MAKS_DRUZYNY_W_KOLEJCE)
+-          this.kolejka.splice(this.kolejka.indexOf(czeka.reduce((a, b) => a.pr < b.pr || (a.pr === b.pr && a.id < b.id) ? a : b)), 1);
++        if (czeka.length >= Pracownia.MAKS_DRUZYNY_W_KOLEJCE) {
++          const stale = czeka.reduce((a, b) => a.pr < b.pr || (a.pr === b.pr && a.id < b.id) ? a : b);
++          if (pr < stale.pr) return undefined;
++          this.kolejka.splice(this.kolejka.indexOf(stale), 1);
++        }
+       }
+       if (grupa === 'B' && pr >= 30 && pr < 50) {
+         const pilne = this.kolejka.filter(z => z.klucz.startsWith('B|') && z.pr >= 30 && z.pr < 50);
+@@ -1203,6 +1207,15 @@ export class LudzikChibi {
+       // Walking must never show a standing frame (owner, 20 Dec 2026): the stand-in walker before the last frame.
+       if (!kl && idzie && !unik && !this.biwak) kl = p.zastepczyKrok(this.strojO.plec === 'k' ? 'k' : 'm', k, faza);
+     }
++    let gestIndex: number|null = null;
++    if (import.meta.env.VITE_NEAR === '1' && ownGesture) {
++      if (jazda || unik || cc || cel || this.biwak || idzie || player.isDead) setOwnGesture();
++      else {
++        const gest = ownGesture.sample(this.strojO, (o,pr)=>p.klatka(o,k,0,pr,CHIBI.detal,'D03'), true, performance.now());
++        if (gest) { kl = gest; gestIndex = ownGesture.index; }
++        if (ownGesture.done) setOwnGesture();
++      }
++    }
+     kl ??= this.ostatniaKlatka;
+     if (!kl) {
+       // Preserve the base hero when the atlas is unavailable.
+@@ -1217,6 +1230,8 @@ export class LudzikChibi {
+       this.image = this.scene.add.image(player.x, player.y, kl.klucz);
+       this.image.setData('chibiObraz', true).setData('chibiStopa', STOPA_TEKSTURY);
+     }
++    if (import.meta.env.VITE_NEAR === '1' && this.image.getData('nearGesture') !== gestIndex)
++      this.image.setData('nearGesture',gestIndex);
+     const stopy = player.y + 8 * SKALA_POSTACI * this.skala;
+     let tekstura = kl.klucz;
+     if(kl.kola && jazda){
+diff --git a/src/chibi/rysownik.ts b/src/chibi/rysownik.ts
+index 6571d74..583f145 100644
+--- a/src/chibi/rysownik.ts
++++ b/src/chibi/rysownik.ts
+@@ -57,6 +57,10 @@ const n3 = v => { const d = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / d,
+ export function pozaReki(pz, sx, ty) {
+   const bark = [sx * 2.8, ty + 1.6, 0];
+   let dir, w;
++  if (pz.typ === 'gest') {
++    const [x, y, z] = sx === 1 ? pz.prawa : pz.lewa;
++    return { dlon: [x, ty + y, z], w: [0, 1, 0] };
++  }
+   if (pz.typ === 'lina') {
+     const a = pz.a;
+     const bok = pz.bok || 0, wys = pz.wys || 0;
+diff --git a/src/music.ts b/src/music.ts
+index 3adb9ac..4b2f5ed 100644
+--- a/src/music.ts
++++ b/src/music.ts
+@@ -51,8 +51,14 @@ export function setMusicEnabled(value: boolean) {
+   try { localStorage.setItem(ENABLED_KEY, value ? '1' : '0'); } catch { /* optional */ }
+   applyVolume();
+ }
++let conversation=false;
++export function voiceMix(active:boolean) {
++  if(active===conversation)return;
++  conversation=active;
++  if(context && master)master.gain.setTargetAtTime(enabled ? volume*(active?.36:1) : 0,context.currentTime,.12);
++}
+ function applyVolume() {
+-  if (context && master) master.gain.setTargetAtTime(enabled ? volume : 0, context.currentTime, .03);
++  if (context && master) master.gain.setTargetAtTime(enabled ? volume*(conversation?.36:1) : 0, context.currentTime, .03);
+   if (!enabled || !volume) pause(); else unlock();
+ }
+ function pause() { for (const t of tracks) t.media.pause(); }
+@@ -90,7 +96,7 @@ function unlock(gesture = false) {
+   try {
+     if (!context) {
+       context = new AudioContext();
+-      master = context.createGain(); master.gain.value = volume;
++      master = context.createGain(); master.gain.value = volume*(conversation?.36:1);
+       zwezStereo(context, master).connect(context.destination);
+       tracks = FILES.map((name, i) => {
+         const media = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
+diff --git a/src/near/arena.d.ts b/src/near/arena.d.ts
+new file mode 100644
+index 0000000..89b7da6
+--- /dev/null
++++ b/src/near/arena.d.ts
+@@ -0,0 +1,6 @@
++type Stats = {hp:number;scale:number;chaseSpeed:number;damage:number};
++export function createArena(kinds:Record<string,Stats>,clock?:()=>number):{
++  handle(id:string,pose:unknown,msg:unknown):object;
++  disconnect(id:string):void;
++  close():void;
++};
+diff --git a/src/near/arena.js b/src/near/arena.js
+new file mode 100644
+index 0000000..15a86b3
+--- /dev/null
++++ b/src/near/arena.js
+@@ -0,0 +1,273 @@
++// Temporary authority in the host tab. Only the two participants in this
++// private playtest can affect the encounter. Nothing here is authoritative
++// for real characters, their equipment, their loot or their journals.
++import {Odstepy,promienM} from '../scenes/Odstepy.ts';
++import {RANGI, ROLE, RODZINY} from '../balans/grupy/dane.ts';
++
++// The pilot uses a small fixed set of weapon equivalents.
++const armory={
++  fists:{reach:8,cap:10,cooldown:210},
++  kijek:{reach:10,cap:12,cooldown:220},
++  miecz_rekruta:{reach:12,cap:14,cooldown:250},
++  luk_rekruta:{reach:35,cap:13,cooldown:350,ranged:true},
++  rozdzka_szkolna:{reach:30,cap:12,cooldown:320,ranged:true}
++}
++function strikeRules(c){
++  if(c.ranged!==undefined&&typeof c.ranged!=='boolean'||c.offhand)return
++  const key=c.weapon??'fists'
++  if(typeof key!=='string'||!Object.hasOwn(armory,key))return
++  const periodic=c.effect==='burn'||c.effect==='bleed',heavy=c.effect==='heavy'
++  const w=armory[key]
++  if(!periodic && (!!c.ranged!==!!w.ranged||c.effect==='sweep'&&w.ranged))return
++  return {reach:periodic?45:w.reach,cap:periodic?Math.ceil(w.cap*.25):heavy?w.cap*1.6:w.cap,cooldown:heavy?w.cooldown*2:w.cooldown}
++}
++
++const uid=()=>crypto.randomUUID();
++const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
++const isUuid=v=>typeof v==='string'&&uuid.test(v);
++const room='near-open';
++const denied={error:'denied'}, invalid={error:'invalid'};
++const round=n=>Math.round(n*1000)/1000;
++const point=p=>Number.isFinite(p?.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180;
++const pos=p=>({lat:p.lat,lon:p.lon});
++const delta=(a,b)=>((b.lon-a.lon+540)%360)-180;
++const dist=(a,b)=>111195*Math.hypot(a.lat-b.lat,delta(a,b)*Math.cos((a.lat+b.lat)*Math.PI/360));
++function move(a,b,m){
++  const k=Math.min(1,m/Math.max(.00001,dist(a,b)));
++  a.lat+=k*(b.lat-a.lat);
++  a.lon=(a.lon+k*delta(a,b)+540)%360-180;
++}
++export function createArena(kinds,clock=Date.now){
++  const catalog=new Map(Object.entries(kinds).map(([kind,t])=>
++    [kind,{radius:promienM(t.scale),hp:t.hp,speed:t.chaseSpeed/1.92,dmg:t.damage}]));
++  const sites=new Map(),actors=new Map(),grants=new Map();
++  let nextSeat=0,clean=-Infinity;
++  function spread(g,heroes,spawn){
++    const east=111195*Math.cos(g.lat*Math.PI/180);
++    if(east<.01)return;
++    const xy=p=>({x:east*delta(g,p),y:111195*(p.lat-g.lat)});
++    const live=g.foes.filter(f=>!f.enemy.deathId);
++    if(live.length<2&&!heroes.length)return;
++    const gap=new Odstepy(1);
++    const pts=live.map(f=>({...xy(f.enemy),f}));
++    for(const a of heroes)gap.dodaj(xy(a),0,0);
++    for(const p of pts){
++      const e=p.f.enemy;
++      gap.dodaj(p,catalog.get(e.kind).radius,e.attackAt?0:spawn?12:2);
++    }
++    gap.rozsun((p,x,y)=>{
++      if(Math.abs(g.lat+y/111195)>90)return false;
++      p.x=x;p.y=y;return true;
++    });
++    for(const {x,y,f} of pts){
++      f.enemy.lat=g.lat+y/111195;f.enemy.lon=(g.lon+x/east+540)%360-180;
++      if(spawn)f.home=pos(f.enemy);
++    }
++  }
++  function start(g,c,now){
++    const def=RODZINY[g.family],roles=def?.sklad[c.wave],tier=RANGI[c.wave];
++    if(c.wave>1 && (!roles || roles.length!==c.enemies.length ||
++      c.enemies.some((e,i)=>e.slot!==c.wave+'/'+i || e.kind!==(c.wave===5&&!i?def.lider:g.family))))return false;
++    g.foes=c.enemies.map((s,i)=>{
++      const choice=roles?.[i]??'bazowa', role=Array.isArray(choice)?choice[i%2]:choice;
++      const maxHp=round((tier.hp??catalog.get(s.kind).hp)*ROLE[role].hp*2);
++      const resistance=def&&i===0&&Math.random()<tier.opor?def.opory[Math.floor(Math.random()*3)]:null;
++      const enemy={...pos(s),slot:s.slot,kind:s.kind,role,maxHp,hp:maxHp,resistance,
++        lifeId:uid(),enemyKey:[s.kind,c.wave,s.slot,c.groupKey].join('|'),
++        state:'idle',attackAt:null,target:null,strike:null,deathId:null};
++      return {enemy,home:pos(s),ready:now+350*i,contributions:new Map(),credits:new Set()};
++    });
++    spread(g,[],true);
++    g.wave=g.rank=c.wave;g.nextAt=null;g.tick=now;g.version++;
++    return true;
++  }
++  function advance(g,near,now){
++    if(now-g.tick<160)return;
++    const dt=Math.min(.5,(now-g.tick)/1000),tier=RANGI[g.rank];
++    g.tick=now;
++    for(const f of g.foes){
++      const e=f.enemy;
++      if(e.deathId)continue;
++      const stats=catalog.get(e.kind),role=ROLE[e.role];
++      const range=['kusznik','miotacz'].includes(e.role)?22:6;
++      // Lock the warning target until the blow, otherwise prefer a recent attacker.
++      let target=null,score=Infinity;
++      for(const a of near){
++        if(e.attackAt && a.seat!==e.target || dist(a,f.home)>role.poscigM+range)continue;
++        const hit=f.contributions.get(a.id);
++        const n=hit && now-hit.at<5000 ? hit.at*-1 : dist(a,e);
++        if(n<score){target=a;score=n}
++      }
++      const d=target?dist(e,target):Infinity;
++      if(e.attackAt){
++        if(now<e.attackAt)continue;
++        if(target && d<=range+1 && now-e.attackAt<1000)
++          e.strike={seq:(e.strike?.seq??0)+1,seat:target.seat,at:now,damage:round(stats.dmg*tier.cios*role.cios)};
++        f.ready=now+1200*tier.odpoczynek;e.attackAt=null;e.state='recover';
++      }else if(!target){
++        e.state='idle';move(e,f.home,6*dt);
++      }else if(d>range){
++        e.state='chase';move(e,target,Math.min(d-range+.25,dt*stats.speed*role.tempo*tier.tempo));
++      }else if(now>=f.ready){
++        e.state='windup';e.attackAt=now+700;
++      }
++      e.target=target?.seat??null;
++    }
++    spread(g,near,false);
++    g.version++;
++  }
++  function hit(g,a,c,near,now,grants){
++    if(!isUuid(c.actionId)||!isUuid(c.lifeId)||!Number.isFinite(c.at))return invalid;
++    const f=g.foes.find(f=>f.enemy.lifeId===c.lifeId);
++    if(!f)return {error:'late'};
++    const e=f.enemy,seen=a.actions.get(c.actionId);
++    if(seen)return seen.ack.lifeId===e.lifeId?{ack:{...seen.ack,duplicate:true}}:{error:'conflict'};
++    if(e.deathId)return {error:'dead'};
++    if(c.at>now||now-c.at>4000)return {error:'late'};
++    // M26 applies server-side limits to the game roll before resolving the hit.
++    if(!Number.isFinite(c.amount)||c.amount<=0||!['normal','heavy','sweep','burn','bleed'].includes(c.effect))return invalid;
++    const tick=c.effect==='burn'||c.effect==='bleed',sweep=c.effect==='sweep';
++    const rules=strikeRules(c);
++    if(!rules)return denied;
++    if(dist(e,a)>rules.reach)return {error:'range'};
++    const previous=f.contributions.get(a.id);
++    if(tick && (!previous||now-previous.direct>3500||now-previous.at<300) ||
++      sweep && (!a.last||now-a.last>550||previous?.at>=a.last) ||
++      !tick&&!sweep && a.ready>now)return {error:'cooldown'};
++    if(!tick&&!sweep){a.last=now;a.ready=now+rules.cooldown}
++    const damage=round(Math.min(e.hp,Math.max(.001,c.amount),rules.cap));
++    const ack={lifeId:e.lifeId,actionId:c.actionId,damage,duplicate:false};
++    a.actions.set(c.actionId,{ack,at:now});
++    f.contributions.set(a.id,{damage:round(damage+(previous?.damage??0)),at:now,direct:tick?previous.direct:now});
++    g.version++;e.hp=round(e.hp-damage);
++    if(!e.hp){
++      e.deathId=uid();e.state='dead';e.target=e.attackAt=null;
++      // D06 policy. A passerby, even one standing directly beside the enemy,
++      // is never entitled to loot. The last attacker has no special privilege.
++      const owed=new Map();
++      for(const p of near){
++        if(!(f.contributions.get(p.id)?.damage>0)||dist(p,e)>200)continue;
++        f.credits.add(p.id);owed.set(p.id,null);
++      }
++      grants.set(e.deathId,{key:e.enemyKey,scope:g.scope,owed,at:now,enemy:{...e,eligible:true,phase:0},saved:new Set()});
++      if(g.foes.every(v=>v.enemy.deathId)){
++        if(g.wave<5&&RODZINY[g.family]&&!g.key.startsWith('spawn:')&&!g.closed)g.nextAt=now+5000;
++        else {g.closed=true;g.died=now}
++      }
++    }
++    return {ack};
++  }
++  function sweep(now){
++    if(now-clean<5000)return;
++    clean=now;
++    for(const [key,g] of sites)if(now-g.updated>1800000){sites.delete(key)}
++    for(const [id,p] of actors)if(now-p.at>60000){actors.delete(id)}
++    for(const [id,g] of grants)if(now-g.at>(g.saved.size===g.owed.size?300000:1800000)){
++      grants.delete(id);
++    }
++  }
++  function frame(a,c,now){
++    if(!c||c.partyId!==room||typeof c.groupKey!=='string'||
++      !/^(?:spawn|ulica|scenka):[a-zA-Z0-9._:,/|+-]{1,140}$/.test(c.groupKey)||
++      !['start','read','hit','reset'].includes(c.op))return invalid;
++    const key=JSON.stringify([a.scope,c.groupKey]);
++    let g=sites.get(key);
++    if(c.op==='start'){
++      const rs=c.enemies;
++      if(!point(c)||!Number.isInteger(c.wave)||c.wave<1||c.wave>5||
++        !Array.isArray(rs)||!rs.length||rs.length>12||
++        rs.some(e=>!point(e)||!catalog.has(e.kind)||['smok','elzet'].includes(e.kind)||
++          typeof e.slot!=='string'||!/^\d\/\d{1,4}$/.test(e.slot)||dist(e,c)>60)||
++        new Set(rs.map(e=>e.slot)).size!==rs.length)return invalid;
++      if(dist(c,a)>180||g&&dist(c,g)>65)return denied;
++      // Fixed spawns may respawn after 20s in GameScene. Journal encounters
++      // retain their tombstone for the map's own expiry window.
++      if(g?.died&&c.groupKey.startsWith('spawn:')&&now-g.died>=20000)g=null;
++      if(!g){
++        if(c.wave!==1)return invalid;
++        if(sites.size>=512)return {error:'limit'};
++        const kinds=rs.map(e=>e.kind);
++        const count=k=>kinds.filter(t=>t===k).length;
++        const family=kinds.sort((x,y)=>count(y)-count(x)||x.localeCompare(y))[0];
++        // A tab may resume after it missed a death and a full respawn.
++        g={...pos(c),scope:a.scope,key:c.groupKey,family,version:now,nextAt:null,closed:false};
++        start(g,c,now);sites.set(key,g);
++      }else if(c.wave>g.wave && !(c.wave===g.wave+1 && g.nextAt && now>=g.nextAt&&start(g,c,now)))return invalid;
++    }
++    if(!g)return {error:'missing'};
++    if(c.op!=='reset' && dist(a,g)>200)return denied;
++    g.updated=now;
++    const near=Array.from(actors.values()).filter(p=>!p.offline&&p.scope===g.scope&&now-p.at<2500&&dist(p,g)<=200);
++    let status={};
++    if(c.op==='reset'){
++      if(near.length)status.error='nearby';
++      else if(!g.closed&&(g.wave>1||g.nextAt)){
++        g.closed=true;g.nextAt=null;g.version++;g.rank=Math.max(1,g.rank-1);
++        for(const {enemy:e,home} of g.foes){
++          if(e.deathId)continue;
++          const hp=round((RANGI[g.rank].hp??catalog.get(e.kind).hp)*2*ROLE[e.role].hp);
++          Object.assign(e,home,{hp:Math.max(.001,round(e.hp*hp/e.maxHp)),maxHp:hp,
++            state:'idle',target:null,attackAt:null,resistance:null});
++        }
++      }
++    }else{
++      advance(g,near,now);
++      if(c.op==='hit')status=hit(g,a,c,near,now,grants);
++    }
++    return {partyId:room,groupKey:g.key,family:g.family,now,version:g.version,wave:g.wave,rank:g.rank,
++      driver:near[0]?.seat??null,nextAt:g.nextAt,closed:g.closed,ack:null,...status,
++      enemies:g.foes.map(({enemy:e,credits})=>({...e,eligible:credits.has(a.id),
++        phase:e.hp===0?0:e.hp*4<=e.maxHp?3:e.hp*2<=e.maxHp?2:1}))};
++  }
++  // The host supplies authenticated identity and current in-game position.
++  // Never infer either from a combat command. No client can address another seat.
++  function handle(id,pose,msg){
++    const response={type:'combat',rid:msg?.rid};
++    if(!id||msg?.type!=='combat'||!isUuid(msg.rid))return {...response,error:'denied'};
++    if(!point(pose)||pose.level!==0||
++      pose.scope!=='street')return {...response,error:'denied'};
++    const now=clock();
++    sweep(now);
++    let a=actors.get(id);
++    if(!a && actors.size>=2)return {...response,error:'denied'};
++    if(!a){a={id,seat:++nextSeat,actions:new Map()};actors.set(id,a)}
++    Object.assign(a,pos(pose),{scope:pose.scope,at:now,offline:false});
++    for(const [key,v] of a.actions)if(now-v.at>8000)a.actions.delete(key);
++    response.seat=a.seat;
++    if(msg.discover){
++      // A client missing an entire site can join via the same read protocol.
++      const nearby=[...sites.values()].filter(g=>g.scope===a.scope&&dist(g,a)<140&&
++        (!g.closed||g.foes.some(f=>!f.enemy.deathId)))
++        .sort((g,h)=>dist(g,a)-dist(h,a)).slice(0,64)
++        .map(g=>({key:g.key,...pos(g)}));
++      const unpaid=[];
++      for(const g of grants.values()){
++        if(unpaid.length>=12)break;
++        if(g.scope===a.scope && g.owed.has(id) && !g.saved.has(id) && now-g.at>=3500 &&
++           (!g.owed.get(id)||g.owed.get(id)===msg.holder) && dist(g.enemy,a)<200)
++          unpaid.push(g.enemy);
++      }
++      return {...response,nearby,unpaid};
++    }
++    if(msg.saved){
++      const {deathId,attempt}=msg.saved,g=grants.get(deathId);
++      const approved=!!(g&&g.scope===a.scope&&isUuid(attempt)&&g.owed.get(id)===attempt);
++      if(approved)g.saved.add(id)
++      return {...response,approved};
++    }
++    if(msg.claim){
++      const {deathId,attempt,enemyKey}=msg.claim,g=grants.get(deathId);
++      const approved=!!(g&&g.scope===a.scope&&g.key===enemyKey&&g.owed.has(id)&&!g.saved.has(id)&&
++        isUuid(attempt)&&(!g.owed.get(id)||g.owed.get(id)===attempt));
++      if(approved)g.owed.set(id,attempt)
++      return {...response,approved};
++    }
++    if(!Array.isArray(msg.commands)||!msg.commands.length||msg.commands.length>12)return {...response,error:'invalid'};
++    return {...response,results:msg.commands.map(c=>frame(a,c,now))};
++  }
++  return {
++    handle,
++    disconnect(id){const a=actors.get(id);if(a)a.offline=true},
++    close(){sites.clear();actors.clear();grants.clear()}
++  };
++}
+diff --git a/src/near/audio-ambient.ts b/src/near/audio-ambient.ts
+new file mode 100644
+index 0000000..99bda42
+--- /dev/null
++++ b/src/near/audio-ambient.ts
+@@ -0,0 +1,135 @@
++/** Local, invented syllables. No strings, recordings, player speech, or microphone input. */
++import type {Ear,PathSound} from './audio-map'
++export type SoundPeer = {
++  position?:Ear;path?:PathSound
++  id:string; distance:number; pan?:number; walking?:boolean; attacking?:boolean; speaking?:boolean; voice?:boolean
++  activity?:'horse'|'bike'|'shop'|'bag'|'wave'|'laugh'|'help'
++  ground?:'soft'|'stone'
++}
++type Cue='step'|'soft'|'metal'|'cloth'|'murmur'|'crowd'|'horse'|'bike'|'coins'|'wave'|'laugh'|'help'
++const length:Record<Cue,number>={step:.13,soft:.18,metal:.34,cloth:.3,murmur:.96,crowd:1.75,horse:.23,bike:.25,coins:.45,wave:.7,laugh:.83,help:.56}
++const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x))
++const rate=16000
++
++// Cheap two-formant glottal voice, with per-syllable pitch movement and breath noise.
++function syllable(samples:Float32Array, start:number,duration:number,base:number, inflection:number, volume:number, variant:number){
++  const [a,b]=[[390,1010],[620,1370],[340,1890],[480,1560],[680,1150]][variant%5]
++  let phase=0
++  for(let i=0,offset=Math.floor(start*rate);i<rate*duration && i+offset<samples.length;i++){
++    const u=i/(rate*duration), f=base*(1+inflection*(u-.5)+.055*Math.sin(5*u))
++    phase=(phase+f/rate)%1
++    const t=phase/f
++    const voice=(Math.sin(2*Math.PI*a*t)+.38*Math.sin(2*Math.PI*b*t))*Math.exp(-460*t)
++    samples[i+offset]+=volume*Math.sin(Math.PI*u)*(voice+(Math.random()-.5)*.045)
++  }
++}
++function clip(context:AudioContext,kind:Cue,v:number) {
++  const b=context.createBuffer(1,Math.floor(rate*length[kind]),rate)
++  const data=b.getChannelData(0)
++  if(['murmur','crowd','wave','laugh','help'].includes(kind)){
++    const crowd=kind==='crowd'
++    for(let i=0;i<(crowd?9:1);i++){
++      const pitch=(kind==='help'?225:kind==='laugh'?178:112)+((v+3*i)%9)*10
++      const start=crowd?.95*Math.random():.01
++      const n=kind==='help'||kind==='wave'?2:kind==='laugh'?4:3+v%2
++      for(let j=0;j<n;j++){
++        const d=kind==='laugh'?.15:kind==='wave'?.27:.2
++        syllable(data,start+j*(d+.023),d,pitch*(1+.11*Math.cos(j+v)),
++          kind==='wave'?.36:kind==='laugh'?-.26:((j+v)%2?.13:-.19),crowd?.15:.64, v+j+i)
++      }
++    }
++  } else {
++    let low=0
++    for(let i=0;i<data.length;i++){
++      const t=i/rate,n=Math.random()*2-1,u=i/data.length
++      low+=.2*(n-low)
++      let s=0
++      switch(kind){
++        case 'coins': case 'metal':{
++          const f=(kind==='metal'?740:1730)+v*33
++          const x=kind==='coins'?t%.118:t
++          s=(.23*Math.sin(6.283*f*x)+.12*Math.sin(6.283*f*2.15*x)+n*.06)*Math.exp(-x*16)
++          break
++        }
++        case 'soft': case 'cloth': s=(n-low)*Math.sin(u*3.14)*(kind==='soft'?.19:.25)*(1+.3*Math.cos(t*112)); break
++        case 'bike': s=(n-low)*.27*Math.exp(-(t%.045)*200); break
++        default:{
++          const x=kind==='horse'?t%.107:t
++          s=(low+.46*Math.sin(6.283*(kind==='horse'?300:86)*x))*Math.exp(-x*39)
++        }
++      }
++      data[i]=s*Math.min(1,t*500,(1-u)*7)
++    }
++  }
++  return b
++}
++export class NearAmbience {
++  private cache=new Map<string,AudioBuffer>()
++  private playing=new Set<AudioBufferSourceNode>()
++  private due=new Map<string,number>()
++  private bus:GainNode
++  private context:AudioContext
++  constructor(context:AudioContext){
++    this.context=context
++    this.bus=context.createGain()
++    this.bus.gain.value=.8
++    this.bus.connect(context.destination)
++  }
++  get active(){return this.playing.size}
++  private play(key:string, kind:Cue, interval:number, distance:number, pan:number, gain:number, path?:PathSound){
++    const c=this.context, now=c.currentTime
++    if(this.playing.size>=6 || (this.due.get(key)??0)>now) return
++    this.due.set(key,now+interval)
++    const v=Math.floor(Math.random()*(kind==='crowd'?3:kind==='murmur'?16:5))
++    const sample=kind+v
++    let b=this.cache.get(sample)
++    if(!b){b=clip(c,kind,v);this.cache.set(sample,b)}
++    const s=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner()
++    s.buffer=b
++    s.playbackRate.value=.9+Math.random()*.2
++    g.gain.value=gain*(path?.level??1)/(1+(distance/55)**1.6)
++    p.pan.value=clamp(pan,-1,1)
++    const filter=path&&path.cutoff<20000?c.createBiquadFilter():null
++    if(filter){
++      filter.type='lowpass';filter.frequency.value=path!.cutoff
++      s.connect(filter).connect(g)
++    }else s.connect(g)
++    g.connect(p).connect(this.bus)
++    s.onended=()=>{s.disconnect();filter?.disconnect();g.disconnect();p.disconnect();this.playing.delete(s)}
++    this.playing.add(s)
++    s.start()
++  }
++  update(peers:SoundPeer[], talking:boolean){
++    const c=this.context
++    if(c.state!=='running')return
++    const list=peers.filter(p=>p.distance<=170 && p.distance>=0).sort((a,b)=>a.distance-b.distance)
++    this.bus.gain.setTargetAtTime(talking?.24:.8,c.currentTime,.12)
++    if(!list.length){this.silence();return}
++    const crowd=list.filter(p=>!p.voice)
++    if(crowd.length>=5){
++      const pan=crowd.reduce((s,p)=>s+(p.pan??0),0)/crowd.length
++      const n=crowd.length
++      this.play('group','crowd',n>=50?.57:n>=20?.8:n>=10?1.13:1.53,crowd[1].distance,pan,n>=20?.22:.18,crowd[1].path)
++    }
++    for(const p of list.slice(0,3)){
++      const {id,distance,pan=0,activity:a,path}=p
++      if(p.attacking)this.play(id+'/fight','metal',.78,distance,pan,.32,path)
++      else if(a==='horse'||a==='bike')this.play(id+'/ride',a,.31,distance,pan,.16,path)
++      else if(a==='shop'||a==='bag')this.play(id+'/item',a==='shop'?'coins':'cloth',1.8,distance,pan,.19,path)
++      else if(!p.voice && (a==='wave'||a==='laugh'||a==='help'))this.play(id+'/emote',a,1.9,distance,pan,.17,path)
++      else if(p.walking)this.play(id+'/step',p.ground==='soft'?'soft':'step',.36,distance,pan,.15,path)
++      if(!p.voice && !a && (p.speaking||(!p.walking && !p.attacking && list.length<5))){
++        const key=id+'/words'
++        if(!p.speaking && !this.due.has(key))this.due.set(key,c.currentTime+1+Math.random()*3)
++        this.play(p.speaking?id+'/speech':key,'murmur',p.speaking?1.6:(list.length>1?4:9)+Math.random()*5,distance,pan,p.speaking?.18:.09,path)
++      }
++    }
++    for(const [id,t] of this.due)if(t<c.currentTime-20)this.due.delete(id)
++  }
++  silence(){
++    for(const s of this.playing)s.stop()
++    this.playing.clear()
++    this.due.clear()
++  }
++  close(){ this.silence();this.cache.clear();this.bus.disconnect() }
++}
+diff --git a/src/near/audio-map.ts b/src/near/audio-map.ts
+new file mode 100644
+index 0000000..937c000
+--- /dev/null
++++ b/src/near/audio-map.ts
+@@ -0,0 +1,51 @@
++/** Map coordinates in game pixels. Terrain heights are in metres. No GPS. */
++export type Ear={x:number;y:number;level:number}
++export type AcousticMap={buildingAt(x:number,y:number):unknown;terrain?:{heightAt(x:number,y:number):number}|null}
++export type PathSound={level:number;cutoff:number;echo:number}
++export const clearPath:PathSound={level:1,cutoff:20000,echo:0}
++
++export function pathSound(map:AcousticMap,ear:Ear,source:Ear,distance:number):PathSound {
++  if((ear.level===-1)!==(source.level===-1))return {level:0,cutoff:400,echo:0}
++  if(ear.level===-1)return {level:1,cutoff:7800,echo:.14}
++  if(!Number.isFinite(distance)||distance<2)return clearPath
++  const {terrain}=map
++  const h0=terrain?.heightAt(ear.x,ear.y)??NaN,h1=terrain?.heightAt(source.x,source.y)??NaN
++  const n=Math.max(2,Math.min(96,Math.ceil(distance/2)))
++  let ridge=false
++  for(let i=1;i<n;i++){
++    const t=i/n,x=ear.x+(source.x-ear.x)*t,y=ear.y+(source.y-ear.y)*t
++    if(map.buildingAt(x,y))return {level:.30,cutoff:1100,echo:0}
++    if(!ridge&&terrain&&Number.isFinite(h0+h1)&&terrain.heightAt(x,y)>h0+(h1-h0)*t+4)ridge=true
++  }
++  return ridge?{level:.60,cutoff:2500,echo:0}:clearPath
++}
++
++/** One direct path and one quiet delayed reflection in a shared tunnel. */
++export class PathFilter{
++  private low:BiquadFilterNode
++  private volume:GainNode
++  private delay:DelayNode
++  private wet:GainNode
++  private pan:StereoPannerNode
++  private now:()=>number
++  constructor(c:AudioContext,src:AudioNode,out:AudioNode){
++    this.now=()=>c.currentTime
++    this.low=c.createBiquadFilter();this.low.type='lowpass';this.low.frequency.value=20000
++    this.low.Q.value=-4
++    this.volume=c.createGain();this.pan=c.createStereoPanner()
++    this.delay=c.createDelay(.1);this.delay.delayTime.value=.06
++    this.wet=c.createGain();this.wet.gain.value=0
++    src.connect(this.low).connect(this.volume).connect(this.pan).connect(out)
++    this.volume.connect(this.delay).connect(this.wet).connect(this.pan)
++  }
++  update(path:PathSound,pan:number){
++    const t=this.now()
++    this.volume.gain.setTargetAtTime(path.level,t,.05)
++    this.low.frequency.setTargetAtTime(path.cutoff,t,.05)
++    this.wet.gain.setTargetAtTime(path.echo,t,.05)
++    this.pan.pan.setTargetAtTime(Math.min(1,Math.max(-1,pan)),t,.05)
++  }
++  close(){
++    for(const node of [this.low,this.volume,this.delay,this.wet,this.pan])node.disconnect()
++  }
++}
+diff --git a/src/near/audio-relay.ts b/src/near/audio-relay.ts
+new file mode 100644
+index 0000000..873846d
+--- /dev/null
++++ b/src/near/audio-relay.ts
+@@ -0,0 +1,79 @@
++// The caller supplies an authenticated channel to the game's authority. A browser
++// never receives relay secrets. No channel means direct local WebRTC only.
++export type RelayRequest = {op:'publish'|'subscribe'|'answer'|'stop',peer:string,mid?:string,desc?:RTCSessionDescriptionInit}
++export type RelayRPC=(msg:RelayRequest)=>Promise<RTCSessionDescriptionInit|null>
++export type AudioSample={bytes:number,received:number,lost:number,jitter:number,rtt:number,links:number,reconnects:number}
++function singleAudio(desc:RTCSessionDescriptionInit|null,expected:RTCSdpType):RTCSessionDescriptionInit{
++  if(!desc?.sdp||desc.type!==expected||desc.sdp.length>=32000||desc.sdp.match(/^m=/gm)?.length!==1||!/^m=audio /m.test(desc.sdp))throw Error('Missing relay audio')
++  return desc
++}
++async function local(pc:RTCPeerConnection,desc:RTCSessionDescriptionInit){
++  await pc.setLocalDescription(desc)
++  if(pc.iceGatheringState!=='complete'){
++    await new Promise<void>(resolve=>{
++      const end=()=>{clearTimeout(timer);pc.onicegatheringstatechange=null;resolve()}
++      const timer=window.setTimeout(end,2300)
++      pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')end()}
++    })
++  }
++  if(!pc.localDescription||pc.signalingState==='closed')throw Error('Closed')
++  return pc.localDescription.toJSON()
++}
++const pcOptions:RTCConfiguration={bundlePolicy:'max-bundle',iceServers:[]}
++
++// Separate publisher and subscriber permit one-way mute and independent revocation.
++export class RelayLink{
++  private rpc:RelayRPC
++  private id:string
++  private rx:RTCPeerConnection
++  private tx?:RTCPeerConnection
++  private stopped=false
++  private waiting=false
++  private retry=0
++  private fail:()=>void
++  constructor(id:string,rx:RTCPeerConnection,rpc:RelayRPC,fail:()=>void){
++    this.id=id;this.rx=rx;this.rpc=rpc;this.fail=fail
++  }
++  start(mic:MediaStreamTrack|undefined,onSender:(s?:RTCRtpSender)=>void){
++    if(this.stopped)return
++    if(!mic && this.tx){
++      this.unpublish();onSender(undefined)
++    }
++    if(mic&&!this.tx){
++      const pc=this.tx=new RTCPeerConnection(pcOptions)
++      void this.publish(pc,mic,onSender).catch(()=>{if(!this.stopped&&this.tx===pc)this.fail()})
++    }
++    if(!this.waiting&&!this.rx.remoteDescription&&performance.now()>=this.retry){
++      this.waiting=true
++      void this.pull().catch(()=>{if(!this.stopped)this.fail()}).finally(()=>{
++        this.waiting=false;this.retry=performance.now()+800
++      })
++    }
++  }
++  private async publish(pc:RTCPeerConnection,mic:MediaStreamTrack,onSender:(s?:RTCRtpSender)=>void){
++    const tr=pc.addTransceiver('audio',{direction:'sendonly'})
++    const desc=await local(pc,await pc.createOffer())
++    if(this.tx!==pc||!tr.mid||mic.readyState!=='live')return
++    const reply=await this.rpc({op:'publish',peer:this.id,mid:tr.mid,desc})
++    if(this.tx!==pc)return
++    await pc.setRemoteDescription(singleAudio(reply,'answer'))
++    // No outgoing samples until the authority confirms permission.
++    if(this.tx===pc && mic.readyState==='live')onSender(tr.sender)
++  }
++  private async pull(){
++    const offer=await this.rpc({op:'subscribe',peer:this.id})
++    if(this.stopped||!offer)return
++    await this.rx.setRemoteDescription(singleAudio(offer,'offer'))
++    const desc=await local(this.rx,await this.rx.createAnswer())
++    if(!this.stopped)await this.rpc({op:'answer',peer:this.id,desc})
++  }
++  private unpublish(){
++    if(!this.tx)return
++    this.tx.close();this.tx=undefined
++    void this.rpc({op:'stop',peer:this.id}).catch(()=>{})
++  }
++  close(){
++    if(this.stopped)return
++    this.stopped=true;this.unpublish();this.rx.close()
++  }
++}
+diff --git a/src/near/audio.ts b/src/near/audio.ts
+new file mode 100644
+index 0000000..48794ee
+--- /dev/null
++++ b/src/near/audio.ts
+@@ -0,0 +1,349 @@
++import {pathSound,clearPath,PathFilter,type Ear,type AcousticMap} from './audio-map'
++import {RelayLink,type RelayRPC,type AudioSample} from './audio-relay'
++import {tx} from '../i18n'
++import {NearAmbience, type SoundPeer} from './audio-ambient'
++
++export type Quality='normal'|'low'|'off'
++export const voiceGain=(d:number)=>Number.isFinite(d)&&d>=0&&d<=500?(d<=300?1:.7):0
++type Link={
++  pc:RTCPeerConnection; mine:string; theirs?:string; started:number; lastReady:number
++  volume:number; gain:GainNode; meter:AnalyserNode; stream?:MediaStreamAudioSourceNode
++  sender?:RTCRtpSender; talking:boolean; pending:boolean; configured?:Quality
++  sink?:HTMLAudioElement;filter:PathFilter;relay?:RelayLink
++  counters?:{bytes:number,lost:number,received:number};disconnectAt?:number
++}
++const freshId=()=>crypto.getRandomValues(new Uint32Array(2)).join('-')
++const isDescription=(s:string)=>s.length<15000 && (s.match(/^m=/gm)||[]).length===1 && /^m=audio /m.test(s)
++
++// Paired test devices. Exchange signaling only for a consented, proximate pair.
++// STUN for direct negotiation, without a paid TURN service or recording.
++export class NearAudio {
++  private id:string
++  private send:(to:string,data:unknown)=>void
++  private notify:(message:string)=>void
++  private onTalking?:(id:string,talking:boolean)=>void
++  private ctx?:AudioContext
++  private ambience?:NearAmbience
++  private links=new Map<string,Link>()
++  private quiet=new Set<string>()
++  private mic?:MediaStreamTrack
++  private micMeter?:AnalyserNode
++  private micSource?:MediaStreamAudioSourceNode
++  private speaking=false
++  private pendingMic=false
++  private denied=false
++  private muted=false
++  private closed=false
++  private unlocked=false
++  private generation=0
++  private expiry?:number
++  private quality:Quality='normal'
++  private samples=new Uint8Array(512)
++  private map?:AcousticMap
++  private ear?:Ear
++  private relay?:RelayRPC
++  private lastState=-Infinity
++  private report?:(s:AudioSample)=>void
++  private nextReport=0
++  private reporting=false
++  private reconnects=0
++  bindMap(map:AcousticMap,ear:Ear){this.map=map;this.ear=ear}
++
++  constructor(selfId:string,send:(to:string,data:unknown)=>void,notify:(message:string)=>void,onTalking?:(id:string,talking:boolean)=>void,relay?:RelayRPC,report?:(s:AudioSample)=>void){
++    this.id=selfId; this.send=send; this.notify=notify; this.onTalking=onTalking
++    this.relay=relay;this.report=report
++    document.addEventListener('visibilitychange',this.hidden)
++    navigator.mediaDevices?.addEventListener?.('devicechange',this.deviceChange)
++    window.addEventListener('offline',this.reset)
++    document.addEventListener('freeze',this.reset)
++    window.addEventListener('pagehide',this.reset)
++  }
++  private hidden=()=>{if(document.hidden)this.reset()}
++  private deviceChange=()=>{
++    this.nextReport=0
++    const mic=this.mic
++    if(!mic)return
++    const id=mic.getSettings()?.deviceId
++    // Never switch to a different physical microphone without an explicit action.
++    void navigator.mediaDevices.enumerateDevices().then(devices=>{
++      if(this.mic!==mic)return
++      if(mic.readyState==='ended'||!id||!devices.some(d=>d.kind==='audioinput'&&d.deviceId===id))this.deviceLost()
++    }).catch(()=>{if(this.mic===mic)this.deviceLost()})
++  }
++  private deviceLost(){
++    this.stopMic();this.denied=true
++    for(const link of this.links.values())void link.sender?.replaceTrack(null).catch(()=>{})
++    this.notify(tx('Mikrofon odłączony. Wycisz i włącz ponownie, aby zmienić urządzenie.','Microphone disconnected. Mute and unmute to select a new device.'))
++  }
++  private current(){return this.unlocked&&!document.hidden&&!this.closed&&performance.now()-this.lastState<4000}
++  // Native gesture unlocks playback only. getUserMedia is gated on an accepted pair below.
++  unlock(){
++    if(this.closed||document.hidden)return
++    try{
++      this.ctx??=new AudioContext()
++      this.ambience??=new NearAmbience(this.ctx)
++      if(this.ctx.state!=='running')void this.ctx.resume().catch(()=>{})
++      this.unlocked=true
++    }catch{this.unlocked=false}
++  }
++  private reset=()=>{
++    this.unlocked=false;this.lastState=-Infinity
++    window.clearTimeout(this.expiry)
++    this.ambience?.silence()
++    for(const id of this.links.keys())this.drop(id)
++    this.stopMic()
++  }
++  close(){
++    if(this.closed)return
++    this.closed=true
++    this.reset()
++    this.ambience?.close()
++    document.removeEventListener('visibilitychange',this.hidden)
++    navigator.mediaDevices?.removeEventListener?.('devicechange',this.deviceChange)
++    window.removeEventListener('offline',this.reset)
++    document.removeEventListener('freeze',this.reset)
++    window.removeEventListener('pagehide',this.reset)
++    void this.ctx?.close().catch(()=>{})
++  }
++  private stopMic(){
++    this.generation++
++    this.mic?.stop()
++    this.mic=undefined
++    this.micSource?.disconnect();this.micSource=undefined;this.micMeter=undefined
++    this.pendingMic=false;this.denied=false
++    if(this.speaking){this.speaking=false;this.onTalking?.(this.id,false)}
++  }
++  private capture(){
++    if(!this.current()||!this.ctx||this.mic||this.pendingMic||this.denied||this.muted||!this.links.size)return
++    if(!navigator.mediaDevices?.getUserMedia){
++      this.denied=true;this.notify(tx('Mikrofon wymaga bezpiecznego połączenia.','The microphone needs a secure connection.'));return
++    }
++    const token=++this.generation
++    this.pendingMic=true
++    void navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}})
++    .then(stream=>{
++      if(token!==this.generation||!this.ctx||!this.current()||this.muted||!this.links.size){
++        stream.getTracks().forEach(t=>t.stop());return
++      }
++      this.mic=stream.getAudioTracks()[0]
++      this.mic.onended=()=>{
++        if(this.generation!==token)return
++        this.deviceLost()
++      }
++      this.micMeter=this.ctx.createAnalyser()
++      this.micMeter.fftSize=512
++      this.micSource=this.ctx.createMediaStreamSource(stream)
++      this.micSource.connect(this.micMeter)
++      for(const link of this.links.values())this.attach(link)
++    }).catch(()=>{
++      if(token!==this.generation)return
++      this.stopMic();this.denied=true
++      this.notify(tx('Mikrofon niedostępny. Możesz słuchać.','Microphone unavailable. You can listen.'))
++    }).finally(()=>{if(token===this.generation)this.pendingMic=false})
++  }
++  mute(muted:boolean){
++    this.muted=muted
++    if(muted){
++      this.stopMic()
++      for(const link of this.links.values())void link.sender?.replaceTrack(null).catch(()=>{})
++    }else this.capture()
++  }
++  mutePeer(id:string,muted:boolean){
++    if(muted)this.quiet.add(id);else this.quiet.delete(id)
++    const link=this.links.get(id)
++    if(link)link.gain.gain.value=muted?0:link.volume
++  }
++  private attach(link:Link){
++    const sender=link.sender
++    if(!sender)return
++    if(this.mic&&sender.track!==this.mic)void sender.replaceTrack(this.mic).catch(()=>{})
++    if(link.configured===this.quality||link.pc.signalingState!=='stable')return
++    const params=sender.getParameters()
++    if(!params.encodings?.length)return
++    params.encodings[0].maxBitrate=this.quality==='low'?14000:32000
++    link.configured=this.quality
++    void sender.setParameters(params).catch(()=>{link.configured=undefined})
++  }
++  private drop(id:string){
++    const link=this.links.get(id)
++    if(!link)return
++    this.links.delete(id)
++    link.gain.gain.value=0
++    link.stream?.disconnect();link.meter.disconnect();link.gain.disconnect()
++    if(link.sink)link.sink.srcObject=null
++    link.filter.close();link.relay?.close()
++    link.pc.ontrack=null;link.pc.close()
++    if(link.talking)this.onTalking?.(id,false)
++  }
++  private create(id:string, volume:number){
++    const c=this.ctx!
++    const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}],bundlePolicy:'max-bundle'})
++    const gain=c.createGain(),meter=c.createAnalyser()
++    gain.gain.value=this.quiet.has(id)?0:volume
++    meter.fftSize=512
++    const filter=new PathFilter(c,gain,meter)
++    meter.connect(c.destination)
++    const link:Link={pc,filter,gain,meter,volume,talking:false,pending:false,mine:freshId(),started:performance.now(),lastReady:-Infinity}
++    this.links.set(id,link)
++    if(this.relay)link.relay=new RelayLink(id,pc,this.relay,()=>{
++      if(this.links.get(id)===link){this.drop(id);this.reconnects++}
++    })
++    pc.ontrack=event=>{
++      if(this.links.get(id)!==link||event.track.kind!=='audio')return
++      const stream=new MediaStream([event.track])
++      // A detached, muted element keeps remote WebRTC delivery active for Chromium Web Audio.
++      const sink=link.sink??=document.createElement('audio')
++      sink.muted=true;sink.autoplay=true;sink.srcObject=stream
++      void sink.play().catch(()=>{})
++      link.stream?.disconnect()
++      link.stream=c.createMediaStreamSource(stream)
++      link.stream.connect(gain)
++    }
++    return link
++  }
++  private audible(meter:AnalyserNode){
++    meter.getByteTimeDomainData(this.samples)
++    return this.samples.some(v=>Math.abs(v-128)>5)
++  }
++  // The host calls update only on fresh server packets. A dead socket cannot leave a
++  // direct media channel or the physical microphone active indefinitely.
++  update(peers:SoundPeer[], quality:Quality='normal'){
++    if(this.closed||!this.ctx||!this.unlocked||document.hidden)return
++    if(this.lastState!==-Infinity&&!this.current()){this.reset();return}
++    this.lastState=performance.now()
++    window.clearTimeout(this.expiry)
++    this.expiry=window.setTimeout(this.reset,4000)
++    this.quality=quality
++    const allowed=new Map<string,number>()
++    if(quality!=='off'&&typeof RTCPeerConnection!=='undefined'){
++      for(const p of peers)if(p.voice===true && p.id!==this.id && voiceGain(p.distance) && allowed.size<5)allowed.set(p.id,voiceGain(p.distance))
++    }
++    const now=performance.now()
++    if(this.map&&this.ear){
++      // Three individual cues plus up to five conversation peers. Bound map
++      // queries even in a crowded market. The shared noise uses the nearest paths.
++      let cues=0
++      peers=peers.map(p=>{
++        if(!p.position || (!allowed.has(p.id)&&(p.distance>170||cues++>=3)))return p
++        return {...p,path:pathSound(this.map!,this.ear!,p.position,p.distance)}
++      })
++    }
++    for(const [id,link] of this.links){
++      if(!allowed.has(id)){this.drop(id);continue}
++      const state=link.pc.connectionState
++      if(state==='disconnected')link.disconnectAt??=now
++      else link.disconnectAt=undefined
++      if(state==='failed'||state==='closed'||(link.disconnectAt!==undefined&&now-link.disconnectAt>2400)||
++          (state==='connecting'||state==='new'&&!link.relay)&&now-link.started>14000){
++        this.drop(id);this.reconnects++
++      }
++    }
++    for(const [id,volume] of allowed){
++      const link=this.links.get(id)??this.create(id,volume)
++      const source=peers.find(p=>p.id===id)
++      link.filter.update(source?.path??clearPath,source?.pan??0)
++      link.volume=volume
++      link.gain.gain.value=this.quiet.has(id)?0:volume
++      const talking=this.audible(link.meter)
++      if(talking!==link.talking){link.talking=talking;this.onTalking?.(id,talking)}
++      this.attach(link)
++      if(link.relay){
++        link.relay.start(this.mic,sender=>{
++          if(this.links.get(id)!==link)return
++          link.sender=sender;link.configured=undefined
++          this.attach(link)
++        })
++      }else if(!link.theirs && now-link.lastReady>1000){
++        link.lastReady=now
++        this.send(id,{kind:'ready',id:link.mine})
++      }
++    }
++    if(this.report&&this.links.size&&!this.reporting&&now>=this.nextReport){
++      this.nextReport=now+1000
++      void this.measure()
++    }
++    if(this.links.size)this.capture()
++    else if(this.mic||this.pendingMic||this.denied)this.stopMic()
++    const talking=!!this.micMeter&&this.audible(this.micMeter)
++    if(talking!==this.speaking){this.speaking=talking;this.onTalking?.(this.id,talking)}
++    if(new URLSearchParams(location.search).get('dzwieki')!=='0'){
++      this.ambience?.update(peers.filter(p=>!this.quiet.has(p.id)),this.links.size>0)
++    }
++  }
++  private async measure(){
++    this.reporting=true
++    const s:AudioSample={bytes:0,received:0,lost:0,rtt:0,jitter:0,links:0,reconnects:this.reconnects}
++    try{
++      await Promise.all([...this.links].map(async([id,link])=>{
++        const reports=await link.pc.getStats()
++        if(this.links.get(id)!==link)return
++        s.links++
++        const counters={bytes:0,received:0,lost:0}
++        reports.forEach(stat=>{
++          if(stat.type==='candidate-pair'&&stat.nominated)s.rtt=Math.max(s.rtt,Math.round((stat.currentRoundTripTime||0)*1000))
++          if(stat.type!=='inbound-rtp')return
++          s.jitter=Math.max(s.jitter,Math.round((stat.jitter||0)*1000))
++          counters.bytes+=(stat.bytesReceived||0)+(stat.headerBytesReceived||0)
++          counters.received+=stat.packetsReceived||0
++          counters.lost+=Math.max(0,stat.packetsLost||0)
++        })
++        for(const k of ['bytes','received','lost'] as const)s[k]+=Math.max(0,counters[k]-(link.counters?.[k]??0))
++        link.counters=counters
++      }))
++      if(this.current()&&s.links)this.report?.(s)
++    }catch{ /* an in-flight connection may already have closed */ }
++    finally{this.reporting=false}
++  }
++  signal(from:string,data:unknown){
++    if(this.relay||!this.current())return
++    if(!data||typeof data!=='object'||!this.links.has(from)||document.hidden)return
++    const packet=data as Record<string,unknown>
++    if(typeof packet.id!=='string'||!/^\d{1,10}-\d{1,10}$/.test(packet.id))return
++    let link=this.links.get(from)!
++    const initiator=this.id<from
++    if(packet.kind==='ready'){
++      if(packet.id===link.theirs)return
++      if(link.theirs){
++        this.drop(from);link=this.create(from,link.volume)
++      }
++      link.theirs=packet.id
++      this.send(from,{kind:'ready',id:link.mine})
++      if(!initiator)return
++    }else{
++      if(packet.to!==link.mine || packet.id!==link.theirs || typeof packet.sdp!=='string'||!isDescription(packet.sdp))return
++      if(initiator?(packet.kind!=='answer'||link.pc.signalingState!=='have-local-offer'):
++        (packet.kind!=='offer'||link.pc.remoteDescription))return
++    }
++    if(link.pending)return
++    link.pending=true
++    void this.negotiate(from,link,packet).catch(()=>{
++      if(this.links.get(from)===link){this.drop(from);this.notify(tx('Nie udało się połączyć głosu.','Voice connection failed.'))}
++    }).finally(()=>{link.pending=false})
++  }
++  private async negotiate(from:string,link:Link,p:Record<string,unknown>){
++    const pc=link.pc
++    if(p.kind==='ready'){
++      link.sender=pc.addTransceiver('audio',{direction:'sendrecv'}).sender
++      await pc.setLocalDescription(await pc.createOffer())
++    }else{
++      await pc.setRemoteDescription({type:p.kind==='answer'?'answer':'offer',sdp:String(p.sdp)})
++      if(p.kind==='answer'){this.attach(link);return}
++      const first=pc.getTransceivers()[0]
++      first.direction='sendrecv'
++      link.sender=first.sender
++      await pc.setLocalDescription(await pc.createAnswer())
++      this.attach(link)
++    }
++    // Send a single complete description per direction; no candidate queue or global signaling room.
++    if(pc.iceGatheringState!=='complete'){
++      await new Promise<void>(resolve=>{
++        const finish=()=>{clearTimeout(timer);pc.onicegatheringstatechange=null;resolve()}
++        const timer=window.setTimeout(finish,2300)
++        pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')finish()}
++      })
++    }
++    if(this.links.get(from)!==link||!pc.localDescription)return
++    const {type,sdp}=pc.localDescription
++    this.send(from,{kind:type,id:link.mine,to:link.theirs,sdp})
++  }
++}
+diff --git a/src/near/client.ts b/src/near/client.ts
+new file mode 100644
+index 0000000..f6a742d
+--- /dev/null
++++ b/src/near/client.ts
+@@ -0,0 +1,170 @@
++import type {GameScene} from '../scenes/GameScene'
++import type {Action,Nearby,Speech,Snapshot,Point} from './types'
++import {active,pairLink} from './link'
++import {ended as showEnd} from './pair'
++import {diagnostics} from './diagnostics'
++import {Meetings} from './meetings'
++import {createCombat} from './fight'
++import {unpack,motionDecoder} from './wire'
++import {voiceMix} from '../music'
++import {NearUI} from './ui'
++import {NearAudio} from './audio'
++import {configureCombat,receiveCombat,clearCombat} from './combat'
++import {gestureNear,nearLabel,receivePoses,localPose,safeOutfit} from '../party/world'
++import {gear} from '../inventory'
++import {session} from '../quests'
++import {poziomPostaci} from '../content/historia'
++import {strojPostaci} from '../chibi/LudzikChibi'
++import {PX_PER_M} from '../map/CityMap'
++import {OSTROSC} from '../screen'
++import {tx} from '../i18n'
++
++// This opt-in, two-device room has no access to persistent game rewards.
++export function connect(game:GameScene,signal:AbortSignal){
++  const room=active
++  if(!room||signal.aborted||session.token!=='pilot:'+room.id)return
++  const id=room.id, decode=motionDecoder()
++  const host=id==='Gniewko'
++  const meetings=host?new Meetings({combat:createCombat()}):undefined
++  const life=new AbortController()
++  let timer=0,ended=false,look='',next=0,serial=0,previous='',sentAt=0
++  const local=meetings?.open({id},m=>queueMicrotask(()=>receive(m)))
++  const remote=meetings?.open({id:'Mira'},m=>link.send(m))
++  function reset(){
++    audio.update([]);voiceMix(false)
++    if(meetings&&remote){
++      meetings.handle(remote,{type:'pose',pose:null})
++      meetings.handle(remote,{type:'leave',kind:'voice'})
++      remote.seen.clear()
++    }else{
++      peers.clear();seats.clear();speaking.clear();receivePoses([],[],0,true)
++      look='';next=0;send({type:'leave',kind:'voice'})
++    }
++  }
++  const link=pairLink(room,m=>{
++    if(ended)return
++    if(meetings&&remote)meetings.handle(remote,m)
++    else receive(m)
++  },reason=>{finish();showEnd(reason)},reset)
++  let anchor:{x:number;y:number}|undefined, lastSpawn=0
++  async function move(d:number){
++    const base=anchor
++    if(!base||!game.scene.isActive()||game.city.loch||game.player.level!==0)return false
++    const radius=(d===200||d===300?d-1:d)*PX_PER_M
++    await game.city.ensure(base.x,base.y,radius+120)
++    if(ended||!game.scene.isActive())return false
++    for(let i=0;i<96;i++){
++      const a=i*Math.PI/48,x=base.x+radius*Math.cos(a),y=base.y+radius*Math.sin(a)
++      if(!game.city.isFree(x,y+5,5,5))continue
++      game.player.setPosition(x,y);pose();return true
++    }
++    throw Error('No safe tile')
++  }
++  function spawn(){
++    if(!host||!game.scene.isActive()||Date.now()-lastSpawn<20000||game.player.level!==0||
++        link.stats.distance===null||link.stats.distance>75)return false
++    const p=game.city.freeNear(game.player.x+9*PX_PER_M,game.player.y)
++    const e=game.spawnEnemy(p.x,p.y,undefined,'wielki_glut',true)
++    e.grupaUliczna=true;e.setData('worldSlot',['pilot',crypto.randomUUID()])
++    lastSpawn=Date.now();return true
++  }
++  diagnostics(game,life.signal,()=>({...link.stats,move,spawn}))
++  const send=(msg:unknown)=>{
++    if(ended)return
++    if(meetings&&local)meetings.handle(local,msg)
++    else link.send(msg as Record<string,unknown>)
++  }
++  const peers=new Map<string,Nearby>(),seats=new Map<string,number>()
++  const speaking=new Map<string,Speech & {end:number}>()
++  function point(uid:string):Point|null{
++    if(uid===id){
++      const p=game.partyHeroAnchor()
++      return p&&{x:p.x,y:p.y-p.height*.5}
++    }
++    const label=nearLabel(seats.get(uid)??-1)
++    if(!label||!game.scene.isActive())return null
++    const cam=game.cameras.main
++    return game.kameraTerenu?.worldToScreen(label.x,label.y)??{
++      x:(label.x-cam.worldView.x)*cam.zoomX/OSTROSC,y:(label.y-cam.worldView.y)*cam.zoomY/OSTROSC}
++  }
++  const action=(a:Action)=>{
++    if(a.type==='mutePeer')audio.mutePeer(a.to,a.value)
++    if(a.type==='mute')audio.mute(a.value)
++    if((a.type==='leave'&&a.kind==='voice')||(a.type==='voice'&&!a.value)||a.type==='block')audio.update([])
++    send(a)
++  }
++  const ui=new NearUI(action,point,()=>audio.unlock())
++  const audio=new NearAudio(id,(to,data)=>send({type:'signal',to,data}),s=>ui.notify(s),(from,on)=>ui.talking(from,on),undefined,sample=>send({type:'audioStats',sample}))
++  audio.bindMap(game.city,game.player)
++  function pose(){
++    if(ended)return
++    if(performance.now()>=next){
++      const body=JSON.stringify({name:session.name,level:poziomPostaci(session.exp),outfit:safeOutfit(strojPostaci(session.look,session.name,gear.equip))})
++      if(look!==body){look=body;send({type:'look',...JSON.parse(body)})}
++      next=performance.now()+2000
++    }
++    const p=game.city.loch?null:localPose()
++    const packet=p&&{...p,activity:game.pojazd?'bike':document.getElementById('shop')?'shop':document.querySelector('.k-valve')?'bag':undefined}
++    const key=JSON.stringify(packet),now=performance.now()
++    const gap=key===previous?1500:p?.attack||p?.attacks?120:game.pojazd?190:p?.walking?235:0
++    if(now-sentAt<gap&&previous&&!!p===(previous!=='null'))return
++    sentAt=now;previous=key;send({type:'pose',pose:packet})
++  }
++  function apply(m:Snapshot & {gone:string[],quality:'normal'|'low'|'off'}){
++    const now=performance.now()
++    for(const k of m.gone){peers.delete(k);seats.delete(k);speaking.delete(k)}
++    for(const packet of m.peers){
++      const q=unpack(decode(packet),peers)
++      if(!seats.has(q.id))seats.set(q.id,++serial)
++      peers.set(q.id,q)
++    }
++    const all=[...peers.values()].sort((a,b)=>a.distance-b.distance)
++    const actors=all.map(p=>({...p,seat:seats.get(p.id)!,self:false}))
++    if(!game.city.loch)receivePoses(actors.map(({seat,pose})=>({seat,pose,ageMs:0})),[...actors,{...m.self,seat:0,self:true}],0,true)
++    ui.update({...m,peers:all})
++    if(all[0])anchor=game.city.fromLatLon(all[0].pose.lat,all[0].pose.lon)
++    link.stats.distance=all[0]?.distance??null
++    link.stats.voice=all.some(p=>p.voice)
++    voiceMix(link.stats.voice)
++    audio.update(all.map(p=>{
++      const s=speaking.get(p.id),talking=!!s&&s.end>now
++      const a=point(p.id),w=game.cameras.main.width/OSTROSC
++      const pos=game.city.fromLatLon(p.pose.lat,p.pose.lon)
++      const ground=p.pose.walking&&p.distance<60&&game.city.roadWithin(pos.x,pos.y,3)?'stone' as const:'soft' as const
++      return {id:p.id,distance:p.distance,voice:p.voice,walking:p.pose.walking,ground,position:{x:pos.x,y:pos.y,level:p.pose.level},pan:a?Math.max(-1,Math.min(1,2*a.x/w-1)):0,
++        speaking:talking,attacking:!!p.pose.attack,activity:talking&&s.mode==='emote'?
++          ({'0':'wave','1':'laugh','8':'help'} as const)[s.text as '0'|'1'|'8']:
++          (p.pose as {activity?:'bike'|'bag'|'shop'}).activity}
++    }),m.quality)
++  }
++  function receive(m:any){
++    if(ended)return
++    switch(m.type){
++      case 'state':apply(m);break
++      case 'combat':receiveCombat(m);break
++      case 'signal':audio.signal(m.from,m.data);break
++      case 'speech':if(m.mode==='emote')gestureNear(m.id===id?0:seats.get(m.id),Number(m.text));speaking.set(m.id,{...m,end:performance.now()+1200});ui.speech(m);break
++      case 'notice':ui.notify(tx(m.pl,m.en));break
++    }
++  }
++  const unlock=()=>audio.unlock()
++  const tick=window.setInterval(()=>meetings?.tick(),240)
++  const finish=()=>{
++    if(ended)return
++    ended=true
++    life.abort();link.close();clearInterval(tick)
++    if(local)meetings?.close(local)
++    if(remote)meetings?.close(remote)
++    clearInterval(timer);clearCombat();voiceMix(false);receivePoses([],[],0,true);ui.close();audio.close()
++    window.removeEventListener('pointerdown',unlock,true)
++    document.removeEventListener('visibilitychange',pose)
++    window.removeEventListener('pagehide',finish)
++    signal.removeEventListener('abort',finish)
++
++  }
++  window.addEventListener('pointerdown',unlock,true)
++  document.addEventListener('visibilitychange',pose)
++  window.addEventListener('pagehide',finish)
++  signal.addEventListener('abort',finish,{once:true})
++  configureCombat(id,send);pose();timer=window.setInterval(pose,60)
++}
+diff --git a/src/near/combat.ts b/src/near/combat.ts
+new file mode 100644
+index 0000000..fa48ff2
+--- /dev/null
++++ b/src/near/combat.ts
+@@ -0,0 +1,92 @@
++import type {CombatCommand, CombatResult,CombatEnemy} from '../party/combatProtocol';
++import type {SharedDeath} from '../party/combatRewards';
++import {offline} from '../api';
++
++// Ephemeral pilot. No Postgres RPCs, device saves or transferable awards.
++export const isPilot=(token:string)=>offline.demo && token?.startsWith('pilot:');
++type Send=(message:unknown)=>void;
++type Site={key:string;lat:number;lon:number};
++type Reply={nearby?:Site[];unpaid?:CombatEnemy[];type:'combat';rid:string;seat:number;results?:CombatResult[];approved?:boolean;error?:string};
++type Arena={uid:string;room:string;seat:number;size:number;send:Send};
++let arena:Arena|undefined;
++const pending=new Map<string,(r?:Reply)=>void>();
++type History={token:string;holder:string;paid:Set<string>;busy:Set<string>};
++let current:History|undefined;
++function history(token:string){
++  if(current?.token!==token){
++    current={token,holder:crypto.randomUUID(),paid:new Set(),busy:new Set()};
++  }
++  return current;
++}
++function acknowledge(a:Arena,deathId:string,attempt:string){
++  // If the server is down, discovery replays this ACK from memory.
++  void request(a,{saved:{deathId,attempt}}).catch(()=>{});
++}
++
++export function configureCombat(uid:string,send:Send){
++  if(arena?.uid===uid){arena.send=send;return}
++  clearCombat();
++  arena={uid,room:'near-open',seat:0,size:2,send};
++}
++export function clearCombat(){
++  arena=undefined;
++  for(const respond of pending.values())respond();
++}
++export const openCombat=(token:string)=>isPilot(token)?arena:undefined;
++export function receiveCombat(msg:Reply){
++  if(msg?.type==='combat')pending.get(msg.rid)?.(msg);
++}
++function request(a:Arena,data:object){
++  return new Promise<Reply>((resolve,reject)=>{
++    const rid=crypto.randomUUID();
++    const timer=setTimeout(()=>pending.get(rid)?.(),3500);
++    pending.set(rid,r=>{
++      clearTimeout(timer);
++      pending.delete(rid);
++      if(arena!==a||!r||r.error||!Number.isSafeInteger(r.seat))reject(Error('M20 unavailable'));
++      else{a.seat=r.seat;resolve(r)}
++    });
++    try{a.send({type:'combat',rid,...data})}
++    catch{pending.get(rid)?.()}
++  });
++}
++export async function combatFrame(a:Arena,commands:CombatCommand[]){
++  const r=await request(a,{commands});
++  if(!Array.isArray(r.results))throw Error('M20 invalid reply');
++  return r.results;
++}
++export async function discoverCombat(a:Arena,token:string,alreadyPaid:(e:CombatEnemy)=>boolean){
++  const h=history(token);
++  const r=await request(a,{discover:true,holder:h.holder});
++  const unpaid:CombatEnemy[]=[];
++  for(const enemy of r.unpaid??[]){
++    const id=enemy.deathId;
++    if(!id||h.busy.has(id))continue;
++    if(h.paid.has(id))acknowledge(a,id,h.holder);
++    else if(alreadyPaid(enemy)){
++      const claim={deathId:id,enemyKey:enemy.enemyKey,attempt:h.holder};
++      const approved=await request(a,{claim});
++      if(approved.approved)acknowledge(a,id,h.holder);
++    }else unpaid.push(enemy);
++  }
++  return {sites:r.nearby??[],unpaid};
++}
++export async function settleNear(token:string,death:SharedDeath,kind:string,apply:()=>boolean){
++  const a=openCombat(token);
++  if(!a||!death.enemyKey.startsWith(kind+'|'))return 'unavailable';
++  const h=history(token),id=death.deathId;
++  if(h.paid.has(id)){acknowledge(a,id,h.holder);return 'duplicate'}
++  if(h.busy.has(id))return 'duplicate';
++  h.busy.add(id);
++  try{
++    const reply=await request(a,{claim:{...death,attempt:h.holder}});
++    if(!reply.approved||openCombat(token)!==a||current!==h)return 'unavailable';
++    h.paid.add(id);
++    if(!apply()){
++      h.paid.delete(id);
++      return 'skipped';
++    }
++    acknowledge(a,id,h.holder);
++    return 'staged';
++  }finally{h.busy.delete(id)}
++}
+diff --git a/src/near/crowd.ts b/src/near/crowd.ts
+new file mode 100644
+index 0000000..7836a55
+--- /dev/null
++++ b/src/near/crowd.ts
+@@ -0,0 +1,43 @@
++/** Use game postupdate times, including worker contention and composition.
++ * Pause gaps do not count as slow frames. Hysteresis keeps labels stable. */
++export class CrowdBudget {
++  private names: {x:number;y:number;w:number;h:number}[] = [];
++  /** Coordinates are rotated with the camera, in map units around the hero's
++   * feet. Keep the centre clear and avoid collisions between ordinary names. */
++  placeName(x:number, bottom:number, w:number, h:number, height:number, priority:boolean) {
++    if (this.labels === Infinity) return true;
++    const y = bottom-h/2;
++    if (!priority) {
++      if (Math.abs(x)<w/2+height*.35 && bottom>-height && bottom-h<0) return false;
++      for (const n of this.names)
++        if (Math.abs(x-n.x)<(w+n.w)/2+1 && Math.abs(y-n.y)<(h+n.h)/2+.5) return false;
++    }
++    this.names.push({x,y,w,h});
++    return true;
++  }
++  private start = 0;
++  private frames = 0;
++  private last = 0;
++  private slow = false;
++  labels = Infinity;
++  full = Infinity;
++  trim = false;
++  tick(now:number, count:number, mobile:boolean) {
++    this.names.length = 0;
++    if (!this.last || now-this.last > 500) {
++      this.start = now;
++      this.frames = 0;
++    } else this.frames++;
++    if (now-this.start >= 1000) {
++      const ms = (now-this.start)/this.frames;
++      if (ms > 30) this.slow = true;
++      if (ms < 22) this.slow = false;
++      this.start = now;
++      this.frames = 0;
++    }
++    this.last = now;
++    this.trim = this.slow || mobile;
++    this.labels = count <= 10 ? Infinity : this.trim ? 8 : 16;
++    this.full = count <= 10 ? Infinity : this.trim ? 4 : 8;
++  }
++}
+diff --git a/src/near/diagnostics.ts b/src/near/diagnostics.ts
+new file mode 100644
+index 0000000..38cb746
+--- /dev/null
++++ b/src/near/diagnostics.ts
+@@ -0,0 +1,112 @@
++import type { GameScene } from '../scenes/GameScene';
++import { letGo } from '../guard';
++import { tx } from '../i18n';
++
++interface Stats {
++  id: string;
++  ping: number;
++  transport: string;
++  sent: number;
++  received: number;
++  distance: number | null;
++  voice: boolean;
++  pause: () => void;
++  move: (distance:number)=>Promise<boolean>;
++  spawn: ()=>boolean;
++}
++
++export function diagnostics(game: GameScene, signal: AbortSignal, stats: () => Stats) {
++  if (signal.aborted) return;
++  const root = document.createElement('aside');
++  root.id = 'pilot-stats';
++  root.style.cssText = 'position:fixed;bottom:calc(5px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:7;color:#ffe8b5;text-align:center;font:700 14px/1.35 "Alegreya Sans",sans-serif;pointer-events:none;user-select:none';
++  const button = (text: string) => {
++    const b = document.createElement('button');
++    b.type = 'button';
++    b.textContent = text;
++    b.style.cssText = 'border:1px solid #d59d48;border-radius:6px;min-height:32px;padding:4px 10px;background:#30261fea;color:#ffe8b5;box-shadow:0 2px 0 #16110c;touch-action:manipulation;cursor:pointer;font:inherit;pointer-events:auto';
++    return b;
++  };
++  const toggle = button(tx('Test sieci', 'Network test'));
++  const box = document.createElement('div');
++  box.id = 'pilot-values';
++  box.style.cssText = 'border:2px solid #c4924c;border-radius:8px;padding:8px;background:#241d1af5;color:#ffefcd;margin-bottom:5px;text-align:left;pointer-events:auto;min-width:195px;max-width:245px;overflow-wrap:anywhere';
++  box.hidden = true;
++  toggle.setAttribute('aria-controls', box.id);
++  toggle.setAttribute('aria-expanded', 'false');
++  const values = document.createElement('div');
++  values.style.cssText = 'white-space:pre-line;font-variant-numeric:tabular-nums;margin:0 0 6px';
++  const test = button(tx('Rozłącz na 10 s', 'Go offline for 10 s'));
++  const quit = button(tx('Wyjdź', 'Exit'));
++  quit.style.marginLeft = '6px';
++  const tools=document.createElement('div')
++  tools.style.cssText='max-width:230px;display:flex;flex-wrap:wrap;gap:3px;margin:6px 0'
++  const note=document.createElement('div')
++  note.style.maxWidth='224px'
++  for(const dist of [14,200,300,400,550]){
++    const b=button(dist+' m')
++    b.onclick=async()=>{
++      if(tools.inert)return
++      tools.inert=true
++      try{
++        const ok=await stats().move(dist)
++        note.textContent=ok?tx('Przeniesiono postać.','Moved.'):tx('Podejdź bliżej drugiej postaci.','Get closer to your partner.')
++      }catch{note.textContent=tx('Brak wolnego miejsca.','No free space.')}
++      finally{tools.inert=false}
++    }
++    tools.append(b)
++  }
++  if(stats().id==='Gniewko'){
++    const spawn=button(tx('Przywołaj wroga','Spawn enemy'))
++    spawn.onclick=()=>{note.textContent=stats().spawn()?tx('Wróg w pobliżu.','Enemy nearby.'):tx('Poczekaj lub podejdź bliżej.','Wait or move closer.')}
++    tools.append(spawn)
++  }
++  box.style.maxHeight='60vh';box.style.overflowY='auto'
++  box.append(values,tools,note,test,quit);
++  root.append(box, toggle);
++  document.body.append(root);
++
++  let pausedUntil = 0;
++  const refresh = () => {
++    if (box.hidden) return;
++    const s = stats();
++    const ms = Number.isFinite(s.ping) && s.ping >= 0 ? Math.round(s.ping) + ' ms' : '—';
++    const m = s.distance === null ? '—' : Math.round(s.distance) + ' m';
++    const kb = (n: number) => (n / 1000).toFixed(1);
++    values.textContent = [
++      s.id + ' · ' + s.transport,
++      Math.round(game.game.loop.actualFps) + ' FPS  ·  ' + ms,
++      '↑ ' + kb(s.sent) + ' kB   ↓ ' + kb(s.received) + ' kB',
++      tx('Odległość ', 'Distance ') + m + ' · ' + (s.voice ? tx('Głos', 'Voice') : tx('Cisza', 'Silent')),
++    ].join('\n');
++    const left = Math.ceil((pausedUntil - performance.now()) / 1000);
++    test.disabled = left > 0;
++    test.textContent = left > 0 ? tx('Powrót za ', 'Back in ') + left + ' s' : tx('Rozłącz na 10 s', 'Go offline for 10 s');
++  };
++  const show = (open: boolean) => {
++    box.hidden = !open;
++    toggle.setAttribute('aria-expanded', String(open));
++    toggle.textContent = open ? tx('Schowaj', 'Hide') : tx('Test sieci', 'Network test');
++    refresh();
++  };
++  toggle.onclick = () => show(!!box.hidden);
++  test.onclick = () => {
++    if (performance.now() < pausedUntil) return;
++    pausedUntil = performance.now() + 10000;
++    stats().pause();
++    refresh();
++  };
++  quit.onclick = () => { letGo(); location.replace('/'); };
++  root.onkeydown = e => {
++    if (e.key === 'Escape') show(false);
++    e.stopPropagation();
++  };
++  for (const event of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keyup', 'click']) {
++    root.addEventListener(event, e => e.stopPropagation(), {signal});
++  }
++  document.addEventListener('pointerdown', e => {
++    if (!box.hidden && !root.contains(e.target as Node)) show(false);
++  }, {signal, capture:true});
++  const timer = window.setInterval(refresh, 500);
++  signal.addEventListener('abort', () => { clearInterval(timer); root.remove(); }, {once:true});
++}
+diff --git a/src/near/encounter.ts b/src/near/encounter.ts
+new file mode 100644
+index 0000000..40e99ea
+--- /dev/null
++++ b/src/near/encounter.ts
+@@ -0,0 +1,8 @@
++import {gear,item} from '../inventory'
++// High-tier gear has not been issued by the pilot. Use only a server-known
++// loan equivalent, including for spells fired with another weapon equipped.
++export function loanWeapon(ranged:boolean){
++  const main=gear.equip.bron;
++  if(ranged)return item(main)?.rodzaj==='magia'?'rozdzka_szkolna':'luk_rekruta';
++  return !main?'fists':main==='kijek'?'kijek':'miecz_rekruta';
++}
+diff --git a/src/near/fight.ts b/src/near/fight.ts
+new file mode 100644
+index 0000000..67149bf
+--- /dev/null
++++ b/src/near/fight.ts
+@@ -0,0 +1,6 @@
++import {ENEMY_KINDS} from '../objects/Slime';
++import {createArena} from './arena.js';
++
++export function createCombat(clock=Date.now){
++  return createArena(ENEMY_KINDS,clock);
++}
+diff --git a/src/near/gesture.ts b/src/near/gesture.ts
+new file mode 100644
+index 0000000..dd5722f
+--- /dev/null
++++ b/src/near/gesture.ts
+@@ -0,0 +1,64 @@
++// The wire contains the existing emote index only. All joints are local model
++// coordinates relative to the waist, never drawing instructions from a peer.
++type Hand = [number, number, number];
++type Data = Record<string, unknown>;
++type Body = { przysiad?: number; przechyl?: number; pochyl?: number; glowaSkret?: number; wykrok?: number; unos?: number };
++const rest: Hand = [-3.6, -1.4, .45];
++const pose = (prawa: Hand, body: Body = {}, lewa = rest) => ({...body, poza:{typ:'gest', prawa, lewa}});
++const both = ([x,y,z]: Hand, body: Body = {}) => pose([x,y,z], body, [-x,y,z]);
++const clips = [
++  // In the same order as gestures() in uiArt. Reuse poses across beats to
++  // keep a wave or an applause down to three worker jobs even on a cold cache.
++  ['0121210', pose([5,1,1]),pose([4.5,4.5,1.3],{przechyl:-.08}),pose([5.9,3,1.1],{przechyl:.07})], // wave
++  ['0121210', both([2,0,2.5]),both([1.5,.4,2.7],{pochyl:-.12}),both([1.4,.4,2.9],{pochyl:.17,przysiad:.46})], // laugh
++  ['012210', both([3,1,2.1],{przysiad:.5}),both([5,2.7,1],{unos:1.2}),both([3.2,2.5,2.9],{pochyl:-.11})], // surprise
++  ['0121010', pose([3.4,0,2]),pose([3.1,1,2.5],{pochyl:.17}),pose([3,1,3],{pochyl:.28,przysiad:.2})], // agree
++  ['0120120',both([4,-.7,1]),both([4,1,2],{przysiad:.4,pochyl:.15}),both([4.2,-1,1],{wykrok:.35,przysiad:.65})], // anger
++  ['0122210',pose([3,0,2]),pose([2,1.4,3]),pose([.45,2.4,3.8],{pochyl:.08,przechyl:.07})], // quiet
++  ['0122210',pose([3,.2,2]),pose([2,1.6,3],{pochyl:-.06},[-4,1,1]),pose([.9,2.6,3.8],{pochyl:-.18},[-5.2,3.5,1])], // yawn
++  ['0122210',both([2,.4,2]),both([1,1,2.8],{pochyl:.21}),both([.75,1,2.8],{pochyl:.47,przysiad:.45})], // bow
++  ['0121210',both([5,1,1],{przysiad:.55}),both([4.7,4.3,.7],{przechyl:.15,unos:.7}),both([5,3.6,1.5],{przechyl:-.15})], // help
++  ['0122120',pose([3,0,1.5]),pose([3,1.3,2],{glowaSkret:.24}),pose([5.5,1.5,1.9],{glowaSkret:.5,przechyl:.1})], // direction
++  ['0121210',both([3,1,2]),pose([2,1.6,3.5],{wykrok:.65},[-2,1.3,2]),pose([2,1.3,2],{wykrok:-.65},[-2,1.6,3.5])], // fight
++  ['012101210',pose([3,1,2.8],{wykrok:.75,pochyl:.19},[-3,0,-2.5]),both([3,-.6,.5],{pochyl:.16,unos:.6}),pose([3,0,-2.5],{wykrok:-.75,pochyl:.19},[-3,1,2.8])], // run
++  ['0121210',both([3.5,0,2]),both([3,1,2.7],{glowaSkret:-.5,przechyl:-.05}),both([3,1,2.7],{glowaSkret:.5,przechyl:.05})], // decline
++  ['0122120',both([5,1,1],{przysiad:.4}),both([5.4,2.1,1]),both([4.7,3.9,1.1],{pochyl:-.08})], // strength
++  ['012121210',both([2.8,0,2]),both([3.4,1.4,2.8]),both([.76,1.4,3],{przysiad:.16})], // applause
++  ['0122120',pose([3,-.3,2]),pose([1,.8,2.8],{pochyl:.14}),pose([5,3.7,1.5],{przechyl:-.09,wykrok:.3})], // luck
++] as const;
++
++export class Gesture {
++  readonly index: number;
++  private since?: number;
++  private requested: number;
++  private base?: Data;
++  private poses: Data[] = [];
++  done = false;
++  constructor(index: number, now = performance.now()) {
++    this.index = index;
++    this.requested = now;
++    this.done = !Number.isInteger(index) || index < 0 || index >= clips.length;
++  }
++
++  sample<T>(base: Data, queue: (o:Data, priority:number) => T|undefined, own: boolean, now: number): T|undefined {
++    if (this.done) return;
++    const [score,...poses] = clips[this.index];
++    const beat = this.since === undefined ? 0 : Math.floor((now-this.since)/170);
++    if (beat >= score.length || now-this.requested >= 2400) { this.done = true; return; }
++    if (this.base !== base) {
++      this.base = base;
++      const eq = {...base.eq as Data};
++      delete eq.bron; delete eq.druga;
++      const outfit: Data = {...base,eq};
++      for (const k of ['oddech','bron','oburacz','tarcza','warstwaBroni']) delete outfit[k];
++      this.poses = poses.map(p=>({...outfit,...p}));
++    }
++    const pr = own ? 43 : 29.6;
++    const current = queue(this.poses[+score[beat]],pr);
++    if (current && this.since === undefined) this.since = now;
++    if (beat < 2) for (let i=beat+1; i<3; i++) queue(this.poses[i],pr-.05*i);
++    return current;
++  }
++}
++export let ownGesture: Gesture|undefined;
++export function setOwnGesture(g?:Gesture) { ownGesture = g; }
+diff --git a/src/near/link.ts b/src/near/link.ts
+new file mode 100644
+index 0000000..b3821d1
+--- /dev/null
++++ b/src/near/link.ts
+@@ -0,0 +1,160 @@
++import {rpc} from '../api'
++
++export type Identity='Gniewko'|'Mira'
++type Reply={ticket?:string;invite?:string;waiting?:boolean;slow?:boolean;seq:number;data:string;sent:number;ack:number;remaining:number;bytes:number}
++export function exchange(op:string,ticket:string,seq=0,ack=0,data='',bearer?:string){
++  return rpc<Reply|null>('near37_exchange',{p_op:op,p_ticket:ticket,p_seq:seq,p_ack:ack,p_data:data},false,bearer,AbortSignal.timeout(9000))
++}
++export const iceServers=[{urls:'stun:stun.cloudflare.com:3478'}]
++const enc=new TextEncoder(),dec=new TextDecoder()
++export const base64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
++export const binary=(s:string)=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),v=>v.charCodeAt(0))
++type Frame=Record<string,unknown>
++type Packet={ice?:RTCIceCandidateInit;sdp?:RTCSessionDescriptionInit;msg?:Frame;ping?:number;pong?:number}
++type Channel={id:Identity;ticket:string;key:CryptoKey;expires:number}
++export let active:Channel|undefined
++export async function activate(id:Identity,ticket:string,secret:string){
++  const key=await crypto.subtle.importKey('raw',binary(secret),'AES-GCM',false,['encrypt','decrypt'])
++  active={id,ticket,key,expires:Date.now()+3600000}
++}
++// One encrypted, acknowledged mailbox in each direction during negotiation or
++// network failure. The ordered data channel takes over once the mailboxes drain.
++export function pairLink(room:Channel,onFrame:(m:Frame)=>void,stop:(reason:string)=>void,disconnect:()=>void){
++  const host=room.id==='Gniewko', out:Packet[]=[],candidates:RTCIceCandidateInit[]=[]
++  let pc:RTCPeerConnection|undefined,dc:RTCDataChannel|undefined
++  let ended=false,until=0,heard=Date.now()+30000,waiting=false,lastPing=0,lastSync=0
++  let seq=0,ack=0,relay='',due=0,failed=0
++  const stats={id:room.id,transport:'HTTPS',sent:0,received:0,ping:0,voice:false,distance:null as number|null,pause:()=>{
++    until=Date.now()+10000;lost()
++  }}
++  function close(){
++    if(ended)return
++    ended=true;clearTimeout(due);clearInterval(watch);dc?.close();pc?.close()
++    window.removeEventListener('pagehide',leave)
++  }
++  function leave(){
++    close()
++    void rpc('near37_exchange',{p_op:'stop',p_ticket:room.ticket,p_seq:0,p_ack:0,p_data:''},true).catch(()=>{})
++  }
++  function finish(msg:string){close();stop(msg)}
++  function lost(){
++    if(waiting)return
++    waiting=true;disconnect()
++    out.length=0
++    dc?.close();pc?.close();pc=undefined;dc=undefined
++    stats.transport='Wznawianie…'
++  }
++  function drain(){
++    if(dc?.readyState!=='open'||relay||out.some(p=>p.ice||p.sdp))return
++    while(out.length&&dc.bufferedAmount<65536){
++      const raw=JSON.stringify(out[0])
++      try{dc.send(raw);stats.sent+=enc.encode(raw).length;out.shift()}catch{dc.close();break}
++    }
++  }
++  function post(p:Packet){
++    if(ended||Date.now()<until)return
++    if(dc?.readyState==='open'&&!relay&&!out.length&&dc.bufferedAmount<65536&&!p.sdp&&!p.ice){
++      const raw=JSON.stringify(p)
++      try{dc.send(raw);stats.sent+=enc.encode(raw).length;return}catch{dc.close()}
++    }
++    if(out.length>=120)return finish('Zbyt wolne połączenie. Uruchom test ponownie.')
++    if(p.msg?.type==='pose'){
++      const prev=out.findIndex(x=>x.msg?.type==='pose')
++      if(prev>=0)out.splice(prev,1)
++    }
++    out.push(p)
++  }
++  async function accept(p:Packet){
++    if(ended||Date.now()<until)return
++    heard=Date.now();waiting=false
++    if(p.ping)post({pong:p.ping})
++    if(p.pong)stats.ping=Math.max(0,Date.now()-p.pong)
++    if(p.msg){onFrame(p.msg);return}
++    const peer=pc
++    if(!peer)return
++    try{
++      if(p.ice){
++        if(!peer.remoteDescription)candidates.push(p.ice)
++        else await peer.addIceCandidate(p.ice)
++      }
++      if(p.sdp){
++        await peer.setRemoteDescription(p.sdp)
++        for(const c of candidates.splice(0))await peer.addIceCandidate(c)
++        if(p.sdp.type==='offer'){
++          await peer.setLocalDescription(await peer.createAnswer())
++          post({sdp:peer.localDescription!.toJSON()})
++        }
++      }
++    }catch{ /* Data can still travel via the authenticated mailbox. */ }
++  }
++  function bind(channel:RTCDataChannel){
++    dc=channel
++    channel.onmessage=e=>{
++      if(typeof e.data!=='string'||e.data.length>65536)return
++      stats.received+=enc.encode(e.data).length
++      try{void accept(JSON.parse(e.data))}catch{channel.close()}
++    }
++  }
++  const check=async()=>{
++    if(ended)return
++    try{
++      if(Date.now()<until)return
++      const direct=dc?.readyState==='open'&&Date.now()-room.expires+3600000>45000
++      drain()
++      if(direct&&!out.length&&!relay&&Date.now()-lastSync<10000)return
++      if(!relay&&out.length){
++        const batch:Packet[]=[]
++        let size=0
++        while(out.length){
++          const n=enc.encode(JSON.stringify(out[0])).length+1
++          if(n>35000)return finish('Zbyt duża wiadomość testowa.')
++          if(size+n>35000)break
++          size+=n;batch.push(out.shift()!)
++        }
++        const iv=crypto.getRandomValues(new Uint8Array(12))
++        const body=await crypto.subtle.encrypt({name:'AES-GCM',iv},room.key,enc.encode(JSON.stringify(batch)))
++        relay=base64(iv)+'.'+base64(new Uint8Array(body));seq++
++      }
++      lastSync=Date.now()
++      const a=await exchange('sync',room.ticket,seq,ack,relay)
++      if(ended)return
++      if(!a)return finish('Sesja zakończona lub wyczerpano limit próby.')
++      if(a.slow||a.waiting)return
++      failed=0
++      if(a.ack===seq&&relay){stats.sent+=relay.length;relay='';drain()}
++      if(a.seq===ack+1&&a.data){
++        const [iv,body]=a.data.split('.')
++        const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:binary(iv)},room.key,binary(body))
++        const messages:Packet[]=JSON.parse(dec.decode(raw))
++        stats.received+=a.data.length
++        ack=a.seq
++        for(const m of messages)await accept(m)
++      }
++    }catch{
++      failed++
++      if(failed>8)return finish('Nie udało się odzyskać połączenia.')
++    }finally{
++      if(!ended)due=window.setTimeout(check,failed?Math.min(3000,failed*600):220)
++    }
++  }
++  const watch=window.setInterval(()=>{
++    if(ended)return
++    const t=Date.now()
++    if(t>=room.expires)return finish('Minęła godzina. Rozpocznij nową próbę.')
++    if(t-heard>5500)lost()
++    if(t<until)return
++    if(!waiting)stats.transport=dc?.readyState==='open'?'WebRTC':'HTTPS'
++    if(t-lastPing>1400){lastPing=t;post({ping:t})}
++  },250)
++  window.addEventListener('pagehide',leave)
++  try{
++    const peer=pc=new RTCPeerConnection({iceServers})
++    peer.onicecandidate=e=>{if(e.candidate)post({ice:e.candidate.toJSON()})}
++    if(host){
++      bind(peer.createDataChannel('exp37'))
++      void peer.createOffer().then(o=>peer.setLocalDescription(o)).then(()=>post({sdp:peer.localDescription!.toJSON()})).catch(()=>{})
++    }else peer.ondatachannel=e=>bind(e.channel)
++  }catch{ /* Browser disallows peer connections. */ }
++  void check()
++  return {send:(msg:Frame)=>post({msg}),close,leave,stats}
++}
+diff --git a/src/near/meetings.ts b/src/near/meetings.ts
+new file mode 100644
+index 0000000..721e709
+--- /dev/null
++++ b/src/near/meetings.ts
+@@ -0,0 +1,329 @@
++// The private pilot host owns just the paired avatars, never a copy of the map.
++// Room state lives only until the host leaves. No external storage, audio or billing API.
++import type { Person, Invite, Speech } from './types'
++import type { Pose } from '../party/world'
++
++type Payload = Record<string, unknown>
++type Kind = 'party'|'voice'
++type Position = Pose & { scope:'street', v:number[], activity?:string }
++type Fight = {handle:(id:string,pos:Position|null,msg:Payload)=>unknown, disconnect?:(id:string)=>void}
++type Pending = {id:string,kind:Kind,from:User,to:User,all:User[],votes:Set<User>,expires:number}
++type Cache = {version:number,flags:number,pos:Position,from:Position,sent:number}
++type User = Person & {
++  send:(m:Payload)=>void, pos:Position|null, key:string, stamp:number, version:number,
++  party?:Set<User>, voice?:Set<User>, request?:Pending, voiceEnabled:boolean, muted:boolean,
++  blocked:Set<string>, seen:Map<string,Cache>, gone:Set<string>, nextInvite:number, nextCall:number,
++  nextSpeech:number, nextLook:number, frame:string, lastSent:number
++}
++type Limits = {until:number,reset:number,no:number,miss:number}
++const warsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',
++  day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
++function localMinutes(ms:number){
++  const [y,m,d,h,min]=warsaw.format(ms).match(/\d+/g)!.map(Number)
++  return Date.UTC(y,m-1,d,h,min)
++}
++export function resetAt(now:number,nextDay=false){
++  const local=localMinutes(now)
++  let target=Math.floor(local/86400000)*86400000+(4*60+23)*60000
++  if(nextDay || local>=target)target+=86400000
++  let utc=target
++  for(let i=0;i<3;i++)utc+=target-localMinutes(utc)
++  return utc
++}
++const key=(a:User,b:User)=>a.id+'>'+b.id
++const blocked=(a:User,b:User)=>a.blocked.has(b.id)||b.blocked.has(a.id)
++const rad=Math.PI/180, earth=6371008.8
++const clean=(s:unknown)=>typeof s==='string'?s.normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu,'').trim().slice(0,120):''
++const obj=(x:unknown):x is Payload=>!!x&&typeof x==='object'&&!Array.isArray(x)
++const within=(x:unknown,n:number)=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=n
++const ranges={say:80,whisper:10,shout:150,quick:80,emote:80,call:150}
++function position(q:unknown):Position|null{
++  if(!obj(q)||!within(q.lat,90)||!within(q.lon,180)||!within(q.angle,3.15)||!within(q.lift,128)||
++     typeof q.walking!=='boolean'||(q.level!==0&&q.level!==1&&q.level!==-1))return null
++  const p=q as Pose & {activity?:string}
++  const a=p.lat*rad,b=p.lon*rad,r=earth*Math.cos(a)
++  return {lat:p.lat,lon:p.lon,angle:p.angle,lift:p.lift,walking:p.walking,level:p.level,
++    attack:p.attack,attackKind:p.attackKind,attackAngle:p.attackAngle,attacks:p.attacks,activity:p.activity,
++    scope:'street',v:[r*Math.cos(b),r*Math.sin(b),earth*Math.sin(a)]}
++}
++function meters(a:Position|null,b:Position|null){
++  if(!a||!b||(a.level===-1)!==(b.level===-1))return Infinity
++  const [x,y,z]=a.v,[i,j,k]=b.v
++  return 2*earth*Math.asin(Math.min(1,Math.hypot(x-i,y-j,z-k)/(2*earth)))
++}
++const cell=(p:Position)=>p.v.map(i=>Math.floor(i/500))
++const fresh=(u:User,t:number)=>!!u.pos&&t-u.stamp<3000
++const adjacent=(a:User,b:User,d:number,t:number)=>fresh(a,t)&&fresh(b,t)&&!blocked(a,b)&&meters(a.pos,b.pos)<=d
++const profile=(u:User):Person=>({id:u.id,name:u.name,outfit:u.outfit,level:u.level,child:false})
++
++// An in-memory estimate for a single pilot room. Thresholds never activate a paid relay.
++class VoiceBudget {
++  private limit:number
++  private samples=new Map<string,number>()
++  private estimated=0
++  private measured=0
++  private last=0
++  private streams=0
++  constructor(limit:number){
++    if(!Number.isSafeInteger(limit)||limit<=0)throw Error('Invalid quota')
++    this.limit=limit
++  }
++  observe(id:string,s:unknown,now:number){
++    if(!obj(s)||typeof s.bytes!=='number'||!Number.isSafeInteger(s.bytes)||s.bytes<0||s.bytes>2**21||
++      now-(this.samples.get(id)??-Infinity)<300)return
++    this.samples.set(id,now)
++    this.measured+=s.bytes
++  }
++  forget(id:string){this.samples.delete(id)}
++  tick(streams:number,now:number){
++    this.estimated+=Math.max(0,now-this.last)*8*this.streams
++    this.last=now;this.streams=streams
++    return this.state
++  }
++  get state(){
++    const bytes=Math.max(this.estimated,this.measured),limit=this.limit
++    const stage=[95,90,85,80,70,50].find(n=>bytes>=limit*n/100)??0
++    return {bytes,limit,stage,quality:stage>=95?'off':stage>=80?'low':'normal',
++      maxPeople:stage>=95?0:stage>=85?2:6,allowNew:stage<90}
++  }
++}
++
++export class Meetings {
++  readonly users=new Map<string,User>()
++  readonly budget:VoiceBudget
++  readonly reports=new Map<string,{time:number,reason:string}>()
++  private blocked=new Map<string,Set<string>>()
++  private limits=new Map<string,Limits>()
++  private requests=new Set<Pending>()
++  private absence=new Map<string,number>()
++  private clock:()=>number
++  private combat?:Fight
++
++  constructor({combat,clock=Date.now,limit=1_000_000_000}:{combat?:Fight,clock?:()=>number,limit?:number}={}){
++    this.combat=combat;this.clock=clock;this.budget=new VoiceBudget(limit)
++  }
++  open({id,name=id,child=false}:{id:string,name?:string,child?:boolean},send:User['send']):User{
++    if(!id||id.includes('>')||this.users.has(id)||!clean(name))throw Error('Invalid or occupied player')
++    const banned=this.blocked.get(id)??new Set<string>()
++    this.blocked.set(id,banned)
++    const p:User={id,name:clean(name).slice(0,24),child,send,blocked:banned,voiceEnabled:false,muted:false,
++      outfit:{},level:1,version:0,pos:null,key:'',stamp:0,seen:new Map(),gone:new Set(),nextSpeech:0,
++      nextCall:0,nextInvite:0,nextLook:0,frame:'',lastSent:0}
++    this.users.set(id,p)
++    return p
++  }
++  close(p:User){
++    if(this.users.get(p.id)!==p)return
++    this.leave(p,'voice');this.leave(p,'party')
++    this.budget.forget(p.id);this.combat?.disconnect?.(p.id)
++    p.pos=null;p.seen.clear();p.gone.clear();p.voiceEnabled=false
++    this.users.delete(p.id)
++    for(const other of this.users.values())if(other.seen.delete(p.id))other.gone.add(p.id)
++  }
++  private cancel(r:Pending){
++    if(!this.requests.delete(r))return
++    for(const m of r.all)if(m.request===r)m.request=undefined
++  }
++  private leave(p:User,kind:Kind){
++    if(p.request?.kind===kind)this.cancel(p.request)
++    const group=p[kind]
++    if(!group)return
++    group.delete(p);p[kind]=undefined
++    if(kind==='voice')for(const q of group){
++      this.absence.delete(key(p,q));this.absence.delete(key(q,p))
++    }
++    if(group.size===1)this.leave([...group][0],kind)
++  }
++  private allowed(a:User,b:User,t:number){
++    return a!==b && !!a.voice?.has(b) && a.voiceEnabled && b.voiceEnabled &&
++      adjacent(a,b,500,t) && this.budget.state.quality!=='off' &&
++      t-(this.absence.get(key(a,b))??t)<30000
++  }
++  private eligible(r:Pending,t:number){
++    const {from,to,kind,all}=r
++    if(!adjacent(from,to,200,t)||to[kind]||all.some(m=>this.users.get(m.id)!==m))return false
++    if(kind==='party')return all.length<=4&&all.every(m=>!blocked(m,to))
++    const b=this.budget.state
++    return b.allowNew&&all.length<=b.maxPeople&&all.every(m=>m.voiceEnabled&&(m===to||adjacent(m,to,200,t)))
++  }
++  private ask(a:User,b:User,kind:Kind,t:number){
++    if(a===b||a.nextInvite>t)return
++    const all=[...a[kind]??[a],b]
++    const r:Pending={id:crypto.randomUUID(),kind,all,from:a,to:b,expires:t+15000,
++      votes:new Set(kind==='party'?[b]:all.filter(m=>m!==a))}
++    if(!this.eligible(r,t)||all.some(m=>m.request))
++      return a.send({type:'notice',pl:'Zaproszenie teraz niedostępne.',en:'Invitation unavailable.'})
++    const pause=Math.ceil(Math.max(0,...[...r.votes].map(m=>(this.limits.get(key(a,m))?.until??0)-t))/1000)
++    if(pause)return a.send({type:'notice',pl:'Przerwa przed zaproszeniem. '+pause+' s',en:'Invitation cooldown. '+pause+' s'})
++    a.nextInvite=t+1000
++    this.requests.add(r)
++    for(const m of all)m.request=r
++  }
++  private refusal(a:User,b:User,t:number,missed:boolean){
++    const k=key(a,b),old=this.limits.get(k)
++    const row=old&&old.reset>t?old:{no:0,miss:0,reset:0,until:0}
++    const n=missed?++row.miss:++row.no
++    row.until=n>=5?resetAt(t,true):t+(n>=3?300000:30000)
++    row.reset=Math.max(row.until,resetAt(t))
++    this.limits.set(k,row)
++  }
++  private expire(r:Pending,t:number){
++    if(t>=r.expires)for(const m of r.votes)this.refusal(r.from,m,t,true)
++    this.cancel(r)
++  }
++  private answer(p:User,msg:Payload,t:number){
++    const r=p.request
++    if(!r||r.id!==msg.id||!r.votes.has(p)||typeof msg.yes!=='boolean')return
++    if(t>=r.expires||!this.eligible(r,t))return this.expire(r,t)
++    if(!msg.yes){this.refusal(r.from,p,t,false);return this.cancel(r)}
++    r.votes.delete(p)
++    if(r.votes.size)return
++    this.cancel(r)
++    const group=new Set(r.all)
++    for(const m of group)m[r.kind]=group
++    if(r.kind==='voice'){
++      this.limits.delete(key(r.from,r.to))
++      this.limits.delete(key(r.to,r.from))
++    }
++  }
++  private speak(p:User,msg:Payload,t:number){
++    if(typeof msg.mode!=='string'||!Object.hasOwn(ranges,msg.mode)||t<p.nextSpeech||!fresh(p,t))return
++    const mode=msg.mode as Speech['mode'],fixed=mode==='emote'||mode==='quick',call=mode==='call'
++    const text=call?'':clean(msg.text)
++    if(fixed?!/^(?:[0-9]|1[0-5])$/.test(text):p.child||(!call&&!text))return
++    if(call){
++      const b=typeof msg.to==='string'&&this.users.get(msg.to)
++      if(!b||b===p||b.child||t<p.nextCall||!adjacent(p,b,150,t))return
++      p.nextCall=t+15000
++    }
++    p.nextSpeech=t+(mode==='shout'?3500:1200)
++    for(const q of this.users.values())if((fixed||!q.child)&&adjacent(p,q,ranges[mode],t)&&(!call||q===p||q.id===msg.to))
++      q.send({type:'speech',id:p.id,mode,text})
++  }
++  handle(p:User,msg:unknown){
++    if(this.users.get(p.id)!==p||!obj(msg))return
++    const t=this.clock(),b=typeof msg.to==='string'?this.users.get(msg.to):undefined
++    switch(msg.type){
++      case 'look':
++        if(t<p.nextLook||!Number.isInteger(msg.level)||!obj(msg.outfit)||JSON.stringify(msg.outfit).length>4096)return
++        p.nextLook=t+500;p.level=Math.min(999,Math.max(1,Number(msg.level)));p.outfit=msg.outfit;p.version++
++        break
++      case 'pose': {
++        const pos=position(msg.pose),k=pos?JSON.stringify(pos):''
++        if(!pos||k.length>2048){
++          if(p.pos)this.combat?.disconnect?.(p.id)
++          p.pos=null
++        }else if(!p.pos||p.key!==k){
++          p.key=k;p.pos=pos
++        }
++        p.stamp=t
++        break
++      }
++      case 'invite': if(b&&(msg.kind==='voice'||msg.kind==='party'))this.ask(p,b,msg.kind,t);break
++      case 'answer':this.answer(p,msg,t);break
++      case 'leave': if(msg.kind==='party'||msg.kind==='voice')this.leave(p,msg.kind);break
++      case 'speech':this.speak(p,msg,t);break
++      case 'mute':p.muted=msg.value===true;break
++      case 'voice':
++        p.voiceEnabled=!p.child&&msg.value===true
++        if(!p.voiceEnabled)this.leave(p,'voice')
++        break
++      case 'audioStats':if(p.voice)this.budget.observe(p.id,msg.sample,t);break
++      case 'signal':
++        if(b&&this.allowed(p,b,t)&&obj(msg.data)&&JSON.stringify(msg.data).length<=16384)
++          b.send({type:'signal',from:p.id,data:msg.data})
++        break
++      case 'report':
++        if(b&&b!==p&&adjacent(p,b,500,t)){
++          const reason=msg.reason==='spam'||msg.reason==='abuse'?msg.reason:'other'
++          this.reports.set(key(p,b),{time:t,reason})
++          p.send({type:'notice',pl:'Zgłoszenie zachowane do końca próby.',en:'Report kept for this test session.'})
++        }
++        break
++      case 'block':
++        if(b&&b!==p){
++          p.blocked.add(b.id)
++          if(p.request?.all.includes(b))this.cancel(p.request)
++          for(const k of ['voice','party'] as const)if(p[k]?.has(b))this.leave(p,k)
++        }
++        break
++      case 'unblock':if(typeof msg.to==='string')p.blocked.delete(msg.to);break
++      case 'combat':
++        if(this.combat){
++          const reply=this.combat.handle(p.id,fresh(p,t)?p.pos:null,msg)
++          if(obj(reply))p.send(reply)
++        }
++    }
++  }
++  tick(){
++    const t=this.clock(),cells=new Map<string,User[]>()
++    if(!this.users.size){this.budget.tick(0,t);return}
++    for(const p of this.users.values()){
++      if(!fresh(p,t)&&p.pos){this.combat?.disconnect?.(p.id);p.pos=null}
++      if(!p.pos)continue
++      const k=cell(p.pos).join(',')
++      let group=cells.get(k)
++      if(!group)cells.set(k,group=[])
++      group.push(p)
++    }
++    for(const r of this.requests)if(t>=r.expires||!this.eligible(r,t))this.expire(r,t)
++    let streams=0
++    for(const a of this.users.values()){
++      if(!a.voice)continue
++      let any=false
++      for(const b of a.voice){
++        if(a===b)continue
++        const k=key(a,b)
++        if(!adjacent(a,b,500,t)&&!this.absence.has(k))this.absence.set(k,t)
++        if(t-(this.absence.get(k)??t)>=30000)continue
++        if(this.allowed(a,b,t)){this.absence.delete(k);streams++}
++        any=true
++      }
++      if(!any)this.leave(a,'voice')
++    }
++    const budget=this.budget.tick(streams,t)
++    for(const p of this.users.values()){
++      if(budget.quality==='off')this.leave(p,'voice')
++      const peers:Payload[]=[],seen=new Set<string>()
++      if(p.pos){
++        // Earth-centred grid covers neighbouring cells even at the poles and ±180°.
++        const [i,j,k]=cell(p.pos)
++        for(let x=i-1;x<=i+1;x++)for(let y=j-1;y<=j+1;y++)for(let z=k-1;z<=k+1;z++){
++          const group=cells.get([x,y,z].join(','))
++          if(!group)continue
++          for(const q of group){
++            if(q===p||!q.pos||blocked(p,q))continue
++            const d=meters(p.pos,q.pos)
++            if(d>500)continue
++            seen.add(q.id)
++            const info=p.seen.get(q.id),cached=info?.version===q.version?info:null
++            const voice=this.allowed(p,q,t),party=!!p.party?.has(q)
++            const canVoice=!p.child&&q.voiceEnabled&&budget.allowNew&&d<=200
++            const flags=Number(voice)+2*Number(party)+4*Number(canVoice)
++            const changed=!cached||cached.flags!==flags||cached.pos!==q.pos||
++              cached.from.lat!==p.pos.lat||cached.from.lon!==p.pos.lon
++            const period=d<=100?0:d<=200?500:1000
++            const due=!cached||cached.flags!==flags||voice||party||t-cached.sent>=
++              (p.seen.size>24&&d>36?Math.max(period,480):period)
++            if(!changed||!due)continue
++            const {v,scope,...pose}=q.pos
++            if(d>100){delete pose.attacks;delete pose.attack;delete pose.attackKind;delete pose.attackAngle}
++            peers.push({...(cached?{id:q.id}:profile(q)),distance:d,pose,voice,party,canVoice})
++            p.seen.set(q.id,{version:q.version,from:p.pos,pos:q.pos,flags,sent:t})
++          }
++        }
++      }
++      for(const id of p.seen.keys())if(!seen.has(id)){p.gone.add(id);p.seen.delete(id)}
++      const r=p.request
++      const invite:Invite|undefined=r?.votes.has(p)?{id:r.id,from:profile(r.from),kind:p===r.to?r.kind:'approve',
++        expires:r.expires,size:r.all.length-1,candidate:p===r.to?undefined:profile(r.to)}:undefined
++      const circle=[...p.voice??[]].map(profile),party=[...p.party??[]].map(profile)
++      const frame=JSON.stringify([p.version,budget.quality,invite?.id,p.voiceEnabled,p.muted,[...p.blocked],circle,party])
++      if(!peers.length&&!p.gone.size&&frame===p.frame&&t-p.lastSent<1000)continue
++      p.frame=frame;p.lastSent=t
++      const gone=[...p.gone];p.gone.clear()
++      p.send({type:'state',quality:budget.quality,now:t,peers,gone,self:{...profile(p),child:p.child},
++        voiceEnabled:p.voiceEnabled,muted:p.muted,blocked:[...p.blocked],invite,circle,party})
++    }
++  }
++}
+diff --git a/src/near/pair.ts b/src/near/pair.ts
+new file mode 100644
+index 0000000..c254b43
+--- /dev/null
++++ b/src/near/pair.ts
+@@ -0,0 +1,86 @@
++import QRCode from 'qrcode'
++import {askAccount} from '../ui/account'
++import {activate,base64,exchange,type Identity} from './link'
++import {startPilot} from './start'
++import type Phaser from 'phaser'
++import {letGo} from '../guard'
++
++function screen(){
++  const root=document.createElement('div')
++  root.id='pair37'
++  root.innerHTML=`<style>
++  #pair37{position:fixed;inset:0;z-index:240;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 30% 10%,#23554b,#102622 78%);font:17px/1.45 system-ui;color:#f8eaca;touch-action:pan-y}
++  #pair37 article{padding:clamp(16px,4vw,36px);max-width:640px;margin:auto}
++  #pair37 h1{font:700 clamp(29px,5vw,47px)/1.04 Georgia;color:#ffdc89;margin:12px 0}
++  #pair37 small{letter-spacing:.13em;color:#9be2c8;font-size:12px;font-weight:bold}
++  #pair37 p{max-width:45ch;margin:12px 0 20px}
++  #pair37 button,#pair37 a{font:inherit;font-weight:bold;color:#182a1f;background:#ffca6c;border:2px solid #ffdc92;padding:10px 15px;cursor:pointer;border-radius:8px;margin:3px 8px 3px 0;display:inline-block}
++  #pair37 a{background:transparent;text-decoration:none;color:#f6e2b9;border-color:#78998a}
++  #pair37 canvas{width:min(252px,70vw);height:auto;border-radius:9px}
++  #pair37 canvas[hidden]{display:none}
++  #pair37 button:disabled{opacity:.6}
++  @media(min-width:650px){#pair37 canvas{float:right;margin:0 0 12px 24px;width:min(35vw,62vh,260px)}}
++  </style><article><canvas hidden aria-label="Zaproszenie dla telefonu"></canvas>
++  <small>EXP-LORE · 2 URZĄDZENIA</small><h1></h1><p role="status"></p><button></button><a href="/">Wróć do gry</a></article>`
++  root.querySelector('a')!.onclick=()=>letGo()
++  document.body.append(root)
++  return {root,btn:root.querySelector('button')!,title:root.querySelector('h1')!,note:root.querySelector('p')!,qr:root.querySelector('canvas')!}
++}
++export function ended(reason:string){
++  if(document.getElementById('pair37'))return
++  const {title,note,btn}=screen()
++  title.textContent='Koniec spotkania';note.textContent=reason
++  btn.textContent='Nowe spotkanie';btn.onclick=()=>{letGo();location.assign('/?multi=1')}
++}
++export async function lobby(game:Phaser.Game){
++  const {root,btn,title,note,qr}=screen()
++  const link=location.hash.slice(1)
++  history.replaceState(null,'',location.pathname+location.search)
++  const guest=link.startsWith('para=')
++  const id:Identity=guest?'Mira':'Gniewko'
++  title.textContent=guest?'Dołącz jako Mira':'Spotkanie w Lublinie'
++  note.textContent=guest?'Zobaczysz Gniewka w pobliżu Targów. To oddzielna postać próbna. Głos jest wyłączony.':'Zaloguj się na konto gry i zeskanuj kod telefonem. Gniewko i Mira to postacie próbne na godzinę. Postępy znikną po wyjściu. Mikrofon wymaga zgody.'
++  btn.textContent=guest?'Dołącz do gry':'Pokaż kod QR'
++  btn.onclick=async()=>{
++    btn.disabled=true
++    try{
++      if(!guest){
++        root.hidden=true;root.style.display='none'
++        const user=await askAccount('Zaloguj się na potwierdzone konto testera EXP-LORE.')
++        root.hidden=false;root.style.display=''
++        if(!user)return
++        const auth=await exchange('create',crypto.randomUUID(),0,0,'',user.access_token)
++        if(!auth?.ticket||!auth.invite)throw Error('Konto poza listą pilota lub limit spotkań. Przy ponowieniu odczekaj 5 sekund.')
++        const key=base64(crypto.getRandomValues(new Uint8Array(32)))
++        const url=new URL(location.pathname+'?multi=1&lang=pl&ostrosc=1',location.origin)
++        url.hash='para='+auth.invite+'.'+key
++        await QRCode.toCanvas(qr,url.href,{width:440,margin:4,errorCorrectionLevel:'M'})
++        qr.hidden=false;btn.hidden=true;btn.style.display='none'
++        title.textContent='Zeskanuj telefonem'
++        note.textContent='Jednorazowy kod na 5 minut. Otwórz link na własnym telefonie i wybierz „Dołącz do gry”. Zostaw to okno otwarte.'
++        let misses=0
++        while(root.isConnected){
++          await new Promise(resolve=>setTimeout(resolve,1300))
++          let state
++          try{state=await exchange('sync',auth.ticket);misses=0}
++          catch{if(++misses<5)continue;throw Error('Brak połączenia z grą.')}
++          if(!state)throw Error('Kod wygasł. Wygeneruj kolejny.')
++          if(!state.waiting&&!state.slow)break
++        }
++        await activate(id,auth.ticket,key)
++      }else{
++        const [invite,key]=link.slice(5).split('.')
++        if(!/^[a-f0-9-]{36}$/.test(invite)||!/^[a-zA-Z0-9_-]{43}$/.test(key))throw Error('Niepełny kod QR.')
++        const access=await exchange('join',invite)
++        if(!access?.ticket)throw Error('Kod wygasł lub został już użyty. Utwórz nowy na komputerze.')
++        await activate(id,access.ticket,key)
++      }
++      root.remove()
++      await startPilot(game,id)
++    }catch(e){
++      if(!root.isConnected){ended('Nie udało się przygotować mapy.');console.error(e);return}
++      root.style.display='';root.hidden=false;qr.hidden=true;btn.hidden=false;btn.style.display=''
++      note.textContent=e instanceof Error?e.message:'Nie udało się sparować urządzeń.'
++    }finally{btn.disabled=false}
++  }
++}
+diff --git a/src/near/start.ts b/src/near/start.ts
+new file mode 100644
+index 0000000..35ecc4d
+--- /dev/null
++++ b/src/near/start.ts
+@@ -0,0 +1,86 @@
++import type Phaser from 'phaser';
++import { offline } from '../api';
++import { EXP_V2 } from '../balans/zapis';
++import { PO_DEMO_START } from '../content/demo';
++import { expNaPoziom } from '../content/progresja';
++import { demo, powitanie } from '../demo';
++import { tx } from '../i18n';
++import { freshGear } from '../inventory';
++import { DEFAULT_LOOK } from '../look';
++import { PX_PER_M, type CityMap } from '../map/CityMap';
++import { session, startSession } from '../quests';
++import type { GameScene } from '../scenes/GameScene';
++import { getMap, prepareMap } from '../travel';
++import { beginMapIntro, flyToGameLocation, revealLoadedGame, showLoginMap } from '../ui/loadingMap';
++import { przedWejsciem } from '../ui/poziomo';
++
++type PilotId = 'Gniewko' | 'Mira';
++
++// Compute the same home on both devices, keeping the second hero on the
++// walkable side of any wall. PO_DEMO_START is the ordinary post-dream spawn.
++function pairStart(city: CityMap, x: number, y: number) {
++  const home = city.reachableNear(x, y);
++  for (const metres of [14, 12, 10, 17, 19]) {
++    for (let i = 0; i < 32; ++i) {
++      const dx = PX_PER_M * Math.cos(i * Math.PI / 16);
++      const dy = PX_PER_M * Math.sin(i * Math.PI / 16);
++      let clear = true;
++      for (let j = 1; j <= metres; ++j) {
++        if (!city.isFree(home.x + j * dx, home.y + j * dy + 5, 4, 4)) {
++          clear = false;
++          break;
++        }
++      }
++      if (clear) return { home, guest: { x:home.x + metres * dx, y:home.y + metres * dy } };
++    }
++  }
++  throw Error(tx('Brak miejsca na wspólny start.', 'No room to start together.'));
++}
++
++export async function startPilot(game: Phaser.Game, id: PilotId) {
++  if (id !== 'Gniewko' && id !== 'Mira') throw Error('Invalid pilot seat');
++  offline.demo = true;
++  demo.on = false;
++  powitanie.czeka = false;
++  showLoginMap();
++  przedWejsciem();
++  beginMapIntro();
++  const city = await getMap('lublin');
++  const at = city.fromLatLon(PO_DEMO_START.lat, PO_DEMO_START.lon);
++  await city.ensure(at.x, at.y, 600 * PX_PER_M);
++  const {home, guest} = pairStart(city, at.x, at.y);
++  const second = id === 'Mira';
++  const position = second ? guest : home;
++
++  // A fresh in-memory session. The pilot has no login code and must never
++  // displace a saved hero, consume an interrupted journey or resume a save.
++  startSession({
++    token: 'pilot:' + id,
++    player: {
++      name: id, idik: '', start_place: PO_DEMO_START.nazwa,
++      start_x: home.x, start_y: home.y, map_scale: PX_PER_M,
++      exp: expNaPoziom(3), dead: false, died_at: null, age: 12, immortal: true,
++      konto: false, trudnosc_wybrana: true,
++      save: {
++        wersjaExp: EXP_V2, story: { st: 'koniec', walked: 0 },
++        flagi: { samouczek: 1 }, missions: { 'prolog.recruit.v1': 'done' },
++        equip: { ...freshGear().equip, bron: 'miecz_rekruta' },
++        bag: [{ item: 'luk_rekruta' }, { item: 'rozdzka_szkolna' }],
++        look: second
++          ? { ...DEFAULT_LOOK, guard3d: 'k', wyg: { f: 'dlugie', s: 1, w: 4 } }
++          : { ...DEFAULT_LOOK, guard3d: 'm', modul: { g: '16', c: '16', p: 'm', s: 0, w: 2, u: 2, u2: 1 } },
++      }
++    },
++  }, false);
++  const {lat, lon} = city.toLatLon(position.x, position.y);
++  flyToGameLocation(lat, lon);
++  session.arrive = { ...position };
++  await prepareMap(city);
++  game.registry.set('city', city);
++  const scene = game.scene.getScene('game') as GameScene;
++  const created = new Promise<void>(resolve => scene.events.once('create', resolve));
++  game.scene.start('game');
++  await created;
++  await scene.waitForWorld();
++  await revealLoadedGame(() => scene.waitForWorld());
++}
+diff --git a/src/near/types.ts b/src/near/types.ts
+new file mode 100644
+index 0000000..cdcfc50
+--- /dev/null
++++ b/src/near/types.ts
+@@ -0,0 +1,15 @@
++import type { Pose } from '../party/world';
++export type Person = {id:string, name:string, level:number, outfit:Record<string,unknown>,child:boolean}
++export type Nearby = Person & {distance:number,pose:Pose,voice:boolean,canVoice?:boolean,party:boolean}
++export type Invite = {id:string, from:Person, kind:'voice'|'party'|'approve', expires:number, candidate?:Person, size?:number}
++export type Snapshot = {quiet?:boolean,friendVoice?:boolean,self:Person, peers:Nearby[], circle:Person[], party:Person[], invite?:Invite, now:number, voiceEnabled:boolean, muted:boolean, blocked:string[]}
++export type Speech = {id:string, mode:'say'|'shout'|'whisper'|'quick'|'emote'|'call', text:string}
++export type Action =
++ | {type:'invite',kind:'voice'|'party',to:string}
++ | {type:'answer',id:string,yes:boolean}
++ | {type:'leave',kind:'party'|'voice'}
++ | {type:'block'|'unblock'|'report',to:string,reason?:'spam'|'abuse'|'other'}
++ | {type:'speech',mode:Speech['mode'],text:string,to?:string}
++ | {type:'voice'|'mute',value:boolean}
++ | {type:'mutePeer',to:string,value:boolean}
++export type Point = {x:number,y:number}
+diff --git a/src/near/ui.css b/src/near/ui.css
+new file mode 100644
+index 0000000..a60d6e9
+--- /dev/null
++++ b/src/near/ui.css
+@@ -0,0 +1,71 @@
++/* A transparent sibling of #hud. Nothing here pauses Phaser or changes the existing HUD layout. */
++#near-hud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ffefcd;font:700 16px/1.12 'Alegreya Sans','Trebuchet MS',sans-serif;user-select:none;--gold:#e4b655;--ink:#19171b;--panel:#302929}
++body:has(#hud:is(.off,.dim)) #near-hud,#near-hud[hidden],#near-hud [hidden]{display:none!important}
++#near-hud *{box-sizing:border-box}
++#near-hud button,#near-hud select,#near-hud input{font:inherit;margin:0;color:inherit;pointer-events:auto;touch-action:manipulation;cursor:pointer;background:#51403a;border:2px solid var(--ink);border-radius:5px;padding:4px 7px;min-height:38px;box-shadow:inset 0 2px #fff1bb40,inset 0 -3px #1c121977;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
++#near-hud canvas{image-rendering:pixelated;display:block;pointer-events:none}
++#near-hud :is(button,input,select):focus-visible{outline:2px solid #fff0a4;outline-offset:-3px}
++#near-hud button:active{filter:brightness(.88);box-shadow:inset 0 3px #1c121977}
++@media (hover:hover){#near-hud button:hover{filter:brightness(1.17)}}
++#near-hud .n-dock{position:absolute;left:calc(env(safe-area-inset-left) + 12px);top:calc(env(safe-area-inset-top) + 16px + var(--drop));z-index:1;max-width:calc(100% - 24px)}
++html.exp-obrot #near-hud .n-dock{left:calc(env(safe-area-inset-bottom) + 12px);top:calc(env(safe-area-inset-left) + 16px + var(--drop))}
++#near-hud :is(.n-bar,.n-faces,.n-person,.n-invite,.n-nav,.n-write){display:flex;align-items:center;gap:4px}
++#near-hud .n-bar{gap:9px;height:53px}
++#near-hud .n-open,#near-hud .n-contact{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;background:#302929;box-shadow:inset 0 0 0 2px #c69544,inset 0 3px #fff4bb,0 2px var(--ink);border-radius:11px}
++#near-hud .n-open canvas{width:24px}
++#near-hud .n-open:is(.n-live,.n-mute)::after{content:'';position:absolute;bottom:-3px;right:-3px;width:10px;height:10px;border:2px solid var(--ink);background:#8adf75;border-radius:50%}
++#near-hud .n-open.n-mute::after{background:#ff935c}
++#near-hud .n-face{border:2px solid var(--gold);width:43px;height:43px;background:radial-gradient(ellipse at bottom,#9e7546,#463734);border-radius:10px;box-shadow:0 0 0 2px var(--ink)}
++#near-hud .n-contact .n-face{width:38px;height:38px}
++#near-hud .n-contact.speaking{box-shadow:0 0 0 2px #bafe86,0 0 10px #b5fe62;animation:near-speak .65s ease-in-out infinite alternate}
++#near-hud .n-invite,#near-hud .n-panel,#near-hud .n-toast{padding:5px 7px;border-radius:10px;background:linear-gradient(180deg,#403332,#292427);border:2px solid #cf9f51;box-shadow:0 0 0 2px var(--ink),0 3px 0 2px #19171ba8,inset 0 1px #fff3b747}
++#near-hud .n-invite{padding:4px;gap:5px;animation:near-appear .3s ease-out both}
++#near-hud .n-invite.n-out{animation:near-disappear .18s ease-in both}
++#near-hud .n-invite .n-id{width:90px;padding:0 2px;text-align:center;white-space:nowrap;line-height:1.13}
++#near-hud .n-invite small{display:flex;justify-content:center;gap:3px;color:#ffce72;font:700 14px/1.25 'Pixelify Sans',monospace}
++#near-hud .n-invite small span{overflow:hidden;text-overflow:ellipsis}
++#near-hud .n-invite small b{color:#bcf98b}
++#near-hud .n-invite strong{font-size:15px}
++#near-hud :is(.n-yes,.n-no){display:grid;place-items:center;height:42px;width:42px;padding:0;border-radius:8px;box-shadow:inset 0 3px #ffffaf7a,inset 0 -4px #3515115e}
++#near-hud .n-yes{background:#8fce57}
++#near-hud .n-no{background:#ff993d}
++#near-hud .n-invite button canvas{width:26px;height:26px}
++#near-hud .n-toast{font-size:14px;width:fit-content;max-width:260px;margin-top:8px;overflow-wrap:anywhere}
++#near-hud .n-panel{margin-top:8px;width:300px;max-width:100%;display:flex;flex-direction:column;gap:6px;max-height:var(--room);pointer-events:auto;animation:near-appear .16s ease-out}
++#near-hud .n-nav button{flex:1;padding:3px 5px}
++#near-hud .n-nav .n-close{font-size:23px;flex:0 0 33px}
++#near-hud .n-warn{color:#ffb598}
++#near-hud button:is(.n-gold,[aria-pressed=true]){background:var(--gold);color:var(--ink)}
++#near-hud .n-person{padding:2px 3px 4px;gap:10px;overflow-wrap:anywhere}
++#near-hud :is(.n-grid,.n-list,.n-emotes){display:grid;gap:4px;grid-template-columns:100%}
++#near-hud .n-list{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px;scrollbar-color:#d6a64d #302528}
++#near-hud .n-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
++#near-hud .n-emotes{grid-template-columns:repeat(4,minmax(0,1fr));font-size:22px}
++#near-hud .n-write select{max-width:35%;padding-inline:3px}
++#near-hud .n-write input{min-width:0;flex:1;background:#fff0cd;color:var(--ink);cursor:text;user-select:text}
++#near-hud .n-write input::placeholder{color:#745846}
++#near-hud .n-hit{position:absolute;left:0;top:0;width:32px;height:38px;background:none;border:0;box-shadow:none;padding:0}
++#near-hud .n-bubble{position:absolute;top:0;left:0;max-width:min(210px,45%);width:max-content;padding:6px 9px;border-radius:9px;overflow-wrap:anywhere;line-height:1.15;background:#fff3d8f5;color:#2e2320;box-shadow:0 2px #19171b99;border:2px solid var(--ink);text-align:center;unicode-bidi:plaintext}
++#near-hud .n-bubble::after{content:'';position:absolute;width:8px;height:8px;top:100%;left:50%;background:#fff3d8;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:translate(-50%,-4px) rotate(45deg)}
++#near-hud .n-whisper{font-size:14px;font-style:italic;opacity:.87}
++#near-hud :is(.n-shout,.n-call){font-size:18px;font-weight:900}
++#near-hud .n-emote{font-size:24px}
++#near-hud .n-emote span{display:inline-block;animation:near-wave .42s ease-in-out 4 alternate}
++@keyframes near-appear{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:none}}
++@keyframes near-disappear{to{opacity:0;transform:translateY(-4px)}}
++@keyframes near-speak{to{box-shadow:0 0 0 3px #bafe86,0 0 15px #b5fe62}}
++@keyframes near-wave{to{transform:rotate(15deg) scale(1.18)}}
++@media(prefers-reduced-motion:reduce){#near-hud *{animation:none!important}}
++/* Reserve the central band for the game's temporary messages on small screens.
++   The launcher stays in place. The two controls remain 44 px tap targets. */
++@media(max-height:500px),(max-width:980px){
++  #near-hud .n-bar:has(.n-invite){height:92px;align-items:flex-start}
++  #near-hud .n-bar:has(.n-invite) .n-open{margin-top:5px}
++  #near-hud .n-invite{display:grid;grid-template-columns:repeat(2,49px);grid-template-rows:33px 44px;gap:4px;padding:4px}
++  #near-hud .n-invite .n-face{width:30px;height:30px}
++  #near-hud .n-invite .n-id{width:70px;margin-left:-20px;padding:0;line-height:1}
++  #near-hud .n-invite small{font-size:12px}
++  #near-hud .n-invite strong{font-size:12px}
++  #near-hud .n-invite button{width:49px;height:44px}
++  #near-hud .n-dock:has(.n-invite) .n-panel{max-height:calc(var(--room) - 39px)}
++}
+diff --git a/src/near/ui.ts b/src/near/ui.ts
+new file mode 100644
+index 0000000..7dc7375
+--- /dev/null
++++ b/src/near/ui.ts
+@@ -0,0 +1,384 @@
++import { tx } from '../i18n';
++import type { Action, Invite, Person, Point, Snapshot, Speech } from './types';
++import { gestures, icon, phrases, portrait } from './uiArt';
++import './ui.css';
++
++function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls='', text='') {
++  const node=document.createElement(tag);
++  node.className=cls;
++  node.textContent=text;
++  return node;
++}
++function button(label:string, action:()=>void, cls='', art?:Node) {
++  const b=el('button',cls,art?'':label);
++  b.type='button';
++  b.ariaLabel=label;
++  b.title=label;
++  if(art) b.append(art);
++  b.onclick=e=>{e.stopPropagation(); action();};
++  return b;
++}
++type Tab='people'|'chat'|'emote'|'options'|'member';
++const name=(p:Person)=>p.name.slice(0,40);
++const until=(ms:number)=>performance.now()+ms;
++
++export class NearUI {
++  private root=el('div','near-ui');
++  private dock=el('div','n-dock');
++  private bar=el('div','n-bar');
++  private faces=el('div','n-faces');
++  private panel=el('section','n-panel');
++  private notice=el('div','n-toast');
++  private launch=button(tx('Rozmowy','Conversations'),()=>{
++    if(!this.panel.hidden) this.hide(); else this.open('chat');
++  },'n-open',icon('chat'));
++  private targets=new Map<string,HTMLButtonElement>();
++  private bubbles=new Map<string,{node:HTMLElement,end:number}>();
++  private speaking=new Set<string>();
++  private muted=new Set<string>();
++  private names=new Map<string,string>();
++  private state?:Snapshot;
++  private tab:Tab='chat';
++  private selected='';
++  private pending='';
++  private inviteNode?:HTMLElement;
++  private deadline=0;
++  private fadedAt=0;
++  private noticeUntil=0;
++  private facesKey='';
++  private lastMenu='';
++  private frame=0;
++  private mode:'say'|'shout'|'whisper'='say';
++  private draft='';
++  private closing=false;
++  private abort=new AbortController();
++  private resize=new ResizeObserver(()=>this.layout());
++
++  constructor(private send:(a:Action)=>void, private point:(id:string)=>Point|null, private unlock?:()=>void) {
++    this.root.id='near-hud';
++    this.root.hidden=this.panel.hidden=this.notice.hidden=true;
++    this.notice.role='status';
++    this.bar.append(this.launch,this.faces);
++    this.dock.append(this.bar,this.panel,this.notice);
++    this.root.append(this.dock);
++    document.body.append(this.root);
++    const signal=this.abort.signal;
++    this.resize.observe(document.body);
++    const hud=document.getElementById('hud-tel');
++    if(hud) this.resize.observe(hud);
++    window.addEventListener('resize',()=>requestAnimationFrame(()=>this.layout()),{signal});
++    // Enter is an attack outside text fields. Use '/' to open the composer.
++    this.launch.title+=' (/)';
++    document.addEventListener('keydown',e=>{
++      if(e.defaultPrevented || e.repeat || e.isComposing || e.key!=='/' || e.altKey || e.ctrlKey || e.metaKey ||
++        this.root.hidden || !this.panel.hidden || !this.launch.getClientRects().length ||
++        document.querySelector('#menu, .m-screen, #loading-map:not([hidden]), #character, [role=dialog]:not([hidden])') ||
++        (e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]')) return;
++      e.preventDefault();
++      this.open('chat');
++      this.panel.querySelector<HTMLElement>('.n-write input,.n-grid button')?.focus({preventScroll:true});
++    },{signal});
++    document.addEventListener('pointerdown',e=>{
++      if(!this.root.contains(e.target as Node)) this.hide();
++    },{signal,capture:true});
++    this.root.onpointerdown=e=>e.stopPropagation();
++    this.root.onkeydown=e=>{
++      if(e.key==='Escape') { e.preventDefault(); this.hide(); }
++      e.stopPropagation();
++    };
++    this.root.onkeyup=e=>e.stopPropagation();
++    this.layout();
++    this.frame=requestAnimationFrame(this.place);
++  }
++
++  private layout() {
++    // All coordinates are CSS pixels in the game's body, including a rotated phone.
++    const hud=document.getElementById('hud-tel');
++    const scale=hud?.style.transform.match(/scale\(([.0-9]+)\)/)?.[1];
++    this.dock.style.setProperty('--drop',Math.round(65*Number(scale||1)+10)+'px');
++    this.dock.style.setProperty('--room',Math.max(136,this.root.clientHeight-(hud?.offsetTop||16)-65*Number(scale||1)-82)+'px');
++  }
++  private place=()=>{
++    if(this.closing) return;
++    this.frame=requestAnimationFrame(this.place);
++    if(this.root.hidden) return;
++    const now=performance.now();
++    if(this.inviteNode && now>=this.deadline) this.fade();
++    if(this.inviteNode && this.fadedAt && now>=this.fadedAt) this.clearInvite();
++    if(!this.notice.hidden && now>=this.noticeUntil) this.notice.hidden=true;
++    for(const [id,b] of this.bubbles) {
++      if(now>=b.end) { b.node.remove(); this.bubbles.delete(id); continue; }
++      const p=this.point(id);
++      b.node.hidden=!p;
++      if(p) b.node.style.transform='translate('+Math.round(p.x)+'px,'+Math.round(p.y-(id===this.state?.self.id?8:28))+'px) translate(-50%,-100%)';
++    }
++    for(const [id,hit] of this.targets) {
++      const p=this.point(id);
++      hit.hidden=!p;
++      if(p) hit.style.transform='translate('+Math.round(p.x-16)+'px,'+Math.round(p.y)+'px)';
++    }
++  };
++  private clearInvite() {
++    this.inviteNode?.remove();
++    this.inviteNode=undefined;
++    this.fadedAt=0;
++    this.faces.hidden=false;
++  }
++  private fade() {
++    if(!this.inviteNode || this.fadedAt) return;
++    this.inviteNode.inert=true;
++    this.inviteNode.classList.add('n-out');
++    this.fadedAt=until(200);
++  }
++  private showInvite(inv:Invite, ms:number) {
++    if(inv.id===this.pending || ms<=0) return;
++    this.clearInvite();
++    this.pending=inv.id;
++    this.deadline=until(Math.min(15000,ms));
++    const box=this.inviteNode=el('div','n-invite');
++    const candidate=inv.kind==='approve' && inv.candidate ? inv.candidate : inv.from;
++    const question=inv.kind==='party'?tx('Drużyna?','Party up?'):
++      inv.kind==='approve'?tx('Dołączy?', 'Let them in?'):tx('Pogadamy?', 'Voice chat?');
++    const info=el('div','n-id');
++    const line=el('small');
++    line.append(el('span','',name(candidate)));
++    // A group invite must not be mistaken for a private two-person conversation.
++    if(inv.kind!=='approve' && inv.size && inv.size>1) line.append(el('b','','+'+(inv.size-1)));
++    info.append(line,el('strong','',question));
++    box.role='group';
++    box.ariaLabel=line.textContent+' · '+question;
++    box.ariaLive='polite';
++    const reply=(yes:boolean)=>{
++      if(this.pending!==inv.id || this.fadedAt || performance.now()>=this.deadline) return;
++      this.fade();
++      if(yes && inv.kind!=='party') this.unlock?.();
++      this.send({type:'answer',id:inv.id,yes});
++    };
++    box.append(portrait(candidate),info,
++      button(tx('Zgoda','Accept'),()=>reply(true),'n-yes',icon('yes')),
++      button(tx('Nie teraz','Not now'),()=>reply(false),'n-no',icon('no')));
++    this.bar.append(box);
++    this.faces.hidden=true;
++  }
++  update(s:Snapshot) {
++    if(this.closing) return;
++    const first=this.root.hidden;
++    this.state=s;
++    this.root.hidden=false;
++    if(first) this.layout();
++    for(const p of s.peers) this.names.set(p.id,name(p));
++    if(this.names.size>250) {
++      for(const id of this.names.keys()) if(!s.blocked.includes(id)) this.names.delete(id);
++    }
++    for(const [id,b] of this.bubbles) if(s.blocked.includes(id)) { b.node.remove(); this.bubbles.delete(id); }
++    const ids=new Set<string>();
++    for(const p of s.peers) {
++      if(ids.size>=40 || s.blocked.includes(p.id) || p.id===s.self.id) continue;
++      ids.add(p.id);
++      if(this.targets.has(p.id)) continue;
++      const hit=button(name(p),()=>this.select(p.id),'n-hit',el('span'));
++      hit.removeAttribute('title');
++      hit.hidden=true;
++      this.targets.set(p.id,hit);
++      this.root.prepend(hit);
++    }
++    for(const [id,b] of this.targets) if(!ids.has(id)) { b.remove(); this.targets.delete(id); }
++    if(s.invite && !s.blocked.includes(s.invite.from.id) &&
++      (s.invite.kind==='party'||((!s.self.child||s.friendVoice) && s.voiceEnabled))) this.showInvite(s.invite,s.invite.expires-s.now);
++    else this.fade();
++    const list=s.circle.filter(p=>p.id!==s.self.id && !s.blocked.includes(p.id));
++    const key=JSON.stringify([s.muted,s.voiceEnabled,list.map(p=>[p.id,p.name])]);
++    if(key!==this.facesKey) {
++      this.facesKey=key;
++      this.faces.replaceChildren();
++      for(const p of list) {
++        const b=button(name(p),()=>this.select(p.id),'n-contact',portrait(p));
++        b.dataset.contact=p.id;
++        b.classList.toggle('speaking',this.speaking.has(p.id));
++        this.faces.append(b);
++      }
++      this.launch.title=list.length ? (s.muted?tx('Mikrofon wyciszony','Microphone muted'):tx('Rozmowa głosowa','Voice chat')) : tx('Rozmowy (/)','Conversations (/)');
++      this.launch.classList.toggle('n-live',list.length>0 && !s.muted);
++      this.launch.classList.toggle('n-mute',list.length>0 && s.muted);
++    }
++    if(!this.panel.hidden && (!['chat','emote'].includes(this.tab) || (s.self.child && this.panel.querySelector('.n-write'))) &&
++      this.lastMenu!==this.signature(s)) this.open(this.tab);
++  }
++  private signature(s:Snapshot) {
++    return JSON.stringify([s.voiceEnabled,s.friendVoice,s.quiet,s.muted,s.blocked,s.self.child,s.party.map(p=>p.id),
++      s.circle.map(p=>p.id),s.peers.map(p=>[p.id,p.name,p.distance<=150,p.distance<=200,p.canVoice,p.party]).sort()]);
++  }
++  speech(m:Speech) {
++    const s=this.state;
++    if(!s||s.blocked.includes(m.id)||this.closing) return;
++    if(s.self.child && m.mode!=='quick' && m.mode!=='emote') return;
++    const text=m.mode==='quick'?phrases()[Number(m.text)]:m.mode==='emote'?gestures()[Number(m.text)]?.[0]:
++      m.mode==='call'?tx('Zaczekaj!', 'Wait for me!'):m.text.slice(0,140);
++    if(!text) return;
++    this.bubbles.get(m.id)?.node.remove();
++    this.bubbles.delete(m.id);
++    // Keep dense streets readable and bound the number of moving DOM labels.
++    if(this.bubbles.size>=6) {
++      const id=this.bubbles.keys().next().value!;
++      this.bubbles.get(id)?.node.remove();
++      this.bubbles.delete(id);
++    }
++    const node=el('div','n-bubble n-'+m.mode);
++    node.append(el('span','',text));
++    node.hidden=true;
++    this.root.prepend(node);
++    const ms={whisper:5000,say:7000,quick:7000,shout:8000,call:5000,emote:3000}[m.mode];
++    this.bubbles.set(m.id,{node,end:until(ms)});
++  }
++  notify(text:string) {
++    this.notice.textContent=text.slice(0,180);
++    this.notice.hidden=false;
++    this.noticeUntil=until(3300);
++  }
++  talking(id:string,value:boolean) {
++    if(value) this.speaking.add(id); else this.speaking.delete(id);
++    for(const b of Array.from(this.faces.querySelectorAll<HTMLElement>('[data-contact]')))
++      if(b.dataset.contact===id) b.classList.toggle('speaking',value);
++  }
++  select(id:string) { this.selected=id; this.open('member'); }
++  private hide() {
++    this.panel.hidden=true;
++    this.panel.replaceChildren();
++  }
++  private act(a:Action) { this.hide(); this.send(a); }
++  private open(tab:Tab) {
++    const s=this.state;
++    if(!s) return;
++    this.tab=tab;
++    this.lastMenu=this.signature(s);
++    this.panel.hidden=false;
++    const nav=el('div','n-nav'),content=el('div','n-list');
++    const links:[Tab,string][]=[
++      ['chat',tx('Powiedz','Say')],['emote',tx('Gest','Emote')],
++      ['people',tx('Obok','Nearby')],['options',tx('Opcje','Options')],
++    ];
++    for(const [id,label] of links) {
++      const b=button(label,()=>this.open(id));
++      b.ariaPressed=String(this.tab===id);
++      nav.append(b);
++    }
++    nav.append(button(tx('Zamknij','Close'),()=>this.hide(),'n-close',el('span','','×')));
++    this.panel.replaceChildren(nav,content);
++    if(tab==='chat') {
++      if(!s.self.child) this.composer(content);
++      const grid=el('div','n-grid');
++      phrases().forEach((label,i)=>grid.append(button(label,()=>this.act({type:'speech',mode:'quick',text:String(i)}))));
++      content.append(grid);
++    } else if(tab==='emote') {
++      const grid=el('div','n-emotes');
++      gestures().forEach(([emoji,label],i)=>grid.append(button(label,
++        ()=>this.act({type:'speech',mode:'emote',text:String(i)}),'',el('span','',emoji))));
++      content.append(grid);
++    } else if(tab==='options') {
++      if(s.quiet)content.append(el('span','',tx('Rozmowy czasowo wyłączone przez moderatora.','Chat temporarily disabled by a moderator.')));
++      else if(!s.self.child||s.friendVoice) {
++        content.append(button(s.voiceEnabled?tx('Wyłącz rozmowy głosowe','Disable voice chat'):tx('Włącz rozmowy głosowe','Enable voice chat'),()=>{
++          if(!s.voiceEnabled) this.unlock?.();
++          this.send({type:'voice',value:!s.voiceEnabled});
++        },'n-gold'));
++        if(s.voiceEnabled && s.circle.length) content.append(this.micButton(s));
++      }
++      if(s.circle.length) content.append(this.leave('voice'));
++      if(s.party.length) content.append(this.leave('party'));
++      if(s.blocked.length) content.append(el('strong','',tx('Zablokowani','Blocked players')));
++      for(const [i,to] of s.blocked.entries()) content.append(button(tx('Odblokuj ','Unblock ')+(this.names.get(to)||tx('gracza ','player ')+(i+1)),
++        ()=>this.send({type:'unblock',to})));
++      if(!content.children.length) content.append(el('span','',tx('Brak zablokowanych graczy.','No blocked players.')));
++    } else if(tab==='people') {
++      const seen=new Set<string>([s.self.id,...s.blocked]);
++      for(const p of [...s.circle,...s.party,...s.peers]) {
++        if(seen.has(p.id)) continue;
++        seen.add(p.id);
++        const tag=s.circle.some(m=>m.id===p.id)?tx('Głos','Voice'):s.party.some(m=>m.id===p.id)?tx('Drużyna','Party'):'';
++        content.append(button(name(p)+(tag?' · '+tag:''),()=>this.select(p.id)));
++      }
++      if(!content.children.length) content.append(el('span','',tx('Nikogo w pobliżu.','Nobody nearby.')));
++    } else this.member(content,s);
++  }
++  private composer(content:HTMLElement) {
++    const form=el('form','n-write');
++    const channel=el('select');
++    channel.ariaLabel=tx('Zasięg','Range');
++    channel.add(new Option(tx('Szept','Whisper'),'whisper'));
++    channel.add(new Option(tx('Mowa','Talk'),'say'));
++    channel.add(new Option(tx('Krzyk','Shout'),'shout'));
++    channel.value=this.mode;
++    channel.onchange=()=>{this.mode=channel.value as typeof this.mode;};
++    const field=el('input');
++    field.maxLength=120;
++    field.autocomplete='off';
++    field.value=this.draft;
++    field.oninput=()=>{this.draft=field.value;};
++    field.placeholder=field.ariaLabel=tx('Powiedz coś…','Say something…');
++    const submit=el('button','n-gold','➤');
++    submit.type='submit';
++    submit.ariaLabel=tx('Wyślij','Send');
++    form.append(channel,field,submit);
++    form.onsubmit=e=>{
++      e.preventDefault();
++      const text=field.value.trim();
++      if(text) {this.draft=''; this.act({type:'speech',mode:this.mode,text});}
++    };
++    content.append(form);
++  }
++  private micButton(s:Snapshot) {
++    return button(s.muted?tx('Włącz mikrofon','Unmute microphone'):tx('Wycisz mikrofon','Mute microphone'),()=>{
++      if(s.muted) this.unlock?.();
++      this.send({type:'mute',value:!s.muted});
++    });
++  }
++  private leave(kind:'voice'|'party') {
++    return button(kind==='voice'?tx('Zakończ rozmowę','Leave conversation'):tx('Opuść drużynę','Leave party'),
++      ()=>this.act({type:'leave',kind}),'n-warn');
++  }
++  private member(content:HTMLElement,s:Snapshot) {
++    const to=this.selected;
++    const peer=s.peers.find(p=>p.id===to);
++    const voice=s.circle.find(p=>p.id===to);
++    const party=s.party.find(p=>p.id===to);
++    const p=peer||voice||party;
++    if(!p||s.blocked.includes(to)) { this.hide(); return; }
++    const head=el('div','n-person');
++    head.append(portrait(p),el('strong','',name(p)+' · '+tx('Poz. ','Lv. ')+p.level));
++    content.append(head);
++    if(voice) {
++      content.append(button(this.muted.has(to)?tx('Przywróć głos gracza','Unmute player'):tx('Wycisz gracza','Mute player'),()=>{
++        const value=!this.muted.has(to);
++        if(value) this.muted.add(to); else this.muted.delete(to);
++        this.send({type:'mutePeer',to,value});
++        this.open('member');
++      }),this.micButton(s),this.leave('voice'));
++    } else if((!s.self.child||s.friendVoice) && peer && peer.distance<=200 && peer.canVoice) {
++      if(s.voiceEnabled) content.append(button(tx('Pogadamy?', 'Voice chat?'),()=>{
++        this.unlock?.(); this.act({type:'invite',kind:'voice',to});
++      },'n-gold'));
++      else content.append(button(tx('Włącz rozmowy głosowe','Enable voice chat'),()=>{
++        this.unlock?.(); this.send({type:'voice',value:true});
++      }));
++    }
++    if(party) content.append(this.leave('party'));
++    else if(peer && peer.distance<=200 && !peer.party) content.append(button(tx('Zaproś do drużyny','Invite to party'),()=>this.act({type:'invite',kind:'party',to})));
++    if(!s.self.child && peer && peer.distance<=150)
++      content.append(button(tx('Zawołaj','Call out'),()=>this.act({type:'speech',mode:'call',text:'',to})));
++    const row=el('div','n-grid');
++    row.append(button(tx('Zgłoś','Report'),()=>{
++      row.replaceChildren()
++      for(const [reason,title] of [['spam','Spam'],['abuse',tx('Nękanie','Harassment')],['other',tx('Inne','Other')]] as const)
++        row.append(button(title,()=>this.act({type:'report',to,reason}),'n-warn'))
++    },'n-warn'),
++      button(tx('Zablokuj','Block'),()=>this.act({type:'block',to}),'n-warn'));
++    content.append(row);
++  }
++  close() {
++    this.closing=true;
++    this.abort.abort();
++    this.resize.disconnect();
++    cancelAnimationFrame(this.frame);
++    this.root.remove();
++  }
++}
+diff --git a/src/near/uiArt.ts b/src/near/uiArt.ts
+new file mode 100644
+index 0000000..ddb6fea
+--- /dev/null
++++ b/src/near/uiArt.ts
+@@ -0,0 +1,81 @@
++import { tx } from '../i18n';
++import { renderuj } from '../chibi/rysownik';
++import { safeOutfit } from '../party/world';
++import type { Person } from './types';
++
++export const phrases = () => [
++  tx('Cześć!', 'Hi!'), tx('Pomożesz mi?', 'Can you help me?'),
++  tx('Idziemy na szczelinę?', 'Shall we try a rift?'), tx('Zaczekaj!', 'Wait for me!'),
++  tx('Jasne!', 'Sure!'), tx('Dzięki!', 'Thanks!'),
++  tx('Chodź za mną!', 'Follow me!'), tx('Do zobaczenia!', 'See you!'),
++  tx('Szukam drużyny.', 'Looking for a party.'), tx('Dołączysz?', 'Join us?'),
++  tx('Nie teraz.', 'Not now.'), tx('Tędy!', 'This way!'),
++  tx('Uwaga!', 'Watch out!'), tx('Brawo!', 'Well done!'),
++  tx('Przepraszam!', 'Sorry!'), tx('Wracam za chwilę.', 'Back in a bit.'),
++];
++export const gestures = () => [
++  ['👋',tx('Pomachaj','Wave')], ['😂',tx('Śmiech','Laugh')],
++  ['😮',tx('Zdziwienie','Surprise')], ['👍',tx('Przytaknij','Agree')],
++  ['😠',tx('Złość','Anger')], ['🤫',tx('Cicho','Quiet')],
++  ['🥱',tx('Ziewaj','Yawn')], ['🙏',tx('Ukłon','Bow')],
++  ['🆘',tx('Pomocy','Help')], ['🧭',tx('Droga','Direction')],
++  ['⚔️',tx('Walka','Fight')], ['🏃',tx('Bieg','Run')],
++  ['👎',tx('Odmów','Decline')], ['💪',tx('Siła','Strength')],
++  ['👏',tx('Oklaski','Applause')], ['🍀',tx('Powodzenia','Good luck')],
++];
++
++// 14 × 14 CSS-independent pixels. Transparent strokes never rely on emoji fonts.
++const pixels = {
++  yes: [
++    '    ######    ','  ##++++++##  ',' #++++++++++# ',' #++##++##++# ',
++    '#+++##++##+++#','#+++##++##+++#','#++++++++++++#','#++#++++++#++#',
++    '#+++#++++#+++#','#++++####++++#',' #++++++++++# ',' #++++++++++# ',
++    '  ##++++++##  ','    ######    ',
++  ],
++  no: [
++    '  ##########  ',' #+++++++++## ',' #+++++++++++#','##++++++#++#+#',
++    '#+++++++#++#+#','##++++++#++#+#',' #++++++#++#+#','  ####++#++#+#',
++    '     #+++## ##','    #+++#     ','    #++#      ','    #++#      ',
++    '     ##       ','              ',
++  ],
++  chat: [
++    '              ','  ##########  ',' #++++++++++# ','#+          +#',
++    '#+          +#','#+ ## ## ## +#','#+ ## ## ## +#','#+          +#',
++    ' #++++++++++# ','  #++#+#####  ','  #++##       ','  #+#         ',
++    '  ##          ','              ',
++  ],
++} as const;
++export function icon(name:keyof typeof pixels) {
++  const c=document.createElement('canvas');
++  c.width=c.height=14;
++  c.ariaHidden='true';
++  const g=c.getContext('2d')!;
++  pixels[name].forEach((row,y)=>[...row].forEach((v,x)=>{
++    if(v===' ') return;
++    g.fillStyle=v==='#' ? (name==='chat'?'#ffcd70':'#271d1a') : '#fff3ce';
++    g.fillRect(x,y,1,1);
++  }));
++  return c;
++}
++
++// Cache small canvases. No animation or frame generation in the render loop.
++const faces=new Map<string,HTMLCanvasElement>();
++export function portrait(person:Person) {
++  const style=safeOutfit(person.outfit);
++  const key=JSON.stringify(style);
++  let frame=faces.get(key);
++  if(!frame) {
++    const {w,h,ox,oy,px}=renderuj({...style,portret:true,calyStroj:true},-.30,0,60);
++    frame=document.createElement('canvas');
++    frame.width=frame.height=48;
++    frame.getContext('2d')!.putImageData(new ImageData(px,w,h),Math.round(24-ox),Math.round(64-oy));
++    if(faces.size>=32) faces.delete(faces.keys().next().value!);
++    faces.set(key,frame);
++  }
++  const c=document.createElement('canvas');
++  c.width=c.height=48;
++  c.className='n-face';
++  c.ariaHidden='true';
++  c.getContext('2d')!.drawImage(frame,0,0);
++  return c;
++}
+diff --git a/src/near/wire.ts b/src/near/wire.ts
+new file mode 100644
+index 0000000..5b835b4
+--- /dev/null
++++ b/src/near/wire.ts
+@@ -0,0 +1,31 @@
++import type { Nearby } from './types'
++// The first sighting and any outfit change carry the full profile. Most updates
++// are Motion packets. Keep the attack history only when there is an attack.
++type Motion=[string, number, number, number, number, number, number, number]
++export function pack(p:Nearby):Motion|Nearby{
++  const a=p.pose
++  if(p.name || a.attack || a.attacks || 'activity' in a && a.activity)return p
++  const bits=Number(a.walking)+2*Number(p.party)+4*Number(p.voice)+8*Number(p.canVoice===true)
++  return [p.id,Math.round(a.lat*1e7),Math.round(a.lon*1e7),Math.round(a.angle*1e4),a.level,a.lift,bits,Math.ceil(p.distance*100)/100]
++}
++export function unpack(p:Nearby|Motion,known:Map<string,Nearby>):Nearby{
++  if(!Array.isArray(p))return {...known.get(p.id),...p}
++  const [id,lat,lon,angle,level,lift,bits,distance]=p
++  return {...known.get(id)!,id,distance,voice:!!(bits&4),party:!!(bits&2),canVoice:!!(bits&8),
++    pose:{lat:lat/1e7,lon:lon/1e7,angle:angle/1e4,level,lift,walking:!!(bits&1)}}
++}
++
++// A delta is relative to the preceding motion in the same reliable session.
++export function motionDecoder(){
++  const prev=new Map<string,Motion>()
++  return (p:Nearby|Motion|[string,number,number,number])=>{
++    if(!Array.isArray(p)){prev.delete(p.id);return p}
++    if(p.length===4){
++      const older=prev.get(p[0])
++      if(!older)throw Error('Missing motion keyframe')
++      p=[p[0],older[1]+p[1],older[2]+p[2],older[3],older[4],older[5],older[6],p[3]]
++    }
++    prev.set(p[0],p)
++    return p
++  }
++}
+diff --git a/src/party/rewardClient.ts b/src/party/rewardClient.ts
+index 06c080e..a90e1d3 100644
+--- a/src/party/rewardClient.ts
++++ b/src/party/rewardClient.ts
+@@ -3,10 +3,11 @@ import { nastepnyWpisWalki } from '../balans/pamiec';
+ import { zapiszExp } from '../balans/zapis';
+ import { session } from '../quests';
+ import { TEST } from '../version';
++import { isPilot, settleNear } from '../near/combat';
+ import { createCombatRewards } from './combatRewards';
+ 
+ // Lazy reads: quests.ts may import this adapter during module initialization.
+-export const rewards = createCombatRewards({
++const d06 = createCombatRewards({
+   realm: TEST ? 'test' : 'prod',
+   token: () => offline.demo ? '' : session.token,
+   kills: kind => session.stats.kills[kind] ?? 0,
+@@ -15,3 +16,16 @@ export const rewards = createCombatRewards({
+   rpc: (fn,args,signal) => rpc(fn,args,false,undefined,signal),
+   save: (...args) => api.save(...args),
+ });
++
++// Pilot receipts only update the in-memory session. Neither the expedition
++// ledger nor the real character save accepts these claims.
++export const rewards = {
++  ...d06,
++  capture(): ReturnType<typeof d06.capture> {
++    return isPilot(session.token)?async()=>true:d06.capture();
++  },
++  settle(...args:Parameters<typeof d06.settle>){
++    const [death,kind,,apply]=args;
++    return isPilot(session.token)?settleNear(session.token,death,kind,apply):d06.settle(...args);
++  }
++};
+diff --git a/src/party/surface.ts b/src/party/surface.ts
+index 475f562..380de84 100644
+--- a/src/party/surface.ts
++++ b/src/party/surface.ts
+@@ -1,8 +1,11 @@
+ import type {Slime} from '../objects/Slime';
++import type {Zywiol} from '../content/zywioly';
+ import type {RodzajWroga} from '../content/fabula';
+-import {celAktora} from '../balans/pamiec';
++import {celAktora,miejsca} from '../balans/pamiec';
+ import {planGrupy,czyGatunekGrupy} from '../balans/grupy';
+ import {combatParty} from './client';
++import {loanWeapon} from '../near/encounter';
++import {combatFrame,openCombat,discoverCombat} from '../near/combat';
+ import {localPose} from './world';
+ import {PX_PER_M as M, type CityMap} from '../map/CityMap';
+ import {session} from '../quests';
+@@ -12,7 +15,7 @@ import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEne
+ 
+ type Body = {
+   solo:ReturnType<Slime['stanZycia']>; enemy:Slime; slot:string; life:string; driver:number; version:number;
+-  strikes:{effect:Effect;cmd?:CombatCommand;confirm:(amount:number)=>void;sent:number}[];
++  strikes:{effect:Effect;amount:number;ranged:boolean;cmd?:CombatCommand;confirm:(amount:number)=>void;sent:number}[];
+   x:number; y:number;
+ };
+ type Group={
+@@ -21,7 +24,7 @@ type Group={
+ };
+ type Host = {
+   city:CityMap; player:{x:number;y:number}; time:{now:number};
+-  stopAI:(s:Slime)=>void; spawn:(x:number,y:number,kind:RodzajWroga)=>Slime;
++  stopAI:(s:Slime)=>void; spawn:(x:number,y:number,kind:RodzajWroga)=>Slime & {grupaUliczna?:boolean};
+   dead:(s:Slime,f:CombatEnemy)=>void; remove:(s:Slime)=>void;
+   hurt:(s:Slime,amount:number)=>void; notify:(wave:number)=>void;
+ };
+@@ -35,11 +38,26 @@ function siteKey(source:string){
+   return (a>>>0).toString(36)+'-'+(b>>>0).toString(36);
+ }
+ 
++// A recovered receipt may refer to a journaled target no longer on the map.
++// Use the same slot and site projection as register() before spawning a body.
++function alreadyPaid(e:CombatEnemy){
++  const key=e.enemyKey.split('|').slice(3).join('|');
++  const i=e.slot.split('/')[1];
++  return miejsca().some(([k,state])=>{
++    if(!Object.hasOwn(state.wyplaty,e.slot))return false;
++    const origin=JSON.parse(k)[0];
++    const grouped=origin==='ulica'||origin==='scenka';
++    return combatGroupKey(grouped?origin:'spawn',siteKey(grouped?k:k+'/'+i))===key;
++  });
++}
++
+ export class SurfaceCombat {
+   private bodies=new Map<Slime,Body>();
+   private groups=new Map<string,Group>();
+   private departed=new Map<Slime,Body>();
+   private busy=false;
++  private searchAt=0;
++  private searching=false;
+   private next=0;
+   private retry=0;
+   private closed=false;
+@@ -57,12 +75,12 @@ export class SurfaceCombat {
+     const b:Body={solo:s.stanZycia(),enemy:s,slot,life:'',version:-1,driver:0,strikes:[],x:s.x,y:s.y};
+     this.bodies.set(s,b);g.slots.set(slot,b);
+     this.h.stopAI(s);
+-    s.partyHit=(_amount,fx,confirm)=>{
++    s.partyHit=(amount,fx,confirm)=>{
+       if(b.strikes.length<8){
+         const time=this.h.time.now;
+         const effect=fx.rana?'bleed':fx.podpalenie?'burn':time===this.lastContact?'sweep':fx.mocny?'heavy':'normal';
+         if(!fx.rana && !fx.podpalenie)this.lastContact=time;
+-        b.strikes.push({confirm,sent:performance.now(),effect});
++        b.strikes.push({confirm,sent:performance.now(),effect,amount,ranged:fx.rodzaj==='strzala'||fx.rodzaj==='magia'});
+         this.next=g.due=0;
+       }
+       return true;
+@@ -121,6 +139,8 @@ export class SurfaceCombat {
+     const center=city.toLatLon(g.x,g.y);
+     if(!current){
+       if(d>175) return;
++      // A late joiner may have no local spawn for this registered site.
++      if(!g.slots.size)return {...scope,op:'read'};
+       const enemies=Array.from(g.slots.values(),({slot,enemy:s})=>{
+         const dx=s.home.x-g.x,dy=s.home.y-g.y;
+         const k=Math.min(1,58*M/Math.max(1,Math.hypot(dx,dy)));
+@@ -131,7 +151,11 @@ export class SurfaceCombat {
+     for(const b of [...g.slots.values()].sort((a,b)=>(a.strikes[0]?.sent??Infinity)-(b.strikes[0]?.sent??Infinity))){
+       while(b.strikes.length && performance.now()-b.strikes[0].sent>4000) b.strikes.shift();
+       const hit=b.strikes[0];
+-      if(b.life && hit) return hit.cmd??=combatHit(current,b.life,crypto.randomUUID(),hit.effect);
++      if(b.life && hit){
++        const cmd=hit.cmd??=combatHit(current,b.life,crypto.randomUUID(),hit.effect);
++        // Only the isolated simulator accepts a bounded local damage roll.
++        return openCombat(session.token)?Object.assign({},cmd,{amount:hit.amount,ranged:hit.ranged,weapon:loanWeapon(hit.ranged)}):cmd;
++      }
+     }
+     if(d>175)return {...scope,op:'read'};
+     if(current.nextAt && current.now>=current.nextAt && g.family && czyGatunekGrupy(g.family)){
+@@ -157,6 +181,7 @@ export class SurfaceCombat {
+     g.due=now+450;
+     if(!r||!('version' in r)){
+       if(r?.error==='missing') {
++        if(!g.slots.size){this.groups.delete(g.replica.scope.groupKey);return}
+         g.replica=new CombatReplica(g.replica.scope);
+         for(const b of g.slots.values()){b.life='';b.strikes=[]}
+       }
+@@ -184,9 +209,18 @@ export class SurfaceCombat {
+       let b=g.slots.get(e.slot);
+       if(!b || !b.enemy.active){
+         if(e.deathId){g.slots.delete(e.slot);continue}
+-        b=this.bind(g,e.slot,this.h.spawn(x,y,e.kind as RodzajWroga));
++        const actor=this.h.spawn(x,y,e.kind as RodzajWroga);
++        // Keep a replicated street mob subject to the same arrival-zone rules
++        // as a generated one. Otherwise clearHomeArea fades it out every tick.
++        if(openCombat(session.token))actor.grupaUliczna=true;
++        b=this.bind(g,e.slot,actor);
++      }
++      if(b.life && b.life!==e.lifeId){
++        if(!openCombat(session.token))continue;
++        // A suspended client can miss the whole respawn interval. Old inputs
++        // must never be replayed against the new occupant of this slot.
++        b.strikes.length=0;b.life='';b.enemy.modelAttack=undefined;
+       }
+-      if(b.life && b.life!==e.lifeId)continue;
+       const s=b.enemy,time=this.h.time.now;
+       // The first authoritative layout replaces provisional local spawns.
+       // Interpolating from a shared centre would briefly stack the whole party's foes.
+@@ -197,6 +231,9 @@ export class SurfaceCombat {
+       active ||= s.chasing;
+       if(e.hp<s.hp)s.modelHitAt=time;
+       s.ustawZycieFali(e.hp,e.maxHp);
++      if(openCombat(session.token) && r.wave>1 && s.getData('partyOnly')){
++        s.obronaFali={chroniony:e.role==='dowodca'||!!e.resistance,profilOdpornosci:(e.resistance??undefined) as Zywiol|undefined};
++      }
+       if(s.chasing||e.hp<e.maxHp)s.walkaDo=time+5000;
+       if(cmd.op==='hit' && cmd.lifeId===e.lifeId && (r.error||r.ack?.actionId===cmd.actionId)){
+         b.strikes.shift()?.confirm(r.ack?.damage??0);
+@@ -226,7 +263,7 @@ export class SurfaceCombat {
+   }
+ 
+   tick<T extends Slime>(enemies:T[],eligible:(s:T)=>boolean){
+-    const party=combatParty();
++    const open=openCombat(session.token), party=open??combatParty();
+     if(this.closed)return;
+     for(const [s,b] of this.departed){
+       if(!s.active){this.departed.delete(s);continue}
+@@ -257,6 +294,28 @@ export class SurfaceCombat {
+     const now=performance.now();
+     if(!party||this.busy||now<this.next||now<this.retry||!localPose())return;
+     this.next=now+110;
++    if(open&&!this.searching&&now>=this.searchAt){
++      this.searchAt=now+1200;this.searching=true;
++      const token=session.token;
++      void discoverCombat(open,token,alreadyPaid).then(({sites,unpaid})=>{
++        if(this.closed||token!==session.token||openCombat(token)!==open)return;
++        for(const site of sites){
++          if(this.groups.has(site.key))continue;
++          const {x,y}=this.h.city.fromLatLon(site.lat,site.lon);
++          const replica=new CombatReplica({partyId:this.room,groupKey:site.key});
++          this.groups.set(site.key,{replica,slots:new Map(),x,y,due:0,reset:false,notified:0});
++        }
++        for(const e of unpaid){
++          if([...this.bodies.values()].some(b=>b.life===e.lifeId))continue;
++          const {x,y}=this.h.city.fromLatLon(e.lat,e.lon);
++          const s=this.h.spawn(x,y,e.kind as RodzajWroga);
++          s.ustawZycieFali(0,e.maxHp);
++          s.awaitingCredit=true;
++          s.finishDeath(this.h.time.now);
++          this.h.dead(s,e);
++        }
++      }).catch(()=>{this.searchAt=performance.now()+2400}).finally(()=>{this.searching=false});
++    }
+     for(const [s,b] of this.bodies) if(!s.active){
+       this.bodies.delete(s);
+       b.strikes.length=0;
+@@ -283,13 +342,16 @@ export class SurfaceCombat {
+     batch.splice(12);
+     const token=session.token;
+     this.busy=true;
+-    void fetch(RPC.url+'party_frame_d05',{method:'POST',credentials:'omit',headers:RPC.headers,
++    const commands=batch.map(x=>x.cmd);
++    const request=open?combatFrame(open,commands):fetch(RPC.url+'party_frame_d05',{method:'POST',credentials:'omit',headers:RPC.headers,
+       signal:AbortSignal.timeout(3500),referrerPolicy:'no-referrer',
+-      body:JSON.stringify({p_token:token,p_realm:TEST?'test':'prod',p_room:party.room,p_commands:batch.map(x=>x.cmd)})
+-    }).then(async res=>{
++      body:JSON.stringify({p_token:token,p_realm:TEST?'test':'prod',p_room:party.room,p_commands:commands})
++    }).then(res=>{
+       if(!res.ok)throw Error();
+-      const replies=await res.json();
+-      if(this.closed||token!==session.token||party.room!==combatParty()?.room)return;
++      return res.json();
++    });
++    void request.then(replies=>{
++      if(this.closed||token!==session.token||(open&&open!==openCombat(token))||party.room!==(openCombat(token)??combatParty())?.room)return;
+       if(!Array.isArray(replies)||replies.length!==batch.length)throw Error();
+       this.retry=0;
+       batch.forEach(({g,cmd},i)=>this.accept(g,cmd,replies[i],party.seat));
+diff --git a/src/party/world.ts b/src/party/world.ts
+index 50a31f6..37b0a7a 100644
+--- a/src/party/world.ts
++++ b/src/party/world.ts
+@@ -1,3 +1,5 @@
++import { Gesture, setOwnGesture } from '../near/gesture';
++import { CrowdBudget } from '../near/crowd';
+ import type Phaser from 'phaser';
+ import type { Player } from '../objects/Player';
+ import { type CityMap, PX_PER_M } from '../map/CityMap';
+@@ -71,15 +73,28 @@ type Street = {
+ };
+ let street: Street | undefined;
+ const peers = new Map<number, Peer>();
++let budget = new CrowdBudget();
++let mobile = false;
++export function gestureNear(seat:number|undefined,index:number) {
++  if (seat === undefined || !street?.ready()) return;
++  const g = new Gesture(index);
++  if (g.done) return;
++  if (seat === 0) setOwnGesture(g);
++  else peers.get(seat)?.startGesture(g);
++}
+ const attackCursors = new Map<number, AttackCursor>();
+ export function resetPartyAttackCursors() { attackCursors.clear(); }
+ const TTL = 6000;
+ const RANGE = 180 * PX_PER_M;
++export function nearLabel(seat:number){return peers.get(seat)?.anchor()}
+ const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+ 
+ /** Bind only to the 2.5D surface. Player, Slime, contacts and saves never see these actors. */
+ export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Street['visible']) {
+   clearPeers();
++  setOwnGesture();
++  budget = new CrowdBudget();
++  mobile = window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 900;
+   // The legacy world projection can itself be rotated. The normal terrain
+   // camera is a second, view-only rotation, accounted for while drawing.
+   const ll = host.city.toLatLon(0,0);
+@@ -88,6 +103,7 @@ export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Stre
+   host.events.once('shutdown', () => {
+     if (street !== map) return;
+     clearPeers();
++    setOwnGesture();
+     street = undefined;
+   });
+ }
+@@ -117,8 +133,8 @@ function clearPeers() {
+   peers.clear();
+ }
+ 
+-export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
+-  const seats = new Set(members.filter(m => !m.self).map(m => m.seat));
++export function receivePoses(poses: Report[], members: Hero[], rtt = 0, nearby=false) {
++  const seats = new Map(members.filter(m => m.self === false).map(m => [m.seat,m]));
+   for (const seat of attackCursors.keys()) if (!seats.has(seat)) attackCursors.delete(seat);
+   if (!poses.length || !street?.ready() || !members.some(m => m.self === true)) {
+     if (peers.size) clearPeers();
+@@ -126,12 +142,12 @@ export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
+   }
+   const map = street, { city, player } = map.host;
+   const active = new Set<number>(), now = performance.now();
+-  for (const { seat, pose, ageMs } of poses.slice(0,8)) {
++  for (const { seat, pose, ageMs } of poses.slice(0,nearby?100:8)) {
+     if (!Number.isSafeInteger(seat) || active.has(seat) || !valid(pose) || !between(ageMs,0,TTL)) continue;
+-    const hero = members.find(m => m.seat === seat && m.self === false);
++    const hero = seats.get(seat);
+     if (!hero || ((pose.level === -1) !== (player.level === -1))) continue;
+     const {x,y} = city.fromLatLon(pose.lat,pose.lon);
+-    if (!(Math.hypot(x-player.x, y-player.y) <= RANGE)) continue;
++    if (!(Math.hypot(x-player.x, y-player.y) <= (nearby?500*PX_PER_M:RANGE))) continue;
+     active.add(seat);
+     let cursor = attackCursors.get(seat);
+     if (!cursor) attackCursors.set(seat, cursor = new AttackCursor());
+@@ -139,8 +155,9 @@ export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
+     const freshOnly = !actor;
+     if (!actor) {
+       if (!peers.size) map.host.events.on('postupdate',draw);
+-      peers.set(seat,actor = new Peer(map,hero.name,x,y,pose));
++      peers.set(seat,actor = new Peer(map,hero.name,x,y,pose,nearby));
+     }
++    if (nearby) actor.rank = active.size - 1; // client sends nearest first
+     actor.receive(x,y,pose,hero,now,ageMs,cursor.receive(pose,now,ageMs + Math.max(0,rtt),freshOnly));
+   }
+   for (const [seat,actor] of peers) if (!active.has(seat)) {
+@@ -153,6 +170,7 @@ export function receivePoses(poses: Report[], members: Hero[], rtt = 0) {
+ function draw() {
+   if (!street?.ready()) return clearPeers();
+   const now = performance.now();
++  budget.tick(now, peers.size, mobile);
+   for (const [seat,actor] of peers) {
+     if (actor.expires <= now) {
+       actor.destroy();
+@@ -178,6 +196,14 @@ type Atak = OdebranyAtak & { lista: Poza[]; od?: number; zgloszony: number; dura
+ class Peer {
+   private image?: Phaser.GameObjects.Image;
+   private label?: Phaser.GameObjects.Text;
++  private friend=false;
++  private talking=false;
++  private outfit?: Data;
++  private gesture?: Gesture;
++  private anchorPos?: {x:number;y:number};
++  private refresh=0;
++  rank=0;
++  startGesture(g:Gesture) { this.gesture = g; }
+   private shadow?: Phaser.GameObjects.Graphics;
+   private frame?: Klatka;
+   private from: {x:number;y:number;lift:number;angle:number};
+@@ -197,7 +223,7 @@ class Peer {
+   private zamowioneDo = 0;
+   private klatki = 0;
+   expires = 0;
+-  constructor(private map: Street, private name: string, private x: number, private y: number, private pose: Pose) {
++  constructor(private map: Street, private name: string, private x: number, private y: number, private pose: Pose, private nearby=false) {
+     this.from = this.to = { x,y,lift:pose.lift,angle:pose.angle };
+   }
+ 
+@@ -210,24 +236,12 @@ class Peer {
+ 
+   receive(x:number,y:number,pose:Pose,hero:Hero,now:number,ageMs:number, attacks: OdebranyAtak[]) {
+     this.expires = now + TTL - ageMs;
+-    const outfit = safeOutfit(hero.outfit);
+-    const key = JSON.stringify(outfit);
+-    if (this.key !== key) {
+-      this.key = key;
+-      const base = { ...outfit, detalBohatera:true, cyklModelu:40/(CHIBI.wysokosc*CHIBI.cyklNaPx) };
+-      this.poses = [poza({...base,oddech:1}), poza({...base,chod:1}), poza({...base,bieg:1,pochyl:.22})];
+-      // The same coarse arm poses the hero uses for a blow while walking (LudzikChibi PZ_KROK).
+-      const z = (p: Data) => poza({ ...base, poza: p });
+-      const zamach = [-.9,.6,2.1,3.3].map(a => z({typ:'zamach',a}));
+-      this.ataki = {
+-        cios: zamach, cios2: [...zamach].reverse(),
+-        mocny: [-.9,.6,2.1,2.1].map(a => z({typ:'cios',a})),
+-        luk: [z({typ:'luk',a:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0})],
+-        czar: [z({typ:'czar',a:0}), z({typ:'czar',a:1}), z({typ:'czar',a:1})],
+-      };
+-      this.wRuchu.clear();
+-      this.zamowione = '';
++    if(this.nearby){
++      this.friend=(hero as Hero & {party?:boolean}).party===true;
++      this.name=hero.name;
++      this.talking=(hero as Hero & {voice?:boolean}).voice===true;
+     }
++    if (!this.nearby || this.outfit !== hero.outfit || !this.poses.length) this.changeOutfit(hero.outfit);
+     this.pose = pose;
+     enqueueAttacks(this.kolejka, attacks, now);
+     // Duplicate reports do not restart a stride. Never run through intervening
+@@ -247,6 +261,28 @@ class Peer {
+     }
+   }
+ 
++  private changeOutfit(raw:Data) {
++    this.outfit = raw;
++    const outfit = safeOutfit(raw);
++    const key = JSON.stringify(outfit);
++    if (this.key !== key) {
++      this.key = key;
++      const base = { ...outfit, detalBohatera:true, cyklModelu:40/(CHIBI.wysokosc*CHIBI.cyklNaPx) };
++      this.poses = [poza({...base,oddech:1}), poza({...base,chod:1}), poza({...base,bieg:1,pochyl:.22})];
++      // The same coarse arm poses the hero uses for a blow while walking (LudzikChibi PZ_KROK).
++      const z = (p: Data) => poza({ ...base, poza: p });
++      const zamach = [-.9,.6,2.1,3.3].map(a => z({typ:'zamach',a}));
++      this.ataki = {
++        cios: zamach, cios2: [...zamach].reverse(),
++        mocny: [-.9,.6,2.1,2.1].map(a => z({typ:'cios',a})),
++        luk: [z({typ:'luk',a:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0,puszczona:1}), z({typ:'luk',a:0})],
++        czar: [z({typ:'czar',a:0}), z({typ:'czar',a:1}), z({typ:'czar',a:1})],
++      };
++      this.wRuchu.clear();
++      this.zamowione = '';
++    }
++  }
++
+   private pool() { return pracowniaChibi(this.map.host.textures); }
+   private k(dir: number) { return (((dir % KIERUNKI) + KIERUNKI) % KIERUNKI) * CHIBI.katy / KIERUNKI; }
+   private zamow(p: Poza, dir: number, faza: number, pr: number) {
+@@ -329,6 +365,9 @@ class Peer {
+     }
+   }
+ 
++  anchor() {
++    return this.image?.visible ? this.anchorPos ?? null : null;
++  }
+   draw(now:number) {
+     const {host, visible, south} = this.map;
+     const {x,y,lift,angle} = this.at(now);
+@@ -336,7 +375,7 @@ class Peer {
+     this.x = x; this.y = y;
+     const p = host.player;
+     const range = Math.hypot(x-p.x,y-p.y);
+-    if (range > RANGE || (this.pose.level === -1) !== (p.level === -1) || !visible(x,y)) {
++    if (range > (this.nearby?500*PX_PER_M:RANGE) || (this.pose.level === -1) !== (p.level === -1) || !visible(x,y)) {
+       this.image?.setVisible(false);
+       this.label?.setVisible(false);
+       this.shadow?.setVisible(false);
+@@ -351,6 +390,18 @@ class Peer {
+     const dir = kierunek(angle);
+     let frame: Klatka | undefined;
+     const atak = this.biezacyAtak(now, kierunek);
++    const ordinary = this.nearby && !this.friend && !this.talking;
++    const background = ordinary && this.rank >= budget.full;
++    let gest: number|null = null;
++    if (this.gesture) {
++      if (atak || this.pose.walking) this.gesture = undefined;
++      else if (!moving) {
++        frame = this.gesture.sample(this.poses[0].o,
++          (o,pr)=>this.pool().klatka(o,this.k(dir),0,pr,CHIBI.detal,'D03'),false,now);
++        if (frame) gest = this.gesture.index;
++        if (this.gesture.done) this.gesture = undefined;
++      }
++    }
+     if (atak) {
+       const {a, t} = atak, d = kierunek(a.angle);
+       const i = Math.min(a.lista.length - 1, Math.floor(t * a.lista.length));
+@@ -361,7 +412,21 @@ class Peer {
+       for (let j = i - 1; !frame && j >= 0; j--) frame = this.najblizsza(a.lista[j], d, 0);
+       frame ??= this.najblizsza(stoi, d, 0);
+     }
+-    if (!frame) {
++    if (!frame && background && !atak) {
++      // Keep interpolating positions at game speed. Limit only the far actors'
++      // *pose* sampling. Their two contact phases use the existing 8-way atlas
++      // until a worker supplies their own outfit. No exhaustive angle search.
++      const d = Math.round(dir/2)*2 % KIERUNKI;
++      const f = gait ? this.step < .5 ? .25 : .75 : 0;
++      const pose = this.poses[gait];
++      frame = this.gotowa(pose,d,f);
++      if (!frame && now >= this.refresh) {
++        this.refresh = now + (budget.trim ? 120 : 75) + this.rank % 17 * 3;
++        frame = this.zamow(pose,d,f,27.5);
++      }
++      if (!frame && gait) frame = this.gotowa(pose,d,1-f)
++        ?? this.pool().zastepczyKrok(pose.o.plec === 'k' ? 'k':'m',this.k(d),f);
++    } else if (!frame) {
+       frame = this.zamow(this.poses[gait], dir, phase, PR.teraz)
+         ?? this.najblizsza(this.poses[gait], dir, phase)
+         ?? (gait ? this.najblizsza(this.poses[3 - gait], dir, phase) : undefined);
+@@ -371,7 +436,7 @@ class Peer {
+       if (!frame && gait && this.frame?.ruch) frame = this.frame;
+       frame ??= gait ? undefined : this.najblizsza(this.poses[0], dir, 0);
+     }
+-    this.zamowNaZapas(gait, dir, now);
++    if (!background) this.zamowNaZapas(gait, dir, now);
+     const pool = this.pool();
+     const scale = .5*CHIBI.wysokosc/(frame?.H ?? CHIBI.detal), foot = 8*SKALA_POSTACI;
+     if (gait && !atak && frame && !frame.ruch) this.image?.setData('chibiStoiWRuchu', (this.image.getData('chibiStoiWRuchu') ?? 0) + 1);
+@@ -386,24 +451,47 @@ class Peer {
+       image.setData('partyKlatki', ++this.klatki);
+     }
+     if (!this.image) return;
+-    this.image.setData('partyAtak', atak ? atak.a.kind : null);
+-    this.image.setData('partyAtakId', atak?.a.id ?? null);
+-    this.image.setData('partyAtakKat', atak?.a.angle ?? null);
+-    this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
++    if (this.nearby && this.image.getData('nearGesture') !== gest) this.image.setData('nearGesture', gest);
++    if (atak || this.image.getData('partyAtak') !== null) {
++      this.image.setData('partyAtak', atak ? atak.a.kind : null);
++      this.image.setData('partyAtakId', atak?.a.id ?? null);
++      this.image.setData('partyAtakKat', atak?.a.angle ?? null);
++      this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
++    }
+     const off = rotate(lift*.27,-lift,-q);
+     const depth = (this.pose.level ? 970000 : y) - .04;
+     const alpha = Math.min(1,(this.expires-now)/650) * (range < 4 ? .58 : 1);
++    if(this.nearby)this.image.setData('nearName',this.name);
+     this.image.setPosition(x+off.x,y+off.y).setDepth(depth).setVisible(true).setAlpha(alpha);
+-    const shadow = this.shadow ??= host.add.graphics().fillStyle(0x180f26,.55).fillEllipse(0,foot+.38,8.65,2.6);
+-    shadow.setPosition(x+off.x,y+off.y).setRotation(-q*Math.PI/2).setDepth(depth-.03).setVisible(true).setAlpha(alpha);
++    if (background && budget.trim) this.shadow?.setVisible(false);
++    else {
++      const shadow = this.shadow ??= host.add.graphics().fillStyle(0x180f26,.55).fillEllipse(0,foot+.38,8.65,2.6);
++      shadow.setPosition(x+off.x,y+off.y).setRotation(-q*Math.PI/2).setDepth(depth-.03).setVisible(true).setAlpha(alpha);
++    }
++    // Bubbles, meeting controls and panning use the head position even when
++    // this person's permanent name was suppressed in a crowd.
++    const top = rotate(0,-(.5*CHIBI.wysokosc-foot+1.6),-q);
++    this.anchorPos = {x:x+off.x+top.x,y:y+off.y+top.y};
++    if (ordinary && this.rank >= budget.labels && gest === null) {
++      this.label?.setVisible(false);
++      return;
++    }
+     const label = this.label ??= host.add.text(x,y,this.name.slice(0,24),{
+       fontFamily:'ComicNeue, sans-serif',fontSize:'15px',fontStyle:'bold',
+       color:'#adfff0',stroke:'#11172a',strokeThickness:4,
+     }).setOrigin(.5,1).setScale(.25);
++    if(this.nearby){
++      const tag=(this.friend?'★ ':'')+this.name.slice(0,24);
++      if(label.text!==tag)label.setText(tag).setColor(this.friend?'#ffe075':'#adfff0');
++      const rel = rotate(this.anchorPos.x-p.x,this.anchorPos.y-p.y,q);
++      if (!budget.placeName(rel.x,rel.y-foot,label.displayWidth,label.displayHeight,.5*CHIBI.wysokosc,!ordinary || gest!==null)) {
++        label.setVisible(false);
++        return;
++      }
++    }
+     // Map projection halves the model height. A label sits just above the
+     // head and follows the same layer as a visible creature's health bar.
+-    const top = rotate(0,-(.5*CHIBI.wysokosc-foot+1.6),-q);
+-    label.setPosition(x+off.x+top.x,y+off.y+top.y).setDepth(1_000_100).setVisible(true).setAlpha(Math.min(1,(this.expires-now)/650));
++    label.setPosition(this.anchorPos.x,this.anchorPos.y).setDepth(1_000_100).setVisible(true).setAlpha(Math.min(1,(this.expires-now)/650));
+   }
+ 
+   destroy() {
+diff --git a/src/scenes/BootScene.ts b/src/scenes/BootScene.ts
+index c6ffb88..0bb7781 100644
+--- a/src/scenes/BootScene.ts
++++ b/src/scenes/BootScene.ts
+@@ -40,6 +40,7 @@ export class BootScene extends Phaser.Scene {
+   private menuReady?: Promise<void>;
+   private loadingText!: Phaser.GameObjects.Text;
+ 
++  private pilot = new URLSearchParams(location.search).get('multi')==='1'
+   preload() {
+     ponawiajZasoby(this);
+     this.load.spritesheet('stada', stada, {frameWidth:48,frameHeight:48});
+@@ -57,7 +58,7 @@ export class BootScene extends Phaser.Scene {
+     // Fetch the map/font while Phaser downloads the artwork, not afterwards.
+     void Promise.all([document.fonts?.load('19px "Alegreya Sans"'), document.fonts?.load('bold 19px "Alegreya Sans"')]).catch(() => {});
+     this.worldReady = Promise.all([getMap('lublin'), loadWorld()]).then(([city]) => city);
+-    if (!qrDemo && !makieta) {
++    if (!qrDemo && !makieta && !this.pilot) {
+       // The form can open as soon as the map indices are ready, while artwork is still loading.
+       this.menuReady = this.worldReady.then(city => showMenu(city));
+       void this.menuReady.catch(() => {});
+@@ -124,6 +125,7 @@ export class BootScene extends Phaser.Scene {
+           return this.playDemo(qr, city);
+         }
+         text.setText('');
++        if (this.pilot) return import('../near/pair').then(m=>m.lobby(this.game));
+         if (makieta) return this.playMakieta(city);
+         return this.menuReady!.then(() => enterWorld(this.game));
+       })
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index b29a99f..c341c77 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -2191,6 +2191,11 @@ export class GameScene extends Phaser.Scene {
+         !this.travelling && !loadingGame() && !artilleryTransit.active && !this.nocleg?.settled && !this.player.isDead,
+         (x,y) => pointInPolygon(this.vision,x,y));
+     }
++    if(!this.city.loch&&!demo.on&&!widok3dAktywny&&session.token?.startsWith('pilot:')){
++      const life=new AbortController();
++      this.events.once('shutdown',()=>life.abort());
++      void import('../near/client').then(({connect})=>connect(this,life.signal));
++    }
+     if(this.city.loch?.astral){
+       bindRift(this,()=>this.scene.isVisible()&&!this.travelling);
+       bindPartyWorld(this,()=>!this.travelling&&!this.player.isDead,(x,y)=>pointInPolygon(this.vision,x,y));
+@@ -4859,6 +4864,7 @@ export class GameScene extends Phaser.Scene {
+   }
+ 
+   private sharedEnemy(s:Enemy) {
++    if(s.okaz && session.token?.startsWith('pilot:'))return false;
+     return !this.loch && !this.city.loch && !s.duel && !s.missionId && !s.peaceful &&
+       !s.folkQuest && !s.kukla && !s.elzet && !s.cwiczebny && s.kindId!=='smok' &&
+       !s.udzial && !!(s.lowisko || s.scenka || (s.ambient && celAktora(s)) || s.grupaUliczna || s.getData('nightSlot'));
+diff --git a/src/version.ts b/src/version.ts
+index 47d570d..8aed030 100644
+--- a/src/version.ts
++++ b/src/version.ts
+@@ -5,7 +5,7 @@ import { tx } from './i18n';
+ // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
+ // code with VITE_TEST=1 and says so on screen.
+ 
+-export const WERSJA = '1.144';
++export const WERSJA = '1.145';
+ 
+ /** Built for the test server? */
+ export const TEST = import.meta.env.VITE_TEST === '1';
