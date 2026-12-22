@@ -52,8 +52,8 @@ export const WALKA = {
     mocnyTrafienie: [[1, 80], [2, 83], [3, 86], [5, 92], [10, 97], [15, 99], [20, 100]] as Tabela,
     mocnyMnoznik: 2,
     /** Krytyk zamiast zabicia jednym strzałem (właściciel, 22.12.2026): każdy łuk `baza` %, z poziomem celności do `poziomy`,
-     *  reszta ze sprzętu; razem najwyżej `maks` %. */
-    krytyk: { baza: 5, poziomy: [[1, 0], [20, 15]] as Tabela, mnoznik: 2.5, maks: 90 },
+     *  reszta z łuku, kołczanu i lekkiego stroju; razem najwyżej `maks` %. */
+    krytyk: { baza: 5, poziomy: [[1, 0], [20, 15]] as Tabela, mnoznik: 2.5, maks: 67 },
     /** Właściciel 8.12.2026 („łuk musi mieć 10% lepszy zasięg i obrażenia”): mnożniki tylko dla łuku/kuszy/pistoletu.
      *  22.12.2026: obrażenia 1,1 → 1,25 (dystans bije mocniej, ale w lekkim stroju i z zadyszką). */
     zasiegMnoznik: 1.1,
@@ -61,6 +61,9 @@ export const WALKA = {
     /** Tyle strzał wbitych w potwora wraca jako łup, gdy zginie (każda osobno, właściciel 8.12.2026: 80%). */
     zwrotStrzal: 0.8,
   },
+  /** Miażdżący cios (właściciel, 22.12.2026): oburęczny młot, buzdygan i topór co jakiś czas zabierają część życia, które
+   *  wrogowi zostało po ciosie – same nigdy nie dobijają. Bossowie, elity i dowódcy grup tracą mniej. */
+  miazdzacy: { szansa: 0.1, zycie: 0.25, boss: 0.1 },
   /** Magia na razie: mocny czar tyle razy mocniej (pełna magia przyjdzie później). */
   mnoznikCzaru: 2.2,
   lukStopnie: 120,

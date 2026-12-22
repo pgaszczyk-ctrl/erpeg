@@ -164,6 +164,25 @@ try {
     });
     console.log('luk', JSON.stringify(luk)); assert.ok(luk.zyje && luk.rany.zwykle.length >= 2 && luk.rany.krytyczne.length >= 1);
     assert.ok(Math.abs(luk.rany.krytyczne[0] / luk.rany.zwykle[0] - 2.5) < 0.02);
+    // Heavy weapons crush: 25 % of the life left (a boss 10 %), never the last blow; bosses have more life with the hero's level.
+    const mlot = await page.evaluate(async () => {
+      const cz = ms => new Promise(r => setTimeout(r, ms)); odnow(); __gear.equip = { ...__gear.equip, bron: 'mlot_dwureczny', dystans: null, zbroja: null }; __gear.skills.miecz = 60000; sc.applySkill();
+      const p = sc.player, wynik = {};
+      for (const [nazwa, kind, zycie, los] of [['zwykly', 'bandyta', 10000, 0.05], ['boss', 'koziol', 10000, 0.05], ['bez', 'bandyta', 10000, 0.5], ['slaby', 'bandyta', 60, 0.05]]) {
+        sprzatnij(); const e = wrog(12, 0, kind); e.odpornosc = {}; e.brain = () => e.vel.set(0, 0); e.hp = e.hpMax = zycie; e.pancerzDo = 0;
+        let cios = 0; const hit = e.hit; e.hit = function (f, n, d, fx) { cios ||= d; const po = hit.call(this, f, n, d, fx); wynik[nazwa] ??= { cios: +d.toFixed(1), zabral: +(zycie - Math.max(0, e.hp)).toFixed(1), zyje: !e.isDead, udzial: fx.miazdzenie }; return po; };
+        delete sc.miazdzy; const rzut = sc.miazdzy; sc.miazdzy = q => { const L = Math.random; Math.random = () => los; try { return rzut.call(sc, q); } finally { Math.random = L; } };
+        for (let i = 0; i < 60 && !wynik[nazwa]; i++) { __zasoby.s = 100; e.setPosition(p.x + 12, p.y); p.face(1, 0); if (i % 15 === 0) { klaw('Space', true); klaw('Space', false); } await cz(60); }
+        delete sc.miazdzy; await cz(1000);
+      }
+      const hp = k => { const e = wrog(400, 0, k), h = Math.round(e.hp); e.destroy(); sc.enemies = sc.enemies.filter(x => x !== e); return h; };
+      const s = window.__session, exp = s.exp; s.exp = 0; const niski = [hp('koziol'), hp('bandyta')]; s.exp = 1e7; const wysoki = [hp('koziol'), hp('bandyta')]; s.exp = exp;
+      odnow(); return { wynik, niski, wysoki };
+    });
+    console.log('mlot', JSON.stringify(mlot));
+    const zabrane = (n, u) => { const w = mlot.wynik[n]; assert.ok(Math.abs(w.zabral - (w.cios + (10000 - w.cios) * u)) < 1, n); };
+    zabrane('zwykly', 0.25); zabrane('boss', 0.1); zabrane('bez', 0); assert.ok(mlot.wynik.slaby.zyje || mlot.wynik.slaby.cios >= 60);
+    assert.equal(mlot.niski[1], mlot.wysoki[1]); assert.equal(mlot.niski[0], 576); assert.equal(mlot.wysoki[0], 1200);
     // The Arena has the same rules with its own breath counter.
     const arena = await page.evaluate(async () => {
       const cz = ms => new Promise(r => setTimeout(r, ms)); odnow(); __gear.equip.bron = 'kijek'; sc.applySkill();

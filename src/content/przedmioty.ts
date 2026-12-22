@@ -36,7 +36,7 @@ export interface Przedmiot {
   wymaganaKrzepa?: number;
   /** A robe or coat with its own trick (content/pancerz.ts STROJE). */
   stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca';
-  /** Bow, quiver, light gear, talisman: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
+  /** Bow, quiver, light gear: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
   krytyk?: number;
   /** Cena w sklepie (0 = nie do kupienia). */
   cena: number;
@@ -306,12 +306,12 @@ for (const [id, wartosci] of RODZINY_PANCERZA) {
 
 /**
  * Krytyk strzału, w punktach procentowych (właściciel, 22.12.2026: każdy łuk ma 5%, lepszy sprzęt dodaje od 2 do 10,
- * wprawa do 15; najlepszy zestaw ok. 90%, około 10. poziomu ok. 45%). Sprzęt z gwiazdkami: 1–5★ po kolei.
+ * wprawa do 15; najlepszy zestaw 67%, około 10. poziomu ok. 40%). Talizmany dają trafienie, nie krytyk.
+ * Sprzęt z gwiazdkami: 1–5★ po kolei.
  */
 const KRYTYK: Record<string, number> = {
   luk_marcina: 2, luk_refleksyjny: 3, dlugi_luk: 5, kusza: 7, pistolet_parowy: 8, karabin_trybunal: 10,
-  kolczan_lowcy: 3, kolczan_zloty: 9, kapelusz: 4,
-  kocie_oko: 4, zegarek_czeladnika: 7, zlota_pilka: 7, pioro_trybunalu: 7,
+  kolczan_lowcy: 3, kolczan_zloty: 7, kapelusz: 4,
 };
 const KRYTYK_JAKOSCI: Record<string, number[]> = {
   kaftan_lowcy: [2, 4, 6, 8, 10], skorzany_helm: [2, 3, 5, 7, 10], skorzane_buty: [2, 3, 5, 7, 10],

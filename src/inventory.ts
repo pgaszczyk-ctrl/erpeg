@@ -313,9 +313,12 @@ export function strongFactor(skill: Umiejetnosc) {
 export function szansaKrytyku(bron = gear.equip.bron) {
   const k = WALKA.luk.krytyk;
   const lekko = !CZESCI.some((m) => metalowy(item(gear.equip[m])));
-  const sprzet = lekko ? [...CZESCI, 'dystans' as Miejsce, ...TALIZMANY].reduce((n, m) => n + (item(gear.equip[m])?.krytyk ?? 0), 0) : 0;
+  const sprzet = lekko ? [...CZESCI, 'dystans' as Miejsce].reduce((n, m) => n + (item(gear.equip[m])?.krytyk ?? 0), 0) : 0;
   return Math.min(k.maks, k.baza + zTabeli(k.poziomy, skillLevel('luk')) + (item(bron)?.krytyk ?? 0) + sprzet) / 100;
 }
+
+/** Two-handed hammer, mace or axe: may land a crushing blow (WALKA.miazdzacy). */
+export const miazdzaca = (p: Przedmiot | undefined) => (p?.oburacz === 'mlot' || p?.oburacz === 'topor') && !isBroken(p.id);
 
 /** Skills the character can use (shown on the character sheet). */
 export function availableSkills(): Umiejetnosc[] {

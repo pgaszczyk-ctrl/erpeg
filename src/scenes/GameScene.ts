@@ -16,6 +16,7 @@ import { ochronaEliksiru } from '../inventory';
 import { Kratki, wKomnatach, type Wlaz } from '../balans/kanaly';
 import { Posilki, seedKanalu, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
 import { parametryCzlonka, silaTerenu } from '../balans/grupy';
+import { jestBossem, zycieBossa } from '../content/bossowie';
 import { profilObrony } from '../balans/odpornosc';
 import { premiaGrupy, expCzlonka } from '../balans/nagrody';
 import { losujAtak } from '../balans/odpornosc/atak';
@@ -175,7 +176,7 @@ import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
-  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
+  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
@@ -4090,7 +4091,7 @@ export class GameScene extends Phaser.Scene {
         const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
         this.drawSweep(0, 2 * Math.PI, r);
         const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => meleeDamage(Math.random) * W.mnoznik,
-          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() });
+          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() }, undefined, true);
         if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
       } else {
         const hit = new Phaser.Math.Vector2(this.player.x + Math.cos(aim) * PLAYER.attackReach,
@@ -4203,7 +4204,7 @@ export class GameScene extends Phaser.Scene {
       }
       const imb = imbueOf(gear.equip.bron)?.e;
       landed = true;
-      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined) };
+      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined), miazdzenie: this.miazdzy(s) };
       const cios = fx.zrodla.razem * power * this.essenceBoost(imb, s) * (szeroki && hits > 1 ? TECHNIKI.ciecie : 1);
       const lancuch = lancuchBroni();
       if (lancuch && Math.random() < lancuch.szansa) this.time.delayedCall(60, () => this.lancuchPiorunow(s, cios, lancuch, this.time.now));
@@ -4785,7 +4786,7 @@ export class GameScene extends Phaser.Scene {
     s.gatunek = g;
     if (story) s.hp = Math.max(s.hp, Math.round(GameScene.SMOK_CIOSOW * meleeDamage() * (s.power ?? 1) * s.mnoznikHp));
     else if (!s.getData('smokZycie')) {
-      s.hp = Math.round((GATUNKI_SMOKOW[g].zycie || 400) * (s.power ?? 1) * s.mnoznikHp); // 'cien' called on the test server: 400
+      s.hp = Math.round((GATUNKI_SMOKOW[g].zycie || 400) * (s.power ?? 1) * s.mnoznikHp * zycieBossa(poziomPostaci(session.exp))); // 'cien' called on the test server: 400
       s.setData('smokZycie', true);
     }
     this.dragons.set(s, new SmokAI(this, s, g, this.smokHost()));
@@ -5273,7 +5274,7 @@ export class GameScene extends Phaser.Scene {
   spawnEnemy(x: number, y: number, missionId?: string, kind: RodzajWroga = 'glut', outdoor = false) {
     const stars = outdoor && session.level.wiek !== 6 && !this.city.loch ? this.city.huntStars(x, y) : 0;
     const strength = huntStrength(stars);
-    const s = new Slime(this, x, y, kind, session.level.hpWrogow * strength) as Enemy;
+    const s = new Slime(this, x, y, kind, session.level.hpWrogow * strength * (jestBossem(kind) ? zycieBossa(poziomPostaci(session.exp)) : 1)) as Enemy;
     s.huntStars = stars;
     s.power = strength;
     s.missionId = missionId;
@@ -10202,8 +10203,15 @@ export class GameScene extends Phaser.Scene {
   private rodzajSpecjalu?: string;
   private pokazanoSpecjal = false;
 
+  /** Miażdżący cios ciężkiej broni (WALKA.miazdzacy): jaką część życia zabierze ten cios (najczęściej 0). */
+  private miazdzy(e: Enemy) {
+    const M = WALKA.miazdzacy;
+    if (!miazdzaca(item(gear.equip.bron)) || e.partyHit || e.astralBoss || e.cwiczebny || Math.random() >= M.szansa) return 0;
+    return e.lider || e.okaz || e.elzet || jestBossem(e.kindId) || LIDERZY.has(e.kindId) ? M.boss : M.zycie;
+  }
+
   /** A cone or a circle around the hero: everyone in it is hit with `dmg`; returns whether anyone was. */
-  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void) {
+  private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void, miazdzy = false) {
     if (this.player.level) return false;
     let landed = false;
     for (const e of [...this.enemies]) {
@@ -10215,7 +10223,7 @@ export class GameScene extends Phaser.Scene {
       const hpPrzed = e.hp;
       const rzut = dmg();
       const ile = typeof rzut === 'number' ? rzut : rzut.ile;
-      const efekt = typeof rzut === 'number' ? fx : { ...fx, zrodla: rzut.zrodla };
+      const efekt = { ...fx, ...(typeof rzut === 'number' ? {} : { zrodla: rzut.zrodla }), miazdzenie: miazdzy ? this.miazdzy(e) : 0 };
       if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, ile, efekt)) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) po?.(e);
     }

@@ -2,7 +2,7 @@ import { styl } from '../balans/style';
 import { CIEZAR } from '../content/pancerz';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedmioty';
-import { szansaKrytyku, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
+import { miazdzaca, szansaKrytyku, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
 
@@ -46,6 +46,11 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
       [tx('Kondycja','Stamina'), '×'+s.koszt],
       [tx('Efekt','Effect'), p.oburacz==='miecz' ? tx('Drugi cel 38%','2nd target 38%') :
         p.oburacz==='topor' ? tx('Zadrapanie','Scratch') : tx('Przebicie i zachwianie','Pierce and stagger')]);
+    if (miazdzaca(p)) {
+      const M = WALKA.miazdzacy, pct = (n: number) => `${Math.round(n * 100)}%`;
+      rows.push([tx('Miażdżący cios', 'Crushing blow'), pct(M.szansa)],
+        [tx('Zabiera życia (boss)', 'Takes life (boss)'), `${pct(M.zycie)} (${pct(M.boss)})`]);
+    }
   }
   return rows;
 }
@@ -84,7 +89,7 @@ export function cardName(p: Przedmiot) {
   return tx(nazwaBezJakosci(p.nazwa), name);
 }
 
-/** Light gear, quivers and talismans: their part of a shot's critical chance. */
+/** Light gear and quivers: their part of a shot's critical chance. */
 export const krytykRows = (p: Przedmiot): StatRow[] => p.krytyk ? [[tx('Krytyk z łuku', 'Bow critical'), `+${p.krytyk}%`]] : [];
 
 /** Armour: what its metal does to a mage and an archer (content/pancerz.ts CIEZAR). */

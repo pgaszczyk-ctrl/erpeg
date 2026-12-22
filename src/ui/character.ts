@@ -4,7 +4,7 @@ import {astralParty} from '../party/client';
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
-import { krytykRows, pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
 import { groupNamesEn, resourceNamesEn } from './resourceNames';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
@@ -1060,8 +1060,7 @@ function rows(list: ([string, string] | [string, string, string])[]) {
 
 function statRows(id: string, offHand: boolean): StatRow[] {
   const it = item(id);
-  if (it?.miejsce === 'talizman') return krytykRows(it);
-  if (!it || it.miejsce === 'amulet' || it.pojazd) return [];
+  if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
   const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
   const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
