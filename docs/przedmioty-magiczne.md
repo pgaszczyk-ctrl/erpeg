@@ -51,6 +51,9 @@ zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zm
 | 6 | Losowanie w łupie i skrzyniach, karta przedmiotu | `losujSprzet`, `losujLup` w `stwory.ts`, skrzynia i `upuscPrzedmiot` w `GameScene.ts`, `character.ts` `itemCard` |
 | 7 | Moce fioletowe i przedmioty imienne | `obszar()` i łańcuch piorunów już istnieją |
 
+Nowe id `_jakosc<q>` dla 27 pozycji też są nieznane starszej grze i `combat_weapon`, więc mogą wypadać dopiero po krokach 2 i 4.
+W kroku 1 te rzeczy tylko pokazują swoje obecne gwiazdki (2, a stałe znaleziska bandytów i kości 4).
+
 Krok 1 sam usuwa zgłoszony problem, nie dotyka zapisów ani serwera i może wyjść osobno.
 
 ## Uwagi do balansu
