@@ -7,30 +7,37 @@ import { naEkranie } from '../obrot';
 import { session } from '../quests';
 import { worldInfo, mapName, cachedMap } from '../travel';
 import { worldOrigin } from '../map/world';
-import { SKALE_MAPY, KRAJ_WIDOK, POZNANE_KRATKA_KM, MAPA_PODROZNIKA } from '../content/mapa';
+import { SKALE_MAPY, KRAJ_WIDOK, POZNANE_KRATKA_KM, MAPA_PODROZNIKA, WLASNE_MIEJSCA } from '../content/mapa';
 import { przepisane, IKONA_HUBA, type Hub } from '../huby';
-import { WARSTWY, wlaczone, przelacz, waznosc, nazwaRodzaju, type Warstwa } from './mapa/warstwy';
+import { WARSTWY, wlaczone, przelacz, waznosc, nazwaRodzaju, type Warstwa, type Widoczek } from './mapa/warstwy';
 import { ikona, ikonaHtml, IKONA_W, IKONA_H } from './mapa/ikony';
-import { Zajete, nazwyUlic, type Ulica } from './mapa/etykiety';
+import { Zajete, nazwyUlic } from './mapa/etykiety';
 import { PAPIER, NOC, type Paleta } from './mapa/paleta';
 import { nocnaMapa } from '../content/slonce';
-import { rysujMiasto, rysujNieznane, uliceWidoku, type Widok } from './mapa/miasto';
-import { kadr, naEkran, zEkranu, rysujPodklad, nazwyWidoku, type Kadr } from './mapa/podklad';
+import { rysujMiasto, uliceWidoku, type Widok } from './mapa/miasto';
+import { kadr, naEkran, zEkranu, rysujPodklad, nazwyWidoku, zero, type Kadr } from './mapa/podklad';
+import { zakryjWedlugMgly, zakryjWedlugPunktow } from './mapa/nieznane';
 import './mapa/mapa.css';
 
 // The map screen (owner, 23 Dec 2026: „do przerobienia całkowicie, każdy poziom jest nieczytelny”). It fills the whole
-// window; five levels (content/mapa.ts SKALE_MAPY), each showing only what it is for. The switches at the side turn the
-// kinds of places on and off and are the legend too. Icons standing in one spot merge into one with a number; names
-// never cover icons or each other. Drag to move, pinch / wheel / the bar to change the level, tap an icon for its card.
+// window; three levels (content/mapa.ts SKALE_MAPY): the district, the region, the world. Every level shows only what the
+// hero knows: places he has been to and what he copied from somebody's map; the rest is a grey sheet with idle sketches (mapa/nieznane.ts). The switches at
+// the side turn the kinds of places on and off and are the legend too (each level remembers its own, the world has none).
+// Icons standing in one spot merge into one with a number; names never cover icons or each other. Drag to move, pinch /
+// wheel / the bar to change the level, tap an icon for its card, tap an empty spot to put your own star there.
 // Opened with the map button or M; the world sleeps meanwhile (UIScene.openMap).
 
-/** Something that can be tapped: a place, a hub, a quest, the parked vehicle. */
+type Wlasne = (typeof session.wlasneMiejsca)[number];
+
+/** Something that can be tapped: a place, a hub, the player's own mark, a quest, the parked vehicle. */
 interface Znacznik {
   x: number; y: number; // canvas px
   ikona: string; nazwa: string; opis: string; waga: number;
   kolor?: string; // a quest's ring
   hub?: Hub;
   cel?: { nazwa: string; x: number; y: number }; // where „Prowadź” leads (map px)
+  wlasne?: Wlasne;
+  zadanie?: string; // a taken quest's id: it has its own arrow
 }
 
 let open: HTMLDivElement | null = null;
@@ -90,10 +97,13 @@ function showMinimap(game: GameScene, questId?: string) {
   knownCache.clear();
   const city = game.city, hero = game.player;
   // Underground there is no city, region or world to show.
-  const poziomy = city.loch ? SKALE_MAPY.slice(0, 2) : SKALE_MAPY;
+  const poziomy = city.loch ? SKALE_MAPY.slice(0, 1) : SKALE_MAPY;
   zoom = Math.min(zoom, poziomy.length - 1);
   const tu = city.toLatLon(hero.x, hero.y), p = paleta(tu.lat, tu.lon);
   huby = city.loch ? [] : przepisane(game.mapyPodroznika(), tu);
+  /** The level with switches, or null (the world). */
+  const widoczek = (): Widoczek | null => (poziomy[zoom].id === 'swiat' ? null : poziomy[zoom].id as Widoczek);
+  const dzielnica = () => poziomy[zoom].id === 'dzielnica';
 
   const root = el('div', p === NOC ? 'mm-noc' : '');
   root.id = 'minimap';
@@ -134,8 +144,8 @@ function showMinimap(game: GameScene, questId?: string) {
   const zamknij = guzik('mm-zamknij', tx('Zamknij', 'Close'), closeMinimap);
   zamknij.dataset.mmZamknij = '1';
   const lista = el('div', 'mm-warstwy');
-  const przelaczniki = WARSTWY.map((w) => {
-    const b = guzik('mm-warstwa', '', () => { przelacz(w.id); odswiezPanel(); draw(); });
+  const przelaczniki = WARSTWY.filter((w) => !city.loch || w.id !== 'wlasne').map((w) => {
+    const b = guzik('mm-warstwa', '', () => { przelacz(widoczek()!, w.id); odswiezPanel(); draw(); });
     b.dataset.warstwa = w.id;
     b.append(ikonaHtml(w.ikona), el('span', '', w.nazwa()));
     lista.append(b);
@@ -143,22 +153,19 @@ function showMinimap(game: GameScene, questId?: string) {
   });
   const podpowiedz = el('p', 'mm-podpowiedz');
   panel.append(zamknij, lista, podpowiedz);
-  const dziala = (id: Warstwa) => !poziomy[zoom].warstwy || poziomy[zoom].warstwy!.includes(id);
   const odswiezPanel = () => {
-    const on = wlaczone();
-    for (const { w, b } of przelaczniki) {
-      b.setAttribute('aria-pressed', String(on.has(w.id)));
-      b.classList.toggle('mm-zbliska', !dziala(w.id));
-    }
-    const cale = poziomy[zoom].warstwy;
-    podpowiedz.textContent = !cale ? ''
-      : !game.mamMapePodroznika() && !city.loch ? tx('Dworce i porty tej okolicy przepiszesz z mapy woźnicy, kapitana portu albo bibliotekarki.', 'Copy this area’s stations and ports from the map of a coachman, a harbour captain or a librarian.')
-        : tx('Wyszarzone miejsca zobaczysz po przybliżeniu.', 'Greyed places appear when you zoom in.');
+    const v = widoczek();
+    lista.hidden = !v;
+    root.classList.toggle('mm-bez', !v);
+    if (v) for (const { w, b } of przelaczniki) b.setAttribute('aria-pressed', String(wlaczone(v).has(w.id)));
+    podpowiedz.textContent = city.loch ? ''
+      : v === 'okolica' && !game.mamMapePodroznika() ? tx('Dworce i porty tej okolicy przepiszesz z mapy woźnicy, kapitana portu albo bibliotekarki.', 'Copy this area’s stations and ports from the map of a coachman, a harbour captain or a librarian.')
+        : tx('Dotknij mapy, żeby dodać własne miejsce.', 'Tap the map to add your own place.');
   };
 
   const ustaw = (z: number) => {
     zoom = Math.max(0, Math.min(poziomy.length - 1, z));
-    root.querySelector('.mm-karta')?.remove();
+    zamknijKarte();
     segmenty.forEach((b, i) => b.setAttribute('aria-pressed', String(i === zoom)));
     plus.disabled = zoom === 0;
     minus.disabled = zoom === poziomy.length - 1;
@@ -166,12 +173,16 @@ function showMinimap(game: GameScene, questId?: string) {
     draw();
   };
 
-  // First map opening on this device: why times, not km (owner, 30 Nov 2026).
+  // Said once on this device: first why times, not km (owner, 30 Nov 2026), at the next opening the own places.
   try {
-    if (!localStorage.getItem('exp-czas-wyjasniony')) {
-      localStorage.setItem('exp-czas-wyjasniony', '1');
-      const rada = el('div', 'mm-rada', tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
-        'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.'));
+    const raz = [
+      ['exp-czas-wyjasniony', tx('Odległości pokazujemy jako czas drogi. Bohater porusza się szybko jak samochód – prawdziwy spacer trwałby kilkanaście razy dłużej.',
+        'Distances are shown as travel time. The hero moves as fast as a car – a real walk would take over ten times longer.')],
+      ...(city.loch ? [] : [['exp-mapa-wlasne-rada', tx('⭐ Dotknij mapy, żeby zaznaczyć na niej własne miejsce.', '⭐ Tap the map to mark a place of your own on it.')]]),
+    ].find(([k]) => !localStorage.getItem(k));
+    if (raz) {
+      localStorage.setItem(raz[0], '1');
+      const rada = el('div', 'mm-rada', raz[1]);
       pole.append(rada);
       rada.addEventListener('click', () => rada.remove());
       setTimeout(() => rada.remove(), 8000);
@@ -182,7 +193,7 @@ function showMinimap(game: GameScene, questId?: string) {
 
   // ---------------------------------------------------------------- drawing
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  let geo: Kadr | null = null; // the wide views' frame (null = the closest two)
+  let geo: Kadr | null = null; // the wide views' frame (null = the district)
   let skala = 1; // canvas px per map px
   let czeka = 0;
   const palce = new Map<number, { x: number; y: number }>();
@@ -201,13 +212,14 @@ function showMinimap(game: GameScene, questId?: string) {
     }
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = geo ? p.teren : p.mgla;
+    ctx.fillStyle = p.mgla;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(zdjecie, Math.round(przesun.x), Math.round(przesun.y));
   };
   const zaraz = () => {
     if (!czeka) czeka = requestAnimationFrame(() => { czeka = 0; if (open === root) (palce.size === 1 && ruch ? przesuwaj : draw)(); });
   };
+  let nowe: Wlasne | null = null;
   const draw = () => {
     const t0 = performance.now();
     zdjecie = null;
@@ -230,20 +242,16 @@ function showMinimap(game: GameScene, questId?: string) {
       skala = Math.min(W, H) / (2 * sk.km * 1000 * PX_PER_M);
       const w: Widok = { W, H, dpr, s: skala, x0: c.x - W / 2 / skala, y0: c.y - H / 2 / skala, x1: c.x + W / 2 / skala, y1: c.y + H / 2 / skala };
       toS = (x, y) => [(x - w.x0) * skala, (y - w.y0) * skala];
-      rysujMiasto(ctx, city, w, p, zoom);
-      rysujNieznane(ctx, city, w, p, (gx, gy) => game.explored.hasCell(gx, gy));
+      rysujMiasto(ctx, city, w, p);
       const znane = (x: number, y: number) => game.explored.hasCell(Math.floor((w.x0 + x / skala) / FOG_CELL), Math.floor((w.y0 + y / skala) / FOG_CELL));
+      zakryjWedlugMgly(ctx, W, H, dpr, p, znane, -w.x0 * skala, -w.y0 * skala);
       const zebrane = zbierz(W, H, toS, zajete);
-      const px = (g: number) => (zoom ? 14.5 : g >= 3 ? 16 : 13.5) * dpr;
-      const nazwy = (l: Ulica[], coIle: number) => nazwyUlic(ctx, W, H, l, zajete, {
-        rozmiar: px, kroj: (g) => (g >= 3 && !zoom ? `bold ${px(g)}px 'Jersey Exp Gruby', 'Jersey Exp', sans-serif` : `${px(g)}px 'Jersey Exp', sans-serif`),
-        kolor: p.napis, obwodka: p.obwodka, coIle: coIle * dpr,
+      const px = 14.5 * dpr;
+      // The streets' names first – they say where I am, so icons make room for them.
+      opisane = nazwyUlic(ctx, W, H, uliceWidoku(city, w, sk.ulice), zajete, {
+        rozmiar: () => px, kroj: () => `${px}px 'Jersey Exp', sans-serif`, kolor: p.napis, obwodka: p.obwodka, coIle: 520 * dpr,
       }, znane);
-      // The big streets' names first – they say where I am, so icons make room for them; the side streets' last.
-      const ulice = uliceWidoku(city, w, sk.ulice);
-      opisane = nazwy(ulice.filter((u) => u.waga >= 3), 520);
       znaczniki(ctx, H, zebrane, zajete);
-      opisane.push(...nazwy(ulice.filter((u) => u.waga < 3), 420));
       if (!city.ready(w)) {
         const z = zoom;
         city.ensure(c.x, c.y, Math.hypot(W, H) / 2 / skala).then(() => { if (z === zoom) zaraz(); }, () => {});
@@ -256,55 +264,31 @@ function showMinimap(game: GameScene, questId?: string) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = p.teren;
       ctx.fillRect(0, 0, W, H);
-      if (!rysujPodklad(ctx, k, dpr, p, zaraz, sk.id !== 'swiat') && sk.id === 'miasto') {
-        // No world tiles (offline): the city board's plan and whatever streets are loaded.
-        const w: Widok = { W, H, dpr, s: skala, x0: c.x - W / 2 / skala, y0: c.y - H / 2 / skala, x1: c.x + W / 2 / skala, y1: c.y + H / 2 / skala };
-        rysujPlan(ctx, w, p);
-      }
-      poznane(ctx, k, sk.id as 'miasto' | 'okolica' | 'swiat');
-      znaczniki(ctx, H, zbierz(W, H, toS, zajete), zajete);
-      nazwyMiejsc(ctx, k, sk.nazwy ?? 0, sk.id, zajete);
+      rysujPodklad(ctx, k, dpr, p, zaraz, sk.id !== 'swiat');
+      const znam = znaneMiejsca(game, POZNANE_KRATKA_KM[sk.id as 'okolica' | 'swiat']);
+      const kmPx = k.skala / (40075 * Math.cos((ll.lat * Math.PI) / 180));
+      zakryjWedlugPunktow(ctx, W, H, dpr, p, znam.map((q) => naEkran(k, q.lat, q.lon)), Math.max((sk.odkrywaPx ?? 0) * dpr, (sk.odkrywaKm ?? 0) * kmPx), ...zero(k));
+      // The few known towns' names first; the icons step off them.
+      const zebrane = zbierz(W, H, toS, zajete);
+      nazwyMiejsc(ctx, k, sk.nazwy ?? 0, sk.id, zajete, znam);
+      znaczniki(ctx, H, zebrane, zajete);
     }
+    if (nowe) szpilka(ctx, toS);
     bohater(ctx, W, H, toS);
     podzialka(ctx, H);
     ostatni = performance.now();
     czasRysowania = Math.round(ostatni - t0);
   };
 
-  const rysujPlan = (ctx: CanvasRenderingContext2D, w: Widok, q: Paleta) => {
-    const plan = city.plan;
-    ctx.setTransform(skala, 0, 0, skala, -w.x0 * skala, -w.y0 * skala);
-    ctx.lineJoin = ctx.lineCap = 'round';
-    const linie = (l: number[][], kolor: string, szer: number, zamknij = false) => {
-      ctx.beginPath();
-      for (const r of l) { ctx.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) ctx.lineTo(r[i], r[i + 1]); if (zamknij) ctx.closePath(); }
-      if (zamknij) { ctx.fillStyle = kolor; ctx.fill(); return; }
+  /** The spot just tapped, waiting for its name. */
+  const szpilka = (ctx: CanvasRenderingContext2D, toS: (x: number, y: number) => readonly [number, number]) => {
+    const q = city.fromLatLon(nowe!.lat, nowe!.lon), [x, y] = toS(q.x, q.y);
+    for (const [kolor, g] of [['#1e1a24', 7], ['#f7c531', 3.5]] as const) {
       ctx.strokeStyle = kolor;
-      ctx.lineWidth = (szer * dpr) / skala;
+      ctx.lineWidth = g * dpr;
+      ctx.beginPath();
+      ctx.arc(x, y, 9 * dpr, 0, Math.PI * 2);
       ctx.stroke();
-    };
-    if (plan) {
-      linie(plan.granica, q.zabudowa, 0, true);
-      linie(plan.morza ?? [], q.morze, 0, true);
-      linie(plan.rzeki, q.woda, 3);
-      linie(plan.tory, q.tory, 1);
-    }
-    const drogi = [...(plan?.drogi ?? []), ...city.queryLines(w).filter((l) => l.kind === 'major').map((l) => l.pts)];
-    linie(drogi, q.krawedz, 4);
-    linie(drogi, q.drogaDuza, 2.6);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-  };
-
-  /** Known land on the wide views, roughly: warm patches, no exact routes (owner, 13 Oct 2026). */
-  const poznane = (ctx: CanvasRenderingContext2D, k: Kadr, id: 'miasto' | 'okolica' | 'swiat') => {
-    const cell = POZNANE_KRATKA_KM[id];
-    const kmPx = k.skala / (40075 * Math.cos((k.lat * Math.PI) / 180));
-    const r = Math.max(5 * dpr, cell * 0.95 * kmPx);
-    ctx.fillStyle = p === NOC ? 'rgba(240,190,90,.10)' : 'rgba(214,140,30,.13)';
-    for (const q of knownCells(game, cell)) {
-      const [x, y] = naEkran(k, q.lat, q.lon);
-      if (x < -r || y < -r || x > k.W + r || y > k.H + r) continue;
-      for (const f of [1, 0.6]) { ctx.beginPath(); ctx.arc(x, y, r * f, 0, Math.PI * 2); ctx.fill(); }
     }
   };
 
@@ -312,7 +296,8 @@ function showMinimap(game: GameScene, questId?: string) {
   const zbierz = (W: number, H: number, toS: (x: number, y: number) => readonly [number, number], zajete: Zajete) => {
     const [bhx, bhy] = toS(hero.x, hero.y);
     zajete.dodaj(bhx - 16 * dpr, bhy - 16 * dpr, bhx + 16 * dpr, bhy + 16 * dpr);
-    const on = wlaczone(), widac = (id: Warstwa) => on.has(id) && dziala(id);
+    const v = widoczek(), widac = (id: Warstwa) => (v ? wlaczone(v).has(id) : id === 'wlasne');
+    const odkryte = (x: number, y: number) => game.explored.hasCell(Math.floor(x / FOG_CELL), Math.floor(y / FOG_CELL));
     const wszystkie: Znacznik[] = [];
     const drogaM = (x: number, y: number) => formatCzasPodrozy(Math.hypot(x - hero.x, y - hero.y) / PX_PER_M);
     const wKadrze = (x: number, y: number, m = 0) => x > m && y > m && x < W - m && y < H - m;
@@ -332,45 +317,50 @@ function showMinimap(game: GameScene, questId?: string) {
     for (const q of poziomy[zoom].id === 'swiat' ? [] : game.activeQuests()) {
       if (!q.pos) continue;
       const [x, y] = toS(q.pos.x, q.pos.y);
-      const m: Znacznik = { x, y, ikona: 'zadanie', nazwa: q.title, opis: `${q.text} · ${drogaM(q.pos.x, q.pos.y)}`, waga: -10, kolor: q.color };
+      const m: Znacznik = { x, y, ikona: 'zadanie', nazwa: q.title, opis: `${q.text} · ${drogaM(q.pos.x, q.pos.y)}`, waga: -10, kolor: q.color, zadanie: q.id };
       if (wKadrze(x, y, 14 * dpr)) wszystkie.push(m);
       else brzeg(x, y, m, formatCzasKrotki(Math.hypot(q.pos.x - hero.x, q.pos.y - hero.y) / PX_PER_M));
     }
     if (widac('zadania')) for (const q of game.missionMarkers()) {
+      if (!odkryte(q.x, q.y)) continue;
       const [x, y] = toS(q.x, q.y);
       wszystkie.push({ x, y, ikona: 'zadanie', nazwa: tx('Ktoś ma dla ciebie zadanie', 'Someone has a quest for you'), opis: drogaM(q.x, q.y), waga: -5, cel: { nazwa: tx('Zadanie', 'Quest'), x: q.x, y: q.y } });
     }
     const auto = game.parking;
-    if (auto && zoom < 3) {
+    if (auto && dzielnica()) {
       const [x, y] = toS(auto.x, auto.y);
       wszystkie.push({ x, y, ikona: 'parking', nazwa: tx('Twój zaparkowany pojazd', 'Your parked vehicle'), opis: drogaM(auto.x, auto.y), waga: -8, cel: { nazwa: tx('Zaparkowany pojazd', 'Parked vehicle'), x: auto.x, y: auto.y } });
     }
+    if (widac('wlasne') && !city.loch) for (const w of session.wlasneMiejsca) {
+      const q = city.fromLatLon(w.lat, w.lon), [x, y] = toS(q.x, q.y);
+      if (wKadrze(x, y)) wszystkie.push({ x, y, ikona: 'wlasne', nazwa: w.n, opis: `${tx('Własne miejsce', 'My place')} · ${drogaM(q.x, q.y)}`, waga: -7, cel: { nazwa: w.n, x: q.x, y: q.y }, wlasne: w });
+    }
     // The hubs copied from a coachman's map (kept in the save); out of view on the close levels: at the edge.
     const guided = game.drogaDo();
-    if (widac('podroz') || guided) for (const h of huby) {
+    if (widac('podroz') || (guided && v)) for (const h of dzielnica() ? huby : [...huby, ...odwiedzoneDworce(huby, tu)]) {
       const prowadzi = guided?.nazwa === h.nazwa && guided.lat === h.lat;
       if (!prowadzi && !widac('podroz')) continue;
       const q = city.fromLatLon(h.lat, h.lon), [x, y] = toS(q.x, q.y);
       const m: Znacznik = { x, y, ikona: h.rodzaj === 'port' ? 'port' : 'station', nazwa: h.nazwa, opis: `${rodzajHuba(h)} · ${formatCzasPodrozy(h.km * 1000)}`, waga: prowadzi ? -9 : -2, hub: h, kolor: prowadzi ? MAPA_PODROZNIKA.kolor : undefined };
       if (wKadrze(x, y, 14 * dpr)) wszystkie.push(m);
-      else if (zoom < 2 && h.km <= MAPA_PODROZNIKA.promienKm * 1.2) brzeg(x, y, m, formatCzasKrotki(h.km * 1000));
+      else if (dzielnica() && h.km <= MAPA_PODROZNIKA.promienKm * 1.2) brzeg(x, y, m, formatCzasKrotki(h.km * 1000));
     }
     // Places, only where already explored.
     const warstwa = new Map<Place['kind'], Warstwa>();
     for (const w of WARSTWY) for (const r of w.rodzaje) if (widac(w.id)) warstwa.set(r, w.id);
-    if (zoom < 3) for (const m of city.places) {
+    if (warstwa.size) for (const m of city.places) {
       if (!warstwa.has(m.kind) || m.id.includes('#')) continue;
       const [x, y] = toS(m.door.x, m.door.y);
-      if (!wKadrze(x, y) || !game.explored.hasCell(Math.floor(m.door.x / FOG_CELL), Math.floor(m.door.y / FOG_CELL))) continue;
+      if (!wKadrze(x, y) || !odkryte(m.door.x, m.door.y)) continue;
       if (m.kind === 'station' && wszystkie.some((q) => q.hub && Math.hypot(q.x - x, q.y - y) < 260 * PX_PER_M * skala && q.nazwa === m.name)) continue;
       wszystkie.push({ x, y, ikona: m.kind, nazwa: m.name || nazwaRodzaju(m.kind), opis: `${nazwaRodzaju(m.kind)} · ${drogaM(m.door.x, m.door.y)}`, waga: waznosc(m.kind), cel: { nazwa: m.name || nazwaRodzaju(m.kind), x: m.door.x, y: m.door.y } });
     }
     wszystkie.sort((a, b) => a.waga - b.waga);
-    // The edge: markers touching each other become one (quests apart from the rest).
+    // The edge: markers touching each other become one (quests and own places apart from the rest).
     const { iw, ih } = wymiar();
     const brzegi: { x: number; y: number; a: number; m: Znacznik[]; tekst: string }[] = [];
     for (const b of naBrzegu) {
-      const g = brzegi.find((q) => zadanie(q.m[0]) === zadanie(b.m) && Math.abs(q.x - b.x) < iw * 1.6 && Math.abs(q.y - b.y) < ih * 2);
+      const g = brzegi.find((q) => osobne(q.m[0]) === osobne(b.m) && Math.abs(q.x - b.x) < iw * 1.6 && Math.abs(q.y - b.y) < ih * 2);
       if (g) { g.m.push(b.m); continue; }
       let x = b.x;
       for (const q of brzegi) if (Math.abs(q.x - x) < iw * 1.6 && Math.abs(q.y - b.y) < ih * 2) x = q.x + (x < W / 2 ? 1 : -1) * iw * 2;
@@ -380,9 +370,9 @@ function showMinimap(game: GameScene, questId?: string) {
     return { wszystkie, brzegi };
   };
 
-  const zadanie = (q: Znacznik) => q.ikona === 'zadanie';
+  const osobne = (q: Znacznik) => (q.ikona === 'zadanie' || q.ikona === 'wlasne' ? q.ikona : '');
   const wymiar = () => {
-    const k = zoom === 0 ? 1.25 : zoom === 1 ? 1.05 : 1.2;
+    const k = dzielnica() ? 1.05 : 1.2;
     return { iw: Math.round(IKONA_W * k) * dpr, ih: Math.round(IKONA_H * k) * dpr };
   };
   /** Shifts tried, in icons, the nearest first. */
@@ -391,10 +381,10 @@ function showMinimap(game: GameScene, questId?: string) {
   /** Draws the icons: what stands close together is one icon with a number; an icon steps off a street's name. */
   const znaczniki = (ctx: CanvasRenderingContext2D, H: number, { wszystkie, brzegi }: ReturnType<typeof zbierz>, zajete: Zajete) => {
     const { iw, ih } = wymiar();
-    const lacz = zoom === 1 ? 2 : 1.4; // how near (in icons) two places become one
+    const lacz = dzielnica() ? 2 : 1.4; // how near (in icons) two places become one
     const kol: typeof grupy = [];
     for (const m of wszystkie) {
-      const tych = kol.filter((q) => zadanie(q.m[0]) === zadanie(m));
+      const tych = kol.filter((q) => osobne(q.m[0]) === osobne(m));
       const g = tych.find((q) => Math.abs(q.x0 - m.x) < iw * lacz && Math.abs(q.y0 - m.y) < ih * lacz);
       if (g) { g.m.push(m); continue; }
       const wolne = przesuniecia.find(([dx, dy]) => { const x = m.x + dx * iw, y = m.y + dy * ih; return zajete.wolne(x - iw * 0.55, y - ih * 0.6, x + iw * 0.65, y + ih * 0.55); });
@@ -452,10 +442,10 @@ function showMinimap(game: GameScene, questId?: string) {
       }
     }
     ctx.imageSmoothingEnabled = true;
-    // On the city and region the few hubs are worth their names.
-    if (zoom >= 2) for (const g of kol) {
-      const h = g.m.find((m) => m.hub);
-      if (h && zajete.zajmij(g.x, g.y + ih * 0.95, szerokosc(ctx, h.nazwa, 13), 14 * dpr)) napis(ctx, h.nazwa, g.x, g.y + ih * 0.95, 13, p.napis);
+    // The own places always, the few hubs of the region: with their names.
+    for (const g of kol) {
+      const m = g.m[0].wlasne ? g.m[0] : dzielnica() ? undefined : g.m.find((q) => q.hub);
+      if (m && zajete.zajmij(g.x, g.y + ih * 0.95, szerokosc(ctx, m.nazwa, 13), 14 * dpr)) napis(ctx, m.nazwa, g.x, g.y + ih * 0.95, 13, p.napis);
     }
   };
 
@@ -475,33 +465,33 @@ function showMinimap(game: GameScene, questId?: string) {
     ctx.fillText(t, x, y);
   };
 
-  /** Towns, villages and districts by their size; gold dots where the hero has been. */
-  const nazwyMiejsc = (ctx: CanvasRenderingContext2D, k: Kadr, dz: number, id: string, zajete: Zajete) => {
+  /** Towns and villages by their size, only the known ones; gold dots where the hero has been. */
+  const nazwyMiejsc = (ctx: CanvasRenderingContext2D, k: Kadr, dz: number, id: string, zajete: Zajete, znane: Punkt[]) => {
     const bylem = visitedPoints(game);
     for (const n of nazwyWidoku(k, dpr, dz, zaraz)) {
-      if (id !== 'miasto' && (n.typ === 'dzielnica' || n.typ === 'wies')) continue;
+      if (n.typ === 'dzielnica' || (id === 'swiat' && n.typ === 'wies')) continue;
+      // A town is known once the hero has seen any of it (its radius from its people, like the cannons' generator).
+      const zasieg = 1.5 + 0.0095 * Math.sqrt(n.ludzie);
+      if (!znane.some((q) => Math.abs(q.lat - n.lat) < 0.3 && kmBetween(q, n) <= zasieg)) continue;
       const [x, y] = naEkran(k, n.lat, n.lon);
-      const dziel = n.typ === 'dzielnica';
-      const t = dziel ? n.nazwa.toLocaleUpperCase() : n.nazwa;
-      const px = dziel ? 12.5 : n.typ === 'wies' ? 13 : n.ludzie >= 1e6 ? 19 : n.typ === 'miasto' ? 17 : 14;
+      const t = n.nazwa;
+      const px = n.typ === 'wies' ? 13 : n.ludzie >= 1e6 ? 19 : n.typ === 'miasto' ? 17 : 14;
       const w = szerokosc(ctx, t, px) * 1.06, h = px * 1.15 * dpr;
-      // The city view: the city's own name would only cover its middle – the plate above says it.
-      if (id === 'miasto' && n.nazwa === miasto) continue;
       if (x < w / 2 || y < h * 2 || x > k.W - w / 2 || y > k.H - h) continue;
-      const kropka = id !== 'miasto', ky = kropka ? y - h * 0.85 : y;
-      if (!zajete.wolne(x - w / 2 - 6 * dpr, ky - h / 2 - 3 * dpr, x + w / 2 + 6 * dpr, y + h / 2)) continue;
-      zajete.dodaj(x - w / 2 - 6 * dpr, ky - h / 2 - 3 * dpr, x + w / 2 + 6 * dpr, y + h / 2);
-      if (kropka) {
-        const znam = bylem.some((q) => kmBetween(q, n) <= 12);
-        ctx.fillStyle = znam ? '#f7c531' : p.obwodka;
-        ctx.strokeStyle = p === NOC ? '#fbf0d2' : '#1e1a24';
-        ctx.lineWidth = 1.5 * dpr;
-        ctx.beginPath();
-        ctx.arc(x, y, (znam ? 4.5 : 2.6) * dpr, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      napis(ctx, t, x, ky, px, dziel ? p.dzielnica : p.napis, n.typ === 'miasto');
+      // Over its dot; when the hero stands in the middle of the town, over or under him.
+      const pudlo = (q: number) => [x - w / 2 - 6 * dpr, q - h / 2 - 3 * dpr, x + w / 2 + 6 * dpr, q + h / 2 + 3 * dpr] as const;
+      const ky = [y - h * 0.85, y - h * 0.6 - 22 * dpr, y + h * 0.6 + 22 * dpr].find((q) => zajete.wolne(...pudlo(q)));
+      if (ky === undefined) continue;
+      zajete.dodaj(...pudlo(ky));
+      const bylo = bylem.some((q) => kmBetween(q, n) <= 12);
+      ctx.fillStyle = bylo ? '#f7c531' : p.obwodka;
+      ctx.strokeStyle = p === NOC ? '#fbf0d2' : '#1e1a24';
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(x, y, (bylo ? 4.5 : 2.6) * dpr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      napis(ctx, t, x, ky, px, p.napis, n.typ === 'miasto');
       opisane.push(n.nazwa);
     }
   };
@@ -556,6 +546,42 @@ function showMinimap(game: GameScene, questId?: string) {
     napis(ctx, t, x + Math.max(d / 2, 18 * dpr), y - 11 * dpr, 13, p.napis);
   };
 
+  const zamknijKarte = () => {
+    root.querySelector('.mm-karta')?.remove();
+    if (nowe) { nowe = null; zaraz(); }
+  };
+  /** The card with a name for a new own place, or a new name for one already there. */
+  const nazwij = (w: Wlasne) => {
+    const stare = session.wlasneMiejsca.includes(w);
+    zamknijKarte();
+    const box = el('form', 'mm-karta mm-hub'), pole2 = el('input', 'm-input mm-nazwa');
+    pole2.maxLength = WLASNE_MIEJSCA.nazwaZnakow;
+    pole2.autocomplete = 'off';
+    pole2.spellcheck = false;
+    pole2.value = w.n || domyslnaNazwa();
+    pole2.setAttribute('aria-label', tx('Nazwa miejsca', 'Name of the place'));
+    // The game's own keys (M, Escape on the window) don't belong to the name.
+    pole2.addEventListener('keydown', (e) => { if (e.key !== 'Escape') e.stopPropagation(); });
+    const ok = el('button', 'mm-zapisz', stare ? tx('Zapisz', 'Save') : tx('⭐ Dodaj', '⭐ Add'));
+    ok.type = 'submit';
+    const row = el('div', 'mm-rzad');
+    row.append(ok, guzik('', '✕', zamknijKarte));
+    box.append(el('b', '', tx('Własne miejsce', 'My place')), pole2, row);
+    box.onsubmit = (e) => {
+      e.preventDefault();
+      w.n = pole2.value.trim() || domyslnaNazwa();
+      if (!stare) session.wlasneMiejsca.push(w);
+      const v = widoczek();
+      if (v && !wlaczone(v).has('wlasne')) { przelacz(v, 'wlasne'); odswiezPanel(); }
+      game.zapiszWkrotce();
+      zamknijKarte();
+      zaraz();
+    };
+    pole.append(box);
+    if (!stare) nowe = w;
+    zaraz();
+  };
+
   // ---------------------------------------------------------------- fingers and mouse
   let szczypta = 0;
   const wPolu = (e: { clientX: number; clientY: number }) => naEkranie(e.clientX, e.clientY);
@@ -591,10 +617,16 @@ function showMinimap(game: GameScene, questId?: string) {
     if (ruch) zaraz();
     canvas.style.cursor = 'grab';
     if (!tap || palce.size || ruch > 8) return;
-    root.querySelector('.mm-karta')?.remove();
+    const byla = root.querySelector('.mm-karta');
+    zamknijKarte();
     const q = wPolu(e), x = q.x * dpr, y = q.y * dpr;
     const g = grupy.map((r) => ({ r, d: Math.hypot(r.x - x, r.y - y) })).filter((r) => r.d < 26 * dpr).sort((a, b) => a.d - b.d)[0];
-    if (g) karta(game, pole, g.r.m, zaraz);
+    if (g) return karta(game, pole, g.r.m, zaraz, nazwij);
+    // An empty spot: with a card open the tap only closes it, else a place of the player's own.
+    if (byla || city.loch) return;
+    const ll = geo ? zEkranu(geo, x, y) : city.toLatLon(c.x + (x - canvas.width / 2) / skala, c.y + (y - canvas.height / 2) / skala);
+    if (session.wlasneMiejsca.length >= WLASNE_MIEJSCA.maks) return;
+    nazwij({ n: '', lat: Math.round(ll.lat * 1e6) / 1e6, lon: Math.round(ll.lon * 1e6) / 1e6 });
   };
   canvas.addEventListener('pointerup', (e) => koniec(e, true));
   canvas.addEventListener('pointercancel', (e) => koniec(e, false));
@@ -627,7 +659,7 @@ const rodzajHuba = (h: Hub) => ({
 })[h.rodzaj];
 
 /** The card of a tapped icon; several places in one spot make a list first. */
-function karta(game: GameScene, pole: HTMLElement, m: Znacznik[], redraw: () => void) {
+function karta(game: GameScene, pole: HTMLElement, m: Znacznik[], redraw: () => void, nazwij: (w: Wlasne) => void) {
   pole.querySelector('.mm-karta')?.remove();
   const box = el('div', 'mm-karta mm-hub');
   const zamknij = () => box.remove();
@@ -635,7 +667,7 @@ function karta(game: GameScene, pole: HTMLElement, m: Znacznik[], redraw: () => 
     box.append(el('b', '', tx(`W tym miejscu: ${m.length}`, `Here: ${m.length}`)));
     const lista = el('div', 'mm-lista');
     for (const q of m) {
-      const b = guzik('mm-pozycja', '', () => karta(game, pole, [q], redraw));
+      const b = guzik('mm-pozycja', '', () => karta(game, pole, [q], redraw, nazwij));
       b.append(ikonaHtml(q.ikona), el('span', '', q.nazwa));
       lista.append(b);
     }
@@ -647,11 +679,51 @@ function karta(game: GameScene, pole: HTMLElement, m: Znacznik[], redraw: () => 
     const cel: Hub | null = q.hub ?? (q.cel ? { nazwa: q.cel.nazwa, ...game.city.toLatLon(q.cel.x, q.cel.y), rodzaj: 'cel', km: 0 } : null);
     if (cel && guided?.nazwa === cel.nazwa && Math.abs(guided.lat - cel.lat) < 1e-6) row.append(guzik('', tx('✋ Przestań prowadzić', '✋ Stop guiding'), () => { game.prowadzDo(null); zamknij(); redraw(); }));
     else if (cel) row.append(guzik('', tx('🧭 Prowadź', '🧭 Guide me'), () => { game.prowadzDo(cel); closeMinimap(); }));
+    // A taken quest: its own arrow, switched on again if it was off in the journal.
+    if (q.zadanie) row.append(guzik('', tx('🧭 Prowadź', '🧭 Guide me'), () => { if (session.bezStrzalki.includes(q.zadanie!)) game.toggleArrow(q.zadanie!); closeMinimap(); }));
+    const w = q.wlasne;
+    if (w) {
+      const zmien = guzik('', '✏', () => nazwij(w));
+      zmien.setAttribute('aria-label', tx('Zmień nazwę', 'Rename'));
+      let pewne = false;
+      const usun = guzik('mm-usun', '🗑', () => {
+        if (!pewne) { pewne = true; usun.textContent = tx('Usunąć?', 'Delete?'); return; }
+        session.wlasneMiejsca = session.wlasneMiejsca.filter((x) => x !== w);
+        game.zapiszWkrotce();
+        zamknij();
+        redraw();
+      });
+      usun.setAttribute('aria-label', tx('Usuń', 'Delete'));
+      row.append(zmien, usun);
+    }
     row.append(guzik('', '✕', zamknij));
     box.append(row);
   }
   pole.append(box);
 }
+
+type Punkt = { lat: number; lon: number };
+
+/** „Moje miejsce 3”: the first number not taken yet. */
+function domyslnaNazwa() {
+  for (let i = session.wlasneMiejsca.length + 1; ; i++) {
+    const n = tx(`Moje miejsce ${i}`, `My place ${i}`);
+    if (!session.wlasneMiejsca.some((w) => w.n === n)) return n;
+  }
+}
+
+/** Stations and ports the hero has travelled from or to that are not on the copied list. */
+function odwiedzoneDworce(huby: Hub[], tu: Punkt): Hub[] {
+  const out: Hub[] = [];
+  for (const s of session.byl) {
+    if ([...huby, ...out].some((h) => kmBetween(h, s) < 0.4)) continue;
+    out.push({ nazwa: s.name, lat: s.lat, lon: s.lon, km: kmBetween(tu, s), rodzaj: /^port[|:]/.test(s.key) ? 'port' : /autobus|PKS|d\.a\./i.test(s.name) ? 'autobus' : 'kolej' });
+  }
+  return out;
+}
+
+/** Everything the wide views may uncover: explored land, places visited, hubs copied from somebody's map. */
+const znaneMiejsca = (game: GameScene, cellKm: number): Punkt[] => [...knownCells(game, cellKm), ...visitedPoints(game), ...huby];
 
 /** Where the hero has been, in lat/lon: stations ridden to/from, maps with fog, the map he is on. */
 function visitedPoints(game: GameScene) {
@@ -672,7 +744,7 @@ function visitedPoints(game: GameScene) {
 function promienSwiata(game: GameScene) {
   const here = game.city.toLatLon(game.player.x, game.player.y);
   let half = 0;
-  for (const q of [...knownCells(game, POZNANE_KRATKA_KM.swiat), ...visitedPoints(game)])
+  for (const q of [...knownCells(game, POZNANE_KRATKA_KM.swiat), ...visitedPoints(game), ...session.wlasneMiejsca])
     half = Math.max(half, Math.abs(q.lat - here.lat) * 111.32, Math.abs(q.lon - here.lon) * 111.32 * Math.cos((here.lat * Math.PI) / 180));
   return Math.min(KRAJ_WIDOK.maksKm, Math.max(KRAJ_WIDOK.minKm, half * KRAJ_WIDOK.zapas + 40));
 }

@@ -38,7 +38,7 @@ try {
   // Without the map: the wide view says where to get one.
   await page.evaluate(() => window.__game.scene.getScene('ui').openMap());
   await page.waitForSelector('#minimap');
-  await page.evaluate(() => { document.querySelector('[data-mm="3"]').click(); });
+  await page.evaluate(() => { document.querySelector('[data-mm="1"]').click(); });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'work/mapa-bez.png' });
   await page.evaluate(() => document.querySelector('[data-mm-zamknij]').click());
@@ -70,7 +70,7 @@ try {
   await page.waitForTimeout(800);
   await page.evaluate(() => window.__game.scene.getScene('ui').openMap());
   await page.waitForSelector('#minimap');
-  await page.evaluate(() => { document.querySelector('[data-mm="3"]').click(); });
+  await page.evaluate(() => { document.querySelector('[data-mm="1"]').click(); });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'work/mapa-okolica.png' });
   // A tap on Świdnik's icon.

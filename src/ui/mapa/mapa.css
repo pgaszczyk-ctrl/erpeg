@@ -16,7 +16,7 @@ html body #minimap .mm-warstwa { display: flex; align-items: center; gap: 9px; m
 #minimap .mm-warstwa canvas { flex: none; width: 33px; height: 30px; image-rendering: pixelated; filter: grayscale(1); opacity: .45; cursor: inherit; }
 html body #minimap .mm-warstwa[aria-pressed="true"] { background: #4a3520 !important; color: #fbecc8 !important; box-shadow: inset 4px 0 0 #f0c66a, inset 0 -2px 0 #2a1c10 !important; }
 #minimap .mm-warstwa[aria-pressed="true"] canvas { filter: none; opacity: 1; }
-#minimap .mm-warstwa.mm-zbliska { opacity: .42; }
+#minimap .mm-warstwy[hidden] { display: none; }
 #minimap .mm-podpowiedz { margin: 2px 0 0; font-size: 14px; line-height: 1.2; color: #cdb88e; }
 #minimap .mm-podpowiedz:empty { display: none; }
 
@@ -43,13 +43,15 @@ html body #minimap .mm-karta .mm-pozycja { flex: none; display: flex; align-item
 #minimap .mm-pozycja canvas { flex: none; width: 22px; height: 20px; image-rendering: pixelated; }
 #minimap .mm-pozycja span { opacity: 1; }
 
-/* Phones lying down: the same, tighter – all eight switches fit without scrolling at 360 px. */
+html body #minimap .mm-karta .mm-nazwa { width: 100%; box-sizing: border-box; min-height: 44px; font-size: 17px; user-select: text; -webkit-user-select: text; }
+
+/* Phones lying down: the same, tighter – all nine switches fit without scrolling at 360 px. */
 #minimap.mm-maly .mm-panel { flex-basis: 178px; gap: 4px; padding-top: 5px; padding-bottom: 5px; }
 #minimap.mm-maly .mm-warstwy { flex: 1 1 auto; gap: 3px; min-height: 0; }
-html body #minimap.mm-maly .mm-warstwa { flex: 1 1 0; min-height: 34px; padding: 0 6px; gap: 7px; font-size: 15px; }
+html body #minimap.mm-maly .mm-warstwa { flex: 1 1 0; min-height: 29px; padding: 0 6px; gap: 7px; font-size: 15px; }
 #minimap.mm-maly .mm-warstwa canvas { width: 22px; height: 20px; }
 html body #minimap.mm-maly .mm-zamknij { flex: none; min-height: 40px; }
-#minimap.mm-maly .mm-podpowiedz { display: none; }
+#minimap.mm-maly:not(.mm-bez) .mm-podpowiedz { display: none; }
 #minimap.mm-maly .mm-gdzie b { font-size: 18px; }
 #minimap.mm-maly .mm-gdzie span { font-size: 13px; }
 html body #minimap.mm-maly .mm-bar button { padding: 0 9px; font-size: 16px; }
@@ -62,3 +64,4 @@ html body #minimap.mm-pion .mm-warstwa { min-height: 44px; }
 #minimap.mm-pion .mm-zamknij { order: 2; }
 html body #minimap.mm-pion .mm-bar button { padding: 0 6px; min-width: 36px; }
 #minimap.mm-pion .mm-domnie { bottom: 72px; }
+html body #minimap.mm-pion .mm-warstwa[data-warstwa="wlasne"] { grid-column: 1 / -1; }

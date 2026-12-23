@@ -1,19 +1,18 @@
-import { FOG_CELL } from '../../map/Fog';
 import { ROAD_KINDS, type CityMap } from '../../map/CityMap';
 import type { Paleta } from './paleta';
 import type { Ulica } from './etykiety';
 import { polaczOdcinki } from './etykiety';
 
-// The two closest views (streets, district), drawn from the game's own map: the same buildings and streets the hero
-// walks among, only calmer. The unknown land is a sheet of plain paper with nothing but the main roads and water on it.
+// The closest view (the district), drawn from the game's own map: the same buildings and streets the hero
+// walks among, only calmer. What the hero doesn't know is covered afterwards (nieznane.ts).
 
 export interface Widok { W: number; H: number; dpr: number; /** Canvas px per map px. */ s: number; x0: number; y0: number; x1: number; y1: number }
 
 const RZEKI = new Set(['river', 'stream', 'ditch']);
 const DUZE = new Set(['major', 'medium']);
-const KOLEJNOSC = ['steps', 'path', 'track', 'service', 'platform', 'pedestrian', 'minor', 'medium', 'major'];
+const KOLEJNOSC = ['pedestrian', 'minor', 'medium', 'major'];
 
-export function rysujMiasto(ctx: CanvasRenderingContext2D, city: CityMap, w: Widok, p: Paleta, zblizenie: number) {
+export function rysujMiasto(ctx: CanvasRenderingContext2D, city: CityMap, w: Widok, p: Paleta) {
   const { areas, lines, buildings } = city.query(w);
   const { s, dpr } = w;
   const TEREN: Record<string, string> = {
@@ -63,28 +62,15 @@ export function rysujMiasto(ctx: CanvasRenderingContext2D, city: CityMap, w: Wid
     ctx.setLineDash([]);
   };
   for (const r of RZEKI) maluj(r, p.woda, (n) => Math.max(n, (r === 'river' ? 2.5 : 1) * dpr));
-  if (zblizenie === 0) {
-    ctx.fillStyle = p.budynek;
-    ctx.strokeStyle = p.budynekKrawedz;
-    ctx.lineWidth = dpr / s;
-    for (const b of buildings) { pierscienie(b.rings); ctx.fill('evenodd'); ctx.stroke(); }
-  } else {
-    // Further out the houses are one quiet tint, without outlines.
-    ctx.fillStyle = p.zabudowa;
-    for (const b of buildings) { if ((b.x1 - b.x0) * s < 2 * dpr) continue; pierscienie(b.rings); ctx.fill('evenodd'); }
-  }
-  const drogi = zblizenie === 0 ? KOLEJNOSC : KOLEJNOSC.filter((k) => k !== 'steps' && k !== 'path' && k !== 'track' && k !== 'service' && k !== 'platform');
-  const min = (k: string) => (k === 'major' ? 5 : k === 'medium' ? 4 : k === 'service' ? 1.5 : 2.4) * dpr;
+  // The houses are one quiet tint, without outlines.
+  ctx.fillStyle = p.zabudowa;
+  for (const b of buildings) { if ((b.x1 - b.x0) * s < 2 * dpr) continue; pierscienie(b.rings); ctx.fill('evenodd'); }
+  const min = (k: string) => (k === 'major' ? 5 : k === 'medium' ? 4 : 2.4) * dpr;
   const szer = (k: string) => (n: number) => Math.max(n, min(k));
-  const cienka = (k: string) => k === 'path' || k === 'steps' || k === 'track';
-  for (const k of drogi) if (!cienka(k)) maluj(k, p.krawedz, (n) => szer(k)(n) + 2 * dpr);
-  for (const k of drogi) {
-    if (cienka(k)) maluj(k, p.sciezka, () => 1.3 * dpr, [4, 3]);
-    else maluj(k, DUZE.has(k) ? p.drogaDuza : k === 'pedestrian' ? p.plac : p.droga, szer(k));
-  }
+  for (const k of KOLEJNOSC) maluj(k, p.krawedz, (n) => szer(k)(n) + 2 * dpr);
+  for (const k of KOLEJNOSC) maluj(k, DUZE.has(k) ? p.drogaDuza : k === 'pedestrian' ? p.plac : p.droga, szer(k));
   maluj('rail', p.tory, () => 2.2 * dpr);
   maluj('rail', p.teren, () => 1.1 * dpr, [5, 5]);
-  if (zblizenie === 0) maluj('tram', p.tory, () => dpr);
   // Beyond the map's edge.
   if (city.boundary.length) {
     ctx.beginPath();
@@ -96,63 +82,9 @@ export function rysujMiasto(ctx: CanvasRenderingContext2D, city: CityMap, w: Wid
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-let maska: HTMLCanvasElement | null = null, arkusz: HTMLCanvasElement | null = null;
+const WAGA: Record<string, number> = { major: 4, medium: 3, pedestrian: 3 };
 
-/** The unknown land: paper over everything unexplored; on it only the main roads and the water, faintly. */
-export function rysujNieznane(ctx: CanvasRenderingContext2D, city: CityMap, w: Widok, p: Paleta, znane: (gx: number, gy: number) => boolean) {
-  const krok = Math.max(2, Math.round(2 * w.dpr)); // canvas px per sample
-  const n = Math.ceil(w.W / krok), m = Math.ceil(w.H / krok);
-  maska ??= document.createElement('canvas');
-  arkusz ??= document.createElement('canvas');
-  if (maska.width !== n || maska.height !== m) { maska.width = n; maska.height = m; }
-  const mc = maska.getContext('2d', { willReadFrequently: true })!;
-  const img = mc.createImageData(n, m);
-  for (let j = 0; j < m; j++) {
-    const gy = Math.floor((w.y0 + ((j + 0.5) * krok) / w.s) / FOG_CELL);
-    for (let i = 0; i < n; i++) if (!znane(Math.floor((w.x0 + ((i + 0.5) * krok) / w.s) / FOG_CELL), gy)) img.data[(j * n + i) * 4 + 3] = 255;
-  }
-  mc.putImageData(img, 0, 0);
-  if (arkusz.width !== w.W || arkusz.height !== w.H) { arkusz.width = w.W; arkusz.height = w.H; }
-  const a = arkusz.getContext('2d')!;
-  a.setTransform(1, 0, 0, 1, 0, 0);
-  a.globalCompositeOperation = 'source-over';
-  a.fillStyle = p.mgla;
-  a.fillRect(0, 0, w.W, w.H);
-  // Hatching fixed to the map, so it moves with the ground.
-  const odstep = 9 * w.dpr;
-  const faza = (((-(w.x0 + w.y0) * w.s) % odstep) + odstep) % odstep;
-  a.strokeStyle = p.mglaKreska;
-  a.lineWidth = 2 * w.dpr;
-  a.beginPath();
-  for (let d = faza - odstep; d < w.W + w.H + odstep; d += odstep) { a.moveTo(d, 0); a.lineTo(d - w.H, w.H); }
-  a.stroke();
-  a.setTransform(w.s, 0, 0, w.s, -w.x0 * w.s, -w.y0 * w.s);
-  a.lineJoin = a.lineCap = 'round';
-  a.fillStyle = p.mglaWoda;
-  for (const o of city.areasIn(w)) if (o.kind === 'water' && (o.x1 - o.x0) * w.s > 12 * w.dpr) {
-    a.beginPath();
-    for (const r of o.rings) { a.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) a.lineTo(r[i], r[i + 1]); a.closePath(); }
-    a.fill('evenodd');
-  }
-  const linie = city.queryLines(w);
-  for (const [rodzaje, kolor, szer] of [[['river'], p.mglaWoda, 3], [['medium'], p.mglaDroga, 2.5], [['major'], p.mglaDroga, 4.5]] as const) {
-    a.beginPath();
-    for (const l of linie) if ((rodzaje as readonly string[]).includes(l.kind)) { a.moveTo(l.pts[0], l.pts[1]); for (let i = 2; i < l.pts.length; i += 2) a.lineTo(l.pts[i], l.pts[i + 1]); }
-    a.strokeStyle = kolor;
-    a.lineWidth = (szer * w.dpr) / w.s;
-    a.stroke();
-  }
-  a.setTransform(1, 0, 0, 1, 0, 0);
-  a.globalCompositeOperation = 'destination-in';
-  a.imageSmoothingEnabled = true;
-  a.drawImage(maska, 0, 0, n * krok, m * krok);
-  a.globalCompositeOperation = 'source-over';
-  ctx.drawImage(arkusz, 0, 0);
-}
-
-const WAGA: Record<string, number> = { major: 4, medium: 3, pedestrian: 3, minor: 2, service: 1, path: 1, track: 1, steps: 1 };
-
-/** The named streets in view as long lines in canvas px; `odWagi`: 2 = also side streets, 3 = the bigger ones only. */
+/** The bigger named streets in view as long lines in canvas px; `odWagi` = the least weight. */
 export function uliceWidoku(city: CityMap, w: Widok, odWagi: number): Ulica[] {
   const poNazwie = new Map<string, { waga: number; k: number[][] }>();
   for (const l of city.queryLines(w)) {

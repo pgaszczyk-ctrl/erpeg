@@ -3,7 +3,7 @@ import { kafelSwiata, tilesOver } from '../../map/world';
 import { lang } from '../../i18n';
 import type { Paleta } from './paleta';
 
-// The wide views (city, region, world) are drawn from the world map's own low-zoom tiles: the same way for every
+// The wide views (region, world) are drawn from the world map's own low-zoom tiles: the same way for every
 // place on Earth. Mercator, so a tile is a square on the screen; its shapes are kept as paths and only moved.
 
 export interface Kadr { W: number; H: number; /** Canvas px per whole-world width. */ skala: number; lat: number; lon: number }
@@ -153,6 +153,9 @@ export function rysujPodklad(ctx: CanvasRenderingContext2D, k: Kadr, dpr: number
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return true;
 }
+
+/** Where the map's own zero lies on the canvas: whatever is tied to it moves with the ground. */
+export const zero = (k: Kadr) => [k.W / 2 - mx(k.lon) * k.skala, k.H / 2 - my(k.lat) * k.skala] as const;
 
 /** Towns and districts of a view, the biggest first; `dz` = how many zooms deeper than the ground's tiles. */
 export function nazwyWidoku(k: Kadr, dpr: number, dz: number, gotowy: () => void): Nazwa[] {

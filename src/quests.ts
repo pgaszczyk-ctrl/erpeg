@@ -47,6 +47,7 @@ import { freshProlog, PROLOG_WLACZONY } from './prolog/state';
 import { napraw as naprawNabor, naborWlaczony, nowyNabor } from './nabor/stan';
 import { zapiszZasoby, wczytajZasoby } from './content/zasoby';
 import { scisnijMgle } from './map/mglaZapis';
+import { WLASNE_MIEJSCA } from './content/mapa';
 
 // The logged-in character: progress lives here during play and is sent to the
 // server only at save points (entering a mission building, finishing a
@@ -134,6 +135,8 @@ export const session = {
   /** Quests whose guiding arrow the player switched off (character sheet → Zadania). */
   bezStrzalki: [] as string[],
   /** Hubs copied onto the hero's map (content/mapa.ts MAPA_PODROZNIKA): where it was done and what was copied. */
+  /** The player's own marks on the map screen. */
+  wlasneMiejsca: [] as { n: string; lat: number; lon: number }[],
   mapyPodroznika: [] as { lat: number; lon: number; h: [string, number, number, string][] }[],
   /** Multi-stage missions: the current stage number per mission id (saved as `etap`). */
   etap: {} as Record<string, number>,
@@ -367,6 +370,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.immortal = !!p.immortal;
   session.mikstury = Math.max(0, p.save.mikstury ?? 0);
   session.bezStrzalki = Array.isArray(p.save.bezStrzalki) ? p.save.bezStrzalki.slice(0, 20) : [];
+  session.wlasneMiejsca = Array.isArray(p.save.wlasneMiejsca) ? p.save.wlasneMiejsca.filter((m) => typeof m?.n === 'string' && Number.isFinite(m.lat) && Number.isFinite(m.lon)).slice(-WLASNE_MIEJSCA.maks) : [];
   session.mapyPodroznika = Array.isArray(p.save.mapyPodroznika) ? p.save.mapyPodroznika.filter((m) => typeof m?.lat === 'number' && typeof m?.lon === 'number' && Array.isArray(m.h)).slice(-200) : [];
   session.etap = p.save.etap && typeof p.save.etap === 'object' ? { ...p.save.etap } : {};
   session.fabula = Array.isArray(p.save.fabula) ? p.save.fabula.filter((x) => typeof x === 'string').slice(0, 60) : [];
@@ -448,7 +452,7 @@ export function saveNow(hp: number, final?: {
     wynajem: wynajem.zapisz(), dawnePojazdy,
     swiat: zapiszSwiat(),
     wersjaExp: EXP_V2,
-    language: lang, questResults:session.questResults, coins: session.coins, hp, missions, fog: session.fog, fogs: zmienioneMgly(), fogsCzesc: true, lokaty: session.lokaty, story: session.story, diamenty: session.diamenty, flagi: session.flagi, byl: session.byl, mikstury: session.mikstury, bezStrzalki: session.bezStrzalki, mapyPodroznika: session.mapyPodroznika, namioty: session.namioty, etap: session.etap, fabula: session.fabula,
+    language: lang, questResults:session.questResults, coins: session.coins, hp, missions, fog: session.fog, fogs: zmienioneMgly(), fogsCzesc: true, lokaty: session.lokaty, story: session.story, diamenty: session.diamenty, flagi: session.flagi, byl: session.byl, mikstury: session.mikstury, bezStrzalki: session.bezStrzalki, mapyPodroznika: session.mapyPodroznika, wlasneMiejsca: session.wlasneMiejsca, namioty: session.namioty, etap: session.etap, fabula: session.fabula,
     at: session.at && { m: session.at.m, x: Math.round(session.at.x), y: Math.round(session.at.y), s: PX_PER_M },
     tu: session.tu && { crossing: session.tu.crossing, level: session.tu.level, m: session.tu.m, x: session.tu.level ? session.tu.x : Math.round(session.tu.x), y: session.tu.level ? session.tu.y : Math.round(session.tu.y), s: PX_PER_M },
     zasoby: zapiszZasoby(), umiej: session.umiej, profesja: profesja.id,
