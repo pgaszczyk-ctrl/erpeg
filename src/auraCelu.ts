@@ -6,9 +6,9 @@ import Phaser from 'phaser';
 export const AURA_CELU = {
   rosnieMs: 350, pulsMs: 480, zwijaMs: 600,
   /** Where the visible glow ends, times the place's size (the blur's reach counted in). */
-  najwiecej: 1.5, zasiegRozmycia: 7,
-  /** Blur of the rim and of the body, map px. */
-  rozmycie: 11,
+  najwiecej: 1.5, zasiegRozmycia: 4,
+  /** Blur of the body and of the rim, map px (owner: neither a laser line nor a haze). */
+  rozmycie: 8, rozmycieBrzegu: 3.5, brzeg: 3,
   /** A house up to this big (half its longer side, map px) glows in its own shape; in a larger block only the entrance. */
   maksDom: 46,
   /** The entrance's (or a bare spot's) glow before it grows, map px. */
@@ -69,8 +69,9 @@ export function auraCelu(scene: Phaser.Scene, drzwi: P, obrys: number[] | null) 
   sciezka(rozmiar);
   g.shadowColor = `rgba(${A.kolor},.3)`;
   g.fill();
-  g.lineWidth = 7;
-  g.shadowColor = `rgba(${A.jasny},.7)`;
+  g.lineWidth = A.brzeg;
+  g.shadowBlur = A.rozmycieBrzegu;
+  g.shadowColor = `rgba(${A.jasny},.9)`;
   g.stroke();
   tex.refresh();
 
