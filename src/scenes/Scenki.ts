@@ -12,6 +12,7 @@ import { klucz } from '../balans/rozliczenie';
 
 import Phaser from 'phaser';
 import { PamiecMiejsc, PierwszaGrupa, miejscePrzyRekwizycie, type OpcjeMiejsca } from '../balans/miejsca';
+import type { Miejsce } from '../balans/posilki';
 import { czyGatunekGrupy } from '../balans/grupy/index';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { OPISY_SCENEK, SCENKI, type Rekwizyt, type Slad } from '../content/scenki';
@@ -190,6 +191,15 @@ export class Scenki {
 
   /** Scenki obecnie pokazane (też dla testów). */
   lista() { return [...this.aktywne.values()].map((a) => a.sc); }
+  /** Miejsca walk z posiłkami, także zanim grupa podejdzie (mgiełka i wejście widać od razu). */
+  miejsca(): Miejsce[] {
+    if (!this.pamiec) return [];
+    return [...this.aktywne.values()].flatMap(({ sc, grupa }) => {
+      if (grupa) return [grupa.miejsce];
+      const gatunek = OPISY_SCENEK[sc.typ].grupa.kind;
+      return czyGatunekGrupy(gatunek) ? [{ mapa: this.city.id, zrodlo: 'scenka' as const, id: sc.id, x: sc.x, y: sc.y, gatunek }] : [];
+    });
+  }
   czysta(id: string) { return this.stan.czyste.has(id); }
   odebrana(id: string) { return this.stan.odebrane.has(id); }
 
@@ -202,6 +212,8 @@ export class Scenki {
     const grupa = this.pamiec?.get(sc.id)?.grupa;
     if (grupa && (!grupa.zywi.size || this.host.rozbite?.(grupa.miejsce))) this.stan.czyste.add(sc.id);
     if (this.pamiec && this.odebrana(sc.id)) rekwizyt.setAlpha(.75);
+    // Kratę i wyrwę rysuje samo wejście (src/walka/wejsciaObraz.ts).
+    if (this.pamiec && (o.rekwizyt === 'krata' || o.rekwizyt === 'wyrwa')) rekwizyt.setVisible(false);
     return { sc, rekwizyt, slady, czlonkowie: new Map(), zywi: grupa?.zywi ?? null, grupa };
   }
 

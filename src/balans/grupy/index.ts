@@ -14,6 +14,8 @@ export interface DaneGrupy {
   ziarno: string | number;
   gatunek: GatunekGrupy;
   fala: Ranga;
+  /** Fala II poza drużyną: ilu wychodzi (domyślnie tylu, ile w składzie; tyle samo ma serwer drużyny). */
+  ile?: number;
   /** Po odwrocie o jeden niższa od fali. */
   ranga?: Ranga;
   /** Na I podaj pełną listę z mapy w kolejności punktów, w tym lidera scenki. */
@@ -83,7 +85,8 @@ export function planGrupy(dane: DaneGrupy): PlanGrupy {
     return plan;
   }
 
-  const miejsca = sklad[fala];
+  const stale = sklad[fala];
+  const miejsca = fala === 2 && dane.ile ? Array.from({ length: dane.ile }, (_, i) => stale[i % stale.length]) : stale;
   const szanse = RANGI[ranga];
   const warta = gatunek === 'glut' && ranga >= 3;
   const maOpor = warta || los('opor') < szanse.opor;

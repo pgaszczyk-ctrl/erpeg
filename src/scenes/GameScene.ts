@@ -8,12 +8,16 @@ import { klucz as kluczSpotkania, punkt as punktSpotkania, losowanie } from '../
 import { stylWalki } from '../inventory';
 import { TECHNIKI, blokTarczy } from '../balans/style';
 import { karaExp } from '../balans/zapis';
-import { przygotujKierunek, ustawPosilki, type Otoczenie } from '../balans/miejsca';
+import { ustawPosilki, type Otoczenie } from '../balans/miejsca';
 import { KoordynacjaFal } from '../balans/koordynacja';
 import { OprawaFal } from '../balans/oprawa';
 import { cenaEsencji } from '../content/esencje';
 import { ochronaEliksiru } from '../inventory';
-import { Kratki, wKomnatach, type Wlaz } from '../balans/kanaly';
+import { wKomnatach, type Wlaz } from '../balans/kanaly';
+import { PODZIEMIE, rozstawWyjscie, TEKSTY_WEJSC, wejscie, WEJSCIA, type MiejsceWejscia, type Wejscie } from '../balans/wejscia';
+import { WejsciaMapy, Wychodzenie } from '../walka/wychodzenie';
+import { RODZAJ_PODZIEMIA } from '../loch/mapa';
+import { zagraj as zagrajMotyw } from '../balans/oprawa/dzwiek';
 import { Posilki, seedKanalu, type Miejsce, type Udzial, type RolaFali } from '../balans/posilki';
 import { parametryCzlonka, silaTerenu } from '../balans/grupy';
 import { jestBossem, zycieBossa } from '../content/bossowie';
@@ -202,7 +206,7 @@ import { podloga, hashLochu } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { KSIEGA, SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
-import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
+import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, OTWORY_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
@@ -958,53 +962,71 @@ export class GameScene extends Phaser.Scene {
   private streets!: StreetEnemies;
   private surface?: SurfaceCombat;
   private posilki?: Posilki<Enemy>;
-  private kratki?:Kratki;
+  private wejscia?:WejsciaMapy;
+  private wychodzenie?:Wychodzenie;
   private wlazy:Wlaz[]=[];
   private odswiezWlazy=0;
+  /** Skąd wychodzą posiłki tego miejsca (krata, nora, wyrwa, jama, drzwi). */
+  private wejscieM(m:MiejsceWejscia):Wejscie {
+    return wejscie(this.city,m,(x,y)=>this.freeFeet(x,y));
+  }
+  private wolnePrzyWejsciu=(x:number,y:number)=>this.city.isFree(x,y,3,3) && this.freeFeet(x,y) &&
+    !this.city.waterDepth(x,y,0,true) && !this.przyNpc(x,y);
   private pokazWlazy(now:number) {
-    if(!this.kratki || now<this.odswiezWlazy)return;
+    if(!this.wejscia)return;
+    this.wejscia.krok(now,q=>this.cameras.main.worldView.contains(q.x,q.y));
+    if(now<this.odswiezWlazy)return;
     this.odswiezWlazy=now+180;
     const p=this.player;
     const blisko=(q:{x:number;y:number})=>Math.abs(p.x-q.x)<250*PX_PER_M && Math.abs(p.y-q.y)<250*PX_PER_M;
-    const lista:Wlaz[]=(this.surface?.wlazy()??[]).filter(blisko);
-    for(const {m,numer,alarm} of this.posilki?.wlazy()??[]){
-      if(blisko(m))lista.push({x:m.x,y:m.y,id:punktSpotkania(m),numer,alarm,miejsce:m});
+    const lista:Wlaz[]=[], mgly:{id:string;x:number;y:number;r:number}[]=[];
+    // Wydarzenie z rekwizytem dostaje mgiełkę od pierwszej grupy do ostatniej walki pod ziemią.
+    const mgla=(id:string,m:Miejsce,w:Wejscie)=>{
+      if(m.zrodlo==='scenka')mgly.push({id,x:m.x,y:m.y,r:WEJSCIA.mgielkaM*PX_PER_M});
+      if(Math.hypot(w.x-m.x,w.y-m.y)>10*PX_PER_M)mgly.push({id:id+'|w',x:w.x,y:w.y,r:WEJSCIA.mgielkaDrzwiM*PX_PER_M});
+    };
+    const dodaj=(m:Miejsce,numer:number,alarm:boolean)=>{
+      const id=punktSpotkania(m);
+      if(!blisko(m) || lista.some(l=>l.id===id))return;
+      const w=this.wejscieM(m);
+      lista.push({x:w.x,y:w.y,id,numer,alarm,wejscie:w,miejsce:m});
+      mgla(id,m,w);
+    };
+    for(const {m,numer,alarm} of this.posilki?.wlazy()??[])dodaj(m,numer,alarm);
+    for(const w of this.surface?.wlazy()??[]){
+      if(w.pokonane && w.miejsce && this.posilki){
+        const s=stanSpotkania(punktSpotkania(w.miejsce)), n=s?.liczby[2];
+        if(n && Array.from({length:n},(_,i)=>'2/'+i).every(k=>Object.hasOwn(s!.wyplaty,k))){this.posilki.przejmij(w.miejsce);continue}
+      }
+      if(w.miejsce && !this.posilki?.rozbite(w.miejsce))dodaj(w.miejsce,w.pokonane?1:w.numer,w.alarm);
     }
-    for(const g of this.streets.grupy){
-      const m=g.grupa?.miejsce;
-      if(!m || m.gatunek!=='glut' || g.wstrzymany || !blisko(m) || lista.some(l=>Math.hypot(l.x-m.x,l.y-m.y)<5))continue;
-      lista.push({x:m.x,y:m.y,id:punktSpotkania(m),numer:0,alarm:false});
-    }
+    const reszta=[...this.streets.grupy.filter(g=>!g.wstrzymany).map(g=>g.grupa?.miejsce),
+      ...(this.scenki?.miejsca()??[])];
+    for(const m of reszta)if(m && !this.posilki?.skonczone(m))dodaj(m,this.posilki?.rozbite(m)?1:0,false);
+    // Trwająca fala nie ma już numeru, ale wejście i mgiełka zostają do końca walki.
     this.wlazy=lista;
-    this.kratki.pokaz(lista);
+    this.wejscia.pokaz(lista);
+    this.streets.ustawMgly(mgly);
   }
 
   private przyWlazie(w:Wlaz) {
-    const n=w.numer, m=w.miejsce, dol=!!m?.podZiemia;
+    const n=w.numer, m=w.miejsce;
     const blisko=()=>!this.player.level && !this.travelling && !this.player.isDead &&
       Math.hypot(this.player.x-w.x,this.player.y-w.y)<=9*PX_PER_M;
-    if(!n || w.alarm || !blisko())return;
+    if(!m || n<3 || w.alarm || !blisko())return;
     if(this.inCombat()){this.toast(LOCH_TEKSTY.wWalce,1800);return}
-    const naDol=!!m && n>=3;
-    const wejdz=tx('Schodzę do kanału','Enter the sewers');
-    const przywolaj=tx('Wołam na ulicę','Call them out');
-    const opcje=dol?[wejdz]:naDol?[przywolaj,wejdz]:[przywolaj];
-    const wskazowka=n<3?tx('Zwiadowcy pokonani. Pod kratą słychać kroki.','The scouts are down. You hear footsteps below.')
-      :tx('Przyda się mróz. U alchemika kupisz esencję do broni.','Frost helps. An alchemist sells essences for your weapon.');
+    const typ=PODZIEMIE[w.wejscie.typ], T=TEKSTY_WEJSC[typ];
     this.dialog({
-      title:tx('Kanały','Sewers')+'  '+'★'.repeat(n),
-      text:wskazowka+' '+(dol?tx('Dalsza walka toczy się pod ziemią.','The fight continues underground.'):
-        naDol?tx('Wywab ich na ulicę albo zejdź i przeszukaj komnaty.','Lure them out or explore the chambers below.'):
-        tx('Zastukasz w kratę?','Knock on the grate?')),
-      buttons:[...opcje,tx('Odchodzę','Leave')],zamknij:opcje.length,
+      title:T.nazwa()+'  '+'★'.repeat(n),
+      text:T.opis()+(m.gatunek==='glut'?'\n\n'+tx('Przyda się mróz. U alchemika kupisz esencję do broni.','Frost helps. An alchemist sells essences for your weapon.'):''),
+      buttons:[T.schodze(),tx('Odchodzę','Leave')],zamknij:1,
       onChoose:i=>{
-        if(!blisko() || !opcje[i] || this.inCombat())return;
-        if(opcje[i]===wejdz && m && this.posilki?.wlazy().some(v=>v.m===m && v.numer===n && !v.alarm)){
-          void this.zejdzDoLochu({id:w.id,rodzaj:'podziemia',seed:seedKanalu(m),kanal:n,x:w.x,y:w.y,nazwa:tx('Kanały','Sewers')});
-        }else if(opcje[i]===przywolaj){
-          const ok=m?this.posilki?.wezwij(m,n,this.player):w.wspolny && this.surface?.wezwij(w.wspolny,n);
-          if(ok){this.odswiezWlazy=0;this.toast(tx('Pod kratą rozlega się stukot ','Knocking below the grate ')+'★'.repeat(n),2000)}
-        }
+        if(i!==0 || !blisko() || this.inCombat() || !this.posilki?.wlazy().some(v=>v.m===m && v.numer===n && !v.alarm))return;
+        const seed=seedKanalu(m), b=w.wejscie.budynek;
+        if(b)zapamietajObrys(seed,b.rings,{x:w.x,y:w.y});
+        const kat=w.wejscie.kat ?? Math.PI/2;
+        void this.zejdzDoLochu({id:w.id,rodzaj:RODZAJ_PODZIEMIA[typ],seed,kanal:n,podziemie:typ,
+          x:w.x+Math.cos(kat)*8,y:w.y+Math.sin(kat)*8,nazwa:T.nazwa()});
       }
     });
   }
@@ -1016,10 +1038,8 @@ export class GameScene extends Phaser.Scene {
       poPierwszej: (m: Miejsce) => {
         if(this.processingShared || !fale.poPierwszej(m,this.player))return;
         this.game.events.emit('victory');
-        if(m.gatunek==='glut'){
-          this.odswiezWlazy=0;
-          this.toast(tx('Podejdź do świecącej kraty i wybierz Akcję.','Use Action at the glowing grate.'),4200);
-        }
+        this.odswiezWlazy=0;
+        this.toast(TEKSTY_WEJSC[PODZIEMIE[this.wejscieM(m).typ]].kto(),2600);
       },
       rozbite: (m: Miejsce) => fale.rozbite(m),
       trwa: (m: Miejsce) => fale.trwa(m),
@@ -1036,10 +1056,13 @@ export class GameScene extends Phaser.Scene {
     this.posilki = undefined;
     this.oprawaFal = undefined;
     this.koordynacja = new KoordynacjaFal();
-    this.wlazy=[];this.odswiezWlazy=0;this.kratki=undefined;
+    this.wlazy=[];this.odswiezWlazy=0;this.wejscia=this.wychodzenie=undefined;
     const kanal=this.city.loch?.kanal ? this.city.loch : undefined;
     if (!live() || demo.on || (this.city.loch && !kanal)) return;
-    if(!kanal)this.kratki=new Kratki(this);
+    if(!kanal){
+      const wych=this.wychodzenie=new Wychodzenie(this,()=>this.sound.mute);
+      this.wejscia=new WejsciaMapy(this,wych);
+    }
     const oprawa = this.oprawaFal = new OprawaFal(this, m => this.posilki?.stan(m), () => this.kameraTerenu?.quarter ?? 0, session.nonce);
     const otoczenie: Otoczenie = {
       city:this.city, gracz:this.player, przyNpc:this.omijajPrzyTworzeniu,
@@ -1047,9 +1070,20 @@ export class GameScene extends Phaser.Scene {
       zajete:(x,y)=>this.enemies.some(e=>!e.isDead && Math.hypot(x-e.x,y-e.y)<6),
     };
     const posilki = this.posilki = new Posilki<Enemy>(session.nonce, this.city.id, PX_PER_M, {
-      ustaw: (m, plan, zywi) => kanal ? wKomnatach(kanal,plan,zywi) : ustawPosilki(otoczenie,m,plan,zywi),
+      przyWejsciu: m => {
+        const w=this.wejscieM(m), p=this.player;
+        return !p.ochronaM && !p.isDead && !p.level && Math.hypot(p.x-w.x,p.y-w.y)<=WEJSCIA.budziM*PX_PER_M;
+      },
+      ustaw: (m, plan, zywi) => {
+        if (kanal) return wKomnatach(kanal,plan,zywi);
+        if (plan.fala===2) {
+          const p=rozstawWyjscie(this.wejscieM(m),plan.czlonkowie.length,punktSpotkania(m),this.wolnePrzyWejsciu,this.player);
+          if (p) return zywi.map(czlonek=>({czlonek,punkt:p[plan.czlonkowie.indexOf(czlonek)]}));
+        }
+        return ustawPosilki(otoczenie,m,plan,zywi);
+      },
       maxHp: (m,c) => this.parametryFali(m,c).maxHp,
-      stworz: (u, p, o) => {
+      stworz: (u, p, o, nowa) => {
         const { miejsce:m, czlonek:c } = u;
         const par = this.parametryFali(m,c);
         const e = this.spawnEnemy(p.x, p.y, undefined, c.kind, true);
@@ -1067,6 +1101,7 @@ export class GameScene extends Phaser.Scene {
         e.leash = e.lowiskoHome;
         e.roam = 10;
         oprawa.aktor(e,u);
+        if (nowa) this.wychodzenie?.dodaj(e,this.wejscieM(m),p,u.plan.czlonkowie.indexOf(c),punktSpotkania(m),m.gatunek==='kopacz');
         return e;
       },
       usun: e => {
@@ -1077,7 +1112,12 @@ export class GameScene extends Phaser.Scene {
       },
       sygnal: (m,plan,zd) => {
         if (zd.typ === 'zwyciestwo') this.game.events.emit('victory');
-        if (zd.typ === 'zapowiedz') przygotujKierunek(otoczenie,m,plan);
+        // Bez odliczania i strzałki: wejście drży, słychać motyw rodziny i zaczynają wychodzić.
+        if (zd.typ === 'zapowiedz') {
+          this.odswiezWlazy=0;
+          if (!this.sound.mute && new URLSearchParams(location.search).get('dzwieki') !== '0') zagrajMotyw(plan.gatunek);
+          return;
+        }
         oprawa.sygnal(m,plan,zd);
       },
       nagroda: (m,plan) => {
@@ -1086,8 +1126,8 @@ export class GameScene extends Phaser.Scene {
         if (wpis) (wpis.premie??={})[plan.fala]=lup.map(t=>({...t}));
         if (lup.length) this.lupZPanelu(kanal?this.player.x:m.x,kanal?this.player.y:m.y,lup);
         this.odswiezWlazy=0;
-        if(m.gatunek==='glut' && plan.fala<5) this.toast(kanal?
-          tx('Droga w dół jest wolna.','You can go deeper.'):tx('Podejdź do świecącej kraty i wybierz Akcję.','Approach the glowing grate and use Action.'),3500);
+        if(plan.fala<5) this.toast(kanal ? tx('Droga w głąb jest wolna.','The way deeper is open.')
+          : tx('Reszta uciekła do środka. Zejdź za nimi.','The rest fled inside. Follow them down.'),3500);
         return true;
       },
     },kanal);
@@ -1151,6 +1191,7 @@ export class GameScene extends Phaser.Scene {
     for (const g of this.streets.grupy) {
       if (!g.wstrzymany && this.streets.trwa(g) && blisko(g, g.r)) ruch.strefa(g, g.r);
     }
+    for (const g of this.streets.strefyMgiel) if (blisko(g, g.r)) ruch.strefa(g, g.r);
     for(const w of this.wlazy)if(w.alarm)ruch.atak(w,true);
     const alarm = !p.ochronaM && !p.level && !this.przyStalym(p.x, p.y);
     for (const s of this.enemies) {
@@ -2181,7 +2222,7 @@ export class GameScene extends Phaser.Scene {
       restart:city=>{this.game.registry.set('city',city);this.scene.stop('ui');this.scene.restart();},
     }) : undefined;
     { const sp = this.sprawa; this.events.once('shutdown', () => sp?.destroy()); }
-    if (this.loch && !this.city.loch?.astral) this.toast(LOCH_TEKSTY.zszedl(this.loch.nazwaPoziomu), 4500);
+    if (this.loch && !this.city.loch?.astral) this.toast((this.loch.otwory ? OTWORY_TEKSTY : LOCH_TEKSTY).zszedl(this.loch.nazwaPoziomu), 4500);
 
     if(session.artilleryHero){restoreHero(this.player,session.artilleryHero);session.artilleryHero=null;}
     this.artillery = new Artillery(this,this.city,this.player,{
@@ -2260,7 +2301,7 @@ export class GameScene extends Phaser.Scene {
           if(s.active)s.destroy();
         },
         hurt:(s,amount)=>{
-          if(!this.player.level && !this.przyStalym(this.player.x,this.player.y))
+          if(!s.wychodzi && !this.player.level && !this.przyStalym(this.player.x,this.player.y))
             this.wilkHost().hurt(new Phaser.Math.Vector2(s.x,s.y),amount);
         },
         stopAI:s=>{
@@ -2268,6 +2309,9 @@ export class GameScene extends Phaser.Scene {
         this.wilki.delete(s as Enemy);
         },
         wygrana:()=>this.game.events.emit('victory'),
+        rozstaw:(m,ile)=>rozstawWyjscie(this.wejscieM(m),ile,punktSpotkania(m),this.wolnePrzyWejsciu,this.player),
+        przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
+        wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),
         dead:(s,f)=>this.sharedDeath(s as Enemy,f),
         notify:n=>this.toast(n?tx('⚔ Nadchodzą ','⚔ Incoming ')+'★'.repeat(n):tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
       });
@@ -2599,6 +2643,12 @@ export class GameScene extends Phaser.Scene {
       // doesn't vanish under dense canopy mid-fight – same mechanism as the hero's own see-through.
       const punkty = [{ x: this.player.x, y: this.player.y }];
       if (this.lowiska) for (const e of this.enemies) if ((e.kindId === 'wilk' || e.kindId === 'warg') && !e.isDead) punkty.push({ x: e.x, y: e.y });
+      // Wejście, z którego wychodzą posiłki (norka w sadzie, jama w lesie), i ci, którzy z niego wyszli.
+      for (const w of this.wlazy) if (w.wejscie.typ !== 'drzwi') punkty.push({ x: w.x, y: w.y });
+      this.mapView.korony.polany = this.wlazy.filter(w => (w.wejscie.typ === 'norka' || w.wejscie.typ === 'jama') &&
+        Math.hypot(w.x - this.player.x, w.y - this.player.y) < WEJSCIA.mgielkaM * PX_PER_M)
+        .map(w => ({ x: w.x, y: w.y + 8, r: 26 * PX_PER_M }));
+      for (const e of this.enemies) if (e.udzial && !e.isDead) punkty.push({ x: e.x, y: e.y });
       this.mapView.updateTrees(now, dt, this.cameras.main, punkty, this.kameraTerenu?.relief);
     }
     if (this.player&&!this.view3d) this.gory?.update(now, dt, this.player.x, this.player.y);
@@ -2850,6 +2900,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.updateEncounters(now, dt);
     }
+    this.wychodzenie?.update(this.time.now);
     if (!this.loch) this.clearHomeArea(); // underground the arrival spot is no safe home
     if (this.noweStwory.size && dt && !this.player.ochronaM) {
       this.odstepyStworow(now, dt, true);
@@ -2860,6 +2911,7 @@ export class GameScene extends Phaser.Scene {
     for (const s of this.enemies) {
       if (s.isDead || this.player.ochronaM) continue;
       if(this.city.loch?.astral&&s.ownLook)continue;
+      if(s.wychodzi) continue;
       if(this.surface?.follow(s,dt)) continue;
       // Scared by the dragon's shadow: running away.
       if (s.fleeUntil && now < s.fleeUntil) {
@@ -3521,14 +3573,16 @@ export class GameScene extends Phaser.Scene {
     const robot=this.elzet?.interactionTarget();if(robot)out.push(robot);
     out.push(...(this.zlozaPierwotne?.interactionTargets()??[]));
     const wizard=this.story.wizardSpot();if(wizard)add('wizard',wizard,'talk',tx('Mag','Wizard'),()=>this.story.talkToWizard());
-    for(const w of this.wlazy)if(w.numer && !w.alarm && Math.hypot(w.x-this.player.x,w.y-this.player.y)<=9*PX_PER_M)
-      add('kanal:'+w.id,w,'use',tx('Kanały ','Sewers ')+'★'.repeat(w.numer),()=>this.przyWlazie(w),9*PX_PER_M);
+    for(const w of this.wlazy)if(w.numer>=3 && !w.alarm && Math.hypot(w.x-this.player.x,w.y-this.player.y)<=9*PX_PER_M &&
+      // Najpierw to, co leży przy samym wejściu (podnieś kratę, zatkaj wyrwę).
+      !this.scenki?.cele(this.player.x,this.player.y).some(c=>Math.hypot(c.x-w.x,c.y-w.y)<4))
+      add('kanal:'+w.id,w,'enter',TEKSTY_WEJSC[PODZIEMIE[w.wejscie.typ]].nazwa()+' '+'★'.repeat(w.numer),()=>this.przyWlazie(w),9*PX_PER_M);
     for(const w of this.lochy?.lista??[])add(`dungeon:${w.id}`,w,'enter',w.misja?.nazwa??w.nazwa??(w.dom?tx('Zajęty dom','Occupied house'):w.rodzaj==='jaskinia'?tx('Jaskinia','Cave'):w.rodzaj==='kopalnia'?tx('Kopalnia','Mine'):tx('Piwnica','Cellar')),()=>this.lochDotyk(new Phaser.Math.Vector2(w.x,w.y-FEET.dy),w));
     if(this.loch) {
       const l=this.loch;
       const dom=!!l.plan.dom,pz=l.plan.poziom;
-      add('dungeon:stairs',l.schody,'enter',l.plan.kanal?tx('Wyjście na ulicę','Street exit'):l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
-      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
+      add('dungeon:stairs',l.schody,'enter',l.plan.kanal?TEKSTY_WEJSC[l.plan.kanal].wyjscie():l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):l.otwory?OTWORY_TEKSTY.wyjscie:pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
+      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):l.otwory?OTWORY_TEKSTY.wDol:dom&&!l.plan.kanal?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
       const pw=l.piwnica;if(pw)add('dungeon:cellar',pw,'enter',tx('Piwnica','Cellar'),()=>this.lochDotyk(new Phaser.Math.Vector2(pw.x,pw.y)));
       const wy=l.wyrwa;if(wy)add('dungeon:breach',wy,'enter',tx('Wyrwa','Breach'),()=>this.lochDotyk(new Phaser.Math.Vector2(wy.x,wy.y)));
       const sz=l.szyb;if(sz)add('dungeon:shaft',sz,'use',tx('Szyb','Shaft'),()=>this.lochDotyk(new Phaser.Math.Vector2(sz.x,sz.y)));
@@ -7046,12 +7100,12 @@ export class GameScene extends Phaser.Scene {
     if(loch.plan.kanal && (co==='schody'||co==='zejscie')){
       const dol=co==='zejscie';
       if(dol && !this.posilki?.moznaNizej){
-        this.toast(tx('Najpierw pokonaj pozostałe chochliki.','Defeat the remaining imps first.'),2300);
+        this.toast(tx('Najpierw pokonaj wszystkich na tym poziomie.','Defeat everyone on this level first.'),2300);
         return true;
       }
       const n=loch.plan.poziom+1;
       this.dialog({title:loch.nazwaPoziomu,
-        text:dol?tx('Zejść głębiej? ','Go deeper? ')+'★'.repeat(n):tx('Wracasz na ulicę?','Return to the street?'),
+        text:dol?tx('Zejść głębiej? ','Go deeper? ')+'★'.repeat(n):tx('Wracasz na górę?','Go back up?'),
         buttons:[dol?LOCH_TEKSTY.schodzeNizej:LOCH_TEKSTY.wychodze,LOCH_TEKSTY.zostaje],zamknij:1,
         onChoose:i=>{if(i===0){if(!dol)this.wyjdzZLochu();else if(this.posilki?.moznaNizej)this.przejdzPoziom(n)}}
       });
@@ -7089,7 +7143,7 @@ export class GameScene extends Phaser.Scene {
       // Jaskinia pod domem: schody = w górę (z −2 do piwnicy), zejście = głębiej.
       const cel = co === 'zejscie' ? pd.g + 1 : pd.g - 1;
       this.dialog({
-        title: co === 'zejscie' ? LOCH_TEKSTY.zejdzNizej : cel === 0 ? GLEBIA_TEKSTY.doPiwnicy : LOCH_TEKSTY.wyzej,
+        title: co === 'zejscie' ? LOCH_TEKSTY.zejdzNizej : cel === 0 ? GLEBIA_TEKSTY.doPiwnicy : OTWORY_TEKSTY.wyjsc,
         text: co === 'zejscie' ? GLEBIA_TEKSTY.zejdzGlebiej(cel) + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia) : cel === 0 ? GLEBIA_TEKSTY.doPiwnicyPytanie : GLEBIA_TEKSTY.wyzejJaskini(cel),
         buttons: [co === 'zejscie' ? LOCH_TEKSTY.schodzeNizej : GLEBIA_TEKSTY.wspinamSie, LOCH_TEKSTY.zostaje],
         zamknij: 1,
@@ -7136,14 +7190,14 @@ export class GameScene extends Phaser.Scene {
         const ukryty = pz + 1 > loch.plan.normalne;
         this.dialog({
           title: LOCH_TEKSTY.zejdzNizej,
-          text: LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + LOCH_TEKSTY.mocniejszePietro + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
+          text: (loch.otwory ? OTWORY_TEKSTY.zejdzPytanie(pz + 1) + OTWORY_TEKSTY.mocniejszePietro : LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + LOCH_TEKSTY.mocniejszePietro) + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
           buttons: [LOCH_TEKSTY.schodzeNizej, LOCH_TEKSTY.zostaje],
           zamknij: 1,
           onChoose: (i) => { if (i === 0) this.przejdzPoziom(pz + 1); },
         });
       } else if (pz > 1) {
         this.dialog({
-          title: LOCH_TEKSTY.wyzej,
+          title: loch.otwory ? OTWORY_TEKSTY.wyjsc : LOCH_TEKSTY.wyzej,
           text: LOCH_TEKSTY.wyzejPytanie(pz - 1),
           buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje],
           zamknij: 1,
@@ -7151,7 +7205,7 @@ export class GameScene extends Phaser.Scene {
         });
       } else {
         this.dialog({
-          title: LOCH_TEKSTY.wyjsc,
+          title: loch.otwory ? OTWORY_TEKSTY.wyjsc : LOCH_TEKSTY.wyjsc,
           text: LOCH_TEKSTY.wyjscPytanie(loch.zostalo),
           buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje],
           onChoose: (i) => { if (i === 0) this.wyjdzZLochu(); },
@@ -7245,7 +7299,7 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(500, 0, 0, 0);
     if (w.dom && !w.mur) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
     const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
-    const id = tutorialId ?? idLochu({ kanal:!!w.kanal, poziom:w.kanal, sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
+    const id = tutorialId ?? idLochu({ kanal:w.podziemie, poziom:w.kanal, sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
     if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {
@@ -11787,14 +11841,14 @@ export class GameScene extends Phaser.Scene {
       }
       if(this.loch.plan.kanal){
         const ile=this.posilki?.pozostalo??0;
-        const text=ile?tx('Pozostałe chochliki','Imps left')+' · '+ile
-          :this.posilki?.moznaNizej?tx('Zejdź niżej w najdalszej komnacie.','Go down in the farthest chamber.'):tx('Wróć na ulicę drabiną przy wejściu.','Return to the street by the entrance ladder.');
+        const text=ile?TEKSTY_WEJSC[this.loch.plan.kanal].zostalo()+' · '+ile
+          :this.posilki?.moznaNizej?tx('Zejdź niżej w najdalszej komnacie.','Go down in the farthest chamber.'):tx('To już wszyscy. Wróć na górę wejściem.','That was everyone. Go back up the way you came.');
         return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text,pos:null,color:'#ffb35c'}];
       }
       const n = this.loch.zostalo;
       const skrzynia = this.loch.skrzyniaPowod();
       const gdzie = skrzynia === 'brak' ? tx('zejście w głąb w najdalszej komnacie', 'the way down in the farthest chamber') : tx('skrzynia w najdalszej komnacie', 'the chest in the farthest chamber');
-      const text = skrzynia === 'pusta' ? tx('🕯 Skrzynia otwarta – schody na górę czekają przy wejściu.', '🕯 Chest opened – the stairs up wait by the entrance.') : n ? `🕯 ${this.loch.nazwaPoziomu}: ${tx(n === 1 ? 'został 1 potwór' : `zostało ${n} potworów`, n === 1 ? '1 monster left' : `${n} monsters left`)}, ${gdzie}` : `🕯 ${tx('Czysto', 'Clear')} – ${gdzie}`;
+      const text = skrzynia === 'pusta' ? tx('🕯 Skrzynia otwarta – droga na górę czeka przy wejściu.', '🕯 Chest opened – the way up waits by the entrance.') : n ? `🕯 ${this.loch.nazwaPoziomu}: ${tx(n === 1 ? 'został 1 potwór' : `zostało ${n} potworów`, n === 1 ? '1 monster left' : `${n} monsters left`)}, ${gdzie}` : `🕯 ${tx('Czysto', 'Clear')} – ${gdzie}`;
       return [{ id: 'loch', main: false, title: `🕯 ${this.loch.nazwaPoziomu}`, text, pos: null, color: '#ffb35c' }, ...out.map((q) => ({ ...q, pos: null }))];
     }
     return out;

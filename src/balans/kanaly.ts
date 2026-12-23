@@ -1,10 +1,11 @@
 import { PX_PER_M as M, type CityMap } from '../map/CityMap';
 import type { PlanLochu } from '../loch/plan';
 import type { Miejsce, Plan, RolaFali } from './posilki';
-import type Phaser from 'phaser';
+import type { Wejscie } from './wejscia';
 
 type Punkt = {x:number; y:number};
-export type Wlaz = Punkt & {id:string; numer:number; alarm:boolean; miejsce?:Miejsce; wspolny?:string};
+/** numer: 0 = pierwsza grupa jeszcze stoi, 1 = fala II walczy, 2 = coś zaraz wyjdzie, od 3 = trzeba zejść. */
+export type Wlaz = Punkt & {id:string; numer:number; alarm:boolean; wejscie:Wejscie; miejsce?:Miejsce};
 
 /** Project onto the nearest traversable street centreline once, when planning
  * scouts. Don't move a settled group when the player returns to the street. */
@@ -25,42 +26,29 @@ export function naJezdni(city:CityMap, p:Punkt, wolne:(x:number,y:number)=>boole
   return najlepszy;
 }
 
-/** Separate rooms, no spawn at the ladder. A survivor keeps the same room. */
+/** Osobne komnaty, nikt przy zejściu. Ocalały wraca do tej samej komnaty. */
 export function wKomnatach(p:PlanLochu,plan:Plan,zywi:readonly RolaFali[]){
-  const sale=p.komnaty.filter(k=>!k.wejscie).sort((a,b)=>b.glebokosc-a.glebokosc);
-  return zywi.map(czlonek=>{
-    const i=plan.czlonkowie.indexOf(czlonek), k=sale[i%sale.length];
-    const x=(k.cx+.5+(i>=sale.length?1:0))*p.T;
-    return {czlonek,punkt:{x,y:(k.cy+.5)*p.T}};
-  });
-}
-
-/** A broken cast-iron grate with a brass lip and light below the missing bars.
- * Draw once per state change; no textures or animation on distant streets. */
-export class Kratki {
-  private obiekty=new Map<string,{g:Phaser.GameObjects.Graphics;stan:number}>();
-  constructor(private scena:Phaser.Scene){}
-  pokaz(lista:Wlaz[]){
-    for(const [id,{g}] of this.obiekty)if(!lista.some(p=>p.id===id)){g.destroy();this.obiekty.delete(id)}
-    for(const p of lista){
-      const stan=p.alarm?-1:p.numer;
-      const stara=this.obiekty.get(p.id);
-      if(stara?.stan===stan)continue;
-      const g=stara?.g??this.scena.add.graphics().setPosition(p.x,p.y).setDepth(-20000);
-      this.obiekty.set(p.id,{g,stan});
-      const blask=stan<0?0xff653b:stan?0xffcb60:0x968878;
-      g.clear().fillStyle(0x291e22,.44).fillCircle(.5,1,7.3);
-      g.fillStyle(0x293037).fillCircle(0,0,6.9).lineStyle(.7,blask).strokeCircle(0,0,6.4);
-      g.fillStyle(0x10121e).fillCircle(0,0,5).lineStyle(.45,0x737675).strokeCircle(0,0,5);
-      if(stan)g.fillStyle(blask,.65).fillCircle(0,.5,3.8);
-      for(const x of [-3.6,-1.8,0,1.8,3.6]){
-        const h=Math.sqrt(23-x*x),y=Math.abs(x)<2?(x>0?-2:-.5):h;
-        g.lineStyle(1.2,0x40474c).lineBetween(x,-h,x,y);
-        g.lineStyle(.35,0xa0aaa3).lineBetween(x-.32,-h,x-.32,y);
-        if(y!==h)g.lineStyle(1,0x65655d).lineBetween(x,h,x+.6,2.4);
-      }
-      for(const a of [0,1,2,3])g.fillStyle(0xe4c48a).fillCircle(5.65*Math.cos(a*1.571),5.65*Math.sin(a*1.571),.42);
-      if(stan>0)g.lineStyle(1,blask).lineBetween(-2,-10,0,-8).lineBetween(0,-8,2,-10);
+  const duze=p.komnaty.filter(k=>!k.wejscie && k.duza);
+  const sale=(duze.length?duze:p.komnaty).slice().sort((a,b)=>b.glebokosc-a.glebokosc);
+  const zajete:Punkt[]=[];
+  const pod=(x:number,y:number)=>x>=0&&y>=0&&x<p.w&&y<p.h&&p.siatka[y*p.w+x]===1;
+  const punkty=plan.czlonkowie.map((_,i)=>{
+    const k=sale[i%sale.length];
+    let naj={x:k.cx,y:k.cy},min=Infinity;
+    // Najbliżej środka komnaty: podłoga z wolnym brzegiem, z dala od wejścia i innych.
+    for(let y=k.cy-8;y<=k.cy+8;y++)for(let x=k.cx-8;x<=k.cx+8;x++){
+      let wolne=true;
+      for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++)wolne&&=pod(x+a,y+b);
+      if(!wolne)continue;
+      if(zajete.some(q=>Math.hypot(q.x-x,q.y-y)<2))continue;
+      const d=Math.hypot(x-k.cx,y-k.cy)+Math.max(0,7-Math.hypot(x-p.start.x,y-p.start.y))*3;
+      if(d<min){min=d;naj={x,y}}
     }
-  }
+    zajete.push(naj);
+    return naj;
+  });
+  return zywi.map(czlonek=>{
+    const q=punkty[plan.czlonkowie.indexOf(czlonek)];
+    return {czlonek,punkt:{x:(q.x+.5)*p.T,y:(q.y+.5)*p.T}};
+  });
 }
