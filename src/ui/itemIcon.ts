@@ -10,6 +10,7 @@ import type { Owoc, Grupa } from '../content/sklepy';
 
 /** Items that have a picture (also loaded as Phaser textures `item-<id>` in BootScene). */
 export const ITEM_PICTURES = [
+  'excalibur', 'luk_marcina',
   'kijek', 'zelazny', 'miecz_mosiezny', 'stalowy', 'szabla_hartowana', 'rycerski', 'karabela_damascenska', 'swietlisty', 'gromowladny',
   'luk', 'luk_refleksyjny', 'dlugi_luk', 'kusza', 'pistolet_parowy', 'rozdzka', 'kula', 'ksiega',
   'skorzana_zbroja', 'kolczuga', 'skorzany_helm', 'zelazny_helm', 'kapelusz', 'czapka_maga', 'korona',
@@ -30,11 +31,9 @@ export const ITEM_PICTURES = [
 ];
 // Vehicle pictures already load with MATERIAL_PICTURES; recognise them as backpack/shop items.
 // (Order 45 D gave the recruit kit its own pictures; no stand-ins left.)
-// Excalibur borrows the glowing sword's picture until the artist draws its own icon.
-const QUEST_PICTURES: Record<string, string> = { excalibur: 'swietlisty', luk_marcina: 'luk_refleksyjny' };
 const pictureBase = (id: string) => {
   const base = obrazKatalogu(id)?.wzor ?? id;
-  return QUEST_PICTURES[base] ?? PRZEDMIOTY.find(p => p.id === base)?.baza ?? base;
+  return PRZEDMIOTY.find(p => p.id === base)?.baza ?? base;
 };
 const HAVE = new Set([...ITEM_PICTURES, 'rower', 'hulajnoga_parowa', 'kilof']);
 
@@ -48,6 +47,7 @@ const TROFEA_53 = [
   'sadza', 'rdzawy_pancerzyk', 'zebatki', 'sprezyna', 'blona_skrzydla', 'koci_was', 'mosiezny_zawor', 'zab_skrzyniaka', 'szczurzy_zab', 'pazur_kopacza', 'nic_pajecza', 'wloczka', 'ogon_krola', 'zloty_pazur', 'jedwab_tkaczki', 'motek', 'zywica', 'twarda_kora', 'serce_debu', 'skora_niedzwiedzia', 'pazur_niedzwiedzia', 'kiel_niedzwiedzia', 'skora_bagniaka', 'perla_bagna', 'kiel_dzika', 'karapaks', 'szczypce', 'kolec', 'rdzen_kamiennika', 'rog_kozicy', 'pazur_szpona', 'pioro_sepa', 'futro_sniezne',
 ];
 const HD = new Set([
+  'excalibur', 'luk_marcina',
   'swietlisty', 'gromowladny', 'kolczuga', 'ksiega', 'czapka_maga', 'kapelusz', 'zelazny', 'stalowy',
   'luk', 'luk_refleksyjny', 'dlugi_luk', 'rozdzka', 'kula', 'zlom', 'zlom_miedziany',
   // stage D
