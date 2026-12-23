@@ -246,6 +246,10 @@ export interface Wiesc {
 /** „Co nowego” – newest first. Written for players, short and without jargon. Update with each release. */
 export const NOWOSCI: Wiesc[] = [
   {
+    data: '23.12.2026', tytul: { pl: 'Zejdź za nimi pod ziemię', en: 'Follow them underground' },
+    tresc: { pl: 'Na ulicy walczysz z dwiema grupami. Reszta ucieka do kanału, nory, tunelu, jamy albo meliny i tam na ciebie czeka. Wszystkie podziemia mają nowe ściany i podłogi, a z jaskini wychodzisz po linie przez dziurę w stropie.', en: 'On the street you fight two groups. The rest flee into a sewer, burrow, tunnel, den or hideout and wait for you there. Every underground has new walls and floors, and you leave a cave by a rope through a hole in the roof.' },
+  },
+  {
     data: '23.12.2026', tytul: { pl: 'Plecak tylko na przedmioty', en: 'The backpack is for items only' },
     tresc: { pl: 'Owoce, drewno, grzyby, kamienie i mikstury nie zajmują już plecaka. W Kufrze i u kupca mają osobną zakładkę Zbiory, a kły, skóry i rudy zakładkę Trofea. W jednej kratce mieści się 99 sztuk, reszta trafia do następnej. Kupcowi możesz teraz sprzedać kilka rodzajów naraz, a gdy coś jest potrzebne do zadania, ostrzeże cię przed sprzedażą.', en: 'Fruit, wood, mushrooms, stones and potions no longer take up your backpack. In the Trunk and at the merchant’s they have their own Harvest tab, while fangs, hides and ores go to Trophies. A cell holds 99 pieces and the rest goes into the next one. You can now sell several kinds at once, and the merchant warns you when a quest still needs something.' },
   },

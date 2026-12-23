@@ -1,0 +1,66 @@
+// Dziennik walk z prawdziwego kodu gry (fale I–V: ulica i scenki, podziemia, przerwy, odwrót) dla funkcji serwera
+// exp1129.sprawdz_walke. Serwer odrzuca CAŁY zapis przy każdej różnicy, więc uruchom po każdej zmianie fal.
+// node scripts/tests/fale-serwer.mjs > plik.json → [{opis, kroki:[{stary, nowy, exp0, exp1, ms}]}]
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'vite';
+const vite=await createServer({configFile:false,logLevel:'error',server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true},
+  plugins:[{name:'test-live',transform(_,id){if(id.endsWith('/walka/live.ts'))return 'export const live=()=>true;'}}]});
+try {
+  const load=p=>vite.ssrLoadModule('/src/'+p+'.ts');
+  const {Posilki,seedKanalu}=await load('balans/posilki');
+  const pam=await load('balans/pamiec');
+  const {punkt,losowanie}=await load('balans/rozliczenie');
+  const {OPISY_SCENEK}=await load('content/scenki');
+  // EXP jak w GameScene.onEnemyKilled: ENEMY_KINDS (panel administratora jest pusty).
+  const EXP=Object.fromEntries([...readFileSync('src/objects/Slime.ts','utf8').matchAll(/^  (\w+): \{.*? exp: (\d+)/gm)].map(m=>[m[1],+m[2]]));
+  const {premiaGrupy:PREMIA}=await load('balans/nagrody');
+  const {PX_PER_M:M}=await load('map/CityMap');
+  const bazaExp=k=>{assert(k in EXP,k);return EXP[k]};
+  const wynik=[],rozmiary={};
+  let nonce=1;
+  const warianty=[['ulica','glut'],['ulica','wilk'],...Object.keys(OPISY_SCENEK).map(s=>['scenka',s])];
+  for(const [zrodlo,co] of warianty)for(let proba=0;proba<5;proba++){
+    const opis=zrodlo==='scenka'?OPISY_SCENEK[co]:null,gatunek=opis?.grupa.kind??co;
+    let exp=2000,stats={kills:{},gangs:0,scenki:0};
+    pam.wczytajSwiat({czas:Date.now(),dane:{},generacja:'gen'+nonce,rew:0,nr:0,pozaWalka:0,ruchy:[],nrExtra:0,extra:[]});
+    const m={mapa:'w:51.2000,22.5000',zrodlo,id:co+'|'+proba,x:1100,y:800,gatunek},k=punkt(m),seed=seedKanalu(m);
+    const kroki=[];
+    let stary={swiat:{czas:Date.now(),dane:{},generacja:'gen'+nonce,rew:0,nr:0,pozaWalka:0,ruchy:[],nrExtra:0,extra:[]},stats:structuredClone(stats),daily:{}},exp0=exp;
+    const zapisz=()=>{const swiat=structuredClone(pam.zapiszSwiat());const nowy={swiat,stats:structuredClone(stats),daily:{}};
+      kroki.push({nowy,exp0,exp1:exp});pam.potwierdz(swiat);exp0=exp;};
+    const zabij=(kind,a)=>{const w=pam.wyplata({k,kind,...a},exp,()=>bazaExp(kind));exp+=w.suma;stats.kills[kind]=(stats.kills[kind]??0)+1};
+    let akt=[],blisko=true;
+    const h={ustaw:(m,_,cs)=>cs.map(czlonek=>({czlonek,punkt:m})),przyWejsciu:()=>blisko,maxHp:()=>10,
+      stworz:(u,p,o)=>{const a={u,hp:o.hp};akt.push(a);return a},usun:()=>{},sygnal:()=>{},
+      nagroda:(m,plan)=>{const w=pam.stan(k);const l=PREMIA(plan,losowanie(k,w.cykl,'fala'+plan.fala));(w.premie??={})[plan.fala]=l.map(t=>({...t}));return true}};
+    const scena=n=>new Posilki(nonce,n?'loch:x':m.mapa,M,h,n?{seed,poziom:n}:undefined);
+    let f=scena();
+    const ile=opis?1+opis.grupa.ile[proba%2]:3;
+    for(let i=0;i<ile;i++)zabij(opis?(i===0?opis.elita:i%2===0&&opis.grupa.domieszka?opis.grupa.domieszka:opis.grupa.kind):co,{i,ile});
+    {const w=pam.wyplata({k,kind:'!final',i:0,ile:1,...(opis?{scenka:co}:{})},exp,()=>0);exp+=w.suma;stats[opis?'scenki':'gangs']++}
+    zapisz();
+    assert(f.poPierwszej(m,m));f.krok(m,16);zapisz();
+    const bij=a=>{const {plan,czlonek}=a.u;assert(f.zabity(a.u,a));zabij(czlonek.kind,{i:plan.czlonkowie.indexOf(czlonek),ile:plan.czlonkowie.length,fala:plan.fala,ranga:plan.ranga})};
+    for(let i=0;i<400&&!akt.length;i++)f.krok(m,50);
+    rozmiary[akt.length]=(rozmiary[akt.length]??0)+1;
+    zapisz();                                   // fala II stoi, nikt jeszcze nie padł
+    bij(akt.shift());f.krok(m,16);zapisz();     // połowa
+    if(proba===4){                              // odwrót: ranga niżej, dobicie po powrocie
+      f.krok({x:m.x+300*M,y:m.y},16);zapisz();akt=[];
+      for(let i=0;i<40&&!akt.length;i++)f.krok(m,500);
+      for(const a of akt.splice(0))bij(a);f.krok(m,16);zapisz();
+    }else{
+      for(const a of akt.splice(0))bij(a);f.krok(m,16);zapisz();
+      for(let n=3;n<=5;n++){
+        f.odloz();f=scena(n);f.krok(m,16);zapisz();
+        bij(akt.shift());f.krok(m,16);zapisz();
+        for(const a of akt.splice(0))bij(a);f.krok(m,16);zapisz();
+      }
+    }
+    f.odloz();
+    wynik.push({opis:zrodlo+' '+co+' '+proba,stary,kroki});nonce+=100;
+  }
+  console.error('PASS dziennik:',wynik.length,'spotkań,',wynik.reduce((s,w)=>s+w.kroki.length,0),'zapisów, wielkość fali II:',JSON.stringify(rozmiary));
+  console.log(JSON.stringify(wynik));
+} finally { await vite.close(); }
