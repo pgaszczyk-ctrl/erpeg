@@ -2,6 +2,7 @@ import type {Slime} from '../objects/Slime';
 import type {Zywiol} from '../content/zywioly';
 import type {RodzajWroga} from '../content/fabula';
 import {celAktora,miejsca} from '../balans/pamiec';
+import type {Miejsce} from '../balans/posilki';
 import {planGrupy,czyGatunekGrupy} from '../balans/grupy';
 import {combatParty} from './client';
 import {loanWeapon} from '../near/encounter';
@@ -11,7 +12,7 @@ import {PX_PER_M as M, type CityMap} from '../map/CityMap';
 import {session} from '../quests';
 import {RPC} from '../api';
 import {TEST} from '../version';
-import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEnemy,type CombatResult,type CombatWave,type Effect} from './combatProtocol';
+import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEnemy,type CombatResult,type Effect} from './combatProtocol';
 
 type Body = {
   solo:ReturnType<Slime['stanZycia']>; enemy:Slime; slot:string; life:string; driver:number; version:number;
@@ -20,13 +21,16 @@ type Body = {
 };
 type Group={
   replica:CombatReplica; slots:Map<string,Body>; x:number;y:number; due:number;
-  reset:boolean; notified:number; wezwana?:number; family?:RodzajWroga;
+  reset:boolean; notified:number; wezwana?:number; odKiedy?:number; family?:RodzajWroga; miejsce?:Miejsce;
 };
 type Host = {
   city:CityMap; player:{x:number;y:number}; time:{now:number};
   stopAI:(s:Slime)=>void; spawn:(x:number,y:number,kind:RodzajWroga)=>Slime & {grupaUliczna?:boolean};
   dead:(s:Slime,f:CombatEnemy)=>void; remove:(s:Slime)=>void;
   hurt:(s:Slime,amount:number)=>void; notify:(wave:number)=>void; wygrana?:()=>void;
+  rozstaw:(m:Miejsce,ile:number)=>{x:number;y:number}[]|null;
+  przyWejsciu:(m:Miejsce)=>boolean;
+  wychodz:(s:Slime,m:Miejsce,i:number,cel:{x:number;y:number})=>void;
 };
 // Short, stable site name even when an OSM source uses non-ASCII labels.
 function siteKey(source:string){
@@ -127,30 +131,35 @@ export class SurfaceCombat {
     return true;
   }
 
-  wlazy(){
-    const lista=[];
-    for(const [key,g] of this.groups){
-      const s=g.replica.current;
-      if(g.family==='glut' && s?.nextAt && !s.closed && s.wave<5)
-        lista.push({id:'party:'+key,x:g.x,y:g.y,wspolny:key,numer:s.wave+1,alarm:g.wezwana===s.wave+1});
+  /** Miejsce z klucza grupy: rejestr nagród zna je, gdy ta postać brała udział. Bez wpisu – sam punkt. */
+  private miejsce(g:Group):Miejsce|undefined {
+    if(g.miejsce)return g.miejsce;
+    if(!g.family || !czyGatunekGrupy(g.family))return;
+    const key=g.replica.scope.groupKey;
+    for(const [k] of miejsca()){
+      const [zrodlo,mapa,id]=JSON.parse(k);
+      if((zrodlo==='ulica'||zrodlo==='scenka') && mapa===this.h.city.id && combatGroupKey(zrodlo,siteKey(k))===key)
+        return g.miejsce={zrodlo,mapa,id,x:g.x,y:g.y,gatunek:g.family};
     }
-    return lista;
+    const zrodlo=key.startsWith('scenka:')?'scenka':'ulica';
+    return {zrodlo,mapa:this.h.city.id,id:key,x:g.x,y:g.y,gatunek:g.family};
   }
 
-  wezwij(key:string,numer:number){
-    const g=this.groups.get(key),s=g?.replica.current,p=this.h.player;
-    if(!g || g.family!=='glut' || !s?.nextAt || s.closed || s.wave+1!==numer ||
-        g.wezwana===numer || Math.hypot(g.x-p.x,g.y-p.y)>9*M) return false;
-    g.wezwana=numer;
-    this.next=g.due=0;
-    return true;
+  /** Wejścia wspólnych walk. `pokonane` = fala II rozbita, dalej każdy schodzi u siebie. */
+  wlazy(){
+    const lista:{miejsce?:Miejsce;numer:number;alarm:boolean;pokonane:boolean}[]=[];
+    for(const g of this.groups.values()){
+      const s=g.replica.current;
+      if(s && !s.closed && (s.wave===2 || (s.wave===1 && s.nextAt)))
+        lista.push({miejsce:this.miejsce(g),numer:s.nextAt?s.wave+1:1,alarm:g.wezwana===s.wave+1,pokonane:s.wave===2 && !!s.nextAt});
+    }
+    return lista;
   }
 
   private command(g:Group):CombatCommand|undefined {
     const {scope,current}=g.replica;
     const {city,player}=this.h;
     const d=Math.hypot(g.x-player.x,g.y-player.y)/M;
-    if(g.family==='glut' && d>12) g.wezwana=undefined;
     if(d>200) {
       if(current && !g.reset) return {...scope,op:'reset'};
       return;
@@ -178,21 +187,20 @@ export class SurfaceCombat {
       }
     }
     if(d>175)return {...scope,op:'read'};
-    if(current.nextAt && current.now>=current.nextAt &&
-       (g.family!=='glut' || g.wezwana===current.wave+1) && g.family && czyGatunekGrupy(g.family)){
-      const wave=(current.wave+1) as CombatWave;
-      const plan=planGrupy({ziarno:this.room+scope.groupKey,gatunek:g.family,fala:wave});
-      const enemies=plan.czlonkowie.map((c,i)=>{
-        const angle=i*2*Math.PI/plan.czlonkowie.length;
-        let x=g.x,y=g.y;
-        for(let r=16;r>0;r-=2){
-          const xx=x+r*M*Math.cos(angle),yy=y+r*M*Math.sin(angle);
-          if(city.isFree(xx,yy,4,4)){x=xx;y=yy;break}
-        }
-        return {kind:c.kind,slot:wave+'/'+i,...city.toLatLon(x,y)};
-      });
-      return {...scope,op:'start',wave,...center,enemies,
-        ...(g.family==='glut' ? {grate:true as const} : {})};
+    // Na powierzchni są dwie fale. Drugą budzi podejście do wejścia, od trzeciej walczy się w podziemiu.
+    const m=current.nextAt && current.wave===1 ? this.miejsce(g) : undefined;
+    if(m && g.family && czyGatunekGrupy(g.family)){
+      g.odKiedy??=performance.now();
+      if(!g.wezwana && performance.now()-g.odKiedy>2500 && this.h.przyWejsciu(m))g.wezwana=2;
+      if(g.wezwana===2 && current.now>=current.nextAt! && d<=(g.family==='glut'?12:30)){
+        const plan=planGrupy({ziarno:this.room+scope.groupKey,gatunek:g.family,fala:2});
+        const cele=this.h.rozstaw(m,plan.czlonkowie.length);
+        const enemies=plan.czlonkowie.map((c,i)=>{
+          const p=cele?.[i]??g;
+          return {kind:c.kind,slot:'2/'+i,...city.toLatLon(p.x,p.y)};
+        });
+        return {...scope,op:'start',wave:2,...center,enemies,...(g.family==='glut' ? {grate:true as const} : {})};
+      }
     }
     if(current.closed && !g.slots.size) return;
     return {...scope,op:'read'};
@@ -202,7 +210,7 @@ export class SurfaceCombat {
     const now=performance.now();
     g.due=now+450;
     if(!r||!('version' in r)){
-      if(cmd.op==='start' && g.family==='glut')g.wezwana=undefined;
+      if(cmd.op==='start')g.wezwana=undefined;
       if(r?.error==='missing') {
         if(!g.slots.size){this.groups.delete(g.replica.scope.groupKey);return}
         g.replica=new CombatReplica(g.replica.scope);
@@ -225,7 +233,7 @@ export class SurfaceCombat {
        r.enemies.every(e=>e.deathId) && r.enemies.some(e=>e.eligible) &&
        (r.wave>1 || !r.groupKey.startsWith('spawn:')))this.h.wygrana?.();
     g.family=r.family as RodzajWroga;
-    if(r.family!=='glut' && r.nextAt && g.notified!==r.wave){g.notified=r.wave;this.h.notify(r.wave+1)}
+    const nowaFala=przed?.wave===1 && r.wave===2;
     for(const [slot,b] of g.slots){
       if(!r.enemies.some(e=>e.slot===slot && e.kind===b.enemy.kindId)){
         this.h.remove(b.enemy);this.bodies.delete(b.enemy);g.slots.delete(slot);
@@ -269,6 +277,8 @@ export class SurfaceCombat {
       }
       if(b.strikes.length) this.next=0;
       const target=e.target===seat;
+      const m=nowaFala && !e.deathId ? this.miejsce(g) : undefined;
+      if(m)this.h.wychodz(s,m,Number(e.slot.split('/')[1])||0,{x,y});
       s.setData('partyTarget',e.target);
       s.setData('partyPhase',e.phase);
       if(e.attackAt){
@@ -287,7 +297,7 @@ export class SurfaceCombat {
         this.h.dead(s,e);
       }
     }
-    g.due=now+(active||(r.nextAt && (r.family!=='glut'||g.wezwana===r.wave+1))?205:850);
+    g.due=now+(active||(r.nextAt && g.wezwana===r.wave+1)?205:850);
     if([...g.slots.values()].some(b=>b.strikes.length))g.due=0;
   }
 

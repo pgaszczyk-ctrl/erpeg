@@ -5,18 +5,25 @@ import { GRANICA_M, PRZERWA_MS, SesjaFal, type MiejsceFal, type NumerFali, type 
   type SpotkanieFal, type ZdarzenieFali } from './fale/index';
 import { planGrupy } from './grupy/index';
 import type { GatunekGrupy } from './grupy/dane';
+import { rng } from '../rng';
+import { WEJSCIA } from './wejscia';
 
 export type Plan = ReturnType<typeof planGrupy>;
 export type RolaFali = Plan['czlonkowie'][number];
 export type Miejsce = MiejsceFal & PunktFal & { gatunek: GatunekGrupy; podZiemia?: boolean };
 export const seedKanalu = (m:MiejsceFal) => hashLochu(`kanal|${punkt(m)}`);
+/** Pod wejściem powierzchniowa walka kończy się na tej fali. */
+export const FAL_NA_ULICY = 2;
 export type Udzial = { miejsce: Miejsce; plan: Plan; czlonek: RolaFali };
 export type Przydzial = { punkt: PunktFal; czlonek: RolaFali };
 export interface ObslugaFal<T extends { hp: number }> {
   /** All positions must be valid together. Returning null defers the whole wave. */
   ustaw(m: Miejsce, plan: Plan, zywi: readonly RolaFali[]): Przydzial[] | null;
   maxHp(m: Miejsce, c: RolaFali): number;
-  stworz(u: Udzial, p: PunktFal, zycie: Ocalaly): T;
+  /** `nowa` = fala właśnie nadeszła (wychodzą jeden po drugim), inaczej wracają na swoje miejsca. */
+  stworz(u: Udzial, p: PunktFal, zycie: Ocalaly, nowa: boolean): T;
+  /** Bohater podszedł do wejścia? */
+  przyWejsciu(m: Miejsce): boolean;
   usun(e: T): void;
   sygnal(m: Miejsce, plan: Plan, zd: ZdarzenieFali): void;
   nagroda(m: Miejsce, plan: Plan): boolean;
@@ -32,13 +39,22 @@ interface Wpis {
   oblicz: boolean;
   pamietaj?: boolean;
   wezwana?: NumerFali;
+  /** Ile jeszcze ciszy, zanim podejście obudzi falę II (ms). */
+  oddech?: number;
 }
 type Rejestr = { sesja: SesjaFal; nonce: number; miejsca: Map<string, Wpis> };
 let rejestr: Rejestr | undefined;
 const klucz = (m: MiejsceFal) => JSON.stringify([m.mapa,m.zrodlo,m.id]);
 function sklad(w: Wpis, fala: NumerFali, ranga = fala): Plan {
   if (w.plan?.fala === fala && w.plan.ranga === ranga) return w.plan;
-  return w.plan = planGrupy({ ziarno: w.ziarno, gatunek: w.m.gatunek, fala, ranga });
+  return w.plan = planGrupy({ ziarno: w.ziarno, gatunek: w.m.gatunek, fala, ranga, ile: fala === 2 ? ileWyjdzie(w) : undefined });
+}
+/** Fala II: 3–6 sztuk z ziarna miejsca. Zaczęta fala (także ze starszego zapisu) zachowuje swój skład. */
+function ileWyjdzie(w: Wpis) {
+  const s = w.seria.stan;
+  if (s.fala === 2) return s.ocalali.length + s.polegli.filter(id => id.startsWith('2/')).length;
+  const [a, b] = WEJSCIA.ile;
+  return a + Math.floor(rng(hashLochu('ile|' + w.ziarno))() * (b - a + 1));
 }
 
 /**
@@ -68,7 +84,7 @@ export class Posilki<T extends { hp: number }> {
     for (const w of this.dane.miejsca.values()) {
       if (w.zakonczono) continue;
       if (kanal) {
-        if (w.m.gatunek !== 'glut' || seedKanalu(w.m) !== kanal.seed) continue;
+        if (seedKanalu(w.m) !== kanal.seed) continue;
         const s = w.seria.stan;
         if ((s.oczekuje ?? s.fala) !== kanal.poziom || kanal.poziom < 3) continue;
         w.m.podZiemia = true;
@@ -84,9 +100,6 @@ export class Posilki<T extends { hp: number }> {
       }
       this.zywe.add(w);
       w.oblicz = true;
-      const s = w.seria.stan;
-      if (s.oczekuje && s.oczekuje > 1 && (w.m.gatunek !== 'glut' || w.wezwana))
-        this.h.sygnal(w.m, sklad(w,s.oczekuje), { typ:'zapowiedz',fala:s.oczekuje,ranga:s.oczekuje });
     }
   }
 
@@ -111,20 +124,11 @@ export class Posilki<T extends { hp: number }> {
     }
   }
   stan(k: MiejsceFal) { return this.dane.miejsca.get(klucz(k))?.seria.stan; }
-  // Zamknięty właz nie ma timera. Wyłącznie aktualna akcja przy tym
-  // konkretnym włazie może wywołać kolejną grupę na powierzchnię.
-  wezwij(m:Miejsce, numer:number, gracz:PunktFal) {
-    const w=this.dane.miejsca.get(klucz(m)), n=w?.seria.oczekuje;
-    if (!w || !n || n!==numer || w.wezwana || w.m.podZiemia || this.kanal ||
-        !this.zywe.has(w) || w.m.gatunek!=='glut' || w.seria.odlegloscM(gracz,this.skala)>9) return false;
-    w.wezwana=n;
-    this.h.sygnal(w.m,sklad(w,n),{typ:'zapowiedz',fala:n,ranga:n});
-    return true;
-  }
+  /** Wejścia, z których coś jeszcze wyjdzie albo do których trzeba zejść (numer = następna fala). */
   wlazy() {
     const wynik:{m:Miejsce; numer:NumerFali; alarm:boolean}[]=[];
     for (const w of this.dane.miejsca.values()) {
-      if(w.zakonczono || w.m.gatunek!=='glut' || w.m.mapa!==this.mapa) continue;
+      if(w.zakonczono || w.m.mapa!==this.mapa) continue;
       const n=w.seria.oczekuje ?? (w.m.podZiemia ? w.seria.stan.fala : 0);
       if(n) wynik.push({m:w.m,numer:n,alarm:!!w.wezwana});
     }
@@ -142,11 +146,12 @@ export class Posilki<T extends { hp: number }> {
     for(const w of this.zywe) if(this.kanal && w.seria.oczekuje===this.kanal.poziom+1) return true;
     return false;
   }
+  /** Wydarzenie nieskończone: czerwona mgiełka zostaje, mieszkańcy omijają miejsce. */
   trwa(k: MiejsceFal) {
     const w = this.dane.miejsca.get(klucz(k));
-    return !!w && !w.zakonczono && this.zywe.has(w) &&
-      !(w.m.gatunek==='glut' && w.seria.oczekuje && !w.wezwana);
+    return !!w && !w.zakonczono;
   }
+  skonczone(k: MiejsceFal) { return !!this.dane.miejsca.get(klucz(k))?.zakonczono; }
   rozbite(k: MiejsceFal) { return this.dane.miejsca.has(klucz(k)); }
 
   /** The source calls this once, after its normal award / prop unlock. */
@@ -155,7 +160,7 @@ export class Posilki<T extends { hp: number }> {
     const { mapa, zrodlo, id, x, y, gatunek } = m;
     m = { mapa, zrodlo, id, x, y, gatunek };
     const seria = this.dane.sesja.otworz({mapa,zrodlo,id},{x,y});
-    const w: Wpis = { m: {...m}, seria, ziarno: this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false };
+    const w: Wpis = { m: {...m}, seria, ziarno: this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, oddech:WEJSCIA.oddechMs };
     w.pamietaj=!!stan(punkt(m));
     this.dane.miejsca.set(klucz(m),w);
     this.zywe.add(w);
@@ -164,6 +169,23 @@ export class Posilki<T extends { hp: number }> {
     seria.krok({ nr:0,dtMs:0,odlegloscM,przygotuj:()=>[{ id:'pierwsza',maxHp:1 }] });
     seria.zabity('pierwsza');
     this.krokMiejsca(w,0,odlegloscM,false);
+    return true;
+  }
+
+  /** Drużyna pokonała wspólną falę II. Dalszą część w podziemiu każdy przechodzi u siebie, więc
+   * lokalny rejestr zaczyna od trzeciej. Wołać dopiero, gdy dziennik ma komplet nagród za obie. */
+  przejmij(m: Miejsce) {
+    if (this.rozbite(m) || m.mapa !== this.mapa || this.kanal) return false;
+    const seria = this.dane.sesja.otworz({mapa:m.mapa,zrodlo:m.zrodlo,id:m.id},{x:m.x,y:m.y});
+    for (const id of ['pierwsza','druga']) {
+      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:PRZERWA_MS,odlegloscM:0,przygotuj:()=>[{ id,maxHp:1 }] });
+      seria.zabity(id);
+      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:0,odlegloscM:0 }); // zwycięstwo, czeka następna
+    }
+    seria.odbierz(1); seria.odbierz(2);
+    const w: Wpis = { m:{...m}, seria, ziarno:this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, pamietaj:true };
+    this.dane.miejsca.set(klucz(m),w);
+    this.zywe.add(w);
     return true;
   }
 
@@ -184,6 +206,12 @@ export class Posilki<T extends { hp: number }> {
         w.oblicz = true;
       }
     }
+    if (!this.kanal && !porazka) for (const w of this.zywe) {
+      if (w.wezwana || w.seria.oczekuje !== FAL_NA_ULICY) continue;
+      if ((w.oddech = (w.oddech ?? 0) - dtMs) > 0 || !this.h.przyWejsciu(w.m)) continue;
+      w.wezwana = FAL_NA_ULICY;
+      this.h.sygnal(w.m,sklad(w,FAL_NA_ULICY),{typ:'zapowiedz',fala:FAL_NA_ULICY,ranga:FAL_NA_ULICY});
+    }
     for (const w of this.zywe) this.krokMiejsca(w, dtMs, this.kanal ? 0 : w.seria.odlegloscM(gracz,this.skala), porazka);
   }
 
@@ -198,7 +226,8 @@ export class Posilki<T extends { hp: number }> {
 
   private krokMiejsca(w: Wpis, dtMs: number, dystans: number, porazka: boolean) {
     const { m, seria } = w;
-    if(m.gatunek==='glut' && seria.oczekuje && !w.wezwana) return;
+    // Bez zegara: falę II budzi podejście, następne czekają w podziemiu.
+    if(seria.oczekuje && !w.wezwana) return;
     const odlegloscM = Number.isFinite(dystans) ? dystans : Number.MAX_SAFE_INTEGER;
     this.zapiszHp(w);
     w.czekaj -= dtMs;
@@ -210,7 +239,7 @@ export class Posilki<T extends { hp: number }> {
       return p;
     };
     const zdarzenia = seria.krok({
-      nr:seria.ostatniaKlatka+1, dtMs:this.kanal && w.wezwana ? PRZERWA_MS : dtMs, odlegloscM, porazka,
+      nr:seria.ostatniaKlatka+1, dtMs:!w.wezwana ? dtMs : this.kanal ? PRZERWA_MS : dtMs*4, odlegloscM, porazka,
       przygotuj: fala => {
         const plan = sklad(w,fala);
         miejsca = ustaw(plan,plan.czlonkowie);
@@ -224,7 +253,7 @@ export class Posilki<T extends { hp: number }> {
     for (const zd of zdarzenia) {
       if (zd.typ === 'zgon') continue;
       if (zd.typ === 'nadejscie') w.wezwana=undefined;
-      if (zd.typ === 'zapowiedz' && m.gatunek==='glut') continue;
+      if (zd.typ === 'zapowiedz') continue;
       if (zd.typ === 'zwyciestwo' && zd.fala === 1) { seria.odbierz(1); continue; }
       const plan = sklad(w,zd.fala,zd.ranga);
       if (zd.typ === 'zwyciestwo') {
@@ -262,7 +291,7 @@ export class Posilki<T extends { hp: number }> {
     this.aktorzy.set(w,mapa);
     for (const {czlonek,punkt} of punkty) {
       const o = s.ocalali.find(a=>a.id===czlonek.id)!;
-      mapa.set(czlonek.id,this.h.stworz({miejsce:m,plan,czlonek},punkt,o));
+      mapa.set(czlonek.id,this.h.stworz({miejsce:m,plan,czlonek},punkt,o,!!miejsca && !this.kanal));
     }
     w.oblicz = false;
   }

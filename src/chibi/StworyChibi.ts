@@ -157,7 +157,9 @@ export class StworyChibi {
       }
       const sc = 0.5;
       if (a.texture.key !== gotowa.klucz) a.setTexture(gotowa.klucz);
-      a.setScale(sc).setFlipX(false).setOrigin(gotowa.ox / gotowa.w, (gotowa.oy - (8 * SKALA_POSTACI) / sc) / gotowa.h);
+      // Skok z dziury: obraz wyżej niż stopy. Wspinanie: ciało niżej i ucięte na brzegu.
+      a.setScale(sc).setFlipX(false).setOrigin(gotowa.ox / gotowa.w, (gotowa.oy - (8 * SKALA_POSTACI - a.unies + a.zanurz) / sc) / gotowa.h);
+      if (a.zanurz > 0) a.setCrop(0, 0, gotowa.w, Math.max(0, gotowa.oy - a.zanurz / sc));
     }
     // Actors that died this frame leave the enemies list but still fade: keep their last pose until destroyed.
     for (const [a, s] of this.stany) {

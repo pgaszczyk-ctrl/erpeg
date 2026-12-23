@@ -19,11 +19,11 @@ try {
       const probe=await p.evaluate(()=>{
         const scene=window.__game.scene.getScene('game');
         const player={x:22,y:22}, m={...player,mapa:'test',zrodlo:'ulica',id:'grupa',gatunek:'glut'};
-        const w={...player,id:'krata',numer:2,miejsce:m,alarm:false};
+        const w={...player,id:'krata',numer:2,miejsce:m,alarm:false,wejscie:{...player,typ:'krata'}};
         const out=[];
         let dialog;
         const host={player,inCombat:()=>false,toast:()=>{},dialog:d=>dialog=d,
-          posilki:{wlazy:()=>[{m,numer:3}],wezwij:(q,n)=>out.push('street'+n)},
+          posilki:{wlazy:()=>[{m,numer:w.numer}]},
           zejdzDoLochu:e=>out.push('down'+e.kanal)};
         const choose=i=>{
           dialog=null;
@@ -34,12 +34,12 @@ try {
         };
         w.alarm=true;choose(0);
         w.alarm=false;choose(1);choose(0);
-        w.numer=3;choose(1);
-        m.podZiemia=true;choose(0);
+        w.numer=3;choose(1);choose(0);
+        w.wejscie.typ='jama';w.numer=5;choose(0);
         player.x=900;choose(0);
         return out;
       });
-      assert.deepEqual(probe,['Kanały  ★★',2,'Kanały  ★★',2,'street2','Kanały  ★★★',3,'down3','Kanały  ★★★',2,'down3']);
+      assert.deepEqual(probe,['Kanały  ★★★',2,'Kanały  ★★★',2,'down3','Wilcza jama  ★★★★★',2,'down5']);
     }
     const result=await p.evaluate(async()=>{
       const game=window.__game, ui=game.scene.getScene('ui');

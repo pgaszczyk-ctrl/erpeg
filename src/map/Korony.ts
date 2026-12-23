@@ -44,6 +44,8 @@ let licznik = 0;
 
 export class Korony {
   osobnePnie=false;
+  /** Miejsca walki wśród drzew (px mapy). */
+  polany: { x: number; y: number; r: number }[] = [];
   private wszystkie = new Set<Korona>();
   private arkusze = new Map<string, Arkusz>();
 
@@ -361,6 +363,9 @@ export class Korony {
         continue;
       }
       if (!im.visible) im.setVisible(true);
+      // Przy norce i jamie drzewa bledną w całym kręgu: przez gołe zimowe gałęzie dziura w koronie się nie robi.
+      const blady = this.polany.some(q => (q.x - im.x) ** 2 + (q.y - im.y) ** 2 < q.r ** 2) ? 0.22 : 1;
+      if (im.alpha !== blady) im.setAlpha(Math.abs(im.alpha - blady) < 0.03 ? blady : im.alpha + (blady - im.alpha) * Math.min(1, dt * 5));
       // Prześwit: pierwszy punkt (postać, potem pobliski wróg), nad którym ta korona stoi (podstawa niżej niż on).
       let px = 0, py = 0, pod = false;
       for (const q of pktGen) {

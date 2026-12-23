@@ -18,7 +18,9 @@ export interface Komnata {
 }
 
 export interface PlanLochu {
-  kanal?:boolean;
+  kanal?:import('../balans/wejscia').Podziemie;
+  /** Kanał: kratki z wodą środkiem korytarzy. */
+  woda?: Uint8Array;
   astral?:boolean;
   sala?: import('../kampania/gra/komora').Sala;
   rodzaj: RodzajLochu;
@@ -52,7 +54,7 @@ export interface PlanLochu {
   /** Pochodnie na licu ściany (kratka ściany, nad którą jest podłoga od południa). */
   pochodnie: { x: number; y: number }[];
   /** Ozdoby na podłodze (kratki). */
-  ozdoby: { x: number; y: number; co: 'kosci' | 'czaszka' | 'trumna' | 'beczka' | 'skrzynka' | 'pajeczyna' | 'kaluza' | 'stalagmit' | 'krysztal' | 'grzybki' | 'gruz' | 'swiece' | 'urna' | 'posag' | 'lancuch' | 'wozek' | 'kilof' | 'stempel' | 'rury' | 'kociol' | 'krata' | 'zebatka' | 'stol' | 'regal' | 'worki'; r: number }[];
+  ozdoby: { x: number; y: number; co: 'kosci' | 'czaszka' | 'trumna' | 'beczka' | 'skrzynka' | 'pajeczyna' | 'kaluza' | 'stalagmit' | 'krysztal' | 'grzybki' | 'gruz' | 'swiece' | 'urna' | 'posag' | 'lancuch' | 'wozek' | 'kilof' | 'stempel' | 'rury' | 'kociol' | 'krata' | 'zebatka' | 'stol' | 'regal' | 'worki' | 'jablka' | 'gniazdo' | 'kopiec' | 'korzen' | 'lup'; r: number }[];
   /** Jaskinie i kopalnie: wielkość (content/kopalnie.ts). */
   skala: SkalaLochu;
   /** Żyły rudy w licu ściany (kratka podłogi pod licem) – kopie się je kilofem. */
@@ -226,13 +228,16 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
     else kop(x0, y0, x0 + bw, y0 + bh);
     komnaty.push({ x0, y0, x1: x0 + bw, y1: y0 + bh, cx: wx[k], cy: wy[k], glebokosc: dist[k] / maxD, wejscie: k === wej, skarb: k === skarb, duza });
   }
-  // Korytarze (w kształcie L).
+  // Korytarze (w kształcie L). Kanał: środkiem płynie woda.
+  const woda = opcje.kanal && !jaskinia ? new Uint8Array(w * h) : undefined;
+  const lej = (x0: number, y0: number, x1: number, y1: number) => { if (woda) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) woda[y * w + x] = 1; };
   for (const e of krawedzie) {
     const [a, b] = e.split(',').map(Number);
     const najpierwPoziomo = r() < 0.5;
     const ax = wx[a], ay = wy[a], bx = wx[b], by = wy[b];
     const poziom = (y: number, xa: number, xb: number) => kop(Math.min(xa, xb) - pol, y - pol, Math.max(xa, xb) + pol + 1, y + pol + 1);
     const pion = (x: number, ya: number, yb: number) => kop(x - pol, Math.min(ya, yb) - pol, x + pol + 1, Math.max(ya, yb) + pol + 1);
+    if (najpierwPoziomo) { lej(ax, ay, bx, ay); lej(bx, ay, bx, by); } else { lej(ax, ay, ax, by); lej(ax, by, bx, by); }
     if (jaskinia) kopKrety(ax, ay, bx, by);
     else if (najpierwPoziomo) { poziom(ay, ax, bx); pion(bx, ay, by); }
     else { pion(ax, ay, by); poziom(by, ax, bx); }
@@ -380,7 +385,7 @@ export function planLochu(rodzaj: RodzajLochu, seed: number, tutorial = false, l
   }
 
   return { rodzaj, seed, tutorial, w, h, T: L.kratka, siatka: g, komnaty, schody, start, skrzynia, sciany, pochodnie, ozdoby,
-    poziom: lv.poziom, normalne: lv.normalne, ukryty: lv.ukryty, ukrytyPoziom, maSkrzynie, zejscie, ukryte, skala, zyly };
+    poziom: lv.poziom, normalne: lv.normalne, ukryty: lv.ukryty, ukrytyPoziom, maSkrzynie, zejscie, ukryte, skala, zyly, woda };
 }
 
 /** Kratka podłogi? (poza planem: skała) */

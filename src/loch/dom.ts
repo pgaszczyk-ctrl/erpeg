@@ -23,6 +23,8 @@ export interface OpisDomu {
   pieter: number;
   piwnica: boolean;
   klasa: number;
+  /** Najwyżej tyle kratek na bok (domyślnie DOM.maksBok). */
+  maksBok?: number;
 }
 
 /** Obrysy domów, do których dziś schodzono (id mapy niesie resztę – tu tylko kształt; bez wpisu: prostokąt). */
@@ -141,7 +143,7 @@ export function planDomu(o: OpisDomu, seed: number, poziom: number): PlanLochu {
   const bok = Math.max(1, Math.min(x1 - x0, y1 - y0)), dlugi = Math.max(1, x1 - x0, y1 - y0);
   let k = DOM.powiekszenie;
   k = Math.max(k, (DOM.minBok * T) / bok);
-  k = Math.min(k, (DOM.maksBok * T) / dlugi);
+  k = Math.min(k, ((o.maksBok ?? DOM.maksBok) * T) / dlugi);
   const M = Sc + 2;
   const fw = Math.ceil(((x1 - x0) * k) / T), fh = Math.ceil(((y1 - y0) * k) / T);
   const w = fw + 2 * M, h = fh + 2 * M;

@@ -272,6 +272,11 @@ export class Slime extends Phaser.GameObjects.Sprite {
   odslonietyDo = 0;
   /** Pod ziemią (rola WY): niewidoczny i nie do trafienia. */
   podZiemia = false;
+  /** Wychodzi z kraty, nory albo drzwi (src/walka/wychodzenie.ts): AI czeka, aż wyjdą wszyscy. */
+  wychodzi = false;
+  /** Obraz ponad stopami (skok) i ile px ciała jest jeszcze poniżej brzegu dziury. */
+  unies = 0;
+  zanurz = 0;
   /** Pokolenie podziału (Szczurzy Król gubi szczury; najwyżej 2 pokolenia). */
   pokolenie = 0;
   /** Elita (bestiariusz): odznaka w Księdze stworów. */
@@ -511,7 +516,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const q=(this.scene.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?:number}).quarter??0;
     const d=rotate(w*.12,feet+(this.depthOff ? -h*.2 : h*.1),-q);
     sh.setPosition(Math.round(this.x+d.x), Math.round(this.y+d.y)).setDisplaySize(Math.round(w), h);
-    sh.setVisible(this.visible && !this.inAir).setAlpha(CIEN_ALFA * Math.min(1, this.alpha * 1.2));
+    sh.setVisible(this.visible && !this.inAir && this.zanurz <= 0).setAlpha(CIEN_ALFA * Math.min(1, this.alpha * 1.2));
   }
 
   preUpdate(time: number, delta: number) {
@@ -626,7 +631,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
 
   /** Zwraca true tylko w chwili śmierci. Jedno trafienie może nieść wkład obu broni. */
   hit(from: Phaser.Math.Vector2, now: number, damage = 1, fx: TrafienieFx = {}): boolean {
-    if (this.isDead || this.inAir || this.nietykalny || this.podZiemia) return false;
+    if (this.isDead || this.inAir || this.nietykalny || this.podZiemia || this.wychodzi) return false;
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
     this.trafiony = true;
     this.walkaDo = now + 5000;

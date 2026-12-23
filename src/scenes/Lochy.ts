@@ -30,6 +30,9 @@ import { cechyDomu } from '../loch/dom';
 import { obrazJaskini } from '../loch/jaskiniaObraz';
 import type { Building } from '../map/CityMap';
 
+import { TEKSTY_WEJSC, type Podziemie } from '../balans/wejscia';
+import { KOLORY_PODZIEMI, malujWode, ozdobaPodziemia, scianaKanalu } from '../loch/podziemiaObraz';
+
 const M = PX_PER_M;
 /** Rysunek lochu: tyle pikseli płótna na piksel mapy (jak postacie – piksel świata to pół piksela mapy). */
 const D = 2;
@@ -58,6 +61,7 @@ const LINIE_KIERUNKU = /^(major|medium|minor|service|pedestrian|path|footway|tra
 
 export interface WejscieLochu {
   kanal?: number;
+  podziemie?: Podziemie;
   sala?: import('../kampania/gra/komora').Sala;
   /** Stałe id (mapa + cmentarz/świątynia). */
   id: string;
@@ -1348,7 +1352,7 @@ export class LochWnetrze {
 
   /** Name with the level („Krypta pod cmentarzem · poziom -2”). */
   get nazwaPoziomu() {
-    if(this.plan.kanal) return tx('Kanały','Sewers')+' · '+'★'.repeat(this.plan.poziom);
+    if(this.plan.kanal) return TEKSTY_WEJSC[this.plan.kanal].nazwa()+' · '+'★'.repeat(this.plan.poziom);
     if(this.plan.astral){const b=biomes[this.plan.seed%4];return tx(b[0],b[1])}
     if (this.plan.sala === 'piec') return tx('Pod piecem', 'Under the Oven');
     if (this.plan.sala === 'kotly') return tx('Skład części', 'Parts yard');
@@ -1458,7 +1462,7 @@ export class LochWnetrze {
 
   private maluj() {
     const p = this.plan, T = p.T, s = this.h.scene;
-    const K = this.opis.kolory;
+    const K = (p.kanal && KOLORY_PODZIEMI[p.kanal]) || this.opis.kolory;
     const r = rng(p.seed ^ 0x5bd1e995);
     const W = p.w * T * D, H = p.h * T * D, t = T * D;
     const c = document.createElement('canvas');
@@ -1475,9 +1479,9 @@ export class LochWnetrze {
     /** Poziom za ukrytą ścianą: marmurowa sala zamiast zmurszałego kamienia. */
     const marmur = p.ukrytyPoziom;
     const zmurszaly = !marmur && !jaskiniowy(p.rodzaj);
-    const kopalnia = p.rodzaj === 'kopalnia';
+    const kopalnia = p.rodzaj === 'kopalnia' || p.kanal === 'tunel';
     // Zajęty dom (src/loch/dom.ts): ceglane ściany z oknami, deski na piętrach; piwnica ciemniejsza, bez okien.
-    const dom = p.rodzaj === 'dom', piwnicaDomu = dom && p.poziom === 0;
+    const dom = p.rodzaj === 'dom', piwnicaDomu = dom && (p.poziom === 0 || (!!p.kanal && p.poziom > 3));
     const okna: { x: number; y: number }[] = [];
     const MECH = '#56703f';
     const scianaKratka = new Set<number>();
@@ -1563,6 +1567,7 @@ export class LochWnetrze {
     const kapiace: { x: number; y0: number; y1: number; okres: number; faza: number }[] = [];
     // Jaskinie i kopalnie: obłe, organiczne ściany liczone na pikselach (nie kratkami) + piach, mech, gruz na podłodze.
     if (jaskiniowy(p.rodzaj)) kapiace.push(...scianyOrganiczne(x, W, H, t, pod, K, kopalnia, p.seed));
+    if (p.woda) malujWode(x, p, t);
     // 2) Ściany: ciemny wierzch; tam, gdzie pod spodem podłoga – lico z kamieni/cegieł.
     for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
       if (pod(tx, ty) || !scianaKratka.has(ty * p.w + tx) || jaskiniowy(p.rodzaj)) continue;
@@ -1663,6 +1668,7 @@ export class LochWnetrze {
           }
         }
         if (p.rodzaj === 'krypta' && r() < 0.12) { x.fillStyle = K.akcent; x.fillRect(X + Math.floor(r() * (t - 4)), yL + 1, 4, 2); }
+        if (p.kanal === 'kanal') scianaKanalu(x, X, yL, t, hL, Y, tx, ty, p.seed);
         if (zmurszaly) {
           // Wyszczerbiona krawędź u góry lica.
           if (r() < 0.35) { x.fillStyle = K.wierzch; x.fillRect(X + Math.floor(r() * (t - 4)), yL, 2 + Math.floor(r() * 3), 1 + Math.floor(r() * 2)); }
@@ -1692,6 +1698,7 @@ export class LochWnetrze {
     // 3) Ozdoby.
     for (const o of p.ozdoby) {
       const X = o.x * t, Y = o.y * t, ink = '#1e1a24';
+      if (ozdobaPodziemia(x, o.co, X, Y, o.r)) continue;
       switch (o.co) {
         case 'kosci':
           x.fillStyle = '#d9d2bf';
@@ -1934,7 +1941,7 @@ export class LochWnetrze {
       }
     }
     if (p.mur) { malujMur(x, p, t, D, r); okna.length = 0; }
-    const key = `loch-${p.rodzaj}-${p.seed}-${p.poziom}${p.mur ? '-mur' : ''}`;
+    const key = `loch-${p.kanal ?? p.rodzaj}-${p.seed}-${p.poziom}${p.mur ? '-mur' : ''}`;
     if (s.textures.exists(key)) s.textures.remove(key);
     // Duże poziomy (kopalnie w regionach złóż) cięte na kawałki ≤ 2048 px – starsze telefony nie mają większych tekstur.
     const KAW = 2048;
@@ -1973,8 +1980,8 @@ export class LochWnetrze {
     // Schody w górę, smuga światła dziennego z góry. Mur fortu: na obu końcach schody w dół (na plac).
     const sch = this.px(p.schody.x, p.schody.y);
     // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
-    s.add.image(sch.x, sch.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
-    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible((!dom || p.poziom === 1) && !p.mur).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
+    s.add.image(sch.x, sch.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom && p.kanal ? (p.poziom === 3 ? 'dom-drzwi' : 'dom-schody-gora') : dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
+    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible((!dom || p.poziom === 1 || (!!p.kanal && p.poziom === 3)) && !p.mur).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
     if (p.piwnica) {
@@ -1983,7 +1990,7 @@ export class LochWnetrze {
     }
     if (p.zejscie) {
       const z = this.px(p.zejscie.x, p.zejscie.y);
-      s.add.image(z.x, z.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
+      s.add.image(z.x, z.y - T * 0.5, p.mur || (dom && p.kanal) ? 'dom-schody-dol' : dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
     }
     // Etap 5: wyrwa w piwnicy (chłodny powiew z dołu, sypiący się gruz) i szyb z drabiną w jaskini pod domem.
     if (p.wyrwa) {
@@ -2022,7 +2029,7 @@ export class LochWnetrze {
     // Pochodnie na licach ścian.
     for (const q of p.pochodnie) {
       const at = this.px(q.x, q.y);
-      const fire = s.add.image(at.x, at.y + T * 0.15, marmur ? 'loch-kandelabr' : kopalnia ? 'loch-lampa' : 'loch-pochodnia').setOrigin(0.5, 1).setScale(1 / D).setDepth(at.y + T * 0.5);
+      const fire = s.add.image(at.x, at.y + T * 0.15, marmur ? 'loch-kandelabr' : kopalnia || p.kanal === 'norka' ? 'loch-lampa' : 'loch-pochodnia').setOrigin(0.5, 1).setScale(1 / D).setDepth(at.y + T * 0.5);
       const glow = s.add.image(at.x, at.y + T * 0.6, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(T * 9, T * 8).setDepth(1_041_300).setAlpha(0.5);
       if (marmur) glow.setTint(0xfff0d8);
       else if (kopalnia) glow.setTint(0xffd9a0);

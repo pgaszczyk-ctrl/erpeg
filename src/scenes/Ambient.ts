@@ -544,6 +544,21 @@ export class StreetEnemies {
     return !g.clearedAt || !!(g.grupa && this.events.trwa?.(g.grupa.miejsce));
   }
 
+  /** Mgiełki wydarzeń poza gangami: rekwizyt przy drodze i wejście, z którego wychodzą posiłki. */
+  private mgly: (Pick<Gang, 'id' | 'x' | 'y' | 'r' | 'fog'>)[] = [];
+  ustawMgly(lista: { id: string; x: number; y: number; r: number }[]) {
+    this.mgly = this.mgly.filter(g => lista.some(n => n.id === g.id && n.x === g.x && n.y === g.y) || (this.dropMist(g), false));
+    for (const n of lista) if (!this.mgly.some(g => g.id === n.id)) {
+      const g: (typeof this.mgly)[number] = { ...n };
+      this.makeMist(g);
+      this.mgly.push(g);
+    }
+  }
+  private wMglach(x: number, y: number) {
+    return this.mgly.some(g => Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r);
+  }
+  get strefyMgiel() { return this.mgly; }
+
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
     if (this.events.przyNpc?.(x, y) || punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
@@ -705,6 +720,7 @@ export class StreetEnemies {
 
   /** Is this point inside a gang's territory where people shouldn't be (active, or broken up less than a minute ago)? */
   blocks(x: number, y: number) {
+    if (this.wMglach(x, y)) return true;
     const now = this.scene.time.now;
     for (const g of this.gangs) {
       if (g.wstrzymany || (!this.trwa(g) && now - g.clearedAt > GANG_POWROT_S * 1000)) continue;
@@ -732,7 +748,7 @@ export class StreetEnemies {
 
   /** Inside any active red mist (new controls test: outside it life and stamina come back). */
   wMgle(x: number, y: number) {
-    return this.gangs.some((g) => !g.wstrzymany && Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r && this.trwa(g));
+    return this.wMglach(x, y) || this.gangs.some((g) => !g.wstrzymany && Math.abs(g.x - x) < g.r && Math.abs(g.y - y) < g.r && Math.hypot(g.x - x, g.y - y) < g.r && this.trwa(g));
   }
 
   /** The active gang whose territory the point is in, if any. */
@@ -894,9 +910,11 @@ export class StreetEnemies {
     mgielkaTekstury(this.scene);
   }
 
-  private makeMist(g: Gang) {
+  private makeMist(g: Pick<Gang, 'id' | 'x' | 'y' | 'r' | 'fog'>) {
     this.mistTextures();
     const M = GANG_MGLA;
+    // Małe wydarzenie (rekwizyt, wejście): drobniejsza, lżejsza mgiełka.
+    const lekko = g.r < 70 ? 0.68 : 1;
     const d = GROUND_DEPTH + 1;
     const inside = this.scene.add.image(g.x, g.y, 'gang-wnetrze').setDisplaySize(g.r * 2, g.r * 2).setTint(M.kolor).setAlpha(M.alfa).setDepth(d);
     const r = rng(hashStr2(`${g.id}:mgla`));
@@ -905,8 +923,8 @@ export class StreetEnemies {
     for (let i = 0; i < n; i++) {
       const a = ((i + r() * 0.8) / n) * Math.PI * 2;
       const rr = g.r + (r() * 2 - 1) * M.klebyRozrzut;
-      const size = M.klebyPx[0] + r() * (M.klebyPx[1] - M.klebyPx[0]);
-      const alpha = M.klebyAlfa[0] + r() * (M.klebyAlfa[1] - M.klebyAlfa[0]);
+      const size = lekko * (M.klebyPx[0] + r() * (M.klebyPx[1] - M.klebyPx[0]));
+      const alpha = lekko * (M.klebyAlfa[0] + r() * (M.klebyAlfa[1] - M.klebyAlfa[0]));
       const p = this.scene.add.image(g.x + Math.cos(a) * rr, g.y + Math.sin(a) * rr, 'gang-klab')
         .setDisplaySize(size, size * (0.75 + r() * 0.3)).setTint(r() < 0.35 ? 0xff7a7a : M.kolor).setAlpha(alpha).setDepth(d + 0.5);
       p.setData('a', alpha).setData('s', p.scaleX).setData('f', r() * Math.PI * 2).setData('t', M.oddechS[0] + r() * (M.oddechS[1] - M.oddechS[0]));
@@ -915,7 +933,7 @@ export class StreetEnemies {
     g.fog = { inside, puffs };
   }
 
-  private dropMist(g: Gang) {
+  private dropMist(g: Pick<Gang, 'fog'>) {
     if (!g.fog) return;
     g.fog.inside.destroy();
     for (const p of g.fog.puffs) p.destroy();
@@ -926,7 +944,7 @@ export class StreetEnemies {
   private breatheMist(now: number) {
     const v = this.scene.cameras.main.worldView;
     const t = now / 1000;
-    for (const g of this.gangs) {
+    for (const g of [...this.gangs, ...this.mgly]) {
       if (!g.fog) continue;
       const near = g.x + g.r + 40 > v.x && g.x - g.r - 40 < v.right && g.y + g.r + 40 > v.y && g.y - g.r - 40 < v.bottom;
       // A gang away from the screen: its mist leaves the display list (hundreds of puffs per gang were sorted
