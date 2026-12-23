@@ -416,7 +416,7 @@ export interface HudState {
   /** The weather now, e.g. "🌧 8°C" (empty until known). */
   pogoda?: string;
   /** Active quests (at most 3): goal line, where its arrow points, its colour. */
-  quests: { text: string; pos: { x: number; y: number } | null; color: string; main: boolean }[];
+  quests: Pick<QuestInfo, 'text' | 'pos' | 'color' | 'main' | 'arrowLift'>[];
   /** Healing potions and edible goods in the backpack (the HUD's heal button). */
   potions: number;
   fruit: number;
@@ -437,7 +437,8 @@ export interface QuestInfo {
   text: string;
   pos: { x: number; y: number } | null;
   color: string;
-  waypoint?: { x: number; y: number };
+  /** Visual clearance above the target in screen pixels. Only applied after projection. */
+  arrowLift?: number;
   /** Where the quest was taken (for the quest log). */
   start?: string;
 }
@@ -564,7 +565,7 @@ type Enemy = Slime & {
 
 /** Permanent mission rewards, as named in the reward line. */
 const FLAGI_NAZWY: Record<NonNullable<Misja['flaga']>, string> = {
-  znizka_woznica: 'zniżka u woźniców',
+  get znizka_woznica() { return tx('zniżka u woźniców', 'coach fare discount'); },
   schemat_pistoletu: 'schemat pistoletu (pistolet parowy za pół ceny)',
   receptura_alchemika: 'receptura alchemika (mikstura z 30 owoców)',
 };
@@ -11147,7 +11148,7 @@ export class GameScene extends Phaser.Scene {
     const survey = known ? null : mapMissionForLibrary(this.city, p);
     // A finished survey from any library can be handed in here.
     const report = this.missions.find((rm) => rm.m.dowolnaBiblioteka && missionState(rm.m) === 'goal');
-    const surveyBtn = report ? `📜 Oddaj relację: ${report.m.tytul}` : known ? `🗺 ${known.m.tytul}` : survey ? `🗺 ${survey.tytul} (+${survey.doswiadczenie} EXP)` : null;
+    const surveyBtn = report ? `📜 ${tx('Oddaj szkic', 'Hand in sketch')}: ${report.m.tytul}` : known ? `🗺 ${known.m.tytul}` : survey ? `🗺 ${survey.tytul} (+${survey.doswiadczenie} EXP)` : null;
     const riddleBtn = left > 0 ? `🧩 Zagadka naukowca (zostały ${left})` : '🧩 Zagadki na dziś wyczerpane';
     const mapBtn = this.mamMapePodroznika() ? null : `🗺 Przepisz dworce z mapy – ${MAPA_PODROZNIKA.cena} 💰`;
     this.shopDialog(p, {
@@ -11476,7 +11477,7 @@ export class GameScene extends Phaser.Scene {
         title: who,
         // Owner 7 Oct 2026: no reward told when a quest is offered – only the explorers' (library) survey says it, so the player knows how far it sends him.
         text: m.opis + (m.dowolnaBiblioteka ? `\n\n${this.rewardText(m)}.` : '') + (m.wymaga?.zabierz && m.wymaga.przedmiot ? `\n\n(Oddajesz: ${item(m.wymaga.przedmiot)?.nazwa ?? m.wymaga.przedmiot})` : ''),
-        buttons: [tx('Przyjmuję','Accept'), tx('Nie teraz','Not now')],
+        buttons: [m.przyjmij ?? tx('Przyjmuję','Accept'), tx('Nie teraz','Not now')],
         onChoose: (i) => {
           if (i !== 0 || this.questsFull()) return;
           const w = m.wymaga;
@@ -11583,7 +11584,11 @@ export class GameScene extends Phaser.Scene {
         if (m.flaga === 'znizka_woznica' && !session.flagi.znizka_woznica) {
           session.flagi.znizka_woznica = 1;
           session.flagi.przejazd = (session.flagi.przejazd ?? 0) + 1;
-          this.time.delayedCall(2600, () => this.toast(`🐴 Zniżka u woźniców: −${Math.round(WOZNICA.znizka * 100)}% na zawsze, a na dworcu ${WOZNICA.gratisNaStacji} jeden kurs gratis!`, 4000));
+          const discount = Math.round(WOZNICA.znizka * 100);
+          this.time.delayedCall(2600, () => this.toast(tx(
+            `🐴 Od teraz u woźniców płacisz o ${discount}% mniej. Jeden kurs ze stacji ${WOZNICA.gratisNaStacji} masz za darmo.`,
+            `🐴 You now get ${discount}% off coach fares and one free ride from ${WOZNICA.gratisNaStacji} station.`,
+          ), 4000));
         }
         setMissionState(m, 'done');
         this.plainAgain(m.id);
@@ -11634,6 +11639,8 @@ export class GameScene extends Phaser.Scene {
       this.etapy.begin(rm);
     };
     if (m.scenariusz && said && z.typ === 'decyzja') z.komunikat = said;
+    // The chosen newspaper note is the ending itself. Keep it with the pending job until payment.
+    if (last && m.naMiejscu && z.typ === 'decyzja' && !m.zakonczenie && said) m.zakonczenie = said;
     const gave = z.daje?.length ? `\n\n📜 ${tx('Masz', 'You have')}: ${z.daje.join(', ')}` : '';
     // The closing words (komunikat), then the next stage. One-stage missions keep their old messages.
     if (m.etapy?.length && (z.komunikat || gave)) this.dialog({ ...z.dialogueMeta, title: m.tytul, text: `${z.komunikat ?? ''}${gave}`.trim(), buttons: [tx('Dalej','Next')], onChoose: after });
@@ -11731,7 +11738,7 @@ export class GameScene extends Phaser.Scene {
         if (live()) {
           if (this.goalHinted !== rm.m.id) {
             this.goalHinted = rm.m.id;
-            this.toast(tx(`👆 Jesteś na miejscu – naciśnij AKCJA lub ${skroty.akcja}, żeby: ${rm.m.tytul}`, `👆 You are here – press ACT or E to: ${rm.m.tytul}`), 3200);
+            this.toast(tx(`👆 ${z.cel} · AKCJA lub ${skroty.akcja}`, `👆 ${z.cel} · ACT or ${skroty.akcja}`), 3200);
           }
           continue;
         }
@@ -11749,6 +11756,28 @@ export class GameScene extends Phaser.Scene {
     if (!multi && z.komunikat && !rm.m.naMiejscu) {
       setMissionState(rm.m, 'goal');
       this.refreshMarkers();
+      if (rm.m.dowolnaBiblioteka) {
+        // Choose once, at the end of the survey. Passing a different library must not retarget the arrow.
+        const distance = (p: CityPlace) => Math.hypot(p.door.x - this.player.x, p.door.y - this.player.y);
+        const nearest = this.city.places.filter(p => p.kind === 'library')
+          .reduce<CityPlace | null>((a, p) => !a || distance(p) < distance(a) ? p : a, null);
+        const choice = nearest && nearest.id !== rm.m.placeId ? nearest : null;
+        this.dialog({
+          title: `🗺 ${rm.m.tytul}`,
+          text: z.komunikat
+            + (choice ? tx(`\n\nNajbliższa biblioteka: ${choice.name}. Dokąd ma prowadzić strzałka?`, `\n\nNearest library: ${choice.name}. Where should the arrow point?`) : ''),
+          buttons: choice ? [tx('Do najbliższej', 'Nearest library'), tx('Do zleceniodawcy', 'Original library')] : [tx('Wracam', 'Head back')],
+          onChoose: i => {
+            if (choice && i === 0) {
+              const { lat, lon } = this.city.toLatLon(choice.door.x, choice.door.y);
+              rm.m.wskazanaBiblioteka = { lat, lon, nazwa: choice.name };
+            }
+            this.emitHud();
+            void this.save();
+          },
+        });
+        return;
+      }
       this.dialog({ title: `🗺 ${rm.m.tytul}`, text: z.komunikat, buttons: [tx('Wracam!', 'Heading back!')], onChoose: () => this.emitHud() });
     } else this.completeStage(rm, tx('Dotarłeś! ', 'You made it! '));
   }
@@ -12210,9 +12239,10 @@ export class GameScene extends Phaser.Scene {
         const pos = foes.length ? foes.reduce((a, b) => (dist(a) < dist(b) ? a : b)) : thing ?? rm.target;
         out.push({ ...q, text: `${part}${z.cel}${this.etapy.progress(rm.m.id)}${clock}`, pos: { x: pos.x, y: pos.y } });
       } else if (st === 'goal' && rm.m.dowolnaBiblioteka) {
-        const lib = this.city.places.filter((p) => p.kind === 'library').reduce<CityPlace | null>((a, p) => (!a || dist(p.door) < dist(a.door) ? p : a), null);
-        out.push({ ...q, text: `Oddaj relację w bibliotece${lib ? `: ${lib.name}` : ''}`, pos: lib ? lib.door : rm.door });
-      } else if (st === 'goal') out.push({ ...q, text: `Wróć do: ${rm.m.adres}`, pos: rm.door });
+        const lib = rm.m.wskazanaBiblioteka;
+        const pos = lib ? resolvePlace(this.city, lib) : rm.door;
+        out.push({ ...q, text: `${tx('Oddaj szkic', 'Hand in sketch')}: ${lib?.nazwa ?? rm.m.adres}`, pos });
+      } else if (st === 'goal') out.push({ ...q, text: tx(`Wróć do: ${rm.m.adres}`, `Return to: ${rm.m.adres}`), pos: rm.door });
     }
     // Accepted elsewhere stays in the journal, with no arrow on this map.
     for (const m of Object.values(session.gen)) {
@@ -12359,7 +12389,7 @@ export class GameScene extends Phaser.Scene {
       ochronaM: this.player.ochronaM,
       street: this.city.streetNear(this.player.x, this.player.y),
       pogoda: weatherLabel(this.folk.noc),
-      quests: quests.map(({ id, text, pos, waypoint, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : waypoint ?? pos, color, main })),
+      quests: quests.map(({ id, text, pos, arrowLift, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : pos, arrowLift, color, main })),
       potions: this.potions(),
       fruit: totalFruit(),
       fruitPerHeal: this.fruitPerHeart(),

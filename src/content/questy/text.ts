@@ -1,4 +1,5 @@
 import catalog from './catalog.json';
+import { REPORTAZ } from '../gazeta';
 import legacy from './legacy.json';
 import extras from './legacyExtras.json';
 import { lang, type Lang } from '../../i18n';
@@ -16,6 +17,12 @@ export function questText(id: string, language: Lang = lang): string {
 }
 export const questTextMetadata = (id: string) => texts.get(id);
 const dictionary = new Map([...catalog.texts, ...legacy, ...extras].map(t => [t.variants.find(v => v.language === 'pl')!.text, t.variants.find(v => v.language === 'en')!.text]));
+// Generated newspaper jobs survive a change of language, including both endings of the dragon story.
+for (const temat of REPORTAZ.tematy) {
+  const koniec = temat.opcje ? [temat.scena, ...temat.opcje.flatMap(o => [o.tekst, o.wynik])] : [temat.koniec];
+  for (const t of [temat.tytul, temat.opis, ...koniec]) dictionary.set(t.pl, t.en);
+}
+dictionary.set(REPORTAZ.cel.pl, REPORTAZ.cel.en);
 const escape = (s:string) => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const templates = [...dictionary].filter(([pl])=>/\{\w+\}/.test(pl)).flatMap(([pl,en])=>[
   {source:pl,target:en,language:'en'}, {source:en,target:pl,language:'pl'},
@@ -79,6 +86,6 @@ export function translateMission<T extends import('../fabula').Misja>(mission: T
     ...(stage.karty ? {karty:stage.karty.map(c=>({...c,tekst:legacyText(c.tekst)}))} : {}),
     ...(stage.warianty ? {warianty:stage.warianty.map(v=>({...v,etap:translate({...stage,warianty:undefined,...v.etap})}))} : {}),
   };};
-  return { ...mission, tytul:legacyText(mission.tytul), opis:legacyText(mission.opis), zakonczenie:legacyText(mission.zakonczenie),
+  return { ...mission, ...(mission.przyjmij ? {przyjmij:legacyText(mission.przyjmij)} : {}), tytul:legacyText(mission.tytul), opis:legacyText(mission.opis), zakonczenie:legacyText(mission.zakonczenie),
     zadanie:translate(mission.zadanie), ...(mission.etapy ? {etapy:mission.etapy.map(translate)} : {}) };
 }

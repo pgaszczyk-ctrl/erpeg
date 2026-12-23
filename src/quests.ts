@@ -633,17 +633,19 @@ export function missionForPlace(city: CityMap, place: CityPlace): Misja | null {
     if (forest) {
       // Zimą grzybów w lesie nie ma (content/poryRoku.ts) – świątynia też prosi wtedy o drewno.
       const llL = city.toLatLon(forest.x, forest.y);
-      const towar = place.kind === 'church' && grzybyWLesie(Number.isFinite(llL?.lat) ? llL.lat : 52) ? 'grzyb' : 'drewno';
+      const grzyby = tpl.zbierz.grzyb?.length && grzybyWLesie(Number.isFinite(llL?.lat) ? llL.lat : 52) ? tpl.zbierz.grzyb : undefined;
+      const towar = grzyby ? 'grzyb' : 'drewno';
       const z = ZBIERANIE[towar];
       const ile = z.ile[0] + Math.floor(r() * (z.ile[1] - z.ile[0] + 1));
       const iluPL = `${ile} ${ile % 10 >= 2 && ile % 10 <= 4 && (ile % 100 < 12 || ile % 100 > 14) ? z.formy[0] : z.formy[1]}`;
       const ilu = tx(iluPL, `${ile} ${towar === 'grzyb' ? 'mushrooms' : 'pieces of wood'}`);
       const at = city.toLatLon(forest.x, forest.y);
+      const prosba = pick(grzyby ?? tpl.zbierz.drewno);
       return {
-        id, placeId: place.id, adres: place.name, tytul: legacyText(pick(tpl.tytuly)),
-        opis: legacyText(pick(tpl.zbierz)).replace('{ile} {towar}', ilu) + (towar === 'drewno' ? legacyText(' (Drewno da tylko drzewo ścięte siekierą – bez niej leci chrust.)') : ''),
+        id, placeId: place.id, adres: place.name, tytul: legacyText(prosba.tytul),
+        opis: legacyText(prosba.opis) + (towar === 'drewno' ? '\n\n' + legacyText('Do ścięcia drzewa przyda ci się siekiera. Bez niej zbierzesz tylko chrust.') : ''),
         zadanie: { typ: 'zbierz', towar, ile, miejsce: { lat: at.lat, lon: at.lon }, cel: tx(`Przynieś ${ilu} z lasu`, `Bring ${ilu} from the forest`) },
-        zakonczenie: legacyText(towar === 'grzyb' ? 'Jakie piękne grzyby! Dziękujemy za pomoc.' : 'Świetne drewno, ławki będą jak nowe. Dziękujemy!'),
+        zakonczenie: legacyText(prosba.zakonczenie),
         nagroda: ZBIERANIE.premia + ile * z.zaSztuke,
       };
     }
@@ -687,7 +689,7 @@ export function mapMissionForLibrary(city: CityMap, place: CityPlace): Misja | n
     opis: fill(B.opisy[Math.floor(r() * B.opisy.length)]),
     zadanie: {
       typ: 'idz', miejsce: { lat: at.lat, lon: at.lon }, cel: tx(`Zbadaj drogę do miejscowości ${cel.name}`, `Survey the route to ${cel.name}`),
-      komunikat: tx(`Droga do miejscowości ${cel.name} zbadana! Zadanie wykonano – wróć do najbliższej biblioteki (albo do: ${place.name}).`, `Route to ${cel.name} surveyed! Quest complete — return to the nearest library (or to ${place.name}).`),
+      komunikat: legacyText(B.naMiejscu),
     },
     dowolnaBiblioteka: true,
     zakonczenie: legacyText(B.zakonczenie),
@@ -742,13 +744,22 @@ export function newsboyMission(city: CityMap, folk: { id: string; x: number; y: 
   const km = dist(cel) / 1000;
   const at = city.toLatLon(cel.x, cel.y);
   const fill = (t: Txt) => tr(t).replaceAll('{cel}', cel!.name);
+  // Zachowaj kolejność losowania dla istniejących ziaren (dawniej tytuł, potem temat).
+  r();
+  const temat = R.tematy[Math.floor(r() * R.tematy.length)];
+  const miejsce = { lat: at.lat, lon: at.lon };
+  const zadanie = { typ: 'idz' as const, miejsce, cel: fill(R.cel) };
   return {
     id, placeId: `gazeta:${city.id}:${Math.round(folk.x)}:${Math.round(folk.y)}`, adres: folk.name,
-    tytul: fill(R.tytuly[Math.floor(r() * R.tytuly.length)]),
-    opis: fill(R.opisy[Math.floor(r() * R.opisy.length)]),
-    zadanie: { typ: 'idz', miejsce: { lat: at.lat, lon: at.lon }, cel: fill(R.cel), komunikat: tr(R.komunikat) },
+    tytul: fill(temat.tytul), opis: fill(temat.opis), zadanie,
+    ...(temat.opcje ? {
+      etapy: [{
+        ...zadanie, typ: 'decyzja' as const, tekst: tr(temat.scena),
+        opcje: temat.opcje.map(o => ({ id: o.id, tekst: tr(o.tekst), wynik: tr(o.wynik) })),
+      }],
+    } : {}),
     naMiejscu: true,
-    zakonczenie: tr(R.komunikat),
+    zakonczenie: temat.koniec ? tr(temat.koniec) : '',
     odlegloscM: km * 1000,
     nagroda: Math.max(R.minMonet, Math.round(km * R.monetNaKm)),
     doswiadczenie: Math.max(R.minExp, Math.round(km * R.expNaKm)),

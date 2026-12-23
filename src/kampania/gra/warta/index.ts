@@ -91,21 +91,14 @@ export class NocnaZmiana {
   if(odl(g.player,pos)>5000)return null
   return {id:'kampania.warta.powrot',main:false,title:tx('Powrót ze zmiany','Ride home'),
    text:tx('Iga opłaciła powóz na twój posterunek.', 'Iga paid for your ride back to the guard post.'),
-   pos,waypoint:{x:pos.x,y:pos.y-20},color:'#e4ae65'}
+   pos,arrowLift:20,color:'#e4ae65'}
  }
  goal(g:Gra):QuestInfo|null{
   const w=g.dane.q14
   if(!g.dane.q12?.list||w?.etap==='koniec'||g.city.loch)return null
   const pos=punkt(g.city,this.celGeo(g))
-  let waypoint={x:pos.x,y:pos.y-(w?.etap==='trop'||w?.etap==='gniazdo'?8:20)}
-  if(w&&w.etap!=='wyjazd'&&odl(g.player,pos)>6){
-   const trasa=w.plan.trasy[w.etap]
-   if(trasa)for(let i=trasa.length-1;i>=0;i--){
-    const a=punkt(g.city,trasa[i]),d=odl(g.player,a)
-    if(d>3&&d<160&&prosto(g.city,g.player,a)){waypoint=a;break}
-   }
-  }
-  return {id:'kampania.warta',title:tytul(),text:this.opis(g),main:true,pos,waypoint,color:'#ffd76a'}
+  const arrowLift=w?.etap==='trop'||w?.etap==='gniazdo'?8:20
+  return {id:'kampania.warta',title:tytul(),text:this.opis(g),main:true,pos,arrowLift,color:'#ffd76a'}
  }
  update(g:Gra){
   const w=g.dane.q14

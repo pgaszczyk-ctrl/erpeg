@@ -54,35 +54,55 @@ function pomoc(g:Gra,opis:string) {
   g.zmien('pomoc',false,()=>g.toast(opis,4200))
 }
 
+// The original basket decision stays in the save. The 7C repair ledger consumes it once.
+export function srubyDoObejm(g:Gra) {
+  const {s,dane}=g
+  if(s.etap!=='7C'||s.naprawy.includes('7C')||(s.powiernik==='piekarka'&&s.pomocUzyta))return
+  if(dane.sruby==='kieszen'||dane.sruby==='alchemiczka')return dane.sruby
+}
+
 function naprawa(g:Gra) {
+  const sruby=srubyDoObejm(g)
+  if(sruby){
+    const majster=tx('Majster','Mechanic')
+    const mocuj=()=>g.mowi(majster,sruby==='kieszen'
+      ?tx('Moje! Niosłem je w koszu od alchemiczki. Głowę bym dał, że wszystkie wyjąłem. Przytrzymaj tę obejmę, a ja ją przykręcę.',
+          'Those are mine! I borrowed the alchemist’s basket to carry them. I could’ve sworn I took them all out. Hold this clamp while I screw it down.')
+      :tx('Alchemiczka odesłała mi śruby. Kazała też przekazać, że następnym razem mam sobie kupić własny kosz. Przytrzymaj tę obejmę, dobrze?',
+          'The alchemist sent my screws back. She says I can buy my own basket next time. Hold this clamp for me, will you?'),
+      false,[[tx('Przytrzymaj obejmę','Hold the clamp'),()=>g.zmien('dalej')]])
+    if(sruby==='alchemiczka')return mocuj()
+    return g.mowi(majster,tx('Obie obejmy mam. Tylko gdzie ja podziałem śruby do nich?',
+      'I’ve got both clamps. Now where did I put the screws?'),false,
+      [[tx('Pokaż śruby z kosza','Show the screws from the basket'),mocuj]])
+  }
   const nazwy=[tx('Ruda żelaza','Iron ore'),tx('Zębatki','Gears'),tx('Sadza','Soot')]
   const czesci=skladniki('mocowania')
   const brak=czesci.some(a=>a.ile<a.n)
   const wykaz=czesci.map(({ile,n},i)=>nazwy[i]+' '+ile+'/'+n).join(' · ')
   const opcje:Opcja[]=[]
-  if(!brak)opcje.push([tx('Przykręć mocowania','Fit the mounts'),()=>g.zmien('dalej')])
-  else{
-    opcje.push([tx('Pomóż w rozładunku','Help unload'),()=>rozladunek(g)])
-    if(g.s.powiernik==='piekarka'&&!g.s.pomocUzyta)
-      opcje.push([tx('Użyj części od sąsiadów','Use the neighbours’ parts'),()=>pomoc(g,
-        tx('Części od sąsiadów czekają przy wozie. Zamocuj obejmy.','The neighbours’ parts are by the wagon. Fit the mounts.'))])
-  }
-  g.okno(wykaz+'\n'+(brak
-    ?tx('Majster dołoży brakujące części za rozładunek i czyszczenie rury.','Unload the cart and clean the pipe. The mechanic will cover the shortfall.')
-    :tx('Do dna wozu trzeba przykręcić dwie obejmy.','Bolt two clamps to the wagon bed.')),opcje)
+  if(!brak)return g.okno(wykaz+'\n'+tx('Do dna wozu trzeba przykręcić dwie obejmy.','Bolt two clamps to the wagon bed.'),
+    [[tx('Przykręć mocowania','Fit the mounts'),()=>g.zmien('dalej')]])
+  const majster=tx('Majster','Mechanic')
+  const razem=(tekst:string,akcja:string)=>g.mowi(majster,tekst,false,[[akcja,()=>g.zmien('dalej',true)]])
+  opcje.push(
+    [tx('Zdejmę rury z wozu','I’ll unload the pipes'),()=>razem(
+      tx('Masz, podłóż ten klin, żeby ci się reszta nie stoczyła. Ja w tym czasie przeczyszczę przewód.',
+         'Here, wedge the other pipes so they don’t roll off. I’ll clean the line while you unload.'),
+      tx('Podłóż klin i zdejmij rury','Wedge and unload the pipes'))],
+    [tx('Wyczyszczę przewód','I’ll clean the line'),()=>razem(
+      tx('Zdejmę rury i złapię drugi koniec linki. Jak szczotka utknie, pociągnę w swoją stronę.',
+         'I’ll unload the pipes and take the other end of the cord. If the brush gets stuck, I’ll pull it back.'),
+      tx('Przeciągnij szczotkę','Pull the brush through'))])
+  if(g.s.powiernik==='piekarka'&&!g.s.pomocUzyta)
+    opcje.push([tx('Użyj części od sąsiadów','Use the neighbours’ parts'),()=>pomoc(g,
+      tx('Części od sąsiadów czekają przy wozie. Zamocuj obejmy.','The neighbours’ parts are by the wagon. Fit the mounts.'))])
+  g.mowi(majster,tx('Dołożę, czego brakuje, tylko pomóż mi przy rurach. Trzeba je zdjąć z wozu i wyczyścić przewód. Co bierzesz na siebie?',
+    'I’ll make up the difference if you give me a hand. We need to unload the pipes and clean the line. Which job do you want?')+'\n'+wykaz,false,opcje)
 }
 
-function rozladunek(g:Gra) {
-  const blad=()=>g.toast(tx('Ładunek się zsuwa. Zacznij jeszcze raz przy wozie.','The load slipped. Start again by the wagon.'))
-  g.okno(tx('Rury leżą na pochyłym wozie. Jak zdjąć pierwszą bezpiecznie?','The pipes are on a sloping cart. How will you unload the first one?'),[
-    [tx('Rozwiąż wszystkie liny','Untie all the ropes'),blad],
-    [tx('Podeprzyj rury klinem','Wedge the pipes'),()=>g.okno(
-      tx('W przewodzie zalega sadza. Sprężone powietrze wypchnie ją w stronę ludzi.','Soot blocks the pipe. Compressed air would blast it at the crowd.'),[
-        [tx('Przeciągnij szczotkę','Pull the brush through'),()=>g.zmien('dalej',true)],
-        [tx('Wpuść powietrze','Open the air valve'),()=>g.toast(tx('Majster zakręca zawór. Spróbuj jeszcze raz.','The mechanic closes the valve. Try again.'))]
-      ])]
-  ])
-}
+const skrzynia=()=>tx('Za wygraną w III fali dostaniesz skrzynię z 45 monetami. Na bocznym torze ominiesz III falę, ale skrzynia zostanie w składzie.',
+  'Win wave III for a chest with 45 coins. Take the side track to skip wave III and leave the chest behind.')
 
 function zwiad(g:Gra) {
   const p=profil(g)
@@ -92,7 +112,7 @@ function zwiad(g:Gra) {
         'III • Pipe golem. Physical '+procent('fizyczny')+', lightning '+procent('piorun')+'. The crank disables its armour before combat.')
     :tx('III • Wielki chochlik. Ogień '+procent('ogien')+', mróz '+procent('mroz')+'. Nasyć broń esencją mrozu.',
         'III • Giant imp. Fire '+procent('ogien')+', frost '+procent('mroz')+'. Infuse your weapon with frost.')
-  g.okno(opis+'\n'+tx('Boczny tor omija ostatnią falę. Skrzynia tylko za zwycięstwo w III.','The side track skips the last wave. Only wave III awards a chest.'),[
+  g.okno(opis+'\n'+skrzynia(),[
     [tx('Podejdź do składu','Approach the yard'),()=>g.zmien('dalej')],
     [tx('Kup lub uwarz esencję','Buy or brew essence'),()=>g.alchemia()]
   ],tx('Zwiad • zadawane obrażenia','Lookout • damage dealt'))
@@ -117,19 +137,17 @@ function oslona(g:Gra){
 
 function trzecia(g:Gra) {
   const {oslona,naped}=profil(g)
-  const opcje:Opcja[]=[[tx('Rozpocznij III falę','Start wave III'),()=>g.fala(3,()=>g.zmien('zwyciestwo'))]]
-  if(oslona)opcje.push([tx('Użyj korby','Use the crank'),()=>g.okno(
-    tx('Zębatka napina sprężynę. Żeby rozłączyć pancerz, zwolnij naciąg.','A cog tensions the spring. Release it to disconnect the armour.'),[
-      [tx('Nakręć sprężynę','Wind the spring'),()=>{g.toast(tx('Pancerz trzyma.','The armour holds.'));trzecia(g)}],
-      [tx('Zwolnij zapadkę','Release the pawl'),()=>{
-        g.dane.q11={...g.dane.q11,korba:true}
-        g.toast(tx('Pancerz rozłączony. Zwykłe ciosy mają pełną siłę.','Armour disconnected. Physical attacks hit at full strength.'))
-        g.zapisz()
-      }]
-    ])])
-  opcje.push([tx('Wybierz boczny tor','Take the side track'),()=>bok(g)])
-  g.okno(oslona?tx('Pancerz zatrzymuje 95% zwykłego ciosu. Piorun przebije osłonę.','Armour stops 95% of a physical hit. Lightning cuts through it.')
-    :naped?tx('Pancerz jest odłączony.','Armour is disconnected.'):tx('Wielki chochlik jest wrażliwy na mróz.','The giant imp is vulnerable to frost.'),opcje)
+  const opcje:Opcja[]=[[tx('Walcz od razu','Fight now'),()=>g.fala(3,()=>g.zmien('zwyciestwo'))]]
+  if(oslona)opcje.push([tx('Użyj korby','Use the crank'),()=>{
+    g.dane.q11={...g.dane.q11,korba:true}
+    g.zapisz(()=>trzecia(g))
+  }])
+  opcje.push([tx('Idź bocznym torem','Take the side track'),()=>bok(g)])
+  const opis=oslona?tx('Zwykłe ciosy ledwie rysują pancerz golema. Możesz go porazić piorunem albo rozpiąć pancerz korbą.',
+    'The golem’s armour can take a beating. Strike it with lightning or use the crank to open the armour.')
+    :naped?tx('Płyty pancerza się rozsunęły. Zwykłe ciosy znów mają pełną siłę.','The armour plates have parted. Physical attacks now deal full damage.')
+      :tx('Wielki chochlik jest wrażliwy na mróz.','The giant imp is vulnerable to frost.')
+  g.okno(opis+'\n'+skrzynia(),opcje)
 }
 
 function tor(g:Gra) {
@@ -160,6 +178,7 @@ export function przed11(g:Gra,rozmowa:()=>void):void {
   if(s.etap==='7C'&&s.powiernik==='piekarka'&&s.pomocUzyta)return g.zmien('dalej',true)
   if(s.etap==='8B'&&s.podetap===0&&s.powiernik==='julka'&&s.pomocUzyta)return g.zmien('dalej')
   if(s.etap==='8A'&&s.powiernik==='marcin'&&s.pomocUzyta)return g.zmien('obejscie')
+  if(s.etap==='8A'&&s.final==='walka')return trzecia(g)
   if(s.etap==='8A'&&g.dane.q11?.wejscie&&!s.final){
     g.okno(tx('Wloty pary zaczynają gwizdać. Podczas II fali wyjdź poza pulsujący obrys, zanim buchnie para.',
               'The vents whistle. During wave II leave the pulsing ring before the steam erupts.'),[
@@ -179,8 +198,8 @@ export function q11(g:Gra,w:string):void {
       ])
       return
     case '7B':
-      g.okno(tx('Dźwignia opada. Przejmij ją jednym ruchem, żeby Tadeusz mógł zawiązać but.','The lever drops. Take over with one tap so Tadeusz can tie his shoe.'),[
-        [tx('Chwyć dźwignię','Grab the lever'),()=>g.zmien('dalej')]
+      g.okno(tx('Pompujesz, a Tadeusz siada na chwilę i rozciera dłonie. Po kilku minutach wstaje i wyciąga rękę po dźwignię.','You work the pump while Tadeusz sits down and rubs his hands. A few minutes later he gets up and reaches for the lever.'),[
+        [tx('Oddaj mu dźwignię','Hand it back'),()=>g.zmien('dalej')]
       ])
       return
     case '7C': return naprawa(g)
@@ -198,9 +217,8 @@ export function q11(g:Gra,w:string):void {
       return
     case '8B': return tor(g)
     case '8C':
-      g.okno(tx('Koła stoją. Zablokuj je przed załadunkiem kotła.','The wheels have stopped. Lock them before loading the boiler.'),[
-        [tx('Zaciągnij hamulec','Set the brake'),()=>g.zmien('dalej')],
-        [tx('Zwolnij hamulec','Release the brake'),()=>g.toast(tx('Wóz rusza. Majster podkłada klin.','The wagon rolls. The mechanic wedges the wheel.'))]
-      ])
+      g.toast(tx('Zapadka wskakuje na miejsce. Majster wtacza kocioł, a wóz ani drgnie.',
+        'The brake clicks into place. The wagon holds steady as the mechanic rolls the boiler aboard.'),4500)
+      g.zmien('dalej')
   }
 }

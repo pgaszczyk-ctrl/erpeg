@@ -15,6 +15,7 @@ import { MAKS_POZIOM } from '../content/przedmioty';
 import { STRZALY } from '../content/zuzycie';
 import { STWORY_AI } from '../content/lowiska';
 import { NABOR } from '../content/nabor';
+import { WALKA } from '../content/walka';
 import { PX_PER_M, type CityMap, type Place } from '../map/CityMap';
 import { loadingMapVisible } from '../ui/loadingMap';
 import { tx } from '../i18n';
@@ -184,6 +185,7 @@ export class NaborStrazy {
   }
   private licznik?: HTMLDivElement;
   private wskazowkaMocny = false;
+  private celowaniePokazane = false;
   private ostatniEtap = '';
   private powitany = false;
   private sluchacz = (t: Trafienie) => this.trafienie(t);
@@ -372,7 +374,12 @@ export class NaborStrazy {
       if (g && s.status === 'aktywny') this.h.toast(`📜 ${tx('Nowy cel', 'New goal')}: ${g.text}`, 6000);
     }
     // The bow equipment step passes as soon as the kit is on (whoever put it on, however).
-    if (s.etap === 'luk_sprzet' && this.lukZalozony()) void this.zmien(() => przejdz(s, 'luk_sprzet', 'luk_kukla'), () => this.h.toast(this.wskazowkaLuku(), 6500));
+    if (s.etap === 'luk_sprzet' && this.lukZalozony()) void this.zmien(() => przejdz(s, 'luk_sprzet', 'luk_kukla'));
+    // A recruit may already have equipped the bow at the post. Wait for the range and the first shot.
+    else if (s.etap === 'luk_kukla' && !s.kuklaLuk && !this.celowaniePokazane && this.cwiczebne && this.lukZalozony() && this.h.ready()) {
+      this.celowaniePokazane = true;
+      this.h.toast(this.wskazowkaLuku(), 10000);
+    }
     if (s.etap === 'luk_cwicz' && lukCwiczenieZaliczone(s.lukBaza, skillLevel('luk'), MAKS_POZIOM, s.tarczaExtra, NABOR.tarczaZaPoziom) && !s.nagrody.includes('luk_cwicz_gotowe')) {
       s.nagrody.push('luk_cwicz_gotowe');
       this.h.toast(tx('🏹 Łuk idzie ci coraz lepiej. Wróć do trenera.', '🏹 Your bow is getting better. Go back to the trainer.'), 5000);
@@ -937,15 +944,19 @@ export class NaborStrazy {
   private oferta() {
     const s = this.s!;
     const title = tx('Dowódca naboru', 'Recruitment commander');
-    this.dlg({ title, text: tx('Straż szuka rekrutów. Chcesz się sprawdzić?', 'The guard is looking for recruits. Want to try yourself?'),
-      buttons: [tx('Tak, chcę', 'Yes, I do'), tx('Nie', 'No')], zamknij: 1, onChoose: (i) => {
+    this.dlg({
+      title,
+      text: tx('Mamy jeszcze miejsce na szkoleniu straży. Trener pokaże ci, jak walczyć mieczem i strzelać z łuku. Sprzęt dostaniesz od nas. Zapisać cię?',
+        'We’ve got a spot left in guard training. Our trainer will teach you sword fighting and archery. We’ll provide the gear. Want to sign up?'),
+      buttons: [tx('Zapisuję się', 'Sign me up'), tx('Może później', 'Maybe later')], zamknij: 1,
+      onChoose: (i) => {
         if (i === 0) return this.przyjmij();
-        this.dlg({ title, text: tx('Na pewno? Nauczyłbym cię podstaw. Oooj, szybko. Zresztą co lepszego masz do roboty?', 'Are you sure? I would teach you the basics. Oh, quickly. Besides, what better have you got to do?'),
-          buttons: [tx('No dobrze, wchodzę', 'All right, I am in'), tx('Nie, dziękuję', 'No, thank you')], zamknij: 1, onChoose: (j) => {
-            if (j === 0) return this.przyjmij();
-            void this.zmien(() => { s.status = 'odmowa'; }, () => this.dlg({ title, text: tx('Jakbyś zmienił zdanie, porozmawiaj z kimś na posterunku. Albo ze mną – stoję tu jeszcze.', 'If you change your mind, talk to someone at the guard post. Or to me – I am still standing here.'), buttons: [tx('Do zobaczenia', 'See you')], onChoose: () => {} }));
-          } });
-      } });
+        void this.zmien(() => { s.status = 'odmowa'; }, () => this.dlg({
+          title, text: tx('Jasne. Jak się namyślisz, zapytaj o nabór na posterunku.', 'Sure. If you change your mind, ask about training at the guard post.'),
+          buttons: [tx('Do zobaczenia', 'See you')], onChoose: () => {},
+        }));
+      },
+    });
   }
   private wydajZestaw() {
     const s = this.s!;
@@ -1031,12 +1042,14 @@ export class NaborStrazy {
     const s = this.s!;
     const title = tx('Urzędnik straży', 'Guard clerk');
     const opcje: { t: string; f: () => void }[] = [
-      { t: tx('A · „Melduję, że jestem gotowy na więcej”', 'A · "Reporting ready for more"'), f: () => this.galazA() },
+      { t: tx('Spróbuję z łukiem', 'I’ll try the bow'), f: () => this.galazA() },
     ];
-    if (!s.galezie.includes('B')) opcje.push({ t: tx('B · „Liczyłem na porządny trening…”', 'B · "I was hoping for proper training…"'), f: () => this.galazB() });
-    if (!s.galezie.includes('C')) opcje.push({ t: tx('C · „Walkę mam we krwi, po co mi trening?”', 'C · "Fighting is in my blood, why train?"'), f: () => this.galazC() });
-    opcje.push({ t: tx('D · „Potrzebuję przerwy. Wrócę później.”', 'D · "I need a break. I’ll come back later."'), f: () => this.galazD() });
-    const tekst = s.galezie.length ? tx('Wróciłeś. To co teraz?', 'You are back. What now?') : tx('No proszę, szybko poszło. Podobało się?', 'Well, that was quick. Did you enjoy it?');
+    if (!s.galezie.includes('B')) opcje.push({ t: tx('Poćwiczę jeszcze mieczem', 'More sword practice'), f: () => this.galazB() });
+    const rabusie = !s.galezie.includes('C');
+    if (rabusie) opcje.push({ t: tx('Zajmę się rabusiami', 'I’ll deal with the robbers'), f: () => this.galazC() });
+    opcje.push({ t: tx('Potrzebuję przerwy', 'I need a break'), f: () => this.galazD() });
+    const tekst = tx('Z mieczem sobie radzisz. Chcesz spróbować z łukiem?', 'You’re handy with a sword. Want to try the bow?')
+      + (rabusie ? tx(' A jeśli masz już dość kukieł, przyda nam się pomoc. W piwnicy niedaleko stąd ukrywają się rabusie.', ' Or if you’ve had enough of dummies, we could use a hand. Some robbers are hiding in a cellar nearby.') : '');
     this.dlg({ title, text: tekst, buttons: opcje.map((o) => o.t), odpowiedzi: true, onChoose: (i) => opcje[i]?.f() });
   }
   private galazA() {
@@ -1051,7 +1064,7 @@ export class NaborStrazy {
   }
   private galazB() {
     const s = this.s!;
-    void this.zmien(() => { s.galezie.push('B'); s.etap = 'b_krzepa'; }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Porządny trening? Proszę bardzo. Trener już na ciebie czeka.', 'Proper training? Be my guest. The trainer is waiting for you.'), tx(`wróć do trenera – chce, żebyś miał krzepę ${NABOR.bKrzepa}.`, `go back to the trainer – he wants your strength at ${NABOR.bKrzepa}.`)), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
+    void this.zmien(() => { s.galezie.push('B'); s.etap = 'b_krzepa'; }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Dobrze. Powiem trenerowi, że wracasz na plac.', 'All right. I’ll let the trainer know you’re coming back.'), tx(`wróć do trenera – chce, żebyś miał krzepę ${NABOR.bKrzepa}.`, `go back to the trainer – he wants your strength at ${NABOR.bKrzepa}.`)), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private galazC() {
     const s = this.s!;
@@ -1060,7 +1073,7 @@ export class NaborStrazy {
     void this.zmien(() => {
       s.galezie.push('C'); s.etap = 'c_krypta'; s.miejsca.krypta = this.planKrypty();
       razem(s, 'c_mikstury', () => { for (let i = 0; i < NABOR.miksturyKrypta; i++) if (addPotion() !== false) dostal++; });
-    }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('We krwi, powiadasz? Zobaczymy. W pobliskich piwnicach zalęgli się rabusie. Oczyść pierwszy poziom i przynieś, co tam znajdziesz.', "In your blood, you say? We'll see. Robbers have settled in the cellars nearby. Clear the first level and bring back what you find.")
+    }, () => this.dlg({ title: tx('Urzędnik straży', 'Guard clerk'), text: this.zadanie(tx('Przegoń ich z pierwszego poziomu. Trzymają tam skrzynię. Przynieś mi to, co w niej znajdziesz.', 'Clear them out of the first level. They keep a chest down there. Bring me whatever’s inside.')
         + (dostal ? '\n\n' + tx(`Masz tu ${dostal} ${dostal === 1 ? 'miksturę' : 'mikstury'} leczenia, na wszelki wypadek. Więcej kupisz u alchemika – ma pracownię przy każdej stacji benzynowej.`, `Here, ${dostal} healing potion${dostal === 1 ? '' : 's'}, just in case. You can buy more from an alchemist – there is a workshop at every petrol station.`) : ''), tx('zejdź do piwnic rabusiów (strzałka) i przeszukaj skrzynię.', "go down into the robbers' cellars (arrow) and search the chest.")), buttons: [tx('Idę', 'Off I go')], onChoose: () => {} }));
   }
   private get wznowienie() {
@@ -1088,7 +1101,7 @@ export class NaborStrazy {
   private galazD() {
     const s = this.s!;
     const title = tx('Urzędnik straży', 'Guard clerk');
-    this.dlg({title, text:tx('Zostaw sprzęt u mnie. Za minutę możesz wrócić na ten posterunek. Próby miecza nie musisz powtarzać.', 'Leave your kit here. Come back to this post in a minute. You won’t have to repeat the sword test.'),
+    this.dlg({title, text:tx('Zostaw u mnie sprzęt i odsapnij. Możesz wrócić za minutę. Próby miecza nie musisz powtarzać.', 'Leave your kit here. Come back to this post in a minute. You won’t have to repeat the sword test.'),
       buttons:[tx('Zostaję','I’ll stay'),tx('Robię przerwę','Take a break')],zamknij:0,onChoose:i=>{
         if (i!==1) return this.decyzja();
         void this.zmien(()=>{
@@ -1137,13 +1150,14 @@ export class NaborStrazy {
       return this.mowTrener(tx(`Krzepa ${NABOR.bKrzepa}, nie mniej. Masz ${skillLevel('miecz')}. Kukła czeka.`, `Strength ${NABOR.bKrzepa}, no less. You have ${skillLevel('miecz')}. The dummy is waiting.`), tx('Ćwiczę', 'Practising'), () => {});
     }
     if (e === 'luk_sprzet') {
-      const pokaz = () => this.mowTrener(this.zadanie(tx('Łuk trzymasz tak. Naciągasz i puszczasz. Proste, nie? Zdejmij miecz i tarczę, załóż łuk i kołczan i pokaż, co potrafisz.', 'You hold the bow like this. Draw and release. Simple, right? Take off the sword and shield, put on the bow and quiver and show me what you can do.'), tx('załóż łuk i kołczan.', 'equip the bow and quiver.')), tx('Zakładam', 'Putting it on'), () => this.podpowiedzPlecaka());
+      const pokaz = () => this.mowTrener(this.zadanie(
+        tx('Schowaj miecz i tarczę do plecaka. Weź łuk i załóż kołczan. Widzisz tamtą kukłę?',
+          'Put your sword and shield in your pack. Take out your bow and put on your quiver. See that dummy?'),
+        tx('załóż łuk i kołczan.', 'equip the bow and quiver.')), tx('Do kukły', 'To the dummy'), () => this.podpowiedzPlecaka());
       if (s.nagrody.includes('luk_wstep')) return pokaz();
-      // Owner, 8 Dec 2026: the trainer first explains arrows and aiming, one short window each.
       s.nagrody.push('luk_wstep');
-      return this.mowTrener(tx('Z łukiem jest inaczej niż z mieczem.\n\nPo pierwsze – strzały. Musisz mieć strzały. Kupisz, zrobisz czy dostaniesz – twoja sprawa.', 'A bow is different from a sword.\n\nFirst – arrows. You need arrows. Buy them, make them or get them – your business.'), tx('Dalej', 'Next'),
-        () => this.mowTrener(tx('Po drugie – celowanie. Przeciągnij przycisk ATAK lub przytrzymaj mysz. Gdy stożek zmieni kolor na złoty, puść.', 'Second – aiming. Drag ATTACK or hold the mouse button. Release when the cone turns gold.'), tx('Dalej', 'Next'),
-          () => this.mowTrener(tx('Stuknij ATAK, żeby szybko strzelić. Strzała doleci tylko na 8 metrów i łatwiej wtedy spudłować.\n\nNo, do dzieła, trenujemy.', 'Tap ATTACK for a quick shot. It only travels 8 metres and is less accurate.\n\nRight, to work – we train.'), tx('Trenujemy', "Let's train"), pokaz)));
+      return this.mowTrener(tx('Na placu strzał ci nie zabraknie. W drodze zaglądaj czasem do kołczanu.',
+        'You won’t run out of arrows here. Once you’re on the road, check your quiver now and then.'), tx('Dalej', 'Next'), pokaz);
     }
     if (e === 'luk_kukla') return this.mowTrener(this.wskazowkaLuku(), tx('Dobrze', 'All right'), () => {});
     if (e === 'luk_tarcza') return this.mowTrener(tx('Celuj w moją tarczę – będę robił uniki.', 'Aim at my shield – I will dodge.'), tx('Zaczynamy', "Let's go"), () => this.startTarcza(), tx('Za chwilę', 'In a moment'));
@@ -1165,9 +1179,13 @@ export class NaborStrazy {
       tx('Gotów', 'Ready'), () => this.startObrona(), tx('Za chwilę', 'In a moment'));
   }
   private wskazowkaLuku() {
-    return this.dotyk
-      ? tx('Traf kukłę pięć razy. Przeciągnij ATAK w jej stronę. Im dłużej trzymasz, tym dalej i celniej strzelisz. Puść, gdy stożek będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Drag ATTACK towards it. Hold for more range and accuracy. Release when the cone turns gold. Practice arrows are free.')
-      : tx('Traf kukłę pięć razy. Przytrzymaj mysz na celu, żeby zwiększyć zasięg i celność. Puść, gdy stożek będzie złoty. Strzały są darmowe.', 'Hit the dummy five times. Hold the mouse over it to increase range and accuracy. Release when the cone turns gold. Practice arrows are free.');
+    const m = WALKA.szybkiStrzalM;
+    const celuj = this.dotyk
+      ? tx('Przeciągnij ATAK w stronę kukły. Puść, gdy stożek zrobi się złoty.', 'Drag ATTACK towards the dummy. Release when the cone turns gold.')
+      : tx('Najedź na kukłę i przytrzymaj lewy przycisk myszy. Puść, gdy stożek zrobi się złoty.', 'Point at the dummy and hold the left mouse button. Release when the cone turns gold.');
+    const szybko = this.dotyk ? tx('Stuknij ATAK', 'Tap ATTACK') : tx('Kliknij lub naciśnij Spację', 'Click or press Space');
+    return tx(`Traf kukłę ${NABOR.kuklaLuk} razy. ${celuj} ${szybko}, żeby strzelić od razu. Tak łatwiej spudłować, a strzała doleci tylko na ${m} m.`,
+      `Hit the dummy ${NABOR.kuklaLuk} times. ${celuj} ${szybko} for a quick shot. It’s less accurate and only travels ${m} m.`);
   }
 
   // ---------------------------------------------------------------- branch C dungeon

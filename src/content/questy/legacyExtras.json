@@ -1198,5 +1198,341 @@
         "text": "The office canteen needs {ile} {towar}. Gather them in the nearby forest. (Only an axe produces wood from a felled tree; without one, you get twigs.)"
       }
     ]
+  },
+  {
+    "id": "legacy.jobs.soup.title",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Drewno do kuchni"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Firewood for the kitchen"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.soup.description",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Zupa już w garnku, a ogień mi gaśnie. Przyniesiesz trochę drewna?"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "The soup’s on the stove, but the fire’s dying. Could you bring some wood?"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.soup.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Dzięki! Jeszcze zdążymy z obiadem."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Thanks! Lunch will be ready on time after all."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.mushrooms.title",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Na grzybową"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Mushroom soup"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.mushrooms.description",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Ziemniaki mam, śmietanę też. Jak przyniesiesz grzyby, ugotuję grzybową."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "I’ve got potatoes and cream. Bring me some mushrooms and I’ll make mushroom soup."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.mushrooms.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "O, jakie dorodne! Zaraz je pokroję."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Oh, these are lovely! I’ll slice them up right away."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.benches.title",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Ławki w parku"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Park benches"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.benches.description",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "W parku pękły dwie ławki. Majster już czeka, tylko drewna brak. Przyniesiesz trochę z lasu?"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Two benches in the park need fixing. The carpenter’s ready, but we’re out of wood. Could you bring some from the forest?"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.benches.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Dzięki! Zaniosę drewno majstrowi. Do wieczora będzie można usiąść."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Thanks! I’ll take the wood to the carpenter. The benches should be ready by evening."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.canteen.title",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Opał do stołówki"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Firewood for the canteen"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.canteen.description",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "W stołówce skończyło się drewno do pieca. Przyniesiesz trochę, zanim kucharka zacznie wydawać obiad?"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "The canteen’s out of firewood. Could you bring some before the cook serves lunch?"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.canteen.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "W samą porę. Zaniosę drewno do kuchni."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Just in time. I’ll take the wood to the kitchen."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.atlas.one",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Bibliotekarka rozkłada mapę. „Tutaj urywa nam się droga. Sprawdzisz, którędy dojść do miejscowości {cel}? To jakieś {km} pieszo. Zaznacz trasę i zostaw szkic w dowolnej bibliotece”."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "The librarian unfolds a map. “The road ends here on our map. Could you find the way to {cel}? It’s about {km} on foot. Mark the route and leave the sketch at any library.”"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.atlas.two",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "„Uzupełniamy atlas okolicy. Brakuje nam jeszcze drogi do miejscowości {cel}. To jakieś {km} pieszo. Narysujesz nam trasę? Szkic przyjmą w każdej bibliotece”."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "“We’re updating the local atlas. We still need the route to {cel}. It’s about {km} on foot. Could you sketch the route for us? Any library will take the sketch.”"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.atlas.arrival",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Trasa zaznaczona. Oddaj szkic w dowolnej bibliotece."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Route marked. Hand in your sketch at any library."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.atlas.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "„Dziękuję! Przekażę szkic kartografowi. Ta droga trafi do nowego wydania atlasu”."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "“Thank you! I’ll pass the sketch on to the cartographer. This road will be in the next edition of the atlas.”"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.axe",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Do ścięcia drzewa przyda ci się siekiera. Bez niej zbierzesz tylko chrust."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Use an axe to cut wood. Without one you’ll only get twigs."
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.horse.ask",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Słyszysz? To mój koń. Od pół godziny rży za dworcem. Próbowałem tam zajrzeć, ale ten wielki chochlik o mało mi łba nie urwał. Pomożesz?"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Hear that? That’s my horse. He’s been neighing behind the station for half an hour. I tried to take a look, but that great big imp nearly took my head off. Can you help?"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.horse.accept",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Przegonię go"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "I’ll chase it off"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.horse.goal",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Przegoń wielkiego chochlika za dworcem"
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "Chase off the giant imp behind the station"
+      }
+    ]
+  },
+  {
+    "id": "legacy.jobs.horse.end",
+    "kind": "dialogue",
+    "variants": [
+      {
+        "language": "pl",
+        "localHumor": false,
+        "text": "Woźnica klepie konia po szyi. „No, jesteś, łobuzie. Już myślałem, że będę cię szukał po całym Lublinie”.\nOdwraca się do ciebie. „Jak będziesz jechać z Głównego, przypomnij mi się. Pierwszy kurs masz za darmo”."
+      },
+      {
+        "language": "en",
+        "localHumor": false,
+        "text": "The coachman pats the horse’s neck. “There you are, you rascal. I thought I’d have to search all over Lublin for you.”\nHe turns to you. “Next time you need a ride from Lublin Główny, come and find me. Your first ride’s on me.”"
+      }
+    ]
   }
 ]

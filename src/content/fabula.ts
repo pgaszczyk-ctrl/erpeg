@@ -187,6 +187,10 @@ export interface Misja {
   placeId?: string;
   /** Wykonane zadanie można oddać w dowolnej bibliotece (zlecenia towarzystw naukowych). */
   dowolnaBiblioteka?: boolean;
+  /** Stały cel prowadzenia po wykonaniu szkicu. Brak oznacza bibliotekę zleceniodawcy. */
+  wskazanaBiblioteka?: { lat: number; lon: number; nazwa: string };
+  /** Odpowiedź przyjęcia tego zadania zamiast ogólnego „Przyjmuję”. */
+  przyjmij?: string;
   /** Główna nazwa questa (seria), np. „Serce Zębatka”; misje serii łączą się wymaganiami. */
   seria?: string;
   /** Kiedy misja jest widoczna (poziom, poprzednie misje, przedmiot). */
@@ -262,9 +266,10 @@ export const MISJE: Misja[] = [
     id: 'tajemnica_stacji',
     adres: 'Plac Dworcowy 1',
     tytul: 'Tajemnica stacji',
-    opis: 'Woźnica rwie włosy z głowy! Ktoś porwał jego najlepszego konia, a obok wozu znaleźliśmy ślady wielkich, rogatych stóp. Idź za dworzec i odzyskaj zgubę.',
-    zadanie: { typ: 'pokonaj', miejsce: 'Plac Dworcowy 1', ile: 1, wrog: 'wielki_glut', cel: 'Odbij konia z rąk wielkiego chochlika za dworcem' },
-    zakonczenie: 'Koń cały i zdrowy, a ty masz krzepę! Jak będziesz chciał ruszyć w daleki świat, u mnie masz jeden przejazd gratis.',
+    opis: 'Słyszysz? To mój koń. Od pół godziny rży za dworcem. Próbowałem tam zajrzeć, ale ten wielki chochlik o mało mi łba nie urwał. Pomożesz?',
+    przyjmij: 'Przegonię go',
+    zadanie: { typ: 'pokonaj', miejsce: 'Plac Dworcowy 1', ile: 1, wrog: 'wielki_glut', cel: 'Przegoń wielkiego chochlika za dworcem' },
+    zakonczenie: 'Woźnica klepie konia po szyi. „No, jesteś, łobuzie. Już myślałem, że będę cię szukał po całym Lublinie”.\nOdwraca się do ciebie. „Jak będziesz jechać z Głównego, przypomnij mi się. Pierwszy kurs masz za darmo”.',
     nagroda: 50,
     doswiadczenie: 40,
     przedmiot: 'podkowa_szczescia',

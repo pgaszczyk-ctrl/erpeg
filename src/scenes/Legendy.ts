@@ -91,14 +91,30 @@ function tekstury(scene: Phaser.Scene) {
   const ink = '#1e1a24';
   // ---- Borowy ----
   rys('leg-borowy-slad', 14, 8, (p) => { for (let i = 0; i < 4; i++) { p(i * 3, 2 + (i % 2) * 2, 4, 2, ink); p(i * 3 + 1, 2 + (i % 2) * 2, 3, 1, '#7a5a34'); p(i * 3 + 3, 2 + (i % 2) * 2, 1, 1, '#e8d8b0'); } });
-  rys('leg-borowy-0', 10, 12, (p) => { p(4, 0, 2, 12, ink); p(4, 0, 1, 12, '#6e4e30'); p(2, 4, 6, 3, ink); p(3, 4, 4, 2, '#c8b080'); p(2, 7, 1, 3, '#c8b080'); p(7, 7, 1, 2, '#c8b080'); });
-  rys('leg-borowy-1', 12, 6, (p) => { p(0, 3, 6, 2, ink); p(1, 3, 5, 1, '#6e4e30'); p(6, 1, 6, 2, ink); p(6, 1, 5, 1, '#6e4e30'); p(5, 2, 2, 2, '#e8d8b0'); });
-  rys('leg-borowy-2', 10, 8, (p) => { p(1, 4, 8, 4, ink); p(2, 5, 6, 2, '#8a8a90'); p(2, 2, 6, 3, ink); p(3, 2, 4, 2, '#a8a8b0'); p(3, 0, 4, 3, ink); p(4, 0, 2, 2, '#c0c0c8'); });
+  rys('leg-borowy-0', 14, 14, (p) => {
+    for (let i = 0; i < 10; i++) {
+      p(2 + i, 3 + i, 2, 2, '#744c32'); p(11 - i, 3 + i, 2, 2, '#986440');
+    }
+    p(1, 1, 4, 3, '#699847'); p(10, 1, 4, 3, '#8eb44d');
+  });
+  rys('leg-borowy-1', 12, 14, (p) => {
+    p(4, 0, 4, 14, '#6e4e30'); p(2, 2, 1, 10, '#c9884d'); p(9, 1, 1, 10, '#c9884d');
+    p(1, 6, 10, 2, '#e8d8b0');
+  });
+  rys('leg-borowy-2', 10, 14, (p) => {
+    p(2, 0, 6, 14, '#6e4e30'); p(2, 4, 6, 1, ink); p(2, 8, 6, 1, ink);
+    p(6, 8, 4, 1, '#e8d8b0'); p(9, 8, 1, 4, '#e8d8b0');
+  });
   // ---- Baba Wodna ----
   rys('leg-baba_wodna-slad', 6, 8, (p) => { p(1, 3, 4, 5, '#2e4a5a'); p(2, 4, 2, 3, '#4e7a8a'); for (let i = 0; i < 4; i++) p(i + 1, 0 + (i % 2), 1, 2, '#2e4a5a'); });
-  rys('leg-baba_wodna-0', 12, 14, (p) => { p(5, 0, 1, 14, ink); p(7, 2, 1, 12, ink); p(1, 3, 10, 7, ink); p(2, 3, 8, 6, '#e8ecdc'); p(3, 5, 6, 1, '#8ab0c0'); p(2, 8, 2, 2, '#8ab0c0'); });
-  rys('leg-baba_wodna-1', 10, 8, (p) => { p(2, 0, 3, 5, ink); p(3, 0, 1, 2, '#e83a2a'); p(3, 2, 1, 2, '#f0f0f0'); p(5, 4, 5, 1, '#c8c0a0'); p(6, 6, 4, 1, '#c8c0a0'); });
-  rys('leg-baba_wodna-2', 6, 10, (p) => { p(0, 0, 6, 10, ink); p(1, 1, 4, 8, '#5a4636'); for (let y = 2; y < 9; y += 2) { p(1, y, 1, 1, '#c8c8d0'); p(4, y, 1, 1, '#c8c8d0'); } });
+  for (const i of [0, 1, 2]) rys('leg-baba_wodna-' + i, 18, 14, (p) => {
+    p(0, 0, 18, 9, ink); p(1, 1, 16, 7, ['#e8ecdc', '#d2a27a', '#b7cee4'][i]);
+    p(1, 5, 16, 1, '#6688a0');
+    for (let j = 0; j < 8; j++) {
+      if (i === 2 && j !== 0 && j !== 7) continue;
+      p(1 + j * 2, 8, i === 2 ? 2 : 1, i === 2 || (i === 0 && j % 4 === 3) ? 6 : 3, '#e8ecdc');
+    }
+  });
   // ---- Południca ----
   rys('leg-poludnica-slad', 14, 10, (p) => { for (let a = 0; a < 20; a++) { const x = 7 + Math.round(Math.cos(a / 20 * 6.28) * 6), y = 5 + Math.round(Math.sin(a / 20 * 6.28) * 4); p(x, y, 1, 1, '#a88a3a'); } p(5, 4, 4, 2, '#c8a858'); });
   rys('leg-poludnica-0', 12, 8, (p) => { for (let a = 0; a < 12; a++) { const x = 6 + Math.round(Math.cos(a / 12 * 6.28) * 4.5), y = 4 + Math.round(Math.sin(a / 12 * 6.28) * 3); p(x - 1, y - 1, 2, 2, a % 3 ? '#e02a2a' : '#4a8a2a'); } });
@@ -360,7 +376,8 @@ export class Legendy {
 
   private znak(m: Miejsce, z: Miejsce['znaki'][number]) {
     const O = OPISY_LEGEND[m.legenda];
-    this.host.dialog(LEGENDY_TEKSTY.znakTytul, O.znaki[z.nr].opis(), [LEGENDY_TEKSTY.wybierz, LEGENDY_TEKSTY.inny], (i) => {
+    const znak = O.znaki[z.nr];
+    this.host.dialog(LEGENDY_TEKSTY.znakTytul, znak.opis(), [znak.wybierz?.() ?? LEGENDY_TEKSTY.wybierz, LEGENDY_TEKSTY.inny], (i) => {
       if (i !== 0 || m.stan !== 'proba') return;
       m.stan = z.dobry ? 'droga' : 'gniew';
       this.zapisz(m);

@@ -151,7 +151,7 @@ try {
       await wybierz(0);
       if (m.legenda === 'poludnica') {
         const d = await game(() => window.__ostatni?.buttons ?? []);
-        const dobre = ['Pokrzywa', 'W samo południe', 'Z mąki ze zboża', 'Odpoczywa w cieniu i pije wodę', 'Słońce'];
+        const dobre = ['Wydłuży się', 'Dwa funty', 'Dziadek, ojciec i syn'];
         await wybierz(new RegExp('^(' + dobre.join('|') + ')$'));
         console.log('pytanie Południcy', JSON.stringify(d));
       }

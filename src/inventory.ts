@@ -821,16 +821,25 @@ export function takeFruit(f: Owoc, n: number): boolean {
   return true;
 }
 
-/** Eats `n` edible things, cheapest first; false if there are not enough. */
-export function eatFruit(n: number): boolean {
-  if (totalFruit() < n) return false;
+/** Exact, read-only preview for the alchemist and for healing. */
+export function planFruit(n: number) {
+  if (!Number.isSafeInteger(n) || n < 0) return null;
+  const plan: { kind: Owoc; n: number }[] = [];
   const kinds = (Object.keys(OWOCE) as Owoc[]).filter((f) => OWOCE[f].jadalne).sort((a, b) => OWOCE[a].cena - OWOCE[b].cena);
-  for (const f of kinds) {
-    const take = Math.min(n, fruitCount(f));
-    if (take) takeFruit(f, take);
+  for (const kind of kinds) {
+    const take = Math.min(n, fruitCount(kind));
+    if (take) plan.push({ kind, n: take });
     n -= take;
     if (!n) break;
   }
+  return n ? null : plan;
+}
+
+/** Eats `n` edible things, cheapest first; false if there are not enough. */
+export function eatFruit(n: number): boolean {
+  const plan = planFruit(n);
+  if (!plan) return false;
+  for (const item of plan) takeFruit(item.kind, item.n);
   return true;
 }
 
