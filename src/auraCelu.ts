@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
 
-// „You are there” without a word (owner, 23 Dec 2026): the place the arrow led to gives off a soft golden glow that
-// grows to twice its size, blinks, and folds up into the middle of its door.
+// „You are there” without a word (owner, 23 Dec 2026): the place the arrow led to gives off a blurred golden glow,
+// at most half as big again as itself; it pulses twice and folds up into the middle of its door.
 
 export const AURA_CELU = {
-  rosnieMs: 420, mrugaMs: 560, zwijaMs: 620,
+  rosnieMs: 350, pulsMs: 480, zwijaMs: 600,
+  /** Where the visible glow ends, times the place's size (the blur's reach counted in). */
+  najwiecej: 1.5, zasiegRozmycia: 7,
+  /** Blur of the rim and of the body, map px. */
+  rozmycie: 11,
   /** A house up to this big (half its longer side, map px) glows in its own shape; in a larger block only the entrance. */
   maksDom: 46,
   /** The entrance's (or a bare spot's) glow before it grows, map px. */
   promien: 17,
   /** How far the walls stand up the screen: the glow surrounds the whole house, not just its footprint. */
   sciana: { x: -4, y: -13 },
-  kolor: '255,205,80', jasny: '255,246,205', glebokosc: 1_045_000,
+  kolor: '255,205,80', jasny: '255,232,160', glebokosc: 1_045_000,
 };
 
 type P = { x: number; y: number };
@@ -44,33 +48,35 @@ export function auraCelu(scene: Phaser.Scene, drzwi: P, obrys: number[] | null) 
   } else pts = otoczka(pts);
   const s = srodek();
 
-  // The glow once, drawn at its full (double) size: a soft body, brighter towards the rim, melting away outside.
-  const rozlew = 17, W = Math.ceil(s.w * 4 + rozlew * 2), H = Math.ceil(s.h * 4 + rozlew * 2);
+  const rozmiar = Math.max(1.05, A.najwiecej - A.zasiegRozmycia / Math.min(s.w, s.h));
+  // The glow once, at its full size, with no line anywhere: only the blurred shadows of the shape land on the canvas.
+  const rozlew = A.rozmycie * 1.6, W = Math.ceil((s.w * rozmiar + rozlew) * 2), H = Math.ceil((s.h * rozmiar + rozlew) * 2);
   const klucz = `aura-celu-${Date.now()}`;
   const tex = scene.textures.createCanvas(klucz, W, H);
   if (!tex) return;
   const g = tex.getContext();
+  const POZA = W * 3; // the shape itself stays off the canvas
   const sciezka = (f: number) => {
-    const n = pts.length, p = pts.map((q) => ({ x: W / 2 + (q.x - s.x) * f, y: H / 2 + (q.y - s.y) * f }));
+    const n = pts.length, p = pts.map((q) => ({ x: W / 2 - POZA + (q.x - s.x) * f, y: H / 2 + (q.y - s.y) * f }));
     g.beginPath();
     // Rounded corners: through the middles of the sides.
     for (let i = 0; i <= n; i++) { const a = p[i % n], b = p[(i + 1) % n], m = [(a.x + b.x) / 2, (a.y + b.y) / 2] as const; if (i) g.quadraticCurveTo(a.x, a.y, ...m); else g.moveTo(...m); }
     g.closePath();
   };
   g.lineJoin = 'round';
-  sciezka(2);
-  g.fillStyle = `rgba(${A.kolor},.16)`;
+  g.shadowOffsetX = POZA;
+  g.shadowBlur = A.rozmycie;
+  sciezka(rozmiar);
+  g.shadowColor = `rgba(${A.kolor},.3)`;
   g.fill();
-  for (let i = 10; i >= 1; i--) { sciezka(2); g.lineWidth = i * 2.9; g.strokeStyle = `rgba(${A.kolor},${0.085 - i * 0.004})`; g.stroke(); }
-  sciezka(2);
-  g.lineWidth = 1.6;
-  g.strokeStyle = `rgba(${A.jasny},.75)`;
+  g.lineWidth = 7;
+  g.shadowColor = `rgba(${A.jasny},.7)`;
   g.stroke();
   tex.refresh();
 
   const obraz = scene.add.image(s.x, s.y, klucz).setDepth(A.glebokosc).setName('aura-celu').setAlpha(0);
   obraz.once('destroy', () => scene.textures.remove(klucz));
-  const razem = A.rosnieMs + A.mrugaMs + A.zwijaMs, E = Phaser.Math.Easing;
+  const razem = A.rosnieMs + A.pulsMs * 2 + A.zwijaMs, E = Phaser.Math.Easing;
   // Reduced motion: it only shines and fades, nothing grows or folds.
   const spokojnie = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const licz = { t: 0 };
@@ -79,9 +85,15 @@ export function auraCelu(scene: Phaser.Scene, drzwi: P, obrys: number[] | null) 
     onUpdate: () => {
       const t = licz.t;
       if (spokojnie) { obraz.setAlpha(Math.sin((Math.PI * t) / razem)); return; }
-      if (t < A.rosnieMs) { const u = t / A.rosnieMs; obraz.setScale(0.5 + 0.5 * E.Back.Out(u)).setAlpha(Math.min(1, u * 2)); return; }
-      if (t < A.rosnieMs + A.mrugaMs) { obraz.setScale(1).setAlpha(0.6 + 0.4 * Math.cos(((t - A.rosnieMs) / A.mrugaMs) * Math.PI * 4)); return; } // two blinks
-      const u = E.Cubic.In((t - A.rosnieMs - A.mrugaMs) / A.zwijaMs);
+      const maly = 1 / rozmiar; // the place's own size
+      if (t < A.rosnieMs) { const u = t / A.rosnieMs; obraz.setScale(maly + (1 - maly) * E.Sine.Out(u)).setAlpha(u); return; }
+      const p = t - A.rosnieMs;
+      if (p < A.pulsMs * 2) { // two pulses: it draws in and dims, then swells back
+        const c = (1 - Math.cos((p / A.pulsMs) * Math.PI * 2)) / 2;
+        obraz.setScale(1 - (1 - maly) * c).setAlpha(1 - 0.6 * c);
+        return;
+      }
+      const u = E.Cubic.In((p - A.pulsMs * 2) / A.zwijaMs);
       obraz.setAlpha(1).setScale(Math.max(0.02, 1 - u)).setPosition(s.x + (drzwi.x - s.x) * u, s.y + (drzwi.y - s.y) * u);
     },
     onComplete: () => obraz.destroy(),

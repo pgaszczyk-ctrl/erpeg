@@ -165,7 +165,7 @@ try {
   await klik('.mm-usun');
   await page.waitForTimeout(200);
   assert.ok(!(await gwiazdka()), 'deleted');
-  // Arriving where „Prowadź” led: no words, the place glows at twice its size, blinks and folds into its door.
+  // Arriving where „Prowadź” led: no words, the place glows (at most 1.5× its size), pulses twice and folds into its door.
   await klik('[data-mm-zamknij]');
   const cel = await page.evaluate((dom) => { const g = window.__game.scene.getScene('game'), p = g.player, m = g.city.places.filter((q) => q.kind === 'shop' && q.building?.rings?.length && (!dom || Math.max(q.building.x1 - q.building.x0, q.building.y1 - q.building.y0) < 60)).sort((a, b) => Math.hypot(a.door.x - p.x, a.door.y - p.y) - Math.hypot(b.door.x - p.x, b.door.y - p.y))[0];
     g.prowadzDo({ nazwa: m.name, ...g.city.toLatLon(m.door.x, m.door.y), rodzaj: 'cel', km: 0 }, true); g.tweens.timeScale = 0.15; window.__toasty = []; const t = g.toast.bind(g); g.toast = (...a) => { window.__toasty.push(a[0]); return t(...a); };
