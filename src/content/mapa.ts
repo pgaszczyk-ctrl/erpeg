@@ -1,48 +1,37 @@
 // ============================================================================
-//  EKRAN MAPY (🗺 albo M): przybliżenia i kontury do widoku województwa i kraju.
+//  EKRAN MAPY (🗺 albo M): przybliżenia i co na którym widać.
 // ============================================================================
 
-/** Przybliżenia od najbliższego. `r` = promień widoku w metrach (miasto), albo widok województwa / kraju. */
-export const SKALE_MAPY: ({ rodzaj: 'miasto'; r: number; nazwa?: string } | { rodzaj: 'wojewodztwo' | 'kraj' })[] = [
-  { rodzaj: 'miasto', r: 600 },
-  { rodzaj: 'miasto', r: 1500 },
-  // Całe miasto (Lublin ma ok. 12–14 km średnicy); podpis = nazwa mapy, na której jesteśmy.
-  { rodzaj: 'miasto', r: 7000, nazwa: 'miasto' },
-  { rodzaj: 'wojewodztwo' },
-  { rodzaj: 'kraj' },
+/**
+ * Przybliżenia od najbliższego (przebudowa mapy, właściciel, 23.12.2026: „każdy poziom jest nieczytelny”): każdy
+ * poziom ma jedno zadanie i pokazuje tylko to, co do niego potrzebne. `km` = połowa krótszego boku widoku.
+ *  - ulice, dzielnica: mapa gry; `ulice` = najmniejsza waga ulicy z podpisem (2 = też boczne, 3 = większe i deptaki);
+ *  - miasto, okolica, świat: z ogólnych kafli mapy świata, tak samo dla każdego miejsca na Ziemi; `nazwy` = o ile
+ *    dokładniejsze kafle dają nazwy, `warstwy` = które przełączniki tu działają (reszta ikon dopiero z bliska).
+ */
+export type PoziomMapy = {
+  id: 'ulice' | 'dzielnica' | 'miasto' | 'okolica' | 'swiat';
+  nazwa: { pl: string; en: string };
+  km: number;
+  ulice?: number;
+  nazwy?: number;
+  warstwy?: string[];
+};
+export const SKALE_MAPY: PoziomMapy[] = [
+  { id: 'ulice', nazwa: { pl: 'Ulice', en: 'Streets' }, km: 0.35, ulice: 2 },
+  { id: 'dzielnica', nazwa: { pl: 'Dzielnica', en: 'District' }, km: 0.9, ulice: 3 },
+  { id: 'miasto', nazwa: { pl: 'Miasto', en: 'City' }, km: 5, nazwy: 0, warstwy: ['zadania', 'podroz'] },
+  { id: 'okolica', nazwa: { pl: 'Okolica', en: 'Region' }, km: 60, nazwy: 0, warstwy: ['podroz'] },
+  { id: 'swiat', nazwa: { pl: 'Świat', en: 'World' }, km: 400, nazwy: 1, warstwy: [] },
 ];
 
 /**
- * Widoki „Okolica” i „Kraj / świat” (właściciel, 13.10.2026: „ma się centrować na fragment mapy, w którym
- * jesteśmy i który znamy”): okolica = koło `km` wokół bohatera; kraj = tyle, by zmieścić wszystko, co
- * znamy (najmniej `minKm`, najwyżej `maksKm`), ze środkiem pośrodku poznanych miejsc.
- * Poznany teren pokazujemy orientacyjnie – plamami w kratkach `kratkaKm`, nie dokładną trasą.
+ * Widok „Świat” (właściciel, 13.10.2026: „ma się centrować na fragment mapy, w którym jesteśmy i który znamy”):
+ * tyle, by zmieścić wszystko, co znamy (najmniej `minKm`, najwyżej `maksKm`), ze środkiem na bohaterze.
+ * Poznany teren pokazujemy orientacyjnie – plamami w kratkach, nie dokładną trasą.
  */
-export const OKOLICA = { km: 135, kratkaKm: 2 };
-export const KRAJ_WIDOK = { minKm: 400, maksKm: 6000, zapas: 1.25, kratkaKm: 8 };
-
-/** Miasta wojewódzkie (widok kraju: kropka, gdy bohater tam był – w promieniu `odwiedzoneKm`). */
-export const MIASTA_WOJEWODZKIE: { nazwa: string; lat: number; lon: number }[] = [
-  { nazwa: 'Warszawa', lat: 52.2297, lon: 21.0122 },
-  { nazwa: 'Kraków', lat: 50.0647, lon: 19.945 },
-  { nazwa: 'Łódź', lat: 51.7592, lon: 19.456 },
-  { nazwa: 'Wrocław', lat: 51.1079, lon: 17.0385 },
-  { nazwa: 'Poznań', lat: 52.4064, lon: 16.9252 },
-  { nazwa: 'Gdańsk', lat: 54.352, lon: 18.6466 },
-  { nazwa: 'Szczecin', lat: 53.4285, lon: 14.5528 },
-  { nazwa: 'Bydgoszcz', lat: 53.1235, lon: 18.0084 },
-  { nazwa: 'Toruń', lat: 53.0138, lon: 18.5984 },
-  { nazwa: 'Lublin', lat: 51.2465, lon: 22.5684 },
-  { nazwa: 'Białystok', lat: 53.1325, lon: 23.1688 },
-  { nazwa: 'Katowice', lat: 50.2649, lon: 19.0238 },
-  { nazwa: 'Kielce', lat: 50.8661, lon: 20.6286 },
-  { nazwa: 'Olsztyn', lat: 53.7784, lon: 20.4801 },
-  { nazwa: 'Opole', lat: 50.6751, lon: 17.9213 },
-  { nazwa: 'Rzeszów', lat: 50.0412, lon: 21.9991 },
-  { nazwa: 'Zielona Góra', lat: 51.9356, lon: 15.5062 },
-  { nazwa: 'Gorzów Wielkopolski', lat: 52.7368, lon: 15.2288 },
-];
-export const ODWIEDZONE_KM = 20;
+export const KRAJ_WIDOK = { minKm: 400, maksKm: 6000, zapas: 1.25 };
+export const POZNANE_KRATKA_KM = { miasto: 0.15, okolica: 2, swiat: 8 };
 
 /**
  * Pieszo między mapą Lublina a mapą świata (zgłoszenia 45, 47, 48, 50): kto dojdzie do Lublina z innego

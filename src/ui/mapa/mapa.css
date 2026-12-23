@@ -1,0 +1,64 @@
+/* The map screen (ui/minimap.ts). `html body` + !important only against the shared comic layer in index.html. */
+#minimap { flex-direction: row !important; align-items: stretch !important; justify-content: stretch !important; gap: 0 !important;
+  background: #1e1a24 !important; user-select: none; -webkit-user-select: none; }
+#minimap .mm-pole { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
+html body #minimap canvas { display: block; }
+html body #minimap .mm-pole > canvas { position: absolute; inset: 0; width: 100%; height: 100%; border: 0 !important; box-shadow: none !important; }
+
+#minimap .mm-panel { flex: 0 0 216px; display: flex; flex-direction: column; gap: 8px; padding: 10px; box-sizing: border-box; overflow-y: auto;
+  background: #241a12; box-shadow: inset 3px 0 0 var(--ink), inset 5px 0 0 #b8893b; padding-left: 15px;
+  padding-right: max(10px, env(safe-area-inset-right)); }
+html body #minimap .mm-zamknij { min-height: 44px; font: inherit; font-size: 18px; background: #c9953f !important; color: #2a1608 !important;
+  text-shadow: none !important; box-shadow: var(--mosiadz) !important; cursor: pointer; }
+#minimap .mm-warstwy { display: flex; flex-direction: column; gap: 5px; }
+html body #minimap .mm-warstwa { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 3px 8px; font: inherit; font-size: 16px; line-height: 1.05;
+  text-align: left; cursor: pointer; background: #1a120c !important; color: #a8957a !important; box-shadow: inset 2px 2px 0 rgba(0,0,0,.4) !important; text-shadow: none !important; }
+#minimap .mm-warstwa canvas { flex: none; width: 33px; height: 30px; image-rendering: pixelated; filter: grayscale(1); opacity: .45; cursor: inherit; }
+html body #minimap .mm-warstwa[aria-pressed="true"] { background: #4a3520 !important; color: #fbecc8 !important; box-shadow: inset 4px 0 0 #f0c66a, inset 0 -2px 0 #2a1c10 !important; }
+#minimap .mm-warstwa[aria-pressed="true"] canvas { filter: none; opacity: 1; }
+#minimap .mm-warstwa.mm-zbliska { opacity: .42; }
+#minimap .mm-podpowiedz { margin: 2px 0 0; font-size: 14px; line-height: 1.2; color: #cdb88e; }
+#minimap .mm-podpowiedz:empty { display: none; }
+
+#minimap .mm-gdzie { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 12px; max-width: min(62%, 420px); padding: 6px 12px 7px; pointer-events: none;
+  display: flex; flex-direction: column; background: #241a12; color: #fbecc8; box-shadow: var(--ramka2), 0 0 0 4px #b8893b, 4px 4px 0 4px rgba(0,0,0,.35); }
+#minimap .mm-gdzie b { font-family: 'Jersey Exp Gruby', 'Jersey Exp', sans-serif; font-weight: normal; font-size: 21px; line-height: 1.1; }
+#minimap .mm-gdzie span { font-size: 15px; color: #d9c08e; }
+
+#minimap .mm-bar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); gap: 0; background: #241a12; box-shadow: var(--ramka2), 0 0 0 4px #b8893b, 4px 4px 0 4px rgba(0,0,0,.35); }
+html body #minimap .mm-bar button { width: auto; height: 44px; min-width: 44px; padding: 0 12px; font: inherit; font-size: 17px; cursor: pointer; border: 0 !important; background: transparent !important;
+  color: #d9c08e !important; box-shadow: none !important; text-shadow: none !important; }
+html body #minimap .mm-bar .mm-krok { font-size: 26px; color: #f0c66a !important; }
+html body #minimap .mm-bar button:disabled { opacity: .3; cursor: default; }
+html body #minimap .mm-bar .mm-poziom[aria-pressed="true"] { background: #c9953f !important; color: #2a1608 !important; }
+html body #minimap .mm-domnie { position: absolute; right: 14px; bottom: 14px; min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; cursor: pointer; }
+#minimap .mm-domnie[hidden] { display: none; }
+#minimap .mm-rada { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3; cursor: pointer; width: max-content; max-width: min(520px, 92%); box-sizing: border-box;
+  color: #fff3ce; background: #272224; border: 2px solid #171519; padding: 6px 10px; font-size: 15px; line-height: 1.25; text-align: center; }
+#minimap button:focus-visible { outline: 3px solid #fff3ce; outline-offset: -3px; }
+
+#minimap .mm-karta { z-index: 2; box-sizing: border-box; width: max-content; min-width: 210px; max-width: min(92%, 360px); max-height: 88%; }
+#minimap .mm-karta .mm-lista { flex-direction: column; justify-content: flex-start; gap: 5px; overflow-y: auto; min-height: 0; }
+html body #minimap .mm-karta .mm-pozycja { flex: none; display: flex; align-items: center; gap: 9px; text-align: left; padding: 2px 9px; background: #3a2918 !important; color: #fbecc8 !important; box-shadow: none !important; }
+#minimap .mm-pozycja canvas { flex: none; width: 22px; height: 20px; image-rendering: pixelated; }
+#minimap .mm-pozycja span { opacity: 1; }
+
+/* Phones lying down: the same, tighter – all eight switches fit without scrolling at 360 px. */
+#minimap.mm-maly .mm-panel { flex-basis: 178px; gap: 4px; padding-top: 5px; padding-bottom: 5px; }
+#minimap.mm-maly .mm-warstwy { flex: 1 1 auto; gap: 3px; min-height: 0; }
+html body #minimap.mm-maly .mm-warstwa { flex: 1 1 0; min-height: 34px; padding: 0 6px; gap: 7px; font-size: 15px; }
+#minimap.mm-maly .mm-warstwa canvas { width: 22px; height: 20px; }
+html body #minimap.mm-maly .mm-zamknij { flex: none; min-height: 40px; }
+#minimap.mm-maly .mm-podpowiedz { display: none; }
+#minimap.mm-maly .mm-gdzie b { font-size: 18px; }
+#minimap.mm-maly .mm-gdzie span { font-size: 13px; }
+html body #minimap.mm-maly .mm-bar button { padding: 0 9px; font-size: 16px; }
+
+/* Upright: the switches go under the map, two in a row. */
+#minimap.mm-pion { flex-direction: column !important; }
+#minimap.mm-pion .mm-panel { flex: 0 0 auto; padding: 10px 8px 8px; box-shadow: inset 0 3px 0 var(--ink), inset 0 5px 0 #b8893b; }
+#minimap.mm-pion .mm-warstwy { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+html body #minimap.mm-pion .mm-warstwa { min-height: 44px; }
+#minimap.mm-pion .mm-zamknij { order: 2; }
+html body #minimap.mm-pion .mm-bar button { padding: 0 6px; min-width: 36px; }
+#minimap.mm-pion .mm-domnie { bottom: 72px; }

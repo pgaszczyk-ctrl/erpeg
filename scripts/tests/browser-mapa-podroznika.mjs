@@ -16,10 +16,10 @@ try {
   const errors = [];
   await context.route('**/*.supabase.co/**', (route) => {
     const path = new URL(route.request().url()).pathname;
-    let body = null;
-    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save: { coins: 1000, story: { st: 'koniec', walked: 99 } }, exp: 0, dead: false, died_at: null, age: 9 } };
-    if (path.endsWith('/game_settings')) body = {};
-    if (path.endsWith('/game_content') || path.endsWith('/school_quizzes') || path.endsWith('/game_ports')) body = [];
+    let body = true; // also the newer save calls: null opens „Ponów zapis” and pauses the game
+    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save: { wersjaExp: 2, coins: 1000, story: { st: 'koniec', walked: 99 } }, exp: 0, dead: false, died_at: null, konto: true, age: 9 } };
+    if (/game_settings|game_stwory/.test(path)) body = {};
+    if (path.endsWith('/game_content') || /kurier_wiesci|my_characters/.test(path) || path.endsWith('/school_quizzes') || path.endsWith('/game_ports')) body = [];
     if (path.endsWith('/server_now')) body = new Date().toISOString();
     if (path.endsWith('/weather')) body = { cell: 'test', at: new Date().toISOString(), h: [] };
     if (path.endsWith('/save_game') || path.endsWith('/heartbeat')) body = true;
@@ -28,18 +28,20 @@ try {
   // One cell of the world's stations (until the „World stations” workflow has made the real ones).
   await context.route((u) => u.pathname.endsWith('/dworce/index.json'), (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ komorki: ['25_11'] }) }));
   await context.route((u) => u.pathname.endsWith('/dworce/25_11.json'), (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify([['Świdnik Miasto', 51.2236, 22.6966, 'k'], ['Dworzec Lublin', 51.2458, 22.5543, 'a'], ['Daleko Stąd', 50.2, 23.9, 'k']]) }));
+  await context.addInitScript(() => { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'ANGELIKA' })); localStorage.setItem('exp-instalacja-proponowana', '1'); });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`http://127.0.0.1:4173/?lang=pl&pogoda=czysto${process.env.URL_EXTRA ?? ''}#postac=Jam&kod=ANGELIKA`);
+  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 4173}/?lang=pl&pogoda=czysto${process.env.URL_EXTRA ?? ''}`);
+  await page.getByRole('button', { name: /Kontynuuj|▶ Jam/ }).click({ timeout: 40000 });
   await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 120000 });
 
   // Without the map: the wide view says where to get one.
   await page.evaluate(() => window.__game.scene.getScene('ui').openMap());
   await page.waitForSelector('#minimap');
-  await page.evaluate(() => { for (let i = 0; i < 6; i++) document.querySelectorAll('#minimap .mm-bar button')[1].click(); for (let i = 0; i < 3; i++) document.querySelector('#minimap .mm-bar button').click(); });
+  await page.evaluate(() => { document.querySelector('[data-mm="3"]').click(); });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'work/mapa-bez.png' });
-  await page.evaluate(() => [...document.querySelectorAll('#minimap .mm-bar button')].at(-1).click());
+  await page.evaluate(() => document.querySelector('[data-mm-zamknij]').click());
 
   // Buying it at a coachman (the dialog's button).
   await page.evaluate(() => {
@@ -68,7 +70,7 @@ try {
   await page.waitForTimeout(800);
   await page.evaluate(() => window.__game.scene.getScene('ui').openMap());
   await page.waitForSelector('#minimap');
-  await page.evaluate(() => { for (let i = 0; i < 6; i++) document.querySelectorAll('#minimap .mm-bar button')[1].click(); for (let i = 0; i < 3; i++) document.querySelector('#minimap .mm-bar button').click(); });
+  await page.evaluate(() => { document.querySelector('[data-mm="3"]').click(); });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'work/mapa-okolica.png' });
   // A tap on Świdnik's icon.
@@ -102,7 +104,7 @@ try {
   // The closest view: hubs out of sight sit at the edge with their distance, and can be tapped too.
   await page.evaluate(() => window.__game.scene.getScene('ui').openMap());
   await page.waitForSelector('#minimap');
-  await page.evaluate(() => { for (let i = 0; i < 6; i++) document.querySelectorAll('#minimap .mm-bar button')[1].click(); });
+  await page.evaluate(() => { document.querySelector('[data-mm="0"]').click(); });
   await page.waitForFunction(() => (window.__mm?.() ?? []).length >= 2, null, { timeout: 30000 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: 'work/mapa-blisko.png' });
