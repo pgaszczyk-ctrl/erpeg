@@ -53,7 +53,9 @@ try {
     await page.locator('#character .zp-pasek').waitFor();
     assert.equal(await page.evaluate(() => window.__gear.bag.filter(Boolean).length), 2, 'only items in the backpack');
     assert.match(await page.locator('#character [data-widok=plecak]').innerText(), /2\/20/);
+    assert.deepEqual(await page.locator('#character .zp-zakladka').evaluateAll(b => b.map(x => [x.ariaLabel, x.innerText.trim()])), [['Plecak 2/20', '2/20'], ['Zbiory', ''], ['Trofea', '']], 'pictures instead of words');
     await page.waitForTimeout(400);
+    assert(await page.locator('#character .zp-ikona img').evaluateAll(a => a.length === 5 && a.every(i => i.naturalWidth > 0)), 'tab pictures load');
     const siatka = () => page.locator('#character .sl-bag').evaluate(e => { const b = e.closest('.k-body'); return { h: e.offsetHeight, w: e.offsetWidth, scroll: b.scrollHeight - b.clientHeight }; });
     const g0 = await siatka();
     await zdjecie('kufer-plecak');
@@ -92,6 +94,7 @@ try {
     await page.waitForTimeout(600);
     const miesciSie = async () => assert(await page.evaluate(() => { const b = document.querySelector('#shop .s26-box'); return b.scrollHeight <= b.clientHeight + 1 && b.scrollWidth <= b.clientWidth + 1; }), 'the shop fits');
     await miesciSie();
+    assert(await page.locator('#shop .zp-zakladka').evaluateAll(a => a.every(b => b.scrollWidth <= b.clientWidth)), 'the tabs fit their pictures and the count');
     await zdjecie('sklep-plecak');
     assert(!/limit/i.test(await page.locator('#shop').innerText()), 'no "bez limitu" text');
     await klik('#shop [data-widok=zbiory]');

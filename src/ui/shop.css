@@ -180,6 +180,8 @@
   #shop .s26-stock { max-height:calc(var(--sl) * 3 + 12px); }
 }
 @container (width < 740px) {
+  #shop .zp-ikona { --ik:22px; }
+  #shop .zp-zakladka { gap:2px; padding:1px; font-size:12px; }
   #shop .s26-detail .s26-quantity .s26-maks { width:auto; }
   #shop .s26-ammo > span { display:none; }
   #shop .s26-line, #shop .s26-line button { font-size:12px; }
