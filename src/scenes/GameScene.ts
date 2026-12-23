@@ -1,5 +1,7 @@
 import { Porty } from '../porty/index';
 import { porty, mapyPortow } from '../porty/registry';
+import { KAMIEN, KAMIEN_TEKSTY } from '../content/kamienTeleportacji';
+import { kamien, ladowisko, odczytajWspolrzedne, type LatLon } from '../teleport';
 import {crystalMap,world as astralWorld} from '../astral/map';
 import {bindRift,astral} from '../astral/client';
 import { malujDom, skosDomu } from '../map/szyldDomu';
@@ -2239,6 +2241,7 @@ export class GameScene extends Phaser.Scene {
     });
     const artillery=this.artillery;this.events.once('shutdown',()=>artillery?.destroy());
     this.replayAbandoned();
+    void this.przygotujKamien();
     if (!demo.on && (this.covered || remainingProtection)) this.startProtection(this.covered ? 5 : remainingProtection);
     if (this.walkedIn) this.toast(this.walkedIn, 4000);
     this.walkedIn = null;
@@ -9340,7 +9343,7 @@ export class GameScene extends Phaser.Scene {
     const description = tx('W lesie lub na polu otwórz Kufer i wybierz „Śpij i zakończ grę”. Śpiwór nie zajmuje miejsca w plecaku.',
       'In a forest or field, open the Trunk and choose “Sleep and exit”. Sleeping bags take up no backpack slots.');
     // The axe: buy one, or sharpen a blunt one.
-    const toolItems = [ ...(this.sellsAxe(p) ? [item('siekiera')!] : []), item('kilof')! ].filter(it => !owns(it.id));
+    const toolItems = [ ...this.kamienWSklepie(), ...(this.sellsAxe(p) ? [item('siekiera')!] : []), item('kilof')! ].filter(it => !owns(it.id));
     const fixes = repairable().filter(id => item(id)?.miejsce === 'bron');
     const tools: [string, () => void][] = toolItems.map(it => [this.label(it), () => this.buy(it)]);
     const entries: ShopEntry[] = [
@@ -9675,6 +9678,105 @@ export class GameScene extends Phaser.Scene {
       this.walkOnto(ll, target.id === 'lublin' ? '🏰 Wchodzisz do Lublina.' : '🌍 Idziesz dalej.');
     }).catch(() => { this.crossAt = this.time.now + 10_000; })
       .finally(() => { this.checkingBorder = false; });
+  }
+
+  // ---------------------------------------------------------------- the testers' teleport stone (content/kamienTeleportacji.ts)
+
+  /** Asks the server once per login who may have the stone; the one it was given to finds it in the backpack. */
+  private async przygotujKamien() {
+    const token = session.token;
+    if (demo.on || makieta || !token) return;
+    if (kamien.token !== token) {
+      try {
+        const stan = await api.kamienTeleportacji(token);
+        if (session.token !== token) return;
+        Object.assign(kamien, { token, stan });
+      } catch { return; } // offline: asked again on the next map
+    }
+    if (kamien.stan !== 'dar' || session.flagi[KAMIEN] || !this.sys.isActive() || artilleryTransit.active) return;
+    if (!owns(KAMIEN) && !addItem(KAMIEN)) return; // a full backpack: every shop sells it, and it is tried again at the next login
+    session.flagi[KAMIEN] = 1;
+    this.gearChanged();
+    this.save(true);
+    this.time.delayedCall(4500, () => this.toast(KAMIEN_TEKSTY.prezent, 6000));
+  }
+
+  /** What stands in the way of the stone right now ('' = nothing). */
+  private kamienNie(): string {
+    if (!kamien.stan) return KAMIEN_TEKSTY.niedostepny;
+    if (this.inCombat() || this.musicState()?.combat) return tx('Nie w trakcie walki!', 'Not during combat!');
+    if (this.loch || mapyPortow.get(this.city.id)?.virtual) return tx('Najpierw wyjdź na powierzchnię.', 'Go back to the surface first.');
+    if (this.pojazd) return tx('Najpierw zsiądź.', 'Dismount first.');
+    if (this.leaving || this.travelling || this.player.isDead || this.wHali || this.nocleg || this.story.busy || this.czynnosc ||
+        this.witam || demo.on || makieta || artilleryTransit.active || loadingGame()) return tx('Nie teraz.', 'Not right now.');
+    return '';
+  }
+
+  /** „Użyj” in the backpack: coordinates as copied from Google, then the nearest place where the hero can stand. */
+  async uzyjKamienia() {
+    const nie = owns(KAMIEN) ? this.kamienNie() : KAMIEN_TEKSTY.niedostepny;
+    if (nie) return this.toast(nie, 2500);
+    if (this.scene.isPaused()) return;
+    this.scene.pause();
+    let cel: LatLon | null = null;
+    try {
+      let tekst = '', info = KAMIEN_TEKSTY.pytanie;
+      while (!cel) {
+        const t = await askText(KAMIEN_TEKSTY.okno, info, '51.2477, 22.5678', { value: tekst, ok: KAMIEN_TEKSTY.przenies, upper: false });
+        if (!t) break;
+        cel = odczytajWspolrzedne(tekst = t);
+        info = KAMIEN_TEKSTY.zle;
+      }
+    } finally {
+      this.scene.resume();
+      resetKeys();
+    }
+    // resume() is only queued here: the scene still counts as paused until the next frame.
+    if (!cel || !(this.sys.isActive() || this.sys.isPaused())) return;
+    const wciazNie = this.kamienNie();
+    if (wciazNie) return this.toast(wciazNie, 2500);
+    this.teleportuj(cel);
+  }
+
+  /** No ride, no fee, no „metres walked” (the hero is simply made anew on the other map); the hotel stays the load point. */
+  private teleportuj(cel: LatLon) {
+    const token = session.token;
+    this.travelling = true;
+    this.keepFog();
+    this.toast(KAMIEN_TEKSTY.szuka, 4000);
+    const cam = this.cameras.main;
+    cam.fadeOut(700, 0, 0, 0);
+    let czas = 0;
+    const przygotuj = async () => {
+      const w = await ladowisko(cel, getSurfaceMap);
+      if (!w) throw Error(KAMIEN_TEKSTY.brak);
+      // The landing can lie across a map border: the map that owns it takes over, like after a ride.
+      const { city, at } = await surfacePosition({ m: w.city.id, x: w.x, y: w.y });
+      await city.ensure(at.x, at.y, 420 * PX_PER_M);
+      return { city, at };
+    };
+    Promise.race([przygotuj(), new Promise<never>((_, zle) => { czas = window.setTimeout(() => zle(Error(KAMIEN_TEKSTY.dlugo)), 90_000); })])
+      .then(async ({ city, at }) => {
+        if (session.token !== token || !this.sys.isActive() || this.player.isDead) return;
+        session.arrive = { x: at.x, y: at.y };
+        session.tu = { m: city.id, x: at.x, y: at.y };
+        await prepareMap(city);
+        if (session.token !== token || !this.sys.isActive()) return;
+        saveNow(this.player.hp).catch(() => { /* saved again with the next save point */ });
+        this.walkedIn = KAMIEN_TEKSTY.jestes;
+        this.game.registry.set('city', city);
+        this.scene.stop('ui');
+        this.scene.restart();
+      })
+      .catch((e: Error) => {
+        if (session.token !== token || !this.sys.isActive()) return;
+        session.arrive = null;
+        session.tu = this.miejsceZapisu();
+        this.travelling = false;
+        cam.fadeIn(300);
+        this.toast(KAMIEN_TEKSTY.nieUdalo + e.message, 4000);
+      })
+      .finally(() => clearTimeout(czas));
   }
 
   /** Restarts the scene on another map with the hero at (lat, lon) – no coach, no fee. */
@@ -10973,10 +11075,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private label(p: Przedmiot) {
+    if (p.uzycie) return `${p.nazwa} – ${this.cenaDla(p)} monet`;
     const what = p.miejsce === 'bron' ? weaponRows(p, 'buy')[0].join(' ') : p.rodzaj === 'magia' ? `czary +${p.moc}` : p.rodzaj === 'luk' ? `strzały +${p.moc}` : `pancerz ${p.moc}`;
     return `${p.nazwa} – ${this.cenaDla(p)} monet (${what})`;
   }
 
+
+  /** Every shop sells the teleport stone, but only to the testers the server names. */
+  private kamienWSklepie(): Przedmiot[] {
+    return kamien.stan && kamien.token === session.token && !owns(KAMIEN) ? [item(KAMIEN)!] : [];
+  }
 
   private shopStock(p: CityPlace) {
     const offers = this.offers('sklep');
@@ -10984,7 +11092,7 @@ export class GameScene extends Phaser.Scene {
       for (const o of this.offers('biblioteka')) if (!offers.some(q => q.id === o.id)) offers.unshift(o);
     }
     if (this.sellsAxe(p) && !ownsAxe()) offers.unshift(item('siekiera')!);
-    return offers;
+    return [...this.kamienWSklepie(), ...offers];
   }
 
   private openShop(p: CityPlace, _legacyTab = 0) {

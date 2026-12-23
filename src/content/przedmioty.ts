@@ -76,6 +76,8 @@ export interface Przedmiot {
   lancuch?: { magia: number; szansa: number; skoki: number; mnoznik: number; zasiegW: number };
   /** Przedmiot fabularny (np. pączek dla herszta): nic nie daje, służy do misji. */
   fabularny?: boolean;
+  /** Not worn: lies in the backpack and has a „Użyj” button there (the testers' teleport stone). */
+  uzycie?: 'teleport';
   /** Prepared food: heals this many hearts, after potions and edible harvests. */
   leczenie?: number;
   /** Krótki opis pokazywany w karcie postaci. */
@@ -241,6 +243,10 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'zawor_golema', get nazwa() { return tx('Zawór golema', 'Golem valve'); }, miejsce: 'talizman', moc: 2, cena: 0, efekt: 'obrona', get opis() { return tx('Mosiężny zawór z serca rurowego golema, wciąż ciepły. Obrona +2.', 'A brass valve from a pipe golem’s heart, still warm. Defence +2.'); } },
   { id: 'zlota_pilka', nazwa: 'Złota piłka na łańcuszku', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'celnosc', opis: 'Została po Elzecie 10. Noszona jako talizman: trafiasz pewniej (+10% trafień).' },
   { id: 'buty_biegacza', nazwa: 'Buty biegacza', miejsce: 'buty', moc: 2, cena: 0, bieg: 0.1, opis: 'Magiczne buty od Elzeta 10 („Prosto z butiku”). Chodzisz o 10% szybciej.' },
+  // TESTOWY, do usunięcia po testach (content/kamienTeleportacji.ts). „nagroda” = poza zwykłą ofertą; w sklepie widzą go tylko
+  // testerzy wskazani przez serwer (GameScene.shopStock).
+  { id: 'kamien_teleportacji', get nazwa() { return tx('Kamień teleportacji', 'Teleport stone'); }, miejsce: 'talizman', moc: 0, cena: 1, gdzie: 'nagroda', fabularny: true, uzycie: 'teleport',
+    get opis() { return tx('Kamień dla testerów. Podaj mu współrzędne, a przeniesie cię w najbliższe miejsce, gdzie da się stanąć. Nie zużywa się.', 'A stone for testers. Give it coordinates and it takes you to the nearest place where you can stand. It never runs out.'); } },
   { id: 'paczek', nazwa: 'Pączek', miejsce: 'talizman', moc: 0, cena: 0, fabularny: true,
     leczenie: WYTWORCY.paczkarnia.hearts,
     opis: 'Pączek z Dobrej Cukierni. Ktoś łasy na słodycze na pewno go zechce.' },

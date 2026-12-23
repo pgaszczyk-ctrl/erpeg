@@ -9,6 +9,7 @@ import { zakladkiPlecaka, kratkiZakladki, nazwaZasobu, obrazZasobu, pustaZakladk
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
 import { NAMIOT } from '../content/hotele';
+import { KAMIEN_TEKSTY } from '../content/kamienTeleportacji';
 import { efektyKarty } from './efektyKarty';
 import { nazwaFlakonu } from './flakony';
 import { esencja } from '../content/esencje';
@@ -151,6 +152,8 @@ export interface CharacterHost {
   toggleArrow: (id: string) => void;
   showQuestOnMap?: (id: string) => void;
   tent?: TentAction;
+  /** „Użyj” on a backpack item (the testers' teleport stone); the trunk closes first. */
+  uzyj?: (id: string) => void;
   /** Open here (HUD: the character button, gold → Zasoby, the quest line → the quest log). */
   opcje?: [string, () => void][];
   page?: 'eq' | 'gold' | 'party' | 'quests' | 'wyglad';
@@ -511,7 +514,13 @@ function show(host: CharacterHost) {
       };
       opis.prepend(wypij);
     }
-    if (it && !it.pojazd && !it.leczenie) {
+    if (it?.uzycie && at.zone === 'bag' && host.uzyj) {
+      const uzyj = el('button', 'c-btn k-uzyj', KAMIEN_TEKSTY.uzyj) as HTMLButtonElement;
+      uzyj.type = 'button';
+      uzyj.onclick = () => { closeCharacter(); host.uzyj!(it.id); };
+      opis.prepend(uzyj);
+    }
+    if (it && !it.pojazd && !it.leczenie && !it.uzycie) {
       const przycisk = akcja(zalozony ? 'plecak' : 'nos', zalozony ? tx('Zdejmij do plecaka', 'Unequip to backpack') : tx('Załóż', 'Equip'), () => {
         if (at.zone === 'eq') {
           if (gear.equip[at.m] !== it.id) return;

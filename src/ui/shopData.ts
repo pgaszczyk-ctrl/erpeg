@@ -70,7 +70,7 @@ export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy'
     stats.push([tx('Wytrzymałość', 'Durability'), `${left ?? p.wytrzymalosc}/${p.wytrzymalosc}`]);
   }
   const stars = gwiazdkiPrzedmiotu(p.id);
-  const category: ShopCategory = p.pojazd || p.narzedzie ? 'supplies' : p.rodzaj === 'magia' ? 'magic'
+  const category: ShopCategory = p.pojazd || p.narzedzie || p.uzycie ? 'supplies' : p.rodzaj === 'magia' ? 'magic'
     : p.miejsce === 'bron' ? 'weapons' : 'armour';
   return {
     id: `buy:${p.id}`, itemId: p.id, index, name: shopName(p) + (stars ? ` ${'★'.repeat(stars)}` : ''), category, picture: itemPictureUrl(p.id), pictureLarge: itemLargeUrl(p.id),
@@ -130,6 +130,7 @@ const descriptionsEN: Record<string, string> = {
   tarcza_okuta: 'Iron rim and brass boss. Equip in your off hand for +3 defence.',
   helm_rogaty: 'A golden helmet with a nose guard and two white horns.',
   korona: 'A royal reward. Also available with a secret password.',
+  kamien_teleportacji: 'A stone for testers. Give it coordinates and it takes you to the nearest place where you can stand. It never runs out.',
   paczek: 'A doughnut from the bakery. Someone with a sweet tooth would love it.',
   hamburger: 'Made entirely from vegetables. Healing uses potions and edible crops first.',
   podkowa_szczescia: 'Wear it to earn 10% more coins from monsters and gangs.',
@@ -157,7 +158,7 @@ const equipmentEN: Record<string, string> = {
   kolczuga: 'Chain mail', skorzany_helm: 'Leather helmet', zelazny_helm: 'Iron helmet', helm_rogaty: 'Golden horned helmet',
   kapelusz: 'Robin Hood’s hat', czapka_maga: 'Mage’s hat', korona: 'Crown', skorzane_buty: 'Leather boots',
   zelazne_buty: 'Iron boots', kula: 'Glass orb', ksiega: 'Spellbook', ksiega_grimuar: 'Purple grimoire',
-  paczek: 'Doughnut', hamburger: 'Veggie burger', podkowa_szczescia: 'Lucky horseshoe',
+  kamien_teleportacji: 'Teleport stone', paczek: 'Doughnut', hamburger: 'Veggie burger', podkowa_szczescia: 'Lucky horseshoe',
 };
 export function shopName(p: Przedmiot) {
   const name = equipmentEN[p.baza ?? p.id];

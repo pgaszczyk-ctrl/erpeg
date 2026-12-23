@@ -661,7 +661,7 @@ export function addItem(id: string): 'equipped' | 'bag' | false {
   const p = item(id);
   if (!p) return false;
   if (p.pojazd) return false;
-  if (p.leczenie) return storeSlot({ item: id }) ? 'bag' : false;
+  if (p.leczenie || p.uzycie) return storeSlot({ item: id }) ? 'bag' : false;
   if (TALIZMANY.includes(p.miejsce) && storeSlot({ item: id })) return 'bag';
   const m = slotFor(p.miejsce);
   if (!konfliktRak(id, m) && !weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
@@ -684,7 +684,7 @@ export function equipFromBag(index: number) {
   const s = gear.bag[index];
   if (!s || !('item' in s)) return;
   const p = item(s.item);
-  if (!p || p.pojazd || p.leczenie || weaponRequirement(p.id)) return;
+  if (!p || p.pojazd || p.leczenie || p.uzycie || weaponRequirement(p.id)) return;
   const m = slotFor(p.miejsce);
   if (konfliktRak(s.item, m)) return;
   const worn = gear.equip[m];
@@ -922,7 +922,7 @@ export function konfliktRak(id: string, m = item(id)?.miejsce) {
 
 export function fits(id: string, m: Miejsce) {
   const p = item(id);
-  if (!p || p.pojazd || p.leczenie) return false;
+  if (!p || p.pojazd || p.leczenie || p.uzycie) return false;
   if (m === 'dystans' && jednoreczna(p)) return true;
   return TALIZMANY.includes(p.miejsce) ? TALIZMANY.includes(m) : p.miejsce === m;
 }

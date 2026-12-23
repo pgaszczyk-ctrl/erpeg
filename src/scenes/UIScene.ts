@@ -1383,6 +1383,7 @@ export class UIScene extends Phaser.Scene {
       quests: () => game.questLog(), toggleArrow: (id) => game.toggleArrow(id),
       showQuestOnMap: id => { closeCharacter(); this.openMap(id); },
       tent: { ...game.tentSpot(), pitch: () => game.pitchTent() },
+      uzyj: () => void game.uzyjKamienia(),
     });
   }
 
