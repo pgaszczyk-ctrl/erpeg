@@ -20,6 +20,7 @@ import { loadingMapVisible } from '../ui/loadingMap';
 import { tx } from '../i18n';
 import { TEX, artScale } from '../art';
 import { serverNow } from '../journey';
+import { surfaceBindingMatches } from '../map/worldRules';
 import { przerwijNabor, doWznowienia, wznowNabor, NABOR_ID, naborWlaczony, nowyNabor, przejdz, razem, dokumentGotowy, lukCwiczenieZaliczone, mozeZaczac, type NaborState, type EtapNaboru, type MiejsceNaboru } from '../nabor/stan';
 import { planNaboru, planPosterunku, planPlacu, prosto, wolne } from '../nabor/miejsca';
 import { PROLOG_ID } from '../prolog/state';
@@ -194,7 +195,7 @@ export class NaborStrazy {
   }
 
   get s(): NaborState | undefined { return session.story.nabor; }
-  private get tutaj() { const s = this.s; return !!s && s.mapa === this.h.city.id && !this.h.city.loch; }
+  private get tutaj() { const s = this.s; return !!s?.mapa && !this.h.city.loch && surfaceBindingMatches(s.mapa, this.h.city.id, Object.values(s.miejsca)); }
   private punkt(k: MiejsceNaboru): Pt | null { const a = this.s?.miejsca[k]; return a ? this.h.city.fromLatLon(a.lat, a.lon) : null; }
   private get plac() { return this.punkt('plac'); }
   private blisko(p: Pt | null, r = 14 * M) { return !!p && Math.hypot(p.x - this.h.player.x, p.y - this.h.player.y) < r; }

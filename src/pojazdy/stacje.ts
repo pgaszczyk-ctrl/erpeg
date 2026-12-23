@@ -1,6 +1,7 @@
 import { PX_PER_M as M, type CityMap } from '../map/CityMap';
 import { LATARNIE } from '../content/swiat';
 import { boardSpace } from '../tablice/swiatowe';
+import { kluczKratki, kratki } from '../map/sektory';
 import type { Punkt } from './wynajem';
 
 export type Stacja = Punkt & {id:string; kat:number; zrodlo:string};
@@ -9,7 +10,7 @@ export const bok=(p:Punkt,kat:number,d:number)=>({x:p.x+d*Math.sin(kat),y:p.y+d*
 const krok=180*M;
 const drogi=['pedestrian','major','medium','minor','service','track','path'];
 
-function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
+function stojak(city:CityMap,i:number,j:number,numer:string):Stacja|undefined {
   const x0=i*krok,y0=j*krok,x1=x0+krok,y1=y0+krok;
   const w=(p:Punkt)=>p.x>=x0 && p.x<x1 && p.y>=y0 && p.y<y1;
   const srodek={x:x0+krok/2,y:y0+krok/2};
@@ -81,7 +82,7 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
         const {x,y}=obok(r);
         if(!city.isFree(x,y,2,1.5)||!city.dlaPojazdu(x,y,0)){ok=false;break;}
       }
-      if(ok) return {...q,kat,zrodlo,id:'rack:'+i+':'+j};
+      if(ok) return {...q,kat,zrodlo,id:'rack:'+numer};
     }
   }
 }
@@ -94,11 +95,13 @@ export class Stacje {
   krok(city:CityMap,p:Punkt,now:number) {
     if(now<this.nast || city.loch) return;
     this.nast=now+120;
-    const a=Math.floor(p.x/krok),b=Math.floor(p.y/krok);
-    for(const i of [a,a-1,a+1]) for(const j of [b,b-1,b+1]){
-      const id=i+':'+j;
+    // Hero's own cell first, then the ones around it.
+    const kolejno=kratki(city,krok,p.x-krok,p.y-krok,p.x+krok,p.y+krok)
+      .map(q=>({q,d:Math.max(Math.abs((q.cx+.5)*krok-p.x),Math.abs((q.cy+.5)*krok-p.y))})).sort((a,b)=>a.d-b.d);
+    for(const {q} of kolejno){
+      const {cx:i,cy:j}=q,id=kluczKratki(city,q,':');
       if(this.gotowe.has(id)||!city.ready({x0:i*krok-26,y0:j*krok-26,x1:(i+1)*krok+26,y1:(j+1)*krok+26})) continue;
-      const s=stojak(city,i,j);
+      const s=stojak(city,i,j,id);
       if(s) this.lista.push(s);
       this.gotowe.add(id);
       return;

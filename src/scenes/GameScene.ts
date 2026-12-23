@@ -117,6 +117,7 @@ import { straganObraz } from '../map/targ09';
 import { GEN_DOTS } from '../map/ziemia09';
 import { STAN as stanDrzew } from '../map/drzewa09';
 import { DRZEWA_09, ZBIERANIE_AKCJA } from '../content/korony';
+import { wlasciciel, naTeMape, tenSamSwiat, mapaZKlucza, bezMapy } from '../map/sektory';
 import { Explored, FogView, visionPolygon, BASE_VIEW_RANGE, pointInPolygon, markBuilding, FOG_CELL } from '../map/Fog';
 import { LUP_HERSZTA, BERSERKER } from '../content/gangi';
 import { MISJE, WROGOWIE, ZADAN_NARAZ, KOLOR_GLOWNEGO, KOLORY_ZADAN, jakDaleko, type RodzajWroga, type Misja } from '../content/fabula';
@@ -303,6 +304,8 @@ import { auraCelu } from '../auraCelu';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
 const RESPAWN_MS = 20000;
+/** World maps: ground further than this from the hero is let go (forts are planned up to 2.5 km + their 2 km surroundings). */
+const ZWOLNIJ_ZA_M = 7000;
 const DOOR_RADIUS = 14;
 /** How close one has to come to a riddle-giver to talk. */
 const NPC_RADIUS = 12;
@@ -806,6 +809,7 @@ export class GameScene extends Phaser.Scene {
   private orchards!: Orchards;
   private forest!: Forest;
   private nextTiles = 0;
+  private zwolnijAt = 0;
   private backgroundRadius = 420;
   private story!: Story;
   /** Blinking talk bubbles over characters with something to say (a pool). */
@@ -1325,6 +1329,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     this.backgroundRadius = 420;
     this.nextTiles = 0;
+    this.zwolnijAt = 0;
     // Hitch log: each method and helper gets its own section (src/odcinki.ts).
     mierzScene(this, 'g');
     for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'g'));
@@ -1437,7 +1442,8 @@ export class GameScene extends Phaser.Scene {
     this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);
     this.mapView.onRipeGone = (im) => this.removePickup(im);
-    this.explored = new Explored();
+    this.zMapySasiada();
+    this.explored = new Explored(this.city.loch ? undefined : this.city, (id) => session.fogs[id]);
     const inLublin = this.city.id === 'lublin';
     session.mapId = this.city.id;
     this.explored.load(this.city.loch ? undefined : inLublin ? session.fog : session.fogs[this.city.id]);
@@ -1689,14 +1695,19 @@ export class GameScene extends Phaser.Scene {
       }
       // A newsboy's errand: remembered where it was given (newsboys walk around).
       if (m.placeId?.startsWith('gazeta:')) {
-        const parts = m.placeId.split(':');
-        if (parts.slice(1, -2).join(':') === this.city.id && ['active', 'goal'].includes(missionState(m))) {
-          const door = { x: Number(parts[parts.length - 2]), y: Number(parts[parts.length - 1]) };
+        const parts = m.placeId.split(':'), mapa = parts.slice(1, -2).join(':');
+        const at = { x: Number(parts[parts.length - 2]), y: Number(parts[parts.length - 1]) };
+        const door = mapa === this.city.id ? at : naTeMape(this.city, mapa, at);
+        if (door && ['active', 'goal'].includes(missionState(m))) {
           this.addMission({ m, door, target: stageTarget(this.city, m, door) }, false);
         }
         continue;
       }
       const place = this.city.places.find((p) => p.id === m.placeId);
+      // World maps bring their places with the tiles: keep where the giver stands, wherever this scene starts.
+      const swiat = !place && !m.dawca && /^(w:[^/]+)\/[^:]+:(-?\d+):(-?\d+)/.exec(m.placeId ?? '');
+      const dom = swiat && naTeMape(this.city, swiat[1], { x: Number(swiat[2]) * this.city.unitPx, y: Number(swiat[3]) * this.city.unitPx });
+      if (swiat && dom) m.dawca = { ...this.city.toLatLon(dom.x, dom.y), mapId: swiat[1] };
       if (place) {
         const door = { ...place.door, building: place.building ?? undefined };
         this.addMission({ m, door, target: stageTarget(this.city, m, door) }, false);
@@ -1866,7 +1877,7 @@ export class GameScene extends Phaser.Scene {
         pora: () => ({ mokro: isWet() }),
         bossOut: (g) => this.toast(`⚠ Cały gang pokonany – wychodzi ${ENEMY_KINDS[g.kind.herszt].name.toLowerCase()}!`, 3000),
         cleared: (g) => {
-          const k=kluczSpotkania('ulica',this.city.id,g.id);
+          const k=kluczSpotkania('ulica',mapaZKlucza(this.city,g.id),bezMapy(g.id));
           if(g.grupa && !this.completeEncounter(k)) return;
           const exp=g.grupa ? wyplata({k,kind:'!final',i:0,ile:1},session.exp,()=>0).suma : extraExp(g.kind.nagroda.exp,'gang',g.kind.nazwa);
           const coins = luckyCoins(g.kind.nagroda.monety);
@@ -2661,6 +2672,12 @@ export class GameScene extends Phaser.Scene {
         ? this.city.ensure(v.centerX, v.centerY, Math.max(v.width, v.height) / 2 + 100 * PX_PER_M)
         : this.city.ensure(this.player.x, this.player.y, Math.min(LOAD_RADIUS, (this.backgroundRadius += 400) * PX_PER_M));
       load.catch((e: Error) => report('tiles', e.message));
+      // World maps go on for ever: let go of the ground far behind (ZWOLNIJ_ZA_M is beyond everything planned ahead).
+      if (!intro && now >= this.zwolnijAt) {
+        this.zwolnijAt = now + 10_000;
+        const doors = new Set(this.missions.map((rm) => rm.door?.building));
+        this.city.zwolnij(this.player.x, this.player.y, ZWOLNIJ_ZA_M * PX_PER_M, (b) => this.mapView.highlight.has(b) || doors.has(b));
+      }
     }
     if (intro) {
       // The hero's and people's frames are computed under the loading cover too (owner, 7 Dec 2026: after loading
@@ -4553,7 +4570,7 @@ export class GameScene extends Phaser.Scene {
       return p.x === sc.x && p.y === sc.y ? zapas : p;
     };
     const [a, b] = o.nagroda.monety;
-    const k=kluczSpotkania('scenka',this.city.id,sc.id);
+    const k=kluczSpotkania('scenka',mapaZKlucza(this.city,sc.id),sc.id);
     const wpis=stanSpotkania(k);
     if(wpis && 'final' in wpis.wyplaty) return false;
     if(wpis && !this.completeEncounter(k)) return false;
@@ -7796,12 +7813,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Puts what was explored on this map into the session (saved with the game). */
-  private keepFog() {
+  keepFog() {
     if (this.loch) return; // a dungeon's fog is never kept (it is made again every visit)
     if (this.city.id === 'lublin') session.fog = this.explored.serialize();
     else {
       session.fogs[this.city.id] = this.explored.serialize();
       session.fogsZmienione.add(this.city.id);
+      // Land seen beyond this sector's line is kept by the sector it lies in (map/sektory.ts).
+      for (const [id, mgla] of this.explored.zmienioneSasiednie()) {
+        session.fogs[id] = mgla;
+        session.fogsZmienione.add(id);
+      }
     }
   }
 
@@ -8315,11 +8337,12 @@ export class GameScene extends Phaser.Scene {
     // Three rides, drawn again every half hour (content/pociagi.ts); at a big station each coachman drives one side of the world.
     const base = p.id.replace(/#\d+$/, '');
     const big = this.city.places.some((q) => q.id === `${base}#2`);
-    const side = coachSide(this.city.id, p.id, big);
+    const mapa = wlasciciel(this.city, p.door.x, p.door.y).id;
+    const side = coachSide(mapa, p.id, big);
     // Mission reward: a lasting discount, and one free ride (not a long train) at the station that gave it.
     const free = (session.flagi.przejazd ?? 0) > 0 && this.city.id === 'lublin' && p.name.includes(WOZNICA.gratisNaStacji);
     const cut = session.flagi.znizka_woznica ? 1 - WOZNICA.znizka : 1;
-    const trips: (Offer & { gratis?: boolean })[] = coachOffers(this.city.id, at, p.name, p.id, side).map((t) =>
+    const trips: (Offer & { gratis?: boolean })[] = coachOffers(mapa, at, p.name, p.id, side).map((t) =>
       free && !t.level ? { ...t, price: 0, gratis: true } : { ...t, price: Math.ceil((t.price * cut) / WOZNICA.zaokraglenie) * WOZNICA.zaokraglenie },
     );
     const title = `${this.pociagi?.ma(p) ? '🚂 Konduktor' : '🐴 Woźnica'} – ${p.name}${side ? ` (${STRONY[side]})` : ''}`;
@@ -8376,7 +8399,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       // Already on this map (the scene started again): its look was drawn with the other places.
-      const fresh = this.city.addPort(key, port.nazwa, port.lat, port.lon);
+      const fresh = this.city.addPort(key, port.nazwa, port.lat, port.lon, wlasciciel(this.city, at.x, at.y).id);
       const place = fresh ?? this.city.places.find((q) => q.kind === 'port' && q.id.endsWith(`/${key}`));
       if (!place) continue;
       this.porty.set(place.id, port);
@@ -8538,7 +8561,7 @@ export class GameScene extends Phaser.Scene {
     const d = DIAMENT;
     const here = this.city.toLatLon(this.player.x, this.player.y);
     const dist = (s: { lat: number; lon: number }) => Math.hypot((s.lat - here.lat) * 111.13, (s.lon - here.lon) * 111.32 * Math.cos((here.lat * Math.PI) / 180));
-    const list = session.byl.filter((s) => s.mapId !== this.city.id || dist(s) > 1).slice(-8).reverse();
+    const list = session.byl.filter((s) => !tenSamSwiat(s.mapId, this.city.id) || dist(s) > 1).slice(-8).reverse();
     if (!list.length) {
       this.dialog({ title, text: '„Za diament zawiozę cię do każdego miasta, w którym już byłeś – ale jeszcze nigdzie ze mną nie jeździłeś.”', buttons: ['OK'], onChoose: () => {} });
       return;
@@ -8784,7 +8807,7 @@ export class GameScene extends Phaser.Scene {
     this.samouczek?.gazeciarz();
     const day = new Date().toISOString().slice(0, 10);
     let h = 0;
-    for (const ch of `${f.id}:${day}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    for (const ch of `${bezMapy(f.id)}:${day}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
     const shout = tr(GAZETA.okrzyki[Math.abs(h) % GAZETA.okrzyki.length]);
     const d = newsboyDelivers(f) ? newsboyDelivery(this.city, f) : null;
     const buttons: string[] = [tr(ROZMOWA.czytaj)];
@@ -8900,7 +8923,7 @@ export class GameScene extends Phaser.Scene {
     if (f.role === 'gazeciarz') return this.newsboy(f);
     const M = MIESZKANCY;
     let h = 2166136261;
-    for (const ch of f.id + today()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    for (const ch of bezMapy(f.id) + today()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     const pick = (a: string[]) => a[(h >>> 0) % a.length];
     let hello = pick(M.powitania);
     // A town the hero hasn't been to (bug report 18): the 1st and 3rd person spoken to say where we are.
@@ -9583,7 +9606,8 @@ export class GameScene extends Phaser.Scene {
     const from = this.city.toLatLon(this.player.x, this.player.y);
     const here = t.statek ? (this.portHere()?.nazwa ?? mapName(this.city.id)) : this.stationHere();
     if (!warta) {
-      this.remember({ name: here, ...from, key: `${this.city.id}|${here}`, mapId: this.city.id, mapName: mapName(this.city.id) });
+      const mapa = wlasciciel(this.city, this.player.x, this.player.y).id;
+      this.remember({ name: here, ...from, key: `${mapa}|${here}`, mapId: mapa, mapName: mapName(mapa) });
       this.remember(t.to);
     }
     this.emitHud();
@@ -9643,8 +9667,28 @@ export class GameScene extends Phaser.Scene {
       });
   }
 
+  /**
+   * Saved spots of the neighbouring world sectors, on the map we walk on now: the line between sectors is crossed
+   * without a new scene (map/sektory.ts), so everything nearby has to be told in this map's coordinates.
+   */
+  private zMapySasiada() {
+    const st = session.story;
+    for (const o of [session.at, st.target, st.dragon, st.luska, st.proby?.gang, st.proby?.spot]) {
+      const q = o && o.m !== this.city.id && naTeMape(this.city, o.m, o);
+      if (!q) continue;
+      const f = o as { fx?: number; fy?: number };
+      if (f.fx !== undefined && f.fy !== undefined) {
+        const p = naTeMape(this.city, o.m, { x: f.fx, y: f.fy });
+        if (p) { f.fx = p.x; f.fy = p.y; }
+      }
+      o.m = this.city.id; o.x = q.x; o.y = q.y;
+    }
+    const u = wynajem.aktywny, q = u && u.mapa !== this.city.id && naTeMape(this.city, u.mapa, u);
+    if (u && q) { u.mapa = this.city.id; u.x = q.x; u.y = q.y; }
+  }
+
   private checkingBorder = false;
-  /** Walking uses exactly the same geographic owner as every form of transport. */
+  /** Only prepared maps (Lublin, the station towns) have an edge one walks over; the world goes on (map/sektory.ts). */
   private crossBorder(now: number) {
     if(mapyPortow.get(this.city.id)?.virtual)return; // A carrier hall has no walkable border with an airport.
     if (this.travelling || this.checkingBorder || demo.on || makietaWzgorz() || this.city.loch || now < this.crossAt || this.player.isDead) return;
@@ -9667,6 +9711,8 @@ export class GameScene extends Phaser.Scene {
     this.checkingBorder = true;
     void getSurfaceMap(ll.lat, ll.lon).then(async target => {
       if (!this.sys.isActive() || this.city !== source || this.travelling || this.player.isDead || target.id === source.id) return;
+      // The world is one endless map: the ground ahead is already streaming in, nothing to load again.
+      if (worldOrigin(source.id) && worldOrigin(target.id)) return;
       // A cold regional index may have arrived after the player moved. Never rewind the walk.
       if (worldOrigin(source.id)) {
         ll = source.toLatLon(this.player.x, this.player.y);

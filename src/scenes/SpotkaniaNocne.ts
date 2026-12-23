@@ -4,6 +4,7 @@ import { hash } from '../gen/wspolne';
 import type { Slime } from '../objects/Slime';
 import type { RodzajWroga } from '../content/fabula';
 import { session } from '../quests';
+import { bezMapy, kratki, wlasciciel } from '../map/sektory';
 
 type Pt = { x: number; y: number };
 type Slot = Pt & { kind: RodzajWroga; id: string; patrol?: Pt };
@@ -18,6 +19,7 @@ interface Host {
 
 function seed(id: string) {
   let n = 2166136261;
+  id = bezMapy(id);
   for (let i=0; i<id.length; i++) n = Math.imul(n ^ id.charCodeAt(i), 16777619);
   return n >>> 0;
 }
@@ -57,7 +59,7 @@ export class SpotkaniaNocne {
     let n = 0;
     for (const a of city.query({ x0:px-r,y0:py-r,x1:px+r,y1:py+r }).areas) {
       if (a.kind !== 'cemetery') continue;
-      const id = 'duch:' + city.id + ':' + a.id;
+      const id = 'duch:' + wlasciciel(city,(a.x0+a.x1)/2,(a.y0+a.y1)/2).id + ':' + a.id;
       if (hash(seed(id),this.noc,67) >= 0.15 || session.daily[id]?.n === this.noc) continue;
       if (punktPamieci(city,(a.x0+a.x1)/2,(a.y0+a.y1)/2) || !city.ready(a)) continue;
       for (let i=0;i<64;i++) {
@@ -132,11 +134,10 @@ export class SpotkaniaNocne {
       // Jeden kandydat na km², tylko na drożnej ulicy w zabudowie.
       if (!bandyci) {
         const km = 1000*M;
-        for (let i=Math.floor((px-350*M)/km);i<=Math.floor((px+350*M)/km);i++)
-          for (let j=Math.floor((py-350*M)/km);j<=Math.floor((py+350*M)/km);j++) {
-            const slot = this.patrol('ulica:'+i+':'+j,(i+0.5)*km,(j+0.5)*km,km);
-            if (slot) slots.push(slot);
-          }
+        for (const q of kratki(this.h.city,km,px-350*M,py-350*M,px+350*M,py+350*M)) {
+          const slot = this.patrol((q.id===this.h.city.id ? '' : q.id+'|')+'ulica:'+q.kx+':'+q.ky,(q.cx+0.5)*km,(q.cy+0.5)*km,km);
+          if (slot) slots.push(slot);
+        }
       }
     }
     const ids = new Set(slots.map(s=>s.id));

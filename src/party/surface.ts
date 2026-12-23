@@ -9,6 +9,7 @@ import {loanWeapon} from '../near/encounter';
 import {combatFrame,openCombat,discoverCombat} from '../near/combat';
 import {localPose} from './world';
 import {PX_PER_M as M, type CityMap} from '../map/CityMap';
+import {tenSamSwiat,wlasciciel} from '../map/sektory';
 import {session} from '../quests';
 import {RPC} from '../api';
 import {TEST} from '../version';
@@ -93,11 +94,11 @@ export class SurfaceCombat {
   }
 
   private register(s:Slime){
-    const a=celAktora(s);
+    const a=celAktora(s), dom=wlasciciel(this.h.city,s.home.x,s.home.y);
     const origin=a && JSON.parse(a.k)[0];
     const grouped=origin==='ulica'||origin==='scenka';
-    const name=a ? a.k+(grouped?'':'/'+a.i) : JSON.stringify([this.h.city.id,
-      s.getData('worldSlot')??s.getData('nightSlot')??[Math.round(s.home.x/M),Math.round(s.home.y/M),s.kindId]]);
+    const name=a ? a.k+(grouped?'':'/'+a.i) : JSON.stringify([dom.id,
+      s.getData('worldSlot')??s.getData('nightSlot')??[Math.round(dom.x/M),Math.round(dom.y/M),s.kindId]]);
     const key=combatGroupKey(grouped?origin:'spawn',siteKey(name));
     const slot='1/'+(a?.i??0);
     let g=this.groups.get(key);
@@ -138,11 +139,11 @@ export class SurfaceCombat {
     const key=g.replica.scope.groupKey;
     for(const [k] of miejsca()){
       const [zrodlo,mapa,id]=JSON.parse(k);
-      if((zrodlo==='ulica'||zrodlo==='scenka') && mapa===this.h.city.id && combatGroupKey(zrodlo,siteKey(k))===key)
+      if((zrodlo==='ulica'||zrodlo==='scenka') && tenSamSwiat(mapa,this.h.city.id) && combatGroupKey(zrodlo,siteKey(k))===key)
         return g.miejsce={zrodlo,mapa,id,x:g.x,y:g.y,gatunek:g.family};
     }
     const zrodlo=key.startsWith('scenka:')?'scenka':'ulica';
-    return {zrodlo,mapa:this.h.city.id,id:key,x:g.x,y:g.y,gatunek:g.family};
+    return {zrodlo,mapa:wlasciciel(this.h.city,g.x,g.y).id,id:key,x:g.x,y:g.y,gatunek:g.family};
   }
 
   /** Wejścia wspólnych walk. `pokonane` = fala II rozbita, dalej każdy schodzi u siebie. */

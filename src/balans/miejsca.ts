@@ -3,6 +3,7 @@ import { punkt } from './rozliczenie';
 import { PX_PER_M as M, type CityMap } from '../map/CityMap';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { wZakazanym } from '../miejsca/profil';
+import { tenSamSwiat } from '../map/sektory';
 import type { PunktFal } from './fale/index';
 import type { Miejsce, Plan, Przydzial, RolaFali } from './posilki';
 
@@ -143,7 +144,7 @@ export function ustawPosilki(h: Otoczenie, m: Miejsce, plan: Plan, zywi: readonl
  * Cała fala wchodzi jednocześnie, null oznacza ponowienie przez Posilki. */
 function rozstaw(h: Otoczenie, m: Miejsce, plan: Plan, zywi: readonly RolaFali[]): Przydzial[] | null {
   const { city, gracz } = h;
-  if (city.id !== m.mapa || city.loch || !zywi.length) return null;
+  if (!tenSamSwiat(city.id, m.mapa) || city.loch || !zywi.length) return null;
   const r = 24*M;
   if (!city.ready({ x0:m.x-r,y0:m.y-r,x1:m.x+r,y1:m.y+r }) ||
       !przechodnie(city,m.x,m.y) || h.przyNpc(m.x,m.y)) return null;

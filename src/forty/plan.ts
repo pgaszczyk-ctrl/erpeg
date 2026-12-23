@@ -153,13 +153,13 @@ function promienWKierunku(o: [number, number][], x: number, y: number, dx: numbe
 
 /**
  * Fort kratki (cx, cy) albo null. `M` = px mapy na metr, `mapa` = id mapy (ziarno). `dom` = dom gracza (brak fortu
- * w promieniu FORT.odDomuKm). Wynik ma kształt Siedlisko (typ 'fort', teren zostaje), więc rejestr, kolizje, Worker
+ * w promieniu FORT.odDomuKm). `numer` = numery kratki u właściciela, gdy (cx, cy) są ułamkowe (map/sektory.ts). Wynik ma kształt Siedlisko (typ 'fort', teren zostaje), więc rejestr, kolizje, Worker
  * i Widok obsługują go jak obozy.
  */
-export function planujFort(mapa: string, cx: number, cy: number, t: TerenFortu, M: number, dom: { x: number; y: number } | null, pilot?: { x: number; y: number; id: string; zaloga?: Zaloga }): Fort | null {
+export function planujFort(mapa: string, cx: number, cy: number, t: TerenFortu, M: number, dom: { x: number; y: number } | null, pilot?: { x: number; y: number; id: string; zaloga?: Zaloga }, numer = `${cx},${cy}`): Fort | null {
   const F = FORT;
   const K = F.kratkaM * M;
-  const id = pilot ? `${mapa}:fort:pilot-${pilot.id}` : `${mapa}:fort:${cx},${cy}`;
+  const id = pilot ? `${mapa}:fort:pilot-${pilot.id}` : `${mapa}:fort:${numer}`;
   const seed = hashSiedliska(`${id}:v${F.wersja}`);
   const r = rng(seed);
   // Pilotaż (FORT_PILOTAZ): fort zawsze, skupisko od domu najbliższego wskazanego punktu.

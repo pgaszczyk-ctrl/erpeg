@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { CityMap, PX_PER_M as m } from './CityMap';
+import { kluczKratki, kratki } from './sektory';
 import { cell, generate, simulate, type Herd } from './stada';
 
 type Group = { herd: Herd; images: Phaser.GameObjects.Image[]; age: number; elapsed: number };
@@ -24,14 +25,12 @@ export class StadaGorskie {
     });
   }
   private search(x: number, y: number, view: number) {
-    const city = this.city,
-      i0 = Math.floor(x / cell),
-      j0 = Math.floor(y / cell);
-    const area = Math.ceil(view / cell) + 1;
+    const city = this.city;
+    const area = (Math.ceil(view / cell) + 1) * cell;
     let planned = false;
-    for (let i = i0 - area; i <= i0 + area; i++)
-      for (let j = j0 - area; j <= j0 + area; j++) {
-        const key = i + ',' + j;
+    for (const q of kratki(city, cell, x - area, y - area, x + area, y + area)) {
+        const { cx: i, cy: j } = q;
+        const key = kluczKratki(city, q);
         if (this.active.has(key)) continue;
         const cx = (i + 0.5) * cell,
           cy = (j + 0.5) * cell;

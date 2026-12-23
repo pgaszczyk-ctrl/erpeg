@@ -1,3 +1,4 @@
+import { mapaZKlucza, wlasciciel } from '../map/sektory';
 import {terrain,firmament} from '../astral/art';
 import {biomes,WIDTH_M,plan as crystalPlan} from '../astral/cave';
 import { stan, oznacz } from '../balans/pamiec';
@@ -442,12 +443,12 @@ export class LochyWejscia {
     if (poleRing(a.rings[0]) / (M * M) < LOCH.cmentarzOdM2) return null;
     const cx = (a.x0 + a.x1) / 2, cy = (a.y0 + a.y1) / 2;
     const ok = (x: number, y: number) => this.city.areaKindsAt(x, y).includes('cemetery') && this.miejsce(x, y);
-    const seed = hashLochu(`${this.city.id}:krypta:${a.id}`);
+    const id = `${wlasciciel(this.city, cx, cy).id}:krypta:${a.id}`, seed = hashLochu(id);
     for (let r = 0; r < 200; r += 6) {
       for (let k = 0; k < 12; k++) {
         const t = (k / 12) * Math.PI * 2 + (seed % 7);
         const x = cx + Math.cos(t) * r, y = cy + Math.sin(t) * r;
-        if (ok(x, y)) return { id: `${this.city.id}:krypta:${a.id}`, rodzaj: 'krypta', x, y, seed };
+        if (ok(x, y)) return { id, rodzaj: 'krypta', x, y, seed };
         if (!r) break;
       }
     }
@@ -455,13 +456,13 @@ export class LochyWejscia {
   }
 
   private swiatynia(p: { id: string; name: string; door: { x: number; y: number }; building: { x0: number; y0: number; x1: number; y1: number; rings: number[][] } | null }): WejscieLochu | null {
-    const seed = hashLochu(`${this.city.id}:podziemia:${p.id}`);
+    const id = `${mapaZKlucza(this.city, p.id)}:podziemia:${p.id}`, seed = hashLochu(id);
     if (!p.building || LOCH.bezKatakumb.test(p.name) || !p.building.rings?.length) return null;
     if (poleRing(p.building.rings[0]) / (M * M) < LOCH.kosciolOdM2) return null;
     const b = p.building;
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1 - 20) / 2;
     const a0 = Math.atan2(cy - p.door.y, cx - p.door.x);
-    const wejscie = (x: number, y: number): WejscieLochu => ({ id: `${this.city.id}:podziemia:${p.id}`, rodzaj: 'podziemia', x, y, seed, przy: p.name });
+    const wejscie = (x: number, y: number): WejscieLochu => ({ id, rodzaj: 'podziemia', x, y, seed, przy: p.name });
     // Najpierw za świątynią (strona przeciwna drzwiom), potem coraz bardziej z boku – aż do frontu; każda duża świątynia
     // ma katakumby (właściciel), więc szukamy miejsca dookoła, a w ostateczności obok drzwi.
     const katy = [0];
@@ -544,7 +545,7 @@ export class LochyWejscia {
       const q = this.miejsceJaskini(p.x, p.y, 120 * M, false) ?? this.wolneMiejsce(p.x, p.y);
       this.znane.set(id, null);
       if (!q) continue;
-      const w: WejscieLochu = { id: `${c.id}:${id}`, rodzaj: k.rodzaj, x: q.x, y: q.y, seed: k.seed, skala: k.skala, nazwa: tr(k.nazwa) };
+      const w: WejscieLochu = { id: `${wlasciciel(c, p.x, p.y).id}:${id}`, rodzaj: k.rodzaj, x: q.x, y: q.y, seed: k.seed, skala: k.skala, nazwa: tr(k.nazwa) };
       this.znane.set(id, w);
       this.lista.unshift(w);
     }
@@ -564,7 +565,7 @@ export class LochyWejscia {
         const q = this.miejsceJaskini(p.x, p.y, 150 * M, true);
         if (!q) { this.znane.set(id, null); continue; }
         const kop = r() < (reg ? JASKINIE.kopalnieWRegionie : JASKINIE.kopalnie);
-        this.dodaj(id, { id: `${c.id}:jaskinia:${gx}:${gy}`, rodzaj: kop ? 'kopalnia' : 'jaskinia', x: q.x, y: q.y, seed: hashLochu(`jaskinia:${gx}:${gy}:seed`), skala: reg ? 'duzy' : 'zwykly' });
+        this.dodaj(id, { id: `${wlasciciel(c, p.x, p.y).id}:jaskinia:${gx}:${gy}`, rodzaj: kop ? 'kopalnia' : 'jaskinia', x: q.x, y: q.y, seed: hashLochu(`jaskinia:${gx}:${gy}:seed`), skala: reg ? 'duzy' : 'zwykly' });
       }
     }
   }
@@ -577,9 +578,10 @@ export class LochyWejscia {
       if (this.znane.has(id)) continue;
       const d = c.entranceOf(b);
       if (Math.abs(d.x - px) > R || Math.abs(d.y - py) > R) continue;
-      const seed = hashLochu(`${c.id}|${this.dzien}|dom|${b.id}`);
+      const czyj = wlasciciel(c, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2).id;
+      const seed = hashLochu(`${czyj}|${this.dzien}|dom|${b.id}`);
       const cechy = cechyDomu(seed, b.levels || 1);
-      const w: WejscieLochu = { id: `${c.id}:${id}`, rodzaj: 'dom', x: d.x, y: d.y, seed, dom: { frakcja, ...cechy, rings: b.rings, drzwi: d, adres: b.addresses[0] } };
+      const w: WejscieLochu = { id: `${czyj}:${id}`, rodzaj: 'dom', x: d.x, y: d.y, seed, dom: { frakcja, ...cechy, rings: b.rings, drzwi: d, adres: b.addresses[0] } };
       this.znane.set(id, w);
       this.lista.push(w);
     }

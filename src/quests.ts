@@ -23,6 +23,7 @@ import { MISJE, type Miejsce, type Misja, type Etap } from './content/fabula';
 import { api, rpc, type LoginResult, type SaveData, type Snapshot, type Stats } from './api';
 import { PX_PER_M } from './map/CityMap';
 import { surfaceBindingMatches } from './map/worldRules';
+import { wlasciciel, bezMapy } from './map/sektory';
 import { gear, gearLifeBonus, loadGear, saveGear, normalizeSlot, addEssence, owns } from './inventory';
 import { KOSCIOL, URZAD, POLICJA, NAGRODA, ZBIERANIE, BIBLIOTEKA_MAPA } from './content/zlecenia';
 import { REPORTAZ, ROZNOSZENIE } from './content/gazeta';
@@ -743,7 +744,7 @@ export function newsboyMission(city: CityMap, folk: { id: string; x: number; y: 
   const at = city.toLatLon(cel.x, cel.y);
   const fill = (t: Txt) => tr(t).replaceAll('{cel}', cel!.name);
   return {
-    id, placeId: `gazeta:${city.id}:${Math.round(folk.x)}:${Math.round(folk.y)}`, adres: folk.name,
+    id, placeId: gazetaId(city, folk), adres: folk.name,
     tytul: fill(R.tytuly[Math.floor(r() * R.tytuly.length)]),
     opis: fill(R.opisy[Math.floor(r() * R.opisy.length)]),
     zadanie: { typ: 'idz', miejsce: { lat: at.lat, lon: at.lon }, cel: fill(R.cel), komunikat: tr(R.komunikat) },
@@ -755,9 +756,15 @@ export function newsboyMission(city: CityMap, folk: { id: string; x: number; y: 
   };
 }
 
+/** Where the newsboy stands, told in the sector he belongs to: his errands are found again from any map. */
+function gazetaId(city: CityMap, folk: { x: number; y: number }) {
+  const w = wlasciciel(city, folk.x, folk.y);
+  return `gazeta:${w.id}:${Math.round(w.x)}:${Math.round(w.y)}`;
+}
+
 /** Does this newsboy ask for help delivering papers? One in ROZNOSZENIE.co, fixed by his id. */
 export function newsboyDelivers(folk: { id: string }) {
-  return rng(hash(`${folk.id}:roznos`))() < 1 / ROZNOSZENIE.co;
+  return rng(hash(`${bezMapy(folk.id)}:roznos`))() < 1 / ROZNOSZENIE.co;
 }
 
 /**
@@ -775,7 +782,7 @@ export function newsboyDelivery(city: CityMap, folk: { id: string; x: number; y:
   const dist = (p: { x: number; y: number }) => Math.hypot(p.x - folk.x, p.y - folk.y) / PX_PER_M;
   const ll = (p: { x: number; y: number }) => { const q = city.toLatLon(p.x, p.y); return { lat: q.lat, lon: q.lon }; };
   const kmTxt = (m: number) => formatCzasKrotki(m); // walking time, never km (owner, 30 Nov 2026)
-  const base = { id, placeId: `gazeta:${city.id}:${Math.round(folk.x)}:${Math.round(folk.y)}`, adres: folk.name, naMiejscu: true };
+  const base = { id, placeId: gazetaId(city, folk), adres: folk.name, naMiejscu: true };
   // Houses by street (the street = the address without its number).
   const houses = (odM: number, doM: number) => {
     const streets = new Map<string, { addr: string; x: number; y: number; d: number }[]>();

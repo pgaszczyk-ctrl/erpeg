@@ -27,6 +27,7 @@ import type { Lowiska, Pakiet } from './Lowiska';
 import type { InteractionTarget } from '../interaction';
 import type { LochyWejscia } from './Lochy';
 import { hashLochu } from '../loch/plan';
+import { calyUWlasciciela, kluczKratki, kratki, mapaZKlucza, type Kratka } from '../map/sektory';
 const M = PX_PER_M, G = GEN_DOTS;
 const WIDOK_M = 420;
 
@@ -81,7 +82,7 @@ export class Forty {
   }
 
   private pokonanaWarta(g: GrupaFortu) {
-    const s=stan(kluczMiejsca(g.rola==='rada'?'szef':'lowisko',this.city.id,g.id));
+    const s=stan(kluczMiejsca(g.rola==='rada'?'szef':'lowisko',mapaZKlucza(this.city,g.id),g.id));
     return !!s && !!s.liczby[1] && Object.keys(s.wyplaty).length===s.liczby[1];
   }
 
@@ -173,18 +174,18 @@ export class Forty {
 
   /** Fort wyzwolony w tym logowaniu. */
   private punkt(f:Fort, typ:string) {
-    return kluczMiejsca(typ==='fort'?'szef':'skrzynia',this.city.id,typ+':'+f.id);
+    return kluczMiejsca(typ==='fort'?'szef':'skrzynia',mapaZKlucza(this.city,f.id),typ+':'+f.id);
   }
   wyzwolony(f: Fort) { return !!stan(this.punkt(f,'fort')); }
 
-  private kluczKratki(cx: number, cy: number) { return `${cx},${cy}`; }
-
   /** Kratka fortu dla punktu rozstrzygnięta (albo nie da się jej teraz rozstrzygnąć – nie blokujemy łowisk na zawsze). */
   gotowe(x: number, y: number) {
-    const k = this.kluczKratki(Math.floor(x / this.K), Math.floor(y / this.K));
-    if (this.decyzje.has(k)) return true;
-    const t = this.zadane.get(k);
-    return t !== undefined && performance.now() - t > 20000;
+    return kratki(this.city, this.K, x, y, x, y).every((q) => {
+      const k = kluczKratki(this.city, q);
+      if (this.decyzje.has(k)) return true;
+      const t = this.zadane.get(k);
+      return t !== undefined && performance.now() - t > 20000;
+    });
   }
 
   /** Czy punkt leży w forcie albo bliżej niż m metrów od niego. */
@@ -203,8 +204,8 @@ export class Forty {
     return { x0: cx * K - z, y0: cy * K - z, x1: (cx + 1) * K + z, y1: (cy + 1) * K + z };
   }
 
-  private rozstrzygnij(cx: number, cy: number) {
-    const k = this.kluczKratki(cx, cy);
+  private rozstrzygnij(kr: Kratka) {
+    const { cx, cy } = kr, k = kluczKratki(this.city, kr);
     if (this.decyzje.has(k)) return;
     const box = this.ramkaKratki(cx, cy);
     if (!this.city.ready(box)) {
@@ -232,7 +233,11 @@ export class Forty {
       // Dwa piloty nie mogą zająć tych samych domów (obrysy się nie nakładają).
       if (f && !forty.some((g) => g.fort.domy.some((d) => f.fort.domy.includes(d)))) forty.push(f);
     }
-    if (!wKratce.length) { const f = planujFort(this.city.id, cx, cy, this.teren, M, dom); if (f) forty.push(f); }
+    if (!wKratce.length) { 
+      const f = planujFort(kr.id, cx, cy, this.teren, M, dom, undefined, `${kr.kx},${kr.ky}`);
+      // Cały po stronie właściciela: dwa forty nie zajdą na siebie na szwie sektorów.
+      if (f && calyUWlasciciela(this.city, this.K, cx, cy, (f.ramka.x0 + f.ramka.x1) / 2, (f.ramka.y0 + f.ramka.y1) / 2, Math.max(f.ramka.x1 - f.ramka.x0, f.ramka.y1 - f.ramka.y0) / 2)) forty.push(f);
+    }
     this.decyzje.set(k, forty[0] ?? null);
     for (const f of forty) this.dodaj(f);
   }
@@ -388,12 +393,12 @@ export class Forty {
     }
     if (now >= this.nast) {
       this.nast = now + 700;
-      const cx = Math.floor(px / this.K), cy = Math.floor(py / this.K);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        const box = this.ramkaKratki(cx + dx, cy + dy);
+      const K = this.K;
+      for (const q of kratki(this.city, K, px - K, py - K, px + K, py + K)) {
+        const box = this.ramkaKratki(q.cx, q.cy);
         // Tylko kratki w zasięgu ~2,5 km od bohatera (dalsze nie zdążyłyby się wczytać, a forty stoją w ich środku).
         const nx = Math.max(box.x0, Math.min(px, box.x1)), ny = Math.max(box.y0, Math.min(py, box.y1));
-        if (Math.hypot(nx - px, ny - py) < 2500 * M) this.rozstrzygnij(cx + dx, cy + dy);
+        if (Math.hypot(nx - px, ny - py) < 2500 * M) this.rozstrzygnij(q);
       }
       // Odznaczenie rady wygasa razem z grupą, także podczas długiej sesji.
       for (const f of this.lista) for (const g of f.fort.grupy) {

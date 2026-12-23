@@ -21,6 +21,7 @@ import { daylight } from '../map/Fog';
 import { weather } from '../weather';
 import type { InteractionTarget } from '../interaction';
 import { session } from '../quests';
+import { mapaZKlucza } from '../map/sektory';
 import { today } from './Npcs';
 import { teksturyTropu } from './TropOkazowy';
 
@@ -123,7 +124,7 @@ export class Legendy {
   }
 
   private kluczDnia(m: { id: string }) { return 'legenda:' + m.id; }
-  private miejsce(m:{id:string}) {return klucz('legenda',this.city.id,m.id);}
+  private miejsce(m:{id:string}) {return klucz('legenda',mapaZKlucza(this.city,m.id),m.id);}
   private dzisBylo(m: { id: string }) { return !!stan(this.miejsce(m)) || session.daily[this.kluczDnia(m)]?.d === today(); }
 
   /** Czy legenda może się teraz pokazać (Południca w upał w południe, Licho nocą). */
