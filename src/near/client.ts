@@ -94,6 +94,7 @@ export function connect(game:GameScene,signal:AbortSignal){
     send(a)
   }
   const ui=new NearUI(action,point,()=>audio.unlock())
+  ui.onFeedback=()=>game.game.events.emit('near-feedback')
   const audio=new NearAudio(id,(to,data)=>send({type:'signal',to,data}),s=>ui.notify(s),(from,on)=>ui.talking(from,on),undefined,sample=>send({type:'audioStats',sample}))
   audio.bindMap(game.city,game.player)
   function pose(){

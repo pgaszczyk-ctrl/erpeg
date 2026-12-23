@@ -249,6 +249,8 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on('hud', onHud);
     const onDialog = (d: DialogRequest) => this.showDialog(d);
     const onToast = (t: string, ms?: number) => { if (t !== 'Gra zapisana') this.shop?.message(t); this.toast(t, ms); };
+    const feedback = () => { void this.openFeedback(true); };
+    this.game.events.on('near-feedback', feedback);
     this.game.events.on('dialog', onDialog);
     const wygrana = () => { this.zwyciestwa++; };
     this.game.events.on('victory', wygrana);
@@ -313,6 +315,7 @@ export class UIScene extends Phaser.Scene {
     if (initial) this.updateHud(initial);
     this.events.once('shutdown', () => {
       this.game.events.off('hud', onHud);
+      this.game.events.off('near-feedback', feedback);
       this.game.events.off('dialog', onDialog);
       this.game.events.off('victory', wygrana);
       this.game.events.off('toast', onToast);
@@ -678,7 +681,7 @@ export class UIScene extends Phaser.Scene {
    */
   private unstick(time: number) {
     const game = this.scene.get('game');
-    const waiting = (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
+    const waiting = this.feedbackBusy || (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
       || [...document.querySelectorAll<HTMLElement>('.m-screen')].some((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0);
     if (this.zwyciestwa || this.pendingLevel || this.levelPopup) this.syncLevelPopup(waiting);
     if (!game.scene.isPaused() || waiting) {
@@ -1435,6 +1438,23 @@ export class UIScene extends Phaser.Scene {
     if (!this.game.loop.running) this.game.loop.wake();
   }
 
+  private feedbackBusy = false;
+  private async openFeedback(fromHud = false) {
+    const game = this.scene.get('game') as GameScene;
+    if (this.feedbackBusy || loadingGame() || this.hasDialog || this.overlay || !game.player || game.player.isDead ||
+        isCharacterOpen() || isMinimapOpen() || document.getElementById('prompt') || !game.scene.isActive()) return;
+    this.feedbackBusy = true;
+    resetTouch();
+    game.scene.pause();
+    try {
+      const shot = await gameShotJpeg(this.game);
+      if (await askBug(game.bugContext(), shot, fromHud)) this.toast(tx('Dzięki! Zgłoszenie wysłane.', 'Thanks! Your message has been sent.'));
+    } finally {
+      this.feedbackBusy = false;
+      game.scene.resume();
+    }
+  }
+
   /**
    * Top-left menu: leave the game properly. Kept short (owner, 26 Oct 2026: with every toggle piled in here
    * it no longer fit a phone turned sideways) – the toggles live in a separate "⚙ Ustawienia" submenu, which
@@ -1456,12 +1476,7 @@ export class UIScene extends Phaser.Scene {
       natychmiast: true,
       onChoose: (i) => {
         if (i === 1) {
-          game.scene.pause();
-          // The picture first (the menu is already gone from it), then the window.
-          gameShotJpeg(this.game).then((shot) => askBug(game.bugContext(), shot)).then((sent) => {
-            game.scene.resume();
-            if (sent) this.toast('Dzięki! Zgłoszenie wysłane – przejrzymy je rano.');
-          });
+          void this.openFeedback();
           return;
         }
         if (i === 2) { this.openSettingsMenu(); return; }
