@@ -1,3 +1,4 @@
+import { kolejnaTwarz, opiszTwarz, kolejnyZarost, opiszZarost } from './przyciskTwarzy';
 import { SKORY_51, WLOSY_51, STROJ_CHIBI, type Plec } from '../content/wygladPostaci';
 import { tx } from '../i18n';
 import { fryzura, losowyWyglad } from './postacEdytor';
@@ -102,7 +103,11 @@ export function podgladRekruta() {
     worker?.terminate();
     window.clearInterval(timer);
     const w=wyglady[p];
-    const o={ styl:'A',plec:p,fryz:fryzura(p,w.f).chibi,fryzId:w.f,portret:true,rekrut:true,podwiniete:1,
+    opiszTwarz(twarz,w.t);
+    zarost.hidden=p!=='m';
+    panel.classList.toggle('m-zarost',p==='m');
+    if (p==='m') opiszZarost(zarost,w.z);
+    const o={ styl:'A',plec:p,fryz:fryzura(p,w.f).chibi,fryzId:w.f,twarzId:w.t,zarost:w.z,portret:true,rekrut:true,podwiniete:1,
       kolory:{skora:SKORY_51[w.s].hex,wlosy:WLOSY_51[w.w].hex,mundur:STROJ_CHIBI.koszula,spodnie:STROJ_CHIBI.spodnie,szal:'#c64430'} };
     const r=new Worker(new URL('../chibi/chibi.worker.ts',import.meta.url),{type:'module'});
     worker=r;
@@ -135,7 +140,7 @@ export function podgladRekruta() {
       zajety=true;
       zadany=yaw;
       const faza=marsz?id/8:(id%6)/6;
-      const poza=marsz?{chod:1,pochyl:.09}:{oddechMenu:true,mrug:id===6,glowaSkret:.09*Math.sin(faza*pelny)};
+      const poza=marsz?{chod:1,pochyl:.09}:{oddechMenu:true,mina:id===3?'usmiech':'',mrug:id===6,glowaSkret:.09*Math.sin(faza*pelny)};
       r.postMessage({id,o:{...o,...poza},yaw,faza,H:57});
     };
     obroc=()=>{klatki.clear();odswiez()};
@@ -156,6 +161,15 @@ export function podgladRekruta() {
     b.type='button'; b.dataset.akcja=key; b.textContent=tekst;
     b.setAttribute('aria-label',label); b.title=label; b.onclick=fn; parent.append(b); return b;
   }
+  const twarz=przycisk(panel,'twarz',tx('Zmień twarz','Change face'),'',()=>{
+    const w=wyglady[plec];
+    w.t=kolejnaTwarz(w.t);
+    ustaw(plec);
+  });
+  const zarost=przycisk(panel,'zarost',tx('Zmień zarost','Change beard'),'',()=>{
+    wyglady.m.z=kolejnyZarost(wyglady.m.z);
+    ustaw(plec);
+  });
   const los=tx('Losuj wygląd','Random look');
   przycisk(panel,'los',los,'⚄',()=>{wyglady[plec]=losowyWyglad(plec);ustaw(plec)});
   const chod=tx('Pokaż chód','Walk'),stop=tx('Zatrzymaj','Stop');

@@ -1,6 +1,7 @@
 // @ts-nocheck – port of the mock-up renderer (claude.ai artifact „Ludziki chibi”); typed wrapper in chibi/typy.ts.
 // Rysownik ludzików-chibi: małe bryły 3D (SDF) śledzone promieniem piksel po pikselu,
 // tony światła z północnego zachodu, obrys #1e1a24 – jak bryły generatora świata.
+import { TWARZE, numerTwarzy, numerZarostu } from './twarze.ts';
 import { WOZ, pyskKonia, skrec } from './zaprzeg.ts';
 import { promienieRoweru, wKuli, wokolOdcinka } from './promienieRoweru.ts';
 import { uniesienieRowerzysty, przechylRoweru, chwytRoweru, pojazd, przesuniecie, krokWTyl } from './pojazd.ts';
@@ -100,8 +101,49 @@ export function pozaReki(pz, sx, ty) {
 }
 function kula(pz, ty = 6.2) { const r = pozaReki(pz, 1, ty); const d = r.dlon, w = r.w; return [d[0] + w[0] * 4.7, d[1] + w[1] * 4.7, d[2] + w[2] * 4.7]; }
 function czubek(pz, ty = 6.2) { const r = pozaReki(pz, 1, ty); const d = r.dlon, w = r.w; return [d[0] + w[0] * 7.2, d[1] + w[1] * 7.2, d[2] + w[2] * 7.2]; }
+
+// Lift the back of the skull and the edge of the hair together. Bound the
+// correction so distant samples do not skip the surface during ray marching.
+function podciecieKarku(z) {
+  const d = Math.min(3.75, Math.max(0, -z-1));
+  return .12*d*d;
+}
+
+const PROFIL_NPC = { policzki:1, dol:3.98, broda:.9, skos:.68, luk:.84, nos:.30 };
+
+// Keep the spherical crown at the existing eye and helmet anchors. Below the
+// cheeks, round the meeting of the jaw and the underside of the chin (profile B).
+function glowaChibi(hc, hr, twarz) {
+  const gladkieMax = (a, b) => {
+    const r = twarz.luk;
+    const d = Math.max(0, r - Math.abs(a-b));
+    return Math.max(a,b) + d*d/(4*r);
+  };
+  return wKuli(hc, hr+1.1, p => {
+    const y = p[1]-hc[1], z = p[2];
+    if (y >= .5) return len3(p[0],y,z) - hr;
+    // Keep the eye line and helmet rim fixed. Only taper or fill the lower cheeks.
+    const wp = Math.min(1,Math.max(0, -y*.52));
+    const x = Math.abs(p[0]) / (1 + (twarz.policzki-1)*wp);
+    const broda = .39 * Math.min(1, Math.max(0, (-y-1.28)*.39));
+    const czaszka = len3(x,y,z > 0 ? Math.max(0,z-broda) : z) - hr;
+    const tyl = Math.max(-hr, Math.min(0,z));
+    const spod = (.51*Math.max(0,3.04-Math.max(z,0)) + .072*tyl*(4.2+tyl) + podciecieKarku(tyl) - twarz.dol - y)*.82;
+    const szczeka = (twarz.skos*(x-twarz.broda) - twarz.dol - y)*.78;
+    const policzek = (x - 5.34 - .5*y)*.89;
+    return gladkieMax(gladkieMax(czaszka,policzek),gladkieMax(spod,szczeka));
+  });
+}
+
 // Hairstyles from the look editor (content/wygladPostaci.ts FryzuraChibi): simple shapes that read at 20 px.
 function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm, grzywka = 0, detal = false) {
+  if (helm) {
+    // Cut even thick locks along the sloping lower edge, keeping their ends outside the shell.
+    const dodaj = add, czaszka = helm === 'czaszka';
+    const brzeg = hy + (czaszka ? 1.65 : hr * .48);
+    add = (pole, mat, cechy) => dodaj(wKuli(pole.srodek, pole.promien, p =>
+      Math.max(pole(p), .8 * (p[1] - brzeg + Math.min(5.3, Math.max(0, -p[2])) * (czaszka ? .72 : .5)))), mat, cechy);
+  }
   const wlos = (a, b, r, koniec = .12) => add(stozek(a, b, r, koniec), 'wlosy');
   const warkocz = (sx, dl, r, ramie = false) => {
     const x = sx * (ramie ? 4.65 : 5.42), z = sx ? (ramie ? 2.45 : 1.15) : -4.8;
@@ -130,7 +172,35 @@ function fryzuraChibi(f, add, hairCut, hy, hr, id, ruch, helm, grzywka = 0, deta
     add(sph([0, hy + wys, -4.95], 1.14), 'mosiadz');
     lancuch(add, [[0, hy + wys, -5.35], [ruch, hy + wys - 1.2, -7.3], [ruch * 2, hy - 6, -6.7], [ruch * 2 + 1, hy - 7.55, -7.7]], 1.65, .25, 'wlosy');
   }
-  if (helm) return;
+  if (helm) {
+    // The helmet covers the crown only. Keep the chosen cut and colour below the rim.
+    // Long strands, ponytails and braids above already reach the shoulders.
+    const krotko = f === 'jez' || f === 'irokez' || id === 'podgolone';
+    const loki = f === 'afro';
+    const luzne = f === 'dlugie' || f === 'bob';
+    const dl = krotko ? .45 : loki ? 2.15 : id === 'rozczochrane' ? 1.65 : 1.05;
+    const tyl = elip([0, hy-.3, -.48], [5.36, 5.18, 5.25]);
+    add(wKuli(tyl.srodek, tyl.promien, p => {
+      const y = p[1] - hy, z = p[2];
+      const linia = -dl - .55 + Math.min(0,z) * .38 + podciecieKarku(z) + .22 * Math.cos(2.6*p[0]);
+      return Math.max(tyl(p), y - 1.94, linia-y, z-1.6);
+    }), 'wlosy', { pasma: detal, hy });
+    for (const sx of [-1,1]) {
+      const bok = id === 'rozczochrane' && sx < 0 ? .55 : 0;
+      wlos([sx*4.29, hy+1.23, 2.05], [sx*(4.87+bok), hy-dl, 2.34], 1.01, krotko ? .25 : .42);
+      if (loki) {
+        for (let i=0;i<3;i++) add(sph([sx*(5.03-.17*i), hy+.55-i*.99, 1.25-i*1.95], 1.18), 'wlosy');
+      } else if (!krotko && !luzne) {
+        wlos([sx*4.8, hy+.85, -1.24], [sx*5.25+ruch*.25, hy-1.2-dl, -1.94], .93, .2);
+      }
+    }
+    if (f === 'kok' || f === 'koczki') {
+      // Gather the bun low on the nape instead of pushing it through the dome.
+      for (const sx of f === 'kok' ? [0] : [-1,1])
+        add(sph([sx*3.65, hy-2.25, sx ? -4.13 : -5.42], sx ? 1.58 : 2), 'wlosy');
+    }
+    return;
+  }
 
   // Nierówna linia nad czołem i pasma z przedziałkiem, także w widoku od tyłu.
   const krotkie = f === 'jez' || f === 'irokez' || id === 'podgolone';
@@ -216,10 +286,17 @@ export function chwytOburacz(o, ty, sx) {
   if (!chwyt) return null;
   const p = o.poza;
   const ruch = p?.typ === 'ostrze';
-  const w = ruch ? [Math.sin(p.a) * Math.cos(p.h), Math.sin(p.h), Math.cos(p.a) * Math.cos(p.h)]
+  let w = ruch ? [Math.sin(p.a) * Math.cos(p.h), Math.sin(p.h), Math.cos(p.a) * Math.cos(p.h)]
     : n3([chwyt.os[0], chwyt.os[1] + o.kolysanie * .12, chwyt.os[2]]);
   const srodek = ruch ? [w[0] * 1.85, ty + w[1] * 1.55, 2.65 + p.wysuniecie]
     : [chwyt.x, ty + chwyt.y, 3.05 + o.kolysanie * .35];
+  if (p?.przejscie < 1) {
+    // Blend the shared grip before separating the hands to keep them on the haft.
+    const t = p.przejscie;
+    w = n3(w.map((v,i) => chwyt.os[i]*(1-t)+v*t));
+    const spoczynek = [chwyt.x, ty + chwyt.y, 3.05];
+    for (let i=0;i<3;i++) srodek[i] = spoczynek[i]*(1-t)+srodek[i]*t;
+  }
   if (p?.kontakt && chwyt.wysokosc) {
     // At contact the whole figure leans forward. Put the visible lower edge at y=0 after that transform.
     const kat = o.pochyl || 0;
@@ -261,7 +338,12 @@ function model(o, faza) {
   const sw = Math.sin(faza * Math.PI * 2), chod = o.chod || o.bieg ? 1 : 0, bieg = o.bieg ? 1 : 0;
   const oddech = o.oddechMenu || o.oddech ? (1 - Math.cos(faza * Math.PI * 2)) * 0.5 : 0;
   const bok = o.krokBok || 0, tyl = o.krokTyl ? -0.7 : 1;
-  const przysiad = o.przysiad || 0;
+  const eq = o.eq || {};
+  const dwie = !!CHWYTY[eq.bron?.ksztalt] || ['luk','kusza','lina'].includes(eq.bron?.ksztalt)
+    || (eq.bron?.ksztalt === 'karabin' && (!eq.druga || eq.druga.ksztalt === 'kolczan'));
+  // Brace only on planted feet. Keep the walking cycle, rolls and authored crouches intact.
+  const garda = A && (dwie || o.oburacz) && !chod && !o.jazda && !o.biwak && !o.przewrot && !o.przysiad;
+  const przysiad = o.przysiad || (garda ? .36 : 0);
   // The foot is planted at full stride, then clears the floor as it passes the other boot.
   const przejscie = chod ? Math.cos(faza * Math.PI * 2) : 0;
   const marsz = chod && o.cyklModelu && !o.poza && !o.przewrot && !bok && !o.krokTyl;
@@ -284,9 +366,8 @@ function model(o, faza) {
   const falowanie = marsz ? Math.sin(2 * Math.PI * (faza - .27)) * (bieg ? 1.05 : .72) : 0;
   o.kolysanie = opoznienieDodatkow;
   const k = o.kolory;
-  const eq = o.eq || {};
   const kd = Object.assign({}, o.kolDod || {}, koloryEkwipunku(eq));
-  const hy = 12.3 + bob * (jazda ? 1 : .86) + (chod ? 0.13 * Math.sin(4 * Math.PI * faza) : 0), hr = A ? 5.0 : 4.7; // głowa
+  const hy = (A ? 12.65 : 12.3) + bob * (jazda ? 1 : .86) + (chod ? 0.13 * Math.sin(4 * Math.PI * faza) : 0), hr = A ? 5.0 : 4.7; // głowa
   const ty = 6.2 + bob;
 
   const ster = jazda && pojazd(add,jazda,ty,kd,{kaps,sph,rbox,torusX,elip,cyl},eq.buty);
@@ -295,13 +376,20 @@ function model(o, faza) {
   if (!jazda)
   for (const [strona, krok, dy] of [[-1.55, nogaL, podL], [1.55, nogaP, podP]]) {
     // A planted lunge must not overpower the alternating stride of a moving swordsman.
-    const dz = krok + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * (chod && o.poza?.typ === 'ostrze' ? .45 : 1.85);
-    const sx = strona + Math.sign(strona) * .9 * przysiad + (CHWYTY[eq.bron?.ksztalt] ? Math.sign(strona) * .5 : 0) + bok * sw * (strona * bok > 0 ? 1.2 : 0.45) + (o.poza?.typ === 'luk' && !chod ? Math.sign(strona) * 0.28 : 0);
+    const str = Math.sign(strona);
+    const dz = krok - (garda ? str * .55 : 0) + (strona < 0 ? 1 : -0.5) * (o.wykrok || 0) * (chod && o.poza?.typ === 'ostrze' ? .45 : 1.85);
+    const rozstaw = garda ? .64 : CHWYTY[eq.bron?.ksztalt] ? .5 : o.poza?.typ === 'luk' && !chod ? .28 : 0;
+    const sx = strona + str * (.9 * przysiad + rozstaw) + bok * sw * (strona * bok > 0 ? 1.2 : .45);
     if (A) {
       add(rbox([sx, 0.95 + dy, 0.35 + dz], o.detalBohatera ? [1.44, 1.04, 1.83] : [1.25, 0.95, 1.6], 0.75), 'buty', { podeszwa: dy });
-      const kostka = [sx, 2.0 + dy, dz * 0.6], biodro = [sx * 0.9, 4.3 + bob, 0];
+      const kostka = [sx, 2.0 + dy, dz * 0.6], biodro = [garda ? strona : sx * 0.9, 4.3 + bob, 0];
       if (oddech || chod || przysiad) {
-        const kolano = [sx, 3.1 + bob * 0.45 + dy * 0.55, dz * 0.45 + 0.72 * oddech + dy * 0.8 + (1.3 + dz * .45) * przysiad + (chod ? .25 : 0)];
+        const zgiecie = garda ? .38 * (1 + oddech) : .72 * oddech;
+        const kolano = [
+          sx + (garda ? str * .12 : 0),
+          3.1 + bob * .45 + dy * .55,
+          dz * .45 + zgiecie + dy * .8 + (1.3 + dz * .45) * przysiad + (chod ? .25 : 0),
+        ];
         add(kaps(kostka, kolano, 1.15), 'spodnie');
         add(kaps(kolano, biodro, 1.15), 'spodnie');
       } else add(kaps(kostka, biodro, 1.15), 'spodnie');
@@ -340,8 +428,6 @@ function model(o, faza) {
   // Keep the clean walking pose for cuts that arrive before the full attack sprite.
   const warstwa = o.warstwaBroni && !o.przewrot && !o.biwak && !o.portret
     && (!chod || Number.isInteger(faza*4));
-  const dwie = !!CHWYTY[eq.bron?.ksztalt] || ['luk','kusza','lina'].includes(eq.bron?.ksztalt)
-    || (eq.bron?.ksztalt === 'karabin' && (!eq.druga || eq.druga.ksztalt === 'kolczan'));
   const lewaRuchoma = dwie || eq.druga?.typ === 'bron' || eq.druga?.ksztalt === 'kula';
   const ramiona = [];
   const osloniety = o.detalBohatera && !o.portret && (o.tarcza || ['tarcza_okragla', 'tarcza_herbowa'].includes(eq.druga?.ksztalt));
@@ -370,6 +456,19 @@ function model(o, faza) {
       dlon = dlon.map((v,i)=>chwyt[i]*(1-t)+v*t);
     }
     if (o.przewrot) dlon = [sx * 2.4, ty + .35, 3.2];
+    if (pz && o.poza?.przejscie < 1 && !CHWYTY[eq.bron?.ksztalt]) {
+      const t = o.poza.przejscie;
+      const miecz = bron && eq.bron?.ksztalt === 'miecz';
+      const od = miecz ? [3.4, ty - 1.6, 2.55] : dlon;
+      pz.dlon = pz.dlon.map((v,i) => od[i]*(1-t)+v*t);
+      if (bron && pz.w) {
+        const os = miecz ? [-.84,.5,.36] : eq.bron?.ksztalt === 'siekiera' ? [.73,-.52,.51] : null;
+        if (os) pz.w = n3(pz.w.map((v,i) => os[i]*(1-t)+v*t));
+      }
+    }
+    // In the trunk the dart stays attached, there is no projectile layer.
+    if (bron && pz && o.portret && o.poza?.typ === 'lina')
+      pz.w = n3([.5-.6*o.poza.a, -.8+o.poza.a, .3+o.poza.a]);
     if (pz) { dlon = pz.dlon; if (sx === 1) o._w = pz.w; else o._lewa = pz.dlon; }
     if (o.detalBohatera && !pz && !o.przewrot && !o.biwak && (bron ? eq.bron : eq.druga)?.ksztalt === 'pistolet') {
       dlon = [sx*3.4,ty-.26+sx*.17, (bron ? 4.12 : 3.25)+dz*.14];
@@ -407,14 +506,35 @@ function model(o, faza) {
     if (sx === 1) o._dlon = dlon; else o._dlonL = dlon;
   }
   // głowa
+  // Anchor the neck to the torso before applying the independent head turn.
+  if (A) {
+    kd.szyja = '#' + przesun(hexc(kd.skora || k.skora || '#f1c7a5'),-.008,-.02,-.092).map(v=>v.toString(16).padStart(2,'0')).join('');
+    add(stozek([0,ty+1.23,-.19],[0,hy-1.55,.18],1.67,1.43),'szyja');
+  }
+  const rysy = A && o.twarzId !== undefined;
+  const twarz = rysy ? TWARZE[o.plec === 'k' ? 'k' : 'm'][numerTwarzy(o.twarzId)] : PROFIL_NPC;
+  const zarost = rysy ? numerZarostu(o.plec ?? 'm', o.zarost) : 0;
+  const mina = rysy && !o.spi ? o.mina ?? (o.poza?.typ === 'ostrze' ? 'zlosc' : '') : '';
   const poczatekGlowy = czesci.length;
   const hc = [0, hy, 0];
-  if (A) add(sph(hc, hr), 'skora', { glowa: hc, hr });
-  else add(rbox(hc, [hr, hr * 0.92, hr * 0.92], 1.5), 'skora', { glowa: hc, hr });
+  if (A) {
+    add(glowaChibi(hc, hr, twarz), 'skora', { glowa: hc, hr });
+    // The bandit's face wrap covers the tip of the nose.
+    if (npc !== 'bandyta') {
+      if (twarz.grzbiet)
+        add(stozek([0,hy+.14,4.90],[0,hy-.78,5.13],.13,.28),'skora');
+      add(elip([0,hy+(twarz.nosY ?? -.66),twarz.nosZ ?? 5.09],[twarz.nos,.33,twarz.nos+.02]), 'skora');
+    }
+  } else add(rbox(hc, [hr, hr * 0.92, hr * 0.92], 1.5), 'skora', { glowa: hc, hr });
   if (A) { add(sph([-hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); add(sph([hr * 0.98, hy - 0.4, 0], 0.8), 'skora'); }
   // włosy
   const detalWlosow = o.detalBohatera || (npc && !o.helm && !eq.helm) || (o.portret && !!o.fryzId);
-  const hairCut = (base, niz) => wKuli(base.srodek,base.promien,p => { const q = p[1] - hy, z = p[2]; const linia = (z > 0 ? -0.05 * hr + z * (detalWlosow ? .66 : .55) : niz * hr + z * 0.15); return Math.max(base(p), (linia - q) * 0.8); });
+  const hairCut = (base, niz) => wKuli(base.srodek, base.promien, p => {
+    const z = p[2];
+    const linia = z > 0 ? -.05*hr + z*(detalWlosow ? .66 : .55)
+      : niz*hr + z*.15 + (A ? podciecieKarku(z+.5)*.82 - .05*Math.min(3,Math.max(0,-z))**2 : 0);
+    return Math.max(base(p), (linia - (p[1]-hy))*.8);
+  });
   const kryjeWlosy = o.biwak?.zdejmij > .2 ? false : eq.helm ? (eq.helm.ksztalt === 'czaszka' || eq.helm.ksztalt === 'kopula' || eq.helm.ksztalt === 'skorzany') : (o.helm && o.helmTyp !== 'kaszkiet');
   if (npc === 'bandyta') {
     // An open hood with a high face wrap. Leave an eye slit even at H=20.
@@ -424,7 +544,7 @@ function model(o, faza) {
     add(elip([0,hy-2.55,2.4],[4.86,1.98,2.85]),'szal');
     add(stozek([-3,hy-3,-2],[-7+opoznienieDodatkow,hy-2,-4],1.27,.33),'szal');
     kd.kaptur = '#393140'; kd.szal = '#bd3525';
-  } else if (A && o.fryz) fryzuraChibi(o.fryz, add, hairCut, hy, hr, o.fryzId ?? (npc ? o.fryz : undefined), marsz ? falowanie : opoznienieDodatkow, kryjeWlosy, falowanie, detalWlosow);
+  } else if (A && o.fryz) fryzuraChibi(o.fryz, add, hairCut, hy, hr, o.fryzId ?? (npc ? o.fryz : undefined), marsz ? falowanie : opoznienieDodatkow, kryjeWlosy && (eq.helm?.ksztalt || 'kopula'), falowanie, detalWlosow);
   else if (!kryjeWlosy) {
     if (A) {
       add(hairCut(sph([0, hy + 0.5, -0.35], hr + 0.5), -0.35), 'wlosy');
@@ -444,6 +564,18 @@ function model(o, faza) {
       add(rbox([-1.0, hy + hr * 0.45, hr * 0.78], [1.7, 0.9, 0.5], 0.2, -0.35), 'wlosy');
       add(rbox([1.6, hy + hr * 0.5, hr * 0.75], [1.2, 0.8, 0.5], 0.2, 0.3), 'wlosy');
       if (o.plec === 'k') { add(rbox([-hr - 0.2, hy - 2.5, -0.6], [0.9, 2.6, 0.9], 0.35), 'wlosy'); add(rbox([-hr - 0.2, hy - 5.2, -0.6], [0.7, 0.5, 0.7], 0.2), 'mosiadz'); }
+    }
+  }
+  // The hero's beard follows head rotation. Leave the mouth and nose clear at all angles.
+  if (zarost === 2) {
+    add(elip([0,hy-3.66,3.12],[3.27,2.1,1.53]),'wlosy');
+    add(elip([0,hy-4.65,3.55],[2.12,1.45,1.32]),'wlosy');
+    for (const side of [-1,1]) {
+      // Two tapered halves start under the nose, curving back toward the cheeks.
+      add(stozek([side*.29,hy-1.10,4.96],[side*.97,hy-1.18,4.87],.27,.365),'wlosy');
+      add(stozek([side*.97,hy-1.18,4.87],[side*2.08,hy-1.88,4.31],.365,.21),'wlosy');
+      add(elip([side*2.39,hy-3.02,2.85],[1.35,1.81,1.28]),'wlosy');
+      add(elip([side*1.35,hy-4.55,3.65],[1.18,1.28,1.06]),'wlosy');
     }
   }
   // Broda (krasnoludy z fortów, etap 6): gęsta, szeroka pod twarzą, z wąsem; kolor włosów, mosiężna obrączka na końcu.
@@ -515,20 +647,33 @@ function model(o, faza) {
     }
   }
   if (skret && !o.glowaSkret) o.glowaSkret = -skret * .11;
-  if (o.glowaSkret) {
-    const cos = Math.cos(o.glowaSkret), sin = Math.sin(o.glowaSkret);
-    const odwrotGlowy = p => [cos * p[0] - sin * p[2], p[1], sin * p[0] + cos * p[2]];
+  // Position the skull just forward of the spine. Hair, headgear and eyes
+  // share this transform. Directions such as the eye normal only rotate.
+  const przod = A ? .85 : 0;
+  if (przod || o.glowaSkret) {
+    const cos = Math.cos(o.glowaSkret || 0), sin = Math.sin(o.glowaSkret || 0);
+    // Distance and material lookups consume this coordinate immediately.
+    const lokalny = [0,0,0];
+    const odwrotGlowy = p => {
+      const z = p[2]-przod;
+      lokalny[0] = cos*p[0] - sin*z;
+      lokalny[1] = p[1];
+      lokalny[2] = sin*p[0] + cos*z;
+      return lokalny;
+    };
+    const obrotGlowy = (p, kierunek = false) => [cos*p[0] + sin*p[2], p[1], -sin*p[0] + cos*p[2] + (kierunek ? 0 : przod)];
     for (const cz of czesci.slice(poczatekGlowy)) {
-      const odleglosc = cz.sdf;
-      cz.sdf = p => odleglosc(odwrotGlowy(p));
+      const pole = cz.sdf;
+      const lokalne = p => pole(odwrotGlowy(p));
+      cz.sdf = pole.srodek ? wKuli(obrotGlowy(pole.srodek),pole.promien,lokalne) : lokalne;
       cz.odwrotGlowy = odwrotGlowy;
-      if (cz.glowa) cz.obrotGlowy = p => [cos * p[0] + sin * p[2], p[1], -sin * p[0] + cos * p[2]];
+      if (cz.glowa) cz.obrotGlowy = obrotGlowy;
     }
   }
   if (o.peleryna) add(A ? elip([0, ty + 1.9, -0.1], [3.9, 1.5, 2.9]) : rbox([0, ty + 1.8, -0.1], [3.8, 1.2, 2.7], 0.5), o.peleryna, { wzor: o.peleryna === 'lisc' ? 'liscie' : 'zapinka' });
   if (o.rekrut && !zb) {
     // Folded red kerchief, brass pin and loose ends trailing behind the collar.
-    add(elip([0,ty+1.6,.24],[3.17,.87,2.52]),'szal');
+    add(A ? elip([0,ty+1.51,.15],[2.94,.76,2.29]) : elip([0,ty+1.6,.24],[3.17,.87,2.52]),'szal');
     add(kaps([-1.85,ty+1.58,1.76],[-.65,ty+.54,2.04],.54),'szal');
     add(sph([1.66,ty+1.37,2.01],.48),'mosiadz');
     const wiatr = jazda ? 3.1*(1-jazda.zejscie)*(1-jazda.podpora) : (chod ? 1.5 + bieg * 1.6 : 0) + opoznienieDodatkow;
@@ -566,7 +711,7 @@ function model(o, faza) {
   let ostrze;
   if (ks === 'pistolet' && o.poza?.typ === 'luk') bronEq(add, eb, d, [0,0,1], ty);
   else if (eb && o.poza && o.poza.typ === 'luk' && o._lewa && ks !== 'luk') bronStrzelecka(add, eb, o._lewa, d);
-  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty, false, mieczKufra ? Math.PI / 2 : o.poza?.roll);
+  else if (eb && !(o.poza && o.poza.typ === 'luk' && o._lewa)) ostrze = bronEq(add, eb, d, o._w, ty, false, mieczKufra ? Math.PI / 2 : o.poza?.roll, o.portret);
   else if (o.poza && o.poza.typ === 'luk' && o._lewa) {
     const dl = eb?.dl || 1, mb = eb ? 'eqB' : 'drewno';
     const u = o.poza.uniesienie ?? 1;
@@ -623,7 +768,18 @@ function model(o, faza) {
   }
   if (o.pas) czesci[czesci.findIndex(c => c.wzor === 'tulow')].skos = 1;
   if (warstwa) for (let i=startBroni; i<czesci.length; i++) czesci[i].ruchoma = true;
-  return { czesci, k, A, hy, hr, ty, ramiona, ostrze, lina: ks === 'lina' ? d : undefined, kolory: kd, kolorOczu: o.kolorOczu, usta: o.portret ? { y: -.30, w: .136, h: .04, usmiech: .45 } : o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
+  if (rysy) {
+    if (zarost === 1) {
+      const skora = hexc(k.skora);
+      const cien = w => '#' + hexc(k.wlosy).map((v,i)=>Math.round(v*w+skora[i]*(1-w)).toString(16).padStart(2,'0')).join('');
+      kd.zarost = cien(.44);
+      kd.zarostCien = cien(.62);
+    }
+    kd.brwi = '#' + hexc(k.wlosy || '#553522').map(v=>Math.round(v*.54).toString(16).padStart(2,'0')).join('');
+    kd.piegi = '#' + hexc(k.skora).map(v=>Math.round(v*.69).toString(16).padStart(2,'0')).join('');
+  }
+  return { czesci, k, A, hy, hr, ty, ramiona, ostrze,
+    zarost, rysy: rysy ? twarz : undefined, mina, portret: o.portret, oczyX: rysy ? twarz.oczy : undefined, lina: ks === 'lina' ? d : undefined, kolory: kd, kolorOczu: o.kolorOczu, usta: o.portret ? { y: -.33, w: .136, h: .04, usmiech: .45 } : o.oddechMenu ? { y: -0.43, w: 0.12, h: 0.035 + 0.045 * oddech } : o.ustaD, bezRumiencow: o.bezRumiencow };
 }
 
 // ---------- ekwipunek z opisu (content/naPostaci.ts): każdy przedmiot ze swoim kształtem i kolorami ----------
@@ -700,7 +856,7 @@ export function osRuchu(w, roll) {
   return x.map((v, i) => v * Math.cos(roll) + y[i] * Math.sin(roll));
 }
 
-function bronEq(add, b, d, w, ty, lewa = false, roll) {
+function bronEq(add, b, d, w, ty, lewa = false, roll, portret = false) {
   const M = lewa ? { B: 'eqL', B2: 'eqL2', Bz: 'eqLz', Bk: 'eqLk' } : { B: 'eqB', B2: 'eqB2', Bz: 'eqBz', Bk: 'eqBk' }, sx = lewa ? -1 : 1;
   const ks = b.ksztalt, dl = b.dl || 1, sz = b.szer || 1, sw = b.poswiata ? { swieci: b.poswiata } : {};
   // Spoczynek: wielka głowa chibi zasłania wszystko, co stoi pionowo przy dłoni – broń opuszczona na bok,
@@ -709,6 +865,7 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
   if (!w) {
     if (ks === 'kostur' || ks === 'galaz') w = n3([.22 * sx, 1, .05]);
     else if (ks === 'miecz') w = n3([.9 * sx, -.48, .42]);
+    else if (ks === 'siekiera') w = n3([.73 * sx, -.52, .51]);
     else if (ks === 'szabla') w = n3([.8 * sx, -.25, .65]);
     else if (ks === 'pistolet') w = n3([.36 * sx, -.21, 1]);
     else if (ks === 'karabin' || ks === 'kusza') w = n3([.5 * sx, -.32, 1]);
@@ -716,8 +873,11 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
     else w = n3([0.5 * sx, -0.8, 0.3]);
   }
   const pt = k => [d[0] + w[0] * k, d[1] + w[1] * k, d[2] + w[2] * k];
-  const pr = roll !== undefined ? osRuchu(w, roll) : CHWYTY[ks] ? n3([w[1] + w[2], -w[0], -w[0]])
+  const os = roll !== undefined ? osRuchu(w, roll) : CHWYTY[ks] ? n3([w[1] + w[2], -w[0], -w[0]])
     : Math.abs(w[1]) < 0.95 ? n3([w[2], 0, -w[0]]) : [1, 0, 0];
+  // Turn the axe head around the haft while carrying it. A swing supplies its
+  // own wrist roll, including the edge-down ground contact of a heavy blow.
+  const pr = (ks === 'topor' && roll === undefined) || (ks === 'siekiera' && idle) ? os.map(v => -v) : os;
   const bok = (q, s) => [q[0] + pr[0] * s, q[1] + pr[1] * s, q[2] + pr[2] * s];
   if (CHWYTY[ks]) {
     const dol = -CHWYTY[ks].rozstaw - .85;
@@ -770,7 +930,7 @@ function bronEq(add, b, d, w, ty, lewa = false, roll) {
     return { koniec: bok(c, h), srodek: c };
   } else if (ks === 'lina') {
     add(torusX(d, 1.5, .42), M.B2);
-    if (idle) {
+    if (idle || portret) {
       add(kaps(d, pt(2.4), .33), M.B2);
       add(sph(pt(2.25), .62), M.Bz);
       if (b.kamien) {
@@ -951,8 +1111,11 @@ function renderuj(o, yaw, faza, H) {
     return null;
   };
   const pojazdZPostacia = o.jazda && !o.portret && !o.jazda.pusty && !pch && sy0===1;
-  const szybki = pojazdZPostacia ? promienieRoweru(bryly,W,HH,ox,oy,s,([x,y,z])=>
-    T(loc([x,y*U[1]+z*B[1],y*U[2]+z*B[2]]))) : null;
+  // Rotating the full outfit uses the same component bounds, at one sample per portrait pixel.
+  const kufer = o.portret && o.calyStroj && sy0===1;
+  const probkiOsi = kufer ? 1 : 2;
+  const szybki = pojazdZPostacia || kufer ? promienieRoweru(bryly,W,HH,ox,oy,s,([x,y,z])=>
+    T(loc([x,y*U[1]+z*B[1],y*U[2]+z*B[2]])), probkiOsi) : null;
   // przebieg zgrubny: jeden promień na piksel; pełne próbkowanie tylko przy sylwetce
   const zgrub = new Uint8Array(W * HH);
   const trafienia = wyrazisty ? new Array(W * HH) : null;
@@ -972,8 +1135,8 @@ function renderuj(o, yaw, faza, H) {
     const srodek = wyrazisty && zgrub[i] && zgrub[i-1] && zgrub[i+1] && zgrub[i-W] && zgrub[i+W];
     const probki = srodek ? [trafienia[i]] : [];
     if (szybki) {
-      for (let a=0;a<2;a++) for (let b=0;b<2;b++) {
-        const hit=szybki(px*2+a,py*2+b);
+      for (let a=0;a<probkiOsi;a++) for (let b=0;b<probkiOsi;b++) {
+        const hit=szybki(px*probkiOsi+a,py*probkiOsi+b);
         if(hit) probki.push(hit);
       }
     } else if (!srodek) for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
@@ -1001,7 +1164,9 @@ function renderuj(o, yaw, faza, H) {
           l[k]=v+e;const a=f(l);l[k]=v-e;g[k]=a-f(l);l[k]=v;
         }
         const gn=nrm(g);
-        n[0]+=gn[0]*cr-gn[1]*sr; n[1]+=gn[0]*sr+gn[1]*cr; n[2]+=gn[2];
+        // Transform the surface normal with the same lean as the portrait.
+        const gy = gn[1]*cp-gn[2]*sp;
+        n[0]+=gn[0]*cr-gy*sr; n[1]+=gn[0]*sr+gy*cr; n[2]+=gn[1]*sp+gn[2]*cp;
         tt+=h.t;cnt++;czesc=h.idx;
         return;
       }
@@ -1099,12 +1264,12 @@ function renderuj(o, yaw, faza, H) {
       const ex = sx * (m.oczyX ?? 0.36), ey = m.oczyY ?? -0.02, ez = Math.sqrt(Math.max(0.05, 1 - ex * ex - ey * ey));
       const glowa = m.czesci[gi].obrotGlowy;
       const oko = [hc[0] + ex * r, hc[1] + ey * r, hc[2] + ez * r], normalna = [ex, ey, ez];
-      const q = odwT(glowa ? glowa(oko) : oko), nq = odwT(glowa ? glowa(normalna) : normalna, true);
+      const q = odwT(glowa ? glowa(oko) : oko), nq = odwT(glowa ? glowa(normalna, true) : normalna, true);
       const w0 = cy * q[0] + sy * q[2], w2 = -sy * q[0] + cy * q[2];
       const nw2 = -sy * nq[0] + cy * nq[2];
       if (nq[1] * B[1] + nw2 * B[2] < 0.12) continue;
       const ex0 = Math.floor(ox + w0 * s), ey0 = Math.floor(oy - (q[1] * U[1] + w2 * U[2]) * s);
-      const wys = o.spi ? 1 : o.portret ? (o.mrug ? 1 : 5) : detal ? 3 : m.oczyWys ?? 2, szer = o.spi ? 2 : o.portret ? 3 : detal ? 2 : m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
+      const wys = o.spi ? 1 : o.portret ? (o.mrug ? 1 : m.rysy?.wysokosc ?? 5) : detal ? 3 : m.oczyWys ?? 2, szer = o.spi ? 2 : o.portret ? 3 : detal ? 2 : m.oczySzer ?? 1, twarz = m.twarz || ['skora', 'rumieniec'];
       // Resolve the nearest visible cheek pixel instead of losing an eye under the fringe.
       let dolOka = ey0;
       if (o.rolaNPC && !o.stwor && !o.portret) {
@@ -1190,6 +1355,33 @@ function material(h, m) {
     const q = [p[0] - cz.glowa[0], p[1] - cz.glowa[1], p[2] - cz.glowa[2]], r = cz.hr;
     if (q[2] > 0) {
       const ex = q[0] / r, ey = q[1] / r;
+      if (m.zarost) {
+        const ax = Math.abs(ex);
+        // Follow the jaw up to the sideburns. A narrow, curved opening keeps the lips visible.
+        const edge = (m.zarost === 1 ? -.56 : -.49) + .36*ax*ax + .12*Math.min(1, ax*3);
+        if (ey < edge && q[2] > .62 && (ax > .24 || ey < -.47 + ax*.2)) {
+          if (m.zarost === 2) return 'wlosy';
+          const grain = (Math.floor(ex*17) + 3*Math.floor(ey*18)) & 3;
+          return grain ? 'zarost' : 'zarostCien';
+        }
+      }
+      if (m.rysy && (m.portret || m.mina)) {
+        const ax = Math.abs(ex), styl = m.rysy.brwi;
+        const skupienie = m.mina === 'zlosc', wesoly = m.mina === 'usmiech';
+        const od = ax - m.rysy.oczy - .055;
+        if (Math.abs(od)<.13 && (styl || skupienie)) {
+          const luk = (styl === 1 ? .35 - 1.65*od*od : .33 + od*.055)
+            + (skupienie ? od*.24 - .032 : wesoly ? .022 : 0);
+          if (Math.abs(ey-luk)<.03) return 'brwi';
+        }
+        if (styl === 1 && ((ax-.54)**2 + (ey+.24)**2 < .0019 || (ax-.68)**2 + (ey+.30)**2 < .0017 ||
+            (ax-.59)**2 + (ey+.365)**2 < .0017)) return 'piegi';
+        if (wesoly || skupienie) {
+          const krzywa = wesoly ? -.343 + 1.66*ax*ax : -.337;
+          if (ax < (wesoly ? .167 : .122) && Math.abs(ey-krzywa)<.033) return 'usta';
+          if (ax < .2 && ey < -.2) return 'skora';
+        }
+      }
       const wysokoscUst = m.usta?.h ?? 0.07;
       if (m.usta && Math.abs(ex) < m.usta.w && ey < m.usta.y + wysokoscUst && ey > m.usta.y - wysokoscUst + Math.abs(ex) * (m.usta.usmiech || 0)) return 'usta';
       if (m.A && !m.bezRumiencow && Math.abs(ex) > 0.48 && Math.abs(ex) < 0.72 && ey < -0.22 && ey > -0.42) return 'rumieniec';

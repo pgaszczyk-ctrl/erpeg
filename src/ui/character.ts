@@ -1,3 +1,4 @@
+import { kolejnaTwarz, opiszTwarz, kolejnyZarost, opiszZarost } from './przyciskTwarzy';
 import {biomes, legacyBiomes} from '../astral/cave';
 import {lastPlan} from '../astral/memory';
 import {astralParty} from '../party/client';
@@ -17,7 +18,7 @@ import { formatCzasKrotki } from '../czasPodrozy';
 import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
 import { specjalnyZEkwipunku, umiejetnoscOId } from '../content/umiejetnosci';
 import { ZYWIOLY } from '../content/zywioly';
-import { przewijanieDotykiem } from './przewijanie';
+import { przewijanieDotykiem, PROG_GESTU } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { collectStoryItems } from '../prolog/rewards';
 import { lang, tx, tr } from '../i18n';
@@ -36,12 +37,12 @@ import {
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
+import { kadrKufra, pozaKufra } from '../chibi/pokazKufra';
 import { renderuj } from '../chibi/rysownik';
 import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
 import { MISJE } from '../content/fabula';
-import { pokazGdzieKliknac } from './samouczek';
 import { wygladGracza, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
 import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
 
@@ -77,8 +78,6 @@ let page: Page = 'kufer';
 let closed: (() => void) | null = null;
 /** Our entry in the browser history (the phone's back button closes the trunk). */
 let historyEntry = false;
-/** Closes the appearance hint. */
-let zamknijPokaz: (() => void) | null = null;
 
 export function isCharacterOpen() {
   return !!open;
@@ -91,8 +90,6 @@ const onBack = () => {
 
 export function closeCharacter() {
   if (!open) return;
-  zamknijPokaz?.();
-  zamknijPokaz = null;
   dispose?.();
   dispose = null;
   odepnijPrzewijanie?.();
@@ -181,99 +178,209 @@ let wygladZmieniony = false;
 let plecakZmieniony = false;
 let hpPrzyZamknieciu = () => session.hp;
 
+// The same movement threshold applies to the portrait, its tools and vertical trunk scrolling.
+function gestWygladu(button: HTMLButtonElement, klik: () => void,
+    obrot?: { kat: () => number; ustaw: (poczatek: number, dx: number) => void }) {
+  let start: { id: number; x: number; y: number; kat: number } | undefined;
+  let gest: 'obrot' | 'przewijanie' | undefined;
+  button.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0 || start) return;
+    start = { id: e.pointerId, ...naEkranie(e.clientX, e.clientY), kat: obrot?.kat() ?? 0 };
+    gest = undefined;
+    button.setPointerCapture(e.pointerId);
+  };
+  const ruch = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return;
+    const q = naEkranie(e.clientX, e.clientY);
+    const dx = q.x - start.x, dy = q.y - start.y;
+    if (!gest && Math.max(Math.abs(dx), Math.abs(dy)) >= PROG_GESTU)
+      gest = Math.abs(dx) > Math.abs(dy) ? 'obrot' : 'przewijanie';
+    if (gest === 'obrot') obrot?.ustaw(start.kat, dx);
+  };
+  button.onpointermove = ruch;
+  button.onpointerup = e => {
+    if (start?.id !== e.pointerId) return;
+    ruch(e);
+    start = undefined;
+    // Some mobile browsers omit click immediately after a swipe.
+    if (!gest) klik();
+  };
+  button.onpointercancel = button.onlostpointercapture = e => {
+    if (start?.id === e.pointerId) start = undefined;
+  };
+  // Native keyboard and assistive activation have no preceding pointer gesture.
+  button.onclick = e => { if (e.detail === 0) klik(); };
+}
+
 // One canvas for the lifetime of the trunk. Keep the last frame visible while drawing,
 // with at most one job running and one (the latest choice) waiting.
 function portretEkwipunku() {
   const obraz = document.createElement('canvas');
   const H = narrow() ? 54 : 68;
   let worker: Worker | undefined;
-  let nr = 0, wToku = 0;
+  const kierunki = 32;
+  let kat = 0, nr = 0, awaria = false;
+  let kadr = 0, od = performance.now(), edycja = false, uzbrojony = false;
+  const ograniczRuch = matchMedia('(prefers-reduced-motion: reduce)');
+  const klatka = () => kat + kierunki * kadr;
   let klucz = '';
   let stroj: Record<string, unknown>;
+  type Klatka = { obraz: ImageData; x: number; y: number };
+  const klatki = new Map<number, Klatka>();
+  let praca: { id: number; klatka: number; stroj: typeof stroj } | undefined;
   // One camera for the entire outfit catalogue, including the wizard's hat.
   // Align the model's origin, never the outer pixels of hair, boots or a blade.
   const stopy = Math.ceil(H * 1.21);
   obraz.width = Math.ceil(H * 1.03);
   obraz.height = stopy + Math.ceil(H * .14);
-  const rysuj = (w: number, h: number, ox: number, oy: number, px: Uint8ClampedArray<ArrayBuffer>) => {
-    obraz.getContext('2d')!.putImageData(new ImageData(px,w,h), Math.round(obraz.width / 2 - ox), stopy - oy);
-    obraz.removeAttribute('aria-busy');
+  const pokaz = (f: Klatka) => {
+    obraz.getContext('2d')!.putImageData(f.obraz, f.x, f.y);
+  };
+  const zapamietaj = (k: number, w: number, h: number, ox: number, oy: number, px: Uint8ClampedArray<ArrayBuffer>) => {
+    let x = Math.round(obraz.width / 2 - ox);
+    if (k >= 6 * kierunki) {
+      // Only a long swing in profile may need a little extra space at one edge.
+      let min = w, max = 0;
+      for (let i=3; i<px.length; i+=4) if (px[i] > 64) {
+        const col = (i >> 2) % w;
+        min = Math.min(min, col);
+        max = Math.max(max, col);
+      }
+      x = Math.max(1-min, Math.min(x, obraz.width-2-max));
+    }
+    const f = { obraz: new ImageData(px,w,h), x, y: stopy - oy };
+    // Bound the cache even when inspecting the same item from all sides.
+    if (klatki.size >= 56) klatki.delete(klatki.keys().next().value!);
+    klatki.set(k, f);
+    // Show intermediate views during a long drag, but never replace a newer cached view.
+    if (klatka() === k || (k < kierunki && !klatki.has(klatka()))) pokaz(f);
+    if (klatka() === k) obraz.removeAttribute('aria-busy');
   };
   const zamknij = () => {
+    clearInterval(zegar);
     worker?.terminate();
     worker = undefined;
-    wToku = 0;
+    praca = undefined;
   };
   const lokalnie = () => {
     zamknij();
-    const { w, h, ox, oy, px } = renderuj(stroj, -.38, 0, H);
-    rysuj(w, h, ox, oy, px);
+    awaria = true;
+    kadr = 0;
+    const { w, h, ox, oy, px } = renderuj(stroj, yaw(), 0, H);
+    zapamietaj(kat, w, h, ox, oy, px);
   };
+  const yaw = () => -.38 + kat * 2 * Math.PI / kierunki;
   const zlec = () => {
-    if (wToku) return;
+    const gotowa = klatki.get(klatka());
+    if (gotowa) {
+      pokaz(gotowa);
+      obraz.removeAttribute('aria-busy');
+      return;
+    }
+    obraz.setAttribute('aria-busy', 'true');
+    if (praca) return;
+    if (awaria) return lokalnie();
     try {
       if (!worker) {
         const nowy = new Worker(new URL('../chibi/chibi.worker.ts', import.meta.url), { type: 'module' });
         worker = nowy;
         nowy.onerror = () => { if (worker === nowy) lokalnie(); };
         nowy.onmessage = ({ data }) => {
-          if (worker !== nowy || data.id !== wToku) return;
-          wToku = 0;
-          if (data.id !== nr) return zlec();
+          if (worker !== nowy || !praca || data.id !== praca.id) return;
+          const wynik = praca;
+          praca = undefined;
+          if (wynik.stroj !== stroj) return zlec();
           if (data.failed) return lokalnie();
-          rysuj(data.w, data.h, data.ox, data.oy, new Uint8ClampedArray(data.px));
+          zapamietaj(wynik.klatka, data.w, data.h, data.ox, data.oy, new Uint8ClampedArray(data.px));
+          if (!klatki.has(klatka())) zlec();
         };
       }
-      wToku = nr;
-      worker.postMessage({ id: nr, o: stroj, yaw: -.38, faza: 0, H });
+      praca = { id: ++nr, klatka: klatka(), stroj };
+      worker.postMessage({ id: nr, ...pozaKufra(stroj, kadr, yaw()), yaw: yaw(), H });
     } catch { lokalnie(); }
+  };
+  const zegar = window.setInterval(() => {
+    const teraz = performance.now();
+    if (!obraz.isConnected || document.hidden) { od = teraz; return; }
+    const pauza = edycja || ograniczRuch.matches || obraz.parentElement?.matches(':active');
+    if (pauza) od = teraz;
+    if (praca) return;
+    const nowy = pauza ? 0 : kadrKufra(teraz - od, uzbrojony);
+    if (nowy === kadr) return;
+    kadr = nowy;
+    zlec();
+  }, 60);
+  const obroc = (k: number) => {
+    const nowy = (k % kierunki + kierunki) % kierunki;
+    if (kat === nowy) return;
+    kat = nowy;
+    od = performance.now();
+    kadr = 0;
+    zlec();
+  };
+  const steruj = (pic: HTMLButtonElement, klik: () => void) => {
+    gestWygladu(pic, klik, {
+      kat: () => kat,
+      ustaw: (poczatek, dx) => obroc(poczatek + Math.round(dx * kierunki / (2 * pic.offsetWidth))),
+    });
+    pic.onkeydown = e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      e.stopPropagation();
+      obroc(kat + (e.key === 'ArrowRight' ? 1 : -1));
+    };
   };
   const wstawEkwipunek = (box: HTMLElement, bezHelmu: boolean) => {
     if (obraz.parentElement !== box) box.append(obraz);
     const eq = bezHelmu ? { ...gear.equip, helm: null } : gear.equip;
     const o = strojPostaci(session.look, session.name, eq);
     const nowy = JSON.stringify(o);
-    if (klucz === nowy) return;
+    if (klucz === nowy && edycja === bezHelmu) return;
+    edycja = bezHelmu;
+    uzbrojony = !!eq.bron;
+    od = performance.now();
+    kadr = 0;
     klucz = nowy;
     stroj = { ...o, portret: true, calyStroj: true };
-    obraz.setAttribute('aria-busy', 'true');
-    nr++;
+    klatki.clear();
     zlec();
   };
-  return { wstawEkwipunek, zamknij };
+  return { wstawEkwipunek, steruj, zamknij };
 }
 
 /** Saves the editor's choice in the look (also the copy the test server keeps for saving) and marks the HUD for refresh. */
 function ustawWyglad(w: Wyglad) {
-  const wyg = { f: w.f, w: w.w, s: w.s };
+  const wyg = { t: w.t ?? 0, z: w.z ?? 0, f: w.f, w: w.w, s: w.s };
   session.look = { ...session.look, wyg };
   session.productionLook = { ...session.productionLook, wyg };
   wygladZmieniony = true;
 }
 
 // Update the colour samples and the equipped figure in place. Preserve focus, bag cells and the active card.
-function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipunku>, otwarty: boolean) {
+function panelWygladu(pic: HTMLButtonElement, podglad: ReturnType<typeof portretEkwipunku>, otwarty: boolean) {
   const panel = el('div', 'k-styl');
   const ster = el('div', 'k-styl-wybory');
-  ster.id = 'k-styl-wybory';
+  panel.id = 'k-styl-wybory';
+  pic.setAttribute('aria-controls', panel.id);
   const pasek = el('div', 'k-styl-pasek');
   const przycisk = (cls: string, klik: () => void) => {
     const b = document.createElement('button');
     b.className = cls;
     b.type = 'button';
-    b.onclick = klik;
+    gestWygladu(b, klik);
     return b;
   };
   let w = wygladGracza(session.look, session.name);
   const fr = FRYZURY[w.p];
-  const zmien = (nowy: Wyglad, wlosy = true) => {
+  const zmien = (nowy: Wyglad) => {
     w = nowy;
     ustawWyglad(w);
-    odswiez(otwarty || wlosy);
+    odswiez(true);
   };
   // Stepped contours on a shared 16 × 16 grid. The two samples follow the selected colours.
   const ikona = (rysunek: string) =>
     `<svg viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${rysunek}</svg>`;
+  const twarz = przycisk('k-wyg-twarz', () => zmien({ ...w, t: kolejnaTwarz(w.t) }));
   const fryz = przycisk('k-wyg-fryzura', () => {
     const i = fr.findIndex(x => x.id === w.f);
     zmien({ ...w, f: fr[(i + 1) % fr.length].id });
@@ -281,24 +388,29 @@ function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipu
   fryz.innerHTML = ikona('<path d="M2 1h2v2h2v2h2v2h1V5h2V3h2V1h2v4h-2v2h-2v2H9v2H7V9H5V7H3V5H2z"/><path fill-rule="evenodd" d="M2 9h4v1h1v4H6v1H2v-1H1v-4h1zm1 2v2h2v-2zm7-2h4v1h1v4h-1v1h-4v-1H9v-4h1zm1 2v2h2v-2z"/><path fill="#fff1ba" d="M7 7h2v2H7z"/>');
   const wlosy = przycisk('k-wyg-wlosy', () => zmien({ ...w, w: (w.w + 1) % WLOSY_51.length }));
   wlosy.innerHTML = ikona('<path d="M1 6h1V4h2V2h3V1h5v2h2v2h1v9h-3v-3h-2V9H9v3H6v-2H5v2H3v2H1z"/><path fill="var(--barwa)" d="M2 7h1V5h2V3h3V2h3v2h2v2h1v6h-1v-2h-2V8H8v2H7V8H5v2H3v1H2z"/><path fill="#fff9" d="M4 6h2V4h4v1H7v2H4z"/>');
-  const skora = przycisk('k-wyg-skora', () => zmien({ ...w, s: (w.s + 1) % SKORY_51.length }, false));
+  const skora = przycisk('k-wyg-skora', () => zmien({ ...w, s: (w.s + 1) % SKORY_51.length }));
   skora.innerHTML = ikona('<path d="M1 8h3V3h2V1h3v1h3v2h2v8h-1v2h-2v1H6v-1H5v-1H4v-1H3v-1H2v-1H1z"/><path fill="var(--barwa)" d="M2 9h2v1h1V4h1v4h1V2h1v5h1V3h2v5h1V5h1v6h-1v2h-2v1H7v-1H6v-1H5v-1H4v-1H2z"/><path fill="#fff9" d="M7 9h4v1H7z"/>');
+  const zarost = przycisk('k-wyg-zarost', () => zmien({ ...w, z: kolejnyZarost(w.z) }));
+  ster.append(twarz);
+  if (w.p === 'm') {
+    ster.append(zarost);
+    panel.classList.add('k-styl-zarost');
+  }
   ster.append(fryz, wlosy, skora);
   const los = przycisk('k-wyg-los', () => zmien({ p: w.p, ...losowyWyglad(w.p) }));
   los.setAttribute('aria-label', tx('Losuj wygląd', 'Randomise appearance'));
   los.innerHTML = ikona('<path fill-rule="evenodd" d="M3 1h10v2h2v10h-2v2H3v-2H1V3h2zm0 2v10h10V3z"/><path d="M4 4h2v2H4zm6 0h2v2h-2zM7 7h2v2H7zm-3 3h2v2H4zm6 0h2v2h-2z"/>');
-  const edytuj = przycisk('k-styl-toggle', () => odswiez(!otwarty));
+  const gotowe = przycisk('k-styl-gotowe', () => { odswiez(false); pic.focus({ preventScroll: true }); });
+  gotowe.setAttribute('aria-label', tx('Gotowe', 'Done'));
+  gotowe.innerHTML = ikona('<path d="M1 8h3v2h2v1h1V9h2V7h2V5h2V3h3v3h-2v2h-2v2h-2v2H8v2H5v-1H4v-1H2v-2H1z"/>');
+  podglad.steruj(pic, () => odswiez(!otwarty));
   const odswiez = (aktywny: boolean) => {
     otwarty = aktywny;
-    panel.classList.toggle('k-styl-on', aktywny);
-    edytuj.setAttribute('aria-label', aktywny ? tx('Gotowe', 'Done') : tx('Wygląd', 'Appearance'));
-    edytuj.innerHTML = ikona(aktywny
-      ? '<path d="M1 8h3v2h2v1h1V9h2V7h2V5h2V3h3v3h-2v2h-2v2h-2v2H8v2H5v-1H4v-1H2v-2H1z"/>'
-      : '<path d="M5 0h6v1h2v2h1v7h-2v2H9v3H7v-3H4v-2H2V3h1V1h2z"/><path fill="#85bfc6" d="M5 2h6v2h1v5h-2v1H6V9H4V4h1z"/><path fill="#fff7df" d="M5 5h2V3h2v2H7v2H5zm3 2h2V5h1v2h-1v1H8z"/>');
-    if (narrow()) {
-      edytuj.setAttribute('aria-controls', ster.id);
-      edytuj.setAttribute('aria-expanded', String(aktywny));
-    }
+    panel.hidden = !aktywny;
+    if (aktywny) panel.parentElement?.querySelector('.k-styl-pomoc')?.remove();
+    pic.setAttribute('aria-expanded', String(aktywny));
+    opiszTwarz(twarz, w.t);
+    if (w.p === 'm') opiszZarost(zarost, w.z);
     fryz.setAttribute('aria-label', tx('Zmień fryzurę', 'Change hairstyle') + ' – ' + fryzuraWyg(w.p, w.f).nazwa());
     wlosy.setAttribute('aria-label', tx('Zmień kolor włosów', 'Change hair colour') + ' – ' + WLOSY_51[w.w].nazwa());
     skora.setAttribute('aria-label', tx('Zmień odcień skóry', 'Change skin tone') + ' – ' + SKORY_51[w.s].nazwa());
@@ -306,7 +418,7 @@ function panelWygladu(pic: HTMLElement, podglad: ReturnType<typeof portretEkwipu
     skora.style.setProperty('--barwa', SKORY_51[w.s].hex);
     podglad.wstawEkwipunek(pic, aktywny);
   };
-  pasek.append(los, edytuj);
+  pasek.append(los, gotowe);
   panel.append(ster, pasek);
   odswiez(otwarty);
   return panel;
@@ -566,9 +678,13 @@ function show(host: CharacterHost) {
     const right = el('div', 'k-col');
     for (const m of ['helm', 'zbroja', 'buty'] as Miejsce[]) right.append(cell(m));
     const frame = el('div', 'k-dag');
-    const pic = el('div', 'k-dag-pic k-dag-modul');
-    pic.setAttribute('role', 'img');
-    pic.setAttribute('aria-label', tx('Twoja postać', 'Your character'));
+    const pic = document.createElement('button');
+    pic.type = 'button';
+    pic.className = 'k-dag-pic k-dag-modul';
+    pic.title = tx('Kliknij, aby zmienić wygląd. Przeciągnij, aby obrócić postać.',
+      'Click to change your appearance. Drag to rotate your character.');
+    pic.setAttribute('aria-label', tx('Wygląd postaci. Obracaj strzałkami w lewo i w prawo.',
+      'Appearance. Rotate with the left and right arrow keys.'));
     frame.append(pic);
     doll.append(left, frame, right);
     const tal = el('div', 'k-tal');
@@ -1025,21 +1141,17 @@ function show(host: CharacterHost) {
 
 // Wait for an equipment visit. Opening the journal first must not consume this hint.
 function pokazWygladRaz(root: HTMLElement) {
-  if (session.immortal || !root.querySelector('.k-styl-toggle')) return;
+  const pic = root.querySelector<HTMLButtonElement>('.k-dag-pic');
+  if (session.immortal || !pic || pic.getAttribute('aria-expanded') === 'true') return;
   const klucz = 'exp-wyglad-pokazany:' + session.name.toLowerCase();
-  try { if (localStorage.getItem(klucz)) return; } catch { return; }
-  window.setTimeout(() => {
-    const btn = root.querySelector<HTMLButtonElement>('.k-styl-toggle');
-    if (open !== root || !btn) return;
-    try { localStorage.setItem(klucz, '1'); } catch { return; }
-    if (root.querySelector('.k-styl-on') || wygladZmieniony) return;
-    btn.scrollIntoView({ block: 'nearest' });
-    const zamknij = pokazGdzieKliknac('#character .k-styl-toggle',
-      tx('Tu zmienisz fryzurę, kolor włosów i odcień skóry.', 'Change your hairstyle, hair colour and skin tone here.'),
-      () => { zamknij(); zamknijPokaz = null; btn.click(); },
-      () => { zamknij(); zamknijPokaz = null; });
-    zamknijPokaz = zamknij;
-  }, 350);
+  try {
+    if (localStorage.getItem(klucz)) return;
+    localStorage.setItem(klucz, '1');
+  } catch { return; }
+  // An inline hint leaves the very first drag available, including on touch screens.
+  const opis = el('div', 'k-styl-pomoc', tx('Dotknij postaci, by zmienić wygląd. Przeciągnij, by ją obrócić.',
+    'Tap the character to change appearance. Drag to rotate.'));
+  root.querySelector('.k-lewa')?.append(opis);
 }
 
 /** A label/value list, one stat per row (the shop's item card uses the same pattern: `dl.s26-stats`). */

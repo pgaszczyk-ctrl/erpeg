@@ -127,7 +127,7 @@ export function strojPostaci(look: Parameters<typeof wygladGracza>[0], name: str
   const o: Record<string, unknown> = {
     styl: 'A', rekrut: !equip.zbroja,
     kolory: { skora: SKORY_51[wy.s].hex, wlosy: WLOSY_51[wy.w].hex, mundur: STROJ_CHIBI.koszula, spodnie: STROJ_CHIBI.spodnie, szal: '#c64430' },
-    fryz: fryzura(wy.p, wy.f).chibi, fryzId: wy.f,
+    fryz: fryzura(wy.p, wy.f).chibi, fryzId: wy.f, twarzId: wy.t ?? 0, zarost: wy.z ?? 0,
   };
   if ((look.guard3d ?? look.modul?.p) === 'k' || wy.p === 'k') o.plec = 'k';
   const bron = equip.bron ? item(equip.bron) : undefined;

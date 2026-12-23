@@ -32,7 +32,7 @@ function sylwetki(rows: {canvas: HTMLCanvasElement; hero: Postac}[]) {
     const row = jobs[id];
     if (!row?.canvas.isConnected) return stop();
     const w = wygladGracza(cleanLook(row.hero.look), row.hero.name);
-    const o = {styl:'A', plec:w.p, fryz:fryzura(w.p,w.f).chibi, fryzId:w.f, portret:true,
+    const o = {styl:'A', plec:w.p, fryz:fryzura(w.p,w.f).chibi, fryzId:w.f, twarzId:w.t ?? 0, zarost:w.z ?? 0, portret:true,
       rekrut:true, podwiniete:1, kolory:{skora:SKORY_51[w.s].hex, wlosy:WLOSY_51[w.w].hex,
         mundur:STROJ_CHIBI.koszula, spodnie:STROJ_CHIBI.spodnie, szal:'#c64430'}};
     worker.postMessage({id, o, yaw:.16, faza:0, H:56});

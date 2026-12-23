@@ -229,7 +229,7 @@ export interface DuchAreny {
   /** Ranged: damage of a shot (bow/wand in hand). */
   strzal?: number;
   /** The look for the code-drawn ghost (6 Dec 2026): editor look, gender, worn equipment ids. Older ghosts lack them. */
-  wyg?: { f: string; w: number; s: number };
+  wyg?: { t?: number; z?: number; f: string; w: number; s: number };
   plec?: 'k' | 'm';
   eq?: Record<string, string | null>;
 }
