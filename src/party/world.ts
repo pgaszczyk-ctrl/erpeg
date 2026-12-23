@@ -1,4 +1,3 @@
-import { numerTwarzy, numerZarostu } from '../chibi/twarze';
 import { Gesture, setOwnGesture } from '../near/gesture';
 import { CrowdBudget } from '../near/crowd';
 import type Phaser from 'phaser';
@@ -44,7 +43,7 @@ export function safeOutfit(outfit: Data): Data {
     eq[slot] = clean;
   }
   const clean: Data = {
-    styl:'A', rekrut:o.rekrut === true, fryz:hair.chibi, fryzId:hair.id, twarzId:numerTwarzy(o.twarzId), zarost:numerZarostu(sex,o.zarost), eq,
+    styl:'A', rekrut:o.rekrut === true, fryz:hair.chibi, fryzId:hair.id, eq,
     kolory: { skora:colour(colours.skora) ?? SKORY_51[1].hex, wlosy:colour(colours.wlosy) ?? WLOSY_51[2].hex,
       mundur:STROJ_CHIBI.koszula, spodnie:STROJ_CHIBI.spodnie, szal:'#c64430' },
     bron: typeof o.bron === 'string' && ['luk','kostur','galaz','szabla','miecz'].includes(o.bron) ? o.bron : 'galaz',
