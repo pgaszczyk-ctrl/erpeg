@@ -66,6 +66,8 @@ export interface SaveData {
   bezStrzalki?: string[];
   /** Hubs copied from a coachman's/captain's/librarian's map: where it was done and the hubs [name, lat, lon, kind k/a/p]. */
   mapyPodroznika?: { lat: number; lon: number; h: [string, number, number, string][] }[];
+  /** The player's own marks on the map screen: name and spot. */
+  wlasneMiejsca?: { n: string; lat: number; lon: number }[];
   /** Multi-stage missions: current stage per mission id. */
   etap?: Record<string, number>;
   /** Story items from mission stages. */

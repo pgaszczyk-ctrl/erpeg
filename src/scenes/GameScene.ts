@@ -295,6 +295,7 @@ import { specjalnyZEkwipunku, umiejetnoscOId, type Umiej } from '../content/umie
 import * as efekty from '../walka/efektySpecjalne';
 import { MagiaZywiolow } from '../walka/magiaZywiolow';
 import { Odlegle } from '../odlegle';
+import { auraCelu } from '../auraCelu';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
 const RESPAWN_MS = 20000;
@@ -7490,6 +7491,11 @@ export class GameScene extends Phaser.Scene {
     saveNow(this.player.hp).catch(() => {});
   }
 
+  /** Something worth keeping changed on the map screen: the quiet save comes as soon as it may. */
+  zapiszWkrotce() {
+    this.zapisAt = 1;
+  }
+
   inCombat() {
     if (this.player?.level) return false;
     if (this.scene.isActive('arena')) return true;
@@ -11913,12 +11919,26 @@ export class GameScene extends Phaser.Scene {
     this.emitHud();
   }
 
-  /** Arrived at the guided hub: the guide ends. */
+  /** Arrived at the guided place: the guide ends and the place itself shows it, without a word (auraCelu.ts). */
   private checkDroga() {
     if (!droga) return;
-    const pos = this.city.fromLatLon(droga.lat, droga.lon);
-    if (Phaser.Math.Distance.Between(pos.x, pos.y, this.player.x, this.player.y) > MAPA_PODROZNIKA.doszedlM * PX_PER_M) return;
-    this.toast(`🧭 Jesteś na miejscu: ${droga.nazwa}`, 3000);
+    const pos = this.city.fromLatLon(droga.lat, droga.lon), M = MAPA_PODROZNIKA;
+    const daleko = (q: { x: number; y: number }) => Phaser.Math.Distance.Between(q.x, q.y, this.player.x, this.player.y) / PX_PER_M;
+    if (daleko(pos) > M.doszedlM) return;
+    // The place meant by the arrow: its door may stand a little off the point on the map.
+    const dworzec = droga.rodzaj === 'kolej' || droga.rodzaj === 'autobus' || droga.rodzaj === 'port';
+    const zasieg = (dworzec ? 90 : 4) * PX_PER_M;
+    let miejsce: CityPlace | null = null, naj = zasieg;
+    for (const p of this.city.places) {
+      if (dworzec && p.kind !== 'station' && p.kind !== 'port') continue;
+      const d = Math.hypot(p.door.x - pos.x, p.door.y - pos.y);
+      if (d < naj) { naj = d; miejsce = p; }
+    }
+    const drzwi = miejsce?.door ?? pos;
+    const budynek = miejsce?.building ?? this.city.buildingAt(pos.x, pos.y);
+    // Near enough to see the door (a station's point can lie across the tracks: then its own distance is enough).
+    if (!dworzec && budynek && daleko(drzwi) > M.doDrzwiM) return;
+    auraCelu(this, drzwi);
     droga = null;
     this.emitHud();
   }
