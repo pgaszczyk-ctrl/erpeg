@@ -20,6 +20,7 @@ import { askBug } from '../ui/bug';
 import { gameShotJpeg } from '../ui/snapshot';
 import { showPhoto } from '../ui/brag';
 import { goodsPicture, itemPictureUrl } from '../ui/itemIcon';
+import { ustawRysunkiZasobow } from '../ui/zakladkiPlecaka';
 import { gear, item, condition, ammoOf, isBroken } from '../inventory';
 import { STRZALY, AMUNICJA } from '../content/zuzycie';
 import { report } from '../errlog';
@@ -143,6 +144,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   create() {
+    ustawRysunkiZasobow(kind => this.iconOf(GOODS_TEX[kind]));
     // Hitch log: each method and helper gets its own section (src/odcinki.ts).
     mierzScene(this, 'u');
     for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'u'));
@@ -1368,7 +1370,6 @@ export class UIScene extends Phaser.Scene {
         [tx('Pojazd', 'Vehicle'), () => (this.scene.get('game') as GameScene).akcjaPojazdu()],
         [tx('Menu i wyjście z gry', 'Menu and exit'), () => this.openGameMenu()],
       ],
-      goodsIcon: (f) => goodsPicture(f) ?? (f in GOODS_TEX ? this.iconOf(GOODS_TEX[f as Owoc]) : undefined),
       obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
       onClose: (drops) => {
         try {

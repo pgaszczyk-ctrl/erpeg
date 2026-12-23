@@ -249,7 +249,7 @@ try {
       const check = await page.evaluate(() => {
         const s = scena,
           id = 'lub:9476:12185',
-          bag = () => JSON.stringify(window.__gear.bag);
+          bag = () => JSON.stringify([window.__gear.bag, window.__gear.resources.counts]);
         const before = bag();
         req.onChoose(2);
         if (__session.flagi[id]) throw Error('cancelled');
@@ -308,7 +308,7 @@ try {
           nearby: s.city.przyOdkryciu(p.x, p.y)?.id === id,
           claimed: __session.flagi[id],
           offered: s.interactionCandidates().some(t => t.id === id),
-          apples: __gear.bag.find(q => q?.goods === 'owoce')?.counts.jablko,
+          apples: __gear.resources.counts.jablko,
         };
       });
       assert.deepEqual(restored, { level: 0, nearby: true, claimed: 1, offered: false, apples: 11 });

@@ -33,7 +33,7 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     // A fresh tap on the fixed header is independent of the scrolling description.
     polykaj = szybowanie && panel.contains(e.target as Node) ? performance.now() + 500 : 0;
     stop();
-    const opis = (e.target as Element).closest<HTMLElement>('.k-opis');
+    const opis = (e.target as Element).closest<HTMLElement>('.k-opis, .zp-siatka');
     panel = opis && opis.scrollHeight > opis.clientHeight + 1 ? opis : el;
     p = { id: e.pointerId, x: q.x, y: q.y, top: panel.scrollTop, ruch: false, t: performance.now(), v: 0, ly: q.y };
   };

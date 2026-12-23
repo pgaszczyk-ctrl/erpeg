@@ -66,21 +66,50 @@ for (const slot of [{ item: 'korona' }, { item: 'miecz_rekruta' }, { item: 'pacz
 const rare = { item: 'stalowy_jakosc4' }; gear.bag = [rare];
 assert.equal(bagSaleOffer(rare).price, Math.floor(item(rare.item).cena * .4));
 console.log('PASS: worn equipment, individual duplicates, exact identity/stale callbacks, protected rewards, premium items and essence, quality variants');
-gear.resources.counts = { miedz: 203, luska: 1, wegiel: 3 };
-gear.bag = [
-  { goods: 'drewno', counts: { drewno: 2, chrust: 1 } },
-  { goods: 'drewno', counts: { drewno: 2 } },
-];
+gear.resources.counts = { miedz: 203, luska: 1, wegiel: 3, drewno: 4, chrust: 1 };
+gear.bag = [];
 const before = structuredClone(gear);
 for (const n of [0, -1, 0.5, 204, NaN, Infinity]) assert.equal(sellGoodsKind('miedz', n), 0);
 assert.deepEqual(gear, before);
 assert.equal(sellGoodsKind('miedz', 201), 201 * 45);
 assert.equal(sellGoodsKind('miedz', 3), 0);
-assert.deepEqual(gear.resources.counts, { miedz: 2, luska: 1, wegiel: 3 });
+assert.deepEqual(gear.resources.counts, { miedz: 2, luska: 1, wegiel: 3, drewno: 4, chrust: 1 });
 assert.equal(sellGoodsKind('drewno', 3), 3 * 12);
-assert.equal(gear.bag[0].counts.chrust, 1);
-assert.deepEqual(gear.bag[1].counts, { drewno: 1 });
-console.log('PASS: quantity validation, one kind across mixed stacks, stale stock, wood and brushwood');
+assert.deepEqual(gear.resources.counts, { miedz: 2, luska: 1, wegiel: 3, drewno: 1, chrust: 1 });
+console.log('PASS: quantity validation, stale stock, wood and brushwood');
+
+// Gathered goods never take a place in the backpack (owner, 23 Dec 2026): old saves move over, 99 of a kind to a cell.
+const { loadGear, saveGear, kratkiZasobow, addFruit, bagUsed, fruitCount, totalFruit, groupCount, takeGroup, wyjmijZasob, storeSlot, moveThing } = await import(path.join(root, 'inventory.js'));
+const { sellSeveral } = await import(path.join(root, 'shopSales.js'));
+const old = { bag: [{ item: 'zelazny' }, { goods: 'drewno', counts: { drewno: 4, chrust: 196 } }, null, { goods: 'owoce', counts: { jablko: 99 } },
+  { goods: 'mikstury', counts: { mikstura: 5 } }, { goods: 'kamienie', counts: { kamien: 100 } }], resources: { miedz: 183 }, fruits: { sliwka: 2 } };
+loadGear(structuredClone(old));
+assert.equal(bagUsed(), 1);
+assert.deepEqual(gear.resources.counts, { miedz: 183, drewno: 4, chrust: 196, jablko: 99, mikstura: 5, kamien: 100, sliwka: 2 });
+loadGear(structuredClone(saveGear()));
+assert.equal(fruitCount('chrust'), 196, 'a second save and load neither loses nor doubles anything');
+assert.deepEqual(kratkiZasobow('trofea'), [{ kind: 'miedz', n: 99 }, { kind: 'miedz', n: 84 }]);
+const zbiory = kratkiZasobow('zbiory');
+assert.deepEqual(zbiory.filter(k => k.kind === 'jablko'), [{ kind: 'jablko', n: 99 }]);
+assert.deepEqual(zbiory.filter(k => k.kind === 'chrust').map(k => k.n), [99, 97]);
+addFruit('jablko');
+assert.deepEqual(kratkiZasobow('zbiory').filter(k => k.kind === 'jablko').map(k => k.n), [99, 1], 'the 100th apple starts a cell');
+gear.bag = Array.from({ length: 20 }, () => ({ item: 'zelazny' }));
+addFruit('grzyb'); assert.equal(fruitCount('grzyb'), 1, 'a full backpack does not stop gathering');
+assert.equal(totalFruit(), 103); assert.equal(groupCount('drewno'), 200);
+const lezy = wyjmijZasob('chrust', 97); assert.equal(fruitCount('chrust'), 99);
+assert(storeSlot(lezy)); assert.equal(fruitCount('chrust'), 196, 'a dropped cell can be picked up again');
+const skrzynia = [{ goods: 'owoce', counts: { jablko: 150 } }];
+moveThing({ zone: 'chest', i: 0 }, { zone: 'bag', i: 0 }, skrzynia);
+assert.equal(skrzynia[0], null); assert.equal(fruitCount('jablko'), 250);
+const q = (kind, n) => ({ source: { kind, count: fruitCount(kind) }, unit: { jablko: 2, chrust: 3, miedz: 45 }[kind], n });
+const stare = [q('jablko', 99), { ...q('chrust', 1), source: { kind: 'chrust', count: 7 } }], przed = structuredClone(gear.resources);
+assert.equal(sellSeveral(stare), 0); assert.deepEqual(gear.resources, przed, 'a stale quote sells nothing at all');
+assert.equal(sellSeveral([q('jablko', 1), q('jablko', 1)]), 0); assert.equal(sellSeveral([]), 0);
+assert.equal(sellSeveral([q('jablko', 99), q('chrust', 196), q('miedz', 84)]), 198 + 588 + 3780);
+assert.deepEqual([fruitCount('jablko'), fruitCount('chrust'), fruitCount('miedz')], [151, 0, 99]);
+assert.equal(takeGroup('owoce', 500), 153);
+console.log('PASS: goods outside the backpack, old saves and chests, cells of 99, selling several kinds at once');
 {
   // Młot burzowy to nagroda (23 XII 2026): oferta sklepu bierze tylko dwuręczne z gdzie = sklep.
   const { PRZEDMIOTY } = await import(path.join(root, 'content/przedmioty.js'));

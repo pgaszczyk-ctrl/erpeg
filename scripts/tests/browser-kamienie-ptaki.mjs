@@ -69,7 +69,7 @@ try {
   assert.equal(await game(() => { const s = window.__game.scene.getScene('game'); return s.interactionSelection.id?.startsWith('kp:') ? s.interactionLabel?.visible : 'other'; }), false, 'no label over a stone');
   await page.keyboard.press('e');
   await page.waitForTimeout(1400);
-  const ile = await game(() => window.__gear.bag.filter(s => s.goods === 'kamienie').reduce((a, s) => a + (s.counts.kamien ?? 0), 0));
+  const ile = await game(() => window.__gear.resources.counts.kamien ?? 0);
   assert.equal(ile, 1, 'one unknown stone in the backpack');
   await game(() => window.__game.scene.getScene('game').cameras.main.setZoom(6));
   // Crows on the field?

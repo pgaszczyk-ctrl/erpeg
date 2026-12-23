@@ -5,7 +5,7 @@ import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
 import { pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
-import { groupNamesEn, resourceNamesEn } from './resourceNames';
+import { zakladkiPlecaka, kratkiZakladki, nazwaZasobu, obrazZasobu, pustaZakladka, type Widok } from './zakladkiPlecaka';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
 import { NAMIOT } from '../content/hotele';
@@ -25,18 +25,14 @@ import {demonName} from '../astral/demons';
 import { ODLAMKI, ODLAMKI_SMOK, ODLAMKI_TEKSTY, nazwaZloz, zlozaWlaczone } from '../content/odlamki';
 import { obrazBryly } from '../odlamekObraz';
 import { MIEJSCA, PLECAK, UMIEJETNOSCI, MAKS_POZIOM, TALIZMANY, type Miejsce, type Umiejetnosc } from '../content/przedmioty';
-import { LECZENIE_OWOCAMI, OWOCE, GRUPY, type Owoc, type Grupa } from '../content/sklepy';
-
-/** Goods groups opened in Kufer → Zasoby (kept while the game runs). */
-const openGroups = new Set<Grupa>();
+import { LECZENIE_OWOCAMI, OWOCE, type Owoc } from '../content/sklepy';
 import { bagCells, slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
-import { itemLargeUrl, rzeczUrl, itemAssetUrl } from './itemIcon';
+import { itemLargeUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, postepPostaci, szybkoscPostaci, zyciePostaci } from '../content/historia';
 import { premiaBroni } from '../content/bron';
 import { maxStaminy, maxMany } from '../content/zasoby';
 import {
-  gear, bagUsed, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, totalFruit, goodsLabel, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, goodsByKind, ownedAmmo,
-  potionCount,
+  gear, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, totalFruit, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, ownedAmmo, fruitCount, wyjmijZasob,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
@@ -158,8 +154,6 @@ export interface CharacterHost {
   /** Open here (HUD: the character button, gold → Zasoby, the quest line → the quest log). */
   opcje?: [string, () => void][];
   page?: 'eq' | 'gold' | 'party' | 'quests' | 'wyglad';
-  /** A goods kind's picture (the game's own textures), for the drum counters. */
-  goodsIcon?: (f: Owoc | Grupa) => string | undefined;
   /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
   obrazStwora?: (rodzaj: string) => string | undefined;
   /** When the trunk closes. */
@@ -409,6 +403,9 @@ function show(host: CharacterHost) {
 
   const actions = el('div', 'c-actions k-card');
   let wybrany: Place | undefined;
+  /** The tab over the backpack grid, and the cell of goods picked in it. */
+  let widok: Widok = 'plecak';
+  let wybranyZasob: string | undefined;
   const komunikat = (tekst: string) => actions.replaceChildren(el('div', 'c-actions-title', tekst));
   const akcja = (id: 'nos' | 'plecak' | 'wyrzuc', opis: string, klik: () => void) => {
     const b = document.createElement('button');
@@ -425,6 +422,57 @@ function show(host: CharacterHost) {
     b.onclick = klik;
     return b;
   };
+  /** The trash button of a card: asks first, or explains why the thing can't be dropped. */
+  const kosz = (nazwa: string, opis: HTMLElement, stan: HTMLElement, nieWolno: string, wroc: () => void, wyrzuc: () => void) =>
+    akcja('wyrzuc', tx('Wyrzuć na ziemię', 'Drop on the ground'), () => {
+      const pytanie = el('div', 'k-potwierdz');
+      pytanie.setAttribute('role','alertdialog');
+      if (nieWolno) {
+        const ok = el('button', 'c-btn c-muted', 'OK');
+        ok.onclick = wroc;
+        pytanie.append(el('strong', '', nieWolno), ok);
+        opis.replaceChildren(pytanie);
+        ok.focus({preventScroll:true});
+        return;
+      }
+      const tekst = tx('Na pewno wyrzucić na ziemię?', 'Really drop it on the ground?');
+      pytanie.setAttribute('aria-label', tekst + ' ' + nazwa);
+      const nie = el('button', 'c-btn c-muted', tx('Cofnij', 'Back'));
+      const tak = el('button', 'c-btn k-tak', tx('Wyrzuć', 'Drop'));
+      nie.onclick = () => { wroc(); actions.querySelector<HTMLButtonElement>('[data-akcja=wyrzuc]')?.focus({preventScroll:true}); };
+      tak.onclick = wyrzuc;
+      const wybor = el('div', 'k-wybor');
+      wybor.append(nie, tak);
+      pytanie.append(el('strong', '', tekst), wybor);
+      opis.replaceChildren(pytanie);
+      opis.scrollTop = 0;
+      stan.querySelectorAll('button').forEach(b=>b.disabled=true);
+      nie.focus({preventScroll:true});
+    });
+  const zaznacz = (jest: (c: HTMLElement) => boolean) =>
+    actions.closest('.k-wrap')?.querySelectorAll<HTMLElement>('.sl-cell').forEach(c => c.classList.toggle('k-wybrany', jest(c)));
+  /** The card of one cell of gathered goods; dropping takes only this cell. */
+  const pokazZasob = (kind: Owoc, n: number, klucz: string) => {
+    wybranyZasob = klucz;
+    wybrany = undefined;
+    const nazwa = nazwaZasobu(kind), razem = fruitCount(kind);
+    const card = el('div', 'c-card-body'), head = el('div', 'c-card-head'), icon = el('span', 'c-card-icon');
+    const opis = el('div', 'k-opis'), stan = el('div', 'k-operacje');
+    icon.append(obrazZasobu(kind));
+    stan.append(kosz(`${nazwa} × ${n}`, opis, stan, '', () => pokazZasob(kind, n, klucz), () => {
+      const zabrany = wyjmijZasob(kind, n);
+      if (zabrany) drops.push(zabrany);
+      wybranyZasob = undefined;
+      onChange();
+      render();
+    }));
+    head.append(icon, el('div', 'c-card-name', nazwa), stan);
+    opis.append(rows([[tx('Masz', 'You have'), String(razem)], [tx('Cena w sklepie', 'Shop price'), tx(`${OWOCE[kind].cena} za sztukę`, `${OWOCE[kind].cena} each`)]]));
+    if (kind === 'kamien') opis.append(el('div', 'c-card-desc', tx('Kamienie z pola. Kto potrafi je zbadać?', 'Field stones. Who can examine them?')));
+    card.append(head, opis);
+    actions.replaceChildren(card);
+    zaznacz(c => c.dataset.zasob === klucz);
+  };
   const pokaz = (at: Place) => {
     if (at.zone === 'chest') return;
     const id = at.zone === 'eq' ? gear.equip[at.m] : null;
@@ -434,17 +482,16 @@ function show(host: CharacterHost) {
       return;
     }
     wybrany = at;
+    wybranyZasob = undefined;
     const zalozony = at.zone === 'eq';
     const it = 'item' in sl ? item(sl.item) : undefined;
-    const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'goods' in sl ? goodsLabel(sl) : nazwaFlakonu(esencja(sl.esencja));
+    const nazwa = 'item' in sl ? it?.nazwa ?? sl.item : 'esencja' in sl ? nazwaFlakonu(esencja(sl.esencja)) : '';
     const card = 'item' in sl ? itemCard(sl.item, at.zone === 'eq' && at.m === 'dystans') : el('div', 'c-card-body');
     if (!('item' in sl)) {
       const head = el('div', 'c-card-head'), icon = el('span', 'c-card-icon');
       icon.append(slotIcon(sl));
       head.append(icon, el('div', 'c-card-name', nazwa));
-      card.append(head, el('div', 'c-card-desc', 'esencja' in sl ? slotLabel(sl)
-        : sl.goods === 'kamienie' ? tx('Kamienie z pola. Kto potrafi je zbadać?', 'Field stones. Who can examine them?')
-        : tx('W sklepie wybierzesz rodzaj i liczbę sztuk.', 'Choose the type and quantity at a shop.')));
+      card.append(head, el('div', 'c-card-desc', slotLabel(sl)));
     }
     const head = card.querySelector<HTMLElement>('.c-card-head')!;
     const opis = el('div', 'k-opis');
@@ -482,42 +529,15 @@ function show(host: CharacterHost) {
       przycisk.disabled = zalozony ? it.id === 'kijek' : !!(konfliktRak(it.id) || weaponRequirement(it.id));
       stan.append(przycisk);
     }
-    const kosz = akcja('wyrzuc', tx('Wyrzuć na ziemię', 'Drop on the ground'), () => {
-      const pytanie = el('div', 'k-potwierdz');
-      pytanie.setAttribute('role','alertdialog');
-      const nieWolno = !!it && zablokowany(it.id) ? tx('To sprzęt straży – oddasz go po szkoleniu, nie można go wyrzucić.', 'This is the guard’s kit – you return it after training, it can’t be dropped.')
-        : !!it && zalozony && it.id === 'kijek' ? tx('Kijek zostaje w ręce, gdy nie masz innej broni.', 'The stick stays in your hand while you have no other weapon.') : '';
-      if (nieWolno) {
-        const ok = el('button', 'c-btn c-muted', 'OK');
-        ok.onclick = () => pokaz(at);
-        pytanie.append(el('strong', '', nieWolno), ok);
-        opis.replaceChildren(pytanie);
-        ok.focus({preventScroll:true});
-        return;
-      }
-      const tekst = tx('Na pewno wyrzucić na ziemię?', 'Really drop it on the ground?');
-      pytanie.setAttribute('aria-label', tekst + ' ' + nazwa);
-      const nie = el('button', 'c-btn c-muted', tx('Cofnij', 'Back'));
-      const tak = el('button', 'c-btn k-tak', tx('Wyrzuć', 'Drop'));
-      nie.onclick = () => { pokaz(at); actions.querySelector<HTMLButtonElement>('[data-akcja=wyrzuc]')?.focus({preventScroll:true}); };
-      tak.onclick = () => {
-        const zabrany = wyjmijDoUpuszczenia(at, sl);
-        if (zabrany) drops.push(zabrany);
-        odswiez();
-      };
-      const wybor = el('div', 'k-wybor');
-      wybor.append(nie, tak);
-      pytanie.append(el('strong', '', tekst), wybor);
-      opis.replaceChildren(pytanie);
-      opis.scrollTop = 0;
-      stan.querySelectorAll('button').forEach(b=>b.disabled=true);
-      nie.focus({preventScroll:true});
-    });
-    stan.append(kosz);
+    const nieWolno = !!it && zablokowany(it.id) ? tx('To sprzęt straży – oddasz go po szkoleniu, nie można go wyrzucić.', 'This is the guard’s kit – you return it after training, it can’t be dropped.')
+      : !!it && zalozony && it.id === 'kijek' ? tx('Kijek zostaje w ręce, gdy nie masz innej broni.', 'The stick stays in your hand while you have no other weapon.') : '';
+    stan.append(kosz(nazwa, opis, stan, nieWolno, () => pokaz(at), () => {
+      const zabrany = wyjmijDoUpuszczenia(at, sl);
+      if (zabrany) drops.push(zabrany);
+      odswiez();
+    }));
     actions.replaceChildren(card);
-    actions.closest('.k-wrap')?.querySelectorAll<HTMLElement>('.sl-cell').forEach(c=>{
-      c.classList.toggle('k-wybrany',c.dataset.zone===at.zone && c.dataset.key===(at.zone==='eq'?at.m:String(at.i)));
-    });
+    zaznacz(c => c.dataset.zone===at.zone && c.dataset.key===(at.zone==='eq'?at.m:String(at.i)));
   };
   const section = (title: string, id?: string) => {
     const s = el('section', 'k-well');
@@ -554,11 +574,24 @@ function show(host: CharacterHost) {
     const tal = el('div', 'k-tal');
     for (const m of ['talizman', 'talizman2', 'talizman3'] as Miejsce[]) tal.append(cell(m));
     const bag = el('div', 'sl-grid sl-bag');
-    bag.append(...bagCells(true));
+    const wybierzWidok = (w: Widok) => {
+      widok = w;
+      wybrany = wybranyZasob = undefined;
+      render();
+      box.querySelector<HTMLElement>(`[data-widok="${w}"]`)?.focus({ preventScroll: true });
+    };
+    const zasoby = widok === 'plecak' ? null : kratkiZakladki(widok, 30);
+    if (zasoby) {
+      bag.classList.add('zp-siatka');
+      bag.append(...zasoby.cells);
+      for (const { kind, n, cell: c, klucz } of zasoby.kratki) {
+        c.onclick = () => pokazZasob(kind, n, klucz);
+        c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c.click(); } };
+      }
+    } else bag.append(...bagCells(true));
     lewa.append(doll, tal, panelWygladu(pic, podglad, skrotWygladu));
     skrotWygladu = false;
     const glowkaPlecaka = el('div', 'k-bag-head');
-    glowkaPlecaka.append(el('div', 'k-sub', `${tx('Plecak', 'Backpack')} ${bagUsed()}/${PLECAK.miejsc}`));
     {
       const party=astralParty();
       const stone=el('button','c-btn',tx('♦ Kamień wyzwania','♦ Challenge stone'));
@@ -580,7 +613,7 @@ function show(host: CharacterHost) {
       };
       glowkaPlecaka.append(odbierz);
     }
-    prawa.append(glowkaPlecaka, bag);
+    prawa.append(zakladkiPlecaka(widok, wybierzWidok), glowkaPlecaka, bag);
     wrap.append(lewa, prawa, actions);
     s.append(wrap, el('div', 'c-note k-podpowiedz', tx('Przeciągaj rzeczy, żeby je założyć, zdjąć albo zamienić. Esencję przeciągnij na broń.', 'Drag items to equip, unequip or swap them. Drag an essence onto a weapon.')));
     if (nights > 0 && tent) {
@@ -622,7 +655,10 @@ function show(host: CharacterHost) {
       },
       tap: pokaz,
     });
-    if (wybrany || gear.equip.bron) pokaz(wybrany ?? {zone:'eq',m:'bron'});
+    const zasob = zasoby?.kratki.find(k => k.klucz === wybranyZasob) ?? (wybrany ? undefined : zasoby?.kratki[0]);
+    if (zasob) pokazZasob(zasob.kind, zasob.n, zasob.klucz);
+    else if (widok !== 'plecak' && !zasoby?.kratki.length && !wybrany) komunikat(pustaZakladka(widok));
+    else if (wybrany || gear.equip.bron) pokaz(wybrany ?? {zone:'eq',m:'bron'});
     return s;
   };
 
@@ -743,9 +779,10 @@ function show(host: CharacterHost) {
     return s;
   };
 
-  // ---------------------------------------------------------------- Kufer: Zasoby
+  // ---------------------------------------------------------------- Kufer: gold, diamonds, ammunition, nights
+  // Gathered goods have their own tabs by the backpack (owner, 23 Dec 2026), not a line each here.
   const sectionZasoby = () => {
-    const s = section(tx('Zasoby', 'Resources'), 'k-zasoby');
+    const s = section(tx('Sakiewka', 'Purse'), 'k-zasoby');
     const line = (icon: Node | string, name: string, n: number, width: number) => {
       const r = el('div', 'k-res');
       const ic = el('span', 'k-res-ic');
@@ -763,55 +800,13 @@ function show(host: CharacterHost) {
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl('diament')}`;
       s.append(line(pic, tx('Diamenty', 'Diamonds'), session.diamenty, 4));
     }
-    const obrazek = (url: string | null, zast: string) => (url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : zast);
-    s.append(line(obrazek(rzeczUrl('mikstura'), '🧪'), tx('Mikstury', 'Potions'), potionCount() + session.mikstury, 4));
     for (const k of ownedAmmo()) {
       const pic = document.createElement('img');
       pic.src = `${import.meta.env.BASE_URL}${itemAssetUrl(k)}`;
       pic.className = 'k-res-pic';
       s.append(line(pic, tx(AMUNICJA[k].nazwa, { strzaly: 'Arrows', belty: 'Bolts', naboje: 'Bullets' }[k]), gear.ammo[k], 3));
     }
-    // By group like the backpack (owner 7.10.2026: the backpack showed 24 under a carrot – all vegetables – and here
-    // only 3 carrots); a tap on a group opens its kinds.
-    const goods = goodsByKind();
-    const pic = (url: string | undefined, alt: string) => (url ? Object.assign(document.createElement('img'), { src: url, alt: '' }) : alt);
-    for (const g of Object.keys(GRUPY) as Grupa[]) {
-      if (g === 'mikstury') continue; // shown on its own line above
-      const kinds = (Object.keys(OWOCE) as Owoc[]).filter((f) => OWOCE[f].grupa === g && (goods[f] ?? 0) > 0);
-      if (!kinds.length) continue;
-      const total = kinds.reduce((a, f) => a + (goods[f] ?? 0), 0);
-      const expandable = g === 'surowce' || kinds.length > 1;
-      const title = tx(GRUPY[g].nazwa, groupNamesEn[g]);
-      const head = line(pic(host.goodsIcon?.(g) ?? host.goodsIcon?.(kinds[0]), '•'), `${title}${expandable ? ' ▸' : ''}`, total, 4);
-      s.append(head);
-      if (!expandable) continue;
-      head.classList.add('k-res-group');
-      head.setAttribute('role', 'button');
-      head.tabIndex = 0;
-      head.onkeydown = e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); }
-      };
-      const list = el('div', 'k-res-kinds');
-      list.hidden = !openGroups.has(g);
-      const updateGroup = () => {
-        head.setAttribute('aria-expanded', String(!list.hidden));
-        head.querySelector('.k-res-name')!.textContent = `${title} ${list.hidden ? '▸' : '▾'}`;
-      };
-      updateGroup();
-      for (const f of kinds) {
-        const name = tx(OWOCE[f].mnoga, resourceNamesEn[f]);
-        list.append(line(pic(host.goodsIcon?.(f), '•'), name[0].toUpperCase() + name.slice(1), goods[f] ?? 0, 4));
-      }
-      head.onclick = () => {
-        list.hidden = !list.hidden;
-        if (list.hidden) openGroups.delete(g);
-        else openGroups.add(g);
-        updateGroup();
-      };
-      s.append(list);
-    }
-    for (const b of bags) s.append(line(obrazek(b.url, ''), b.name + tx(' · noce', ' · nights'), b.nights, 4));
-    if (!Object.values(goods).some(Boolean)) s.append(el('div', 'k-sub', 'Plecak bez zbiorów: owoce, warzywa, grzyby i drewno pojawią się tu, gdy je zbierzesz.'));
+    for (const b of bags) s.append(line(Object.assign(document.createElement('img'), { src: b.url, alt: '' }), b.name + tx(' · noce', ' · nights'), b.nights, 4));
     return s;
   };
 

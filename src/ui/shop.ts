@@ -3,7 +3,7 @@ import './shop.css';
 import { itemAssetUrl } from './itemIcon';
 import { session } from '../quests';
 import { blueprints } from '../astral/memory';
-import { gear, bagUsed, ownedAmmo } from '../inventory';
+import { gear, ownedAmmo } from '../inventory';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
 import type { DialogRequest } from '../scenes/GameScene';
 import type { ShopCategory, ShopEntry } from './shopData';
@@ -11,7 +11,8 @@ import type { ShopCategory, ShopEntry } from './shopData';
 import { bagCells, slotCell } from './slots';
 import { naEkranie } from '../obrot';
 import { lang, tx } from '../i18n';
-import { OWOCE } from '../content/sklepy';
+import { zakladkiPlecaka, kratkiZakladki, nazwaZakladki, nazwaZasobu, obrazZasobu, pustaZakladka, type Widok } from './zakladkiPlecaka';
+import { zakladkaZasobu } from '../inventory';
 
 const number = (n: number) => n.toLocaleString(lang === 'pl' ? 'pl-PL' : 'en-GB');
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') {
@@ -30,6 +31,7 @@ function fallback(entry: ShopEntry) {
 }
 
 function picture(e: ShopEntry, large = false) {
+  if (e.sale && 'kind' in e.sale) return obrazZasobu(e.sale.kind);
   const url = large && e.pictureLarge || e.picture;
   return url ? image(url, large ? 'item-hd' : '') : fallback(e);
 }
@@ -136,6 +138,9 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
   let selected = '';
   let category: ShopCategory = 'all';
   let weapons = false;
+  let widok: Widok = 'plecak';
+  /** Picking several cells of goods for one sale: cell key → its kind and count. */
+  let kilka: Map<string, { entry: ShopEntry; n: number }> | null = null;
   let message = '';
   let historyEntry = true;
   const previouslyFocused = document.activeElement as HTMLElement | null;
@@ -228,7 +233,7 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     panel.replaceChildren();
     const sale = !!e.sale;
     const label = sale ? tx('Sprzedajesz', 'Selling') : e.price === undefined || e.category === 'services' ? tx('Usługa', 'Service') : tx('Kupujesz', 'Buying');
-    const source = choice.position !== undefined ? tx('Pole ', 'Slot ') + (choice.position + 1) : tx('Zasoby', 'Resources');
+    const source = choice.position !== undefined ? tx('Pole ', 'Slot ') + (choice.position + 1) : sale && 'kind' in e.sale! ? nazwaZakladki(zakladkaZasobu(e.sale.kind)) : '';
     const about = el('div', 's26-about s26-scroll');
     about.append(el('small', '', label + (sale ? ' · ' + source : '')), el('h3', '', e.name));
     if (e.price !== undefined) about.append(el('div', 's26-unit', price(e) + (e.category === 'ammo' ? tx(' / zestaw', ' per pack') : tx(' / szt.', ' each'))));
@@ -284,7 +289,10 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     action.dataset.action = e.id;
     action.append(el('strong', '', e.disabledReason && e.sale ? tx('Nie na sprzedaż', 'Unavailable') : e.action ?? tx('Kup', 'Buy')), total);
     const valid = () => Number.isSafeInteger(field.valueAsNumber) && field.valueAsNumber >= 1 && field.valueAsNumber <= max;
+    const uwaga = el('div', 's26-uwaga');
+    uwaga.setAttribute('role', 'status');
     const update = () => {
+      uwaga.textContent = valid() ? ostrzezenie([{ entry: e, n: field.valueAsNumber }]) : '';
       action.disabled = !valid() || !!e.disabledReason;
       minus.disabled = !valid() || field.valueAsNumber <= 1;
       plus.disabled = !valid() || field.valueAsNumber >= max;
@@ -297,18 +305,61 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     plus.setAttribute('aria-label', tx('Dodaj sztukę', 'Add one'));
     field.oninput = update; field.onfocus = () => field.select();
     set(count);
-    if (e.maxQuantity !== undefined && !e.disabledReason) qty.append(minus, field, el('span', '', '/ ' + max), plus);
+    if (e.maxQuantity !== undefined && !e.disabledReason) {
+      const wszystkie = button('Max ' + max, 's26-maks', () => set(max));
+      wszystkie.setAttribute('aria-label', tx('Wszystkie: ', 'All: ') + max);
+      qty.append(minus, field, plus, wszystkie);
+    }
     else if (pending) qty.append(el('span', '', e.category === 'ammo' ? tx('Liczba zestawów · 1', 'Packs · 1') : tx('Liczba sztuk · 1', 'Quantity · 1')));
     if (pending) {
       const dismiss = button(tx('Anuluj', 'Cancel'), 's26-exit s26-cancel', cancel);
       actions.append(dismiss);
       const sum = el('div', 's26-sum', sale ? tx('Otrzymasz', 'You receive') : tx('Zapłacisz', 'You pay'));
       sum.append(total);
-      panel.append(qty);
+      panel.append(qty, uwaga);
       if (e.ingredients) panel.append(el('div', 's26-ingredients', e.ingredients));
       panel.append(sum);
-    } else actions.append(qty);
+    } else actions.append(qty, uwaga);
     actions.append(action); panel.append(actions);
+  }
+
+  /** Says which quests would go short after the sale. */
+  function ostrzezenie(list: { entry: ShopEntry; n: number }[]) {
+    const brak = list.flatMap(({ entry: { sale }, n }) => {
+      const chce = sale && 'kind' in sale ? request.shop!.needed?.[sale.kind] ?? 0 : 0;
+      return sale && 'kind' in sale && chce && sale.count - n < chce ? [`${nazwaZasobu(sale.kind)} × ${chce}`] : [];
+    });
+    return brak.length ? tx('Potrzebne do zadania: ', 'Needed for a quest: ') + brak.join(', ') : '';
+  }
+
+  /** The card while several cells are being picked. */
+  function pokazKilka(panel: HTMLElement) {
+    const razem = new Map<string, { entry: ShopEntry; n: number }>();
+    for (const { entry, n } of kilka!.values()) razem.set(entry.id, { entry, n: (razem.get(entry.id)?.n ?? 0) + n });
+    const list = [...razem.values()], suma = list.reduce((a, { entry, n }) => a + entry.price! * n, 0);
+    panel.classList.add('s26-kilka');
+    const lista = el('dl', 's26-stats');
+    for (const { entry, n } of list) {
+      const kind = entry.sale && 'kind' in entry.sale ? nazwaZasobu(entry.sale.kind) : entry.name;
+      lista.append(el('dt', '', `${kind} × ${n}`), el('dd', '', number(entry.price! * n)));
+    }
+    const info = el('div', 's26-info s26-scroll');
+    info.append(list.length ? lista : el('p', '', tx('Dotknij kratek, które chcesz sprzedać.', 'Tap the cells you want to sell.')));
+    const uwaga = el('div', 's26-uwaga', ostrzezenie(list));
+    uwaga.setAttribute('role', 'status');
+    const actions = el('div', 's26-actions');
+    const sprzedaj = button('', 's26-action s26-review', () => {
+      if (!sprzedaj.isConnected || !list.length) return;
+      sprzedaj.disabled = true;
+      kilka = null;
+      request.shop!.sellMany?.(list);
+    });
+    sprzedaj.dataset.action = 'sell:many';
+    sprzedaj.disabled = !list.length;
+    sprzedaj.append(el('strong', '', tx('Sprzedaj', 'Sell')), el('span', '', suma ? number(suma) + tx(' monet', ' coins') : ''));
+    const anuluj = button(tx('Anuluj', 'Cancel'), 's26-exit', () => { kilka = null; render(); });
+    actions.append(uwaga, sprzedaj, anuluj);
+    panel.replaceChildren(el('h3', '', tx('Sprzedaż kilku rodzajów', 'Selling several kinds')), info, actions);
   }
 
   function render() {
@@ -359,13 +410,13 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     const body = el('div', 's26-body');
     const vendor = el('section', 's26-vendor');
     const player = el('section', 's26-player');
-    function register(cell: HTMLElement, entries: ShopEntry[], position?: number) {
+    function register(cell: HTMLElement, entries: ShopEntry[], position?: number, klucz?: string) {
       if (!entries.length) return;
       entries.sort((a, b) => Number(!!a.disabledReason) - Number(!!b.disabledReason));
       const e = entries[0];
       choices.set(cell, { entries, position });
       cell.dataset.entry = e.id;
-      cell.dataset.focus = position === undefined ? e.id : 'slot:' + position;
+      cell.dataset.focus = position === undefined ? klucz ?? e.id : 'slot:' + position;
       cell.title = entries.map(v => v.name).join(' · ');
       cell.setAttribute('role', 'button'); cell.setAttribute('aria-label', cell.title);
       cell.tabIndex = 0;
@@ -435,39 +486,58 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
     const portrait = image(data.portrait, 's26-portrait');
     portrait.alt = data.science ? tx('Naukowiec', 'Scientist') : tx('Kupiec', 'Merchant');
     vendor.append(stock, portrait);
-    const bag = el('div', 's26-grid s26-bag');
-    const cells = bagCells();
-    const line = el('div', 's26-line');
-    const toggle = button(weapons ? tx('Wszystkie', 'All items') : tx('Tylko broń', 'Weapons only'), 's26-filter', () => { weapons = !weapons; render(); });
-    toggle.dataset.focus = 'weapons';
-    toggle.setAttribute('aria-pressed', String(weapons));
-    line.append(el('h3', '', tx('Plecak', 'Backpack') + ' · ' + bagUsed() + '/' + cells.length), toggle);
-    cells.forEach((cell, i) => {
-      const slot = gear.bag[i];
-      if (slot) {
-        const entries = sales.filter(({ sale }) => sale && ('kind' in sale ? 'goods' in slot && slot.counts[sale.kind] : sale.position === i));
-        register(cell, entries, i);
-        cell.classList.toggle('dim', weapons && !entries.some(e => e.category === 'weapons' || e.category === 'magic' && e.itemId));
-      }
-      bag.append(cell);
-    });
-    const res = el('div', 's26-grid s26-resources s26-scroll');
-    for (const e of sales) {
-      if (!e.sale || !('kind' in e.sale) || OWOCE[e.sale.kind].grupa !== 'surowce') continue;
-      const cell = el('div', 'sl-cell' + (weapons ? ' dim' : ''));
-      const pic = el('span', 'sl-pic'); pic.append(picture(e)); cell.append(pic, el('b', 'sl-n', e.badge));
-      register(cell, [e]); res.append(cell);
-    }
-    const resourcesLabel = el('div', 's26-resource-label', tx('Zasoby', 'Resources'));
-    resourcesLabel.append(el('span', '', tx(' · poza limitem', ' · separate storage')));
-    player.append(line, bag, resourcesLabel, res);
-    body.append(vendor, player);
+    const line = el('div', 's26-line s26-narzedzia');
+    let siatka: HTMLElement;
     const detail = el('section', 's26-detail');
+    if (widok === 'plecak') {
+      siatka = el('div', 's26-grid s26-bag');
+      const toggle = button(weapons ? tx('Wszystkie', 'All items') : tx('Tylko broń', 'Weapons only'), 's26-filter', () => { weapons = !weapons; render(); });
+      toggle.dataset.focus = 'weapons';
+      toggle.setAttribute('aria-pressed', String(weapons));
+      line.append(toggle);
+      bagCells().forEach((cell, i) => {
+        if (gear.bag[i]) {
+          const entries = sales.filter(({ sale }) => sale && 'position' in sale && sale.position === i);
+          register(cell, entries, i);
+          cell.classList.toggle('dim', weapons && !entries.some(e => e.category === 'weapons' || e.category === 'magic' && e.itemId));
+        }
+        siatka.append(cell);
+      });
+    } else {
+      siatka = el('div', 's26-grid s26-zasoby s26-scroll');
+      const { cells, kratki } = kratkiZakladki(widok, 20);
+      siatka.append(...cells);
+      for (const { kind, n, cell, klucz } of kratki) {
+        const entry = sales.find(({ sale }) => sale && 'kind' in sale && sale.kind === kind);
+        if (!entry) continue;
+        cell.classList.toggle('dim', !!entry.disabledReason);
+        if (!kilka) { register(cell, [entry], undefined, 'sell:' + klucz); continue; }
+        cell.dataset.focus = 'sell:' + klucz;
+        cell.setAttribute('aria-pressed', String(kilka.has(klucz)));
+        cell.onclick = () => {
+          if (entry.disabledReason || !kilka) return;
+          if (!kilka.delete(klucz)) kilka.set(klucz, { entry, n });
+          cell.setAttribute('aria-pressed', String(kilka.has(klucz)));
+          pokazKilka(detail);
+        };
+        cell.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cell.click(); } };
+      }
+      const wiele = button(tx('Sprzedaj kilka rodzajów', 'Sell several kinds'), 's26-filter', () => { kilka = kilka ? null : new Map(); render(); });
+      wiele.dataset.focus = 'kilka';
+      wiele.setAttribute('aria-pressed', String(!!kilka));
+      if (kilka || kratki.some(({ kind }) => sales.some(({ sale, disabledReason }) => !disabledReason && sale && 'kind' in sale && sale.kind === kind))) line.append(wiele);
+      else if (!kratki.length) line.append(el('span', 's26-pusto', pustaZakladka(widok)));
+    }
+    const zakladki = zakladkiPlecaka(widok, w => { widok = w; selected = ''; kilka = null; render(); });
+    player.append(zakladki, siatka, line);
+    body.append(vendor, player);
     box.append(body, detail, notice);
+    if (kilka) pokazKilka(detail);
     const previous = [...choices.keys()].find(c => c.dataset.focus === selected);
     const sold = selected.startsWith('slot:') || selected.startsWith('sell:');
     const first = previous ?? (!sold && stock.querySelector<HTMLElement>('[data-entry]'));
-    if (first) select(first);
+    if (kilka) { /* the picked cells are listed instead */ }
+    else if (first) select(first);
     else detail.append(el('h3', '', sold ? tx('Wybierz przedmiot', 'Select an item') : category === 'ammo' ? tx('Zapas pełny', 'Ammo full') : data.emptyText || tx('Brak towaru', 'Out of stock')));
     box.querySelectorAll('.s26-scroll').forEach((e, i) => { if (!e.matches('.s26-info')) e.scrollTop = scroll[i] ?? 0; });
     if (focus) [...box.querySelectorAll<HTMLElement>('[data-focus]')].find(c => c.dataset.focus === focus)?.focus({ preventScroll: true });
@@ -489,6 +559,7 @@ export function showShop(initial: DialogRequest, choose: DialogRequest['onChoose
       if (request.tabs?.active !== d.tabs?.active || request.shop?.id !== d.shop?.id) {
         category = 'all'; weapons = false; message = ''; selected = '';
       }
+      kilka = null;
       request = d; handle.lastIndex = d.buttons.length - 1; handle.revision++;
       render();
     },

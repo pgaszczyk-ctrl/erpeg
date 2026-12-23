@@ -11,7 +11,7 @@ import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
   PODKOWA, TALIZMANY, SZYBKOSC_TALIZMANU, ZYCIE_PRZEDMIOTU, CELNOSC_PRZEDMIOTU, type Miejsce, type Przedmiot, type Umiejetnosc,
 } from './content/przedmioty';
-import { OWOCE, GRUPY, MIKSTURY_MAKS, KAMIENIE_MAKS, type Grupa, type Owoc } from './content/sklepy';
+import { OWOCE, GRUPY, STOS_ZASOBU, type Grupa, type Owoc } from './content/sklepy';
 import { tx } from './i18n';
 import { esencja, OCHRONA, type Esencja } from './content/esencje';
 import type { Zywiol } from './content/zywioly';
@@ -19,17 +19,13 @@ import type { IdUmiejetnosci } from './content/umiejetnosci';
 import { ZUZYCIE, STRZALY, AMUNICJA, type Amunicja } from './content/zuzycie';
 
 // A bag index is a permanent zero-based grid coordinate. Only null means empty.
-// Resources are counted by kind outside this grid and have no stack limit.
+// Everything gathered (OWOCE) is counted by kind outside this grid; windows show it in cells of STOS_ZASOBU.
+// `Goods` slots exist only in old saves, in home chests and lying on the ground.
 
 export type Goods = { goods: Grupa; counts: Partial<Record<Owoc, number>> };
 /** An essence flask (content/esencje.ts): dragged onto a weapon it imbues it for a while. */
 export type Flask = { esencja: string };
 export type Slot = { item: string } | Goods | Flask;
-
-/** How many things of one group fit in one backpack/chest slot (potions: MIKSTURY_MAKS, the rest PLECAK.owocowNaMiejsce). */
-export function stosGrupy(g: Grupa) {
-  return g === 'mikstury' ? MIKSTURY_MAKS : g === 'kamienie' ? KAMIENIE_MAKS : PLECAK.owocowNaMiejsce;
-}
 
 /** How many things are in a goods slot. */
 export function goodsN(s: Goods) {
@@ -58,7 +54,7 @@ export function goodsLabel(s: Goods) {
 
 /** Moves as much as fits from goods slot `a` onto `b` (same group). */
 export function mergeGoods(a: Goods, b: Goods) {
-  let room = Math.max(0, stosGrupy(b.goods) - goodsN(b));
+  let room = Math.max(0, STOS_ZASOBU - goodsN(b));
   for (const f of Object.keys(a.counts) as Owoc[]) {
     const take = Math.min(room, a.counts[f] ?? 0);
     if (!take) continue;
@@ -71,7 +67,8 @@ export function mergeGoods(a: Goods, b: Goods) {
 export interface Gear {
   equip: Record<Miejsce, string | null>;
   bag: (Slot | null)[];
-  resources: Goods;
+  /** Gathered goods by kind, outside the backpack's 20 places. */
+  resources: { counts: Goods['counts'] };
   /** Only for oversized legacy saves. Reclaim on the next load with free space. */
   overflow: Slot[];
   skills: Record<Umiejetnosc, number>;
@@ -90,7 +87,7 @@ export function freshGear(): Gear {
   return {
     equip: { bron: 'kijek', dystans: null, zbroja: null, helm: null, buty: null, amulet: null, talizman: null, talizman2: null, talizman3: null },
     bag: Array(PLECAK.miejsc).fill(null),
-    resources: { goods: 'surowce', counts: {} },
+    resources: { counts: {} },
     overflow: [],
     skills: { miecz: 0, luk: 0, magia: 0 },
     magic: false,
@@ -108,8 +105,8 @@ export const firstFreeBagSlot = () => freeCell(gear.bag, PLECAK.miejsc);
 export const bagFull = () => firstFreeBagSlot() < 0;
 export const bagUsed = () => gear.bag.reduce((n, slot) => n + (slot ? 1 : 0), 0);
 
-export function isResource(slot: Slot | null): slot is Goods & { goods: 'surowce' } {
-  return !!slot && 'goods' in slot && slot.goods === 'surowce';
+export function isResource(slot: Slot | null): slot is Goods {
+  return !!slot && 'goods' in slot;
 }
 
 function collectResources(g: Gear, counts: Goods['counts']) {
@@ -153,23 +150,7 @@ export function loadGear(save: {
   // Oldest saves have per-kind totals outside the bag, without coordinates.
   for (const [f, n] of Object.entries(save.fruits ?? {}) as [Owoc, number][]) {
     if (!OWOCE[f] || !Number.isSafeInteger(n) || n <= 0) continue;
-    const stack: Goods = { goods: OWOCE[f].grupa, counts: { [f]: n } };
-    if (isResource(stack)) {
-      collectResources(g, stack.counts);
-      continue;
-    }
-    for (const dest of g.bag) {
-      if (dest && 'goods' in dest && dest.goods === stack.goods) mergeGoods(stack, dest);
-    }
-    while (goodsN(stack)) {
-      const part: Goods = { goods: stack.goods, counts: {} };
-      mergeGoods(stack, part);
-      if (!storeSlot(part, g)) {
-        g.overflow.push(part);
-        if (goodsN(stack)) g.overflow.push(stack);
-        break;
-      }
-    }
+    collectResources(g, { [f]: n });
   }
   if (save.skills) Object.assign(g.skills, save.skills);
   else if (save.swordSkill) g.skills.miecz = pointsForLevel(1 + save.swordSkill * 2); // old school levels
@@ -743,6 +724,11 @@ export function wyjmijDoUpuszczenia(at: Place, expected: Slot): Slot | undefined
   }
 }
 
+/** One cell of gathered goods, taken out to be dropped on the ground. */
+export function wyjmijZasob(kind: Owoc, n: number): Slot | undefined {
+  if (n > 0 && takeFruit(kind, n)) return { goods: OWOCE[kind].grupa, counts: { [kind]: n } };
+}
+
 /** Takes one item away (a story item handed over in a mission): from the backpack first, else off the body. */
 export function takeItem(id: string): boolean {
   if (item(id)?.pojazd) return false;
@@ -770,65 +756,51 @@ export function nextFood() {
 
 // ---------------------------------------------------------------- fruit
 
-const goodsSlots = () => gear.bag.filter((s): s is Goods => !!s && 'goods' in s);
-const allGoods = () => [...goodsSlots(), gear.resources];
+/** The two tabs beside the backpack: what one gathers, and what creatures and rocks leave. */
+export type Zakladka = 'zbiory' | 'trofea';
+export const zakladkaZasobu = (f: Owoc): Zakladka => (OWOCE[f].grupa === 'surowce' ? 'trofea' : 'zbiory');
 
-export function addFruit(f: Owoc): boolean {
-  const g = OWOCE[f].grupa;
-  if (g === 'surowce') {
-    const counts = gear.resources.counts;
-    counts[f] = (counts[f] ?? 0) + 1;
-    return true;
+/** Cells of one tab: STOS_ZASOBU of a kind in each, the surplus takes the next cell. */
+export function kratkiZasobow(z: Zakladka) {
+  const out: { kind: Owoc; n: number }[] = [];
+  for (const kind of Object.keys(OWOCE) as Owoc[]) {
+    if (zakladkaZasobu(kind) !== z) continue;
+    for (let n = fruitCount(kind); n > 0; n -= STOS_ZASOBU) out.push({ kind, n: Math.min(n, STOS_ZASOBU) });
   }
-  const slot = goodsSlots().find((s) => s.goods === g && goodsN(s) < stosGrupy(g));
-  if (slot) {
-    slot.counts[f] = (slot.counts[f] ?? 0) + 1;
-    return true;
-  }
-  return storeSlot({ goods: g, counts: { [f]: 1 } });
+  return out;
 }
 
-/** Would one more of `f` fit in the backpack? */
-export function fruitFits(f: Owoc) {
-  const g = OWOCE[f].grupa;
-  return g === 'surowce' || goodsSlots().some((s) => s.goods === g && goodsN(s) < stosGrupy(g)) || !bagFull();
+/** One more of a kind; there is always room (it never takes a place in the backpack). */
+export function addFruit(f: Owoc): boolean {
+  collectResources(gear, { [f]: 1 });
+  return true;
 }
 
 export function fruitCount(f: Owoc) {
-  if (OWOCE[f]?.grupa === 'surowce') return gear.resources.counts[f] ?? 0;
-  return goodsSlots().reduce((n, s) => n + (s.counts[f] ?? 0), 0);
+  return gear.resources.counts[f] ?? 0;
 }
 
 /** Every carried goods kind with its count (the HUD notices what was picked up). */
 export function goodsByKind() {
-  const out = { ...gear.resources.counts };
-  for (const s of goodsSlots()) for (const [f, n] of Object.entries(s.counts) as [Owoc, number][]) out[f] = (out[f] ?? 0) + n;
-  return out;
+  return { ...gear.resources.counts };
 }
+
+const suma = (ile: (f: Owoc, n: number) => number) =>
+  (Object.entries(gear.resources.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + (OWOCE[f] ? ile(f, n) : 0), 0);
 
 /** How many things of one group (all fruit, all vegetables…). */
 export function groupCount(g: Grupa) {
-  if (g === 'surowce') return goodsN(gear.resources);
-  return goodsSlots().reduce((n, s) => n + (s.goods === g ? goodsN(s) : 0), 0);
-}
-
-export function fruitValue() {
-  return allGoods().reduce((v, s) => v + (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, n]) => a + n * OWOCE[f].cena, 0), 0);
+  return suma((f, n) => (OWOCE[f].grupa === g ? n : 0));
 }
 
 // ---------------------------------------------------------------- healing potions (goods of the group 'mikstury')
 
-/** Healing potions in the backpack. */
+/** Healing potions carried. */
 export function potionCount() {
   return fruitCount('mikstura');
 }
-/** One more potion into the backpack; false when no stack has room and the backpack is full. */
 export function addPotion() {
   return addFruit('mikstura');
-}
-/** Would one more potion fit (a stack with room or a free slot)? */
-export function potionFits() {
-  return goodsSlots().some((s) => s.goods === 'mikstury' && goodsN(s) < MIKSTURY_MAKS) || !bagFull();
 }
 /** Takes one potion out of the backpack; false if there is none. */
 export function takePotion() {
@@ -837,27 +809,15 @@ export function takePotion() {
 
 /** Things one can eat (fruit, vegetables, mushrooms – not wood). */
 export function totalFruit() {
-  return goodsSlots().reduce((n, s) => n + (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, c]) => a + (OWOCE[f].jadalne ? c : 0), 0), 0);
+  return suma((f, n) => (OWOCE[f].jadalne ? n : 0));
 }
 
-/** Takes `n` of one kind out of the backpack; false if there are not enough. */
+/** Takes `n` of one kind away; false if there are not enough. */
 export function takeFruit(f: Owoc, n: number): boolean {
   const have = fruitCount(f);
   if (!Number.isSafeInteger(n) || n < 0 || have < n) return false;
-  if (OWOCE[f]?.grupa === 'surowce') {
-    if (n === have) delete gear.resources.counts[f];
-    else gear.resources.counts[f] = have - n;
-    return true;
-  }
-  for (const s of goodsSlots()) {
-    const take = Math.min(n, s.counts[f] ?? 0);
-    if (take) s.counts[f]! -= take;
-    n -= take;
-    if (!n) break;
-  }
-  gear.bag.forEach((s, i) => {
-    if (s && 'goods' in s && !goodsN(s)) gear.bag[i] = null;
-  });
+  if (n === have) delete gear.resources.counts[f];
+  else gear.resources.counts[f] = have - n;
   return true;
 }
 
@@ -887,15 +847,15 @@ export function takeGroup(g: Grupa, n: number): number {
   return taken;
 }
 
-/** What all the things of one group in the backpack are worth. */
+/** What all the carried things of one group are worth. */
 export function groupValue(g: Grupa) {
-  return allGoods().reduce((v, s) => v + (s.goods === g ? (Object.entries(s.counts) as [Owoc, number][]).reduce((a, [f, c]) => a + c * OWOCE[f].cena, 0) : 0), 0);
+  return suma((f, n) => (OWOCE[f].grupa === g ? n * OWOCE[f].cena : 0));
 }
 
 /** Only Grandma's fruit dialogue takes the whole harvest. Shops use sellGoodsKind. */
 export function sellGroup(g: 'owoce') {
   const v = groupValue(g);
-  gear.bag.forEach((s, i) => { if (s && 'goods' in s && s.goods === g) gear.bag[i] = null; });
+  takeGroup(g, groupCount(g));
   return v;
 }
 

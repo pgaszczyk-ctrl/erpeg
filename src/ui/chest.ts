@@ -1,4 +1,4 @@
-import { gear, isResource, goodsN, stosGrupy, moveThing, type Slot, type Place } from '../inventory';
+import { gear, isResource, moveThing, type Slot, type Place } from '../inventory';
 import { PLECAK } from '../content/przedmioty';
 import { session } from '../quests';
 import { bagCells, slotCell, slotDrag, slotLabel } from './slots';
@@ -37,7 +37,7 @@ export function showChest(onClose: () => void, where = 'w twoim domku') {
     if (e.target === root) close();
   };
 
-  /** A tap: to the other side, onto a matching goods stack or the first free slot. */
+  /** A tap: to the other side, into the first free slot. Goods from an old chest go to their tab (ui/zakladkiPlecaka.ts). */
   const send = (at: Place) => {
     if (at.zone === 'eq') return;
     const from = at.zone;
@@ -50,14 +50,6 @@ export function showChest(onClose: () => void, where = 'w twoim domku') {
     }
     const n = to === 'bag' ? PLECAK.miejsc : chest.length;
     const at2 = (j: number): Slot | null => (to === 'bag' ? gear.bag[j] ?? null : chest[j]);
-    if ('goods' in a) {
-      for (let j = 0; j < n; j++) {
-        const b = at2(j);
-        if (b && 'goods' in b && b.goods === a.goods && goodsN(b) < stosGrupy(b.goods)) moveThing(at, { zone: to, i: j }, chest);
-        const still = from === 'bag' ? gear.bag[at.i] : chest[at.i];
-        if (!still || still !== a) return;
-      }
-    }
     let free = -1;
     for (let j = 0; j < n && free < 0; j++) if (!at2(j)) free = j;
     if (free < 0) return void (info.textContent = to === 'bag' ? 'Plecak pełny.' : 'Skrzynia pełna.');
