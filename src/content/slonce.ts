@@ -41,6 +41,13 @@ export function wysokoscSlonca(lat: number, lon: number, d = new Date()): number
   return Math.asin(Math.max(-1, Math.min(1, s))) / rad;
 }
 
+/** Ciemna mapa: od godziny po zachodzie słońca w tym miejscu do wschodu (właściciel, 23 XII 2026).
+ * Słońce jest pod horyzontem teraz i było już pod nim godzinę temu. */
+export function nocnaMapa(lat: number, lon: number, d = new Date()): boolean {
+  const pod = (t: number) => wysokoscSlonca(lat, lon, new Date(t)) < -0.833;
+  return pod(d.getTime()) && pod(d.getTime() - 3_600_000);
+}
+
 /** Jasność nieba 0..1. Płynny zmierzch od +4,33° do końca zmierzchu cywilnego (−6°). */
 export function jasnosc(stopnie: number) {
   const t = Math.min(1, Math.max(0, (stopnie + 6) / 10.334));

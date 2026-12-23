@@ -13,6 +13,7 @@ import { WARSTWY, wlaczone, przelacz, waznosc, nazwaRodzaju, type Warstwa } from
 import { ikona, ikonaHtml, IKONA_W, IKONA_H } from './mapa/ikony';
 import { Zajete, nazwyUlic, type Ulica } from './mapa/etykiety';
 import { PAPIER, NOC, type Paleta } from './mapa/paleta';
+import { nocnaMapa } from '../content/slonce';
 import { rysujMiasto, rysujNieznane, uliceWidoku, type Widok } from './mapa/miasto';
 import { kadr, naEkran, zEkranu, rysujPodklad, nazwyWidoku, type Kadr } from './mapa/podklad';
 import './mapa/mapa.css';
@@ -68,8 +69,8 @@ export function toggleMinimap(game: GameScene, onClose?: () => void, questId?: s
   showMinimap(game, questId);
 }
 
-/** The look, until the owner picks one of the two: ?mapa=noc. */
-const paleta = (): Paleta => (new URLSearchParams(location.search).get('mapa') === 'noc' ? NOC : PAPIER);
+/** Paper by day; dark from an hour after sunset where the hero stands until sunrise (owner, 23 Dec 2026). */
+const paleta = (lat: number, lon: number): Paleta => (nocnaMapa(lat, lon) ? NOC : PAPIER);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, klasa: string, tekst = ''): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -91,8 +92,8 @@ function showMinimap(game: GameScene, questId?: string) {
   // Underground there is no city, region or world to show.
   const poziomy = city.loch ? SKALE_MAPY.slice(0, 2) : SKALE_MAPY;
   zoom = Math.min(zoom, poziomy.length - 1);
-  const p = paleta();
-  huby = city.loch ? [] : przepisane(game.mapyPodroznika(), city.toLatLon(hero.x, hero.y));
+  const tu = city.toLatLon(hero.x, hero.y), p = paleta(tu.lat, tu.lon);
+  huby = city.loch ? [] : przepisane(game.mapyPodroznika(), tu);
 
   const root = el('div', p === NOC ? 'mm-noc' : '');
   root.id = 'minimap';

@@ -42,6 +42,13 @@ try {
   await page.waitForSelector('#minimap');
   const stan = () => page.evaluate(() => window.__mmStan());
   const poziom = async (i) => { await page.evaluate((q) => document.querySelector(`[data-mm="${q}"]`).click(), i); await page.waitForTimeout(500); };
+  // Paper by day, dark from an hour after sunset (Lublin, 23 Dec: sunset about 15:27, sunrise about 7:33 Warsaw time).
+  const godzina = async (t) => {
+    await page.clock.setFixedTime(new Date(`2026-12-23T${t}:00+01:00`));
+    await page.evaluate(() => { const ui = window.__game.scene.getScene('ui'); if (document.querySelector('#minimap')) document.querySelector('[data-mm-zamknij]').click(); ui.openMap(); });
+    await page.waitForSelector('#minimap');
+    return page.evaluate(() => document.querySelector('#minimap').classList.contains('mm-noc'));
+  };
   const klik = (sel) => page.evaluate((q) => document.querySelector(q).click(), sel);
   await poziom(0);
 
@@ -106,7 +113,18 @@ try {
     await page.waitForFunction((n) => window.__mmStan().nazwy.includes(n), nazwa, { timeout: 8000 });
     await page.screenshot({ path: `work/mapa/${ekran}-${i}.png` });
   }
+  for (const [t, noc] of [['12:00', false], ['16:10', false], ['16:45', true], ['23:30', true], ['07:10', true], ['07:50', false]]) {
+    assert.equal(await godzina(t), noc, `dark at ${t}`);
+    if (t === '16:45') { await poziom(0); await page.screenshot({ path: `work/mapa/${ekran}-noc.png` }); }
+  }
+  // The first opening on a device explains the times; no km or m anywhere; Escape closes.
   await klik('[data-mm-zamknij]');
+  await page.evaluate(() => { localStorage.removeItem('exp-czas-wyjasniony'); window.__game.scene.getScene('ui').openMap(); });
+  await page.waitForSelector('.mm-rada');
+  const tekst = await page.evaluate(() => document.getElementById('minimap').innerText);
+  assert.ok(!/\d\s?(km|m)\b/.test(tekst), tekst);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#minimap', { state: 'detached' });
   assert.ok(await page.evaluate(() => !document.querySelector('#minimap') && window.__game.loop.running));
   assert.deepEqual(bledy, []);
   console.log(ekran, 'OK');

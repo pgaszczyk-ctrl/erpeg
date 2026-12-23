@@ -74,23 +74,22 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: 'work/mapa-okolica.png' });
   // A tap on Świdnik's icon.
-  const at = await page.evaluate(() => {
-    const c = document.querySelector('#minimap canvas');
-    const r = c.getBoundingClientRect();
-    return { r: { x: r.left, y: r.top, w: r.width }, k: c.width / r.width };
-  });
   const icons = await page.evaluate(() => window.__mm?.() ?? null);
   console.log('icons', JSON.stringify(icons));
   // At most 6, spread out, at least one of every kind there is (railway and bus here).
   assert(icons.length <= 6 && icons.length >= 2, `6 at most (${icons.length})`);
   const kinds = await page.evaluate(() => window.__mmKinds());
   assert(kinds.includes('kolej') && kinds.includes('autobus'), `kinds ${kinds}`);
-  const sw = icons[icons.length - 1];
+  // The turned page (an upright phone) is pressed in the screen's own coordinates; an icon under the level bar can't be.
+  const widoczne = (lista) => page.evaluate((l) => { const c = document.querySelector('#minimap canvas'), k = c.width / c.clientWidth, w = document.documentElement.classList.contains('exp-obrot') ? document.documentElement.clientHeight : 0;
+    return l.map((i) => ({ nazwa: i.nazwa, ...(w ? { x: i.y / k, y: w - i.x / k } : { x: i.x / k, y: i.y / k }) })).filter((m) => document.elementFromPoint(m.x, m.y) === c); }, lista);
+  const wolne = await widoczne(icons);
+  const sw = wolne[wolne.length - 1], m = sw;
   // The nearest of each kind to the hero comes first.
   const nearest = await page.evaluate(() => { const s = window.__game.scene.getScene('game'); const h = s.city.toLatLon(s.player.x, s.player.y); return h; });
   console.log('hero', JSON.stringify(nearest));
   assert(!icons.some((i) => i.nazwa === 'Daleko Stąd'), 'nothing past 50 km');
-  await page.mouse.click(at.r.x + sw.x / at.k, at.r.y + sw.y / at.k);
+  await page.mouse.click(m.x, m.y);
   await page.waitForSelector('.mm-hub');
   await page.screenshot({ path: 'work/mapa-karta.png' });
   await page.click('.mm-hub button:first-child');
@@ -110,9 +109,8 @@ try {
   await page.screenshot({ path: 'work/mapa-blisko.png' });
   const close = await page.evaluate(() => window.__mm());
   console.log('close', JSON.stringify(close.map((i) => i.nazwa)));
-  const at2 = await page.evaluate(() => { const c = document.querySelector('#minimap canvas'); const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, k: c.width / r.width }; });
-  const other = close.find((i) => i.nazwa !== sw.nazwa);
-  await page.mouse.click(at2.x + other.x / at2.k, at2.y + other.y / at2.k);
+  const other = (await widoczne(close)).find((i) => i.nazwa !== sw.nazwa);
+  await page.mouse.click(other.x, other.y);
   await page.waitForSelector('.mm-hub');
   await page.click('.mm-hub button:first-child');
   await page.waitForFunction(() => !document.querySelector('#minimap'));
