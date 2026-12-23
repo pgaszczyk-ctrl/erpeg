@@ -49,6 +49,14 @@ export function sellQuoted(source: SaleSource, unit: number, quantity: number) {
   return sellBagItem(slot);
 }
 
+/** Several kinds at once: every quote is checked before anything leaves. */
+export function sellSeveral(list: { source: SaleSource; unit: number; n: number }[]) {
+  const ok = list.length > 0 && new Set(list.map(({ source }) => 'kind' in source && source.kind)).size === list.length
+    && list.every(({ source, unit, n }) => 'kind' in source && unit > 0 && OWOCE[source.kind]?.cena === unit
+      && fruitCount(source.kind) === source.count && Number.isSafeInteger(n) && n > 0 && n <= source.count);
+  return ok ? list.reduce((sum, { source, unit, n }) => sum + sellQuoted(source, unit, n), 0) : 0;
+}
+
 /** At the counter even a flask on a sword or two matching stacks must only swap. */
 export function moveInShop(from: number, to: number, snapshot: (Slot | null)[]) {
   const a = snapshot[from], b = snapshot[to];

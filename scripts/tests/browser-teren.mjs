@@ -94,7 +94,7 @@ try {
     await page.waitForFunction(()=>{
       const s=scena;
       for(const q of [...s.pickups])if(['fruit:drewno','fruit:chrust'].includes(q.getData('kind')))s.collect(q);
-      const n=id=>__gear.bag.reduce((sum,b)=>sum+(b.counts?.[id]??0),0);
+      const n=id=>__gear.resources.counts[id]??0;
       return n('chrust')===6 && n('drewno')===5;
     },null,{timeout:10000});
     await context.close();

@@ -37,16 +37,26 @@
   --grid:calc(5 * var(--sl) + 4 * var(--gap));
 }
 #shop .s26-player { border-left:1px solid #815730; }
-#shop .s26-line, #shop .s26-categories, #shop .s26-resource-label { width:var(--grid); }
+#shop .s26-line, #shop .s26-categories, #shop .zp-pasek { width:var(--grid); }
 #shop .s26-line, #shop .s26-sum { justify-content:space-between; }
 #shop .s26-line button { font-size:.92em; max-width:52%; }
 #shop .s26-scroll { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#c49b58 #251a1040; touch-action:none; }
 #shop .s26-grid { display:grid; gap:var(--gap); grid-template-columns:repeat(5,var(--sl)); grid-auto-rows:var(--sl); flex:none; }
-#shop .s26-stock, #shop .s26-resources { flex:0 1 auto; max-height:calc(var(--sl) * 4 + var(--gap) * 3 + 6px); padding:3px 10px; }
+#shop .s26-stock, #shop .s26-zasoby { flex:0 1 auto; max-height:calc(var(--sl) * 4 + var(--gap) * 3 + 6px); padding:3px 10px; }
 #shop .s26-stock { min-height:calc(1.2 * var(--sl)); }
-#shop .s26-resources { --sl-res:calc(var(--sl) * .78); grid-template-columns:repeat(6,var(--sl-res)); grid-auto-rows:var(--sl-res); }
-#shop .s26-resources .sl-cell { --sl:var(--sl-res); width:100%; height:100%; }
-#shop .s26-resource-label { color:#e7ca9e; font-size:.94em; }
+#shop .zp-pasek { flex:none; }
+/* Goods use all the room down to the button, then scroll. */
+#shop .s26-grid.s26-zasoby { max-height:none; min-height:0; }
+#shop .s26-narzedzia { justify-content:center; flex:none; }
+#shop .s26-narzedzia button { max-width:100%; }
+#shop .s26-pusto { color:#e7ca9e; font-size:.94em; text-align:center; }
+#shop .s26-uwaga { color:#b3261e; font-weight:700; font-size:.92em; text-align:center; }
+#shop .s26-uwaga:empty { display:none; }
+#shop .s26-confirm .s26-uwaga { grid-column:1/-1; }
+#shop .s26-detail.s26-kilka { grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr) auto; }
+#shop .s26-detail.s26-kilka > h3 { grid-area:auto; }
+#shop .s26-detail.s26-kilka .s26-stats > :nth-child(-n+2) { border-bottom:1px dashed #b78a5b; font-size:1em; }
+#shop .s26-quantity .s26-maks { width:auto; padding-inline:6px; white-space:nowrap; }
 #shop .sl-cell:not(.rz) { border:2px solid #bea782 !important; background:#1d120e; }
 #shop .sl-cell.sl-empty { border-color:#806b54 !important; background:#1a110e; }
 #shop .sl-cell[aria-pressed=true] { outline:3px solid #ffda7e; outline-offset:-3px; background:#563817; }
@@ -168,9 +178,9 @@
   #shop .s26-stock-tab img { width:min(100%,24px); height:24px; }
   #shop .s26-stock .sl-empty:nth-child(n+16):not([data-entry]) { display:none; }
   #shop .s26-stock { max-height:calc(var(--sl) * 3 + 12px); }
-  #shop .s26-resource-label { font-size:14px; line-height:1; }
 }
 @container (width < 740px) {
+  #shop .s26-detail .s26-quantity .s26-maks { width:auto; }
   #shop .s26-ammo > span { display:none; }
   #shop .s26-line, #shop .s26-line button { font-size:12px; }
   #shop .s26-line button { padding-inline:2px; }
@@ -184,7 +194,6 @@
   #shop .s26-detail .s26-quantity button { width:26px; }
   #shop .s26-money { font-size:15px; gap:3px; }
   #shop .s26-money img + b { margin:0; }
-  #shop .s26-resource-label span { display:none; }
 }
 @container (height <= 350px) {
   #shop .s26-stats > * { padding-block:2px; }
@@ -205,7 +214,7 @@
   #shop .s26-line button { max-width:100%; }
   #shop .s26-stock { max-height:calc(var(--sl) * 4 + 15px); }
   #shop .s26-stock .sl-empty:nth-child(n+16):not([data-entry]) { display:block; }
-  #shop .s26-stock, #shop .s26-resources { padding-inline:3px; }
+  #shop .s26-stock, #shop .s26-zasoby { padding-inline:3px; }
   #shop .s26-detail { grid-template-columns:1fr; grid-template-rows:auto fit-content(34%) minmax(0,1fr) auto; }
   #shop .s26-detail .s26-hero-image { height:68px; }
   #shop .s26-detail small { font-size:11px; }
@@ -213,7 +222,7 @@
   #shop .s26-detail .s26-actions { padding-inline:4px; }
   #shop .s26-detail .s26-review { flex-direction:column; padding:5px 2px; font-size:15px; }
   #shop .s26-detail .s26-quantity { flex-wrap:wrap; }
-  #shop .s26-detail .s26-quantity span { order:4; flex-basis:100%; text-align:center; }
+  #shop .s26-detail .s26-quantity .s26-maks { order:4; flex-basis:100%; text-align:center; }
   #shop .s26-stats { grid-template-columns:1fr; }
   #shop .s26-detail .s26-stats dt { border:0; padding-bottom:0; }
   #shop .s26-stats dd { padding-top:1px; }

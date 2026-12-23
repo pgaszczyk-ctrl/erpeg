@@ -106,7 +106,7 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   plotno_baby_wodnej: { nazwa: 'płótno Baby Wodnej', mnoga: 'płótna Baby Wodnej', wielu: 'płócien Baby Wodnej', cena: 220, jadalne: false, grupa: 'surowce' },
   sierp_poludnicy: { nazwa: 'sierp Południcy', mnoga: 'sierpy Południcy', wielu: 'sierpów Południcy', cena: 240, jadalne: false, grupa: 'surowce' },
   oko_licha: { nazwa: 'oko Licha', mnoga: 'oczy Licha', wielu: 'oczu Licha', cena: 200, jadalne: false, grupa: 'surowce' },
-  // Mikstura leczenia (właściciel 29.11.2026): leży w plecaku jak towar, MIKSTURY_MAKS na jedno miejsce, miejsc dowolnie wiele.
+  // Mikstura leczenia (właściciel 29.11.2026): leży w zakładce Zbiory jak inne dobra.
   // Pije się ją przyciskiem leczenia / H (nie „je”), więc jadalne: false. Cena = ile da za nią sklep (alchemik sprzedaje za ALCHEMIK.cena).
   mikstura: { nazwa: 'mikstura leczenia', mnoga: 'mikstury', wielu: 'mikstur', cena: 80, jadalne: false, grupa: 'mikstury' },
   // Stone lumps picked off ploughed fields (owner, 7 Dec 2026): mostly granite or a river pebble, sometimes something
@@ -114,8 +114,9 @@ export const OWOCE: Record<Owoc, { nazwa: string; mnoga: string; wielu: string; 
   kamien: { nazwa: 'nieznany kamień', mnoga: 'nieznane kamienie', wielu: 'nieznanych kamieni', cena: 1, jadalne: false, grupa: 'kamienie' },
 };
 
-/** Stone lumps per backpack slot (owner, 7 Dec 2026: „w stackach po 100”); any number of slots. */
-export const KAMIENIE_MAKS = 100;
+/** Zbiory i trofea nie zajmują plecaka. Tyle sztuk jednego rodzaju mieści kratka w ich zakładce, nadwyżka zajmuje
+ * następną (właściciel, 23 XII 2026). Kratek może być dowolnie wiele. */
+export const STOS_ZASOBU = 99;
 
 /** Siekiera (przedmioty.ts `siekiera`): w każdym sklepie budowlanym i w co `coKtorySklep`-tym zwykłym (wg id sklepu, czyli stale te same). */
 export const SIEKIERA = {
@@ -186,12 +187,6 @@ export const DIAMENT_WSPIERAJACY = 'Diamenty są też nagrodą dla wspierającyc
  */
 export const ALCHEMIK = { owocow: 50, cena: 200, premiaSerc: 1, premiaMinut: 10 };
 
-/**
- * Mikstury leczenia (owner, 29 Nov 2026: „zamiast dropu serduszka niech stwór dropuje health potion; cena 200,
- * stack po 99”; potem: „limit to ilość w stacku w plecaku, gracz może mieć i 10 stacków”): ile mikstur mieści się
- * na JEDNYM miejscu w plecaku. Miejsc może być dowolnie wiele (do pojemności plecaka).
- */
-export const MIKSTURY_MAKS = 99;
 /** Szansa na miksturę z pospolitego stworka (stara walka bez tabeli łupu – tam, gdzie kiedyś wypadało serce). */
 export const MIKSTURA_Z_POTWORA = 0.04;
 

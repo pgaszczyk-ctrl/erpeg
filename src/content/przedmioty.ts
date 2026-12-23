@@ -362,7 +362,7 @@ export const MIEJSCA: Record<Miejsce, string> = {
 
 /** Plecak: ile miejsc i ile owoców mieści się w jednym miejscu. */
 /** Plecak: tyle miejsc; jedna grupa (owoce, warzywa…) mieści tyle sztuk na miejsce. */
-export const PLECAK = { miejsc: 20, owocowNaMiejsce: 200 };
+export const PLECAK = { miejsc: 20 };
 
 // ----------------------------------------------------------------------------
 //  UMIEJĘTNOŚCI rosną od używania: każde trafienie (wroga, drzewa, lalki,

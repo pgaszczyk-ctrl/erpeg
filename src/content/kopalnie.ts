@@ -123,7 +123,6 @@ export const ZYLY_TEKSTY = {
   nazwa: (s: Surowiec) => s === 'miedz' ? tx('Żyła miedzi', 'Copper vein') : s === 'wegiel' ? tx('Pokład węgla', 'Coal seam') : tx('Żyła żelaza', 'Iron vein'),
   grudka: (s: Surowiec) => s === 'miedz' ? tx('+1 ruda miedzi', '+1 copper ore') : s === 'wegiel' ? tx('+1 węgiel', '+1 coal') : tx('+1 grudka żelaza', '+1 iron nugget'),
   get kilof() { return tx('Potrzebujesz sprawnego kilofa.', 'You need a working pickaxe.'); },
-  get pelno() { return tx('Brak miejsca w plecaku.', 'No room in the backpack.'); },
   get pusta() { return tx('Żyła wyeksploatowana.', 'The vein is worked out.'); },
   get zuzycie() { return tx('Kilof się zużywa – napraw go w warsztacie.', 'The pickaxe is wearing out – repair it at a workshop.'); },
   get leze() { return tx('☠ Leże! Kości dookoła… Coś wielkiego pilnuje tu skarbu.', '☠ A lair! Bones all around… Something big guards a treasure here.'); },

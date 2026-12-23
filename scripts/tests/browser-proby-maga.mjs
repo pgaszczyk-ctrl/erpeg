@@ -154,7 +154,7 @@ try {
   console.log('goal', JSON.stringify(gPot));
   await go(gPot.pos.x, gPot.pos.y);
   assert.match((await next(/⚗/)).text, /Masz \d+\. Wróć/);
-  await page.evaluate(() => window.__gear.bag.push({ goods: 'owoce', counts: { jablko: 16 } }));
+  await page.evaluate(() => { window.__gear.resources.counts.jablko = 16; });
   await go(gPot.pos.x + 80, gPot.pos.y);
   await go(gPot.pos.x, gPot.pos.y);
   await next(/⚗/);

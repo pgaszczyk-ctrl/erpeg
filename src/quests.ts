@@ -384,8 +384,7 @@ export function startSession(r: LoginResult, remember = true) {
   session.coins = p.save.coins ?? 0;
   loadGear(p.save);
   piecHulajnogi.wczytaj(p.save.piecHulajnogi);
-  // Potions used to be a counter (save.mikstury); now they lie in the backpack, MIKSTURY_MAKS per slot. What doesn't
-  // fit stays in the counter (still drinkable) and moves in at a later login.
+  // Potions used to be a counter (save.mikstury); now they are gathered goods like the rest.
   while (session.mikstury > 0 && addPotion()) session.mikstury--;
   if (r.newCharacter && !gear.equip.zbroja) gear.equip.zbroja = 'skorzana_zbroja_jakosc0';
   // The test server's first essences were a count and a blow counter: now flasks in the backpack.

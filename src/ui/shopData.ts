@@ -50,6 +50,10 @@ export interface ShopPresentation {
   entries: ShopEntry[];
   sales?: ShopEntry[];
   moveBag?: (from: number, to: number) => void;
+  /** Several kinds of goods in one sale. */
+  sellMany?: (list: { entry: ShopEntry; n: number }[]) => void;
+  /** Goods wanted by quests in progress: a sale that leaves fewer gets a warning. */
+  needed?: Partial<Record<Owoc, number>>;
 }
 
 export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy' | 'owned' = 'buy'): ShopEntry {

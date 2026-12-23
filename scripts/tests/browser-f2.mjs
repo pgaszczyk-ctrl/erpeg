@@ -54,12 +54,12 @@ export async function replay(page, mode, url, lastSave) {
       s.dialog = (d) => {
         if (d.onChoose) choose = d.onChoose;
       };
-      const before = JSON.stringify(__gear.bag);
+      const before = JSON.stringify([__gear.bag, __gear.resources.counts]);
       action().run();
       choose(0);
-      const bag = JSON.stringify(__gear.bag);
+      const bag = JSON.stringify([__gear.bag, __gear.resources.counts]);
       choose(0);
-      const once = before !== bag && !action() && __session.flagi[point.id] === 1 && bag === JSON.stringify(__gear.bag);
+      const once = before !== bag && !action() && __session.flagi[point.id] === 1 && bag === JSON.stringify([__gear.bag, __gear.resources.counts]);
       const k = s.mapView.korony;
       k.blisko = () => [{ t: { x: (p.x + 12) * 2, y: p.y * 2, g: 'jablon', o: 'sad' }, a: { ky: 40 } }];
       k.sezon = () => false;

@@ -2244,12 +2244,6 @@ export class LochWnetrze {
     return 'grudka';
   }
 
-  /** Undo the last nugget when it didn't fit in the backpack. */
-  oddajGrudke(z: Zyla) {
-    const st = this.stan.zyly?.get(z.i);
-    if (st && st.n > 0) { st.n--; st.a = ZYLY.uderzen - 1; z.obraz.setVisible(true).setAlpha(1); z.blask.setVisible(true).setAlpha(0.25); }
-  }
-
   /** Tutorial adapter; the ordinary dungeon uses exactly the same generator and monsters. */
   get firstChamber() {
     return this.plan.komnaty.map((k, i) => ({ k, i })).filter(q => !q.k.wejscie)

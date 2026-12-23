@@ -722,7 +722,7 @@ async function testPieca(p){
  await p.waitForTimeout(450);
  assert.match(await zakres(),/100%/);
  await hud(p);
- assert.equal(await p.evaluate(()=>__gear.bag.reduce((n,s)=>n+(s?.counts?.drewno??0),0)),7);
+ assert.equal(await p.evaluate(()=>__gear.resources.counts.drewno??0),7);
  await hud(p);
  await click(button);
  // Exhaust the first twig in one oversized tick on a clear test line.

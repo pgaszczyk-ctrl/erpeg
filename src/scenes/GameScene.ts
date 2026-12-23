@@ -62,7 +62,7 @@ import { weaponRows } from '../ui/weaponStats';
 import type { Alchemist, AlchemyState, AlchemyRecipe } from '../ui/alchemist';
 import { shopPortrait } from '../ui/shopPortrait';
 import { shopItem, shopName, goodsName, backpackOffers, type BuyingPolicy, type ShopEntry, type ShopPresentation } from '../ui/shopData';
-import { sellQuoted, moveInShop } from '../shopSales';
+import { sellQuoted, sellSeveral, moveInShop } from '../shopSales';
 import { SKALA_POSTACI, W } from '../skala';
 import Phaser from 'phaser';
 import { InteractionSelection, type InteractionTarget } from '../interaction';
@@ -163,7 +163,7 @@ import { worldOrigin, nearestLocality, worldCovered } from '../map/world';
 import { prosto as prostoDoWarty } from '../nabor/miejsca';
 import { worldInfo, cachedMap, coachOffers, coachSide, rideKmh, STRONY, enterWorld, getMap, getSurfaceMap, surfacePosition, LOAD_RADIUS, mapName, prepareMap, type Offer, type Trip, type Stop } from '../travel';
 import { surfaceBindingMatches } from '../map/worldRules';
-import { GRAZYNKA, type ZagadkaPL } from '../content/postacie';
+import { GRAZYNKA, MARTIN, type ZagadkaPL } from '../content/postacie';
 import { SZKOLA_QUIZ } from '../content/quizy';
 import { schoolQuiz, quizAnswered } from '../quizzes';
 import { krajMapy, krajWPunkcie } from '../kraj';
@@ -175,7 +175,7 @@ import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
-  gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, fruitFits, addPotion, takePotion, potionCount, potionFits, fruitCount, practice, cooldown, skillLevel, skillProgress,
+  gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, addPotion, takePotion, potionCount, fruitCount, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
@@ -1995,7 +1995,7 @@ export class GameScene extends Phaser.Scene {
             earn(luckyCoins(zloto));
             session.exp += exp;
             this.zapisSpotkania();
-            if (!addFruit(trofeum as never)) this.toast(tx('🎒 Plecak pełny – trofeum zostało.', '🎒 Backpack full – the trophy stayed behind.'), 2200);
+            addFruit(trofeum as never);
             session.stats.legendy = (session.stats.legendy ?? 0) + 1;
             this.emitHud();
           },
@@ -4281,9 +4281,9 @@ export class GameScene extends Phaser.Scene {
     if (!this.zloza.dostepne(z)) return;
     const tool = pickaxe();
     if (!tool) return this.toast('Potrzebujesz sprawnego kilofa.', 2600);
-    if (d.a + 1 >= GORNICTWO.uderzen && !addFruit('ruda_zelaza')) return this.toast('Brak miejsca na rudę w plecaku.', 1800);
     d.a++;
     if (d.a >= GORNICTWO.uderzen) {
+      addFruit('ruda_zelaza');
       d.a = 0; d.n++;
       if (!this.zloza.dostepne(z)) { z.blask?.setVisible(false); z.obraz.setVisible(false); this.updateInteractionTarget(); }
       const wear = useWeapon(tool, session.level.zuzycie);
@@ -4305,7 +4305,7 @@ export class GameScene extends Phaser.Scene {
     const co = loch.uderzZyle(z);
     navigator.vibrate?.(15);
     if (co !== 'grudka') return;
-    if (!addFruit(z.s)) { loch.oddajGrudke(z); return this.toast(ZYLY_TEKSTY.pelno, 1800); }
+    addFruit(z.s);
     const wear = useWeapon(tool, session.level.zuzycie);
     this.floatText(z.x, z.y - 10, ZYLY_TEKSTY.grudka(z.s), z.s === 'miedz' ? '#7ee0b8' : z.s === 'wegiel' ? '#c8c8d8' : '#e8c56a');
     if (wear === 'broken' || wear === 'warn') this.toast(ZYLY_TEKSTY.zuzycie, 2200);
@@ -4530,10 +4530,9 @@ export class GameScene extends Phaser.Scene {
 
   /** ACT at a field stone (hidden target): bend down for KAMIENIE_POLNE.podniesMs, then it goes into the backpack. */
   private podniesKamien(k: { id: string; x: number; y: number }) {
-    if (!fruitFits('kamien')) { this.toast(tx('🎒 Plecak pełny.', '🎒 Your backpack is full.'), 1400); return; }
     this.startCzynnosc({ id: k.id, x: k.x, y: k.y, barY: k.y - 10, ms: KAMIENIE_POLNE.podniesMs, kolor: 0xb8b0a4,
       koniec: () => {
-        if (!addFruit('kamien')) { this.toast(tx('🎒 Plecak pełny.', '🎒 Your backpack is full.'), 1400); return; }
+        addFruit('kamien');
         this.kamieniePolne?.podnies(k.id);
       } });
   }
@@ -4669,10 +4668,7 @@ export class GameScene extends Phaser.Scene {
       if (t < 1) return true;
       bar.destroy();
       const f = spot.veg!;
-      if (!addFruit(f)) {
-        this.toast('Plecak pełny!', 1200);
-        return false;
-      }
+      addFruit(f);
       session.stats.fruit++;
       spot.sprite?.destroy();
       if (spot.id.startsWith('pole:')) this.mapView.zbierzUprawe(spot.id.slice(5), spot.x, spot.y);
@@ -4797,9 +4793,8 @@ export class GameScene extends Phaser.Scene {
     const L = GATUNKI_SMOKOW[g].lup;
     const roll = ([a, b]: [number, number]) => a + Math.floor(Math.random() * (b - a + 1));
     const n = roll(L.luska);
-    let wlozone = 0;
-    for (let i = 0; i < n; i++) if (addFruit('luska')) wlozone++;
-    if (wlozone) this.toast(`🐉 Łuska smocza ×${wlozone}${wlozone < n ? ' (plecak pełny)' : ''}`, 2500);
+    for (let i = 0; i < n; i++) addFruit('luska');
+    if (n) this.toast(`🐉 Łuska smocza ×${n}`, 2500);
     const zloto = roll(L.zloto);
     if (zloto && x !== undefined && y !== undefined) {
       podzielZloto(zloto).forEach((k, i) => {
@@ -5456,7 +5451,7 @@ export class GameScene extends Phaser.Scene {
         const f = (bezPajakow() ? ({ nic_pajecza: 'wloczka', jedwab_tkaczki: 'motek' } as Record<string, Owoc>)[co] ?? co : co) as Owoc;
         for (let i = 0; i < ile; i++) {
           if (i < 8) { const at = obok(); this.dropFruit(at.x, at.y, f, od, opozn()); }
-          else if (!addFruit(f)) break;
+          else addFruit(f);
         }
       } else if (co in AMUNICJA) {
         addAmmo(co as Amunicja, ile);
@@ -6695,11 +6690,7 @@ export class GameScene extends Phaser.Scene {
     if (kind.startsWith('crop:')) {
       // A ripe vegetable on a field (overhaul 09): into the backpack, a hole in the field, a short slow-down.
       const f = kind.slice(5) as Owoc;
-      if (!addFruit(f)) {
-        if (!item.getData('warned')) this.toast('Plecak pełny!', 1200);
-        item.setData('warned', true);
-        return;
-      }
+      addFruit(f);
       session.stats.fruit++;
       this.cropSlowUntil = this.time.now + WARZYWA.zwolnienieMs;
       this.mapView.zbierzUprawe(item.getData('spot') as string, item.x, item.y);
@@ -6710,14 +6701,15 @@ export class GameScene extends Phaser.Scene {
     if (kind === 'zKufra') {
       if (!item.active || this.player.isDead || this.time.now < item.getData('gotowyAt')) return;
       // Return the same slot, including every kind and count in a mixed stack.
-      if (!storeSlot(item.getData('zKufra') as Slot)) {
+      const rzecz = item.getData('zKufra') as Slot;
+      if (!storeSlot(rzecz)) {
         if (!item.getData('warned')) this.toast(tx('Plecak pełny! Zrób miejsce.', 'Backpack full! Make room.'), 1800);
         item.setData('warned', true);
         return;
       }
       this.removePickup(item);
       this.gearChanged();
-      this.toast(tx('Podniesiono do plecaka', 'Picked up into backpack'), 1300);
+      this.toast('goods' in rzecz ? tx('Podniesiono', 'Picked up') : tx('Podniesiono do plecaka', 'Picked up into backpack'), 1300);
       this.zapiszLupWkrotce();
       return;
     }
@@ -6757,23 +6749,13 @@ export class GameScene extends Phaser.Scene {
     }
     if (kind === 'diament') { session.diamenty += 1; this.toast('💎 +1', 1200); brzdek(20); }
     else if (kind === 'mikstura') {
-      // Into the backpack, MIKSTURY_MAKS per slot; with no room it stays lying (like fruit).
-      if (!addPotion()) {
-        if (!item.getData('warned')) this.toast(tx('Plecak pełny!', 'Backpack full!'), 1200);
-        item.setData('warned', true);
-        return;
-      }
+      addPotion();
       pipe(740, 110);
     }
     else if (kind === 'heart') this.player.heal(2);
     else if (kind.startsWith('fruit:')) {
       const f = kind.slice(6) as Owoc;
-      if (!addFruit(f)) {
-        // Stays on the ground; don't keep complaining every frame.
-        if (!item.getData('warned')) this.toast(tx('Plecak pełny!', 'Backpack full!'), 1200);
-        item.setData('warned', true);
-        return;
-      }
+      addFruit(f);
       session.stats.fruit++;
       const spot = item.getData('spot') as string | undefined;
       if (spot) this.forest.picked(spot);
@@ -9402,10 +9384,10 @@ export class GameScene extends Phaser.Scene {
         if (i !== 0) return;
         if (session.coins < r.coins) return this.toast(tx(`Za mało monet — potrzeba ${r.coins}.`, `You need ${r.coins} coins.`));
         if (groupCount(r.group) < r.amount) return this.toast(tx(`Za mało ${ingredient} — potrzeba ${r.amount}, masz ${groupCount(r.group)}.`, `You need ${r.amount} ${ingredient}. You have ${groupCount(r.group)}.`));
-        const previous = structuredClone(gear.bag);
+        const previous = structuredClone(gear.resources);
         takeGroup(r.group, r.amount);
         if (!addItem(r.item)) {
-          gear.bag = previous;
+          gear.resources = previous;
           return this.toast(tx('Plecak pełny! Zrób miejsce na przygotowane jedzenie.', 'Backpack full! Make room for the food.'));
         }
         spend(r.coins);
@@ -9822,10 +9804,7 @@ export class GameScene extends Phaser.Scene {
       onChoose: i => {
         if (i<0 || i>=q.buttons.length || session.flagi[p.id]) return;
         if (q.correct === null) {
-          if (!addFruit(i === 0 ? 'jablko' : 'drewno')) {
-            this.toast(tx('Zrób miejsce w plecaku.', 'Make room in your bag.'), 1900);
-            return;
-          }
+          addFruit(i === 0 ? 'jablko' : 'drewno');
           this.toast('🎒 +1 · '+q.buttons[i], 1800);
         } else {
           if (i !== q.correct) {
@@ -9867,12 +9846,10 @@ export class GameScene extends Phaser.Scene {
         for (const [k, v] of Object.entries(session.seen)) if (dn - v >= NIE_POWTARZAJ_DNI) delete session.seen[k];
         const ok = i === r.correct;
         session.stats.riddles = (session.stats.riddles ?? 0) + (ok ? 1 : 0);
-        let got = r.coins ? `${r.coins} monet` : `${r.apples} jabłka`;
+        const got = r.coins ? `${r.coins} monet` : `${r.apples} jabłka`;
         if (ok) {
           if (r.coins) earn(r.coins);
-          let added = 0;
-          for (let k = 0; k < r.apples; k++) if (addFruit('jablko')) added++;
-          if (r.apples && added < r.apples) got = added ? `${added} jabłko (plecak pełny)` : 'nic – plecak pełny';
+          for (let k = 0; k < r.apples; k++) addFruit('jablko');
           session.exp += extraExp(r.exp,'zagadka','prosba',r.level+1);
           this.emitHud();
         }
@@ -10734,6 +10711,13 @@ export class GameScene extends Phaser.Scene {
     // Keep dialogue actions and the final exit index intact, including extra door actions.
     const buttons = [...req.buttons.slice(0, exit), ...sales.map(e => e.name), req.buttons[exit]];
     let used = false;
+    const sprzedano = (value: number) => {
+      earn(value);
+      this.emitHud();
+      this.save();
+      refresh();
+      this.toast(tx(`Sprzedano za ${value} monet.`, `Sold for ${value} coins.`));
+    };
     const stale = () => {
       refresh();
       this.toast(tx('Oferta lub stan plecaka się zmieniły. Wybierz ponownie.', 'Stock or backpack changed. Select again.'));
@@ -10743,6 +10727,15 @@ export class GameScene extends Phaser.Scene {
       shop: { id: p.id, badge: serviceBadge(p), science, portrait: shopPortrait(p, science),
         subtitle, entries, sales, sellsAmmo: p.kind === 'shop' || p.kind === 'merchant',
         emptyText: p.kind === 'workshop' ? subtitle : undefined,
+        needed: talk ? undefined : this.potrzebneDoZadan(),
+        sellMany: list => {
+          if (used) return;
+          used = true;
+          const value = list.some(({ entry }) => !entry.sale || entry.disabledReason) ? 0
+            : sellSeveral(list.map(({ entry, n }) => ({ source: entry.sale!, unit: entry.price ?? 0, n })));
+          if (!value) return stale();
+          sprzedano(value);
+        },
         moveBag: (from, to) => {
           if (used) return;
           used = true;
@@ -10759,12 +10752,7 @@ export class GameScene extends Phaser.Scene {
           if (!sale.sale || !sale.price || sale.disabledReason) return stale();
           const value = sellQuoted(sale.sale, sale.price, quantity);
           if (!value) return stale();
-          earn(value);
-          this.emitHud();
-          this.save();
-          refresh();
-          this.toast(tx(`Sprzedano za ${value} monet.`, `Sold for ${value} coins.`));
-          return;
+          return sprzedano(value);
         }
         const entry = entries.find(e => e.index === i);
         if (entry && (quantity !== 1 || entry.disabledReason || !this.currentShopOffer(entry))) return stale();
@@ -10772,6 +10760,18 @@ export class GameScene extends Phaser.Scene {
         if (entry?.refresh) refresh();
       },
     });
+  }
+
+  /** Goods that quests in progress still want (the merchant warns before such a sale). */
+  private potrzebneDoZadan() {
+    const ile: Partial<Record<Owoc, number>> = {};
+    const dodaj = (co: Owoc, n: number) => { ile[co] = (ile[co] ?? 0) + n; };
+    for (const { m } of this.missions) {
+      const z = zadanieOf(m);
+      if (z.typ === 'zbierz' && z.towar && ['active', 'goal'].includes(missionState(m))) dodaj(z.towar, z.ile ?? 1);
+    }
+    if (session.missions[MARTIN.zadanie.id] === 'active') dodaj(MARTIN.zadanie.towar, MARTIN.zadanie.ile);
+    return ile;
   }
 
   private currentShopOffer(e: ShopEntry) {
@@ -11263,11 +11263,12 @@ export class GameScene extends Phaser.Scene {
 
         // Inventory helpers mutate slots in place. Work on a private copy and
         // keep the original (including holes) until the queued save succeeds.
-        const bag = gear.bag, coins = session.coins, spent = session.stats.spent;
+        const bag = gear.bag, resources = gear.resources, coins = session.coins, spent = session.stats.spent;
         const token = session.token;
         busy = true;
         try {
           gear.bag = structuredClone(bag);
+          gear.resources = structuredClone(resources);
           if (buy) spend(price);
           const made = recipe.essence ? (buy ? addEssence(recipe.essence.id) : this.brewEssence(recipe.essence))
             : (buy || eatInventoryFruit(now.foodCost)) && addPotion();
@@ -11278,6 +11279,7 @@ export class GameScene extends Phaser.Scene {
         } catch {
           if (session.token === token) {
             gear.bag = bag;
+            gear.resources = resources;
             session.coins = coins;
             session.stats.spent = spent;
           }
@@ -11298,7 +11300,7 @@ export class GameScene extends Phaser.Scene {
   private alchemyState(): AlchemyState {
     const foodCost = session.flagi.receptura_alchemika ? Math.min(ALCHEMIK.owocow, 30) : ALCHEMIK.owocow;
     const recipes: AlchemyRecipe[] = [{
-      id: 'mikstura', fits: potionFits(), owned: this.potions(),
+      id: 'mikstura', fits: true, owned: this.potions(),
       ingredients: [{ group: 'food', have: totalFruit(), need: foodCost }],
     }, ...ESENCJE.map(essence => ({
       id: essence.id, essence, fits: !bagFull(), ingredients: this.recipeText(essence),
@@ -11306,7 +11308,7 @@ export class GameScene extends Phaser.Scene {
     }))];
     const state = { recipes, foodCost, coins: session.coins, price: ALCHEMIK.cena, used: bagUsed() };
     // A changed stack can affect which kinds are consumed even if the total is identical.
-    return { ...state, revision: JSON.stringify([state, gear.bag]) };
+    return { ...state, revision: JSON.stringify([state, gear.bag, gear.resources.counts]) };
   }
 
   private recipeText(e: Esencja) {
