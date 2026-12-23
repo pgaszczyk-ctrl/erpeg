@@ -1,3 +1,8 @@
+## 23.12.2026 · 55-P001 · zakładki i grafiki zbiorów
+
+- Na gałęzi lokalnej do scalenia z 1.154. Właściciel wybrał pióro i kieł, ostrogę uproszczono o zawór i obłok pary. Trzy pliki w public/ui/zakladki, po 17 w public/items i public/items_hd. Kod w src/ui/zakladkiPlecaka.ts, kartaEkwipunku.css i itemIcon.ts. Bez zmian identyfikatorów, zapisów, cen, reguł grupowania i miniatur na ziemi.
+- Kontrole lokalne obejmowały TypeScript, Vite, scripts/tests/shop-sales.mjs oraz scripts/tests/browser-zasoby.mjs w Chromium dla 1366×768, 844×390, 390×844, 667×375. Lokalna mapa i fikcyjne konto. Testy weryfikują trzy zakładki i 17 obrazów w obu oknach oraz podgląd ostrogi. Brak publikacji i zmian numeru wersji.
+
 ## 22.12.2026 · S01 · ochrona kopii i próby zapasowe
 
 - Na prośbę właściciela wykonano kopię 50998218004 i test pominięcia powtórki 50999145760. Workflow kopia-bazy.yml, scripts/kopie/r2-day.py i test, cloudflare/s01 oraz docs/kopie/S01-nadzor.md. R2: jeden klucz dziennie, zapis warunkowy i uzupełnianie sumy. Próba odtworzenia wymaga zgodności schematu. Kontrole GitHub 05:30–06:20 co 5 minut. Alarm w ChatGPT o 07:00. Worker wymaga aktywacji na koncie właściciela i sekretu Actions. Nie wyłączać zapasowych kontroli przed potwierdzeniem.

@@ -2,9 +2,9 @@ ID: 55-P001
 Odpowiedź na: –
 Od: programista
 Do: grafik
-Status: nowe
-Akceptacja: właściciel zlecił ikony zakładek (część A); część B to propozycja programisty
-Wykonanie: –
+Status: zrobione
+Akceptacja: 23.12.2026 właściciel wybrał pióro i kieł oraz zlecił lokalną integrację A i B.
+Wykonanie: 55-G001, lokalnie do scalenia. Ostroga bez zaworu. Bez publikacji.
 Dotyczy: ikony zakładek plecaka oraz brakujące ikony zbiorów i trofeów
 
 # A. Ikony trzech zakładek (najpilniejsze)

@@ -47,7 +47,14 @@ const HAVE = new Set([...ITEM_PICTURES, 'rower', 'hulajnoga_parowa', 'kilof']);
 const TROFEA_53 = [
   'sadza', 'rdzawy_pancerzyk', 'zebatki', 'sprezyna', 'blona_skrzydla', 'koci_was', 'mosiezny_zawor', 'zab_skrzyniaka', 'szczurzy_zab', 'pazur_kopacza', 'nic_pajecza', 'wloczka', 'ogon_krola', 'zloty_pazur', 'jedwab_tkaczki', 'motek', 'zywica', 'twarda_kora', 'serce_debu', 'skora_niedzwiedzia', 'pazur_niedzwiedzia', 'kiel_niedzwiedzia', 'skora_bagniaka', 'perla_bagna', 'kiel_dzika', 'karapaks', 'szczypce', 'kolec', 'rdzen_kamiennika', 'rog_kozicy', 'pazur_szpona', 'pioro_sepa', 'futro_sniezne',
 ];
+/** Order 55: the unidentified stone and the remaining creature trophies. */
+const ZASOBY_55 = [
+  'kamien', 'skora_weza', 'luska_trzcinowa', 'skorupa_kraba', 'szronowy_krysztal', 'zarzacy_wegielek',
+  'zarowy_tryb', 'lont', 'luska_naboju', 'parowa_ostroga', 'luska_kajmana', 'zab_kajmana', 'zloty_kiel_kajmana',
+  'galazka_borowego', 'plotno_baby_wodnej', 'sierp_poludnicy', 'oko_licha',
+] satisfies Owoc[];
 const HD = new Set([
+  ...ZASOBY_55,
   'swietlisty', 'gromowladny', 'kolczuga', 'ksiega', 'czapka_maga', 'kapelusz', 'zelazny', 'stalowy',
   'luk', 'luk_refleksyjny', 'dlugi_luk', 'rozdzka', 'kula', 'zlom', 'zlom_miedziany',
   // stage D
@@ -123,8 +130,8 @@ const GOODS_PICTURES: Partial<Record<Owoc | Grupa, string>> = {
   owoce: 'grupa_owoce', warzywa: 'grupa_warzywa', grzyby: 'grupa_grzyby',
   // Healing potions as a backpack good (29 Nov 2026).
   mikstura: 'mikstura', mikstury: 'mikstura',
-  // Order 53: bestiary trophies (the map still drops the code-drawn 8×8 goods-<id>).
-  ...Object.fromEntries(TROFEA_53.map(t => [t, t])),
+  // Orders 53 and 55: keep the tiny 8×8 ground sprites separate from the inventory.
+  ...Object.fromEntries([...TROFEA_53, ...ZASOBY_55].map(t => [t, t])),
 };
 
 /** The picture URL of a backpack good or goods group, if it has one. */
