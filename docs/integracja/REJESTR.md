@@ -1,9 +1,16 @@
 # EXP-LORE · wspólny rejestr integracji · 23.12.2026
 
-**11 pakietów połączonych lokalnie. Brak zgody na TEST, PROD i zmiany w bazie.** Integrację prowadzi ChatGPT. Claude recenzuje wynik. Nie scalać gałęzi rejestru do gry.
+**Wydano wszystkie 11 pakietów na [PROD 1.155](https://exp-lore.app/) i [TEST 1.156-test](https://exp-lore.app/test/).** Właściciel zatwierdził oba środowiska oraz osobno trzy migracje wspólnej bazy. Nie scalać gałęzi rejestru do gry.
+
+- Nowa baza do dalszych prac to `claude/bold-gauss-peehzd` na [4cecadda98cf103095ddd2cbb55b11352e4b8f75](https://github.com/pgaszczyk-ctrl/erpeg/commit/4cecadda98cf103095ddd2cbb55b11352e4b8f75). Plik `PRODUKCJA` wskazuje [c3b4c67e70bdf188eac6264db03bceb1cd49e747](https://github.com/pgaszczyk-ctrl/erpeg/commit/c3b4c67e70bdf188eac6264db03bceb1cd49e747). To jedyna różnica między tymi commitami. TEST automatycznie podnosi numer o 0,001.
+- [Publikacja w GitHub Actions](https://github.com/pgaszczyk-ctrl/erpeg/actions/runs/51356341910) zakończona. Potwierdzono sumę SHA-256 głównego skryptu PROD oraz identyfikatory kompilacji na obu publicznych adresach. [Opis wydania](https://github.com/pgaszczyk-ctrl/erpeg/blob/c3b4c67e70bdf188eac6264db03bceb1cd49e747/docs/wydania/1.155.md).
+- Wydanie scala zmiany w jednym commicie względem 684f5c0. Nie nakładać ponownie gałęzi z tabeli ani łatki GameScene. Względem lokalnego kandydata zaktualizowano numer wersji, pozostawiono publiczny typ wyglądu w src/api.ts bez opcjonalnych t i z oraz uporządkowano dokumentację. Oba warianty uruchomiono lokalnie w Chromium.
+- Znane przypadki przyjęto do dalszej pracy w niedzielę 27.12, m.in. przesunięcie jednego łowiska i polską nazwę herszta w EN. Poniżej zakres i wyniki prób.
+
+## Historia integracji
 
 - Baza 1.154 na `claude/bold-gauss-peehzd` to `684f5c0ee862b94244bb97edd811f11d84eadb20`. [Przegląd Claude’a](https://github.com/pgaszczyk-ctrl/erpeg/blob/894e16231051bc3612a816cedfce5b0dc02c7e3d/docs/integracja/zgloszenia/claude-20261223-przeglad-integracji.md) z `claude/20261223-przekazanie` przyjęto w całości. Zgłoszenie jest materiałem do przeglądu.
-- Lokalna gałąź `integration/20261223-kandydat` ma commit `ab8f809e7d123254cf517964fb3c152966ac19e7` i drzewo `600c91e35b22450d62298c385cc630cad645a175`. Różnica względem bazy obejmuje 224 pliki. **To lokalny SHA.** Do recenzji użyć prywatnego pakietu przekazanego przez właściciela. Odtworzenie w osobnym katalogu dało ten sam commit i drzewo.
+- Lokalna gałąź `integration/20261223-kandydat` ma commit `ab8f809e7d123254cf517964fb3c152966ac19e7` i drzewo `600c91e35b22450d62298c385cc630cad645a175`. Różnica względem bazy obejmuje 224 pliki. **To lokalny SHA.** Do dalszych prac użyć opublikowanej bazy wskazanej powyżej. Odtworzenie w osobnym katalogu dało ten sam commit i drzewo.
 - [Wcześniejszy rejestr i historia prób](https://github.com/pgaszczyk-ctrl/erpeg/blob/707cebb36a39c4be0695f93a2173da6b7576902d/docs/integracja/REJESTR.md) dotyczy mniejszych zestawów. Wzorce 00–02 i drzewo b25de6c7 nie obejmują końcowej poprawki. [Instrukcja zgłaszania](CLAUDE-INTEGRACJA.md) obowiązuje dla nowych zmian. [Starsze gałęzie](POZOSTALE.md) pozostają poza zakresem. Wybrane decyzje z dwóch starszych gałęzi uwzględnia ostatni wiersz.
 
 ## Zakres przyjęty z obu stron
@@ -25,17 +32,19 @@
 ## Decyzje integracyjne
 
 - W kandydacie są już łatka leczenia z e708d069, wspólne podziemia i poprawka GameScene z 012cbe13. Nie nakładać ponownie. Nie przywracać Posilki.przejmij. W dokumentacji zachowano opis podziemi bez luki po fali II. Usunięto komentarze z przykładami uprawnień i końcową spację w Forty.ts.
-- Wykryto dodatkowy przypadek, w którym stara pozycja z ulicy pozwalała leczyć między poziomami. Użyć SQL i testu z końcowego kandydata. Format sieciowy wyglądu pozostaje zgodny z 1.154. Nowy zarost i twarz są widoczne lokalnie. Siedem par grafik broni czeka na zgodne identyfikatory.
-- Nie wykonywać kamien_teleportacji.sql. Według Claude’a został zastosowany 23.12 o 12:05 UTC przed blokadą. W tej integracji nie łączono się ze wspólną bazą.
-- Po osobnej zgodzie na SQL sprawdzić schemat i zachować definicje zmienianych funkcji oraz plan cofnięcia. party_podziemia_155.sql i healing.sql w dowolnej kolejności, potem leczenie_podziemia_155.sql z kandydata. Przerwać przy rozbieżności definicji. Dopiero po weryfikacji i osobnej zgodzie można publikować grę.
+- Wykryto dodatkowy przypadek, w którym stara pozycja z ulicy pozwalała leczyć między poziomami. Wdrożona poprawka odrzuca tę pozycję. Format sieciowy wyglądu pozostaje zgodny z 1.154. Nowy zarost i twarz są widoczne lokalnie. Siedem par grafik broni czeka na zgodne identyfikatory.
+- Wspólna baza potwierdziła zastosowanie kamien_teleportacji o 12:05:33 UTC. Nie ponawiano tej migracji.
+- 23.12.2026 wykonano kolejno party_podziemia_155 (14:22:42 UTC), healing (14:26:31 UTC) i leczenie_podziemia_155 (14:26:46 UTC). Nie ponawiać. Prywatnie zapisano siedem definicji sprzed wydania oraz aid_distance przed korektą. Sprawdzono uprawnienia, wyzwalacz, cztery bronie, rozróżnianie podziemi i odrzucanie pozycji z ulicy.
 
 ## Kontrole i ograniczenia
+
+- Na końcowym commicie 4cecadd przeszło siedem zestawów lokalnych. Powtórzono leczenie pod ziemią, podziemia drużynowe (kanały, jamy, tunele na poziomach 3–5), sprzęt i balans leczenia, sektory oraz teleportację w Polsce i Singapurze. W PGlite potwierdzono ponownie leczenie w czteroosobowych podziemiach i ośmioosobowej walce z Gryzlem. Próby nie modyfikowały kont graczy.
 
 - Na ab8f809 przeszły npm run build, Vite zwykły i z VITE_TEST=1 oraz git diff --check. Wygenerowano Lublin, 124 miejscowości i atlasy. Zmiany w 224 plikach. Odtworzenie całego drzewa i trzech lokalnych commitów z prywatnego pakietu przeszło.
 - Izolowana baza PGlite na schemacie testowym. Wspólne podziemia i leczenie przeszły na poziomach −3, −4 i −5. Gracz w odległości 10 m odzyskał 6 HP, osoba 60 m dalej zero. Zasymulowano opóźnione wycofanie lokalizacji z ulicy. Przed dodatkową poprawką czar wskazywał dwie osoby poza właściwym poziomem. Po poprawce zero. Sprawdzono też różne jaskinie i zachowanie w tej samej jaskini. Powtórzenie migracji podziemi zostało odrzucone zgodnie z oczekiwaniami.
 - Testy leczenia obejmują udział faktycznie odzyskanych HP w EXP, limit 40%, zasięg 50 m i 50,01 m, ponowienie żądania, osiem postaci w symulacji walki z bossem. Dla tej próby osoba lecząca otrzymała 400 z 2000 EXP.
 - Testy logiki objęły sektory, tożsamość świata, kanały, kamień, sklep, dialogi i twarze. W próbkach granic były zgodne wszystkie drzewa i zajęte domy. Scenki były zgodne w 19/23 i 25/26 przypadkach. Pamięć terenu w teście spadła z 27 do 2 MB. Dziennik 60 spotkań wygenerował 670 zapisów. Brak pełnej kopii sprawdz_walke w repozytorium, więc to nie potwierdza przyjęcia tych zapisów przez serwer.
-- Przed wydaniem sprawdzić fizyczny telefon, FPS, transfer, słabe połączenie, rozłączenie i powrót, 3+ graczy w podziemiu oraz zapis i zgodność starszej gry. Istnieje ryzyko przesunięcia łowiska po zalogowaniu z drugiej strony granicy. Kamień jest narzędziem testowym. Serwer przyznaje uprawnienie, a sam skok realizuje klient. Przed publikacją potwierdzić dostęp i zachowanie po przełączeniu konta.
+- Do dalszej kontroli pozostają fizyczny telefon, FPS, transfer, słabe połączenie, rozłączenie i powrót, 3+ graczy w podziemiu oraz zapis i zgodność starszej gry. Istnieje ryzyko przesunięcia łowiska po zalogowaniu z drugiej strony granicy. Kamień jest narzędziem testowym. Serwer przyznaje uprawnienie, a sam skok realizuje klient. Pozostaje próba przełączenia konta na urządzeniu.
 - W Chromium na pełnej mapie dwóch graczy przeszło fale I–II. Po zejściu do wspólnego tunelu na poziom 3 postać z komputera uleczyła gracza na emulowanym telefonie z 9 do 12 HP. PGlite potwierdził 3 HP. Użyto rozszerzonego scenariusza party-browser z lokalną obsługą leczenia i z wyposażeniem testowym.
 - Obie kolejności pierwszych dwóch migracji przeszły z końcowym SQL. Testy zadań objęły 515 dwujęzycznych rekordów. Mechanika trzech klientów na powierzchni była sprawdzana na małej mapie, bez pomiaru wydajności.
 - W dodatkowej symulacji czterech postaci w PGlite na każdym z trzech pięter jeden czar przywracał 6, 2 i 4 HP. Przeszły też blokada gracza, rozdzielenie grupy, zmiana piętra przed odbiorem i ponowne wysłanie. Przeprowadzono po 12 prób w obu kolejnościach migracji. To test serwera, bez czterech przeglądarek.
