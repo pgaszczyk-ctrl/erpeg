@@ -59,6 +59,7 @@ await db.exec("alter table party_d02_private.combat_credit add column if not exi
 await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
 for(const file of ['party_combat_przed_153','party_krytyki_153'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+if(process.env.PARTY_PODZIEMIA)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
 if(astral) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
@@ -84,7 +85,7 @@ const browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUT
 let calls = 0;
 const host = 'http://127.0.0.1:' + (process.env.PORT || 4301);
 const errors = [], pages = [];
-const out = 'work/party-'+(walk?'walk-'+process.env.PORT+'-':'')+realm+(process.env.RIFT_CASE||'')+'/';
+const out = 'work/party-'+(walk?'walk-'+process.env.PORT+'-':'')+realm+(process.env.RIFT_CASE||'')+(process.env.KATALOG||'')+'/';
 fs.mkdirSync(out,{recursive:true});
 const shot = (p,name) => p.screenshot({path:out+'party-'+name+'.png'});
 async function login(name,url,mobile) {

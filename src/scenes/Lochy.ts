@@ -65,6 +65,8 @@ const LINIE_KIERUNKU = /^(major|medium|minor|service|pedestrian|path|footway|tra
 export interface WejscieLochu {
   kanal?: number;
   podziemie?: Podziemie;
+  /** Schodzi się z drużyną; `mapa` = podziemie, w którym już ktoś jest. */
+  druzyna?: import('../party/jama').Zejscie & { mapa?: string };
   sala?: import('../kampania/gra/komora').Sala;
   /** Stałe id (mapa + cmentarz/świątynia). */
   id: string;
@@ -805,6 +807,8 @@ export const lochSesja = {
   powrot: null as { m: string; x: number; y: number; nazwa: string } | null,
   /** Down in a mission stage's dungeon: which mission/stage (its chest completes the stage). */
   misja: null as WejscieLochu['misja'] | null,
+  /** Wspólne podziemie: za którą grupą zeszła drużyna. */
+  druzyna: null as import('../party/jama').Zejscie | null,
   porazka: null as string | null,
 };
 

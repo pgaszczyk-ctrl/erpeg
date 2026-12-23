@@ -172,23 +172,6 @@ export class Posilki<T extends { hp: number }> {
     return true;
   }
 
-  /** Drużyna pokonała wspólną falę II. Dalszą część w podziemiu każdy przechodzi u siebie, więc
-   * lokalny rejestr zaczyna od trzeciej. Wołać dopiero, gdy dziennik ma komplet nagród za obie. */
-  przejmij(m: Miejsce) {
-    if (this.rozbite(m) || m.mapa !== this.mapa || this.kanal) return false;
-    const seria = this.dane.sesja.otworz({mapa:m.mapa,zrodlo:m.zrodlo,id:m.id},{x:m.x,y:m.y});
-    for (const id of ['pierwsza','druga']) {
-      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:PRZERWA_MS,odlegloscM:0,przygotuj:()=>[{ id,maxHp:1 }] });
-      seria.zabity(id);
-      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:0,odlegloscM:0 }); // zwycięstwo, czeka następna
-    }
-    seria.odbierz(1); seria.odbierz(2);
-    const w: Wpis = { m:{...m}, seria, ziarno:this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, pamietaj:true };
-    this.dane.miejsca.set(klucz(m),w);
-    this.zywe.add(w);
-    return true;
-  }
-
   zabity(u: Udzial, e: T) {
     const w = this.dane.miejsca.get(klucz(u.miejsce));
     if (!w || this.aktorzy.get(w)?.get(u.czlonek.id) !== e || !w.seria.zabity(u.czlonek.id)) return false;

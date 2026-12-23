@@ -4,6 +4,7 @@ import type {RodzajWroga} from '../content/fabula';
 import {celAktora,miejsca} from '../balans/pamiec';
 import type {Miejsce} from '../balans/posilki';
 import {planGrupy,czyGatunekGrupy} from '../balans/grupy';
+import {punkt,CZASY} from '../balans/rozliczenie';
 import {combatParty} from './client';
 import {loanWeapon} from '../near/encounter';
 import {combatFrame,openCombat,discoverCombat} from '../near/combat';
@@ -12,6 +13,8 @@ import {PX_PER_M as M, type CityMap} from '../map/CityMap';
 import {session} from '../quests';
 import {RPC} from '../api';
 import {TEST} from '../version';
+import {planPoziomu,type Zejscie} from './jama';
+import {idPoziomu} from '../loch/mapa';
 import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEnemy,type CombatResult,type Effect} from './combatProtocol';
 
 type Body = {
@@ -21,7 +24,8 @@ type Body = {
 };
 type Group={
   replica:CombatReplica; slots:Map<string,Body>; x:number;y:number; due:number;
-  reset:boolean; notified:number; wezwana?:number; odKiedy?:number; family?:RodzajWroga; miejsce?:Miejsce;
+  /** Odszukana po powrocie na ulicę, zanim serwer potwierdził, że walka trwa. */
+  szukana?:boolean; reset:boolean; notified:number; odebrano?:number; wezwana?:number; odKiedy?:number; family?:RodzajWroga; miejsce?:Miejsce;
 };
 type Host = {
   city:CityMap; player:{x:number;y:number}; time:{now:number};
@@ -31,7 +35,23 @@ type Host = {
   rozstaw:(m:Miejsce,ile:number)=>{x:number;y:number}[]|null;
   przyWejsciu:(m:Miejsce)=>boolean;
   wychodz:(s:Slime,m:Miejsce,i:number,cel:{x:number;y:number})=>void;
+  /** Miejsca widoczne w tej okolicy, także te, w których ta postać jeszcze nie walczyła. */
+  znane?:()=>(Miejsce|undefined)[];
+  /** Wspólne podziemie zamiast ulicy (fale III–V). */
+  jama?:Zejscie & {
+    poziom:3|4|5;
+    /** Rozstawienie fali w komnatach. */
+    komnaty:(plan:ReturnType<typeof planGrupy>)=>{x:number;y:number}[];
+    pokonana:(plan:ReturnType<typeof planGrupy>)=>void;
+    /** Ktoś zszedł pierwszy innym wejściem: obowiązuje jego podziemie. */
+    przejdz:(mapa:string)=>void;
+    /** Nie ma już drużyny albo tego wydarzenia. */
+    koniec:()=>void;
+  };
 };
+/** Wydarzenia skończone przez drużynę albo porzucone w trakcie. Klucz grupy → do kiedy nie pokazywać wejścia. */
+const zamkniete=new Map<string,number>();
+export const zamknieteWDruzynie=(m:Miejsce)=>(zamkniete.get(combatGroupKey(m.zrodlo,siteKey(punkt(m))))??0)>Date.now();
 // Short, stable site name even when an OSM source uses non-ASCII labels.
 function siteKey(source:string){
   let a=2166136261,b=5381;
@@ -61,12 +81,15 @@ export class SurfaceCombat {
   private departed=new Map<Slime,Body>();
   private busy=false;
   private searchAt=0;
+  private pytane=new Map<string,number>();
   private searching=false;
   private next=0;
   private retry=0;
   private closed=false;
   private room='';
   private lastContact=-Infinity;
+  /** Ostatnia zgodna odpowiedź o wspólnym podziemiu. */
+  private jamaOk=performance.now();
   constructor(private h:Host) {}
 
   close() {
@@ -136,6 +159,8 @@ export class SurfaceCombat {
     if(g.miejsce)return g.miejsce;
     if(!g.family || !czyGatunekGrupy(g.family))return;
     const key=g.replica.scope.groupKey;
+    for(const m of this.h.znane?.()??[])
+      if(m && combatGroupKey(m.zrodlo,siteKey(punkt(m)))===key)return g.miejsce=m;
     for(const [k] of miejsca()){
       const [zrodlo,mapa,id]=JSON.parse(k);
       if((zrodlo==='ulica'||zrodlo==='scenka') && mapa===this.h.city.id && combatGroupKey(zrodlo,siteKey(k))===key)
@@ -145,21 +170,52 @@ export class SurfaceCombat {
     return {zrodlo,mapa:this.h.city.id,id:key,x:g.x,y:g.y,gatunek:g.family};
   }
 
-  /** Wejścia wspólnych walk. `pokonane` = fala II rozbita, dalej każdy schodzi u siebie. */
+  /** Wejścia wspólnych walk. Numer od 3 = fala II rozbita, drużyna schodzi na ten poziom. */
   wlazy(){
-    const lista:{miejsce?:Miejsce;numer:number;alarm:boolean;pokonane:boolean}[]=[];
+    const lista:{miejsce?:Miejsce;numer:number;alarm:boolean;zejscie?:Zejscie & {mapa?:string}}[]=[];
     for(const g of this.groups.values()){
       const s=g.replica.current;
       if(s && !s.closed && (s.wave===2 || (s.wave===1 && s.nextAt)))
-        lista.push({miejsce:this.miejsce(g),numer:s.nextAt?s.wave+1:1,alarm:g.wezwana===s.wave+1,pokonane:s.wave===2 && !!s.nextAt});
+        lista.push({miejsce:this.miejsce(g),numer:s.wave===2 && s.nextAt ? s.cave?.level??3 : s.nextAt?s.wave+1:1,alarm:g.wezwana===s.wave+1,
+          ...(s.wave===2 && s.nextAt && g.family && czyGatunekGrupy(g.family) ? {zejscie:{klucz:s.groupKey,gatunek:g.family,mapa:s.cave?.map}} : {})});
     }
     return lista;
+  }
+
+  /** Wspólne podziemie: ilu zostało na tym poziomie i czy można iść dalej. */
+  get poziomJamy(){
+    const s=this.h.jama && [...this.groups.values()][0]?.replica.current;
+    const tu=!!s && s.wave===this.h.jama!.poziom;
+    const zostalo=tu?s.enemies.filter(e=>e.hp>0).length:0;
+    return {wczytany:tu,zostalo,nizej:tu && !zostalo && s.wave<5 && !!s.nextAt};
+  }
+
+  private zamknij(g:Group){
+    const s=g.replica.current,key=g.replica.scope.groupKey;
+    if(!s || key.startsWith('spawn:') || !(s.wave>1 || s.nextAt || s.closed))return;
+    zamkniete.set(key,Date.now()+CZASY[key.startsWith('scenka:')?'scenka':'ulica']*60000);
+  }
+
+  private rozkazJamy(g:Group):CombatCommand {
+    const {scope,current}=g.replica, {city,player,jama}=this.h, fala=jama!.poziom;
+    if(current && current.wave===fala-1 && current.nextAt && !current.closed &&
+       current.now+performance.now()-g.odebrano!>=current.nextAt){
+      const plan=this.planJamy(scope.groupKey);
+      const punkty=jama!.komnaty(plan);
+      return {...scope,op:'start',wave:fala,...city.toLatLon(player.x,player.y),cave:planPoziomu(city),
+        enemies:plan.czlonkowie.map((c,i)=>({kind:c.kind,slot:fala+'/'+i,...city.toLatLon(punkty[i].x,punkty[i].y)}))};
+    }
+    return {...scope,op:'read'};
+  }
+  private planJamy(key:string){
+    const {gatunek,poziom}=this.h.jama!;
+    return planGrupy({ziarno:this.room+key,gatunek,fala:poziom});
   }
 
   private command(g:Group):CombatCommand|undefined {
     const {scope,current}=g.replica;
     const {city,player}=this.h;
-    const d=Math.hypot(g.x-player.x,g.y-player.y)/M;
+    const d=this.h.jama?0:Math.hypot(g.x-player.x,g.y-player.y)/M;
     if(d>200) {
       if(current && !g.reset) return {...scope,op:'reset'};
       return;
@@ -167,6 +223,7 @@ export class SurfaceCombat {
     g.reset=false;
     const center=city.toLatLon(g.x,g.y);
     if(!current){
+      if(this.h.jama)return {...scope,op:'read'};
       if(d>175) return;
       // A late joiner may have no local spawn for this registered site.
       if(!g.slots.size)return {...scope,op:'read'};
@@ -186,6 +243,7 @@ export class SurfaceCombat {
         return openCombat(session.token)?Object.assign({},cmd,{amount:hit.amount,ranged:hit.ranged,weapon:loanWeapon(hit.ranged)}):cmd;
       }
     }
+    if(this.h.jama)return this.rozkazJamy(g);
     if(d>175)return {...scope,op:'read'};
     // Na powierzchni są dwie fale. Drugą budzi podejście do wejścia, od trzeciej walczy się w podziemiu.
     const m=current.nextAt && current.wave===1 ? this.miejsce(g) : undefined;
@@ -210,6 +268,7 @@ export class SurfaceCombat {
     const now=performance.now();
     g.due=now+450;
     if(!r||!('version' in r)){
+      if(this.h.jama){this.wJamie(now);return}
       if(cmd.op==='start')g.wezwana=undefined;
       if(r?.error==='missing') {
         if(!g.slots.size){this.groups.delete(g.replica.scope.groupKey);return}
@@ -222,6 +281,13 @@ export class SurfaceCombat {
     const przed=g.replica.current;
     const {events,applied}=g.replica.receive(r,seat);
     if(!applied)return;
+    g.odebrano=now;
+    if(this.h.jama){
+      if(r.cave && idPoziomu(r.cave.map,this.h.jama.poziom)!==this.h.city.id){this.h.jama.przejdz(r.cave.map);return}
+      // Fala II w zamkniętym wydarzeniu: wszyscy odeszli, zanim ktokolwiek zszedł.
+      if(r.wave<this.h.jama.poziom-1 || (r.closed && r.wave<this.h.jama.poziom)){this.wJamie(now);return}
+      this.jamaOk=now;
+    }
     if(cmd.op==='reset'){
       g.reset=!r.error;
       if(g.reset)g.due=now+2000;
@@ -231,7 +297,13 @@ export class SurfaceCombat {
     // A repeated snapshot or joining an already cleared street is not a win.
     if(przed?.wave===r.wave && przed.enemies.some(e=>e.hp>0) && r.enemies.length &&
        r.enemies.every(e=>e.deathId) && r.enemies.some(e=>e.eligible) &&
-       (r.wave>1 || !r.groupKey.startsWith('spawn:')))this.h.wygrana?.();
+       (r.wave>1 || !r.groupKey.startsWith('spawn:'))){
+      this.h.wygrana?.();
+      if(this.h.jama && r.wave===this.h.jama.poziom)this.h.jama.pokonana(this.planJamy(r.groupKey));
+    }
+    if(g.szukana && r.closed){this.groups.delete(r.groupKey);return}
+    g.szukana=false;
+    if(r.closed)this.zamknij(g);
     g.family=r.family as RodzajWroga;
     const nowaFala=przed?.wave===1 && r.wave===2;
     for(const [slot,b] of g.slots){
@@ -241,6 +313,7 @@ export class SurfaceCombat {
     }
     let active=false;
     for(const e of r.enemies){
+      if(this.h.jama && r.wave!==this.h.jama.poziom)continue;
       const {x,y}=this.h.city.fromLatLon(e.lat,e.lon);
       let b=g.slots.get(e.slot);
       if(!b || !b.enemy.active){
@@ -301,6 +374,28 @@ export class SurfaceCombat {
     if([...g.slots.values()].some(b=>b.strikes.length))g.due=0;
   }
 
+  /** Brak zgody serwera zaraz po zejściu jest zwykły: pozycja dopiero tam dociera. */
+  private wJamie(now:number){
+    if(now-this.jamaOk<15000 || this.closed)return;
+    this.closed=true;
+    for(const g of this.groups.values())this.zamknij(g); // na ulicy to miejsce jest już zajęte
+    this.h.jama!.koniec();
+  }
+
+  /**
+   * Powrót na ulicę (wyjście, porażka, wczytanie gry) w trakcie wspólnego wydarzenia: pierwsza grupa już nie żyje,
+   * więc nie ma kogo zgłosić. Pytamy serwer o miejsca w pobliżu, żeby wejście pod ziemię wciąż działało.
+   */
+  private odszukaj(enemies:Slime[],now:number){
+    for(const m of this.h.znane?.()??[]){
+      if(!m || Math.hypot(m.x-this.h.player.x,m.y-this.h.player.y)>60*M || zamknieteWDruzynie(m))continue;
+      const k=punkt(m),key=combatGroupKey(m.zrodlo,siteKey(k));
+      if(this.groups.has(key) || (this.pytane.get(key)??-Infinity)>now-8000 || enemies.some(s=>s.active && !s.isDead && celAktora(s)?.k===k))continue;
+      this.pytane.set(key,now);
+      this.groups.set(key,{replica:new CombatReplica({partyId:this.room,groupKey:key}),slots:new Map(),x:m.x,y:m.y,due:0,szukana:true,reset:false,notified:0});
+    }
+  }
+
   tick<T extends Slime>(enemies:T[],eligible:(s:T)=>boolean){
     const open=openCombat(session.token), party=open??combatParty();
     if(this.closed)return;
@@ -312,6 +407,7 @@ export class SurfaceCombat {
         this.departed.delete(s);
       }
     }
+    if(this.h.jama && (!party || (this.room && party.room!==this.room))){this.jamaOk=-Infinity;this.wJamie(performance.now());return}
     if(!party&&!this.room)return;
     if((party?.room??'')!==this.room){
       for(const s of this.bodies.keys()){
@@ -328,7 +424,13 @@ export class SurfaceCombat {
           }else s.odtworzZycie(b.solo);
         }
       }
+      for(const g of this.groups.values())this.zamknij(g);
       this.bodies.clear();this.groups.clear();this.room=party?.room??'';
+      if(this.h.jama){
+        const key=this.h.jama.klucz;
+        this.groups.set(key,{replica:new CombatReplica({partyId:this.room,groupKey:key}),slots:new Map(),
+          x:this.h.player.x,y:this.h.player.y,due:0,reset:false,notified:0,family:this.h.jama.gatunek});
+      }
     }
     const now=performance.now();
     if(!party||this.busy||now<this.next||now<this.retry||!localPose())return;
@@ -359,14 +461,15 @@ export class SurfaceCombat {
       this.bodies.delete(s);
       b.strikes.length=0;
     }
-    if(party.size>1)for(const s of enemies){
+    if(party.size>1 && !this.h.jama)for(const s of enemies){
       if(!s.active||s.isDead||this.departed.has(s)||this.bodies.has(s)||!eligible(s))continue;
       if(Math.hypot(s.x-this.h.player.x,s.y-this.h.player.y)<140*M || s.chasing)this.register(s);
     }
+    if(!open && !this.h.jama)this.odszukaj(enemies,now);
     const batch:{g:Group;cmd:CombatCommand}[]=[];
     for(const g of this.groups.values()){
       if(g.due>now)continue;
-      if(g.replica.current?.closed && !g.slots.size){
+      if(g.replica.current?.closed && !g.slots.size && !this.h.jama){
         this.groups.delete(g.replica.scope.groupKey);
         continue;
       }

@@ -12,7 +12,7 @@ import { ostatniAtak, historiaAtakow, validHistoria, AttackCursor, enqueueAttack
 
 // Cosmetic data only. Coordinates come from the character on the game map.
 // Angle is measured from south towards east, independently of camera rotation.
-export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; lift: number;
+export type Pose = { lat: number; lon: number; angle: number; walking: boolean; level: number; /** Wspólne podziemie: klucz grupy. */ cave?: string; lift: number;
   /** The last attack (counter 1…999999, kind, facing measured like `angle`), sent for 1.5 s after it starts. */
   attack?: number; attackKind?: RodzajAtaku; attackAngle?: number; attacks?: HistoriaAtakow };
 export type Report = { seat: number; pose: Pose; ageMs: number };
@@ -59,7 +59,7 @@ export function safeOutfit(outfit: Data): Data {
 
 function valid(p: Pose) {
   return p && between(p.lat,-90,90) && between(p.lon,-180,180) && between(p.angle,-3.15,3.15) &&
-    typeof p.walking === 'boolean' && [-1,0,1].includes(p.level) && between(p.lift,-128,128) &&
+    typeof p.walking === 'boolean' && [-1,0,1,-3,-4,-5].includes(p.level) && (p.level < -1) === (typeof p.cave === 'string') && between(p.lift,-128,128) &&
     (p.attacks === undefined || validHistoria(p.attacks)) &&
     (p.attack === undefined ? p.attackKind === undefined && p.attackAngle === undefined
       : Number.isSafeInteger(p.attack) && between(p.attack,1,999999) &&
@@ -70,7 +70,12 @@ type Host = Phaser.Scene & { city: CityMap; player: Player };
 type Street = {
   host: Host; south: number;
   ready: () => boolean; visible: (x: number, y: number) => boolean;
+  /** Wspólne podziemie: klucz grupy i poziom (3–5). W pozycji level = -poziom. */
+  cave?: { klucz: string; poziom: number };
 };
+/** Wyprawa (-1), wspólne podziemie (-3…-5) albo ulica z mostami (0, 1). Widać tylko osoby z tego samego miejsca. */
+const placeOf = (p: { level: number; cave?: string }) => p.level < -1 ? p.cave + '|' + p.level : p.level === -1 ? 'rift' : '';
+const here = (map: Street) => map.cave ? map.cave.klucz + '|' + -map.cave.poziom : placeOf(map.host.player);
 let street: Street | undefined;
 const peers = new Map<number, Peer>();
 // Visible D02 actors for this frame, before drawing the public street.
@@ -99,7 +104,7 @@ const turn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const wrapLongitude = (lon:number) => lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon;
 
 /** Bind only to the 2.5D surface. Player, Slime, contacts and saves never see these actors. */
-export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Street['visible']) {
+export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Street['visible'], cave?: Street['cave']) {
   clearPeers();
   attackCursors.clear();
   setOwnGesture();
@@ -109,7 +114,7 @@ export function bindPartyWorld(host: Host, ready: Street['ready'], visible: Stre
   // camera is a second, view-only rotation, accounted for while drawing.
   const ll = host.city.toLatLon(0,0);
   const south = host.city.fromLatLon(ll.lat - .0001,ll.lon);
-  const map = street = { host, ready, visible, south: Math.atan2(south.x,south.y) };
+  const map = street = { host, ready, visible, cave, south: Math.atan2(south.x,south.y) };
   host.events.once('shutdown', () => {
     if (street !== map) return;
     clearPeers();
@@ -123,9 +128,10 @@ export function localPose(): Pose | null {
   if (!street?.ready() || document.hidden) return null;
   const { host, south } = street, p = host.player;
   const {lat,lon} = host.city.toLatLon(p.x,p.y);
-  const pose: Pose = { lat:+lat.toFixed(7), lon:+wrapLongitude(lon).toFixed(7), level:p.level, lift:+p.lift.toFixed(2),
+  const pose: Pose = { lat:+lat.toFixed(7), lon:+wrapLongitude(lon).toFixed(7), level:street.cave ? -street.cave.poziom : p.level, lift:+p.lift.toFixed(2),
     angle:+turn(Math.atan2(p.facing.x,p.facing.y) - south).toFixed(4),
     walking: !host.scene.isPaused() && p.vel.lengthSq() > 1 };
+  if (street.cave) pose.cave = street.cave.klucz;
   const now = performance.now();
   const atak = ostatniAtak(now);
   const history = historiaAtakow(now, k => +turn(k - south).toFixed(4));
@@ -169,7 +175,7 @@ function updatePeers(poses: Report[], members: (Hero & {partySeat?:number|null})
   for (const { seat, pose, ageMs } of poses.slice(0,nearby?100:8)) {
     if (!Number.isSafeInteger(seat) || active.has(seat) || !valid(pose) || !between(ageMs,0,TTL)) continue;
     const hero = seats.get(seat);
-    if (!hero || typeof hero.name !== 'string' || ((pose.level === -1) !== (player.level === -1))) continue;
+    if (!hero || typeof hero.name !== 'string' || placeOf(pose) !== here(map)) continue;
     const lon = Math.abs(pose.lon-origin)>180 ? origin + wrapLongitude(pose.lon-origin) : pose.lon;
     const {x,y} = city.fromLatLon(pose.lat,lon);
     if (!(Math.hypot(x-player.x, y-player.y) <= (nearby?500*PX_PER_M:RANGE))) continue;
@@ -418,7 +424,7 @@ class Peer {
     this.x = x; this.y = y;
     const p = host.player;
     const range = Math.hypot(x-p.x,y-p.y);
-    if (range > (this.nearby?500*PX_PER_M:RANGE) || (this.pose.level === -1) !== (p.level === -1) || !visible(x,y)) {
+    if (range > (this.nearby?500*PX_PER_M:RANGE) || placeOf(this.pose) !== here(this.map) || !visible(x,y)) {
       this.hide();
       return;
     }
@@ -500,7 +506,7 @@ class Peer {
       this.image.setData('partyAtakDir', atak ? kierunek(atak.a.angle) : null);
     }
     const off = rotate(lift*.27,-lift,-q);
-    const depth = (this.pose.level ? 970000 : y) - .04;
+    const depth = (this.pose.level && this.pose.level > -2 ? 970000 : y) - .04;
     const alpha = Math.min(1,(this.expires-now)/650) * (range < 4 ? .58 : 1);
     if(this.nearby)this.image.setData('nearName',this.name);
     this.image.setPosition(x+off.x,y+off.y).setDepth(depth).setVisible(true).setAlpha(alpha);
