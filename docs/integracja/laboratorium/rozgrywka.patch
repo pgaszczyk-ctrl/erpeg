@@ -1,0 +1,1400 @@
+diff --git a/scripts/siec/n22.ts b/scripts/siec/n22.ts
+new file mode 100644
+index 00000000..3d45c3cb
+--- /dev/null
++++ b/scripts/siec/n22.ts
+@@ -0,0 +1,46 @@
++// Private server adapter. Use only authoritative spawn slots, cycles, gear,
++// XP and outcomes. Never pass p_save.swiat or client loot here.
++import { rozlicz, typ, type Dane, type Akcja } from '../../src/balans/rozliczenie';
++import { LOCHY, POZIOMY_LOCHU, SKRZYNIA_UKRYTA, expZaWrogaWLochu, type RodzajLochu } from '../../src/content/lochy';
++import { OBSADA } from '../../src/content/bestiariusz';
++import { STWORY, stwory } from '../../src/content/stwory';
++import { actionKey } from '../../src/porty/nagrody';
++
++type Event = {
++  hero:string; generation:string; seq:number; completion:string; cycle:string; now:number;
++  xp:number; action:Akcja; floorProof?:string; deferGold?:boolean; baseXP?:number;
++};
++type Query = (sql:string,params:unknown[])=>Promise<unknown>;
++
++// Execute inside the caller's transaction. Persist the returned state only
++// after commit. A party credit goes through D06 instead of this adapter.
++export async function rewardEncounter(query:Query, previous:Dane, e:Event,
++  luck:(amount:number)=>number = n=>n) {
++  const state=structuredClone(previous), a=e.action;
++  const base=(kind:string)=>e.baseXP??stwory[kind]?.exp??STWORY.find(s=>s.id===kind)?.exp??-1;
++  const source=typ(a.k)==='skrzynia'?'chest':'solo';
++  if(a.kind.startsWith('!') || !Number.isSafeInteger(e.seq) || e.seq<=0) throw Error('Nieprawidłowe spotkanie.');
++  const result=rozlicz(state,a,e.cycle,e.now,e.xp,base);
++  const key=actionKey('ruchy',e.seq);
++  let amount=0;
++  if(source==='chest'){
++    const [min,max]=LOCHY[a.kind as RodzajLochu].nagroda.monety;
++    const gain=1+POZIOMY_LOCHU.nagrodaNaPoziom*((a.pietro??1)-1);
++    amount=luck(Math.round((min+Math.floor(result.los()*(max-min+1)))*gain*(a.ukryty?SKRZYNIA_UKRYTA.monety:1)));
++  } else {
++    for(const row of result.lup??[]) if(row.co==='zloto') amount+=luck(row.ile);
++    const multiplier=a.mnoznik??1;
++    if(multiplier>1) amount+=luck(Math.round(expZaWrogaWLochu(base(a.kind),a.pietro??1)*(multiplier-1)*OBSADA.lowiska.nagroda.zlotaZaExp));
++  }
++  if(result.bonus && !e.floorProof) throw Error('Brak identyfikatora piętra.');
++  const issue=(src:string,proof:string,n:number)=>query('select port_l09_private.n22_issue($1,$2,$3,$4,$5,$6)',
++    [e.hero,e.generation,src,key,proof,n]);
++  if(amount && !e.deferGold) await issue(source,e.completion,amount);
++  if(result.bonus) await issue('floor',e.floorProof!,0);
++  // A rolled trophy is NOT yet in the bag. Only the completed pickup may
++  // be passed to confirmGoods, once the server checked bag space and quantity.
++  return {state,source,key,amount,exp:result.suma,bonus:result.bonus,drops:result.lup};
++}
++export function confirmGoods(query:Query,hero:string,sku:string,n:number,receipt:string){
++  return query('select port_l09_private.n25_grant($1,$2,$3,$4)',[hero,sku,n,'loot:'+receipt]);
++}
+diff --git a/scripts/siec/n30-stacje.mjs b/scripts/siec/n30-stacje.mjs
+new file mode 100644
+index 00000000..fb809230
+--- /dev/null
++++ b/scripts/siec/n30-stacje.mjs
+@@ -0,0 +1,14 @@
++// Coverage report, never a route authorisation. A terminal would still require
++// a verified arrival point and an actual timetable or ferry connection.
++import {ports,piers,read} from './transport.mjs'
++import {existsSync} from 'node:fs'
++const geo=read('public/map/world.json')
++const rail=[...geo.lublin,...geo.towns.flatMap(t=>t.stations)]
++const installed=[...ports.values()].filter(p=>!p.annex&&!p.virtual&&existsSync('public/'+p.path))
++function matches(stops) {
++ return installed.flatMap(p=>stops.filter(s=>s.lat>=p.bounds.minLat&&s.lat<=p.bounds.maxLat
++  &&s.lon>=p.bounds.minLon&&s.lon<=p.bounds.maxLon).map(s=>({port:p.id,name:s.name})))
++}
++const stations=matches(rail),docks=matches([...piers.values()])
++console.log(JSON.stringify({installed:installed.length,rail:rail.length,ferry:piers.size,stations,docks,
++ differentPorts:new Set([...stations,...docks].map(s=>s.port)).size},null,2))
+diff --git a/scripts/siec/n31.ts b/scripts/siec/n31.ts
+new file mode 100644
+index 00000000..0ff52027
+--- /dev/null
++++ b/scripts/siec/n31.ts
+@@ -0,0 +1,279 @@
++// Private server module. The caller authenticates the hero, binds the visit and
++// wraps each operation in ONE transaction on a dedicated PostgreSQL connection.
++// Only the third argument of action() is client input. Never trust a save for
++// registration, movement, monsters, crops, equipment, XP, time or RNG.
++import kinds from './n31-kinds.json'
++import {rewardEncounter,confirmGoods} from './n22'
++import {PROFILE_BESTII} from '../../src/content/bestiariusz'
++import {typ,idCelu,type Akcja,type Dane} from '../../src/balans/rozliczenie'
++import {PRZEDMIOTY,PLECAK,PODKOWA} from '../../src/content/przedmioty'
++import {bazaBroni,premiaBroni,losujTrafienie} from '../../src/content/bron'
++import {TRUDNOSCI,trudnoscZWieku} from '../../src/content/trudnosc'
++import {WALKA,zTabeli} from '../../src/content/walka'
++import {styl} from '../../src/balans/style'
++import {poPancerzu} from '../../src/content/pancerz'
++import {poziomPostaci} from '../../src/content/progresja'
++import {ODPORNOSCI} from '../../src/content/zywioly'
++import {rozliczAtak} from '../../src/balans/odpornosc'
++import {OWOCE,KAMIENIE_MAKS,MIKSTURY_MAKS,type Owoc} from '../../src/content/sklepy'
++
++type Point={map:string;x:number;y:number}
++type Profile={weapon:string;age:number;scale:number;armour:number;skill:number;lucky:boolean}
++type Command={id:string;op:'hit'|'open'|'harvest'|'pickup';target:string}
++type Drop={id:string;sku:string;n:number;readyAt:number}
++type Query=(sql:string,params:unknown[])=>Promise<{rows:any[]}>
++type State=Point & {hero:string;generation:string;visit:string;seq:number;xp:number;hp:number;at_ms:number;
++  timers:Record<string,number>;profile:Profile;progress:Dane;bag:any[];now:number}
++const uuid=()=>crypto.randomUUID()
++const ns='port_l09_private.'
++const nowMs='floor(extract(epoch from clock_timestamp())*1000)::bigint'
++const single=async(q:Query,sql:string,...args:unknown[])=>(await q(sql,args)).rows[0]
++const point=({x,y,map}:Point)=> {
++  if(![x,y].every(Number.isFinite)||!map||map.length>512)throw Error('Nieznane miejsce.')
++}
++function blade(p:Profile){
++  const w=PRZEDMIOTY.find(w=>w.id===p.weapon && w.miejsce==='bron' && !w.rodzaj)
++  if(!w||w.oburacz==='lina'||p.skill<(w.wymaganySkill??1))throw Error('Wymagana broń do walki wręcz.')
++  return w
++}
++async function owner(q:Query,hero:string){
++  const r=await single(q,`select w.visit,p.save->'bag' as bag from public.players p join ${ns}wallet w
++    on p.id=w.hero and p.owner=w.account where w.hero=$1 and not p.dead and not w.blocked and w.can_write
++    and exists(select from ${ns}switches where enabled and rewards)
++    and not exists(select from ${ns}ride where hero=w.hero and status in ('going','held'))
++    for update of p,w`,hero)
++  if(!r)throw Error('Bohater niedostępny.')
++  return r
++}
++async function lock(q:Query,hero:string):Promise<State>{
++  const {visit,bag}=await owner(q,hero)
++  const r=await single(q,`select *,${nowMs} as now from ${ns}n31_hero where hero=$1 and visit=$2 for update`,hero,visit)
++  if(!r)throw Error('Nieaktywna wizyta.')
++  return {...r,bag,now:Number(r.now),at_ms:Number(r.at_ms),xp:Number(r.xp)}
++}
++export async function registerHero(q:Query,hero:string,s:Point & Partial<Profile> & {generation:string;xp:number;hp:number}){
++  point(s)
++  const {weapon='kijek',skill=1,armour=0,lucky=false,age=12,scale=1.92}=s
++  const p={weapon,skill,armour,lucky,age,scale}
++  if(![s.hp,s.xp,age,skill].every(Number.isSafeInteger)||skill<1||skill>20||age<1||
++    !Number.isFinite(armour)||armour<0||!Number.isFinite(scale)||scale<=0)throw Error('Błędny profil.')
++  blade(p)
++  const {visit}=await owner(q,hero)
++  await q(`insert into ${ns}n31_hero(hero,generation,map,x,y,at_ms,hp,xp,profile,visit)
++    values($1,$2,$3,$4,$5,${nowMs},$6,$7,$8,$9)`,[hero,s.generation,s.map,s.x,s.y,s.hp,s.xp,p,visit])
++}
++// A renewed login may reattach the *same* simulation. No reset of timers,
++// generation, nonce cache, experience, drops or encounter progress.
++export async function resume(q:Query,hero:string,generation:string){
++  const {visit}=await owner(q,hero)
++  if(!await single(q,`update ${ns}n31_hero set visit=$3,at_ms=${nowMs}
++    where hero=$1 and generation=$2 returning hero`,hero,generation,visit))throw Error('Obca generacja.')
++}
++export async function move(q:Query,hero:string,to:Point,canWalk:(from:Point,to:Point)=>boolean,speed:number){
++  point(to)
++  const s=await lock(q,hero)
++  if(!s.hp||to.map!==s.map||!Number.isFinite(speed)||speed<=0||
++    Math.hypot(s.x-to.x,s.y-to.y)>speed*Math.min(1000,s.now-s.at_ms)/1000||canWalk(s,to)!==true)
++    throw Error('Niedostępny krok.')
++  await q(`update ${ns}n31_hero set x=$2,y=$3,at_ms=$4 where hero=$1`,[hero,to.x,to.y,s.now])
++}
++async function object(q:Query,s:State,p:Point,tag:string,slot:string,spec:object,hp=0,expires?:number){
++  point(p)
++  const row=await single(q,`insert into ${ns}n31_object(hero,generation,map,x,y,tag,slot,spec,hp,expires_ms)
++    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning target`,
++    s.hero,s.generation,p.map,p.x,p.y,tag,slot,spec,hp,expires??null)
++  return row.target as string
++}
++export async function spawn(q:Query,hero:string,p:Point & {action:Akcja;mission?:string;expires?:number}){
++  const s=await lock(q,hero),a=p.action,chest=typ(a.k)==='skrzynia'
++  if(!chest&&!Object.hasOwn(kinds,a.kind))throw Error('Nieznany przeciwnik.')
++  const hp=chest?0:kinds[a.kind as keyof typeof kinds].hp*TRUDNOSCI[trudnoscZWieku(s.profile.age)].hpWrogow
++  return object(q,s,p,chest?'chest':'enemy',JSON.stringify([a.k,idCelu(a)]),
++    {action:a,mission:p.mission},hp,p.expires)
++}
++export async function plant(q:Query,hero:string,p:Point & {key:string;sku:Owoc;expires?:number}){
++  if(!p.key||!['owoce','warzywa','grzyby','drewno'].includes(OWOCE[p.sku]?.grupa))throw Error('Nieznany plon.')
++  return object(q,await lock(q,hero),p,'crop',JSON.stringify(['crop',p.map,p.key]),{sku:p.sku,n:1},0,p.expires)
++}
++
++// Pending pickups also occupy slots until N35 validates the exact save delta.
++async function reserve(q:Query,s:State,sku:string,n:number,equipment:boolean){
++  if(!Array.isArray(s.bag))throw Error('Brak plecaka.')
++  let free=PLECAK.miejsc
++  const gap=new Map<string,number>()
++  function stack(g:string){return g==='mikstury'?MIKSTURY_MAKS:g==='kamienie'?KAMIENIE_MAKS:PLECAK.owocowNaMiejsce}
++  for(const slot of s.bag.slice(0,PLECAK.miejsc)){
++    if(!slot)continue
++    free--
++    if(!slot.goods)continue
++    const used=Object.values<number>(slot.counts).reduce((a,b)=>a+b,0)
++    if(!Number.isSafeInteger(used)||used<0)throw Error('Błędny stos.')
++    gap.set(slot.goods,(gap.get(slot.goods)??0)+Math.max(0,stack(slot.goods)-used))
++  }
++  const {rows}=await q(`select subject,amount,payload->'equipment' as equipment from ${ns}n31_event
++    where hero=$1 and generation=$2 and not applied and kind in ('pickup','harvest')`,[s.hero,s.generation])
++  for(const r of [...rows,{subject:sku,amount:n,equipment}]){
++    if(r.equipment){free-=r.amount;continue}
++    if(['diament','strzaly'].includes(r.subject))continue
++    const g=OWOCE[r.subject as Owoc]?.grupa
++    if(!g)throw Error('Nieznany towar.')
++    if(g==='surowce')continue
++    const missing=r.amount-(gap.get(g)??0)
++    const slots=Math.max(0,Math.ceil(missing/stack(g)))
++    free-=slots
++    gap.set(g,slots*stack(g)-missing)
++  }
++  if(free<0)throw Error('Brak miejsca w plecaku.')
++}
++function strike(s:State,k:keyof typeof kinds,distance:number,hp:number){
++  const t=s.timers,p=s.profile,w=blade(p),style=styl(w),mob=kinds[k]
++  if(poziomPostaci(s.xp)<(w.wymaganyPoziom??1))throw Error('Za niski poziom postaci.')
++  const difficulty=TRUDNOSCI[trudnoscZWieku(p.age)]
++  if(s.now<t.attack)throw Error('Za wcześnie na cios.')
++  if(distance>20*style.zasieg)throw Error('Poza zasięgiem.')
++  t.attack=s.now+Math.round(Math.round(zTabeli(WALKA.miecz.przerwa,p.skill)/WALKA.tempoGracza)*style.czas)
++  const hit=Math.random()*100<zTabeli(WALKA.miecz.trafienie,p.skill)+difficulty.celnosc
++  const force=losujTrafienie(bazaBroni(w),Math.random)*premiaBroni(poziomPostaci(s.xp),p.skill).mnoznik
++  const damage=hit?rozliczAtak({kindId:k,poziomWroga:1,odpornosc:ODPORNOSCI[k]},force,
++    {bohater:true,zywiol:p.skill>=(w.mocWymaga??1)?w.zywiol:'fizyczny',rodzaj:w.oburacz==='mlot'?'tepe':'ostrze'}).obrazenia:0
++  hp=Math.max(0,hp-damage)
++  if(hp>0 && distance<5+mob.size && s.now>=(t.hurt??0)){
++    const pending=(t.carry??0)+poPancerzu(mob.damage*difficulty.obrazenia,p.armour,k!=='wodnik')
++    t.hurt=s.now+1000
++    t.carry=pending-Math.floor(pending)
++    s.hp=Math.max(0,s.hp-Math.floor(pending))
++  }
++  return hp
++}
++// Matches lupFx.wyrzuc, checked by n31-catalog to avoid bundling Phaser.
++function ready(s:State,extra=0){
++  return s.now+extra+Math.ceil((420+Math.random()*200)*1.35+140)
++}
++async function scatter(q:Query,s:State,p:Point,drops:Drop[],proof:string,source:string,key:string,sku:string,n:number,extra=0){
++  if(!Number.isSafeInteger(n)||n<=0)throw Error('Nieprawidłowa ilość.')
++  const readyAt=ready(s,extra)
++  const id=await object(q,s,p,'drop','drop:'+proof+':'+drops.length,
++    {sku,n,origin:proof,source,key,readyAt},0,sku==='zloto'?s.now+45_000+extra:undefined)
++  drops.push({id,sku,n,readyAt})
++}
++const thiefRule=(k:string)=>PROFILE_BESTII[k]?.sztuczki?.kradziez
++// Only the authoritative NPC simulation may run this hook. There is no client
++// command for stealing, returning or increasing an amount on the ground.
++export async function steal(q:Query,hero:string,thief:string,drop:string){
++  const s=await lock(q,hero)
++  const sql=`select * from ${ns}n31_object where hero=$1 and generation=$2 and target=$3 and tag=$4
++    and not used and (expires_ms is null or expires_ms>$5) for update`
++  const a=await single(q,sql,hero,s.generation,thief,'enemy',s.now)
++  const d=await single(q,sql,hero,s.generation,drop,'drop',s.now)
++  if(!a||!d||!thiefRule(a.spec.action.kind)||a.map!==d.map||d.spec.stolenBy||
++    d.spec.readyAt>s.now||s.profile.scale*Math.hypot(a.x-d.x,a.y-d.y)>=4||
++    await single(q,`select from ${ns}n31_object where hero=$1 and spec->>'stolenBy'=$2`,hero,a.target))
++    throw Error('Kradzież niedostępna.')
++  await q(`update ${ns}n31_object set spec=$3,expires_ms=null where hero=$1 and target=$2`,
++    [hero,drop,{...d.spec,stolenBy:a.target}])
++}
++async function release(q:Query,s:State,thief:string,p:Point,drops:Drop[]){
++  const readyAt=ready(s)
++  const row=await single(q,`update ${ns}n31_object set x=$3,y=$4,
++    spec=(spec-'stolenBy')||jsonb_build_object('readyAt',$5::bigint) where hero=$1 and generation=$6
++    and spec->>'stolenBy'=$2 and map=$7 and not used returning target,spec`,
++    s.hero,thief,p.x,p.y,readyAt,s.generation,p.map)
++  if(!row)return false
++  drops.push({id:row.target,sku:row.spec.sku,n:row.spec.n,readyAt})
++  return true
++}
++export async function returnAtDen(q:Query,hero:string,thief:string,p:Point){
++  point(p)
++  const s=await lock(q,hero),drops:Drop[]=[]
++  if(!await release(q,s,thief,p,drops))throw Error('Brak skradzionego łupu.')
++  return drops[0]
++}
++async function finish(q:Query,s:State,p:Point,a:Akcja,proof:string,drops:Drop[]){
++  const reward=await rewardEncounter(q,s.progress,{hero:s.hero,generation:s.generation,
++    seq:++s.seq,completion:proof,cycle:s.progress[a.k]?.cykl??uuid(),now:s.now,xp:s.xp,action:a,
++    floorProof:uuid(),deferGold:true,baseXP:kinds[a.kind as keyof typeof kinds]?.xp})
++  s.progress=reward.state
++  s.xp+=reward.exp
++  const add=(sku:string,n:number)=>scatter(q,s,p,drops,proof,reward.source,reward.key,sku,n,reward.source==='chest'?900:0)
++  if(reward.amount)await add('zloto',reward.amount)
++  for(const {co,ile} of reward.drops??[]){
++    if(co==='zloto')continue
++    if(PRZEDMIOTY.some(p=>p.id===co)){
++      for(let i=0;i<ile;i++)await add(co,1)
++    }else await add(co,ile)
++  }
++  return reward
++}
++export async function action(q:Query,hero:string,c:Command){
++  if(!c||Object.keys(c).sort().join(',')!=='id,op,target'||typeof c.id!=='string'||
++    typeof c.target!=='string'||!['hit','open','harvest','pickup'].includes(c.op))throw Error('Błędna komenda.')
++  const s=await lock(q,hero)
++  const target=await single(q,`select * from ${ns}n31_object where hero=$1 and generation=$2 and target=$3 for update`,
++    hero,s.generation,c.target)
++  if(!target)throw Error('Nieznany cel.')
++  const old=await single(q,`select * from ${ns}n31_command where hero=$1 and nonce=$2`,hero,c.id)
++  if(old){
++    if(old.target!==target.target||old.op!==c.op)throw Error('Zmiana komendy.')
++    return old.result
++  }
++  if(!s.hp||target.used||target.map!==s.map||target.tag!==({hit:'enemy',open:'chest',harvest:'crop',pickup:'drop'})[c.op]||
++    (target.expires_ms!==null&&Number(target.expires_ms)<=s.now))throw Error('Cel niedostępny.')
++  const distance=Math.hypot(s.x-target.x,s.y-target.y)*s.profile.scale
++  if(c.op!=='hit'&&distance>10)throw Error('Poza zasięgiem.')
++  const proof=uuid(),spec=target.spec,oldHP=s.hp,drops:Drop[]=[]
++  if(spec.stolenBy||spec.readyAt>s.now)throw Error('Łup niedostępny.')
++  let kind:string=c.op,subject:string,amount=1,exp=0,used=true
++  const payload:Record<string,unknown>={map:s.map,x:s.x,y:s.y,target:target.target}
++  if(c.op==='hit'||c.op==='open'){
++    const a=spec.action as Akcja
++    subject=a.kind
++    if(c.op==='hit'){
++      const before=target.hp,rule=thiefRule(a.kind)
++      target.hp=strike(s,a.kind as keyof typeof kinds,distance,before)
++      if(rule&&target.hp<before&&await release(q,s,target.target,target,drops))
++        await scatter(q,s,target,drops,proof,'rat',s.map,'zloto',rule.premiaZlota,120)
++    }
++    used=target.hp===0
++    kind=used?(c.op==='hit'?'kill':'chest'):'hit'
++    if(spec.mission)payload.mission=spec.mission
++    if(used){
++      const r=await finish(q,s,target,a,proof,drops)
++      exp=r.exp
++      Object.assign(payload,{bonus:r.bonus,key:r.key,source:r.source})
++    }else amount=0
++  }else{
++    subject=spec.sku
++    amount=spec.n
++    if(spec.origin)payload.origin=spec.origin
++    if(subject==='zloto'){
++      kind='gold'
++      if(s.profile.lucky){
++        const full=amount*PODKOWA+(s.timers.luck??0)
++        amount=Math.floor(full)
++        s.timers.luck=full-amount
++      }
++      Object.assign(payload,{key:spec.key,source:spec.source})
++      await q(`select ${ns}n22_issue($1,$2,$3,$4,$5,$6)`,[hero,s.generation,spec.source,spec.key,proof,amount])
++    }else if(subject==='diament'){
++      if(!(await single(q,`select to_regclass('${ns}n34_gems') is not null as enabled`)).enabled)
++        throw Error('Brak księgi diamentów.')
++      await q(`select ${ns}n34_credit($1,'loot',$2,$3)`,[hero,proof,amount])
++    }else if(subject!=='strzaly'){
++      const equipment=PRZEDMIOTY.some(w=>w.id===subject)
++      await reserve(q,s,subject,amount,equipment)
++      if(equipment)payload.equipment=true
++      else await confirmGoods(q,hero,subject,amount,proof)
++    }
++  }
++  const hpDelta=s.hp-oldHP
++  payload.hpDelta=hpDelta
++  const result={proof,kind,subject,amount,exp,seq:s.seq,hp:s.hp,hpDelta,
++    dead:kind==='kill',enemyHp:target.hp,drops,payload}
++  await q(`update ${ns}n31_hero set hp=$2,xp=$3,seq=$4,timers=$5,progress=$6 where hero=$1`,
++    [hero,s.hp,s.xp,s.seq,s.timers,s.progress])
++  await q(`update ${ns}n31_object set used=$3,hp=$4 where hero=$1 and target=$2`,[hero,c.target,used,target.hp])
++  await q(`insert into ${ns}n31_event(hero,generation,proof,kind,subject,amount,xp,seq,at_ms,payload)
++    values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[hero,s.generation,proof,kind,subject,amount,exp,s.seq,s.now,payload])
++  await q(`insert into ${ns}n31_command values($1,$2,$3,$4,$5)`,[hero,c.id,c.target,c.op,result])
++  return result
++}
+diff --git a/scripts/siec/n33.ts b/scripts/siec/n33.ts
+new file mode 100644
+index 00000000..b3798cdb
+--- /dev/null
++++ b/scripts/siec/n33.ts
+@@ -0,0 +1,91 @@
++// Private server adapter, using only the installed city and trusted simulation.
++// No client mission, event, stage location or reward is accepted here.
++import {CityMap,PX_PER_M} from '../../src/map/CityMap';
++import {MISJE,type Misja,type Etap} from '../../src/content/fabula';
++import {missionForPlace,mapMissionForLibrary,newsboyMission,newsboyDelivers,newsboyDelivery,resolvePlace} from '../../src/ofertyZadan';
++import {nowaKartka} from '../../src/tablice/kartki';
++export {CityMap,PX_PER_M};
++export {PendingMissions} from '../../src/porty/cele';
++
++type Point={x:number;y:number};
++type Edition={nonce:number;newsboys?:(Point & {id:string;name:string})[];
++ boards?:{day:string;weather:{kind:string;temp:number|null}}};
++type Query=(sql:string,args:unknown[])=>Promise<unknown>;
++
++function meters(p:Point) {
++  if(!Number.isFinite(p.x)||!Number.isFinite(p.y)) throw Error('Brak współrzędnych.');
++  return {x:p.x/PX_PER_M,y:p.y/PX_PER_M};
++}
++
++export function compile(city:CityMap,m:Misja,door:Point,nonce?:number,acceptAt?:Point) {
++  if(m.scenariusz||m.wymaga?.przedmiot) throw Error('Nieobsługiwane warunki zadania.');
++  const at=(address:Etap['miejsce'])=>{
++    const p=address?resolvePlace(city,address):door;
++    if(!p) throw Error('Brak adresu celu.');
++    return meters(p);
++  };
++  const stages=(m.etapy?.length?m.etapy:[m.zadanie]).map((z:Etap)=>{
++    if(z.naCzas||z.warianty?.length) throw Error('Nieobsługiwane warunki etapu.');
++    const kind=z.typ;
++    const goal={kind,...at(z.miejsce)};
++    const n=z.ile??1;
++    switch(kind){
++      case 'rozmowa': case 'idz': return goal;
++      case 'pokonaj': if(z.wrog && n>0) return {...goal,n,subject:z.wrog}; break;
++      case 'zbierz': if(z.towar && n>0) return {...goal,...(!m.etapy?.length?meters(door):{}),n,subject:z.towar}; break;
++      case 'badanie': {
++        const points=(z.tropy??[]).map(t=>({id:t.id,...at(t.miejsce)}));
++        if(new Set(points.map(p=>p.id)).size>=(z.ile??2)) return {...goal,n:z.ile??2,points};
++        break;
++      }
++      case 'zagadka': if(z.odpowiedzi?.[z.dobra??0]) return {...goal,n:1,answers:[String(z.dobra??0)]}; break;
++      case 'zagadki': if(z.pytania?.length && z.pytania.every(p=>p.odpowiedzi[p.dobra]))
++        return {...goal,n:z.pytania.length,answers:z.pytania.map(p=>String(p.dobra))}; break;
++      case 'uklad': if(z.kolejnosc?.length) return {...goal,n:z.kolejnosc.length,answers:z.kolejnosc}; break;
++      case 'decyzja': if(z.opcje?.length) return {...goal,n:1,answers:z.opcje.map(o=>o.id)}; break;
++    }
++    throw Error('Nieobsługiwany etap: '+kind);
++  });
++  return {map:city.id,nonce,giver:meters(door),acceptAt:acceptAt&&meters(acceptAt),stages,
++    level:m.wymaga?.poziom,requires:m.wymaga?.misje,atGoal:!!(m.etapy?.length||m.naMiejscu),
++    returns:m.dowolnaBiblioteka?city.places.filter(p=>p.kind==='library').map(p=>meters(p.door)):undefined,
++    gold:m.nagroda,xp:m.doswiadczenie??m.nagroda,gifts:[m.przedmiot,...m.przedmioty??[]].filter(Boolean),
++    diamonds:m.diamenty??0,flag:m.flaga};
++}
++
++export function catalog(city:CityMap,edition:Edition) {
++  const gen={nonce:edition.nonce,gen:{}};
++  const offers=new Map<string,ReturnType<typeof compile>>();
++  const add=(m:Misja|null,door:Point,board?:Point)=>{
++    if(m) offers.set(m.id,compile(city,m,door,edition.nonce,board));
++  };
++  for(const m of MISJE){
++    const door=resolvePlace(city,m.adres);
++    if(door && resolvePlace(city,m.zadanie.miejsce)) offers.set(m.id,compile(city,m,door));
++  }
++  for(const p of city.places){
++    if(['church','office','police'].includes(p.kind) && city.addressed().length) add(missionForPlace(gen,city,p),p.door);
++    if(p.kind==='library') add(mapMissionForLibrary(gen,city,p),p.door);
++  }
++  for(const f of edition.newsboys??[]){
++    add(newsboyMission(gen,city,f),f);
++    if(newsboyDelivers(f)) add(newsboyDelivery(gen,city,f),f);
++  }
++  if(edition.boards) for(const b of city.tablice){
++    const note=nowaKartka(city,b,edition.boards.day,undefined,edition.boards.weather);
++    if(note) add(note.misja,note.zleca.door,b);
++  }
++  return offers;
++}
++
++// Called inside the login transaction after N31 registration. Reuse the same
++// nonce across city loads. Already accepted contracts keep their original plan.
++export async function registerOffers(query:Query,hero:string,generation:string,city:CityMap,edition:Edition) {
++  const plans=catalog(city,edition);
++  await query(`insert into port_l09_private.n33_session(hero,nonce) values($1,$2)
++     on conflict(hero) do update set nonce=excluded.nonce`,[hero,edition.nonce]);
++  await query(`insert into port_l09_private.n33_offer(hero,generation,mission,plan)
++     select $1,$2,key,value from jsonb_each($3::jsonb)
++     on conflict(hero,generation,mission) do update set plan=excluded.plan`,[hero,generation,JSON.stringify(Object.fromEntries(plans))]);
++  return plans;
++}
+diff --git a/scripts/siec/n34-stacje.mjs b/scripts/siec/n34-stacje.mjs
+new file mode 100644
+index 00000000..1af13ef0
+--- /dev/null
++++ b/scripts/siec/n34-stacje.mjs
+@@ -0,0 +1,74 @@
++// Trusted offline build from installed city geometry and the same timetable
++// used by the game. Never use a caller-supplied station or position.
++import { readFileSync, existsSync } from 'node:fs'
++import { pathToFileURL } from 'node:url'
++import { CityMap, PX_PER_M as m } from '../../src/map/CityMap.ts'
++import { WOZNICA } from '../../src/content/pociagi.ts'
++const read=p=>JSON.parse(readFileSync(p,'utf8'))
++const q=v=>"'"+String(v).replaceAll("'","''")+"'"
++const km=(a,b)=>Math.hypot((a.lat-b.lat)*111.132,(a.lon-b.lon)*111.32*Math.cos(a.lat*Math.PI/180))
++export function installed(root='public/map'){
++ const w=read(root+'/world.json')
++ const stops=new Map(),edges=new Set(),routes=[]
++ for(const t of [{id:'lublin',name:'Lublin',stations:w.lublin},...w.towns]){
++  if(!/^[a-zA-Z0-9_-]+$/.test(t.id))throw Error('Nieprawidłowy identyfikator mapy')
++  const path=root+'/'+(t.id==='lublin'?'':'towns/')+t.id+'.json'
++  if(!existsSync(path))continue
++  const raw=read(path),city=new CityMap(raw,t.id),tiles=new Set(raw.tiles)
++  for(const s of t.stations){
++   const key=t.id+'|'+s.name
++   const door=city.places.find(p=>p.kind==='station'&&p.name===s.name)?.door
++   if(!door||stops.has(key)||!city.hasLatLon(s.lat,s.lon))continue
++   const {x,y}=door
++   if(![x,y].every(Number.isFinite))continue
++   // The Lublin index alone contains no collision data. Read only the
++   // installed tiles around the door, using the map decoder without fetch.
++   if(raw.tile){
++    const size=raw.tile*m
++    for(let i=Math.floor((x-8)/size);i<=Math.floor((x+8)/size);i++)
++     for(let j=Math.floor((y-8)/size);j<=Math.floor((y+8)/size);j++){
++      const path=root+'/'+t.id+'/'+i+'_'+j+'.json'
++      if(tiles.has(i+','+j)&&existsSync(path)){city.addTile(i,j,read(path));tiles.delete(i+','+j)}
++     }
++   }
++   if(!city.ready({x0:x-5,y0:y-5,x1:x+5,y1:y+5})||!city.isFree(x,y,4,4)||city.waterDepth(x,y))continue
++   const p=city.toLatLon(x,y)
++   if(km(p,s)>0.25)continue
++   const box=[city.minX,city.minY,city.width,city.height].map(n=>n/m)
++   const details={key,name:s.name,mapId:t.id,mapName:t.name,lat:p.lat,lon:p.lon}
++   stops.set(key,{code:'regional:'+key,details,point:{m:t.id,x,y,s:m},box})
++  }
++ }
++ for(const {from,to} of w.edges)if(stops.has(from)&&stops.has(to)){
++  edges.add(JSON.stringify([from,to]));edges.add(JSON.stringify([to,from]))
++ }
++ for(const a of stops.values()){
++  const candidates=[...stops.values()].filter(b=>a!==b).map(b=>({b,d:km(a.details,b.details)}))
++   .filter(({d})=>d>0.3&&d<=WOZNICA.maksKm).sort((a,b)=>a.d-b.d)
++  for(const [index,{b,d}] of candidates.entries()){
++   const train=edges.has(JSON.stringify([a.details.key,b.details.key]))
++   if(!train && index>=WOZNICA.bliskichDoWyboru && !(d>=WOZNICA.srednioOdKm&&d<=WOZNICA.srednioDoKm))continue
++   routes.push({a,b,d,vehicle:train?'train':'coach'})
++  }
++ }
++ return {stops,routes}
++}
++export function catalog(data=installed()){
++ const values=[...data.stops.values()]
++ const links=[]
++ for(const p of read('src/porty/porty.json')){
++  if(p.virtual||p.annex||!p.doors[0])continue
++  const stop=values.find(s=>km(s.details,p.doors[0])<0.08)
++  if(stop)links.push('('+q(p.id)+','+q(stop.code)+')')
++ }
++ if(!data.routes.length)throw Error('Brak zweryfikowanych połączeń')
++ return [
++  'begin;set local standard_conforming_strings=on;set local search_path=port_l09_private,pg_catalog;',
++  'insert into station(code,landing,walk_bounds) values '+values.map(s=>'('+q(s.code)+','+q(JSON.stringify(s.point))+',array['+s.box.join(',')+'])').join(',\n')+';',
++  'insert into n34_stop values '+values.map(s=>'('+q(s.code)+','+q(JSON.stringify(s.details))+')').join(',\n')+';',
++  links.length?'insert into n34_link select p.code,q.code from (values '+links.join(',')+') l(port,stop) join station p on p.code=l.port join n34_stop q on q.code=l.stop join walk_region w on w.station_code=p.code and w.map_id=q.details->>\'mapId\';':'',
++  'insert into n26_route values '+data.routes.map(({a,b,d,vehicle})=>'('+[a.code,b.code,b.details.key,vehicle,d,a.details.name,b.details.name,1].map(q).join(',')+')').join(',\n')+';',
++  'commit;'
++ ].join('\n')
++}
++if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)console.log(catalog())
+diff --git a/scripts/siec/plac.mjs b/scripts/siec/plac.mjs
+new file mode 100644
+index 00000000..bea3ca0e
+--- /dev/null
++++ b/scripts/siec/plac.mjs
+@@ -0,0 +1,27 @@
++// Courtyard of the fallback hall. Local scene dimensions, not a reconstruction of runway geometry.
++import { readFileSync,writeFileSync } from 'node:fs'
++const catalog=JSON.parse(readFileSync('public/artillery/swiat.json'))
++const ports=JSON.parse(readFileSync('src/porty/porty.json'))
++for(const p of ports.filter(p=>p.annex)){
++ const [,,lat,lon]=catalog.lotniska.find(x=>x[0]===p.annex)
++ const mx=111412.84*Math.cos(lat*Math.PI/180),my=111132.954-559.822*Math.cos(2*lat*Math.PI/180)
++ const width=460,mid=width,unit=2
++ const b={minLat:lat-mid/(2*my),maxLat:lat+mid/(2*my),minLon:lon-mid/(2*mx),maxLon:lon+mid/(2*mx)}
++ const pt=(x,y)=>[mid+x*unit,mid+y*unit]
++ const rect=(x,y,w,h)=>[...pt(x,y),2*w,0,0,2*h,-2*w,0]
++ const buildings=[],posts=[],areas=[['paved',rect(-18,-16,36,32)]]
++ for(const sign of [-1,1]){
++  for(let i=-3;i<=3;i++){
++   const x=i*27-10,y=sign>0?19:-36
++   buildings.push([[rect(x,y,20,17)],0,0,0])
++   posts.push(pt(x,sign*11))
++  }
++  for(const s of [-1,1]) areas.push(['paved',rect(sign>0?22:-44,s>0?5:-12,22,7)])
++ }
++ const map={v:1,huntTowns:[],unitsPerM:unit,w:width,h:width,x0:0,y0:0,bounds:b,
++  origin:{lon:b.minLon,lat:b.maxLat,lat0:lat},boundary:[rect(-230,-230,width,width)],areas,buildings,posts,pois:[],
++  lines:[['medium',0,[...pt(-230,0),920,0],0],['minor',0,[...pt(15,-230),0,920],0]]}
++ p.doors=[{lat,lon}];p.bounds=b
++ writeFileSync('public/'+p.path,JSON.stringify(map)+'\n')
++}
++writeFileSync('src/porty/porty.json',JSON.stringify(ports,null,2)+'\n')
+diff --git a/scripts/siec/rezonans.mjs b/scripts/siec/rezonans.mjs
+new file mode 100644
+index 00000000..28bd0bcf
+--- /dev/null
++++ b/scripts/siec/rezonans.mjs
+@@ -0,0 +1,17 @@
++// Fixed UTC windows. Only the server clock selects the current event.
++const DAY=86400000,WEEK=7*DAY
++export const epoch=Date.UTC(2026,11,26,10)
++export function windowAt(now,start=epoch,duration=DAY){
++ if(!Number.isSafeInteger(start)||!Number.isFinite(now)||duration<=0||duration>WEEK)throw Error('Nieprawidłowy kalendarz.')
++ const week=Math.max(-1,Math.floor((now-start)/WEEK))
++ const from=start+week*WEEK,until=from+duration
++ return {week,from,until,next:from+WEEK,active:week>=0&&now<until}
++}
++export function resonance(now,port,calendar){
++ if(!calendar)return null
++ const {week,from,until,next,active}=windowAt(now,calendar.start,calendar.duration)
++ const destinations=calendar.destinations.filter(id=>id!==port)
++ if(!destinations.length)return null
++ const target=w=>destinations[Math.max(w,0)%destinations.length]
++ return {to:target(week),from,until,next,active,nextTo:target(week+1)}
++}
+diff --git a/scripts/siec/routes.mjs b/scripts/siec/routes.mjs
+new file mode 100644
+index 00000000..4a1986a6
+--- /dev/null
++++ b/scripts/siec/routes.mjs
+@@ -0,0 +1,20 @@
++import {courtyard} from './dziedziniec.mjs'
++import {read,ports,world,itinerary,mountable} from './transport.mjs'
++export {ports,world}
++export const generated=new Map(world.map(p=>['/'+p.path,p]))
++const rad=Math.PI/180
++export function landing(id){
++ const p=ports.get(id),{lat,lon}=p.doors[0],{origin:o}=p.virtual?courtyard(p):read('public/'+p.path)
++ const s=1.92
++ return {m:p.map,s,x:(lon-o.lon)*111412.84*Math.cos(o.lat0*rad)*s,y:(o.lat-lat)*(111132.954-559.822*Math.cos(2*o.lat0*rad))*s}
++}
++
++// Keep the original route first for saves and pilots. Index each undirected plan once at startup.
++export const routes=[...read('src/porty/szlaki.json'),...read('src/porty/szlaki-siec.json')].flatMap(spec=>{
++ const r=itinerary(spec)
++ if(!mountable(r))throw Error('Nieprawidłowy szlak '+r.from+' → '+r.to)
++ return [r,{...r,from:r.to,to:r.from,legs:r.legs.toReversed().map(l=>({...l,to:l.from,from:l.to}))}]
++})
++const byOrigin=Map.groupBy(routes,r=>r.from)
++export const pathsFrom=id=>byOrigin.get(id)??[]
++export const pathBetween=(a,b)=>pathsFrom(a).find(r=>r.to===b)
+diff --git a/scripts/siec/szlaki.mjs b/scripts/siec/szlaki.mjs
+new file mode 100644
+index 00000000..fff5778b
+--- /dev/null
++++ b/scripts/siec/szlaki.mjs
+@@ -0,0 +1,122 @@
++// Offline only. node scripts/siec/szlaki.mjs [--check]
++// Natural Earth land polygons are already bundled with the game's world-atlas dependency.
++import {feature} from 'topojson-client'
++import {writeFileSync} from 'node:fs'
++import {read,terminals,stations,piers,ferries,itinerary,distance,mountable} from './transport.mjs'
++import {WOZNICA} from '../../src/content/pociagi.ts'
++import {PROM} from '../../src/content/porty.ts'
++import assert from 'node:assert/strict'
++
++const atlas=read('node_modules/world-atlas/land-10m.json')
++const polygons=feature(atlas,atlas.objects.land).features.flatMap(f=>f.geometry.coordinates)
++const bands=new Map()
++const band=y=>Math.floor(y*10)
++for(const [id,polygon] of polygons.entries()){
++ for(const ring of polygon)for(let i=1;i<ring.length;i++){
++  const [x,y]=ring[i-1],[u,v]=ring[i]
++  for(let n=band(Math.min(y,v));n<=band(Math.max(y,v));n++){
++   if(!bands.has(n))bands.set(n,[])
++   bands.get(n).push({x,y,u,v,id})
++  }
++ }
++}
++function land(lat,lon){
++ const ids=new Set()
++ for(const {x,y,u,v,id} of bands.get(band(lat))??[]){
++  if(y>lat!==v>lat&&lon<(u-x)*(lat-y)/(v-y)+x){
++   if(ids.has(id))ids.delete(id)
++   else ids.add(id)
++  }
++ }
++ return ids.values().next().value
++}
++const air=[...terminals.values()].map(p=>({...p,land:land(p.lat,p.lon)})).filter(p=>p.land!=null)
++const hubs=[...stations.values()].map(p=>({...p,land:land(p.lat,p.lon)})).filter(p=>p.land!=null)
++
++// Reject water crossings. A ferry quay itself can be just offshore at the atlas resolution.
++// This checks a straight-line approximation, not the geometry of a road or rail track.
++function overLand(a,b,km){
++ if(b.land!=null&&a.land!==b.land)return false
++ const steps=Math.max(2,Math.ceil(km/3))
++ const delta=(b.lon-a.lon+540)%360-180
++ for(let i=1;i<steps;i++){
++  const lat=a.lat+(b.lat-a.lat)*i/steps,lon=(a.lon+delta*i/steps+540)%360-180
++  if(land(lat,lon)!==a.land)return false
++ }
++ return true
++}
++function nearby(point,sources,limit){
++ return sources.filter(s=>Math.abs(s.lat-point.lat)*110<=limit)
++  .map(s=>({s,km:distance(s,point)})).filter(({km})=>km>0&&km<=limit)
++  .sort((a,b)=>a.km-b.km).filter(({s,km})=>overLand(s,point,km)).map(o=>o.s)
++}
++const candidates=[]
++function consider(a,b,spec){
++ const km=distance(a,b)
++ if(km<WOZNICA.dalekoOdKm)return
++ const plan={from:a.id,to:b.id,...spec}
++ if(a.land!==b.land&&spec.pier!=null)plan.island=true
++ const path=itinerary(plan)
++ // Even after paying for a mount a new pilot account must be able to afford a return.
++ if(!mountable(path)||path.price>13500)return
++ if(path.legs.reduce((s,l)=>s+l.km,0)>km*1.6)return
++ candidates.push({plan,price:path.price})
++}
++
++// Use only actual intercity hubs and one optional change. The same journey may
++// include the last mile to a pier and an OSM ferry.
++const approaches=new Map()
++for(const hub of hubs){
++ const links=nearby(hub,air,WOZNICA.srednioDoKm).slice(0,2).map(p=>({p,rail:[hub.name]}))
++ approaches.set(hub,links)
++}
++const train=new Map(hubs.map(h=>[h,nearby(h,hubs,WOZNICA.maksKm).filter(x=>distance(h,x)>=WOZNICA.dalekoOdKm)]))
++for(const a of hubs){
++ for(const b of train.get(a)){
++  for(const origin of approaches.get(a).filter(o=>o.rail.length===1)){
++   const via=[a.name,b.name]
++   approaches.get(b).push({p:origin.p,rail:via})
++   for(const c of [b,...train.get(b)]){
++    for(const {p,rail} of approaches.get(c)){
++     if(rail.length===1&&origin.p.id<p.id)consider(origin.p,p,{rail:c===b?via:[...via,c.name]})
++    }
++   }
++  }
++ }
++}
++const quays=new Map()
++function access(id){
++ if(quays.has(id))return quays.get(id)
++ const pier=piers.get(id)
++ const local=nearby(pier,air,WOZNICA.dalekoOdKm).slice(0,2)
++ const rail=nearby(pier,hubs,WOZNICA.srednioDoKm).slice(0,1).flatMap(h=>approaches.get(h).filter(o=>o.rail.length>1))
++ const result={local,rail}
++ quays.set(id,result)
++ return result
++}
++for(const {a,b} of ferries.values()){
++ const x=access(a),y=access(b)
++ for(const p of x.local)for(const q of y.local)consider(p,q,{pier:a,landing:b})
++ for(const {p,rail} of x.rail)for(const q of y.local)consider(p,q,{rail,pier:a,landing:b})
++ for(const {p,rail} of y.rail)for(const q of x.local)consider(p,q,{rail,pier:b,landing:a})
++}
++
++// Preserve the pilot itinerary, then add affordable routes in both directions.
++// Prefer new endpoints before adding the second and third choices at a busy hall.
++const used=new Set(),degree=new Map(),output=[]
++function add(plan){
++ const {from,to}=plan,key=[from,to].sort().join('/')
++ if(used.has(key)||[from,to].some(id=>degree.get(id)>=PROM.maksKierunkow))return
++ used.add(key)
++ for(const id of [from,to])degree.set(id,(degree.get(id)??0)+1)
++ output.push(plan)
++}
++for(const plan of read('src/porty/szlaki.json'))add(plan)
++output.length=0
++candidates.sort((a,b)=>a.price-b.price)
++for(const {plan} of candidates)if(!degree.has(plan.from)&&!degree.has(plan.to))add(plan)
++for(const {plan} of candidates)add(plan)
++const file='src/porty/szlaki-siec.json'
++if(process.argv.includes('--check'))assert.deepEqual(output,read(file))
++else writeFileSync(file,'[\n'+output.map(p=>'  '+JSON.stringify(p)).join(',\n')+'\n]\n')
++console.log('Nowe pary',output.length,'w tym kolej',output.filter(x=>x.rail).length,'kolej i prom',output.filter(x=>x.rail&&x.pier!=null).length,'łącznie stacji',degree.size)
+diff --git a/scripts/siec/transport.mjs b/scripts/siec/transport.mjs
+new file mode 100644
+index 00000000..c7274011
+--- /dev/null
++++ b/scripts/siec/transport.mjs
+@@ -0,0 +1,63 @@
++// Inputs shared by the offline planner and the server. No prices or times from a client.
++import {readFileSync} from 'node:fs'
++import {katalog} from '../../src/porty/swiat.ts'
++import {DUZE_MIASTA,POCIAG,WOZNICA} from '../../src/content/pociagi.ts'
++import {PROM} from '../../src/content/porty.ts'
++
++export const read=file=>JSON.parse(readFileSync(file))
++export const ports=new Map(read('src/porty/porty.json').map(p=>[p.id,p]))
++export const world=katalog(read('src/porty/wezly.json'))
++for(const p of world)ports.set(p.id,p)
++export const terminals=new Map([...ports.values()].map(p=>[p.id,{id:p.id,name:p.name,...p.doors[0]}]))
++
++const {porty,linie}=read('public/porty.json')
++export const piers=new Map(porty.map(([id,name,lat,lon])=>[id,{id,name,lat,lon}]))
++export const ferries=new Map()
++for(const [a,b,km] of linie){
++ const key=a<b?a+'/'+b:b+'/'+a
++ if(!ferries.has(key)||ferries.get(key).km>km)ferries.set(key,{a,b,km})
++}
++
++// Same intercity destinations as coachOffers (src/travel.ts).
++const {lublin:regional}=read('data/towns.json')
++const hub=regional.find(s=>/główny/i.test(s.name))??regional[0]
++export const stations=new Map(DUZE_MIASTA.map(({nazwa:name,lat,lon})=>[name,{name,lat,lon}]))
++if(hub)stations.set(hub.name,hub)
++const rad=Math.PI/180
++export function distance(a,b){
++ return Math.ceil(12742*Math.asin(Math.min(1,Math.sqrt(Math.sin((a.lat-b.lat)*rad/2)**2+
++  Math.cos(rad*a.lat)*Math.cos(rad*b.lat)*Math.sin((a.lon-b.lon)*rad/2)**2))))
++}
++function leg(a,b,mode,km=distance(a,b)){
++ const statek=mode==='ferry',train=mode==='train'
++ const rule=statek?PROM:train?POCIAG:WOZNICA
++ const round=statek?PROM.zaokraglenie:WOZNICA.zaokraglenie
++ if(!(km>0)||!Number.isFinite(km))throw Error('Nieprawidłowa długość odcinka.')
++ return {from:a.name,to:b.name,km,statek,train,price:Math.ceil((rule.oplata+km*rule.zaKm)/round)*round,
++  duration:Math.round(3600000*km/rule.kmh)}
++}
++export function itinerary({from,to,rail,pier,landing,island=false}){
++ const a=terminals.get(from),d=terminals.get(to)
++ const legs=[]
++ let here=a
++ if(rail){
++  for(const [i,name] of rail.entries()){
++   const station={...stations.get(name),name:'Dworzec · '+name}
++   legs.push(leg(here,station,i?'train':'coach'))
++   here=station
++  }
++ }
++ if(pier!=null){
++  const line=ferries.get(pier<landing?pier+'/'+landing:landing+'/'+pier)
++  if(!line)throw Error('Brak linii promowej. Odśwież szlaki.')
++  const b=piers.get(pier),c=piers.get(landing)
++  const quay=(p,near)=>p.name===near.name?{...p,name:'Przystań · '+p.name}:p
++  const start=quay(b,here),end=quay(c,d)
++  legs.push(leg(here,start,'coach'),leg(start,end,'ferry',line.km))
++  here=end
++ }
++ legs.push(leg(here,d,'coach'))
++ const km=distance(a,d),price=legs.reduce((s,l)=>s+l.price,0)
++ return {from,to,km,island,legs,price}
++}
++export const mountable=path=>path.km>400||path.island&&path.legs.some(l=>l.statek)
+diff --git a/src/map/CityMap.ts b/src/map/CityMap.ts
+index 2678e224..454717b9 100644
+--- a/src/map/CityMap.ts
++++ b/src/map/CityMap.ts
+@@ -1538,10 +1538,15 @@ export class CityMap {
+     return c;
+   }
+ 
++  /** Same deterministic road order as query, without collecting buildings and areas. */
++  queryLines(box: Box) {
++    return [...this.lineGrid.query(box)].sort((a, b) => a.id - b.id);
++  }
++
+   query(box: Box) {
+     return {
+       areas: [...this.areaGrid.query(box)].sort((a, b) => a.id - b.id),
+-      lines: [...this.lineGrid.query(box)].sort((a, b) => a.id - b.id),
++      lines: this.queryLines(box),
+       buildings: [...this.buildingGrid.query(box)].sort((a, b) => a.id - b.id),
+     };
+   }
+diff --git a/src/objects/Player.ts b/src/objects/Player.ts
+index 88075944..5e154082 100644
+--- a/src/objects/Player.ts
++++ b/src/objects/Player.ts
+@@ -39,6 +39,7 @@ export class Player extends Phaser.GameObjects.Sprite {
+   immersion = 0; // visual waterline in map pixels
+   lift = 0; // projected px only, never fed back to movement
+   poRanie?: () => void;
++  poUtracieHp?: (ile:number) => void;
+   hp = PLAYER.maxHp;
+   /** Remaining player-controlled path after login or rescue, independent of game time. */
+   ochronaM = 0;
+@@ -150,7 +151,7 @@ export class Player extends Phaser.GameObjects.Sprite {
+     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (damage - fromExtra));
+     // The hero's wounds: red numbers sinking from him, never the star of his own blows (ui/comicBurst.ts).
+     const rana = przed - this.hp - this.extra;
+-    if (rana > 0) this.poRanie?.();
++    if (rana > 0) { this.poRanie?.(); this.poUtracieHp?.(rana); }
+     if (comicHud && live() && rana > 0) comicBurst(this.scene, this.x, this.y, 'rana', rana, { nad: 18 });
+     this.invulnerableUntil = now + PLAYER.hurtInvulnerable;
+     this.ochronaFaliDo = now + (ochronaFali ?? PLAYER.hurtInvulnerable);
+@@ -174,9 +175,11 @@ export class Player extends Phaser.GameObjects.Sprite {
+   drain(n: number) {
+     if (this.ochronaM || this.isDead || n <= 0) return;
+     this.poRanie?.();
++    const before = this.hp + this.extra;
+     const fromExtra = Math.min(this.extra, n);
+     this.extra -= fromExtra;
+     this.hp = Math.max(Math.min(this.minHp, this.hp), this.hp - (n - fromExtra));
++    this.poUtracieHp?.(before-this.hp-this.extra);
+   }
+ 
+   heal(amount: number) {
+diff --git a/src/pojazdy/rowerzysci.ts b/src/pojazdy/rowerzysci.ts
+index 86383ed2..dc6c6030 100644
+--- a/src/pojazdy/rowerzysci.ts
++++ b/src/pojazdy/rowerzysci.ts
+@@ -61,7 +61,7 @@ export class Rowerzysci {
+   private dobierz(city:CityMap,p:Punkt,ludzie:Punkt[],wolne:Wolne){
+     const R=155*M, {x,y}=p;
+     const trasy=[];
+-    for(const l of city.query({x0:x-R,y0:y-R,x1:x+R,y1:y+R}).lines){
++    for(const l of city.queryLines({x0:x-R,y0:y-R,x1:x+R,y1:y+R})){
+       if(l.bridge||l.elevated||!['major','medium','minor','pedestrian'].includes(l.kind))continue;
+       for(let i=2;i<l.pts.length;i+=2){
+         const id='bike:'+l.id+':'+i;
+@@ -93,7 +93,12 @@ export class Rowerzysci {
+     const ok=(x:number,y:number)=>city.dlaPojazdu(x,y,0)&&wolne(x,y);
+     if(now>this.kolejne){
+       this.kolejne=now+1200;
+-      this.drzwi=city.places.map(t=>t.door).filter(t=>odleglosc(t,p)<240*M);
++      this.drzwi.length=0;
++      const radius=240*M;
++      for(const {door} of city.places){
++        if(Math.abs(door.x-p.x)<radius && Math.abs(door.y-p.y)<radius && odleglosc(door,p)<radius)
++          this.drzwi.push(door);
++      }
+       this.lista=this.lista.filter(r=>odleglosc(r,p)<200*M);
+       if(this.lista.length<3)this.dobierz(city,p,ludzie,ok);
+     }
+diff --git a/src/pojazdy/stacje.ts b/src/pojazdy/stacje.ts
+index a7648481..4322eb0e 100644
+--- a/src/pojazdy/stacje.ts
++++ b/src/pojazdy/stacje.ts
+@@ -13,9 +13,14 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
+   const x0=i*krok,y0=j*krok,x1=x0+krok,y1=y0+krok;
+   const w=(p:Punkt)=>p.x>=x0 && p.x<x1 && p.y>=y0 && p.y<y1;
+   const srodek={x:x0+krok/2,y:y0+krok/2};
+-  const cele=[...city.rentals.filter(w),...city.places.filter(p=>p.kind==='station'&&w(p.door)).map(p=>p.door)];
++  // One snapshot per planned cell. Include neighbours across the seam:
++  // the largest clearance is 26 px, and the two side probes need 8 + 14.
++  const near=(p:Punkt)=>p.x>=x0-26 && p.x<=x1+26 && p.y>=y0-26 && p.y<=y1+26;
++  const miejsca=city.places.filter(t=>near(t.door));
++  const tablice=city.tablice.filter(near);
++  const cele=[...city.rentals.filter(w),...miejsca.filter(p=>p.kind==='station'&&w(p.door)).map(p=>p.door)];
+   const opcje=[], lampy:Punkt[]=[];
+-  for(const l of city.query({x0,y0,x1,y1}).lines){
++  for(const l of city.queryLines({x0,y0,x1,y1})){
+     const typ=drogi.indexOf(l.kind);
+     if(typ<0 || l.elevated || l.bridge) continue;
+     const a=l.pts;
+@@ -28,7 +33,8 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
+         if(len<.01) continue;
+         for(;t<len;t+=skok){
+           const d=(l.width/2+2*M)*bok;
+-          lampy.push({x:a[n-2]+(dx*t-dy*d)/len,y:a[n-1]+(dy*t+dx*d)/len});
++          const lampa={x:a[n-2]+(dx*t-dy*d)/len,y:a[n-1]+(dy*t+dx*d)/len};
++          if(near(lampa)) lampy.push(lampa);
+           bok=-bok;
+         }
+         t-=len;
+@@ -64,10 +70,10 @@ function stojak(city:CityMap,i:number,j:number):Stacja|undefined {
+       const q=obok(od);
+       if(Math.min(q.x-x0,x1-q.x,q.y-y0,y1-q.y)<17) continue;
+       if(lampy.some(t=>odleglosc(t,q)<22)) continue;
+-      if(city.tablice.some(t=>odleglosc(t,q)<26)||city.places.some(t=>odleglosc(t.door,q)<25)) continue;
++      if(tablice.some(t=>odleglosc(t,q)<26)||miejsca.some(t=>odleglosc(t.door,q)<25)) continue;
+       if(![-8,0,8].every(r=>{
+         const {x,y}=bok(q,kat,r);
+-        return boardSpace(city,x,y)&&city.dlaPojazdu(x,y,0);
++        return boardSpace(city,x,y,miejsca)&&city.dlaPojazdu(x,y,0);
+       })) continue;
+       // Leave a walkable path from the lane, including both ends.
+       let ok=true;
+diff --git a/src/porty/cele.ts b/src/porty/cele.ts
+new file mode 100644
+index 00000000..f8c6f22e
+--- /dev/null
++++ b/src/porty/cele.ts
+@@ -0,0 +1,22 @@
++/** Only player actions travel over the wire. Coordinates and rewards belong to the simulation. */
++export interface MissionAction {
++  id:string;
++  mission:string;
++  op:'accept'|'clue'|'answer'|'stage'|'finish';
++  stage:number;
++  value?:string;
++}
++
++export class PendingMissions {
++  private pending=new Map<string,MissionAction>();
++  add(mission:string,op:MissionAction['op'],stage:number,value?:string) {
++    const id=crypto.randomUUID();
++    this.pending.set(id,{id,mission,op,stage,value});
++  }
++  snapshot() {
++    return this.pending.size ? [...this.pending.values()] : undefined;
++  }
++  confirm(batch?:MissionAction[]) {
++    for(const action of batch ?? []) this.pending.delete(action.id);
++  }
++}
+diff --git a/src/porty/index.ts b/src/porty/index.ts
+index 1a99c853..c29db5d7 100644
+--- a/src/porty/index.ts
++++ b/src/porty/index.ts
+@@ -1,8 +1,13 @@
+-import {archiwum,para,wezly,przewoznik} from './dostep'
++import {resumePoint,resumeRegion} from './wznowienie'
++import {archiwum,para,wezly,przewoznik,drogaZeStacji} from './dostep'
++import {Rejestr,lokalnie,siecPortow} from './rejestr'
+ import {session,saveNow} from '../quests'
++import {stanGry} from '../stanGry'
+ import {poziomPostaci} from '../content/historia'
+ import {unlocked} from '../kampania/gra/szczelina/przebieg'
+-import {getMap} from '../travel'
++import {getMap,getSurfaceMap,nameWorldMap,worldInfo} from '../travel'
++import {punktPamieci} from '../content/miejscaPamieci'
++import {worldCovered} from '../map/world'
+ import {PX_PER_M as M,type CityMap} from '../map/CityMap'
+ import type {InteractionTarget} from '../interaction'
+ import type {DialogRequest,QuestInfo} from '../scenes/GameScene'
+@@ -16,6 +21,7 @@ import {OSTROSC} from '../screen'
+ 
+ type XY={x:number;y:number}
+ type Host={
++ coach:(origin:string,name:string)=>void
+  sc:Phaser.Scene; city:CityMap; player:Player; dialog:(d:DialogRequest)=>void
+  toast:(t:string)=>void; can:()=>boolean; ready:()=>boolean; windowOpen:()=>boolean; save:()=>Promise<unknown>; hold:(v:boolean)=>void
+  hala:(v:boolean)=>void; restart:(city:CityMap)=>void; hud:()=>void
+@@ -37,7 +43,12 @@ function wejscie(c:CityMap,p:Port,i=0){
+  const a=xy(c,p.doors[i])
+  return c.isFree(a.x,a.y,4,4)?a:c.freeNear(a.x,a.y)
+ }
++// Tied to this visit, never reused for another pilot account. The server
++// resumes at its own station after login, where the carrier remains available.
++const przystanki=new WeakMap<F07,{p:Port;door:{lat:number;lon:number}}>()
++const wznowiony=new WeakMap<F07,string>()
+ export class Porty{
++ private net?:Rejestr
+  private dead=false
+  private pending=false
+  private modal?:HTMLIFrameElement
+@@ -46,9 +57,94 @@ export class Porty{
+  private get f(){return session.story.f07}
+  private get s(){return session.story.piec?.szczelina}
+  constructor(private h:Host){
+-  h.sc.events.once('shutdown',()=>{this.dead=true;this.modal?.remove();this.tag?.destroy()})
++  if(siecPortow&&(lokalnie||session.portL09)&&this.f?.odebrano){
++   this.net=new Rejestr({
++    safe:()=>!this.dead&&this.h.can()&&!h.player.level&&this.open,
++    alive:()=>!this.dead,hud:h.hud,error:h.toast,lock:h.hold,
++    prepareStation:async (stop,walk)=>{
++     const {m}=stop.point
++     if(!worldInfo().stops.has(m+'|'+stop.name))throw Error('Brak mapy docelowej stacji.')
++     const city=await getMap(m)
++     const point=await resumePoint(city,walk,M)??await resumePoint(city,stop.point,M)
++     if(!point)throw Error('Stacja jest niedostępna.')
++     return ()=>{
++      przystanki.delete(this.f!)
++      wznowiony.set(this.f!,city.id)
++      this.arrive(city,point,{name:stop.name,country:''},stop.name)
++     }
++    },
++    prepare:async (p,walk)=>{
++     const stop=await this.worldStop(p)
++     if(stop)return ()=>this.atStop(p,stop)
++     if(!p.virtual&&walk&&walk.m!==p.map){
++      const region=await resumeRegion(walk,M,p.bounds,
++       id=>id==='lublin'||worldInfo().world.towns.some(t=>t.id===id),getMap,getSurfaceMap)
++      if(region)return ()=>{
++       przystanki.delete(this.f!)
++       wznowiony.set(this.f!,region.city.id)
++       this.arrive(region.city,region.point,p)
++      }
++     }
++     const city=await getMap(p.map)
++     const saved=!p.virtual&&await resumePoint(city,walk,M)
++     if(saved)return ()=>{
++      przystanki.delete(this.f!)
++      this.arrive(city,saved,p)
++     }
++     const point=wejscie(city,p)
++     await city.ensure(point.x,point.y,420*M)
++     if(!city.isFree(point.x,point.y,4,4)||city.waterDepth(point.x,point.y)||dyst(point,xy(city,p.doors[0]))>16)throw Error('Przystań niedostępna.')
++     return ()=>{
++      przystanki.delete(this.f!)
++      this.arrive(city,point,p,p.virtual?p.name+' · Brak potwierdzonej drogi. Pieczęć działa w hali.':undefined)
++     }
++    }
++   })
++   h.sc.events.once('create',()=>void this.net?.resume())
++  }
++  h.sc.events.once('shutdown',()=>{this.dead=true;this.net?.close();this.modal?.remove();this.tag?.destroy()})
+  }
++ // The server owns departure, elapsed time, arrival and cancellation.
++ get regional(){return !!this.net?.regional}
++ get canDepart(){return !!this.net&&!this.net.frozen&&!this.dead}
++ resumeTravel(){return this.net?.resume()}
+  private get open(){if(!this.f&&import.meta.env.VITE_F07==='0')return false;const p=this.s?.progress;return !!p&&Array.isArray(p.marks)&&unlocked(p,poziomPostaci(session.exp))&&!this.h.city.loch}
++ private async worldStop(p:Port){
++  if(!p.virtual)return null
++  // The isolated pilot has no access to the public world archive. An explicit
++  // same-origin archive can be supplied. Prepared maps still work offline.
++  const surface=async(lat:number,lon:number)=>{
++   const c=await getSurfaceMap(lat,lon)
++   if(mapyPortow.get(c.id)?.virtual || (lokalnie&&c.id.startsWith('w:')&&!new URLSearchParams(location.search).get('world')))throw Error()
++   return c
++  }
++  let timer:number|undefined
++  try{
++   return await Promise.race([
++    drogaZeStacji(p,surface,M,(c,q)=>{
++     const {lat,lon}=c.toLatLon(q.x,q.y)
++     return !!punktPamieci(c,q.x,q.y) || c.id.startsWith('w:')&&!worldCovered(c,lat,lon)
++    }),
++    new Promise<null>(resolve=>{timer=window.setTimeout(()=>resolve(null),8500)})
++   ])
++  }catch{return null}finally{clearTimeout(timer)}
++ }
++ private atStop(p:Port,stop:NonNullable<Awaited<ReturnType<typeof drogaZeStacji>>>){
++  if(this.dead||!this.f)return
++  const {city,point,door}=stop
++  przystanki.set(this.f,{p,door})
++  if(city.id.startsWith('w:'))nameWorldMap(city.id,p.name)
++  this.arrive(city,point,p,p.name+' · Przewoźnik czeka tu na powrót do hali.')
++ }
++ private async wyjdz(p:Port){
++  if(this.dead||this.pending||!this.h.can()||this.net?.frozen||this.h.player.level)return
++  this.pending=true;this.h.hold(true)
++  const stop=await this.worldStop(p)
++  if(this.dead)return
++  if(stop)return this.atStop(p,stop)
++  this.pending=false;this.h.hold(false)
++  this.h.toast('Nie ma potwierdzonej drogi. Możesz wrócić pieczęcią w hali.')
++ }
+  private near(){
+   const {city,player}=this.h
+   const local=mapyPortow.get(city.id)
+@@ -58,6 +154,8 @@ export class Porty{
+   // A distant active F07 goal still needs a direction outside the local cells.
+   if(!candidates.length)candidates.push(porty[0])
+   const sites=candidates.flatMap(p=>p.doors.map((g,i)=>({p,i,a:xy(city,g)})))
++  const stop=this.f&&przystanki.get(this.f)
++  if(stop&&!local?.virtual)sites.push({p:stop.p,i:0,a:xy(city,stop.door)})
+   const best=sites.sort((u,v)=>dyst(u.a,player)-dyst(v.a,player))[0]
+   if((!best.p.virtual||local?.virtual)&&dyst(best.a,player)<100)best.a=wejscie(city,best.p,best.i)
+   return best
+@@ -71,6 +169,10 @@ export class Porty{
+   const n=this.near()
+   return dyst(n.a,this.h.player)<40?n.a:{x:this.h.player.x,y:this.h.player.y}
+  }
++ powrotDoHali():QuestInfo|undefined{
++  const stop=this.f&&przystanki.get(this.f)
++  if(stop)return {id:'przewoznik',main:false,title:stop.p.name,text:'Przewoźnik · powrót do hali',pos:xy(this.h.city,stop.door),color:'#f9ce70'}
++ }
+  goal():QuestInfo|undefined{
+   const f=this.f
+   if(!this.open)return
+@@ -159,7 +261,7 @@ export class Porty{
+  }
+  targets():InteractionTarget[]{
+   const {player}=this.h
+-  if(!this.open||this.pending||player.level||player.isDead)return []
++  if(!this.open||this.net?.frozen||this.pending||player.level||player.isDead)return []
+   const f=this.f
+   const n=this.near()
+   if(f?.dojazd&&!f.dojazd.used){
+@@ -174,6 +276,12 @@ export class Porty{
+    if(dyst(door,player)<140&&this.archiveOpen())return [{...door,id:'f07-port',range:7*M,priority:true,kind:'talk',label:'☸  Archiwum · Bruno',run:()=>{if(dyst(door,player)<7&&this.h.can()&&this.f===f)this.bruno()}}]
+   }
+   const annex=mapyPortow.get(this.h.city.id)?.virtual
++  if(annex&&this.net&&f?.odebrano){
++   const exit={x:n.a.x+16*M,y:n.a.y}
++   if(dyst(exit,player)<dyst(n.a,player)&&dyst(exit,player)<140)
++    return [{...exit,id:'f07-exit',range:7*M,priority:true,kind:'talk',label:'Przewoźnik · wyjście do miasta',
++     run:()=>{if(dyst(exit,player)<=7)void this.wyjdz(n.p)}}]
++  }
+   const znak=f?.etap==='tablica'&&n.p.id===f.B
+   const a=f?n.a:this.contact()
+   if(dyst(a,player)>140)return []
+@@ -181,18 +289,48 @@ export class Porty{
+     if(!this.h.can()||player.level||this.pending||this.dead||this.f!==f||dyst(a,player)>7)return
+     if(!f)return this.eryk()
+     if(znak)return this.say('arrival',()=>this.say('sign',()=>this.commit({...f,etap:'archiwum'})))
++    const link=this.net?.connection
++    const coach=link&&link.port===n.p.id&&this.net?.regional&&session.l09Shops?link:undefined
+     if(f.odebrano&&f.dojazd?.used&&!f.dojazd.back&&n.p.id===f.A){
+-     return this.ask('Przewoźnik','Mam cię odwieźć tam, gdzie się spotkaliśmy?',['Wracamy','Wejdź do hali','Później'],i=>{
++     return this.ask('Przewoźnik','Mam cię odwieźć tam, gdzie się spotkaliśmy?',['Wracamy','Wejdź do hali',...(coach?['Pociągi i woźnice']:[]),'Później'],i=>{
+       if(!i)void this.shuttle(f,true)
+       if(i===1)this.hall(n.p)
++      if(i===2&&coach)this.h.coach(coach.key,coach.name)
+      })
+     }
++    if(coach)return this.ask('Przewoźnik',coach.name,['Wejdź do hali','Pociągi i woźnice','Później'],i=>{
++     if(i===0)this.hall(n.p)
++     if(i===1)this.h.coach(coach.key,coach.name)
++    })
+     this.hall(n.p)
+   }}]
+  }
++ private walked?:XY
++ private checking=false
++ private after=0
++ private checkpoint(t:number){
++  const p=this.net?.walkPort
++  const {city,player}=this.h
++  if(!p||p.virtual||this.pending||this.checking||this.dead||t<this.after||
++    player.level||player.isDead||stanGry.walka||this.h.windowOpen()||!this.h.ready()||
++    city.id.startsWith('w:')||mapyPortow.has(city.id))return
++  const {x,y}=player
++  if(this.walked&&dyst(this.walked,player)<150)return
++  // Only maintain a chain that starts inside the port's own regional overlap.
++  if(!this.walked){
++   const {lat,lon}=city.toLatLon(x,y),b=p.bounds
++   if(!this.resumedRegion&&(lat<b.minLat||lat>b.maxLat||lon<b.minLon||lon>b.maxLon))return
++  }
++  this.checking=true;this.after=t+4000
++  void this.h.save().then(ok=>{if(ok===true)this.walked={x,y}})
++   .catch(()=>{if(!this.dead)this.h.toast('Nie udało się potwierdzić zapisu marszu.')})
++   .finally(()=>{this.checking=false})
++ }
++ private get resumedRegion(){return this.f&&wznowiony.get(this.f)===this.h.city.id}
+  update(t:number){
+   if(t<this.next)return
+   this.next=t+180
++  if(this.net)this.checkpoint(t)
+   const k=this.targets()[0]
+   if(!k||dyst(k,this.h.player)>68){this.tag?.setVisible(false);return}
+   this.tag??=this.h.sc.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:'12px',fontStyle:'bold',stroke:'#21182a',strokeThickness:4,color:'#ffe3a3',resolution:2}).setOrigin(.5,1).setDepth(1e7)
+@@ -242,7 +380,8 @@ export class Porty{
+   this.pending=false
+   if(!this.dead){this.h.hud();end()}
+  }
+- private arrive(city:CityMap,point:XY,p:Port,title=p.name+' · '+p.country){
++ private arrive(city:CityMap,point:XY,p:Pick<Port,'name'|'country'>,title=p.name+' · '+p.country){
++  if(this.f&&wznowiony.get(this.f)!==city.id)wznowiony.delete(this.f)
+   this.pending=true
+   const h=this.h,fx=document.createElement('div')
+   fx.className='port-transfer';fx.textContent=title
+@@ -276,14 +415,16 @@ export class Porty{
+    {x:1420,y:449,napis:'Gniazdo zapisu',run:()=>this.gniazdo(p)},
+    {x:836,y:824,napis:'',run:()=>h.hala(false)}
+   ]
+-  if(p.id===this.f?.B&&!this.archiveOpen())cels.push({x:241,y:449,napis:'Archiwum',run:()=>this.bruno()})
++  if(this.net)cels.push({x:241,y:449,napis:'Przewoźnik',run:()=>void this.net?.open(p,'ship')})
++  else if(p.id===this.f?.B&&!this.archiveOpen())cels.push({x:241,y:449,napis:'Archiwum',run:()=>this.bruno()})
+   h.sc.scene.launch('port',{port:p.name,hero:{postac:session.look.postac,name:session.name,look:session.look},cels,
+-   stoi:()=>this.pending||h.windowOpen()||h.sc.scene.isPaused()||!!this.modal||!!document.querySelector('#accessible-dialog-title,#prompt,#shop,#chest'),
++   stoi:()=>this.pending||!!this.net?.frozen||h.windowOpen()||h.sc.scene.isPaused()||!!this.modal||!!document.querySelector('#accessible-dialog-title,#prompt,#shop,#chest'),
+    wyjdz:()=>h.hala(false)})
+   h.sc.scene.bringToTop('ui')
+   if(this.f?.etap==='archiwum')h.toast(this.archiveOpen()?'Bruno ma wejście od ulicy. Wyjdź i idź za znacznikiem.':'Archiwum · podejdź do lady po lewej.')
+  }
+  private panel(p:Port){
++  if(this.net)return void this.net.open(p,'routes')
+   const f=this.f!
+   if(p.id===f.A){
+    if(f.etap==='mira')return this.say('mira',()=>this.tune())
+@@ -320,6 +461,7 @@ export class Porty{
+   })
+  }
+  private gniazdo(p:Port){
++  if(this.net)return void this.net.open(p,'memory')
+   const f=this.f!
+   if(p.id===f.B&&f.etap==='alma')return this.say('alma',()=>this.show(p,'zapis'))
+   this.ask('Stroik',this.wpis()||cele[f.etap],['Zamknij'],()=>{})
+diff --git a/src/porty/lup.ts b/src/porty/lup.ts
+new file mode 100644
+index 00000000..07559501
+--- /dev/null
++++ b/src/porty/lup.ts
+@@ -0,0 +1,13 @@
++// This UUID was generated by D04 at death, before any D06 claim. Only the
++// server can create that event. Two disjoint 16-bit rolls, one per gold row.
++export function partyGold(deathId:string, rows:readonly {co:string;ile:number;szansa:number}[]) {
++  let total=0, index=0;
++  for (const row of rows) {
++    if (row.co!=='zloto') continue;
++    if (index>=2) throw Error('Nieobsługiwany katalog złota.');
++    const n=parseInt(deathId.slice(index*4,index*4+4),16);
++    if (n*100<row.szansa*65536) total+=row.ile;
++    index++;
++  }
++  return total;
++}
+diff --git a/src/porty/nagrody.ts b/src/porty/nagrody.ts
+new file mode 100644
+index 00000000..3aa0ac02
+--- /dev/null
++++ b/src/porty/nagrody.ts
+@@ -0,0 +1,16 @@
++// A claim is a request to draw from an already earned entitlement. The server
++// supplies the limit independently, even for an item split into several piles.
++export type Source = 'solo'|'floor'|'chest'|'gang'|'legend'|'fort'|'dragon'|'scene'|'rat'|
++  'mission'|'prologue'|'chapter'|'story'|'challenge'|'folk'|'arena'|'defence'|'riddle'|'discovery'|'request';
++export type RewardRef = {source:Source;key:string};
++export type RewardClaim = RewardRef & {id:string;amount:number};
++export function actionKey(journal:'extra'|'ruchy', seq:number) { return journal+':'+seq; }
++export class PendingRewards {
++  private queue = new Map<string,RewardClaim>();
++  collect(ref:RewardRef,amount:number){
++    const id=crypto.randomUUID();
++    this.queue.set(id,{source:ref.source,key:ref.key,id,amount});
++  }
++  snapshot(){return this.queue.size ? [...this.queue.values()] : undefined;}
++  confirm(paid?:readonly RewardClaim[]){for(const c of paid??[])this.queue.delete(c.id);}
++}
+diff --git a/src/porty/registry.ts b/src/porty/registry.ts
+index 95758be4..ede7d249 100644
+--- a/src/porty/registry.ts
++++ b/src/porty/registry.ts
+@@ -1,12 +1,19 @@
+ import {indeks} from '../map/lotniska/okolica'
+ import data from './porty.json'
+-import {type Port} from './swiat'
++import rows from './wezly.json'
++import {katalog,type Port} from './swiat'
+ export type {Port}
++import {siecPortow} from './tryb'
++// F07 works with the ordinary game save. The paid network is independently gated.
+ const enabled=import.meta.env.VITE_PORTY!=='0'
+ // Only verified surface extracts own geography. A fixed annex and a generated
+ // courtyard are both indoor fallback maps, even if they have lat/lon origins.
+ export const porty:Port[]=enabled?data.filter(p=>!p.annex):[]
+ export const stacje=new Map(porty.map(p=>[p.id,p]))
++if(siecPortow&&enabled){
++  for(const p of data)if(p.annex)stacje.set(p.id,{...p,virtual:true})
++  for(const p of katalog(rows))stacje.set(p.id,p)
++}
+ export const mapyPortow=new Map([...stacje.values()].map(p=>[p.map,p]))
+ 
+ export const portyW = indeks(porty,p=>p.bounds)
+diff --git a/src/porty/wznowienie.ts b/src/porty/wznowienie.ts
+new file mode 100644
+index 00000000..332146b2
+--- /dev/null
++++ b/src/porty/wznowienie.ts
+@@ -0,0 +1,36 @@
++import type {CityMap} from '../map/CityMap'
++
++export type WalkPoint={m:string;s:number;x:number;y:number;regional?:true}
++
++// A saved surface point may have become water or a building since logout.
++// Fail locally to the normal arrival door, never to an unverified map.
++export async function resumePoint(city:CityMap,walk:WalkPoint|undefined,scale:number){
++ if(!walk||walk.m!==city.id||walk.s!==scale)return
++ const {x,y}=walk
++ if(!Number.isFinite(x)||!Number.isFinite(y)||x<city.minX||x>city.width||y<city.minY||y>city.height)return
++ try{
++  await city.ensure(x,y,420*scale)
++  if(city.isFree(x,y,4,4)&&!city.waterDepth(x,y))return {x,y}
++ }catch{ /* The terminal itself can still be available. */ }
++}
++
++// A port and a regional map can share geographic space but not pixel origins.
++// Use only installed regions and confirm the current owner of the saved point.
++export async function resumeRegion(
++ walk:WalkPoint,scale:number,
++ bounds:{minLon:number;maxLon:number;minLat:number;maxLat:number},
++ installed:(id:string)=>boolean,load:(id:string)=>Promise<CityMap>,
++ owner:(lat:number,lon:number)=>Promise<CityMap>
++){
++ if(!installed(walk.m)||walk.s!==scale||!Number.isFinite(walk.x)||!Number.isFinite(walk.y))return
++ try{
++  const city=await load(walk.m)
++  const {lat,lon}=city.toLatLon(walk.x,walk.y)
++  if(!Number.isFinite(lat)||!Number.isFinite(lon))return
++  // Only a server-confirmed continuation can leave the original overlap.
++  if(walk.regional!==true&&!(lat>=bounds.minLat&&lat<=bounds.maxLat&&lon>=bounds.minLon&&lon<=bounds.maxLon))return
++  if((await owner(lat,lon)).id!==city.id)return
++  const point=await resumePoint(city,walk,scale)
++  if(point&&city.hasLatLon(lat,lon))return {city,point}
++ }catch{ /* Missing or changed regional data: use the normal terminal entrance. */ }
++}
+diff --git a/src/tablice/kartki.ts b/src/tablice/kartki.ts
+index f973def9..6b151f51 100644
+--- a/src/tablice/kartki.ts
++++ b/src/tablice/kartki.ts
+@@ -10,7 +10,7 @@ import { PX_PER_M } from '../map/CityMap';
+ import type { Misja } from '../content/fabula';
+ import { tr, tx, type Txt } from '../i18n';
+ import { rng } from '../rng';
+-import { forestNear } from '../quests';
++import { forestNear } from '../ofertyZadan';
+ import { NAGRODA, ZBIERANIE } from '../content/zlecenia';
+ import {
+   KARTKI, WZORY_KARTEK, MIEJSCA_POLOWAN, RODZAJE_OSOBLIWOSCI, WZORY_ZWIADU, TROPY_ZWIADU, WZORY_PATROLU, ZBIERANIE_POGODA, POWROT_KARTKI,
+@@ -18,7 +18,7 @@ import {
+ } from '../content/kartki';
+ import type { Etap } from '../content/fabula';
+ import type { Owoc } from '../content/sklepy';
+-import { weather } from '../weather';
++type Conditions = {kind:string; temp:number|null};
+ import { PlanerScenek, type Scenka } from '../scenki/plan';
+ import { KARTKA_SCENKI, OPISY_SCENEK } from '../content/scenki';
+ 
+@@ -85,10 +85,10 @@ function nazwaMiejsca(p: CityPlace) {
+  * The note on board `t` today, or null when nothing fits here (no public place near, nowhere to send the hero).
+  * `dzien` = the game's day string; the same board and day always give the same note.
+  */
+-export function kartkaTablicy(city: CityMap, t: { x: number; y: number }, dzien: string, wymus?: RodzajZlecenia): Kartka | null {
++export function kartkaTablicy(city: CityMap, t: { x: number; y: number }, dzien: string, wymus?: RodzajZlecenia, weather:Conditions={kind:'czysto',temp:null}): Kartka | null {
+   const id0 = idKartki(kluczTablicy(city, t), dzien);
+   if (!wymus && DZIS.has(id0)) return DZIS.get(id0)!;
+-  const k = nowaKartka(city, t, dzien, wymus);
++  const k = nowaKartka(city, t, dzien, wymus, weather);
+   if (wymus) return k;
+   // A board whose ground isn't loaded yet may find nothing: ask again next time instead of keeping „none”.
+   if (k) DZIS.set(id0, k);
+@@ -102,7 +102,7 @@ function liczba(ile: number, formy: [string, string]) {
+ 
+ export type RodzajZlecenia = 'polowanie' | 'dostawa' | 'zbieranie' | 'zwiad' | 'patrol' | 'scenka';
+ 
+-function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, wymus?: RodzajZlecenia): Kartka | null {
++export function nowaKartka(city: CityMap, t: { x: number; y: number }, dzien: string, wymus: RodzajZlecenia | undefined, weather:Conditions): Kartka | null {
+   const klucz = kluczTablicy(city, t);
+   const r = rng(hash(`${klucz}:${dzien}:kartka`));
+   const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+diff --git a/src/tablice/swiatowe.ts b/src/tablice/swiatowe.ts
+index 9163c5da..c3e985c7 100644
+--- a/src/tablice/swiatowe.ts
++++ b/src/tablice/swiatowe.ts
+@@ -295,9 +295,9 @@ export async function planMiasta(city: CityMap, m: MiastoTablic): Promise<{ plan
+ }
+ 
+ /** City boards and danger signs share the same roadside clearance. */
+-export function boardSpace(city: CityMap, x: number, y: number) {
++export function boardSpace(city: CityMap, x: number, y: number, places = city.places) {
+   return clearVerge(city,x,y) && !city.isBlocked(x,y) && city.isFree(x,y,6,4)
+-    && !city.places.some(p => Math.hypot(p.door.x-x,p.door.y-y)<14);
++    && !places.some(p => Math.hypot(p.door.x-x,p.door.y-y)<14);
+ }
+ 
+ export function wolneMiejsce(city: CityMap, sp: Spot) {
