@@ -174,7 +174,7 @@ export const DOM = {
   pokojDo: 16,
   /** Ciemność wnętrza (0..1, poza lampą): piętra mają okna – jasno, piwnica ciemna jak loch (właściciel: „jaśniejsze na piętrach niż w piwnicy”). */
   ciemnoscPietra: 0.14,
-  ciemnoscPiwnicy: 0.58,
+  ciemnoscPiwnicy: 0.42,
   /** Lokatorów w pokoju [min, max] (dom ma ciaśniej niż loch). */
   wPokoju: [1, 3] as [number, number],
   /** Ściany z desek (udział domów), reszta ceglane. */
@@ -217,7 +217,7 @@ export const LOCH = {
   /** Jak daleko widać w lochu (m) – dalej ciemność (ściany i tak zasłaniają). */
   wzrokM: 75,
   /** Ciemność w lochu (0..1) – poza światłem lampy i pochodni. */
-  ciemnosc: 0.5,
+  ciemnosc: 0.36,
 };
 
 /** Zejście woła bohatera (właściciel, 21 Nov 2026: „upewnić się, że gracz je będzie widział – drgały co kilka sekund
@@ -323,6 +323,16 @@ export const UKRYTY_POZIOM = {
 
 /** Skrzynia na ukrytym poziomie: szansa na coś lepszego (przedmioty jeszcze dopracujemy). */
 export const SKRZYNIA_UKRYTA = { monety: 2, exp: 2, diament: 3, przedmiot: 1, drugi: 0.6, jakosci: [0, 6, 24, 40, 30] as const };
+
+/** Jaskinie i kopalnie nie mają schodów: wychodzi się po linie z kopca pod dziurą w stropie, w głąb prowadzi dziura. */
+export const OTWORY_TEKSTY = {
+  zszedl: (n: string) => tx(`🕯 ${n}. Ciemno, wilgotno… Nad kopcem za tobą wisi lina – tędy wrócisz na górę.`, `🕯 ${n}. Dark and damp… A rope hangs over the mound behind you – that is your way back up.`),
+  get wyjsc() { return tx('⬆ Dziura w stropie', '⬆ Hole in the roof'); },
+  get wyjscie() { return tx('Lina w górę', 'Rope up'); },
+  get wDol() { return tx('Dziura w głąb', 'Hole down'); },
+  zejdzPytanie: (n: number) => tx(`Dziura prowadzi głębiej, na poziom -${n}. Im niżej, tym groźniej – i tym bogatsza skrzynia na dnie.\n\nZejść?`, `The hole leads deeper, to level -${n}. The lower you go, the more dangerous it gets – and the richer the chest at the bottom.\n\nGo down?`),
+  get mocniejszePietro() { return tx('\n\nNiżej przeciwnicy szybciej podchodzą i mocniej biją. Po linie możesz wrócić.', '\n\nEnemies below close in faster and hit harder. You can climb back up the rope.'); },
+};
 
 export const LOCH_TEKSTY = {
   get schodze() { return tx('🕯 Schodzę', '🕯 Go down'); },

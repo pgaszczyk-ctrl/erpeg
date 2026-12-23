@@ -31,7 +31,10 @@ import { obrazJaskini } from '../loch/jaskiniaObraz';
 import type { Building } from '../map/CityMap';
 
 import { TEKSTY_WEJSC, type Podziemie } from '../balans/wejscia';
-import { KOLORY_PODZIEMI, malujWode, ozdobaPodziemia, scianaKanalu } from '../loch/podziemiaObraz';
+import { malujWode, meblePodziemia, ozdobaPodziemia, wylotKanalu } from '../loch/podziemiaObraz';
+import { malujRzut, type KoloryRzutu } from '../loch/rzut';
+import { wygladRzutu } from '../loch/rzutStyle';
+import { obrazOtworu, snopSwiatla, type Obraz } from '../loch/otwory';
 
 const M = PX_PER_M;
 /** Rysunek lochu: tyle pikseli płótna na piksel mapy (jak postacie – piksel świata to pół piksela mapy). */
@@ -387,38 +390,26 @@ function tekstury(scene: Phaser.Scene) {
   }
 }
 
-/** Luźna ściana (ukryte zejście): kawał lica w kolorach lochu, 3 klatki – cała, popękana, ledwo się trzyma. */
-function teksturaGruzu(scene: Phaser.Scene, rodzaj: RodzajLochu) {
-  const key = `loch-gruz-${rodzaj}`;
-  if (scene.textures.exists(key)) return key;
-  const K = LOCHY[rodzaj].kolory, ink = '#1e1a24', W = 48, H = 44;
+/** Luźna ściana (ukryte zejście): kawał muru (i podłogi, która kryje schody), 3 klatki – cała, popękana, ledwo się trzyma. */
+function teksturaGruzu(scene: Phaser.Scene, mur: HTMLCanvasElement, sx: number, sy: number, seed: number) {
+  // Kawałek namalowanego muru z tego miejsca – ściana wygląda jak reszta, zdradza ją tylko rysa.
+  const key = 'loch-gruz', W = 48, H = 72;
+  if (scene.textures.exists(key)) scene.textures.remove(key);
   const c = document.createElement('canvas');
   c.width = W * 3;
   c.height = H;
   const x = c.getContext('2d')!;
-  const r = rng(hashLochu(key));
+  const r = rng(seed ^ 0x6a09e667);
   for (let k = 0; k < 3; k++) {
     const o = k * W;
-    x.fillStyle = ink; x.fillRect(o, 0, W, H);
-    x.fillStyle = K.wierzch; x.fillRect(o + 1, 0, W - 2, 12);
-    x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(o + 1, 11, W - 2, 1);
-    x.fillStyle = ink; x.fillRect(o, 12, W, 1);
-    x.fillStyle = K.lico; x.fillRect(o + 1, 13, W - 2, H - 14);
-    x.fillStyle = K.licoCien; x.fillRect(o + 1, H - 3, W - 2, 2);
-    // Kamienie w rzędach (jak lico ściany), trochę krzywo – luźno ułożone.
-    for (let rz = 0; rz < 4; rz++) {
-      const yy = 13 + rz * 7;
-      x.fillStyle = K.licoCien; x.fillRect(o + 1, yy + 6, W - 2, 1);
-      for (let xx = (rz % 2) * 6 + 2; xx < W - 2; xx += 11 + Math.floor(r() * 3)) x.fillRect(o + xx, yy, 1, 7);
-      if (r() < 0.8) { x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(o + 4 + Math.floor(r() * 30), yy + 1, 6, 1); }
-    }
+    x.drawImage(mur, sx, sy, W, H, o, 0, W, H);
     // Ledwo widoczna rysa (podpowiedź dla uważnych), potem coraz więcej pęknięć i ubytków.
     const rysa = (n: number) => {
       x.fillStyle = 'rgba(8,8,12,0.75)';
-      let cx = o + 14 + Math.floor(r() * 20), cy = 14;
-      for (let i = 0; i < n; i++) { x.fillRect(cx, cy, 1, 2); cx += Math.round(r() * 2 - 1); cy += 2; if (cy > H - 4) break; }
+      let cx = o + 14 + Math.floor(r() * 20), cy = 9;
+      for (let i = 0; i < n; i++) { x.fillRect(cx, cy, 1, 2); cx += Math.round(r() * 2 - 1); cy += 2; if (cy > 38) break; }
     };
-    rysa(5);
+    rysa(8);
     if (k >= 1) { rysa(12); rysa(9); x.fillStyle = '#0b0a0d'; x.fillRect(o + 18, 27, 6, 4); }
     if (k >= 2) { rysa(14); rysa(14); x.fillStyle = '#060508'; x.fillRect(o + 8, 20, 7, 5); x.fillRect(o + 28, 33, 9, 5); x.fillRect(o + 22, 16, 5, 3); }
   }
@@ -843,339 +834,6 @@ export interface LochHost {
   straznik?: RodzajWroga;
 }
 
-/** Hex → [r, g, b]. */
-function rgb(h: string): [number, number, number] {
-  const n = parseInt(h.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/**
- * 12 kafli skalnej podłogi jaskini/kopalni (t × t px płótna). Jedna paleta z uśrednionego koloru płyt (odcienie blisko
- * siebie), a skrajne wiersze i kolumny każdego kafla mają ten sam wzór – dowolne dwa kafle pasują do siebie z każdej strony.
- * Wnętrze różne: kamyki, rysy, ciemniejsze i jaśniejsze płaty, mokry połysk.
- */
-function kafleSkaly(K: { plyta: string[]; spoina: string }, t: number): HTMLCanvasElement[] {
-  const sr = K.plyta.map(rgb).reduce((a, c) => [a[0] + c[0], a[1] + c[1], a[2] + c[2]], [0, 0, 0]).map((v) => v / K.plyta.length);
-  const ton = (f: number) => `rgb(${sr.map((v) => Math.max(0, Math.min(255, Math.round(v * f)))).join(',')})`;
-  const tony = [ton(0.88), ton(0.95), ton(1), ton(1.05), ton(1.11)];
-  const r0 = rng(0x51ab1e);
-  // Wspólny brzeg: wzór tonów dla wiersza i kolumny (tylko środkowe tony 1–3, żeby styk był spokojny).
-  void r0;
-  const out: HTMLCanvasElement[] = [];
-  for (let k = 0; k < 12; k++) {
-    const c = document.createElement('canvas');
-    c.width = c.height = t;
-    const x = c.getContext('2d')!;
-    const r = rng(0x9e3779b9 ^ (k * 2654435761));
-    x.fillStyle = tony[2];
-    x.fillRect(0, 0, t, t);
-    // Płaty ciemniejsze/jaśniejsze w środku (miękkie, wewnątrz ramki 2 px).
-    // Nieregularne plamy (zbitki kółek) w dowolnym miejscu kafla, przycięte do ramki 1 px.
-    const plamy = 2 + Math.floor(r() * 3);
-    for (let i = 0; i < plamy; i++) {
-      x.fillStyle = tony[r() < 0.5 ? 1 : 3];
-      const cx = 1 + r() * (t - 2), cy = 1 + r() * (t - 2), R = 2 + r() * (t / 5);
-      for (let j = 0; j < 4; j++) {
-        const ox = cx + (r() - 0.5) * R * 1.4, oy = cy + (r() - 0.5) * R, rr = R * (0.5 + r() * 0.5);
-        for (let yy = Math.max(1, Math.floor(oy - rr)); yy <= Math.min(t - 2, Math.ceil(oy + rr)); yy++)
-          for (let xx = Math.max(1, Math.floor(ox - rr)); xx <= Math.min(t - 2, Math.ceil(ox + rr)); xx++)
-            if ((xx - ox) ** 2 + ((yy - oy) * 1.3) ** 2 <= rr * rr) x.fillRect(xx, yy, 1, 1);
-      }
-    }
-    // Kamyki: cień, kamień, odblask.
-    const ile = 2 + (k % 4);
-    for (let i = 0; i < ile; i++) {
-      const w = 1 + Math.floor(r() * 3), h = 1 + Math.floor(r() * 2);
-      const px = 1 + Math.floor(r() * (t - 2 - w)), py = 1 + Math.floor(r() * (t - 3 - h));
-      x.fillStyle = tony[1]; x.fillRect(px + 1, py + 1, w, h);
-      x.fillStyle = tony[r() < 0.5 ? 0 : 3]; x.fillRect(px, py, w, h);
-      if (w > 1) { x.fillStyle = tony[4]; x.fillRect(px, py, 1, 1); }
-    }
-    // Rysa w części kafli.
-    if (k % 3 === 0) {
-      x.fillStyle = tony[0];
-      let cx = 3 + Math.floor(r() * (t - 6)), cy = 2;
-      while (cy < t - 3) { x.fillRect(cx, cy, 1, 2); cx = Math.max(2, Math.min(t - 3, cx + Math.round(r() * 2 - 1))); cy += 2; }
-    }
-    // Mokry połysk w dwóch kaflach.
-    if (k === 4 || k === 9) { x.fillStyle = 'rgba(150,200,220,0.07)'; x.fillRect(2 + Math.floor(r() * 8), 3 + Math.floor(r() * (t - 8)), t / 2, 2); }
-    // Wspólny brzeg (te same piksele w każdym kaflu).
-    // (ton bazowy: styk dowolnych dwóch kafli jest niewidoczny, a nie tworzy kratki)
-    x.fillStyle = tony[2];
-    x.fillRect(0, 0, t, 1); x.fillRect(0, t - 1, t, 1); x.fillRect(0, 0, 1, t); x.fillRect(t - 1, 0, 1, t);
-    out.push(c);
-  }
-  return out;
-}
-
-/** Value noise (0..1) on a grid of `s` px, smooth (smoothstep), seeded. */
-function szum(seed: number) {
-  const h = (ix: number, iy: number) => {
-    let n = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ seed;
-    n = Math.imul(n ^ (n >>> 13), 1274126177);
-    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-  };
-  return (x: number, y: number, s: number) => {
-    const u = x / s, v = y / s, ix = Math.floor(u), iy = Math.floor(v), fx = u - ix, fy = v - iy;
-    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
-    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-  };
-}
-
-/**
- * Jaskinie i kopalnie (właściciel, 29.11.2026: „ściany nie mogą być takie równe – mają się zaginać, być obłe, organiczne;
- * podłożom dodaj debris, piach, mech”). Granica skały liczona dla każdego piksela płótna: pole = dwuliniowo wygładzona
- * kratka podłogi (narożniki się zaokrąglają) + szum o dwóch skalach (brzeg faluje ±~3 px mapy). Skała: ciemny wierzch
- * z plamkami, lico od dołu (wysokość z szumu, smugi, w kopalni stemple co 4 kratki i belka), tusz na brzegu, cień pod
- * licem. Na podłodze: zaspy piachu, plamy mchu przy ścianach (w kopalni zamiast mchu pył węglowy), żwir i odłamki
- * u stóp ścian. Kolizje zostają na kratkach (brzeg odchyla się najwyżej o ~3 px mapy). Zwraca kapiące miejsca.
- */
-function scianyOrganiczne(x: CanvasRenderingContext2D, W: number, H: number, t: number, pod: (tx: number, ty: number) => boolean,
-  K: { wierzch: string; lico: string; licoCien: string; akcent: string; plyta: string[]; spoina: string }, kopalnia: boolean, seed: number) {
-  const n1 = szum(seed ^ 0x1234567), n2 = szum(seed ^ 0x7654321), n3 = szum(seed ^ 0x2468ace), n4 = szum(seed ^ 0x13579b);
-  const tw = Math.ceil(W / t), th = Math.ceil(H / t);
-  // Narożniki kratek: średnia podłogi z 4 sąsiednich kratek.
-  const cv = new Float32Array((tw + 1) * (th + 1));
-  for (let cy = 0; cy <= th; cy++) for (let cx = 0; cx <= tw; cx++) {
-    cv[cy * (tw + 1) + cx] = ((pod(cx - 1, cy - 1) ? 1 : 0) + (pod(cx, cy - 1) ? 1 : 0) + (pod(cx - 1, cy) ? 1 : 0) + (pod(cx, cy) ? 1 : 0)) / 4;
-  }
-  // Skała (1) czy podłoga (0) na każdym pikselu + „bliskość ściany” (pole jeszcze niskie po stronie podłogi).
-  const skala = new Uint8Array(W * H), blisko = new Float32Array(W * H);
-  for (let Y = 0; Y < H; Y++) {
-    const v = Y / t, cy = Math.min(th - 1, Math.floor(v)), fy = v - cy;
-    for (let X = 0; X < W; X++) {
-      const u = X / t, cx = Math.min(tw - 1, Math.floor(u)), fx = u - cx;
-      const i0 = cy * (tw + 1) + cx;
-      const a = cv[i0], b = cv[i0 + 1], c = cv[i0 + tw + 1], d = cv[i0 + tw + 2];
-      if (a === 0 && b === 0 && c === 0 && d === 0) { skala[Y * W + X] = 1; continue; }
-      if (a === 1 && b === 1 && c === 1 && d === 1) { blisko[Y * W + X] = 0; continue; }
-      const f = a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-      const g = f + (n1(X, Y, 9) - 0.5) * 0.26 + (n2(X, Y, 23) - 0.5) * 0.22;
-      if (g < 0.5) skala[Y * W + X] = 1;
-      else blisko[Y * W + X] = Math.max(0, 1 - (g - 0.5) / 0.4);
-    }
-  }
-  const img = x.getImageData(0, 0, W, H), px = img.data;
-  const hex = (h: string) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
-  const [wr, wg, wb] = hex(K.wierzch), [lr, lg, lb] = hex(K.lico), [cr, cg, cb] = hex(K.licoCien);
-  const set = (i: number, r: number, g: number, b: number) => { px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255; };
-  const mix = (i: number, r: number, g: number, b: number, a: number) => {
-    px[i * 4] += (r - px[i * 4]) * a; px[i * 4 + 1] += (g - px[i * 4 + 1]) * a; px[i * 4 + 2] += (b - px[i * 4 + 2]) * a;
-  };
-  // 1) Wierzch skały: ciemny, z plamkami.
-  for (let i = 0; i < W * H; i++) {
-    if (!skala[i]) continue;
-    const X = i % W, Y = (i - X) / W;
-    const k = 0.85 + n3(X, Y, 5) * 0.3;
-    set(i, wr * k, wg * k, wb * k);
-  }
-  // 2) Lico: od każdego piksela podłogi z skałą tuż nad nim – w górę do wysokości z szumu.
-  const kapiace: { x: number; y0: number; y1: number; okres: number; faza: number }[] = [];
-  const rk = rng(seed ^ 0x51ed27);
-  const lico = new Uint8Array(W * H);
-  for (let X = 0; X < W; X++) for (let Y = 1; Y < H; Y++) {
-    const i = Y * W + X;
-    if (skala[i] || !skala[i - W]) continue;
-    const hL = Math.round(t * 0.75 + n2(X, Y, 14) * t * 0.55);
-    let top = Y;
-    for (let k = 1; k <= hL && Y - k >= 0 && skala[i - k * W]; k++) top = Y - k;
-    for (let yy = top; yy < Y; yy++) {
-      const j = yy * W + X, d = (Y - 1 - yy) / Math.max(1, Y - top);
-      // Smugi pionowe i bryły: jaśniej u góry, ciemniej u dołu.
-      const s = 0.82 + n4(X, yy * 0.35, 4) * 0.32 + (1 - d) * -0.05;
-      const dol = yy >= Y - 2;
-      if (dol) set(j, cr * 0.9, cg * 0.9, cb * 0.9);
-      else set(j, lr * s, lg * s, lb * s);
-      lico[j] = 1;
-    }
-    // Kopalnia: stemple co 4 kratki (pionowy okrąglak) i belka u góry lica.
-    if (kopalnia && Y - top > 6) {
-      const wk = X % (4 * t);
-      if (wk >= t / 2 - 2 && wk <= t / 2 + 2) {
-        for (let yy = top + 1; yy < Y - 1; yy++) {
-          const j = yy * W + X;
-          if (wk === t / 2 - 2 || wk === t / 2 + 2) set(j, 30, 26, 36); else if (wk === t / 2 - 1) set(j, 154, 112, 64); else set(j, 122, 85, 48);
-        }
-      }
-      for (let yy = top; yy < Math.min(Y - 1, top + 3); yy++) set(yy * W + X, yy === top + 2 ? 30 : 110, yy === top + 2 ? 26 : 74, yy === top + 2 ? 36 : 40);
-    }
-    // Kapiąca woda: rzadko, w miejscach z wysokim licem.
-    if (!kopalnia && Y - top > 8 && rk() < DEKOR_LOCHU.kapanie / t) {
-      const [a, b] = DEKOR_LOCHU.kroplaCoS;
-      for (let yy = top + 2; yy < Y - 1; yy++) { mix(yy * W + X, 160, 210, 240, 0.35); if (X > 0) mix(yy * W + X - 1, 15, 25, 40, 0.4); }
-      kapiace.push({ x: (X + 0.5) / D, y0: (top + 2) / D, y1: (Y + 6) / D, okres: a + (b - a) * rk(), faza: rk() });
-    }
-  }
-  // 3) Tusz na brzegu skały i u góry lica; cień na podłodze pod licem i przy zachodnich ścianach.
-  const ink: number[] = [];
-  for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) {
-    const i = Y * W + X;
-    if (skala[i]) {
-      const brzeg = !skala[i - 1] || !skala[i + 1] || !skala[i - W] || !skala[i + W];
-      const goraLica = !lico[i] && (lico[i + W]);
-      if (brzeg || goraLica) ink.push(i);
-      else if (!lico[i] && (lico[i + W * 2] || !skala[i + W * 2])) mix(i, 255, 255, 255, 0.07);
-    } else {
-      // Cień: do 5 px pod skałą (słabnie), 3 px na prawo od skały.
-      for (let k = 1; k <= 5; k++) if (Y - k >= 0 && skala[i - k * W]) { mix(i, 0, 0, 0, 0.36 * (1 - (k - 1) / 5)); break; }
-      for (let k = 1; k <= 3; k++) if (X - k >= 0 && skala[i - k]) { mix(i, 0, 0, 0, 0.18 * (1 - (k - 1) / 3)); break; }
-    }
-  }
-  for (const i of ink) set(i, 30, 26, 36);
-  // 4) Podłoga: piach, mech (kopalnia: pył węglowy), żwir i odłamki u stóp ścian.
-  const piach = kopalnia ? [92, 84, 74] : [176, 152, 110], mech = kopalnia ? [34, 32, 36] : [88, 116, 60];
-  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
-    const i = Y * W + X;
-    if (skala[i]) continue;
-    const zaspa = n1(X + 500, Y + 300, 31) * 0.75 + n3(X, Y, 7) * 0.25;
-    if (zaspa > 0.62) mix(i, piach[0], piach[1], piach[2], Math.min(0.42, (zaspa - 0.62) * 2.4) * (0.85 + n4(X, Y, 2) * 0.3));
-    const bl = blisko[i];
-    if (bl > 0.25) {
-      const m = n2(X + 900, Y + 100, 11) * 0.7 + n4(X, Y, 3) * 0.3;
-      if (m > 0.58 - bl * 0.12) mix(i, mech[0], mech[1], mech[2], Math.min(0.55, (m - 0.5) * 1.8) * bl);
-    }
-  }
-  x.putImageData(img, 0, 0);
-  // Żwir i odłamki: gęściej przy ścianach.
-  const rz = rng(seed ^ 0x2b1d3);
-  for (let n = 0; n < (W * H) / 380; n++) {
-    const X = Math.floor(rz() * W), Y = Math.floor(rz() * H), i = Y * W + X;
-    if (skala[i] || (blisko[i] < 0.35 && rz() > 0.25)) continue;
-    const w = 1 + Math.floor(rz() * 3), h = 1 + Math.floor(rz() * 2);
-    x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(X + 1, Y + 1, w, h);
-    x.fillStyle = rz() < 0.5 ? K.lico : K.licoCien; x.fillRect(X, Y, w, h);
-    if (w > 1) { x.fillStyle = 'rgba(255,240,210,0.18)'; x.fillRect(X, Y, 1, 1); }
-  }
-  return kapiace;
-}
-
-/** Podłoga domu: na piętrach deski (rzędy po ćwierć kratki, różne długości, słoje), w piwnicy kamienne płyty. */
-function podlogaDomu(x: CanvasRenderingContext2D, X: number, Y: number, t: number, tx: number, ty: number, piwnica: boolean, seed: number, r: () => number) {
-  if (piwnica) {
-    const PL = ['#4e4842', '#48433d', '#55504a', '#443f3a'];
-    const h = (((tx >> 1) * 73856093) ^ ((ty >> 1) * 19349663) ^ seed) >>> 0;
-    x.fillStyle = PL[h % PL.length]; x.fillRect(X, Y, t, t);
-    x.fillStyle = '#2c2723';
-    if (ty % 2 === 0) x.fillRect(X, Y, t, 1);
-    if (tx % 2 === 0) x.fillRect(X, Y, 1, t);
-    if (r() < 0.25) { x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(X + Math.floor(r() * (t - 4)), Y + Math.floor(r() * (t - 3)), 4, 3); }
-    return;
-  }
-  const DE = ['#8a6440', '#7f5b3a', '#94704a', '#77553a', '#86603d'];
-  const hd = Math.max(3, Math.round(t / 4));
-  for (let yy = 0; yy < t; yy += hd) {
-    const rzad = ty * 8 + Math.floor(yy / hd);
-    // Deska: długość 3–6 kratek, przesunięcie zależne od rzędu (spoiny nie w jednej linii).
-    const dl = 3 + (((rzad * 2654435761) >>> 0) % 4);
-    const off = ((rzad * 40503) >>> 0) % dl;
-    const nr = Math.floor((tx + off) / dl);
-    const h = (((nr * 73856093) ^ (rzad * 19349663) ^ seed) >>> 0);
-    x.fillStyle = DE[h % DE.length]; x.fillRect(X, Y + yy, t, hd);
-    if ((h >> 5) % 3 === 0) { x.fillStyle = 'rgba(40,24,12,0.22)'; x.fillRect(X + ((h >> 8) % t), Y + yy + 1, Math.min(t, 6), 1); }
-    x.fillStyle = 'rgba(255,230,190,0.08)'; x.fillRect(X, Y + yy, t, 1);
-    x.fillStyle = '#4a3020'; x.fillRect(X, Y + yy + hd - 1, t, 1);
-    if ((tx + off) % dl === 0) x.fillRect(X, Y + yy, 1, hd);
-  }
-  if (r() < 0.06) { x.fillStyle = 'rgba(30,20,12,0.35)'; x.fillRect(X + Math.floor(r() * (t - 5)), Y + Math.floor(r() * (t - 3)), 5, 3); }
-}
-
-/** Lico ściany domu: czerwona cegła (piwnica ciemniejsza), na piętrach jaśniejsza fuga; okno – rama, szyby, czasem zabite deskami albo wybite. */
-function licoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, okno: boolean, seed: number, r: () => number, sciany: 'deski' | 'cegla' = 'cegla', steampunk = 0) {
-  if (sciany === 'deski' && !piwnica) deskiDomu(x, X, yL, t, hL, Y, tx, ty, seed, r);
-  else ceglaDomu(x, X, yL, t, hL, Y, tx, ty, piwnica, seed, r);
-  if (steampunk) ruryNaScianie(x, X, yL, t, hL, Y, tx, ty, steampunk, seed);
-  if (okno) oknoDomu(x, X, yL, t, hL, tx, ty, seed);
-}
-
-/** Pionowe deski: szare i brązowe, spróchniałe, z gwoździami; listwa u dołu. */
-function deskiDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, seed: number, r: () => number) {
-  const DS = ['#706658', '#665c50', '#7a6f60', '#5e564c', '#6c6254']; // szarawe, zwietrzałe – odcinają się od brązowej podłogi
-  const sz = 4;
-  for (let bx = 0; bx < t; bx += sz) {
-    const h = ((((tx * t + bx) / sz) * 73856093) ^ (ty * 19349663) ^ seed) >>> 0;
-    x.fillStyle = DS[h % DS.length]; x.fillRect(X + bx, yL, sz, Y + t - yL);
-    x.fillStyle = 'rgba(255,230,190,0.10)'; x.fillRect(X + bx, yL, 1, Y + t - yL);
-    x.fillStyle = '#3a281a'; x.fillRect(X + bx + sz - 1, yL, 1, Y + t - yL);
-    x.fillStyle = '#b8b0a0'; x.fillRect(X + bx + 1, yL + 2, 1, 1); x.fillRect(X + bx + 1, Y + t - 4, 1, 1);
-    if ((h >> 7) % 5 === 0) { x.fillStyle = 'rgba(20,14,10,0.4)'; x.fillRect(X + bx + 1, yL + 3 + ((h >> 9) % Math.max(1, hL - 6)), 2, 3); }
-  }
-  x.fillStyle = '#3e2a1a'; x.fillRect(X, Y + t - 3, t, 3);
-  x.fillStyle = '#6a4a2e'; x.fillRect(X, Y + t - 3, t, 1);
-  if (r() < 0.1) { x.fillStyle = '#56703f'; x.fillRect(X + Math.floor(r() * (t - 3)), Y + t - 5, 3, 2); }
-}
-
-/** Mosiężna rura przez całe lico (łączy się z sąsiednią kratką), złączki co 2 kratki; przy dużym steampunku też manometry i zawory. */
-function ruryNaScianie(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, steampunk: number, seed: number) {
-  const ry = yL + Math.max(3, Math.round(hL * 0.32));
-  x.fillStyle = '#1e1a24'; x.fillRect(X, ry - 1, t, 5);
-  x.fillStyle = '#b8862e'; x.fillRect(X, ry, t, 3);
-  x.fillStyle = '#e8c070'; x.fillRect(X, ry, t, 1);
-  x.fillStyle = '#7a5a1e'; x.fillRect(X, ry + 2, t, 1);
-  if (tx % 2 === 0) { x.fillStyle = '#1e1a24'; x.fillRect(X + 6, ry - 2, 4, 7); x.fillStyle = '#d4a040'; x.fillRect(X + 7, ry - 1, 2, 5); }
-  if (steampunk < 2) return;
-  const h = ((tx * 2654435761) ^ (ty * 40503) ^ seed) >>> 0;
-  if (h % 5 === 0) {
-    // Manometr nad rurą.
-    const cx = X + 8, cy = ry - 5;
-    x.fillStyle = '#1e1a24'; x.beginPath(); x.arc(cx, cy, 4, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#e8e0cc'; x.beginPath(); x.arc(cx, cy, 3, 0, Math.PI * 2); x.fill();
-    x.fillStyle = '#b02020'; x.fillRect(cx, cy - 2, 1, 2);
-    x.fillStyle = '#b8862e'; x.fillRect(cx - 1, cy + 3, 2, 2);
-  } else if (h % 5 === 1) {
-    // Pionowa rura w dół z zaworem.
-    x.fillStyle = '#1e1a24'; x.fillRect(X + 2, ry, 5, Y + t - ry);
-    x.fillStyle = '#9a7028'; x.fillRect(X + 3, ry, 3, Y + t - ry);
-    x.fillStyle = '#c03030'; x.fillRect(X + 1, ry + 5, 7, 2);
-  }
-}
-
-/** Cegła (piwnica ciemniejsza), na piętrach jasna fuga. */
-function ceglaDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, piwnica: boolean, seed: number, r: () => number) {
-  const CEG = piwnica ? ['#5e3a2e', '#553428', '#64402f', '#4e3026'] : ['#9a523b', '#8c4a35', '#a45c42', '#7f4331', '#93503a'];
-  x.fillStyle = piwnica ? '#3e322b' : '#c8b49a'; x.fillRect(X, yL, t, hL);
-  const hc = 3;
-  for (let i = 0, yy = yL; yy < Y + t; i++, yy += hc) {
-    const off = (i % 2) * 3;
-    for (let bx = X - 6 + off; bx < X + t; bx += 6) {
-      const h = ((Math.floor((bx - X + tx * t) / 6) * 73856093) ^ ((ty * 40 + i) * 19349663) ^ seed) >>> 0;
-      x.fillStyle = CEG[h % CEG.length];
-      const a = Math.max(X, bx), b = Math.min(X + t, bx + 5);
-      if (b > a) x.fillRect(a, yy, b - a, Math.min(hc - 1, Y + t - yy));
-    }
-  }
-  x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(X, Y + t - 2, t, 2);
-  if (!piwnica && r() < 0.12) { x.fillStyle = 'rgba(20,14,12,0.35)'; x.fillRect(X + Math.floor(r() * (t - 4)), yL + Math.floor(r() * (hL - 4)), 3, 4); }
-  if (piwnica && r() < 0.1) { x.fillStyle = '#56703f'; x.fillRect(X + Math.floor(r() * (t - 3)), yL, 2, 3); }
-}
-
-function oknoDomu(x: CanvasRenderingContext2D, X: number, yL: number, t: number, hL: number, tx: number, ty: number, seed: number) {
-  const ow = Math.max(6, Math.round(t * 0.62)), oh = Math.max(7, Math.round(hL * 0.52));
-  const ox = X + Math.round((t - ow) / 2), oy = yL + Math.max(2, Math.round(hL * 0.14));
-  const ink = '#1e1a24';
-  x.fillStyle = ink; x.fillRect(ox - 1, oy - 1, ow + 2, oh + 2);
-  x.fillStyle = '#5a3a22'; x.fillRect(ox, oy, ow, oh);
-  const h = (((tx * 2654435761) ^ (ty * 40503) ^ seed) >>> 0) % 100;
-  if (h < 30) {
-    // Zabite deskami.
-    x.fillStyle = '#2a1c14'; x.fillRect(ox + 1, oy + 1, ow - 2, oh - 2);
-    for (let i = 0; i < 3; i++) { const py = oy + 1 + Math.round(((oh - 3) * (i + 0.5)) / 3) - 1; x.fillStyle = i % 2 ? '#8a6a46' : '#7a5a3a'; x.fillRect(ox - 1, py, ow + 2, 2); x.fillStyle = '#c0c0c0'; x.fillRect(ox, py, 1, 1); x.fillRect(ox + ow - 1, py, 1, 1); }
-  } else {
-    // Szyby: niebo za oknem, krzyż ramy; wybite – ciemna dziura i odłamki.
-    const wybite = h < 55;
-    x.fillStyle = '#bcd6e6'; x.fillRect(ox + 1, oy + 1, ow - 2, oh - 2);
-    x.fillStyle = '#e8f4fa'; x.fillRect(ox + 1, oy + 1, Math.max(1, Math.floor((ow - 2) / 3)), 1);
-    if (wybite) {
-      x.fillStyle = '#d8eaf2';
-      x.beginPath(); x.moveTo(ox + 1, oy + 1); x.lineTo(ox + ow - 1, oy + 1); x.lineTo(ox + Math.round(ow * 0.6), oy + Math.round(oh * 0.45)); x.lineTo(ox + Math.round(ow * 0.3), oy + Math.round(oh * 0.6)); x.lineTo(ox + 1, oy + oh - 1); x.closePath(); x.fill();
-      x.fillStyle = '#8fb3c8'; x.fillRect(ox + 2, oy + 2, 1, 2);
-    }
-    x.fillStyle = '#5a3a22'; x.fillRect(ox + Math.floor(ow / 2), oy, 1, oh); x.fillRect(ox, oy + Math.floor(oh / 2), ow, 1);
-  }
-  // Parapet.
-  x.fillStyle = '#d8c8b0'; x.fillRect(ox - 1, oy + oh + 1, ow + 2, 1);
-}
-
 /** Szerokość i długość geograficzna lochu z id mapy (`loch:<rodzaj>:<seed>:<lat>:<lon>[:…]`) – pierwsza para liczb w zakresie. */
 export function geoLochu(id: string): { lat: number; lon: number } | null {
   const t = id.split(':');
@@ -1282,6 +940,31 @@ export class LochWnetrze {
   private zywi = new Map<unknown, number>();
   private stan: StanLochu;
   private gruz?: Phaser.GameObjects.Image;
+  /** Wyjście w górę albo dziura w dół: obrazek na podłodze, a w górę także snop światła i drobinki kurzu. */
+  private otwor(co: 'gora' | 'dol', q: { x: number; y: number }, K: KoloryRzutu, dzien = false) {
+    const s = this.h.scene, p = this.plan;
+    const tekstura = (key: string, o: Obraz) => {
+      if (s.textures.exists(key)) s.textures.remove(key);
+      const c = document.createElement('canvas'); c.width = o.w; c.height = o.h;
+      c.getContext('2d')!.putImageData(new ImageData(o.px, o.w, o.h), 0, 0);
+      s.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      return s.add.image(q.x, q.y, key).setOrigin(o.ox / o.w, o.oy / o.h).setScale(1 / D);
+    };
+    this.img.push(tekstura(`loch-otwor-${co}`, obrazOtworu(co, p.kanal === 'kanal', K, p.seed + p.poziom)).setDepth(-1e8 + 1));
+    if (co === 'dol') return;
+    const sila = dzien ? 0.5 : 0.24;
+    const snop = tekstura('loch-snop', snopSwiatla()).setBlendMode(Phaser.BlendModes.ADD).setTint(dzien ? 0xffffff : 0x9fb4c8).setDepth(1_041_200).setAlpha(sila);
+    const plama = s.add.image(q.x, q.y, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(dzien ? 0xfff0cc : 0x8fa4bc).setDisplaySize(p.T * 6, p.T * 4.4).setDepth(1_041_200).setAlpha(sila * 0.8);
+    this.img.push(snop, plama);
+    s.tweens.add({ targets: snop, alpha: { from: sila * 0.8, to: sila * 1.1 }, duration: 2600, yoyo: true, repeat: -1 });
+    s.time.addEvent({ delay: 420, loop: true, callback: () => {
+      if (!s.cameras.main.worldView.contains(q.x, q.y)) return;
+      const x = q.x - 14 + Math.random() * 24, k = s.add.rectangle(x - 8, q.y - 40 - Math.random() * 12, 0.5, 0.5, 0xfff0c8).setDepth(1_041_201).setAlpha(0);
+      s.tweens.add({ targets: k, alpha: { from: 0, to: dzien ? 0.9 : 0.45 }, duration: 900, yoyo: true });
+      s.tweens.add({ targets: k, x, y: q.y - 4 + Math.random() * 6, duration: 1900, onComplete: () => k.destroy() });
+    } });
+  }
+
   /** Kapiąca woda: miejsca (px mapy: x, góra zacieku, podłoga), rytm i sprite'y kropli/plusku. */
   private krople: { x: number; y0: number; y1: number; okres: number; faza: number; kropla: Phaser.GameObjects.Image; plusk: Phaser.GameObjects.Image; dzwiek: number }[] = [];
   private key: string;
@@ -1419,6 +1102,11 @@ export class LochWnetrze {
     }
   }
 
+  /** Zamiast schodów kopiec z liną i dziura (jaskinie, kopalnie, nory, tunele, kanały). */
+  get otwory() {
+    return !this.plan.mur && (jaskiniowy(this.plan.rodzaj) || this.plan.kanal === 'kanal');
+  }
+
   /** Środek kratki w px mapy. */
   px(tx: number, ty: number) {
     return { x: (tx + 0.5) * this.plan.T, y: (ty + 0.5) * this.plan.T };
@@ -1462,243 +1150,34 @@ export class LochWnetrze {
 
   private maluj() {
     const p = this.plan, T = p.T, s = this.h.scene;
-    const K = (p.kanal && KOLORY_PODZIEMI[p.kanal]) || this.opis.kolory;
     const r = rng(p.seed ^ 0x5bd1e995);
     const W = p.w * T * D, H = p.h * T * D, t = T * D;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const x = c.getContext('2d')!;
-    x.fillStyle = '#07070a';
-    x.fillRect(0, 0, W, H);
     const pod = (tx: number, ty: number) => podloga(p, tx, ty);
-    const obokPodlogi = (tx: number, ty: number) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (pod(tx + dx, ty + dy)) return true; return false; };
-    const UK = UKRYTY_POZIOM.kolory, DK = DEKOR_LOCHU;
-    let kafle: HTMLCanvasElement[] | undefined;
-    const wybrane = new Map<number, number>();
+    const UK = UKRYTY_POZIOM.kolory;
     /** Poziom za ukrytą ścianą: marmurowa sala zamiast zmurszałego kamienia. */
     const marmur = p.ukrytyPoziom;
-    const zmurszaly = !marmur && !jaskiniowy(p.rodzaj);
     const kopalnia = p.rodzaj === 'kopalnia' || p.kanal === 'tunel';
     // Zajęty dom (src/loch/dom.ts): ceglane ściany z oknami, deski na piętrach; piwnica ciemniejsza, bez okien.
     const dom = p.rodzaj === 'dom', piwnicaDomu = dom && (p.poziom === 0 || (!!p.kanal && p.poziom > 3));
-    const okna: { x: number; y: number }[] = [];
-    const MECH = '#56703f';
-    const scianaKratka = new Set<number>();
-    for (const [a, b, cc, d] of p.sciany) for (let ty = b; ty < d; ty++) for (let tx = a; tx < cc; tx++) scianaKratka.add(ty * p.w + tx);
-    // 1) Podłoga: płyty (po 2×2 kratki z przesunięciem co drugi rząd), spoiny, pęknięcia, mech/cegła.
-    for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-      if (!pod(tx, ty) && !(jaskiniowy(p.rodzaj) && obokPodlogi(tx, ty))) continue;
-      const X = tx * t, Y = ty * t;
-      const blok = ((Math.floor((tx + (Math.floor(ty / 2) % 2)) / 2) * 73856093) ^ (Math.floor(ty / 2) * 19349663)) >>> 0;
-      if (marmur) {
-        // Marmur: szachownica płyt 2×2 kratki, jasne i ciemne, z żyłkami (ciągłymi w całej płycie), złote spoiny, połysk.
-        const sx = Math.floor(tx / 2), sy = Math.floor(ty / 2), ciemna = (sx + sy) % 2 === 1;
-        const hs = ((sx * 73856093) ^ (sy * 19349663)) >>> 0;
-        const pal = ciemna ? UK.ciemny : UK.jasny;
-        x.fillStyle = pal[hs % pal.length];
-        x.fillRect(X, Y, t, t);
-        const rv = rng(hs ^ 0x9e3779b9);
-        x.fillStyle = ciemna ? UK.zylkaCiemna : UK.zylka;
-        for (let v = 0; v < 2; v++) {
-          let vx = sx * 2 * t + rv() * 2 * t;
-          const dx = (rv() - 0.5) * 1.6;
-          for (let i = 0; i < 2 * t; i++) {
-            const qx = Math.round(vx), qy = sy * 2 * t + i;
-            if (qx >= X && qx < X + t && qy >= Y && qy < Y + t) x.fillRect(qx, qy, 1, 1);
-            vx += dx + (rv() - 0.5) * 1.2;
-          }
-        }
-        if (!ciemna && r() < 0.35) { x.fillStyle = 'rgba(255,255,255,0.45)'; x.fillRect(X + Math.floor(r() * (t - 3)), Y + Math.floor(r() * (t - 1)), 3, 1); }
-        x.fillStyle = UK.zlotoCien;
-        if (ty % 2 === 0) x.fillRect(X, Y, t, 1);
-        if (tx % 2 === 0) x.fillRect(X, Y, 1, t);
-        if (!pod(tx, ty - 1)) { x.fillStyle = 'rgba(0,0,0,0.30)'; x.fillRect(X, Y, t, 4); x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(X, Y + 4, t, 4); }
-        if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.20)'; x.fillRect(X, Y, 3, t); }
-        continue;
-      }
-      if (jaskiniowy(p.rodzaj)) {
-        // Skała z 12 kafli o wspólnych krawędziach (właściciel, 25.11.2026: „nie szachownica – 12 tilesów pasujących
-        // góra/dół/bok, mieszane, pasujące odcieniami”): kafel z ziarna kratki, inny niż sąsiad z lewej i z góry.
-        kafle ??= kafleSkaly(K, t * 2);
-        // Kafel obejmuje 2×2 kratki; wybór na siatce kafli, inny niż sąsiad z lewej i z góry.
-        const kx = tx >> 1, ky = ty >> 1, W2 = (p.w >> 1) + 1;
-        let k = wybrane.get(ky * W2 + kx);
-        if (k === undefined) {
-          k = (((kx * 73856093) ^ (ky * 19349663) ^ p.seed) >>> 0) % kafle.length;
-          const lewy = wybrane.get(ky * W2 + kx - 1), gorny = wybrane.get((ky - 1) * W2 + kx);
-          for (let n = 1; (k === lewy || k === gorny) && n < kafle.length; n++) k = (k + 1) % kafle.length;
-          wybrane.set(ky * W2 + kx, k);
-        }
-        x.drawImage(kafle[k], (tx & 1) * t, (ty & 1) * t, t, t, X, Y, t, t);
-        // Rzadkie większe szczegóły na wierzchu (mogą zachodzić na sąsiedni kafel, więc nie widać siatki).
-        continue;
-      }
-      if (dom) { podlogaDomu(x, X, Y, t, tx, ty, piwnicaDomu, p.seed, r); if (!pod(tx, ty - 1)) { x.fillStyle = 'rgba(0,0,0,0.32)'; x.fillRect(X, Y, t, 5); x.fillStyle = 'rgba(0,0,0,0.14)'; x.fillRect(X, Y + 5, t, 4); } if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(X, Y, 4, t); } continue; }
-      x.fillStyle = K.plyta[blok % K.plyta.length];
-      x.fillRect(X, Y, t, t);
-      // Drobny szum.
-      for (let i = 0; i < 5; i++) {
-        x.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-        x.fillRect(X + Math.floor(r() * t), Y + Math.floor(r() * t), 2, 2);
-      }
-      x.fillStyle = K.spoina;
-      if (ty % 2 === 0) x.fillRect(X, Y, t, 1);
-      if ((tx + (Math.floor(ty / 2) % 2)) % 2 === 0) x.fillRect(X, Y, 1, t);
-      if (r() < 0.05 + DK.rysa * 0.3) {
-        x.fillStyle = 'rgba(10,10,14,0.55)';
-        let cx = X + 3 + Math.floor(r() * (t - 6)), cy = Y + 3;
-        for (let i = 0; i < 6; i++) { x.fillRect(cx, cy, 1, 2); cx += Math.round(r() * 2 - 1); cy += 2; }
-      }
-      // Wyszczerbiona płyta: odprysk przy rogu (ciemny dołek z jaśniejszym dolnym brzegiem).
-      if (r() < 0.06) {
-        const ox = X + (r() < 0.5 ? 1 : t - 5), oy = Y + (r() < 0.5 ? 1 : t - 4);
-        x.fillStyle = 'rgba(8,8,10,0.6)'; x.fillRect(ox, oy, 4, 3);
-        x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(ox, oy + 3, 4, 1);
-      }
-      if (p.rodzaj === 'krypta' && r() < 0.06) {
-        x.fillStyle = K.akcent;
-        x.fillRect(X + Math.floor(r() * (t - 4)), Y + Math.floor(r() * (t - 3)), 3 + Math.floor(r() * 3), 2);
-      }
-      // Cień przy ścianie od północy i zachodu (światło z dołu-prawej, jak lico ściany).
-      if (!pod(tx, ty - 1)) { x.fillStyle = 'rgba(0,0,0,0.38)'; x.fillRect(X, Y, t, 5); x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(X, Y + 5, t, 4); }
-      if (!pod(tx - 1, ty)) { x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(X, Y, 4, t); }
-    }
+    // 1–2) Podłoga i ściany w rzucie budynków (src/loch/rzut.ts); mur fortu maluje się niżej po swojemu.
+    const { opis, okna } = wygladRzutu(p, D), K = opis.K;
     const kapiace: { x: number; y0: number; y1: number; okres: number; faza: number }[] = [];
-    // Jaskinie i kopalnie: obłe, organiczne ściany liczone na pikselach (nie kratkami) + piach, mech, gruz na podłodze.
-    if (jaskiniowy(p.rodzaj)) kapiace.push(...scianyOrganiczne(x, W, H, t, pod, K, kopalnia, p.seed));
-    if (p.woda) malujWode(x, p, t);
-    // 2) Ściany: ciemny wierzch; tam, gdzie pod spodem podłoga – lico z kamieni/cegieł.
-    for (let ty = 0; ty < p.h; ty++) for (let tx = 0; tx < p.w; tx++) {
-      if (pod(tx, ty) || !scianaKratka.has(ty * p.w + tx) || jaskiniowy(p.rodzaj)) continue;
-      const X = tx * t, Y = ty * t;
-      x.fillStyle = marmur ? UK.wierzch : K.wierzch;
-      x.fillRect(X, Y, t, t);
-      if (r() < 0.3) { x.fillStyle = 'rgba(255,255,255,0.04)'; x.fillRect(X + Math.floor(r() * t), Y + Math.floor(r() * t), 3, 2); }
-      // Krawędź wierzchu przy podłodze (z każdej strony) – cienka jaśniejsza linia (w marmurowej sali złota).
-      x.fillStyle = marmur ? UK.zlotoCien : 'rgba(255,255,255,0.10)';
-      if (pod(tx, ty - 1)) x.fillRect(X, Y, t, 1);
-      if (pod(tx - 1, ty)) x.fillRect(X, Y, 1, t);
-      if (pod(tx + 1, ty)) x.fillRect(X + t - 1, Y, 1, t);
-      if (pod(tx, ty + 1)) {
-        // Lico: wyższe (półtorej kratki), gdy nad nim jest jeszcze ściana – mur ma wtedy wysokość jak w budynkach.
-        const wyzszy = !pod(tx, ty - 1) && scianaKratka.has((ty - 1) * p.w + tx);
-        const hL = wyzszy ? Math.round(t * 1.5) : Math.round(t * 0.62), yL = Y + t - hL;
-        x.fillStyle = '#1e1a24';
-        x.fillRect(X, yL - 1, t, 1);
-        if (marmur) {
-          // Lico z jasnego marmuru: złoty fryz u góry, ciemny cokół, pilastry co 4 kratki, żyłki.
-          x.fillStyle = UK.lico; x.fillRect(X, yL, t, hL);
-          x.fillStyle = UK.zylka;
-          let vx = X + r() * t;
-          for (let i = 2; i < hL - 3; i++) { x.fillRect(Math.round(vx), yL + i, 1, 1); vx += (r() - 0.5) * 1.4; if (vx < X || vx >= X + t) break; }
-          x.fillStyle = UK.zloto; x.fillRect(X, yL, t, 2);
-          x.fillStyle = UK.zlotoCien; x.fillRect(X, yL + 2, t, 1);
-          x.fillStyle = UK.ciemny[0]; x.fillRect(X, Y + t - 3, t, 3);
-          x.fillStyle = UK.zloto; x.fillRect(X, Y + t - 4, t, 1);
-          if (tx % 4 === 0) {
-            const px0 = X + Math.floor(t / 2) - 3;
-            x.fillStyle = '#f5f0e6'; x.fillRect(px0, yL + 3, 6, hL - 7);
-            x.fillStyle = UK.licoCien; x.fillRect(px0 + 5, yL + 3, 1, hL - 7); x.fillRect(px0 + 2, yL + 4, 1, hL - 9);
-            x.fillStyle = UK.zloto; x.fillRect(px0 - 1, yL + 3, 8, 2); x.fillRect(px0 - 1, Y + t - 5, 8, 1);
-          }
-          continue;
-        }
-        if (dom) {
-          // Okno tylko w ścianie zewnętrznej (nad nią nie ma podłogi – ściana działowa ma podłogę z obu stron), co 2 kratki.
-          const zewn = !pod(tx, ty - 1) && !pod(tx, ty - 2);
-          const okno = !piwnicaDomu && zewn && (tx + (p.seed % 2)) % 2 === 0 && pod(tx - 1, ty + 1) && pod(tx + 1, ty + 1);
-          licoDomu(x, X, yL, t, hL, Y, tx, ty, piwnicaDomu, okno, p.seed, r, p.dom!.sciany, p.dom!.steampunk);
-          if (okno) okna.push({ x: tx, y: ty });
-          continue;
-        }
-        x.fillStyle = K.lico;
-        x.fillRect(X, yL, t, hL);
-        x.fillStyle = K.licoCien;
-        x.fillRect(X, Y + t - 2, t, 2);
-        // Ściekająca woda: mokry zaciek po licu i kałuża pod spodem; krople spadają (sprite'y w update).
-        if (r() < DK.kapanie && pod(tx, ty + 1) && pod(tx, ty + 2)) {
-          const sx = X + 3 + Math.floor(r() * (t - 6)), py = Y + t + 6;
-          x.fillStyle = 'rgba(15,25,40,0.5)'; x.fillRect(sx - 2, yL + 2, 4, hL - 2);
-          x.fillStyle = 'rgba(160,210,240,0.45)'; x.fillRect(sx, yL + 3, 1, hL - 4);
-          x.fillStyle = 'rgba(25,45,70,0.6)'; x.beginPath(); x.ellipse(sx + 0.5, py, 7, 3, 0, 0, Math.PI * 2); x.fill();
-          x.strokeStyle = 'rgba(170,215,240,0.45)'; x.lineWidth = 1; x.beginPath(); x.ellipse(sx + 0.5, py, 6, 2.5, 0, 0, Math.PI * 2); x.stroke();
-          x.fillStyle = 'rgba(220,240,255,0.55)'; x.fillRect(sx - 3, py - 1, 3, 1);
-          const [a, b] = DK.kroplaCoS;
-          kapiace.push({ x: (sx + 0.5) / D, y0: (yL + 2) / D, y1: py / D, okres: a + (b - a) * r(), faza: r() });
-        }
-        if (jaskiniowy(p.rodzaj)) {
-          // Lico skały: nieregularne bryły zamiast cegieł.
-          for (let i = 0; i < 5; i++) {
-            x.fillStyle = r() < 0.5 ? K.licoCien : 'rgba(255,240,210,0.10)';
-            x.fillRect(X + Math.floor(r() * (t - 4)), yL + Math.floor(r() * (hL - 3)), 3 + Math.floor(r() * 5), 2 + Math.floor(r() * 2));
-          }
-          if (!kopalnia && r() < 0.1) { x.fillStyle = K.akcent; x.fillRect(X + Math.floor(r() * (t - 4)), yL + 1, 4, 2); }
-          // Kopalnia: obudowa – co 4 kratki drewniany stempel na licu, nad nim oczep.
-          if (kopalnia && tx % 4 === 0) {
-            const sx = X + Math.floor(t / 2) - 2;
-            x.fillStyle = '#1e1a24'; x.fillRect(sx - 1, yL, 6, hL);
-            x.fillStyle = '#7a5530'; x.fillRect(sx, yL, 4, hL);
-            x.fillStyle = '#9a7040'; x.fillRect(sx, yL, 1, hL);
-            x.fillStyle = '#5a3a20'; x.fillRect(sx + 3, yL, 1, hL);
-          }
-          if (kopalnia && hL > 6) {
-            x.fillStyle = '#1e1a24'; x.fillRect(X, yL, t, 3);
-            x.fillStyle = '#6e4a28'; x.fillRect(X, yL, t, 2);
-          }
-          continue;
-        }
-        // Kamienie / cegły.
-        const rz = Math.max(2, Math.round(hL / (p.rodzaj === 'podziemia' ? 4 : 6)));
-        const hR = Math.floor(hL / rz);
-        for (let i = 0; i < rz; i++) {
-          const yy = yL + i * hR;
-          x.fillStyle = K.licoCien;
-          x.fillRect(X, yy + hR - 1, t, 1);
-          const off = (i + tx) % 2 ? Math.floor(t / 2) : 0;
-          x.fillRect(X + off, yy, 1, hR);
-          if (r() < 0.5) { x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(X + off + 2, yy + 1, Math.floor(t / 3), 1); }
-          // Zmurszały mur: wykruszony kawałek kamienia – ciemny ubytek, oświetlony dolny brzeg, okruch niżej.
-          if (zmurszaly && r() < DK.ubytek) {
-            const bw = 3 + Math.floor(r() * 4), bh = Math.max(2, hR - 2 - Math.floor(r() * 2));
-            const bx = X + Math.floor(r() * (t - bw)), by = yy + Math.floor(r() * Math.max(1, hR - bh));
-            x.fillStyle = '#0f0d13'; x.fillRect(bx, by, bw, bh);
-            x.fillStyle = K.licoCien; x.fillRect(bx, by, bw, 1);
-            x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(bx, by + bh, bw, 1);
-          }
-        }
-        if (p.rodzaj === 'krypta' && r() < 0.12) { x.fillStyle = K.akcent; x.fillRect(X + Math.floor(r() * (t - 4)), yL + 1, 4, 2); }
-        if (p.kanal === 'kanal') scianaKanalu(x, X, yL, t, hL, Y, tx, ty, p.seed);
-        if (zmurszaly) {
-          // Wyszczerbiona krawędź u góry lica.
-          if (r() < 0.35) { x.fillStyle = K.wierzch; x.fillRect(X + Math.floor(r() * (t - 4)), yL, 2 + Math.floor(r() * 3), 1 + Math.floor(r() * 2)); }
-          // Rysa biegnąca w dół.
-          if (r() < DK.rysa) {
-            x.fillStyle = 'rgba(8,8,12,0.7)';
-            let cx = X + 2 + Math.floor(r() * (t - 4)), cy = yL + 1;
-            while (cy < Y + t - 2) { x.fillRect(cx, cy, 1, 2); cx += Math.round(r() * 2 - 1); cy += 2; }
-          }
-          // Zaciek mchu spływający z góry.
-          if (r() < DK.mech) {
-            const mx = X + Math.floor(r() * (t - 3)), dl = 3 + Math.floor(r() * (hL - 4));
-            x.fillStyle = MECH; x.fillRect(mx, yL, 3, 2); x.fillRect(mx + 1, yL + 2, 1, dl);
-            x.fillStyle = 'rgba(140,180,90,0.5)'; x.fillRect(mx, yL, 1, 1);
-          }
-          // Gruz u stóp ściany (na podłodze pod licem).
-          if (r() < DK.gruz && pod(tx, ty + 1)) {
-            for (let i = 0; i < 4; i++) {
-              const gx = X + Math.floor(r() * (t - 3)), gy = Y + t + Math.floor(r() * 4);
-              x.fillStyle = '#1e1a24'; x.fillRect(gx, gy, 3, 2);
-              x.fillStyle = r() < 0.5 ? K.lico : K.licoCien; x.fillRect(gx, gy, 2, 1);
-            }
-          }
-        }
-      }
+    if (!p.mur) {
+      const { px, kapie } = malujRzut(opis);
+      x.putImageData(new ImageData(px, W, H), 0, 0);
+      const [a, b] = DEKOR_LOCHU.kroplaCoS;
+      for (const q of kapie) kapiace.push({ x: q.x / D, y0: q.y0 / D, y1: q.y1 / D, okres: a + (b - a) * r(), faza: r() });
+      if (p.woda) malujWode(x, p, t);
+      if (p.kanal === 'kanal') for (let ty = 1; ty + 1 < p.h; ty++) for (let tx = 0; tx < p.w; tx++) if (!pod(tx, ty) && !pod(tx, ty - 1) && pod(tx, ty + 1)) wylotKanalu(x, tx * t - 4, t, ty * t, tx, ty, p.seed);
     }
     // 3) Ozdoby.
     for (const o of p.ozdoby) {
       const X = o.x * t, Y = o.y * t, ink = '#1e1a24';
-      if (ozdobaPodziemia(x, o.co, X, Y, o.r)) continue;
+      if (meblePodziemia(x, o.co, X, Y, o.r) || ozdobaPodziemia(x, o.co, X, Y, o.r)) continue;
       switch (o.co) {
         case 'kosci':
           x.fillStyle = '#d9d2bf';
@@ -1709,23 +1188,6 @@ export class LochWnetrze {
           x.fillStyle = ink; x.fillRect(X + 4, Y + 4, 9, 9);
           x.fillStyle = '#e4dcc6'; x.fillRect(X + 5, Y + 5, 7, 6); x.fillRect(X + 6, Y + 11, 5, 1);
           x.fillStyle = ink; x.fillRect(X + 6, Y + 7, 2, 2); x.fillRect(X + 9, Y + 7, 2, 2);
-          break;
-        case 'trumna':
-          x.fillStyle = ink; x.fillRect(X + 1, Y + 2, t * 2 - 2, t - 3);
-          x.fillStyle = '#5e3a20'; x.fillRect(X + 2, Y + 3, t * 2 - 4, t - 5);
-          x.fillStyle = '#74492a'; x.fillRect(X + 2, Y + 3, t * 2 - 4, 3);
-          x.fillStyle = '#b9b5a8'; x.fillRect(X + t - 3, Y + 5, 6, 1); x.fillRect(X + t - 1, Y + 4, 2, 5);
-          break;
-        case 'beczka':
-          x.fillStyle = ink; x.fillRect(X + 2, Y + 2, 12, 12);
-          x.fillStyle = '#8a5a2e'; x.fillRect(X + 3, Y + 3, 10, 10);
-          x.fillStyle = '#4a4a50'; x.fillRect(X + 3, Y + 5, 10, 1); x.fillRect(X + 3, Y + 10, 10, 1);
-          x.fillStyle = '#a8763e'; x.fillRect(X + 5, Y + 4, 2, 8);
-          break;
-        case 'skrzynka':
-          x.fillStyle = ink; x.fillRect(X + 2, Y + 3, 12, 11);
-          x.fillStyle = '#9b6a38'; x.fillRect(X + 3, Y + 4, 10, 9);
-          x.fillStyle = '#6b4220'; x.fillRect(X + 3, Y + 8, 10, 1); x.fillRect(X + 7, Y + 4, 1, 9);
           break;
         case 'pajeczyna': {
           // „Bez pająków”: w rogu tylko kurz i zwisające nitki (ustawieniaGracza.ts).
@@ -1810,17 +1272,6 @@ export class LochWnetrze {
           x.fillStyle = UK.jasny[2]; x.fillRect(X + 6, Y - 8, 4, 17); x.fillRect(X + 7, Y - 12, 2, 4); x.fillRect(X + 4, Y - 6, 2, 6); x.fillRect(X + 10, Y - 7, 2, 5);
           x.fillStyle = UK.licoCien; x.fillRect(X + 9, Y - 8, 1, 17); x.fillRect(X + 8, Y - 12, 1, 4);
           break;
-        case 'wozek':
-          // Wózek kopalniany na kawałku szyn, z rudą.
-          x.fillStyle = '#5a3a20'; for (let i = 0; i < 4; i++) x.fillRect(X - 2 + i * 6, Y + 13, 2, 3);
-          x.fillStyle = '#6e6258'; x.fillRect(X - 3, Y + 13, t + 6, 1); x.fillRect(X - 3, Y + 15, t + 6, 1);
-          x.fillStyle = ink; x.fillRect(X + 1, Y + 3, 14, 10);
-          x.fillStyle = '#5a5e66'; x.fillRect(X + 2, Y + 4, 12, 8);
-          x.fillStyle = '#474a52'; x.fillRect(X + 2, Y + 9, 12, 1);
-          x.fillStyle = o.r < 0.5 ? '#b5683a' : '#2c2a30'; x.fillRect(X + 3, Y + 2, 10, 3);
-          x.fillStyle = o.r < 0.5 ? '#e09a5a' : '#8a8aa0'; x.fillRect(X + 4, Y + 2, 2, 1);
-          x.fillStyle = ink; x.fillRect(X + 2, Y + 12, 3, 3); x.fillRect(X + 11, Y + 12, 3, 3);
-          break;
         case 'kilof':
           // Porzucony kilof.
           x.fillStyle = ink; x.fillRect(X + 3, Y + 11, 10, 3); x.fillRect(X + 2, Y + 6, 4, 9);
@@ -1882,24 +1333,6 @@ export class LochWnetrze {
           x.fillStyle = ink; x.beginPath(); x.arc(cx, cy, 2, 0, Math.PI * 2); x.fill();
           break;
         }
-        case 'stol':
-          // Stół z desek (czasem przewrócony – wtedy blat bokiem).
-          x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(X + 1, Y + 12, 16, 3);
-          x.fillStyle = ink; x.fillRect(X, Y + 3, 16, 10);
-          x.fillStyle = '#8a6440'; x.fillRect(X + 1, Y + 4, 14, 7);
-          x.fillStyle = '#a07a50'; x.fillRect(X + 1, Y + 4, 14, 1); x.fillStyle = '#6a4a2e'; x.fillRect(X + 1, Y + 7, 14, 1);
-          x.fillStyle = '#5a3a20'; x.fillRect(X + 1, Y + 11, 2, 2); x.fillRect(X + 13, Y + 11, 2, 2);
-          if (o.r < 0.4) { x.fillStyle = '#d8d0c0'; x.fillRect(X + 4, Y + 5, 3, 2); x.fillStyle = '#7a5a3a'; x.fillRect(X + 10, Y + 5, 2, 3); }
-          break;
-        case 'regal':
-          // Regał z półkami: słoiki, skrzynki, części.
-          x.fillStyle = ink; x.fillRect(X, Y - 6, 16, 20);
-          x.fillStyle = '#6a4a2e'; x.fillRect(X + 1, Y - 5, 14, 18);
-          x.fillStyle = '#2a1c12'; x.fillRect(X + 2, Y - 4, 12, 16);
-          x.fillStyle = '#8a6440'; x.fillRect(X + 1, Y + 1, 14, 1); x.fillRect(X + 1, Y + 7, 14, 1);
-          x.fillStyle = '#9fc0c8'; x.fillRect(X + 3, Y - 3, 2, 3); x.fillStyle = '#b8862e'; x.fillRect(X + 8, Y - 2, 3, 2);
-          x.fillStyle = '#a05a30'; x.fillRect(X + 4, Y + 3, 4, 3); x.fillStyle = '#c8c0b0'; x.fillRect(X + 10, Y + 4, 2, 2);
-          break;
         case 'worki':
           // Worki z łupem.
           for (const [ox, oy] of [[2, 6], [8, 5], [5, 9]]) {
@@ -1943,6 +1376,7 @@ export class LochWnetrze {
     if (p.mur) { malujMur(x, p, t, D, r); okna.length = 0; }
     const key = `loch-${p.kanal ?? p.rodzaj}-${p.seed}-${p.poziom}${p.mur ? '-mur' : ''}`;
     if (s.textures.exists(key)) s.textures.remove(key);
+    if (p.ukryte) teksturaGruzu(s, c, (p.ukryte.x + 0.5) * t - 24, p.ukryte.y * t - 40, p.seed);
     // Duże poziomy (kopalnie w regionach złóż) cięte na kawałki ≤ 2048 px – starsze telefony nie mają większych tekstur.
     const KAW = 2048;
     if (W <= KAW && H <= KAW) {
@@ -1977,18 +1411,24 @@ export class LochWnetrze {
       this.zyly.push(zyla);
     });
 
+    // Jaskinie, nory, tunele i kanały nie mają schodów: w górę kopiec pod dziurą w stropie, w dół dziura (src/loch/otwory.ts).
+    const otwory = this.otwory;
+    // Światło dnia tylko tuż pod powierzchnią; głębiej z góry sączy się słabe światło jaskini wyżej.
+    const podNiebem = p.kanal ? p.poziom === 3 : !p.podDomem && p.poziom === 1;
+    if (otwory) this.otwor('gora', this.schody, opis.K, podNiebem);
+    if (otwory && p.zejscie) { const z = this.px(p.zejscie.x, p.zejscie.y); this.otwor('dol', { x: z.x, y: z.y + T * 0.5 }, opis.K); }
     // Schody w górę, smuga światła dziennego z góry. Mur fortu: na obu końcach schody w dół (na plac).
     const sch = this.px(p.schody.x, p.schody.y);
     // Dom: na piętrze schody prowadzą w dół, w piwnicy w górę; na parterze to drzwi na ulicę (smuga dnia).
-    s.add.image(sch.x, sch.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom && p.kanal ? (p.poziom === 3 ? 'dom-drzwi' : 'dom-schody-gora') : dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
-    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible((!dom || p.poziom === 1 || (!!p.kanal && p.poziom === 3)) && !p.mur).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
+    if (!otwory) s.add.image(sch.x, sch.y - T * 0.5, p.mur ? 'dom-schody-dol' : dom && p.kanal ? (p.poziom === 3 ? 'dom-drzwi' : 'dom-schody-gora') : dom ? (p.poziom > 1 ? 'dom-schody-dol' : p.poziom === 0 ? 'dom-schody-gora' : 'dom-drzwi') : 'loch-schody').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
+    const dzien = s.add.image(sch.x, sch.y + T * 0.6, 'loch-swiatlo').setVisible(!otwory && (!dom || p.poziom === 1 || (!!p.kanal && p.poziom === 3)) && !p.mur).setBlendMode(Phaser.BlendModes.ADD).setTint(0xdfe8ff).setDisplaySize(dom ? T * 2.5 : T * 5, dom ? T * 2 : T * 4).setDepth(1_041_200).setAlpha(dom ? 0.22 : 0.35);
     s.tweens.add({ targets: dzien, alpha: { from: 0.28, to: 0.4 }, duration: 2600, yoyo: true, repeat: -1 });
     // Schody w dół (najdalsza komnata poziomu nad ostatnim) i ukryte za luźną ścianą.
     if (p.piwnica) {
       const z = this.px(p.piwnica.x, p.piwnica.y);
       s.add.image(z.x, z.y - T * 0.5, 'dom-schody-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
     }
-    if (p.zejscie) {
+    if (p.zejscie && !otwory) {
       const z = this.px(p.zejscie.x, p.zejscie.y);
       s.add.image(z.x, z.y - T * 0.5, p.mur || (dom && p.kanal) ? 'dom-schody-dol' : dom ? 'dom-schody-gora' : 'loch-w-dol').setOrigin(0.5, 0).setScale(p.mur ? 1 / D / 2 : 1 / D).setDepth(-1e8 + 1);
     }
@@ -2017,8 +1457,7 @@ export class LochWnetrze {
       const top = p.ukryte.y * T - T * 0.6;
       s.add.image(u.x, top, 'loch-w-dol').setOrigin(0.5, 0).setScale(1 / D).setDepth(-1e8 + 1);
       if (!this.stan.odkryte) {
-        const key = teksturaGruzu(s, p.rodzaj);
-        this.gruz = s.add.image(u.x, top - 2, key, Math.min(2, this.stan.sciana)).setOrigin(0.5, 0).setScale(1 / D).setDepth(top + 20);
+        this.gruz = s.add.image(u.x, p.ukryte.y * T - 20, 'loch-gruz', Math.min(2, this.stan.sciana)).setOrigin(0.5, 0).setScale(1 / D).setDepth(top + 20);
       }
     }
     // Skrzynia (tylko na ostatnim zwykłym i ukrytym poziomie).

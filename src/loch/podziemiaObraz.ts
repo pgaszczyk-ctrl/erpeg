@@ -7,10 +7,10 @@ type C = CanvasRenderingContext2D;
 interface Kolory { plyta: string[]; spoina: string; wierzch: string; lico: string; licoCien: string; akcent: string }
 
 export const KOLORY_PODZIEMI: Partial<Record<Podziemie, Kolory>> = {
-  kanal: { plyta: ['#565c58', '#505653', '#5c625c', '#4b524f'], spoina: '#2c3331', wierzch: '#1b2022', lico: '#6b5546', licoCien: '#45362e', akcent: '#4f7a58' },
-  norka: { plyta: ['#7a5a3a', '#725336', '#83623f', '#6b4d31'], spoina: '#3c2a1c', wierzch: '#2b1d14', lico: '#8a6442', licoCien: '#553a26', akcent: '#7f9a4a' },
-  tunel: { plyta: ['#8a6a44', '#80613d', '#93724a', '#775937'], spoina: '#4a351f', wierzch: '#33241a', lico: '#a07a4c', licoCien: '#634629', akcent: '#c09a5a' },
-  jama: { plyta: ['#544d42', '#4c463c', '#5b5447', '#474136'], spoina: '#29251f', wierzch: '#1d1a18', lico: '#6b6354', licoCien: '#3e392f', akcent: '#667048' },
+  kanal: { plyta: ['#565c58', '#505653', '#5c625c', '#4b524f'], spoina: '#2a2f2c', wierzch: '#23292b', lico: '#7d6352', licoCien: '#47342e', akcent: '#4f7a58' },
+  norka: { plyta: ['#7a5a3a', '#725336', '#83623f', '#6b4d31'], spoina: '#3c2a1c', wierzch: '#3a281b', lico: '#94693f', licoCien: '#5e4027', akcent: '#7f9a4a' },
+  tunel: { plyta: ['#8a6a44', '#80613d', '#93724a', '#775937'], spoina: '#4a351f', wierzch: '#403020', lico: '#a87f4e', licoCien: '#6e5032', akcent: '#c09a5a' },
+  jama: { plyta: ['#5c5548', '#544d42', '#645c4e', '#4e483c'], spoina: '#29251f', wierzch: '#26231f', lico: '#7a7160', licoCien: '#4e483c', akcent: '#667048' },
 };
 
 const TUSZ = '#1e1a24';
@@ -49,13 +49,8 @@ export function malujWode(x: C, p: PlanLochu, t: number) {
   }
 }
 
-/** Lico kanału: ceglany wzór już jest; tu mosiężna rura, a co kilka kratek okrągły wylot ze strużką. */
-export function scianaKanalu(x: C, X: number, yL: number, t: number, hL: number, Y: number, tx: number, ty: number, seed: number) {
-  if (hL < t) return;
-  x.fillStyle = TUSZ; x.fillRect(X, yL + 2, t, 5);
-  x.fillStyle = '#a8762e'; x.fillRect(X, yL + 3, t, 3);
-  x.fillStyle = '#e4b860'; x.fillRect(X, yL + 3, t, 1);
-  if (tx % 5 === 0) { x.fillStyle = TUSZ; x.fillRect(X + 5, yL + 1, 5, 7); x.fillStyle = '#c8923e'; x.fillRect(X + 6, yL + 2, 3, 5); }
+/** Co kilka kratek w ścianie kanału okrągły wylot ze strużką. */
+export function wylotKanalu(x: C, X: number, t: number, Y: number, tx: number, ty: number, seed: number) {
   if (h2(tx + seed % 89, ty) > .16 || tx % 2) return;
   const cx = X + t / 2, cy = Y + t - 9;
   for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
@@ -88,9 +83,82 @@ export function ozdobaPodziemia(x: C, co: string, X: number, Y: number, los: num
     case 'korzen':
       for (let k = 0; k < 3; k++) { let a = 3 + k * 5; for (let b = -8; b < 8 + k * 2; b++) { px(TUSZ, a + 2, b); px('#7a5838', a, b, 2, 1); if ((b * 7 + k * 3) % 5 === 0) a += k % 2 ? 1 : -1; } }
       return true;
-    case 'lup':
-      px(TUSZ, 0, 3, 17, 13); px('#9b6a38', 1, 4, 15, 11); px('#c8924e', 1, 4, 15, 2); px('#5a3a22', 1, 9, 15, 1);
-      px('#e0b050', 7, 8, 3, 4); px('#fff0b0', 7, 8, 1, 1); px('#d8d8dc', 3, 1, 5, 3); px('#e0b050', 10, 1, 4, 3);
+  }
+  return false;
+}
+
+/**
+ * Bryła w rzucie budynków (pochylona słabiej niż ściany, bo małe rzeczy wyglądałyby na przewrócone): przód (południe), ciemniejszy bok (wschód) i wierzch. (X, Y) = lewy dolny róg przodu,
+ * w × gl × h px płótna. `kol` daje kolor punktu: sciana p/b/g, u = od lewej (bok: w głąb), z = wysokość.
+ */
+function bryla(x: C, X: number, Y: number, w: number, gl: number, h: number, kol: (sciana: 'p' | 'b' | 'g', u: number, z: number) => string) {
+  for (const tusz of [true, false]) for (let d = gl; d >= 0; d--) for (let z = 0; z <= h; z++) {
+    const xx = X - Math.round(.15 * z), yy = Y - d - z;
+    if (tusz) { x.fillStyle = TUSZ; x.fillRect(xx - 1, yy - 1, w + 2, 3); continue; }
+    if (z === h) for (let u = 0; u < w; u++) { x.fillStyle = kol('g', u, d); x.fillRect(xx + u, yy, 1, 1); }
+    else if (d === 0) for (let u = 0; u < w; u++) { x.fillStyle = kol('p', u, z); x.fillRect(xx + u, yy, 1, 1); }
+    else { x.fillStyle = kol('b', d, z); x.fillRect(xx + w - 1, yy, 1, 1); }
+  }
+}
+const cienPod = (x: C, X: number, Y: number, w: number, gl: number) => { x.fillStyle = 'rgba(10,8,14,.34)'; for (let i = 1; i <= 5; i++) x.fillRect(X + i, Y - gl + Math.ceil(i / 2), w + 1, gl + 1); };
+
+/** Skrzynie, beczki, stoły, regały, trumny i wózki jako bryły. false = coś innego. */
+export function meblePodziemia(x: C, co: string, X: number, Y: number, los: number): boolean {
+  switch (co) {
+    case 'skrzynka': case 'lup': {
+      const lup = co === 'lup';
+      cienPod(x, X + 2, Y + 13, 13, 8);
+      bryla(x, X + 2, Y + 13, 13, 8, 9, (s, u, z) => s === 'g' ? (lup && (u === 6 || z === 4) ? '#e0b050' : z % 3 === 0 ? '#a87238' : '#c8924e')
+        : s === 'b' ? (z === 0 || z === 8 ? '#4a2e18' : '#6b4522')
+          : lup && u > 4 && u < 8 && z > 3 ? (z === 5 && u === 6 ? '#1e1a24' : '#e0b050') : u === 0 || u === 12 || z === 0 || z === 8 ? '#7d5228' : z === 4 ? '#6b4522' : '#9b6a38');
+      return true;
+    }
+    case 'beczka': {
+      // Walec z klepek: brzuch szerszy w środku, żelazne obręcze, okrągłe wieko.
+      const cx = X + 8, by = Y + 11, h = 14;
+      cienPod(x, X + 3, Y + 13, 9, 5);
+      for (const tusz of [true, false]) for (let z = 0; z <= h; z++) {
+        const R = 5 + (z > 2 && z < h - 2 ? 1 : 0), sx = cx - Math.round(.1 * z);
+        for (let u = -R; u <= R; u++) {
+          const luk = Math.round(Math.sqrt(1 - (u / (R + .5)) ** 2) * 3), yy = by - z + luk;
+          if (tusz) { x.fillStyle = TUSZ; x.fillRect(sx + u - 1, yy - 1, 3, 3); continue; }
+          x.fillStyle = z === 3 || z === h - 3 ? (u < -1 ? '#a0a0aa' : u > 3 ? '#4a4a54' : '#74747e') : u > 3 ? '#5e3c1c' : u < -3 ? '#8a5a2e' : u < 0 ? '#bb8244' : u % 3 === 0 ? '#80542a' : '#9a6836';
+          x.fillRect(sx + u, yy, 1, 1);
+        }
+        if (z === h) for (let v = -3; v <= 3; v++) for (let u = -5; u <= 5; u++) {
+          const d = Math.hypot(u / 5.5, v / 3.5); if (d > 1) continue;
+          x.fillStyle = tusz ? TUSZ : d > .8 ? '#c08a4a' : u % 3 === 0 ? '#6b4522' : '#8a5a2e'; x.fillRect(sx + u, by - z + v - (tusz ? 1 : 0), 1, 1);
+        }
+      }
+      return true;
+    }
+    case 'stol':
+      cienPod(x, X, Y + 13, 16, 9);
+      bryla(x, X, Y + 13, 16, 9, 7, (s, u, z) => s === 'g' ? (los < .4 && u > 3 && u < 7 && z > 3 && z < 6 ? '#e2dac8' : los < .4 && u > 9 && u < 12 && z > 4 && z < 7 ? '#c8923e' : z % 3 === 0 ? '#8a6440' : '#a88058')
+        : z > 4 ? (s === 'b' ? '#5a3f28' : '#8a6440') : s === 'p' && (u < 3 || u > 12) ? '#7a5636' : s === 'b' && u < 3 ? '#4a3220' : '#17121a');
+      return true;
+    case 'regal':
+      cienPod(x, X, Y + 9, 16, 4);
+      bryla(x, X, Y + 9, 16, 4, 22, (s, u, z) => {
+        if (s === 'g') return '#a07a50';
+        if (s === 'b') return '#4a3220';
+        if (u === 0 || u === 15 || z % 7 === 0) return z % 7 === 0 ? '#9a7048' : '#7a5636';
+        const p = Math.floor(z / 7), w = z % 7, k = Math.floor((u - 1) / 4), q = h2(k + p * 5, Math.floor(los * 999));
+        return q > .25 && (u - 1) % 4 < 3 && w <= 2 + q * 3 ? ['#9fc0c8', '#b8862e', '#a05a30', '#7f9a5a', '#c8c0b0'][Math.floor(q * 97) % 5] : '#241813';
+      });
+      return true;
+    case 'trumna':
+      cienPod(x, X + 2, Y + 13, 28, 8);
+      bryla(x, X + 2, Y + 13, 28, 8, 6, (s, u, z) => s === 'g' ? ((z === 4 && u > 6 && u < 22) || (u === 17 && z > 1 && z < 7) ? '#b9b5a8' : z === 0 || z === 8 || u === 0 || u === 27 ? '#5e3a20' : '#7e5230')
+        : s === 'b' ? '#3e2614' : z === 5 ? '#74492a' : u % 9 === 4 && z === 3 ? '#d4af37' : '#5e3a20');
+      return true;
+    case 'wozek':
+      // Wózek kopalniany na kawałku szyn, z rudą albo węglem.
+      x.fillStyle = '#5a3a20'; for (let i = 0; i < 5; i++) x.fillRect(X - 3 + i * 6, Y + 6, 2, 10);
+      x.fillStyle = '#8a8178'; x.fillRect(X - 5, Y + 7, 30, 1); x.fillRect(X - 5, Y + 14, 30, 1);
+      bryla(x, X + 2, Y + 11, 16, 8, 9, (s, u, z) => s === 'g' ? (u < 1 || u > 14 || z < 1 || z > 7 ? '#8a8e96' : h2(u >> 1, z >> 1) < .4 ? (los < .5 ? '#e09a5a' : '#6a6a7c') : los < .5 ? '#a85c32' : '#2c2a30')
+        : s === 'b' ? '#3a3d44' : z === 5 ? '#474a52' : z === 8 ? '#8a8e96' : u % 5 === 2 && z === 2 ? '#a8acb4' : '#62666e');
+      for (const a of [3, 13]) { x.fillStyle = TUSZ; x.fillRect(X + a, Y + 10, 5, 5); x.fillStyle = '#9aa0a8'; x.fillRect(X + a + 1, Y + 11, 3, 3); x.fillStyle = TUSZ; x.fillRect(X + a + 2, Y + 12, 1, 1); }
       return true;
   }
   return false;

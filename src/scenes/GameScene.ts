@@ -206,7 +206,7 @@ import { podloga, hashLochu } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { KSIEGA, SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
-import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
+import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, OTWORY_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
@@ -2221,7 +2221,7 @@ export class GameScene extends Phaser.Scene {
       restart:city=>{this.game.registry.set('city',city);this.scene.stop('ui');this.scene.restart();},
     }) : undefined;
     { const sp = this.sprawa; this.events.once('shutdown', () => sp?.destroy()); }
-    if (this.loch && !this.city.loch?.astral) this.toast(LOCH_TEKSTY.zszedl(this.loch.nazwaPoziomu), 4500);
+    if (this.loch && !this.city.loch?.astral) this.toast((this.loch.otwory ? OTWORY_TEKSTY : LOCH_TEKSTY).zszedl(this.loch.nazwaPoziomu), 4500);
 
     if(session.artilleryHero){restoreHero(this.player,session.artilleryHero);session.artilleryHero=null;}
     this.artillery = new Artillery(this,this.city,this.player,{
@@ -3580,8 +3580,8 @@ export class GameScene extends Phaser.Scene {
     if(this.loch) {
       const l=this.loch;
       const dom=!!l.plan.dom,pz=l.plan.poziom;
-      add('dungeon:stairs',l.schody,'enter',l.plan.kanal?TEKSTY_WEJSC[l.plan.kanal].wyjscie():l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
-      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
+      add('dungeon:stairs',l.schody,'enter',l.plan.kanal?TEKSTY_WEJSC[l.plan.kanal].wyjscie():l.plan.mur?tr(FORT_TEKSTY.zejscie):dom?(pz===1?tx('Drzwi','Door'):pz===0?tx('Schody w górę','Stairs up'):tx('Schody w dół','Stairs down')):l.otwory?OTWORY_TEKSTY.wyjscie:pz>1?tx('Schody w górę','Stairs up'):tx('Wyjście','Exit'),()=>this.lochDotyk(new Phaser.Math.Vector2(l.schody.x,l.schody.y)));
+      const zej=l.zejscie;if(zej)add('dungeon:down',zej,'enter',l.plan.mur?tr(FORT_TEKSTY.zejscie):l.otwory?OTWORY_TEKSTY.wDol:dom&&!l.plan.kanal?tx('Schody w górę','Stairs up'):LOCH_TEKSTY.zejscieNizej,()=>this.lochDotyk(new Phaser.Math.Vector2(zej.x,zej.y)));
       const pw=l.piwnica;if(pw)add('dungeon:cellar',pw,'enter',tx('Piwnica','Cellar'),()=>this.lochDotyk(new Phaser.Math.Vector2(pw.x,pw.y)));
       const wy=l.wyrwa;if(wy)add('dungeon:breach',wy,'enter',tx('Wyrwa','Breach'),()=>this.lochDotyk(new Phaser.Math.Vector2(wy.x,wy.y)));
       const sz=l.szyb;if(sz)add('dungeon:shaft',sz,'use',tx('Szyb','Shaft'),()=>this.lochDotyk(new Phaser.Math.Vector2(sz.x,sz.y)));
@@ -7160,7 +7160,7 @@ export class GameScene extends Phaser.Scene {
       // Jaskinia pod domem: schody = w górę (z −2 do piwnicy), zejście = głębiej.
       const cel = co === 'zejscie' ? pd.g + 1 : pd.g - 1;
       this.dialog({
-        title: co === 'zejscie' ? LOCH_TEKSTY.zejdzNizej : cel === 0 ? GLEBIA_TEKSTY.doPiwnicy : LOCH_TEKSTY.wyzej,
+        title: co === 'zejscie' ? LOCH_TEKSTY.zejdzNizej : cel === 0 ? GLEBIA_TEKSTY.doPiwnicy : OTWORY_TEKSTY.wyjsc,
         text: co === 'zejscie' ? GLEBIA_TEKSTY.zejdzGlebiej(cel) + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia) : cel === 0 ? GLEBIA_TEKSTY.doPiwnicyPytanie : GLEBIA_TEKSTY.wyzejJaskini(cel),
         buttons: [co === 'zejscie' ? LOCH_TEKSTY.schodzeNizej : GLEBIA_TEKSTY.wspinamSie, LOCH_TEKSTY.zostaje],
         zamknij: 1,
@@ -7207,14 +7207,14 @@ export class GameScene extends Phaser.Scene {
         const ukryty = pz + 1 > loch.plan.normalne;
         this.dialog({
           title: LOCH_TEKSTY.zejdzNizej,
-          text: LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + LOCH_TEKSTY.mocniejszePietro + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
+          text: (loch.otwory ? OTWORY_TEKSTY.zejdzPytanie(pz + 1) + OTWORY_TEKSTY.mocniejszePietro : LOCH_TEKSTY.zejdzPytanie(pz + 1, ukryty) + LOCH_TEKSTY.mocniejszePietro) + (this.ochronaPoZejsciu() ? '' : LOCH_TEKSTY.ryzykoZejscia),
           buttons: [LOCH_TEKSTY.schodzeNizej, LOCH_TEKSTY.zostaje],
           zamknij: 1,
           onChoose: (i) => { if (i === 0) this.przejdzPoziom(pz + 1); },
         });
       } else if (pz > 1) {
         this.dialog({
-          title: LOCH_TEKSTY.wyzej,
+          title: loch.otwory ? OTWORY_TEKSTY.wyjsc : LOCH_TEKSTY.wyzej,
           text: LOCH_TEKSTY.wyzejPytanie(pz - 1),
           buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje],
           zamknij: 1,
@@ -7222,7 +7222,7 @@ export class GameScene extends Phaser.Scene {
         });
       } else {
         this.dialog({
-          title: LOCH_TEKSTY.wyjsc,
+          title: loch.otwory ? OTWORY_TEKSTY.wyjsc : LOCH_TEKSTY.wyjsc,
           text: LOCH_TEKSTY.wyjscPytanie(loch.zostalo),
           buttons: [LOCH_TEKSTY.wychodze, LOCH_TEKSTY.zostaje],
           onChoose: (i) => { if (i === 0) this.wyjdzZLochu(); },
@@ -11840,7 +11840,7 @@ export class GameScene extends Phaser.Scene {
       const n = this.loch.zostalo;
       const skrzynia = this.loch.skrzyniaPowod();
       const gdzie = skrzynia === 'brak' ? tx('zejście w głąb w najdalszej komnacie', 'the way down in the farthest chamber') : tx('skrzynia w najdalszej komnacie', 'the chest in the farthest chamber');
-      const text = skrzynia === 'pusta' ? tx('🕯 Skrzynia otwarta – schody na górę czekają przy wejściu.', '🕯 Chest opened – the stairs up wait by the entrance.') : n ? `🕯 ${this.loch.nazwaPoziomu}: ${tx(n === 1 ? 'został 1 potwór' : `zostało ${n} potworów`, n === 1 ? '1 monster left' : `${n} monsters left`)}, ${gdzie}` : `🕯 ${tx('Czysto', 'Clear')} – ${gdzie}`;
+      const text = skrzynia === 'pusta' ? tx('🕯 Skrzynia otwarta – droga na górę czeka przy wejściu.', '🕯 Chest opened – the way up waits by the entrance.') : n ? `🕯 ${this.loch.nazwaPoziomu}: ${tx(n === 1 ? 'został 1 potwór' : `zostało ${n} potworów`, n === 1 ? '1 monster left' : `${n} monsters left`)}, ${gdzie}` : `🕯 ${tx('Czysto', 'Clear')} – ${gdzie}`;
       return [{ id: 'loch', main: false, title: `🕯 ${this.loch.nazwaPoziomu}`, text, pos: null, color: '#ffb35c' }, ...out.map((q) => ({ ...q, pos: null }))];
     }
     return out;
