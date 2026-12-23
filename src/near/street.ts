@@ -22,6 +22,15 @@ type Reply=Omit<Snapshot,'peers'> & {
   speeches:(Speech & {key:string})[],signals:{from:string,data:unknown}[]
 }
 const setting='exp-street-hidden'
+// Keep only a local opt-in. Never store a login code, session token, peer or call.
+async function voiceKey(character:string){
+  if(!character)return '';
+  try{
+    const bytes=new TextEncoder().encode('exp-voice-v1:'+character);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    return 'exp-voice-v1:'+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+  }catch{return ''}
+}
 const notices:Record<string,()=>string>={
   sent:()=>tx('Wysłano zaproszenie.','Invitation sent.'),
   joined:()=>tx('Dołączono do drużyny.','Joined the party.'),
@@ -34,6 +43,14 @@ const notices:Record<string,()=>string>={
 export function connectStreet(game:GameScene,signal:AbortSignal){
   if(signal.aborted||!session.token)return
   const token=session.token
+  const keyPromise=voiceKey(session.idik)
+  let key='',optIn=false,restored='',stalePair=false
+  let restoring:Cmd|undefined
+  function saveReady(value:boolean){
+    optIn=value
+    if(!key)return
+    try{if(value)localStorage.setItem(key,'1');else localStorage.removeItem(key)}catch{}
+  }
   let id='',serial=0,hidden=false,closed=false,online=false,busy=false,timer=0,last=0,errors=0
   let look='',checkLook=0,audio:NearAudio|undefined,generation=0
   try{hidden=localStorage.getItem(setting)==='1'}catch{}
@@ -57,6 +74,11 @@ export function connectStreet(game:GameScene,signal:AbortSignal){
   }
   function send(a:Cmd){
     if(closed||hidden||!online)return
+    if(a.type==='voice'){
+      // Store an opt-out immediately, even when the network drops on this request.
+      if(!a.value)saveReady(false)
+      for(let i=queue.length-1;i>=0;i--)if(queue[i].type==='voice')queue.splice(i,1)
+    }
     if(a.type==='mutePeer'){audio?.mutePeer(a.to,a.value);return}
     if(a.type==='mute')audio?.mute(a.value)
     if(a.type==='leave'&&a.kind==='party'){
@@ -75,6 +97,7 @@ export function connectStreet(game:GameScene,signal:AbortSignal){
     else schedule(0)
     ui.notify(hidden?tx('Spotkania na mapie wyłączone. Drużyna działa osobno.','Nearby players off. Parties work separately.'):tx('Spotkania na mapie włączone.','Nearby players on.'))
   }},token)
+  ui.onFeedback=()=>game.game.events.emit('near-feedback')
   function empty(){
     const self:Person={id:'local',name:session.name,level:1,outfit:{},child:true}
     ui.update({self,circle:[],party:[],peers:[],blocked:[],now:Date.now(),voiceEnabled:false,muted:false})
@@ -93,7 +116,26 @@ export function connectStreet(game:GameScene,signal:AbortSignal){
     }
     reset()
   }
-  function apply(m:Reply,outfit:Record<string,unknown>,rtt:number){
+  function apply(m:Reply,outfit:Record<string,unknown>,rtt:number,command:Cmd|null){
+    // A refresh may land inside the server's 5 s presence window. Never resume a pair.
+    if(restored!==m.self.id){
+      restored=m.self.id
+      stalePair=m.contacts.length>0
+      if(stalePair)send({type:'leave',kind:'voice'})
+      if(m.friendVoice&&!m.quiet&&optIn!==m.voiceEnabled&&command?.type!=='voice'&&!queue.some(a=>a.type==='voice'))
+        send(restoring={type:'voice',value:optIn})
+    }
+    if(!m.contacts.length)stalePair=false
+    if(stalePair){
+      m.contacts=[];m.signals=[]
+      for(const peer of m.peers)peer.voice=false
+    }
+    if(command?.type==='voice'&&!queue.some(a=>a.type==='voice')&&command.value===m.voiceEnabled){
+      if(m.voiceEnabled&&m.friendVoice&&!m.quiet)saveReady(true)
+      if(command!==restoring)ui.notify(m.voiceEnabled
+        ?tx('Gotowość włączona. Zaproś gracza w zakładce „Obok”.','Ready. Invite a player under Nearby.')
+        :tx('Gotowość wyłączona.','Voice invitations off.'))
+    }
     if(m.self.id!==id){
       id=m.self.id
       audio?.close()
@@ -159,7 +201,7 @@ export function connectStreet(game:GameScene,signal:AbortSignal){
       if(m.limited){reset();online=false;ui.notify(tx('Limit spotkań na dziś. Gra solo pozostaje dostępna.','Daily nearby limit reached. Solo play stays available.'));delay=300000;return}
       if(!localPose()){withdraw();return}
       look=ver;errors=0
-      odcinek('spotkania',()=>apply(m,hero.outfit,performance.now()-last))
+      odcinek('spotkania',()=>apply(m,hero.outfit,performance.now()-last,command))
       const moving=pose.walking||pose.attack||m.peers.some(p=>p.pose.walking||p.pose.attack)
       delay=m.peers.length?(moving?260:m.contacts.length?440:670):pose.walking?900:1800
     }catch{
@@ -182,5 +224,10 @@ export function connectStreet(game:GameScene,signal:AbortSignal){
     closed=true;clearTimeout(timer);withdraw();ui.close()
   },{once:true})
   if(hidden)empty()
-  else schedule(0)
+  void keyPromise.then(k=>{
+    if(closed||session.token!==token)return
+    key=k
+    try{optIn=!!key&&localStorage.getItem(key)==='1'}catch{}
+    if(!hidden)schedule(0)
+  })
 }

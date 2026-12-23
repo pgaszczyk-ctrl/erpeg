@@ -11,6 +11,7 @@ export interface Kontekst {
   odlozona?: boolean;
   wariant?: string;
   wozPieca?: boolean;
+  poWymianie?: boolean;
   miejsce?: string;
   podetap?: number;
   wiedza?: { arkion: boolean; kometa: boolean };
@@ -62,11 +63,11 @@ const pomoc = {
 const proby = {
   '3B': [
     t('Wyceluj różdżką w zatrzask. Obserwuj manę.', 'Aim the wand at the catch. Watch your mana.'),
-    t('Uderz zatrzask nasyconym narzędziem.', 'Hit the catch with the infused tool.'),
+    t('Uderz młotkiem w zatrzask.', 'Strike the latch with the hammer.'),
     t('Odłóż narzędzia. Sprawdź wodę obok kamienia.', 'Put the tools down. Check the water by the stone.'),
   ],
   '6E': [
-    t('Nałóż zapis z pieca na odczyt próbki.', 'Overlay the oven trace on the sample reading.'),
+    t('Porównaj zapis z pieca z pomiarami kustoszki.', 'Compare the oven readings with the keeper’s notes.'),
     t('Porównaj daty w księdze skarg.', 'Compare dates in the complaints book.'),
     t('Dopasuj trzy obserwacje do rysunku nieba.', 'Match three observations to the star chart.'),
   ],
@@ -84,10 +85,10 @@ function notatka(id: IdPunktu, k: Kontekst): Txt {
     case '1B': return k.kopia ? t('Mam odbitkę zgłoszenia. Zniknął mosiężny smok.', 'I have a copy of the report. A brass dragon is missing.') : t('Z pieca zniknął mosiężny smok.', 'A brass dragon is missing from the oven.');
     case '1C': return t('Piec wygasł, ale blachy wciąż dzwonią.', 'The oven is out, but the trays still rattle.');
     case '1D': return t('Julka widziała, gdzie spadła łuska. Złota strzałka prowadzi do Julki. Zaczeka, jeśli zostanę w tyle.', 'Julka saw where the scale fell. The gold arrow points to her. She’ll wait for me.');
-    case '2A': return t('Pod łuską były ślady chochlików. Dogonię tragarza, pokonam obstawę i przeszukam skrzynię.','Imp prints under the scale. Catch the carrier, beat the guards and search the crate.');
-    case '2B': return t('Chochliki schowały zawór w worku. Ciepło zdradzi, w którym. Mogę zmienić trop w dzienniku.','The imps hid the valve in a sack. Its heat will give it away. I can change leads in the journal.');
+    case '2A': return t('Tragarz ledwo dźwigał skrzynię. Zawór waży osiem kilo, więc warto zajrzeć do środka.','The carrier could barely lift his crate. The valve weighs eight kilos, so it’s worth a look inside.');
+    case '2B': return t('Może chochliki ukryły zawór w jednym z worków? Jeśli wciąż jest gorący, powinien zostawić ślad.','Maybe the imps hid the valve in one of the sacks. If it’s still hot, it should have left a mark.');
     case '2C': return t('Chochliki lubią ciepły metal. Zostawię gorącą pokrywkę przy skrzyni, odejdę na 8 m i wrócę po zawór.','Imps love warm metal. Leave a hot lid by the crate, retreat 8 m and return for the valve.');
-    case '2D': return t('Na zaworze widnieje siódemka. Pokażę go alchemiczce. Może wie, dlaczego wciąż jest gorący.', 'A seven on the valve. I’ll ask the alchemist why it’s still hot.');
+    case '2D': return t('Piec dawno wygasł, a zawór wciąż jest gorący. Może alchemiczka wie dlaczego.', 'The oven went out hours ago, but the valve is still hot. Maybe the alchemist knows why.');
     case '3A': return t('Zawór trzeba z powrotem przykręcić do pieca.', 'The valve needs to go back on the oven.');
     case '3B': return t('Trzy gwizdy. Niski, wysoki, środkowy. Z włazu wypadł guzik munduru.', 'Three whistles. Low, high, middle. A uniform button fell out of the hatch.');
     case '3C': return t('Różdżka kieruje zaklęciem. Esencja działa przy uderzeniu. Kamień grzeje sam.', 'A wand directs a spell. Essence acts on impact. The stone heats on its own.');
@@ -105,7 +106,7 @@ function notatka(id: IdPunktu, k: Kontekst): Txt {
     case '6E': return t('Dokument przyznaje piekarzom prawo do bryły na czas pracy pieca.', 'The deed grants the family use of the stone while the oven is in service.');
     case '6F': return k.wiedza?.arkion && k.wiedza.kometa ? t('Po tysiącu lat wraca kometa Arkion. Kamień z pieca nosi jej imię.', 'The comet Arkion is back after a thousand years. The stone in the oven bears its name.') : t('Mam pieczęć i zapis z archiwum.', 'I have the seal and the archive record.');
     case '7A': return t('Pełna pieczęć pozwoli wstrzymać odbiór.', 'The complete seal can stop the collection.');
-    case '7B': return t('Odbiór wstrzymany. Pompa wciąż wymaga pracy rąk.', 'Collection is on hold. The pump still runs on muscle.');
+    case '7B': return t('Tadeusz sam pompuje wodę. Przyda mu się chwila odpoczynku.', 'Tadeusz is pumping water by hand. He could use a break.');
     case '7C': return t('Mocowania wymagają 2 rud żelaza, 3 zębatek i 2 garści sadzy.', 'The mounts need 2 iron ore, 3 gears and 2 handfuls of soot.');
     case '7D': return t('Trzeba odzyskać kocioł na opał.', 'We need to recover the wood-fired boiler.');
     case '8A': case '8B': return k.powiernik ? pomoc[k.powiernik] : t('Do kotła prowadzą dwie drogi.', 'Two routes lead to the boiler.');
@@ -124,8 +125,7 @@ export function widokEtapu(id: string, k: Kontekst = {}) {
   const zadanie = k.status === 'koniec' ? t('Sprawdź wiadomość od gołębia.', 'Read the pigeon’s message.') :
     id === '1D' && k.luska ? t('Wybierz trop po oględzinach.', 'Pick a lead after the inspection.') :
     id === '8D' && k.propozycja ? t('Potwierdź lub zmień decyzję.', 'Confirm or revise your decision.') :
-    id === '8A' && k.podetap === 1 ? t('Odeprzyj III falę lub wybierz boczny tor.', 'Repel wave III or take the side track.') :
-    id === '2B' && (k.pogoda === 'sucho' || k.klimat === 'suchy') ? t('Znajdź worek z roztopionym woskiem.', 'Find the sack with melted wax.') : krok;
+    id === '8A' && k.podetap === 1 ? t('Odeprzyj III falę lub wybierz boczny tor.', 'Repel wave III or take the side track.') : krok;
   return { nazwa, cel: zadanie?.[l] ?? cel, miejsce, tytul: tytuly[Number(id[0])][l], wpis: notatka(i,k)[l] };
 }
 
@@ -149,8 +149,8 @@ function kwestie(id: IdPunktu, k: Kontekst): Txt[] {
           'Julka — I need someone to witness the report. Your signature only confirms you heard the baker’s account. Neither of us saw the theft.')
         : t('Julka — Ja spiszę, co mówi piekarka, a ty podpisz się tutaj. Wtedy będzie wiadomo, kto prowadzi sprawę.',
           'Julka — I’ll write down what the baker says. Will you sign here? That way the post knows who took the case.'),
-      t('Julka — Tylko mocniej przyciśnij pióro, żeby podpis odbił się przez kalkę na ostatniej kartce.',
-        'Julka — Press hard. There’s carbon paper underneath.'),
+      t('Julka — Pierwsza kartka zostaje u nas, drugą dostanie piekarka, a trzecią wozacy. Przyciśnij mocniej, żeby podpis przebił się przez kalkę.',
+        'Julka — We keep the first sheet. The baker gets the second and the drivers get the third. Press hard so your signature goes through the carbon paper.'),
     ];
     case '1B': return [
       k.wozPieca?t('Piekarka — Pomóżcie mi odchylić płachtę. Piec mam tu, na wozie. Zobaczcie, co mi zostało ze smoka.','The baker lifts the cover of her wagon and puts the screws back on the shelf. Julka looks inside with you.'):
@@ -165,28 +165,30 @@ function kwestie(id: IdPunktu, k: Kontekst): Txt[] {
     ];
     case '1D': return [
       k.luska?t('Julka — Pamiętasz, jak połyskiwała tamta łuska? Takie same zielone drobinki widziałam w mące przy piecu.','Julka — Remember that scale? I saw flecks just like it in the flour.'):
-        t('Julka — Ależ ta zielona łuska jest ciepła! Powąchaj. Mnie to pachnie dymem i pieczonym jabłkiem.','A green scale glints in the flour. It’s still warm and smells of smoke and baked apple.'),
+        t('Julka — Ależ ta zielona łuska jest ciepła! Powąchaj. Mnie to pachnie dymem i pieczonym jabłkiem.','Julka — Feel how warm this green scale is! Give it a sniff. Smells like smoke and baked apple to me.'),
       t('Julka — Widzisz te małe ślady w mące? Łuska spadła prosto na nie. Czyli zanim smok nadleciał, ktoś już tędy szedł.','Julka — Under the scale! The same little tracks as at the oven. They were here before the dragon flew over.'),
-      t('Julka — To chochliki! Znam te ślady z naszej spiżarni. Kiedyś zabrały nam garnek z zupą. Jak wystygła, oddały go razem z zupą.','Julka — I’ve seen prints like these in our pantry. Imps! They take anything warm. See where they dragged a sack?'),
-      t('Julka — Widzisz tę smugę mąki? Tędy ciągnęły worek. Możesz jeszcze dogonić tragarza albo po cichu przeszukać worki.','Julka — Follow the flour and fight the carrier, or quietly search the sacks. Maybe they’d even trade the valve for a hot lid.'),
-      t('Julka — A może wymienią zawór na gorącą pokrywkę? Ja tymczasem zapytam alchemiczkę, czemu łuska wciąż jest ciepła. Co wybierasz?','Julka — I’ll fetch the alchemist. Maybe she knows why that scale is warm. How will you get the valve?'),
+      t('Julka — To chochliki! Znam te ślady z naszej spiżarni. Kiedyś zabrały nam garnek z zupą. Jak wystygła, oddały go razem z zupą.','Julka — Imps! I know those prints from our pantry. Once they stole a pot of soup. When it went cold, they brought the pot back. Soup and all.'),
+      t('Julka — Przed chwilą mignął mi ich tragarz. Ledwo dźwigał skrzynię. Może w środku był smok? Tylko o tę skrzynię trzeba będzie powalczyć.','Julka — I caught a glimpse of their carrier. He could barely lift his crate. Think the dragon’s inside? You’ll have to fight the imps to find out.'),
+      t('Julka — Możesz też po cichu przeszukać worki. Albo zaproponuj im wymianę. Gorąca pokrywka za smoka! Ja poszukam alchemiczki. Co wybierasz?','Julka — Or you could sneak a look in the sacks. How about a trade? A hot lid for a dragon! I’ll find the alchemist. What’s your plan?'),
     ];
-    case '2A': return [t('Spod wieka skrzyni wystaje znajomy mosiężny ogon. Tuż obok leży srebrna łyżka, której chochliki nawet nie tknęły.','A brass tail sticks out of the crate. Beside it lies a silver spoon. The imps never touched it.')];
-    case '2B': return [suchy || k.pogoda === 'sucho' ? t('Każdy z trzech worków ma woskową pieczęć. Jeśli zawór jest jeszcze gorący, na jednym z nich wosk powinien się roztopić.','Three sacks, all sealed with wax. A hot valve inside one should have melted its seal.') :
-      t('Wszystkie trzy worki są mokre. Tam, gdzie gorący zawór dotyka płótna, powinno już być sucho.','Rain soaked the sacks. The fabric should be dry where the hot valve touches it.')];
-    case '2C': return [t('Za skrzynią chichoczą chochliki. Podgrzej pokrywkę na żarze, zostaw ją przy skrzyni i oddal się o osiem metrów.','Something giggles behind the crate. A lid rests on the embers. Heat it, leave it by the crate and step back eight metres.')];
+    case '2A': return [t('W skrzyni jest zawór z piekarni! Chochliki odkręciły ośmiokilowego smoka, a srebrnej łyżki obok nawet nie tknęły.','The baker’s valve is in the crate! The imps unscrewed an eight-kilo dragon but never touched the silver spoon beside it.')];
+    case '2B': return [t('Pod ścianą leżą trzy worki z pieczęcią składu. Jeśli w którymś jest zawór z piekarni, pewnie jeszcze nie wystygł.',
+      'Three sacks by the wall bear the depot seal. If the bakery valve is in one of them, it may still be hot.')];
+    case '2C': return k.poWymianie
+      ? [t('Pokrywka zniknęła. Zamiast niej leży tu zawór.', 'The lid is gone. The valve is in its place.')]
+      : [t('„Cicho, nie odzywaj się” – szepcze ktoś za skrzynią.\n— Dam wam tę pokrywkę z paleniska za smoka.\nChochlik — A gorąca?', '“Shh. Don’t say a word,” someone whispers behind the crate.\n— I’ll trade you this lid by the fire for the dragon.\nImp — Is it hot?')];
     case '2D': return [
-      t('Julka — Daj mi na chwilę tego smoka. O, na brzuchu ma wybitą siódemkę! Pokażmy go alchemiczce.', 'Julka is already there. You hand the alchemist the valve. A seven is stamped on the dragon’s brass belly.'),
-      k.trop === '2B' ? t('Alchemiczka — Skąd było wiadomo, w którym worku szukać smoka?\n— Ciepło było czuć nawet przez płótno.\n— A piec wygasł kilka godzin temu. Do tej pory mosiądz powinien już wystygnąć.', 'Alchemist — How did you find the valve?\n— I could feel the heat through the sack.\n— But the burner went out hours ago. Where’s that heat coming from?') :
-      k.trop === '2C' ? t('Alchemiczka — I co, spodobała im się pokrywka?\n— Ledwie zdążyła się nagrzać, a już ją zabrały. W zamian zostawiły zawór.\n— No proszę, a tyle się mówi, że chochliki kradną. Z nimi po prostu trzeba się umieć targować.', 'Alchemist — What happened to the lid?\n— It vanished as soon as it got hot. They left the valve.\n— So a bit of warmth was all they wanted.') :
-      t('Alchemiczka — Myślisz, że za taki zawór można dostać dużo pieniędzy?\n— Pewnie mniej niż za srebrną łyżkę, a tę chochliki zostawiły.\n— Bo przy łyżce łapek sobie nie ogrzeją. A ten smok wciąż jest ciepły, choć piec dawno wygasł.', 'Alchemist — How much was the valve worth?\n— Less than the silver spoon. And they left the spoon behind.\n— Feel the valve. Still warm, isn’t it? The oven went out hours ago.'),
-      k.proby?.includes('mikstura') ? t('Alchemiczka — Zanim przykręcimy zawór, musimy go schłodzić. Pamiętasz jeszcze, jak się warzy esencję mrozu?', 'Alchemist — You’ve passed the brewing trial. Remember the recipe?') :
-      t('Alchemiczka — Zawór jest za gorący, żeby go przykręcić. Schłodzimy go esencją mrozu. Masz może 5 warzyw i 2 grzyby? Tyle nam trzeba na jeden flakon.', 'Alchemist — We need to cool the valve before we fit it. Let’s brew some frost. Do you have 5 vegetables and 2 mushrooms?')];
+      t('Julka — Pokaż no tego smoka. O, na brzuchu ma wybitą siódemkę!', 'Julka — Let me see that dragon. Look, there’s a seven stamped on its belly!'),
+      k.trop === '2B' ? t('Alchemiczka — Ostrożnie, gorący!\n— Właśnie po tym udało mi się go znaleźć.\n— Piec wygasł kilka godzin temu. Ten zawór dawno powinien wystygnąć.', 'Alchemist — Careful, it’s hot!\n— That’s how I found it.\n— But the fire went out hours ago. It should be cold by now.') :
+      k.trop === '2C' ? t('Alchemiczka — I co, oddały smoka?\n— Tak. Trochę się tylko pokłóciły, kto pierwszy ogrzeje sobie łapy na pokrywce.', 'Alchemist — Did they give the dragon back?\n— Yes. They had a bit of a row over who got to warm their hands on the lid first.') :
+      t('Alchemiczka — Myślisz, że chochliki chciały sprzedać zawór?\n— Chyba nie. Srebrną łyżkę zostawiły.\n— Bo przy łyżce łapek sobie nie ogrzeją. A ten smok wciąż jest ciepły, choć piec dawno wygasł.', 'Alchemist — Do you think the imps wanted to sell the valve?\n— I doubt it. They left a silver spoon behind.\n— Feel the valve. Still warm, isn’t it? The oven went out hours ago.'),
+      k.proby?.includes('mikstura') ? t('Alchemiczka — Próbę warzenia mikstur masz już za sobą, więc znasz ten sposób. Kropla esencji mrozu i gotowe! Możesz już zanieść zawór piekarce.', 'Alchemist — You’ve passed the brewing trial, so you know this trick. One drop of frost essence and there we go! You can take the valve back to the baker now.') :
+      t('Alchemiczka — Parzy, prawda? Kropla esencji mrozu wystarczy, żeby go schłodzić. Na jeden flakon potrzeba pięciu warzyw i dwóch grzybów. Zobaczymy, co masz?', 'Alchemist — Hot, isn’t it? A drop of frost essence will cool it down. One vial takes five vegetables and two mushrooms. Shall we see what you have?')];
     case '3A': return [t('Gdy przykręcasz smoka do podstawki, jego łuski unoszą się z gwizdem. Najpierw dolna, potem górna i na końcu środkowa. Spod klapy włazu wypada guzik od munduru straży.\nPiekarka — A ja wczoraj słyszałam, jak ktoś od spodu stukał w tę klapę. Byłam pewna, że to znowu rury.', 'Three brass scales lift in turn. Bottom, top, middle. A guard uniform button drops out of the hatch.\nBaker — Someone knocked from below yesterday. I thought it was the pipes.')];
     case '3B': return [[
-      t('Majster — To ja tu pilnuję kotłowni. Zatrzask się zaciął, ale jak go schłodzimy, powinien puścić. Spróbuj moją różdżką.', 'Mechanic — Here, borrow my wand. Try freezing the catch.'),
-      t('Majster — A teraz spróbuj młotkiem. Wczoraj nasyciłem go mrozem, więc dobrze się przyjrzyj, gdzie masz palce.', 'Mechanic — Now take the hammer. I infused it with frost yesterday. Watch where you tap.'),
-      t('Majster — Palnik zgasł, a woda w misce dalej się grzeje. I jak ja mam piekarce policzyć za opał? Od trzydziestu lat się nad tym głowię.', 'Mechanic — The burner’s out, but the water’s still heating up. That’s why I haven’t been able to write an honest fuel bill in thirty years.'),
+      t('Majster — Przytrzymam klapę. Weź moją różdżkę i schłodź zatrzask. Jak puści, odskocz.', 'Mechanic — I’ll hold the hatch. Use my wand to cool the latch. Step back when it gives.'),
+      t('Majster — Jeszcze trzyma. Spróbuj tym młotkiem. Nasyciłem go mrozem.', 'Mechanic — Still stuck. Try this hammer. I’ve infused it with frost.'),
+      t('Majster — Widzisz tę miskę? Palnik zgasiłem godzinę temu, a woda dalej się gotuje. Sprawdzimy, co ją grzeje?', 'Mechanic — See that bowl? I shut off the burner an hour ago and the water’s still boiling. Shall we see what’s heating it?'),
     ][k.podetap ?? 0]];
     case '3C': return [t('Majster — Słyszysz ten tupot? Nadciąga druga grupa. Możesz z nimi walczyć albo otworzyć zawór i przejść bokiem, zanim znowu buchnie para.', 'Mechanic — More are coming. We can open the valve and slip past between bursts of steam.')];
     case '3D': return [k.lukMarcina ? t('Julka — Widzisz ten podpis na podszewce? Taki sam był na łuku z piwnic. To płaszcz Marcina.', 'The same signature as on the bow. Marcin.') :
@@ -197,10 +199,12 @@ function kwestie(id: IdPunktu, k: Kontekst): Txt[] {
       t('Sadownik — Z takim jabłkiem przywozili do nas nawet gwoździe. Po tym znaku poznasz, kto przywiózł towar.', 'Grower — The stamp tells you who carried the crate.'),
       t((k.wariant === 'targ' ? 'Sprzedawczyni' : 'Sadownik') + ' — Moja babka mówiła, że jej babka zostawiała dwa jabłka. Jedno dla smoka, drugie dla tego, co przyniósł kamień.', (k.wariant === 'targ' ? 'Trader' : 'Grower') + ' — My gran said her gran used to leave two apples. One for the dragon and one for whoever brought the stone.'),
     ];
-    case '4B': return [t('Majster — U nas o tych jabłkach śpiewali. Kamień targał mój pradziad, a o nim ani słowa. Złożymy dwa stroiki i sprawdzimy, co właściwie przywiózł.', 'Mechanic — Lovely. My great-grandfather lugged it uphill and they didn’t even put his name in the song.')];
+    case '4B': return [t('Majster — Zrobimy dwa jednakowe stroiki. Jeden zostanie przy piecu, a drugi zabierzesz ze sobą. Porównamy, jak drgają.', 'Mechanic — We’ll make two identical tuning forks. One stays at the oven, the other goes with you. Then we can compare the vibrations.')];
     case '4C': return [t('Jeden stroik zapisał na płytce drgania kamienia spod pieca. Porównaj ten ślad z pozostałymi. Które dwie płytki do siebie pasują?', 'Hold the plates together. The iron is cooling. Which two traces have the same shape?')];
-    case '5A': return [k.kopia ? t('Julka — Dobrze, że masz swoją kopię. Z naszej ktoś wytarł adres piekarni. Tylko po co miałby utrudniać patrolowi znalezienie pieca?', 'Julka — Got your copy? Look, the owner’s box is missing!') : t('Julka — Ktoś wytarł z naszej kopii adres piekarni. W aktach jeszcze go widać. Sprawdźmy, kto jeszcze miał w rękach te kartki.', 'Julka — The street’s gone from the patrol copy. Someone used an eraser.')];
-    case '5B': return [t('Woźnica — Ja zawsze dostaję spodnią kartkę. Pokaż mi, gdzie tu mam wpisać właściciela, bo odkąd jeżdżę, jeszcze tej rubryki nie znalazłem.', 'Driver — I always get the bottom sheet. Where do I put the owner’s name?')];
+    case '5A': return [k.wariant==='golab'
+      ? t('Julka dopisała na marginesie „Sprawdź, kto jeszcze miał dostęp do zgłoszenia. Ja zajrzę do akt”.', 'Julka has added a note in the margin. “Find out who else handled the report. I’ll check the files.”')
+      : t('Julka — Ktoś się napracował, żebyśmy nie trafili do piekarni. Tylko że my już tam byliśmy. Kto jeszcze dostał kopię?', 'Julka — Someone went to a lot of trouble to keep us from finding the bakery. But we’ve already been there. Who else got a copy?')];
+    case '5B': return [t('Na obu kartkach jest adres piekarni. Na naszej pod adresem widnieje nazwisko właścicielki. U woźnicy od razu zaczyna się spis ładunku.', 'Both forms show the bakery address. Ours has the owner’s name underneath. The driver’s goes straight to the cargo list.')];
     case '5C': return [t('Pod sadzą widać znajome jabłko. Tuż obok ktoś narysował kredą strzałkę, jakby chciał pokazać, który piec zabrać.', 'The disused oven has an apple mark too. Beside it is a chalk arrow.')];
     case '5D': return [t('W bębnie gołębia znajdujesz kartkę. „Wystarczy wymazać numer domu. Bez niego woźnica do nich nie trafi”.', 'A message is stuck inside the drum. “Without the house number the wagon won’t go there.”')];
     case '5E': return [
@@ -209,22 +213,24 @@ function kwestie(id: IdPunktu, k: Kontekst): Txt[] {
     ];
     case '6A': return [t('Piekarka — Zrobiłam odlew znaku z zaworu. Kustoszka ze składu numer siedem ma drugą część pieczęci. Pokaż jej odlew, a potwierdzi, do kogo należy kamień.', 'Baker — Take the cast. The depot has the other half of the seal. The paper alone won’t do.')];
     case '6B': return [t('Woźnica — Widzisz, jaki wybredny? Surowych nawet nie tknął, a po pieczonych nie zostawił nam ani ogryzka.', 'Driver — Didn’t touch the raw ones. As for the baked ones, even the cores are gone!')];
-    case '6C': return [t('Woźnica — Patrz, jak ten smok zawraca, kiedy wypuszczam parę. Jeśli znowu zejdzie tak nisko, wpadnie prosto na ludzi. Odciągniemy go?', 'Driver — See? It turned after the steam. We need to vent it away from the passengers.')];
+    case '6C': return [k.pytania?.some(x=>x==='para'||x==='prowiant')
+      ? t('Smok poleciał za parą. Ludzie są już bezpieczni.', 'The dragon followed the steam. Everyone is safe.')
+      : t('Woźnica — Smok zawraca! Leć ostrzec ludzi albo otwórz ten zawór z boku. Sam nie zdążę!', 'Driver — It’s coming back! Warn those people or open the side valve. I can’t do both!')];
     case '6D': return [t('Kustoszka — Takich jabłek mam w księgach całe strony. Po czym poznam, że to akurat znak z waszego pieca?\n— W naszym jabłku brakuje końcówki ogonka.\n— A u mnie w szufladzie od lat leży sam ogonek. Sprawdźmy, czy pasuje.', 'Keeper — How do you know that’s your mark?\n— The apple’s missing its stem.\n— Precisely. I’ve got the stem.')];
     case '6E': return [[
       t('Kustoszka — Dopóki piekarka piecze chleb, nikt nie ma prawa zabrać jej kamienia. Ale zerknij jeszcze na odczyt z pieca. Chyba wiem, czemu tak wam dzwonią blachy.', 'Keeper — “To the bakers’ family while the oven remains in use.” Signed by a dwarven carrier. Now compare the traces.'),
-      t('Kustoszka — Nasza próbka drgnęła dokładnie w tej samej chwili co kamień pod piecem. Sprawdźmy w księdze skarg, czy komuś już wcześniej tak dzwoniło w kuchni.', 'Keeper — A hundred and fifty years ago, and three hundred years ago, pots rattled for a few nights. This time the tremors have been growing for weeks.'),
+      t('Kustoszka — Nasza próbka drgnęła dokładnie w tej samej chwili co kamień pod piecem. Zajrzyjmy do księgi skarg. Ciekawe, czy komuś jeszcze dzwoniły garnki.', 'Keeper — Our sample moved at the very same time as the stone under your oven. Let’s see if anyone else complained about rattling pans.'),
       t('Kustoszka — Dawniej po kilku nocach był spokój. Tym razem od tygodni jest coraz gorzej. Porównaj te trzy nowe szkice nieba ze starymi rysunkami. Coś ci pokażę.', 'Keeper — Three observations from this year and a thousand-year-old drawing. Match them up before you turn the card over.'),
     ][k.podetap ?? 0]];
     case '6F': return [notatka(id,k)];
     case '7A': return [t('Przewoźnik — Mam zlecenie na odbiór kamienia z piekarni. Pokaż, co ci dali w składzie. Jeśli pieczęć się zgadza, wstrzymam odbiór.', 'Carrier — Show me what you got from the depot. If the halves match, I’ll put collection on hold.')];
-    case '7B': return [t('Tadeusz — Przejmiesz na chwilę dźwignię? Muszę wreszcie zawiązać but.\n— Długo już tak pompujesz?\n— Jak zaczynałem, tylko jeden miałem rozwiązany.', 'Tadeusz — Hold this? I’d like to tie my shoe at last.\n— Been here long?\n— When I started, it was the other one that was untied.')];
-    case '7C': return [t('Piekarka — Dobrze, pieca nam nie rozbiorą. Tylko ile jeszcze Tadeusz da radę tak pompować? Przydałby się drugi kocioł.', 'Baker — Hold on. If we leave, who will pump the water?')];
-    case '7D': return [k.zagrozenie === 'naped' ? t('Majster — Drogi do kotła pilnuje golem. Jego pancerz zatrzymuje 95% zwykłego ciosu. Masz piorun? Jeśli nie, rozłącz pancerz korbą.', 'Mechanic — The shield stops 95% of a physical hit. Try lightning or disconnect it with the crank.') :
-      k.zagrozenie === 'chochliki' ? t('Majster — Pamiętasz, jak chochliki garnęły się do ciepła? Ten wielki też tak ma. Przyda ci się mróz.', 'Mechanic — Imps. Got any frost left?') : t('Majster — Sprawdź, co im szkodzi, zanim ruszymy po kocioł. Jeśli będzie ich za dużo, przeprowadzimy wóz bocznym torem.', 'Mechanic — Check what hurts them first. Here’s the side track.')];
+    case '7B': return [t('Tadeusz — Zmienisz mnie na chwilę? Pompuję już drugą godzinę. Ręce mi drętwieją.', 'Tadeusz — Can you take over for a bit? I’ve been at this for over an hour. My hands are going numb.')];
+    case '7C': return [t('Piekarka — Przecież Tadeusz nie da rady tak pompować przez cały dzień. Majstrze, dałoby się podłączyć do pompy drugi kocioł?', 'Baker — Tadeusz can’t keep pumping all day. Could you hook up a second boiler to the pump?')];
+    case '7D': return [k.zagrozenie === 'naped' ? t('Majster — Golem pilnuje kotła. Na jego pancerzu złamałem już dwa przecinaki. Masz czym go porazić? Jak nie, spróbuj rozpiąć pancerz korbą przy bramie.', 'Mechanic — A golem’s guarding the boiler. I’ve broken two chisels on its armour. Got any lightning? If not, try the crank by the gate to release the armour.') :
+      k.zagrozenie === 'chochliki' ? t('Majster — Ten wielki chochlik też się garnie do ciepła. Masz jeszcze trochę esencji mrozu?', 'Mechanic — That big imp likes the heat too. Got any frost essence left?') : t('Majster — Sprawdź, co im szkodzi, zanim ruszymy po kocioł. Jeśli będzie ich za dużo, przeprowadzimy wóz bocznym torem.', 'Mechanic — Check what hurts them first. Here’s the side track.')];
     case '8A': return [k.powiernik ? pomoc[k.powiernik] : notatka(id,k)];
     case '8B': return [proby['8B'][k.podetap ?? 0]];
-    case '8C': return [t('Majster — Kocioł jest cały. Zaciągnij hamulec, zanim go załadujemy. Ostatnim razem musiałem gonić wóz.', 'Mechanic — The boiler’s intact! Take the other end. Mind the slope.')];
+    case '8C': return [t('Majster — Przytrzymaj mi wóz, zaraz wtoczę kocioł.', 'Mechanic — Hold the wagon steady while I roll the boiler on.')];
     case '8D': return [k.propozycja ? ({
       piec:t('Piekarka — Jak kamień zostanie u mnie, chleba wystarczy dla wszystkich. Kto się podejmie wozić drewno do pompowni?', 'Baker — You’ll have bread by morning. Who’ll bring Tadeusz his firewood?'),
       pompa:t('Piekarka — Mogę pożyczyć kamień pompowni. Na drewnie upiekę chleb raz dziennie. Uprzedźcie tylko ludzi, żeby przyszli rano.', 'Baker — All right, you can borrow the stone. Tell everyone to get their bread in the morning.'),
@@ -249,25 +255,30 @@ function opcje(id: IdPunktu, k: Kontekst): Opcja[] {
   const pytaj = (kod: string, pl: string, en: string, odpowiedz: Txt) => dodaj(kod,pl,en,odpowiedz,true);
   switch (id) {
     case '1A':
-      dodaj('kopia','Po co nam aż trzy kartki?', 'Why three copies?', t('Julka — Jedna zostaje w straży, drugą dostanie piekarka, a trzecią wozacy. Muszą wiedzieć, dokąd odwieźć smoka, jak już go znajdziemy.', 'Julka — One for the guard, one for the baker and one for the drivers in case they need to return the goods. Take ours. Let’s go.'));
+      dodaj('kopia','Podpiszę i wezmę kopię.', 'I’ll sign and take a copy.', t('Julka — Zaczekaj, zrobię ci jeszcze jedną odbitkę.', 'Julka — Hang on, I’ll make you an extra copy.'));
       dodaj('piec','Najpierw obejrzę piec.', 'Inspect first', t('Julka — Dobrze, wezmę zgłoszenie ze sobą. Jak już obejrzymy piec, dopiszemy, co trzeba, i wtedy się podpiszesz.', 'Julka — I’ll bring the form. You can sign after the inspection. Meet me at the oven.'));
       if (!k.odlozona) dodaj('pozniej','Wrócę później.', 'Later.');
       return lista;
-    case '1D': case '2A': case '2B': case '2C':
-      if (id !== '2A') dodaj('2A','Dopadnę tragarza (walka)', 'Flour – fight');
-      if (id !== '2B') dodaj('2B','Zajrzę do worków', 'Search sacks');
-      if (id !== '2C') dodaj('2C','Podrzucę pokrywkę', 'Leave bait');
-      if (id !== '1D') lista.unshift({id:'dalej',pytanie:false,przeczytana:false,tekst:l==='pl'?'Zabiorę zawór':'Take the valve'});
+    case '1D':
+      dodaj('2A','Pokonam chochliki', 'Fight the imps');
+      dodaj('2B','Zajrzę do worków', 'Search sacks');
+      dodaj('2C','Zaproponuję wymianę', 'Offer a trade');
+      return lista;
+    // Once a lead has been picked, only the journal can switch it.
+    case '2A': case '2B': case '2C':
+      if (id==='2B') dodaj('dalej','Zbadaj worki','Check the sacks');
+      else if (id==='2C' && !k.poWymianie) dodaj('dalej','Podgrzej i zostaw pokrywkę','Heat and leave the lid');
+      else dodaj('dalej','Zabierz zawór','Take the valve');
       return lista;
     case '2D':
-      pytaj('mroz','Co jeszcze można zamrozić?', 'Why frost?', t('Alchemiczka — Spróbuj kiedyś przepędzić chochlika ogniem. Jeszcze ci zniesie drewna na podpałkę. Za to mrozu nie cierpią.', 'An imp sits beside an oven by choice. Good luck chasing it off with fire.'));
-      pytaj('grot','A jeśli nie umiem czarować?', 'I can manage without spells.', k.bron === 'brak' ? t('Alchemiczka — Wystarczy ci zwykła broń. Jak już jakąś znajdziesz, nasyć ją esencją. Do tego czasu zachowaj flakon.', 'Keep the vial until you find a weapon.') :
+      pytaj('mroz','Mróz działa na chochliki?', 'Does frost work on imps?', t('Alchemiczka — Spróbuj kiedyś przepędzić chochlika ogniem. Jeszcze ci zniesie drewna na podpałkę. Za to mrozu nie cierpią.', 'An imp sits beside an oven by choice. Good luck chasing it off with fire.'));
+      pytaj('grot','A jeśli nie umiem czarować?', 'What if I can’t cast spells?', k.bron === 'brak' ? t('Alchemiczka — Wystarczy ci zwykła broń. Jak już jakąś znajdziesz, nasyć ją esencją. Do tego czasu zachowaj flakon.', 'Keep the vial until you find a weapon.') :
         k.bron === 'luk' ? t('Alchemiczka — Otwórz plecak i przeciągnij flakon na łuk. Potem już tylko celnie strzelaj, a strzały zaniosą mróz tam, gdzie trzeba.', 'Drag the vial onto your bow in the backpack. Your arrows will carry the frost.') : t('Alchemiczka — Wystarczy, że nasycisz broń esencją. Kiedy trafisz przeciwnika, mróz zrobi swoje.', 'Infuse your weapon. The essence releases on a hit.'));
-      dodaj('flakon','Mam już flakon mrozu.', 'Show a vial.');
+      dodaj('flakon','Mam już esencję mrozu.', 'I have frost essence.');
       break;
     case '3B':
-      pytaj('mana','Czy to różdżka daje mi manę?', 'Do I have mana without a wand?', t('Majster — Gdyby tak było, nosiłbym ze sobą ze trzy. Różdżką tylko celujesz, a na zaklęcie zużywasz własną manę.', 'Yes. The wand just aims the spell. The mana comes from you.'));
-      pytaj('wegiel','To po co nam jeszcze węgiel?', 'Why bother with coal?', t('Majster — Jak wyjmiesz ten kamień spod pieca, ogrzejesz nim całą chałupę. Tylko kto z nas pójdzie powiedzieć piekarce, że go zabieramy?', 'Take the stone from this oven and you could heat another. What will you tell the baker upstairs?'));
+      pytaj('mana','Czy to różdżka daje mi manę?', 'Do I have mana without a wand?', t('Majster — Nie, manę masz własną. Różdżka pomaga ci skierować zaklęcie tam, gdzie chcesz.', 'Yes. The mana is yours. The wand helps you aim the spell.'));
+      pytaj('wegiel','To po co nam jeszcze węgiel?', 'Why bother with coal?', t('Majster — Wodę w misce zagotujesz samym kamieniem. Ale żeby upiec chleb dla całej okolicy, trzeba jeszcze dorzucić do pieca.', 'The stone alone can boil a bowl of water. To bake bread for the whole neighbourhood, we still need fuel.'));
       break;
     case '3C':
       dodaj('walka','Odeprę drugą falę.', 'Fight wave two.');
@@ -295,13 +306,14 @@ function opcje(id: IdPunktu, k: Kontekst): Opcja[] {
       if (k.wozDostepny !== false) dodaj('woz','Pojadę wozem.', 'I’ll take the wagon.');
       return lista;
     case '6C':
-      if (!k.pytania?.includes('prowiant')) pytaj('para','Odprowadź parę.', 'Redirect the steam.', t('Gdy kierujesz strumień pary na bok, smok skręca za nim i omija ludzi.', 'The shadow follows the warm plume.'));
-      if (!k.pytania?.includes('para')) pytaj('prowiant','Schowaj prowiant.', 'Stow the provisions.', t('Chowasz kosze, a woźnica wypuszcza parę z bocznego zaworu. Smok rusza za parą. Nawet nie spojrzał na prowiant.', 'The driver opens the valve. The shadow follows the steam.'));
+      // Keep the old action IDs. Saves use them to record who vented the steam.
+      if (!k.pytania?.includes('prowiant')) pytaj('para','Otwórz boczny zawór', 'Open the side valve', t('Otwierasz zawór. Para bucha w bok, a smok skręca za nią. Woźnica w tym czasie sprowadza ludzi z drogi.', 'You open the valve. The dragon veers after the jet of steam while the driver gets everyone off the road.'));
+      if (!k.pytania?.includes('para')) pytaj('prowiant','Zabierz ludzi z drogi', 'Get everyone clear', t('Wołasz do ludzi, żeby zeszli z drogi. Kiedy ostatni z nich jest już bezpieczny, woźnica wypuszcza parę. Smok skręca za nią.', 'You call everyone off the road. Once they’re clear, the driver releases the steam. The dragon follows it.'));
       break;
     case '6F':
       if (k.wiedza?.arkion && k.wiedza.kometa) {
         pytaj('okres','Wraca co sto pięćdziesiąt lat?', 'Every hundred and fifty years?', t('Co sto pięćdziesiąt lat przelatujemy przez smugę okruchów, którą po sobie zostawiła. Na samą kometę trzeba poczekać mniej więcej tysiąc lat.', 'That’s when we cross the trail of debris. The comet itself returns about every thousand years.'));
-        pytaj('smok','Smok leciał za nią?', 'Was the dragon following it?', t('A za czym skręcił, kiedy woźnica otworzył zawór? Podejrzewam, że smokowi bardziej zależy na cieple.', 'Remember how it turned after the steam? The dragon wants warmth.'));
+        pytaj('smok','Smok leciał za nią?', 'Was the dragon following it?', t('Pamiętasz, jak poleciał za parą? Myślę, że szukał ciepła.', 'Remember how it turned after the steam? The dragon wants warmth.'));
       }
       pytaj('odbior','Kto podpisał odbiór?', 'Who signed for collection?', t('Na liście przewozowym zamiast podpisu jest pieczęć pompowni. To tam ma trafić kamień z piekarni.', 'The waybill bears the pump house seal.'));
       break;
@@ -325,7 +337,9 @@ function opcje(id: IdPunktu, k: Kontekst): Opcja[] {
       pytaj('owoc','A jeśli nie przyjdzie?', 'And if it doesn’t come?', t('To jutro zjemy oba. O ile z twojego coś zostanie.', 'Then we’ll eat both tomorrow.'));
       break;
   }
-  dodaj('dalej','Dalej','Continue');
+  if (id === '7B') dodaj('dalej','Przejmij dźwignię','Take over the pump');
+  else if (id === '8C') dodaj('dalej','Zaciągnij hamulec','Set the brake');
+  else dodaj('dalej','Dalej','Continue');
   return lista;
 }
 
@@ -376,7 +390,8 @@ export function rozmowa(id: string, k: Kontekst = {}, zapis?: Kursor) {
   const tekst = replika ? replika.tekst : wpis.tekst;
   const przyciski = odpowiedz?.odpowiedz || strona < strony.length-1
     ? [{id:'nastepna',tekst:t('Dalej','Continue')[l]}]
-    : lista.map(o=>({id:o.id, tekst:o.tekst}));
+    : lista.filter(o=>id!=='6C'||(o.id==='dalej')===!!k.pytania?.some(x=>x==='para'||x==='prowiant'))
+        .map(o=>({id:o.id, tekst:o.tekst}));
   function wybierz(kod:string):{kursor?:Kursor;wybor?:string}|null {
     if (!przyciski.some(p=>p.id===kod)) return null;
     if (odpowiedz?.odpowiedz) return {

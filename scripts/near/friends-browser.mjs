@@ -10,7 +10,8 @@ const {chromium}=createRequire(import.meta.url)('playwright')
 const {db,add,call}=await setupStreet()
 await db.exec("create table public.ma_miasta(name text,lat float8,lon float8);insert into public.ma_miasta values ('Lublin',51.2506,22.5701),('Ljubljana',46.0511,14.5051)")
 await db.exec(readFileSync('docs/sql/street-friends.sql','utf8'))
-for(const n of ['Irys','Witold'])await add(n,n,true)
+for(const n of ['Irys','Witold','Mira'])await add(n,n,true)
+await add('Guest','Guest',false)
 const files={}
 for(const src of ['near/street','near/ui','near/uiArt','near/audio','near/audio-ambient','near/audio-map','near/audio-relay','near/friends','odcinki','i18n','czasPodrozy']){
  const code=readFileSync('src/'+src+'.ts','utf8')
@@ -23,7 +24,7 @@ files['/api']=`export async function rpc(fn,args){
 files['/party/world']=`export const localPose=()=>({lat:window.latitude,lon:22.56,level:0,lift:0,walking:false,angle:0}),safeOutfit=x=>x,nearLabel=()=>null,receiveStreet=()=>{},gestureNear=()=>{}`
 files['/party/client']='export const refreshStreetParty=async()=>{},request=async()=>{}'
 files['/inventory']='export const gear={equip:{}}'
-files['/quests']='export const session={token:location.hash.slice(1)}'
+files['/quests']='export const session={token:location.hash.slice(1),idik:location.hash.slice(1)}'
 files['/content/historia']='export const poziomPostaci=()=>1'
 files['/chibi/LudzikChibi']='export const strojPostaci=()=>({})'
 files['/chibi/rysownik']='export const renderuj=()=>({w:1,h:1,ox:1,oy:1,px:new Uint8ClampedArray(4)})'
@@ -75,6 +76,36 @@ try{
    await p.goto('http://127.0.0.1:'+server.address().port+'/?lang=pl#'+name)
  }
  const [a,b]=pages
+ const mic=(p,mode)=>p.locator('.n-mic[data-state='+mode+']')
+ for(const p of pages){
+   await mic(p,'off').waitFor()
+   const rail=await p.locator('.n-open,.n-mic,.n-feedback').evaluateAll(all=>all.map(e=>{
+     const r=e.getBoundingClientRect()
+     return [r.x,r.y,r.bottom,document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e]
+   }))
+   assert.equal(rail.length,3)
+   assert(rail.every(([x,y,b,hit],i)=>hit&&x===rail[0][0]&&(!i||y>rail[i-1][2])))
+ }
+ await mic(a,'off').click()
+ await mic(a,'ready').waitFor()
+ await a.reload()
+ await mic(a,'ready').waitFor()
+ assert.equal(await a.evaluate(()=>window.mics),0)
+ const pageUrl=a.url()
+ await a.goto(pageUrl.split('#')[0]+'&other=1#Mira')
+ await mic(a,'off').waitFor()
+ await a.goto(pageUrl.split('#')[0]+'&other=2#Guest')
+ await mic(a,'off').click()
+ await a.getByText('Głos jest dostępny dla kont testowych.').waitFor()
+ assert.equal(await a.evaluate(()=>window.mics),0)
+ await a.goto(pageUrl)
+ await mic(a,'ready').waitFor()
+ await mic(a,'ready').click()
+ await mic(a,'off').waitFor()
+ await a.reload()
+ await mic(a,'off').waitFor()
+ assert.equal(await a.evaluate(()=>window.mics),0)
+ console.log('PASS shortcut layout, opt-in, per-character isolation, opt-out after reload')
  await other(a,'Witold')
  await click(a,'Włącz rozmowy głosowe')
  await a.getByText(/Drugi gracz musi/).waitFor()
@@ -89,25 +120,47 @@ try{
    return false
  },null,{timeout:20000})
  console.log('PASS voice from both profiles, no mic before consent and RTP both ways')
- await other(a,'Witold · Głos')
- await click(a,'Dodaj do znajomych')
- await a.getByText('Wysłane zaproszenie').waitFor()
- await menu(b);await click(b,'Znajomi');await click(b,'Przyjmij')
- await click(b,'Udostępnij pozycję')
- await a.getByText(/Online · N · ≈ 100 m/).waitFor()
- await a.getByText(/okolice miasta Lublin/).waitFor()
- await b.evaluate(()=>window.latitude=51.26)
- await a.getByText(/Online · N · ≈ 1,2 km/).waitFor()
- for(const p of pages){
-   assert(await p.locator('.n-panel').evaluate(x=>x.scrollWidth<=x.clientWidth&&x.getBoundingClientRect().bottom<=innerHeight))
-   if(process.env.SCREENSHOTS)await p.screenshot({path:process.env.SCREENSHOTS+'/friends-'+p.viewportSize().width+'.png'})
-   await click(p,'Zamknij')
+ await mic(b,'live').waitFor()
+ await mic(a,'live').click()
+ await mic(a,'muted').click()
+ await mic(a,'live').waitFor()
+ console.log('PASS mute and unmute on the active call')
+ if(process.env.ABRUPT==='1'){
+   // Simulate an interrupted app with no server-side leave acknowledgement.
+   await a.route('**/street_sync',async r=>{
+      if(r.request().postDataJSON().p_pose===null)return r.abort()
+      return r.continue()
+   })
+   await a.reload()
+   await mic(a,'ready').waitFor()
+   await mic(b,'ready').waitFor()
+   await a.locator('.n-open').click()
+   await a.waitForTimeout(1700)
+   assert.equal(await a.evaluate(()=>window.mics),0)
+   assert.equal(await a.locator('.n-contact').count(),0)
+   assert.deepEqual(errors,[])
+   console.log('PASS abrupt reload, no old pair nor microphone, opt-in retained')
+ }else{
+   await other(a,'Witold · Głos')
+   await click(a,'Dodaj do znajomych')
+   await a.getByText('Wysłane zaproszenie').waitFor()
+   await menu(b);await click(b,'Znajomi');await click(b,'Przyjmij')
+   await click(b,'Udostępnij pozycję')
+   await a.getByText(/Online · N · ≈ 100 m/).waitFor()
+   await a.getByText(/okolice miasta Lublin/).waitFor()
+   await b.evaluate(()=>window.latitude=51.26)
+   await a.getByText(/Online · N · ≈ 1,2 km/).waitFor()
+   for(const p of pages){
+     assert(await p.locator('.n-panel').evaluate(x=>x.scrollWidth<=x.clientWidth&&x.getBoundingClientRect().bottom<=innerHeight))
+     if(process.env.SCREENSHOTS)await p.screenshot({path:process.env.SCREENSHOTS+'/friends-'+p.viewportSize().width+'.png'})
+     await click(p,'Zamknij')
+   }
+   const before=friendReads
+   await a.waitForTimeout(5400)
+   assert.equal(friendReads,before)
+   assert.deepEqual(errors,[])
+   console.log('PASS both menus, invitation, acceptance, opt-in, distance past 500 m, no hidden polling')
  }
- const before=friendReads
- await a.waitForTimeout(5400)
- assert.equal(friendReads,before)
- assert.deepEqual(errors,[])
- console.log('PASS both menus, invitation, acceptance, opt-in, distance past 500 m, no hidden polling')
 }finally{
  for(const p of pages)console.log((await p.locator('body').innerText()).slice(-245))
  await browser.close();server.close();await db.close()

@@ -94,6 +94,8 @@ function guzik(klasa: string, tekst: string, fn: () => void) {
 }
 
 function showMinimap(game: GameScene, questId?: string) {
+  // Land seen past the sector's edge goes to the neighbours' fog first (session.fogs), so „known” is complete.
+  if (!game.city.loch) game.keepFog();
   knownCache.clear();
   const city = game.city, hero = game.player;
   // Underground there is no city, region or world to show.

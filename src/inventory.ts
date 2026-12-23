@@ -172,7 +172,7 @@ export function loadGear(save: {
   g.ammo = { strzaly: fill(save.strzaly, STRZALY.naStart), belty: fill(save.belty, 0), naboje: fill(save.naboje, 0) };
   // Bows and wands used to go in the second hand; now they are held in the main hand.
   const off = item(g.equip.dystans);
-  if (off && off.miejsce === 'bron' && !jednoreczna(off) && storeSlot({ item: off.id }, g)) {
+  if (off && (obieRece(item(g.equip.bron)) || (off.miejsce === 'bron' && !jednoreczna(off))) && storeSlot({ item: off.id }, g)) {
     g.equip.dystans = null;
   }
   Object.assign(gear, g);
@@ -360,8 +360,10 @@ export function stylWalki() {
   const bron = item(gear.equip.bron);
   return styl(bron && !isBroken(bron.id) ? bron : undefined, !!bronDrugiejReki());
 }
+// Magic staves require both hands but must not enter the heavy melee swing path.
+export const obieRece = (p?: Przedmiot) => !!(p?.oburacz || p?.pomoc?.obieRece);
 export function jednoreczna(p: Przedmiot | undefined): boolean {
-  if (!p || p.miejsce !== 'bron' || p.narzedzie || p.oburacz || p.pojazd || p.id === 'kijek') return false;
+  if (!p || p.miejsce !== 'bron' || p.narzedzie || obieRece(p) || p.pojazd || p.id === 'kijek') return false;
   return !p.rodzaj || p.rodzaj === 'magia' || p.amunicja === 'naboje';
 }
 
@@ -433,7 +435,10 @@ function zywiolJednej(id: string | null | undefined): Zywiol | undefined {
 
 /** The weapon's own special attack (Excalibur's Blask), only while its power works. */
 export function specjalnyBroni(id?: string | null): IdUmiejetnosci | undefined {
-  if (id === undefined) return specjalnyJednej(gear.equip.bron) ?? specjalnyJednej(bronDrugiejReki()?.id);
+  if (id === undefined) {
+    const off = bronDrugiejReki();
+    return specjalnyJednej(gear.equip.bron) ?? (off && !off.pomoc ? specjalnyJednej(off.id) : undefined);
+  }
   return specjalnyJednej(id);
 }
 function specjalnyJednej(id: string | null | undefined): IdUmiejetnosci | undefined {
@@ -506,8 +511,8 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   if (bron && !sameOffHand) {
     const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
     druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * (!main?.rodzaj && !bron.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL) };
-  } else if (strzal && main && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
-    && (!main.obrazenia || !pierwsza.sprawna)) {
+  } else if (strzal && main && !obieRece(main) && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
+    && (!main.obrazenia || !!main.pomoc || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.
     const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
     druga = { baza: [extra, extra], mnoznik: 1 };
@@ -661,7 +666,7 @@ export function addItem(id: string): 'equipped' | 'bag' | false {
   const p = item(id);
   if (!p) return false;
   if (p.pojazd) return false;
-  if (p.leczenie) return storeSlot({ item: id }) ? 'bag' : false;
+  if (p.leczenie || p.uzycie) return storeSlot({ item: id }) ? 'bag' : false;
   if (TALIZMANY.includes(p.miejsce) && storeSlot({ item: id })) return 'bag';
   const m = slotFor(p.miejsce);
   if (!konfliktRak(id, m) && !weaponRequirement(id) && (!gear.equip[m] || gear.equip[m] === 'kijek')) {
@@ -684,7 +689,7 @@ export function equipFromBag(index: number) {
   const s = gear.bag[index];
   if (!s || !('item' in s)) return;
   const p = item(s.item);
-  if (!p || p.pojazd || p.leczenie || weaponRequirement(p.id)) return;
+  if (!p || p.pojazd || p.leczenie || p.uzycie || weaponRequirement(p.id)) return;
   const m = slotFor(p.miejsce);
   if (konfliktRak(s.item, m)) return;
   const worn = gear.equip[m];
@@ -821,16 +826,25 @@ export function takeFruit(f: Owoc, n: number): boolean {
   return true;
 }
 
-/** Eats `n` edible things, cheapest first; false if there are not enough. */
-export function eatFruit(n: number): boolean {
-  if (totalFruit() < n) return false;
+/** Exact, read-only preview for the alchemist and for healing. */
+export function planFruit(n: number) {
+  if (!Number.isSafeInteger(n) || n < 0) return null;
+  const plan: { kind: Owoc; n: number }[] = [];
   const kinds = (Object.keys(OWOCE) as Owoc[]).filter((f) => OWOCE[f].jadalne).sort((a, b) => OWOCE[a].cena - OWOCE[b].cena);
-  for (const f of kinds) {
-    const take = Math.min(n, fruitCount(f));
-    if (take) takeFruit(f, take);
+  for (const kind of kinds) {
+    const take = Math.min(n, fruitCount(kind));
+    if (take) plan.push({ kind, n: take });
     n -= take;
     if (!n) break;
   }
+  return n ? null : plan;
+}
+
+/** Eats `n` edible things, cheapest first; false if there are not enough. */
+export function eatFruit(n: number): boolean {
+  const plan = planFruit(n);
+  if (!plan) return false;
+  for (const item of plan) takeFruit(item.kind, item.n);
   return true;
 }
 
@@ -915,14 +929,14 @@ export function canImbue(id: string | null | undefined) {
 
 /** Can this item be worn in that place? */
 export function konfliktRak(id: string, m = item(id)?.miejsce) {
-  if (m === 'bron' && item(id)?.oburacz && gear.equip.dystans) return 'Zwolnij drugą rękę, żeby założyć tę broń.';
-  if (m === 'dystans' && item(gear.equip.bron)?.oburacz) return 'Obie ręce są zajęte. Najpierw zmień broń.';
+  if (m === 'bron' && obieRece(item(id)) && gear.equip.dystans) return tx('Zwolnij drugą rękę, żeby założyć tę broń.', 'Free your other hand to equip this weapon.');
+  if (m === 'dystans' && obieRece(item(gear.equip.bron))) return tx('Obie ręce są zajęte. Najpierw zmień broń.', 'Both hands are occupied. Change your weapon first.');
   return '';
 }
 
 export function fits(id: string, m: Miejsce) {
   const p = item(id);
-  if (!p || p.pojazd || p.leczenie) return false;
+  if (!p || p.pojazd || p.leczenie || p.uzycie) return false;
   if (m === 'dystans' && jednoreczna(p)) return true;
   return TALIZMANY.includes(p.miejsce) ? TALIZMANY.includes(m) : p.miejsce === m;
 }

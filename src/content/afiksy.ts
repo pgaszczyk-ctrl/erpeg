@@ -1,6 +1,6 @@
 // ============================================================================
-//  PRZEDMIOTY MAGICZNE (22 XII 2026). W grze działa na razie tylko `grupaPrzedmiotu` (kto ma gwiazdki);
-//  cechy, losowanie i nowe liczby gwiazdek czekają na decyzję właściciela.
+//  PRZEDMIOTY MAGICZNE (22 XII 2026). Lokalnie działają gwiazdki i wysysanie życia.
+//  Pozostałe cechy, losowanie i nowe liczby gwiazdek czekają na decyzję właściciela.
 //
 //  Gwiazdki = jakość wykonania (obrażenia, pancerz). Kolor = liczba cech magicznych:
 //    biały 0 · niebieski 1 · żółty 2 (przedrostek + przyrostek) · fioletowy 3 (dodatkowo Moc) · złoty = imienny.
@@ -72,7 +72,7 @@ interface Cecha {
 
 /** Każdy stopień ma własną nazwę (rodzaj męski, resztę odmienia `odmien`). Słownictwo bez krwi i okrucieństwa: grają też dzieci. */
 export const PRZEDROSTKI: Record<string, Cecha & { nazwy: readonly [Txt, Txt, Txt] }> = {
-  wampir: { grupa: 'bron', efekt: 'wysysanie', wartosci: [12, 9, 6], nazwy: [{ pl: 'Spragniony', en: 'Thirsty' }, { pl: 'Żarłoczny', en: 'Voracious' }, { pl: 'Wampirzy', en: 'Vampiric' }] },
+  wampir: { grupa: 'bron', efekt: 'wysysanie', wartosci: [10, 15, 20], nazwy: [{ pl: 'Spragniony', en: 'Thirsty' }, { pl: 'Żarłoczny', en: 'Voracious' }, { pl: 'Wampirzy', en: 'Vampiric' }] },
   pocalunek: { grupa: 'bron', efekt: 'pocalunek', wartosci: [4, 6, 8], zywiol: 'mroz', nazwy: [{ pl: 'Oszroniony', en: 'Rimed' }, { pl: 'Skuwający', en: 'Icebound' }, { pl: 'Lodowcowy', en: 'Glacial' }] },
   ogluch: { grupa: 'bron', efekt: 'ogluszenie', wartosci: [3, 5, 7], nazwy: [{ pl: 'Dudniący', en: 'Rumbling' }, { pl: 'Ogłuszający', en: 'Stunning' }, { pl: 'Druzgocący', en: 'Shattering' }] },
   kasliwy: { grupa: 'bron', efekt: 'zadrapanie', wartosci: [8, 12, 16], nazwy: [{ pl: 'Drapiący', en: 'Scratchy' }, { pl: 'Szczypiący', en: 'Pinching' }, { pl: 'Kąśliwy', en: 'Snappish' }] },
@@ -176,7 +176,7 @@ export function kolorCech(c: Cechy): Kolor {
 
 export function grupaPrzedmiotu(p: Przedmiot): Grupa | null {
   // Nagrody (cena 0), narzędzia, szkło i rzeczy z własną mocą zostają, jakie są.
-  if (p.cena <= 0 || p.cenaDiamenty || p.fabularny || p.pojazd || p.leczenie || p.narzedzie || p.szklany || p.efekt || p.zywiol) return null;
+  if (p.cena <= 0 || p.cenaDiamenty || p.fabularny || p.pojazd || p.pomoc || p.leczenie || p.narzedzie || p.szklany || p.efekt || p.zywiol) return null;
   if (p.miejsce === 'bron') return 'bron';
   if (p.miejsce === 'zbroja' || p.miejsce === 'helm' || p.miejsce === 'buty') return 'pancerz';
   return p.miejsce === 'dystans' && !p.rodzaj ? 'pancerz' : null; // tarcze
@@ -218,7 +218,7 @@ export const IMIENNE: Record<string, { nazwa: Txt; opis: Txt }> = {
 const RODZAJE: [RegExp, Rodzaj][] = [
   [/\bbuty\b/i, 'mn'],
   [/(szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
-  [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart|płaszcz|kaftan|cloak|jerkin)/i, 'm'],
+  [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart|grot|płaszcz|kaftan|cloak|jerkin)/i, 'm'],
 ];
 export function rodzajNazwy(nazwa: string): Rodzaj | null {
   return RODZAJE.find(([wzor]) => wzor.test(nazwa))?.[1] ?? null;
@@ -229,7 +229,8 @@ const zMalej = (s: string) => (s === 'Rope Dart' ? s : s[0].toLowerCase() + s.sl
 
 /** Pełna nazwa; przy fiolecie najpierw nazwa własna. `bazowa` musi być w tym samym języku co `jezyk` (odmiana tylko po polsku). */
 export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): { nazwa: string; podpis?: string } {
-  const baza = nazwaBezJakosci(bazowa);
+  const nazwa = nazwaBezJakosci(bazowa);
+  const baza = jezyk === 'pl' && nazwa === 'Rope Dart' ? 'Grot na linie' : nazwa;
   const rodzaj = rodzajNazwy(baza) ?? 'm';
   const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id].nazwy[c.przedrostek.stopien - 1];
   const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
@@ -267,17 +268,33 @@ export function poOporach(rzut: number, c: Cechy, opor?: Odpornosci, wlasny: Zyw
   return wklady(c, wlasny).reduce((suma, w) => suma + rzut * w.czesc * (opor?.[w.zywiol] ?? 1), 0);
 }
 
-/** Wampirze: pół serca (1 punkt życia) za trafienie, ale nie częściej niż co N s. Zwraca czas następnego leczenia albo null. */
-export function wysysanie(c: Cechy, teraz: number, dostepneOd: number, zadane: number): number | null {
-  if (c.przedrostek?.id !== 'wampir' || zadane <= 0 || teraz < dostepneOd) return null;
-  return teraz + PRZEDROSTKI.wampir.wartosci[c.przedrostek.stopien - 1] * 1000;
+export const ODSTEP_WYSYSANIA_MS = 2000;
+export type Zamach = { weapon:string; used?:boolean };
+/** A single object follows the swing through all targets, including delayed party callbacks. */
+export function wysysanieGracza() {
+  let ready = 0;
+  return (swing: Zamach, damage: number, now: number, missing: number, random = Math.random) => {
+    if (swing.used || !(damage > 0)) return 0;
+    swing.used = true;
+    if (now < ready || !(missing > 0)) return 0;
+    const c = odczytajId(swing.weapon)?.cechy;
+    if (!c || !wysysanie(c, damage, random)) return 0;
+    ready = now + ODSTEP_WYSYSANIA_MS;
+    return Math.min(1, missing);
+  };
+}
+
+export function wysysanie(c: Cechy, zadane: number, los = Math.random): number {
+  const cecha = c.przedrostek;
+  if (cecha?.id !== 'wampir' || !(zadane > 0)) return 0;
+  return los() * 100 < PRZEDROSTKI.wampir.wartosci[cecha.stopien - 1] ? 1 : 0;
 }
 
 const proc = (n: number, jezyk: Jezyk) => (jezyk === 'pl' ? String(n).replace('.', ',') : String(n));
 export function opisEfektu(efekt: Efekt, n: number, jezyk: Jezyk = 'pl'): string {
   const v = proc(n, jezyk);
   const t: Record<Efekt, Txt> = {
-    wysysanie: { pl: `trafienie leczy pół serca, najwyżej raz na ${v} s`, en: `hits heal half a heart, at most once every ${v} s` },
+    wysysanie: { pl: `${v}% szansy na 1 HP za celny zamach, maks. raz na 2 s`, en: `${v}% chance to heal 1 HP per landed swing, at most once every 2 s` },
     pocalunek: { pl: `Pocałunek mrozu: ${v}% trafień skuwa wroga lodem na 1 s`, en: `Kiss of Frost: ${v}% of hits lock the foe in ice for 1 s` },
     ogluszenie: { pl: `${v}% trafień ogłusza na 0,75 s`, en: `${v}% of hits stun for 0.75 s` },
     zadrapanie: { pl: `${v}% trafień zostawia piekące zadrapanie (dodatkowe obrażenia przez chwilę)`, en: `${v}% of hits leave a stinging scratch (extra damage for a moment)` },
@@ -312,6 +329,7 @@ export function opisCech(c: Cechy, zywioly: Record<Zywiol, { nazwa: string }>, j
 export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl', nazwa = bazowy.nazwa): Przedmiot {
   const kolor = kolorCech(c);
   if (kolor === 'bialy') return bazowy;
+  const label = nazwaMagiczna(nazwa,c,jezyk);
   const wartosc = (e: Efekt) => {
     const p = c.przedrostek, s = c.przyrostek;
     return (p && PRZEDROSTKI[p.id].efekt === e ? PRZEDROSTKI[p.id].wartosci[p.stopien - 1] : 0)
@@ -321,7 +339,8 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl', 
     ...bazowy,
     id: kodujId(bazowy.id, c),
     baza: bazowy.baza ?? bazowy.id, // obrazek i wygląd na postaci
-    nazwa: nazwaMagiczna(nazwa, c, jezyk).nazwa,
+    nazwa: label.nazwa,
+    ...(label.podpis ? { opis: [label.podpis, bazowy.opis].filter(Boolean).join(' · ') } : {}),
     cena: Math.round(bazowy.cena * KOLORY[kolor].cena),
     moc: bazowy.moc + wartosc('pancerz'),
     ...(bazowy.wytrzymalosc ? { wytrzymalosc: Math.round(bazowy.wytrzymalosc * (1 + wartosc('trwalosc') / 100)) } : {}),

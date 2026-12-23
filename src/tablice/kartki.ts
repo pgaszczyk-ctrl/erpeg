@@ -10,6 +10,7 @@ import { PX_PER_M } from '../map/CityMap';
 import type { Misja } from '../content/fabula';
 import { tr, tx, type Txt } from '../i18n';
 import { rng } from '../rng';
+import { kratki, wlasciciel } from '../map/sektory';
 import { forestNear } from '../quests';
 import { NAGRODA, ZBIERANIE } from '../content/zlecenia';
 import {
@@ -28,14 +29,15 @@ const PLANERY = new WeakMap<CityMap, PlanerScenek>();
 export function scenkaWokol(city: CityMap, t: { x: number; y: number }): Scenka | null {
   let pl = PLANERY.get(city);
   if (!pl) { pl = new PlanerScenek(city); PLANERY.set(city, pl); }
-  const K = pl.komorka, cx = Math.floor(t.x / K), cy = Math.floor(t.y / K);
+  const K = pl.komorka;
   const [lo, hi] = KARTKA_SCENKI.odlegloscM.map((m) => m * PX_PER_M);
   const maks = Math.ceil(hi / K);
+  const wokol = kratki(city, K, t.x - maks * K, t.y - maks * K, t.x + maks * K, t.y + maks * K);
   for (let ring = 0; ring <= maks; ring++) {
     let best: Scenka | null = null, bd = Infinity;
-    for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
-      const x = cx + dx, y = cy + dy;
+    for (const { cx: x, cy: y } of wokol) {
+      // Ring 0 = the cell the board stands in, 1 = the ones touching it…
+      if (Math.max(Math.abs(Math.round(x + 0.5 - t.x / K)), Math.abs(Math.round(y + 0.5 - t.y / K))) !== ring) continue;
       if (!pl.zaplanowane(x, y) && !city.ready({ x0: x * K, y0: y * K, x1: (x + 1) * K, y1: (y + 1) * K })) continue;
       const s = pl.kratka(x, y);
       if (!s) continue;
@@ -63,7 +65,8 @@ function hash(s: string) {
 
 /** The board's key: its map and spot. */
 export function kluczTablicy(city: CityMap, t: { x: number; y: number }) {
-  return `${city.id}:${Math.round(t.x)}:${Math.round(t.y)}`;
+  const w = wlasciciel(city, t.x, t.y);
+  return `${w.id}:${Math.round(w.x)}:${Math.round(w.y)}`;
 }
 
 /** The mission id of the note on this board today. */

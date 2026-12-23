@@ -11,6 +11,7 @@ import type { Siedlisko } from '../siedliska/typy';
 import { DROGOWSKAZY as D, STWORY_ZNAKU, STWOR_DOMYSLNY, NAZWA_SIEDLISKA, RYSUNKI_ZNAKU, type RysunekZnaku } from '../content/drogowskazy';
 import { wolneMiejsce } from '../tablice/swiatowe';
 import { tx } from '../i18n';
+import { kluczKratki, kratki, type Kratka } from '../map/sektory';
 import type { RodzajWroga } from '../content/fabula';
 
 export interface Drogowskaz {
@@ -20,7 +21,7 @@ export interface Drogowskaz {
   x: number; y: number;
   cel?: { s: Siedlisko; d: number; kind: RodzajWroga };
   /** Szukanie: komórki kandydatów (najbliższe pierwsze), indeks, czy skończone. */
-  kand?: { cx: number; cy: number; d: number }[];
+  kand?: (Kratka & { d: number })[];
   i: number;
   gotowy: boolean;
   img?: Phaser.GameObjects.Image;
@@ -191,8 +192,7 @@ export class Drogowskazy {
     if (now - this.ostatnio < 500) return this.napisy(hx, hy);
     this.ostatnio = now;
     const K = this.K, R = D.widacM * PX_PER_M;
-    for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++)
-      for (let cy = Math.floor((hy - R) / K); cy <= Math.floor((hy + R) / K); cy++) this.planujKomorke(cx, cy);
+    for (const q of kratki(this.city, K, hx - R, hy - R, hx + R, hy + R)) this.planujKomorke(q);
     // Szukanie celu: jeden znak na raz, najbliższy bohaterowi.
     let szukany: Drogowskaz | null = null, sd = D.szukajM * PX_PER_M;
     for (const z of this.znaki.values()) {
@@ -209,8 +209,8 @@ export class Drogowskazy {
     this.napisy(hx, hy);
   }
 
-  private planujKomorke(cx: number, cy: number) {
-    const key = `${cx},${cy}`;
+  private planujKomorke(q0: Kratka) {
+    const { cx, cy } = q0, key = kluczKratki(this.city, q0);
     if (this.znaki.has(key) || this.puste.has(key)) return;
     const K = this.K, box = { x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K };
     if (!this.city.ready(box)) return;
@@ -226,7 +226,7 @@ export class Drogowskazy {
     }
     const m = wolneMiejsce(this.city, { x: s.x, y: s.y, dx, dy });
     if (!m) { this.puste.add(key); return; }
-    this.znaki.set(key, { id: `${this.city.id}:znak:${key}`, kx: s.x, ky: s.y, x: m.x, y: m.y, i: 0, gotowy: false });
+    this.znaki.set(key, { id: `${q0.id}:znak:${q0.kx},${q0.ky}`, kx: s.x, ky: s.y, x: m.x, y: m.y, i: 0, gotowy: false });
   }
 
   /** Najbliższe średnie+ siedlisko: komórki od najbliższych, dalsze planowane po wczytaniu ich kafli. */
@@ -234,25 +234,25 @@ export class Drogowskazy {
     const L = this.lowiska, K = L.komorkaPx, R = D.zasiegM * PX_PER_M;
     if (!z.kand) {
       z.kand = [];
-      for (let cx = Math.floor((z.x - R) / K); cx <= Math.floor((z.x + R) / K); cx++)
-        for (let cy = Math.floor((z.y - R) / K); cy <= Math.floor((z.y + R) / K); cy++) {
-          if (!L.mozeSiedlisko(cx, cy)) continue;
+      for (const q of kratki(this.city, K, z.x - R, z.y - R, z.x + R, z.y + R)) {
+          const { cx, cy } = q;
+          if (!L.mozeSiedlisko(q)) continue;
           // Środek obozu leży w środkowej części komórki (0,3–0,7).
           const qx = Math.max((cx + 0.3) * K, Math.min((cx + 0.7) * K, z.x)), qy = Math.max((cy + 0.3) * K, Math.min((cy + 0.7) * K, z.y));
           const d = Math.hypot(qx - z.x, qy - z.y);
-          if (d <= R) z.kand.push({ cx, cy, d });
+          if (d <= R) z.kand.push({ ...q, d });
         }
       z.kand.sort((a, b) => a.d - b.d || a.cx - b.cx || a.cy - b.cy);
     }
     for (let krok = 0; krok < 3 && z.i < z.kand.length; krok++) {
       const c = z.kand[z.i];
       if (z.cel && c.d > z.cel.d) break;
-      if (!L.zaplanowana(c.cx, c.cy) && !L.zaplanuj(c.cx, c.cy)) {
+      if (!L.zaplanowana(c) && !L.zaplanuj(c.cx, c.cy)) {
         const k = `${c.cx},${c.cy}`;
         if (!this.czekaKafle.has(k)) { this.czekaKafle.add(k); void this.city.ensure((c.cx + 0.5) * K, (c.cy + 0.5) * K, K * 0.75).catch(() => {}); }
         return;
       }
-      const s = L.siedliskoKomorki(c.cx, c.cy);
+      const s = L.siedliskoKomorki(c);
       if (s && D.rozmiary.includes(s.rozmiar)) {
         const d = Math.hypot(s.x - z.x, s.y - z.y);
         if (d <= R && (!z.cel || d < z.cel.d)) z.cel = { s, d, kind: glownyStwor(s) };

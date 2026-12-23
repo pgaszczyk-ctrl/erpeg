@@ -1,12 +1,13 @@
 // Surface combat. Scope the cache to one local session, realm and party.
 // Coordinates always use CityMap.toLatLon, never camera pixels.
+import type { PlanPoziomu } from './jama';
 export type CombatPoint = { lat: number; lon: number };
 export type CombatSpawn = CombatPoint & { slot: string; kind: string };
 export type CombatScope = { partyId: string; groupKey: string };
 export type CombatWave = 1 | 2 | 3 | 4 | 5;
 export type Effect = 'normal'|'heavy'|'sweep'|'bleed'|'burn';
 export type CombatCommand = CombatScope & (
-  | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[] } & CombatPoint)
+  | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[]; cave?: PlanPoziomu } & CombatPoint)
   | { op: 'read' | 'reset' }
   | { op: 'hit'; effect?:Effect; lifeId: string; actionId: string; at: number }
 );
@@ -21,6 +22,8 @@ export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;
   driver: number | null; nextAt: number | null; closed: boolean;
   enemies: CombatEnemy[];
+  /** Drużyna jest pod ziemią: mapa podziemia i poziom, na który schodzi się teraz. */
+  cave?: { map: string; level: number };
   ack: null | { actionId: string; lifeId: string; damage: number; duplicate: boolean;
     /** The server rolled a bow critical or a crushing blow (1.153). */
     special?: 'crit' | 'crush' | null };

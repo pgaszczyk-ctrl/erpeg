@@ -6,7 +6,7 @@ import { swiatyniaNaDachu, opcjeSwiatyni, type Swiatynia, brylaNaDachu, opcjeObr
 import { czescRegularna, rMaksFormy, wymiaryDachu } from '../gen/dachySwiatyn';
 import { prostokatnosc } from '../gen/dachyKsztalt';
 import { ksztaltNaDachu, opcjeKsztaltu, type FormaKsztaltu } from '../gen/dachyKsztalt';
-import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09 } from './drzewa09';
+import { rozstawDrzewa, drzewoZ, idDrzewa, type Drzewo09, type SektorDrzew } from './drzewa09';
 import { promienCienia, malujMost, type Most } from '../gen';
 import { tor, kolorPodloza, koleiny, ozdobyBruku, ozdobyTraktu, odlegloscOdBrzegu, szum } from '../gen';
 import { rurociagWzdluz } from '../gen';
@@ -84,6 +84,8 @@ export interface Zlecenie {
   profil?: ReturnType<typeof profil>;
   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
   klimat?: string;
+  /** World maps, only near a sector's line: which sectors plant here (drzewa09.ts SektorDrzew). */
+  sektory?: SektorDrzew[];
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
   hideArchitecture?: boolean;
   ids: Uint8Array; S: number; X0: number; Y0: number; N: number; budynki: Budynek09[]; noc: boolean;
@@ -581,9 +583,9 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
   const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
-    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID);
+    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
   const profile=z.profil;
-  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,t.x,t.y)) : wszystkieDrzewa;
+  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const))) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
   if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce, z.osobnePnie);

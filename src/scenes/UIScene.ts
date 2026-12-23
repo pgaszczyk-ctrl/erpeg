@@ -249,6 +249,8 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on('hud', onHud);
     const onDialog = (d: DialogRequest) => this.showDialog(d);
     const onToast = (t: string, ms?: number) => { if (t !== 'Gra zapisana') this.shop?.message(t); this.toast(t, ms); };
+    const feedback = () => { void this.openFeedback(true); };
+    this.game.events.on('near-feedback', feedback);
     this.game.events.on('dialog', onDialog);
     const wygrana = () => { this.zwyciestwa++; };
     this.game.events.on('victory', wygrana);
@@ -313,6 +315,7 @@ export class UIScene extends Phaser.Scene {
     if (initial) this.updateHud(initial);
     this.events.once('shutdown', () => {
       this.game.events.off('hud', onHud);
+      this.game.events.off('near-feedback', feedback);
       this.game.events.off('dialog', onDialog);
       this.game.events.off('victory', wygrana);
       this.game.events.off('toast', onToast);
@@ -678,7 +681,7 @@ export class UIScene extends Phaser.Scene {
    */
   private unstick(time: number) {
     const game = this.scene.get('game');
-    const waiting = (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
+    const waiting = this.feedbackBusy || (this.scene.isActive('arena') || this.scene.isActive('hala')) || loadingMapVisible() || this.hasDialog || !!this.overlay || !!document.getElementById('prompt') || !!document.getElementById('chest') || !!document.getElementById('gazeta') || isCharacterOpen()
       || [...document.querySelectorAll<HTMLElement>('.m-screen')].some((o) => o.id !== 'loading-map' && o.id !== 'menu' && o.getClientRects().length > 0);
     if (this.zwyciestwa || this.pendingLevel || this.levelPopup) this.syncLevelPopup(waiting);
     if (!game.scene.isPaused() || waiting) {
@@ -713,14 +716,17 @@ export class UIScene extends Phaser.Scene {
       arrow.setVisible(true);
       if (sx > m && sx < width - m && sy > 90 && sy < height - 130) {
         const bob = Math.sin(this.time.now / 150 + i) * 4;
-        arrow.setPosition(sx, sy - 24 * this.ui / 2 - 10 + bob).setRotation(Math.PI / 2);
+        const lift = quests[i].arrowLift ?? 0;
+        arrow.setPosition(sx, Math.max(12 * this.ui, sy - 12 * this.ui - 10 - lift + bob)).setRotation(Math.PI / 2);
         return;
       }
       // Off screen: on a ring around the hero (owner, 6 Oct 2026: at the screen edge they hid under the HUD).
       const hero=game.view3d?.project(game.player.x,game.player.y,1)??game.kameraTerenu?.worldToScreen(game.player.x,game.player.y);
       const cx = hero?.x ?? ((game.player.x - cam.worldView.x) * cam.zoomX) / OSTROSC;
-      const cy = hero ? hero.y-10*cam.zoomY/OSTROSC : ((game.player.y - 10 - cam.worldView.y) * cam.zoomY) / OSTROSC;
-      const ang = Math.atan2(sy - cy, sx - cx);
+      // Measure the bearing between the two ground positions, independently of the ring offset.
+      const heroY = hero?.y ?? ((game.player.y - cam.worldView.y) * cam.zoomY) / OSTROSC;
+      const cy = heroY - 10 * cam.zoomY / OSTROSC;
+      const ang = Math.atan2(sy - heroY, sx - cx);
       const t = Math.max(60, Math.min(width, height) * STRZALKI_ZADAN.promien);
       arrow.setPosition(cx + Math.cos(ang) * t, cy + Math.sin(ang) * t).setRotation(ang);
     });
@@ -977,7 +983,7 @@ export class UIScene extends Phaser.Scene {
     const margines = Math.min(42, Math.round(width * .035));
     const w = kwestia ? Math.min(462, width - 2 * margines - Math.min(48, width * .09), Math.max(335, width * .52)) : Math.min(width - 24, 620);
     // Speaker changes move the portrait within one stationary conversation window.
-    const x = kwestia ? margines : (width - w) / 2;
+    const x = (width - w) / 2;
     const portret = kwestia?.portret;
     const rozmiar = portret ? (w < 365 ? 52 : 64) : 0;
     const odstep = rozmiar ? rozmiar + 14 : 0;
@@ -987,7 +993,8 @@ export class UIScene extends Phaser.Scene {
     const P = d.kto ? (this.touch ? 60 : 78) : 0;
     const side = P ? P + 10 : 0;
     const title = this.add.text(tekstX + side, 0, d.title, { fontFamily: NAGLOWEK_FONT, fontSize: '23px', color: '#f7c531', wordWrap: { width: tekstW - 2 * side } });
-    if (kwestia?.prawa) title.setX(tekstX + tekstW - title.width);
+    if (kwestia && !portret) title.setX(x + (w - title.width) / 2);
+    else if (kwestia?.prawa) title.setX(tekstX + tekstW - title.width);
     const btnH = kwestia && height < 460 ? 38 : 44;
     // Up to two buttons side by side; longer lists (a shop) one under another.
     const stacked = d.buttons.length > 2;
@@ -1091,7 +1098,7 @@ export class UIScene extends Phaser.Scene {
       const t = this.add.text(tekstX, cursorY, linia.split(ZNAK_ZADANIA).join(''), zadanie
         ? { fontFamily: DIALOG_FONT, fontSize: '19px', color: KOLOR_ZADANIA }
         : { fontFamily: DIALOG_FONT, fontSize: '19px', color: '#f6eedb' });
-      if (kwestia?.prawa) t.setX(tekstX + tekstW - t.width);
+      if (portret && kwestia?.prawa) t.setX(tekstX + tekstW - t.width);
       scrollRows.push({ y: cursorY, h: lineH, objs: [t], texts: [t] });
       scrollItems.push(t);
       cursorY += lineH;
@@ -1383,6 +1390,7 @@ export class UIScene extends Phaser.Scene {
       quests: () => game.questLog(), toggleArrow: (id) => game.toggleArrow(id),
       showQuestOnMap: id => { closeCharacter(); this.openMap(id); },
       tent: { ...game.tentSpot(), pitch: () => game.pitchTent() },
+      uzyj: () => void game.uzyjKamienia(),
     });
   }
 
@@ -1435,6 +1443,23 @@ export class UIScene extends Phaser.Scene {
     if (!this.game.loop.running) this.game.loop.wake();
   }
 
+  private feedbackBusy = false;
+  private async openFeedback(fromHud = false) {
+    const game = this.scene.get('game') as GameScene;
+    if (this.feedbackBusy || loadingGame() || this.hasDialog || this.overlay || !game.player || game.player.isDead ||
+        isCharacterOpen() || isMinimapOpen() || document.getElementById('prompt') || !game.scene.isActive()) return;
+    this.feedbackBusy = true;
+    resetTouch();
+    game.scene.pause();
+    try {
+      const shot = await gameShotJpeg(this.game);
+      if (await askBug(game.bugContext(), shot, fromHud)) this.toast(tx('Dzięki! Zgłoszenie wysłane.', 'Thanks! Your message has been sent.'));
+    } finally {
+      this.feedbackBusy = false;
+      game.scene.resume();
+    }
+  }
+
   /**
    * Top-left menu: leave the game properly. Kept short (owner, 26 Oct 2026: with every toggle piled in here
    * it no longer fit a phone turned sideways) – the toggles live in a separate "⚙ Ustawienia" submenu, which
@@ -1456,12 +1481,7 @@ export class UIScene extends Phaser.Scene {
       natychmiast: true,
       onChoose: (i) => {
         if (i === 1) {
-          game.scene.pause();
-          // The picture first (the menu is already gone from it), then the window.
-          gameShotJpeg(this.game).then((shot) => askBug(game.bugContext(), shot)).then((sent) => {
-            game.scene.resume();
-            if (sent) this.toast('Dzięki! Zgłoszenie wysłane – przejrzymy je rano.');
-          });
+          void this.openFeedback();
           return;
         }
         if (i === 2) { this.openSettingsMenu(); return; }

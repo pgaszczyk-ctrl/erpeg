@@ -1,6 +1,6 @@
 // The hero's look from the editor (owner, 25 Nov 2026; artist pack 51-G001 „postacie chibi v6”): the artist's
 // big front figure (menu, Kufer, portraits) recoloured by the game, and the same choices for the code-drawn chibi.
-// Three choices only: hairstyle, hair colour, skin colour. Gender is picked once at creation; the clothes (linen
+// Choices: face, hairstyle, hair colour, skin colour. Gender is picked once at creation; the clothes (linen
 // shirt, leather trousers) never change. Palettes from order 51-P001.
 import { tx } from '../i18n';
 

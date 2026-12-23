@@ -2,10 +2,11 @@ import { PX_PER_M as M, type CityMap } from '../map/CityMap';
 import type { PlanLochu } from '../loch/plan';
 import type { Miejsce, Plan, RolaFali } from './posilki';
 import type { Wejscie } from './wejscia';
+import type { Zejscie } from '../party/jama';
 
 type Punkt = {x:number; y:number};
 /** numer: 0 = pierwsza grupa jeszcze stoi, 1 = fala II walczy, 2 = coś zaraz wyjdzie, od 3 = trzeba zejść. */
-export type Wlaz = Punkt & {id:string; numer:number; alarm:boolean; wejscie:Wejscie; miejsce?:Miejsce};
+export type Wlaz = Punkt & {id:string; numer:number; alarm:boolean; wejscie:Wejscie; miejsce?:Miejsce; zejscie?:Zejscie & {mapa?:string}};
 
 /** Project onto the nearest traversable street centreline once, when planning
  * scouts. Don't move a settled group when the player returns to the street. */

@@ -30,14 +30,6 @@ export function obrazZasobu(kind: Owoc) {
   return img;
 }
 
-/** Pictures instead of words (owner, 23 Dec 2026): a travel backpack, fruit, a fang between bat wings.
- * Placeholders until the artist's order 55-P001: then one picture each, public/ui/zakladki/<plecak|zbiory|trofea>.png. */
-const OBRAZKI: Record<Widok, string[]> = {
-  plecak: ['items/plecak.svg'],
-  zbiory: [itemAssetUrl('grupa_owoce')],
-  trofea: [itemAssetUrl('blona_skrzydla'), itemAssetUrl('blona_skrzydla'), itemAssetUrl('kiel')],
-};
-
 export function zakladkiPlecaka(teraz: Widok, wybierz: (w: Widok) => void) {
   const pasek = document.createElement('div');
   pasek.className = 'zp-pasek';
@@ -51,9 +43,11 @@ export function zakladkiPlecaka(teraz: Widok, wybierz: (w: Widok) => void) {
     b.setAttribute('aria-pressed', String(w === teraz));
     b.title = nazwaZakladki(w);
     b.setAttribute('aria-label', w === 'plecak' ? `${nazwaZakladki(w)} ${bagUsed()}/${PLECAK.miejsc}` : nazwaZakladki(w));
-    const ikona = document.createElement('span');
-    ikona.className = `zp-ikona zp-${w}`;
-    for (const src of OBRAZKI[w]) ikona.append(Object.assign(new Image(), { src, alt: '', draggable: false }));
+    const ikona = new Image();
+    ikona.className = 'zp-ikona';
+    ikona.src = `ui/zakladki/${w}.png`;
+    ikona.alt = '';
+    ikona.draggable = false;
     b.append(ikona);
     if (w === 'plecak') {
       const n = document.createElement('small');

@@ -56,33 +56,50 @@ function sasiedztwo(x: number, y: number, teren: (x: number, y: number) => Rodza
 /**
  * Drzewo: podstawa pnia (px generatora), gatunek, wariant; `c` = da się ściąć (ma zacios), `o` = dlaczego nie
  * (owocowe: 'sad'). Krzaki nie mają ani jednego, ani drugiego.
+ * `z` = miejsce u właściciela, gdy drzewo rośnie w sąsiednim sektorze mapy świata (losy drzewa takie same z każdej mapy).
  */
-export interface Drzewo09 { x: number; y: number; g: string; w: number; c?: 1; o?: Ochrona }
+export interface Drzewo09 { x: number; y: number; g: string; w: number; c?: 1; o?: Ochrona; z?: [number, number] }
 
+/** Sektor mapy świata w px generatora (map/sektory.ts): prostokąt na tej mapie i x' = ax·x + bx, y' = ay·y + by u niego. */
+export interface SektorDrzew { x0: number; y0: number; x1: number; y1: number; ax: number; bx: number; ay: number; by: number }
+const CALA_MAPA: SektorDrzew = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity, ax: 1, bx: 0, ay: 1, by: 0 };
 /** Stały identyfikator drzewa (to samo miejsce = to samo drzewo w każdym kawałku i na każdym telefonie). */
 export const idDrzewa = (t: { x: number; y: number }) => `${t.x},${t.y}`;
 /** Gatunki z owocami (potrząsanie zamiast ścinania). */
 export const OWOCOWE = new Set(['jablon', 'grusza', 'sliwa']);
 
 /** Drzewa, których podstawa leży w prostokącie świata (px generatora). `wolne` = czy nie stoi w budynku. */
-export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean): Drzewo09[] {
+export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean, sektory?: SektorDrzew[]): Drzewo09[] {
   const out: Drzewo09[] = [];
-  const kx0 = Math.floor(x0 / KRATKA), ky0 = Math.floor(y0 / KRATKA), kx1 = Math.floor((x0 + w - 1) / KRATKA), ky1 = Math.floor((y0 + h - 1) / KRATKA);
+  // Każdy sektor sadzi po swojemu, we własnej siatce: drzewo nie zmienia miejsca, gdy patrzy się na nie z sąsiedniej mapy.
+  for (const s of sektory ?? [CALA_MAPA]) sadzWSektorze(out, s, x0, y0, w, h, rodzajW, klimat, wolne, sadW);
+  return out;
+}
+
+function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean) {
+  const swoj = s.ax === 1 && s.bx === 0 && s.ay === 1 && s.by === 0;
+  const mx = (v: number) => (swoj ? v : Math.round((v - s.bx) / s.ax)), my = (v: number) => (swoj ? v : Math.round((v - s.by) / s.ay));
+  const kx0 = Math.floor((s.ax * Math.max(x0, s.x0) + s.bx) / KRATKA), ky0 = Math.floor((s.ay * Math.max(y0, s.y0) + s.by) / KRATKA);
+  const kx1 = Math.floor((s.ax * Math.min(x0 + w - 1, s.x1) + s.bx) / KRATKA), ky1 = Math.floor((s.ay * Math.min(y0 + h - 1, s.y1) + s.by) / KRATKA);
   for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
     // OSM orchard: co trzecia kratka, mały rozrzut, sporadyczny ubytek w rzędzie.
     // Testujemy właściwy punkt nawet gdy prostokąt przecina kratkę.
     const sx = kx * KRATKA + 5 + Math.floor(hash(kx, ky, 510) * 3);
     const sy = ky * KRATKA + 5 + Math.floor(hash(kx, ky, 511) * 3);
-    const sad = kx % 3 === 0 && ky % 3 === 0 && sadW?.(sx, sy) && rodzajW(sx, sy) === 'laka';
-    const x = sad ? sx : kx * KRATKA + Math.floor((0.15 + hash(kx, ky, 501) * 0.7) * KRATKA);
-    const y = sad ? sy : ky * KRATKA + Math.floor((0.15 + hash(kx, ky, 502) * 0.7) * KRATKA);
+    const sad = kx % 3 === 0 && ky % 3 === 0 && sadW?.(mx(sx), my(sy)) && rodzajW(mx(sx), my(sy)) === 'laka';
+    // (wx, wy) = miejsce w siatce właściciela, (x, y) = to samo na mapie, po której idziemy.
+    const wx = sad ? sx : kx * KRATKA + Math.floor((0.15 + hash(kx, ky, 501) * 0.7) * KRATKA);
+    const wy = sad ? sy : ky * KRATKA + Math.floor((0.15 + hash(kx, ky, 502) * 0.7) * KRATKA);
+    const x = mx(wx), y = my(wy);
     if (x < x0 || y < y0 || x >= x0 + w || y >= y0 + h) continue;
+    const lx = (wx - s.bx) / s.ax, ly = (wy - s.by) / s.ay;
+    if (lx < s.x0 || lx >= s.x1 || ly <= s.y0 || ly > s.y1) continue;
     const r = rodzajW(x, y);
     const reg = r && REGULY[r];
     if (!reg || (!sad && r === 'laka' && sadW?.(x, y))) continue;
     const odstep = reg.odstep * 2;
     let szansa = reg.gestosc * Math.min(1, (KRATKA * KRATKA) / (odstep * odstep));
-    const kepa = szum(x / KEPY_SKALA + 31, y / KEPY_SKALA + 17);
+    const kepa = szum(wx / KEPY_SKALA + 31, wy / KEPY_SKALA + 17);
     if (r !== 'trawa') szansa *= kepa < PROG_POLANY ? 0.15 : 1;
     if (hash(kx, ky, 503) >= (sad ? 0.94 : szansa)) continue;
     // Pień na tym samym podłożu (nie na drodze, w wodzie ani przy samym brzegu) i nie w budynku.
@@ -108,6 +125,7 @@ export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodz
       }
     }
     const t: Drzewo09 = { x, y, g, w: sad ? wariant(ky / 3, kx / 3) : wariant(kx, ky) };
+    if (!swoj) t.z = [wx, wy];
     if (OWOCOWE.has(g)) t.o = 'sad';
     else if (!g.startsWith('krzak')) {
       // Ścinalne tylko w lasach i zaroślach, część drzew (gatunki_osm.json chop), i tylko gatunki z zaciosem.
@@ -116,7 +134,6 @@ export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodz
     }
     out.push(t);
   }
-  return out;
 }
 
 /**

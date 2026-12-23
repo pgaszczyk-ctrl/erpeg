@@ -18,7 +18,7 @@ import { PNG } from 'pngjs';
 import { wersjaRysownika } from './chibi-atlas/wersja.mjs';
 
 const OUT = 'public/chibi';
-const WEJSCIA = ['scripts/chibi-atlas.mjs', 'scripts/chibi-atlas/wejscie.ts', 'src/chibi/rysownik.ts', 'src/chibi/zaprzeg.ts', 'src/chibi/pojazd.ts', 'src/chibi/promienieRoweru.ts',
+const WEJSCIA = ['scripts/chibi-atlas.mjs', 'scripts/chibi-atlas/wejscie.ts', 'src/chibi/rysownik.ts', 'src/chibi/twarze.ts', 'src/chibi/zaprzeg.ts', 'src/chibi/pojazd.ts', 'src/chibi/promienieRoweru.ts',
   'src/chibi/strojeLudzi.ts', 'src/chibi/strojeStworow.ts', 'src/chibi/atlasPozy.ts', 'src/content/naPostaci.ts',
   'src/content/wygladPostaci.ts', 'src/objects/Slime.ts'];
 /** Mimicry and „no spiders” looks take their size from this kind (StworyChibi.H uses the actor's own kind). */

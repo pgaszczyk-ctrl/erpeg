@@ -2,13 +2,13 @@
  * Scrolling a window by sliding a finger (owner, 8 Nov 2026, a player on an iPhone 11 Pro: „nie działa przewijanie
  * w menu postaci, dotknięty guzik od razu się klika; ma się przewijać po suwaniu; wyczuj, kiedy ktoś klika,
  * a kiedy przesuwa”). The page may be turned −90° (obrot.ts), where the phone's own swipe-scroll goes the wrong way
- * or not at all, so touch scrolling is done here: a finger that moves more than PROG px mostly along the scroll
+ * or not at all, so touch scrolling is done here: a finger that moves more than PROG_GESTU px mostly along the scroll
  * axis scrolls (with a short glide after letting go) and the tap that would follow is swallowed; a finger that
  * stays put is a tap as usual. Mouse and pen keep the browser's own behaviour.
  */
 import { naEkranie } from '../obrot';
 
-const PROG = 9; // px a finger may wobble and still tap
+export const PROG_GESTU = 9; // px a finger may wobble and still tap
 const TARCIE = 0.94; // glide slowdown per frame
 
 /** True while a finger is scrolling (slot dragging waits for this to stay false). */
@@ -42,7 +42,13 @@ export function przewijanieDotykiem(el: HTMLElement): () => void {
     const q = naEkranie(e.clientX, e.clientY);
     const dx = q.x - p.x, dy = q.y - p.y;
     if (!p.ruch) {
-      if (Math.abs(dy) < PROG || Math.abs(dy) < Math.abs(dx)) return;
+      // Once the portrait starts turning, a diagonal return must not scroll the entire trunk.
+      if (Math.abs(dx) >= PROG_GESTU && Math.abs(dx) > Math.abs(dy) &&
+          e.target instanceof Element && e.target.closest('.k-dag-pic')) {
+        p = null;
+        return;
+      }
+      if (Math.abs(dy) < PROG_GESTU || Math.abs(dy) < Math.abs(dx)) return;
       if (panel.scrollHeight <= panel.clientHeight + 1 || trzymaRzecz()) return;
       p.ruch = true;
       przewija = true;

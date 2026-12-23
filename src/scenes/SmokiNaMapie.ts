@@ -7,6 +7,7 @@ import { TEST } from '../version';
 import type { Slime } from '../objects/Slime';
 import { aktywneZloza, zlozaWlaczone, ODLAMKI_SMOK, ODLAMKI_TEKSTY } from '../content/odlamki';
 import { tr } from '../i18n';
+import { kratki } from '../map/sektory';
 import { ubierzSmoka } from '../objects/smokRysunki';
 
 // Smoki w terenie (właściciel 7.10.2026: „wg środowiska, rzadko”): w kratce 1 km z małą szansą, tylko poza centrum,
@@ -61,9 +62,8 @@ export class SmokiNaMapie {
     this.pilnujZywych(hx, hy);
     if (!S.wlaczone || !this.host.odblokowane()) return;
     const K = KRATKA_M * PX_PER_M;
-    const cx = Math.floor(hx / K), cy = Math.floor(hy / K);
-    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) {
-      const key = `${this.host.city.id}|${x},${y}`;
+    for (const { cx: x, cy: y, id, kx, ky } of kratki(this.host.city, K, hx - K, hy - K, hx + K, hy + K)) {
+      const key = `${id}|${kx},${ky}`;
       if (!this.kratki.has(key)) {
         const box = { x0: x * K, y0: y * K, x1: (x + 1) * K, y1: (y + 1) * K };
         if (!this.host.city.ready(box)) continue;

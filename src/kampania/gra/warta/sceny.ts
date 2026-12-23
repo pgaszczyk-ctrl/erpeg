@@ -36,7 +36,7 @@ export function cel(w:Warta){
   case 'trop':return ({
    mapy:tx('Porównaj plany przy słupku pomiarowym.','Compare the plans at the survey stake.'),
    tryby:tx('Napraw licznik. Możesz użyć jednej zębatki lub części budzika.','Fix the meter with one gear or a part from the alarm clock.'),
-   poczta:tx('Sprawdź skrzynkę z pieczęcią nocnej zmiany.','Inspect the crate bearing the night watch seal.')
+   poczta:tx('Porównaj ładunek wozu z listem przewozowym.','Check the load against the manifest.')
   })[w.gildia]
   case 'gniazdo':return tx('Sprawdź, co grzeje się w skrzyni z podwójnym dnem.','Check what’s keeping warm inside the false-bottomed crate.')
   case 'meldunek':return tx('Wróć do Igi i zdecyduj, co trafi do raportu.','Return to Iga and decide what goes in the report.')
@@ -84,11 +84,21 @@ export function sprawdz(g:Gra,w:Warta){
     opcje.push([tx('Rozbierz budzik','Dismantle the alarm clock'),budzik])
     return zadanie(tx('Ktoś wyjął z licznika zębatkę, a zawleczkę odłożył na bok. Tuż obok tyka budzik Igi.', 'Someone took a whole gear out of the meter and left the pin. Iga’s alarm clock is ticking beside it.'),opcje)
   }
-  return zadanie(tx('Według listu przewozowego wóz miał wrócić z trzema pustymi skrzyniami po dwa kilo każda. Przy ważeniu wyszło o osiem kilo za dużo. Ktoś dopisał czwartą skrzynię.', 'The manifest lists three empty crates, two kilos each. The cart returned eight kilos heavier. Someone added a fourth crate to the receipt.'),[
-    [tx('Sprawdź czwartą plombę','Check the fourth seal'),()=>zadanie(tx('Lak na pokrywie jest nienaruszony. Za to na śrubach pod spodem widać świeże ślady klucza.','The wax is intact. There are fresh wrench marks underneath.'),[
-      [tx('Zerwij plombę','Break the seal'),()=>g.toast(tx('Kurier odpowiada za plombę. Sprawdź spód.', 'You’re liable for that seal. Look underneath.'))],
-      [tx('Poluzuj dolną śrubę','Loosen the bottom bolt'),()=>trop()]])],
-    [tx('Podpisz pusty kurs','Sign for an empty cart'),()=>g.toast(tx('Po tym, co było z kalką? Policz skrzynie.', 'After what happened with the carbon copy? Count again.'))]])
+  const skrzynia=(waga:boolean,spod:boolean)=>{
+    const opcje:Opcja[]=[]
+    if(!waga)opcje.push([tx('Zważ czwartą skrzynię','Weigh the fourth crate'),()=>skrzynia(true,spod)])
+    if(!spod)opcje.push([tx('Obejrzyj spód czwartej skrzyni','Look under the fourth crate'),()=>skrzynia(waga,true)])
+    if(spod)opcje.push([tx('Poluzuj dolną śrubę','Loosen the bottom bolt'),()=>trop()])
+    const opis=[]
+    if(!waga&&!spod)opis.push(tx('W wykazie są trzy puste skrzynie po dwa kilo. Na wozie stoją cztery, a cały ładunek waży czternaście kilo. Kurier już macza pióro w kałamarzu.',
+      'The manifest lists three empty crates at two kilos each. There are four on the cart, and the load weighs fourteen kilos. The courier is already dipping his pen in the ink.'))
+    if(waga)opis.push(tx('Osiem kilo. Dokładnie o tyle ładunek jest cięższy, niż wynika z wykazu.',
+      'Eight kilos. That accounts for all the extra weight on the cart.'))
+    if(spod)opis.push(tx('Plomba na wieku jest cała. Na dolnej śrubie widać świeże ślady klucza. Możesz zdjąć dno bez zrywania plomby.',
+      'The seal on the lid is intact. There are fresh wrench marks on the bottom bolt. You can remove the base without breaking the seal.'))
+    zadanie(opis.join('\n'),opcje)
+  }
+  return skrzynia(false,false)
  }
  if(w.etap==='gniazdo'){
   const rozwiazanie=w.plan.miasto?

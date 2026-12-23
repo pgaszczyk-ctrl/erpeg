@@ -15,6 +15,7 @@ import { OPISY_SCENEK, SCENKI, type OpisScenki } from '../content/scenki';
 import { doTraktu, profilMiejsca, wZakazanym, type ProfilMiejsca } from '../miejsca/profil';
 import type { RodzajWroga } from '../content/fabula';
 import { rng } from '../rng';
+import { kto, kratki } from '../map/sektory';
 
 const M = PX_PER_M;
 
@@ -85,16 +86,16 @@ export class PlanerScenek {
     return s;
   }
   private id(cx: number, cy: number) {
-    return `${this.city.id}:scenka:v${SCENKI.wersja}:${cx},${cy}`;
+    const w = kto(this.city, this.komorka, cx, cy);
+    return `${w.id}:scenka:v${SCENKI.wersja}:${w.kx},${w.ky}`;
   }
   /** Wszystkie scenki w ramce (px). */
   w(box: { x0: number; y0: number; x1: number; y1: number }) {
     const K = this.komorka, out: Scenka[] = [];
-    for (let cx = Math.floor(box.x0 / K); cx <= Math.floor(box.x1 / K); cx++)
-      for (let cy = Math.floor(box.y0 / K); cy <= Math.floor(box.y1 / K); cy++) {
-        const s = this.kratka(cx, cy);
-        if (s) out.push(s);
-      }
+    for (const { cx, cy } of kratki(this.city, K, box.x0, box.y0, box.x1, box.y1)) {
+      const s = this.kratka(cx, cy);
+      if (s) out.push(s);
+    }
     return out;
   }
 
@@ -148,11 +149,11 @@ export class PlanerScenek {
   }
 
   private planuj(cx: number, cy: number): Scenka | null {
-    const c = this.city, S = SCENKI, K = this.komorka;
+    const c = this.city, S = SCENKI, K = this.komorka, w = kto(c, K, cx, cy);
     const box = { x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K };
     const key = `${cx},${cy}`, nic = (p: string) => { this.powody.set(key, p); return null; };
     if (punktPamieci(c, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)) return nic('miejsce pamięci');
-    const r = rng(hashSeed(`${c.id}:scenka:v${S.wersja}:${cx},${cy}`));
+    const r = rng(hashSeed(this.id(cx, cy)));
     const linie = [...c.query(box).lines].filter((l) => S.drogi.includes(l.kind) && !l.bridge).sort((a, b) => a.id - b.id);
     const pk = probki(linie, box, S.probkaM * M);
     if (!pk.length) return nic('brak przechodniej drogi');
@@ -173,7 +174,7 @@ export class PlanerScenek {
       const ok = typy.filter((t) => this.dozwolone(OPISY_SCENEK[t], prof));
       if (!ok.length) continue;
       // Różnorodność: w sąsiednich kratkach promowany jest inny typ (stała reguła po współrzędnych).
-      const prom = ok[Math.abs(cx * 7 + cy * 13) % ok.length];
+      const prom = ok[Math.abs(w.kx * 7 + w.ky * 13) % ok.length];
       const wagi = ok.map((t) => OPISY_SCENEK[t].waga * (t === prom ? 2.2 : 1));
       let u = r() * wagi.reduce((a, b) => a + b, 0), typ = ok[0];
       for (let i = 0; i < ok.length; i++) if ((u -= wagi[i]) < 0) { typ = ok[i]; break; }

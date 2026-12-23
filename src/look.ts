@@ -1,3 +1,4 @@
+import { numerTwarzy, numerZarostu } from './chibi/twarze';
 import { tx } from './i18n';
 import { cleanModul, type ModulLook } from './ui/modulPostac';
 
@@ -23,7 +24,7 @@ export interface Look {
   /** The modular hero picked at creation (head + body + colours, ui/modulPostac.ts; test server, front picture only so far). */
   modul?: ModulLook;
   /** The look from the editor (content/wygladPostaci.ts, ui/postacEdytor.ts): hairstyle id, hair and skin colour. */
-  wyg?: { f: string; w: number; s: number };
+  wyg?: { t?: number; z?: number; f: string; w: number; s: number };
 }
 
 export const HEADS = () => [tx('Kwadratowa', 'Square'), tx('Okrągła', 'Round'), tx('Pociągła', 'Long')];
@@ -57,7 +58,7 @@ export function cleanLook(v: unknown): Look {
     const w = (v as Record<string, unknown>).wyg as Record<string, unknown> | undefined;
     if (w && typeof w === 'object' && typeof w.f === 'string' && /^[a-z_]{1,40}$/.test(w.f)) {
       const n = (x: unknown, max: number) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x < max ? x : 0);
-      out.wyg = { f: w.f, w: n(w.w, 32), s: n(w.s, 32) };
+      out.wyg = { t: numerTwarzy(w.t), z: numerZarostu(out.guard3d ?? mod?.p ?? 'm', w.z), f: w.f, w: n(w.w, 32), s: n(w.s, 32) };
     }
   }
   return out;

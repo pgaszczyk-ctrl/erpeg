@@ -4,10 +4,10 @@ import { readFile, mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
 const require = createRequire(import.meta.url), { chromium } = require('playwright');
-const server = await preview({ preview: { host: '127.0.0.1', port: 4194, strictPort: true } });
+const server = await preview({ preview: { host: '127.0.0.1', port: +(process.env.PORT ?? 4194), strictPort: true } });
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
 const sample = await readFile('data/world-sample/krakow.pmtiles');
-const base = 'http://127.0.0.1:4194';
+const base = `http://127.0.0.1:${process.env.PORT ?? 4194}`;
 const target = { lat: 50.055, lon: 19.935 };
 await mkdir('work/world-identity', { recursive: true });
 const pixelAt = (origin, at) => ({
@@ -22,11 +22,15 @@ async function run(mobile, native = false) {
   const lublin = JSON.parse(await readFile('public/map/lublin.json', 'utf8'));
   const lubOrigin = lublin.origin;
   const home = pixelAt(lubOrigin, { lat: 51.23471, lon: 22.56526 });
-  const save = { coins: 100000, story: { st: 'koniec', walked: 99 }, flagi: { samouczek: 1 },
+  const save = { coins: 100000, wersjaExp: 2, story: { st: 'start', walked: 0 }, flagi: { samouczek: 1 },
     tu: native ? { m: 'lublin', ...home, s: 1.92 } : { m: 'w:50.0600,19.9400', ...pixelAt(old, target), s: 1.92 } };
   await context.route('**/*.supabase.co/**', route => {
     const fn = new URL(route.request().url()).pathname.split('/').pop();
     let body = null;
+    if (/^(save_game|heartbeat|logout|log_error)/.test(fn)) body = true;
+    if (fn === 'settings') body = { external: { google: false } };
+    if (/^game_|quizzes|kurier|answers|my_characters/.test(fn)) body = [];
+    if (fn === 'game_stwory') body = {};
     if (fn === 'login') body = { token: 'isolated', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: home.x, start_y: home.y,
       map_scale: 1.92, save, exp: 0, age: 9, dead: false, immortal: true } };
     if (fn === 'game_settings') body = {};
@@ -45,14 +49,16 @@ async function run(mobile, native = false) {
   });
   // Elevations are irrelevant to identity; use a flat real-size terrarium tile offline.
   await context.route('**/elevation-tiles-prod/**', r => r.fulfill({ body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64'), contentType: 'image/png' }));
+  await context.addInitScript(() => { localStorage.setItem('exp-postac', JSON.stringify({ name: 'Jam', code: 'ANGELIKA' })); localStorage.setItem('exp-instalacja-proponowana', '1'); });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(`${base}/?lang=pl&pogoda=czysto&ostrosc=1&world=${base}/sample.pmtiles#postac=Jam&kod=ANGELIKA`);
+  await page.goto(`${base}/?lang=pl&pogoda=czysto&ostrosc=1&world=${base}/sample.pmtiles`);
+  await page.getByRole('button', { name: /Kontynuuj|▶ Jam/ }).click({ timeout: 60000 });
   await page.waitForFunction(() => {
     const s = window.__game?.scene.getScene('game');
     const cover = document.getElementById('loading-map');
     return s?.sys.isActive() && s.firstViewReady() && (!cover || cover.hidden);
-  }, null, { timeout: 180000 });
+  }, null, { timeout: 100000 });
   await page.evaluate(() => document.querySelectorAll('.m-screen, #samouczek-krok').forEach(e => e.remove()));
   const info = () => page.evaluate(() => {
     const s = window.__game.scene.getScene('game');
@@ -80,7 +86,7 @@ async function run(mobile, native = false) {
   await page.waitForFunction(() => {
     const s = window.__game.scene.getScene('game');
     return s.mapView !== window.__identityRenderer && s.firstViewReady() && !s.travelling;
-  }, null, { timeout: 180000 });
+  }, null, { timeout: 100000 });
   const after = await info();
   assert.equal(after.id, before.id);
   const state = await page.evaluate(() => {
@@ -103,21 +109,23 @@ async function run(mobile, native = false) {
     await page.waitForFunction(() => {
       const s = window.__game.scene.getScene('game');
       return s.mapView !== window.__identityRenderer && !s.travelling && s.firstViewReady();
-    }, null, { timeout: 180000 });
+    }, null, { timeout: 100000 });
     assert(await page.evaluate(() => {
       const s = window.__game.scene.getScene('game'), ll = s.city.toLatLon(s.player.x, s.player.y);
       const expected = `w:${(Math.floor(ll.lat * 10 + .5) / 10).toFixed(4)},${(Math.floor(ll.lon * 10 + .5) / 10).toFixed(4)}`;
       return s.city.id === expected && window.__session.tu.m === expected;
     }), 'final station arrival is saved in its canonical map');
-    // Walking changes sector at a fixed geographic line, then returns to the same old map/fog.
+    // Walking over a sector's line keeps the same map and picture (map/sektory.ts), there and back.
     for (const ll of [{ lat: 50.049, lon: 19.935 }, target]) {
       await page.evaluate(async ll => {
         const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(ll.lat, ll.lon);
+        window.__identityRenderer = s.mapView;
         await s.city.ensure(p.x, p.y, 800);
         s.player.setPosition(p.x, p.y); s.crossAt = 0;
       }, ll);
-      const expected = ll.lat < 50.05 ? 'w:50.0000,19.9000' : 'w:50.1000,19.9000';
-      await page.waitForFunction(id => { const s = window.__game.scene.getScene('game'); return s.city.id === id && !s.travelling && s.firstViewReady(); }, expected, { timeout: 180000 });
+      await page.waitForTimeout(1500);
+      await page.waitForFunction(() => { const s = window.__game.scene.getScene('game'); return !s.travelling && s.firstViewReady(); }, null, { timeout: 100000 });
+      assert(await page.evaluate(() => { const s = window.__game.scene.getScene('game'); return s.city.id === 'w:50.1000,19.9000' && s.mapView === window.__identityRenderer; }), 'no reload on the sector line');
     }
     assert(await page.evaluate(() => {
       const s = window.__game.scene.getScene('game'), p = s.city.fromLatLon(window.__identityMark.lat, window.__identityMark.lon);
@@ -130,7 +138,7 @@ async function run(mobile, native = false) {
   await context.close();
 }
 try {
-  for (const mobile of [false, true]) {
+  for (const mobile of process.env.TELEFON ? [process.env.TELEFON === '1'] : [false, true]) {
     await run(mobile);
     await run(mobile, true);
   }

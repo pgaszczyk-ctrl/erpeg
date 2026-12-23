@@ -20,6 +20,7 @@ import { GANGI, GANG_OD_MIEJSC_M, GANG_CZLONEK_OD_DRZWI_M, GANG_POWROT_S, GANG_M
 /** Green land where the weakest groups are wolves instead of imps (new controls test). */
 const ZIELONE = new Set(['forest', 'park', 'grass', 'meadow', 'farmland', 'scrub', 'heath', 'orchard', 'allotments']);
 import { rng } from '../rng';
+import { bezMapy, kluczKratki, kratkaW, kratki, mapaZKlucza, wlasciciel, type Kratka } from '../map/sektory';
 import { hdOn, ensureHd, fitHd } from '../sprites';
 import { choragiewKraju, wczytajChoragiew } from '../arenaChoragiew';
 import { krajMapy } from '../kraj';
@@ -261,14 +262,14 @@ export class Forest {
     private remove: (img: Phaser.GameObjects.Image) => void,
   ) {}
 
-  private spotsOf(cx: number, cy: number): ForestSpot[] {
-    const key = `${cx}:${cy}`;
+  private spotsOf(q: Kratka): ForestSpot[] {
+    const { cx, cy } = q, key = kluczKratki(this.city, q, ':');
     let list = this.cells.get(key);
     if (list) return list;
     // Not loaded yet: nothing now, and don't remember it.
     if (!this.city.ready({ x0: cx * this.cell, y0: cy * this.cell, x1: (cx + 1) * this.cell, y1: (cy + 1) * this.cell })) return [];
     list = [];
-    const r = rng(hashStr(`${this.city.id}:${key}`));
+    const r = rng(hashStr(`${q.id}:${q.kx}:${q.ky}`));
     // The tree first (same spots as before), then several tries for mushrooms.
     const tries: ['grzyb' | 'drzewo', number, string][] = [['drzewo', LAS.szansaDrzewo, `drzewo:${key}`]];
     for (let i = 0; i < LAS.grzybowNaKratke; i++) tries.push(['grzyb', LAS.szansaGrzyb, i ? `grzyb:${key}:${i}` : `grzyb:${key}`]);
@@ -318,27 +319,21 @@ export class Forest {
       s.sprite = undefined;
       this.active.delete(s);
     }
-    const c0x = Math.floor((px - NEAR) / this.cell);
-    const c1x = Math.floor((px + NEAR) / this.cell);
-    const c0y = Math.floor((py - NEAR) / this.cell);
-    const c1y = Math.floor((py + NEAR) / this.cell);
     // Only where there is forest at all.
     const { areas } = this.city.query({ x0: px - NEAR, y0: py - NEAR, x1: px + NEAR, y1: py + NEAR });
     if (!areas.some((a) => a.kind === 'forest' || a.kind === 'allotments' || a.kind === 'farmland')) return;
-    for (let cy = c0y; cy <= c1y; cy++) {
-      for (let cx = c0x; cx <= c1x; cx++) {
-        for (const s of this.spotsOf(cx, cy)) {
-          if (s.sprite || Math.hypot(s.x - px, s.y - py) > NEAR) continue;
-          if (s.kind !== 'drzewo') {
-            if (this.gone.has(s.id)) continue;
-            // Zimą grzybów w lesie nie ma (rosną w jaskiniach, content/poryRoku.ts); warzywa w grządkach zostają.
-            if (s.kind === 'grzyb' && !this.grzybyTeraz()) continue;
-            s.sprite = this.spawn(s);
-          } else {
-            s.sprite = this.scene.add.image(s.x, s.y, TEX.pine, this.gone.has(s.id) ? 'stump' : 'full').setOrigin(0.5, 0.92).setScale(artScale(TEX.pine)).setDepth(s.y);
-          }
-          this.active.add(s);
+    for (const q of kratki(this.city, this.cell, px - NEAR, py - NEAR, px + NEAR, py + NEAR)) {
+      for (const s of this.spotsOf(q)) {
+        if (s.sprite || Math.hypot(s.x - px, s.y - py) > NEAR) continue;
+        if (s.kind !== 'drzewo') {
+          if (this.gone.has(s.id)) continue;
+          // Zimą grzybów w lesie nie ma (rosną w jaskiniach, content/poryRoku.ts); warzywa w grządkach zostają.
+          if (s.kind === 'grzyb' && !this.grzybyTeraz()) continue;
+          s.sprite = this.spawn(s);
+        } else {
+          s.sprite = this.scene.add.image(s.x, s.y, TEX.pine, this.gone.has(s.id) ? 'stump' : 'full').setOrigin(0.5, 0.92).setScale(artScale(TEX.pine)).setDepth(s.y);
         }
+        this.active.add(s);
       }
     }
   }
@@ -566,11 +561,11 @@ export class StreetEnemies {
   }
 
   /** The gangs whose centre lies in one 1 km square. */
-  private planCell(cx: number, cy: number) {
-    const key = `${cx},${cy}`;
+  private planCell(q: Kratka) {
+    const { cx, cy } = q, key = kluczKratki(this.city, q);
     if (this.planned.has(key)) return;
     this.planned.add(key);
-    const r = rng(hashStr2(`${this.city.id}:gangs:${this.slabe ? 0 : this.seed}:${key}`));
+    const r = rng(hashStr2(`${q.id}:gangs:${this.slabe ? 0 : this.seed}:${q.kx},${q.ky}`));
     // Out in the villages and fields (few places) more gangs, or walks there are empty.
     const box = { x0: cx * KM, y0: cy * KM, x1: (cx + 1) * KM, y1: (cy + 1) * KM };
     const places = this.city.places.filter((p) => p.door.x >= box.x0 && p.door.x < box.x1 && p.door.y >= box.y0 && p.door.y < box.y1).length;
@@ -624,7 +619,7 @@ export class StreetEnemies {
   // Only for unoccupied positions. A late fixed resident must not leave a
   // permanently unspawnable member in the gang's alive counter.
   private zapasowe(g: Gang, i: number) {
-    const r = rng(hashStr2(g.id + ':wolne:' + i));
+    const r = rng(hashStr2(bezMapy(g.id) + ':wolne:' + i));
     for (let t = 0; t < 32; t++) {
       const a = r() * 2 * Math.PI, d = (0.25 + 0.6 * r()) * g.r;
       const x = g.x + d * Math.cos(a), y = g.y + d * Math.sin(a);
@@ -639,7 +634,7 @@ export class StreetEnemies {
   /** Where the members stand, once the territory is loaded. */
   private makeSpots(g: Gang) {
     if (this.slabe) {
-      const r = rng(hashStr2(`${g.id}:stale:slabe`));
+      const r = rng(hashStr2(`${bezMapy(g.id)}:stale:slabe`));
       const [lo, hi] = g.kind.czlonkow;
       const want = lo + Math.floor(r() * (hi - lo + 1));
       // One kind per group: wolves out in the green, imps elsewhere.
@@ -668,7 +663,7 @@ export class StreetEnemies {
       // Tylko proceduralne grupki live. Gangi zadaniowe zachowują własne reguły.
       if (spots.length && this.pamiec && g.kind === GRUPKA_SLABA) {
         const {id,x,y} = g;
-        g.grupa = new PierwszaGrupa({ mapa:this.city.id, zrodlo:'ulica', id,x,y,gatunek:kind },g.alive);
+        g.grupa = new PierwszaGrupa({ mapa:mapaZKlucza(this.city,id), zrodlo:'ulica', id:bezMapy(id),x,y,gatunek:kind },g.alive);
         this.pamiec.set(id,{grupa:g.grupa,spots});
         if (!g.alive.size || this.events.rozbite?.(g.grupa.miejsce)) {
           g.boss = 'dead';
@@ -678,7 +673,7 @@ export class StreetEnemies {
       }
       return;
     }
-    const r = rng(hashStr2(`${g.id}:${this.seed}:spots`));
+    const r = rng(hashStr2(`${bezMapy(g.id)}:${this.seed}:spots`));
     const [lo, hi] = g.kind.czlonkow;
     const want = lo + Math.floor(r() * (hi - lo + 1));
     const spots: StreetSpawn[] = [];
@@ -711,7 +706,7 @@ export class StreetEnemies {
   private forNow(s: StreetSpawn, i: number, g: Gang): StreetSpawn {
     if (s.kind !== 'glut' || this.slabe) return s;
     const pora = this.events.pora?.() ?? { mokro: false };
-    const h = hashStr2(`${g.id}:${i}:kto`) / 4294967296;
+    const h = hashStr2(`${bezMapy(g.id)}:${i}:kto`) / 4294967296;
     const S = SKLAD_GANGOW;
     if (h < S.bandyciDzien) return { ...s, kind: 'bandyta' };
     if (pora.mokro) return { ...s, kind: i % S.blobowNaWodnika === 0 ? 'wodnik' : 'blob' };
@@ -838,10 +833,9 @@ export class StreetEnemies {
     this.breatheMist(now);
     if (now < this.next) return;
     this.next = now + 700;
-    const pcx = Math.floor(px / KM);
-    const pcy = Math.floor(py / KM);
-    for (let cx = pcx - 2; cx <= pcx + 2; cx++) for (let cy = pcy - 2; cy <= pcy + 2; cy++) {
-      if (this.city.ready({ x0: cx * KM, y0: cy * KM, x1: (cx + 1) * KM, y1: (cy + 1) * KM })) this.planCell(cx, cy);
+    for (const q of kratki(this.city, KM, px - 2 * KM, py - 2 * KM, px + 2 * KM, py + 2 * KM)) {
+      const { cx, cy } = q;
+      if (this.city.ready({ x0: cx * KM, y0: cy * KM, x1: (cx + 1) * KM, y1: (cy + 1) * KM })) this.planCell(q);
     }
     for (const g of this.gangs) {
       let d = Math.hypot(g.x - px, g.y - py);
@@ -1174,9 +1168,8 @@ export class Training {
    */
   private runnerPitchOf(a: Area): Area | null {
     const cell = 1000 * PX_PER_M;
-    const kx = Math.floor((a.x0 + a.x1) / 2 / cell);
-    const ky = Math.floor((a.y0 + a.y1) / 2 / cell);
-    const key = `${kx}:${ky}`;
+    const q = kratkaW(this.city, cell, (a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2);
+    const kx = q.cx, ky = q.cy, key = kluczKratki(this.city, q, ':');
     if (this.runnerPitch.has(key)) return this.runnerPitch.get(key)!;
     const mx = (kx + 0.5) * cell, my = (ky + 0.5) * cell;
     let best: Area | null = null;
@@ -1184,7 +1177,7 @@ export class Training {
     for (const b of this.city.query({ x0: kx * cell, y0: ky * cell, x1: (kx + 1) * cell, y1: (ky + 1) * cell }).areas) {
       if (b.kind !== 'pitch') continue;
       const bx = (b.x0 + b.x1) / 2, by = (b.y0 + b.y1) / 2;
-      if (Math.floor(bx / cell) !== kx || Math.floor(by / cell) !== ky) continue;
+      if (bx < kx * cell || bx >= (kx + 1) * cell || by < ky * cell || by >= (ky + 1) * cell) continue;
       const m2 = Training.sizeM2(b);
       if (m2 < SPORT.maleBoiskoM2 || m2 >= SPORT.duzeBoiskoM2) continue;
       const d = Math.hypot(bx - mx, by - my);
@@ -1202,7 +1195,7 @@ export class Training {
     if (this.people.has(a)) return this.people.get(a)!;
     let npc: SportNpc | null = null;
     const m2 = Training.sizeM2(a);
-    const id = `sport:${this.city.id}:${Math.round(a.x0)}:${Math.round(a.y0)}`;
+    const w = wlasciciel(this.city, a.x0, a.y0), id = `sport:${w.id}:${Math.round(w.x)}:${Math.round(w.y)}`;
     if (m2 >= SPORT.duzeBoiskoM2) {
       const st = this.stationsOf(a).find((s) => s.kind === 'miecz' && !s.far);
       if (st) {
@@ -1227,7 +1220,7 @@ export class Training {
   private judgeOf(a: Area): SportNpc | null {
     if (this.people.has(a)) return this.people.get(a)!;
     let npc: SportNpc | null = null;
-    const id = `arena:${this.city.id}:${Math.round(a.x0)}:${Math.round(a.y0)}`;
+    const w = wlasciciel(this.city, a.x0, a.y0), id = `arena:${w.id}:${Math.round(w.x)}:${Math.round(w.y)}`;
     // A stadium (its stands cut open from the south): the judge waits in front of the gate, by the
     // notice board; one judge per stadium even when OSM has the stadium and its pitch as two areas.
     const sb = this.stadiumOf(a);

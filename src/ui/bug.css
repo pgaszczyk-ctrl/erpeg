@@ -1,0 +1,19 @@
+/* Keep the screenshot, message and both actions visible on a landscape phone. */
+#prompt .feedback-box{display:grid;grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);max-width:660px;gap:22px}
+#prompt .feedback-box>div{display:flex;flex-direction:column;gap:8px;min-width:0}
+#prompt .feedback-box h2{margin:0;font-size:25px}
+#prompt .feedback-box p{line-height:1.2}
+#prompt .feedback-box [role=status]:empty{display:none}
+#prompt .feedback-box label{margin-top:auto;cursor:pointer}
+#prompt .feedback-box input{width:18px;height:18px;flex:none;margin:0;accent-color:#e8b350}
+#prompt .feedback-box textarea{flex:1;min-height:90px}
+#prompt .feedback-box textarea::placeholder{color:#bcaa96}
+#prompt .feedback-box>div>div:last-child{display:flex;gap:10px}
+#prompt .feedback-box button{flex:1;min-height:44px}
+@media (max-width:565px) and (orientation:landscape){
+  #prompt .feedback-box{padding:12px;gap:12px}
+  #prompt .feedback-box img{display:none}
+}
+@media (max-width:565px) and (orientation:portrait){
+  html:not(.exp-obrot) #prompt .feedback-box{grid-template-columns:1fr;gap:14px}
+}

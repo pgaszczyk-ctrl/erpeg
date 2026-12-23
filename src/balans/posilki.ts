@@ -7,6 +7,7 @@ import { planGrupy } from './grupy/index';
 import type { GatunekGrupy } from './grupy/dane';
 import { rng } from '../rng';
 import { WEJSCIA } from './wejscia';
+import { przenies, tenSamSwiat } from '../map/sektory';
 
 export type Plan = ReturnType<typeof planGrupy>;
 export type RolaFali = Plan['czlonkowie'][number];
@@ -30,7 +31,10 @@ export interface ObslugaFal<T extends { hp: number }> {
 }
 
 interface Wpis {
+  /** Współrzędne na mapie bieżącej sceny. */
   m: Miejsce;
+  /** Współrzędne na mapie właściciela (`m.mapa`): tylko te trafiają do zapisu, więc nie zależą od tego, skąd się przyszło. */
+  kan: PunktFal;
   seria: SpotkanieFal;
   ziarno: string;
   plan?: Plan;
@@ -75,7 +79,7 @@ export class Posilki<T extends { hp: number }> {
       rejestr = { nonce, sesja, miejsca: new Map() };
       for (const {m,ziarno,zapis} of wpisy) {
         const s=zapis.stan;
-        rejestr.miejsca.set(klucz(m),{m,ziarno,seria:sesja.otworz(s.klucz,s.srodek),
+        rejestr.miejsca.set(klucz(m),{m,kan:{x:m.x,y:m.y},ziarno,seria:sesja.otworz(s.klucz,s.srodek),
           czekaj:0,zakonczono:s.blokada && !s.ocalali.length,oblicz:true,pamietaj:true});
       }
     }
@@ -94,7 +98,8 @@ export class Posilki<T extends { hp: number }> {
         continue;
       }
       if (w.m.podZiemia) continue;
-      if (w.m.mapa !== mapa) {
+      this.ustawNaMapie(w);
+      if (!this.tu(w.m)) {
         this.krokMiejsca(w, 0, Infinity, false);
         continue;
       }
@@ -103,12 +108,22 @@ export class Posilki<T extends { hp: number }> {
     }
   }
 
+  /** Miejsce leży na tej mapie (mapy świata to jeden ląd, src/map/sektory.ts). */
+  private tu(m: MiejsceFal) { return tenSamSwiat(m.mapa, this.mapa); }
+  private ustawNaMapie(w: Wpis) {
+    const p = przenies(w.m.mapa, this.mapa, w.kan);
+    if (p) Object.assign(w.m, p);
+  }
+  private odlegloscM(w: Wpis, gracz: PunktFal) {
+    return w.seria.odlegloscM(przenies(this.mapa, w.m.mapa, gracz) ?? gracz, this.skala);
+  }
+
   private utrwal() {
     for(const w of this.dane.miejsca.values()) {
       const s=stan(punkt(w.m));
       if(!s) continue;
       this.zapiszHp(w);
-      s.fale={m:w.m,ziarno:w.ziarno,zapis:w.seria.zapisz()};
+      s.fale={m:{...w.m,...w.kan},ziarno:w.ziarno,zapis:w.seria.zapisz()};
     }
   }
 
@@ -128,7 +143,7 @@ export class Posilki<T extends { hp: number }> {
   wlazy() {
     const wynik:{m:Miejsce; numer:NumerFali; alarm:boolean}[]=[];
     for (const w of this.dane.miejsca.values()) {
-      if(w.zakonczono || w.m.mapa!==this.mapa) continue;
+      if(w.zakonczono || !this.tu(w.m)) continue;
       const n=w.seria.oczekuje ?? (w.m.podZiemia ? w.seria.stan.fala : 0);
       if(n) wynik.push({m:w.m,numer:n,alarm:!!w.wezwana});
     }
@@ -156,36 +171,20 @@ export class Posilki<T extends { hp: number }> {
 
   /** The source calls this once, after its normal award / prop unlock. */
   poPierwszej(m: Miejsce, gracz: PunktFal) {
-    if (this.rozbite(m) || m.mapa !== this.mapa) return false;
+    if (this.rozbite(m) || !this.tu(m)) return false;
     const { mapa, zrodlo, id, x, y, gatunek } = m;
+    const kan = przenies(this.mapa, mapa, m) ?? { x, y };
     m = { mapa, zrodlo, id, x, y, gatunek };
-    const seria = this.dane.sesja.otworz({mapa,zrodlo,id},{x,y});
-    const w: Wpis = { m: {...m}, seria, ziarno: this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, oddech:WEJSCIA.oddechMs };
+    const seria = this.dane.sesja.otworz({mapa,zrodlo,id},kan);
+    const w: Wpis = { m: {...m}, kan, seria, ziarno: this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, oddech:WEJSCIA.oddechMs };
     w.pamietaj=!!stan(punkt(m));
     this.dane.miejsca.set(klucz(m),w);
     this.zywe.add(w);
-    const odlegloscM = seria.odlegloscM(gracz,this.skala);
+    const odlegloscM = this.odlegloscM(w,gracz);
     // One completion token for the existing group, no synthetic monster or loot.
     seria.krok({ nr:0,dtMs:0,odlegloscM,przygotuj:()=>[{ id:'pierwsza',maxHp:1 }] });
     seria.zabity('pierwsza');
     this.krokMiejsca(w,0,odlegloscM,false);
-    return true;
-  }
-
-  /** Drużyna pokonała wspólną falę II. Dalszą część w podziemiu każdy przechodzi u siebie, więc
-   * lokalny rejestr zaczyna od trzeciej. Wołać dopiero, gdy dziennik ma komplet nagród za obie. */
-  przejmij(m: Miejsce) {
-    if (this.rozbite(m) || m.mapa !== this.mapa || this.kanal) return false;
-    const seria = this.dane.sesja.otworz({mapa:m.mapa,zrodlo:m.zrodlo,id:m.id},{x:m.x,y:m.y});
-    for (const id of ['pierwsza','druga']) {
-      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:PRZERWA_MS,odlegloscM:0,przygotuj:()=>[{ id,maxHp:1 }] });
-      seria.zabity(id);
-      seria.krok({ nr:seria.ostatniaKlatka+1,dtMs:0,odlegloscM:0 }); // zwycięstwo, czeka następna
-    }
-    seria.odbierz(1); seria.odbierz(2);
-    const w: Wpis = { m:{...m}, seria, ziarno:this.dane.nonce+'|'+klucz(m), czekaj:0, zakonczono:false, oblicz:false, pamietaj:true };
-    this.dane.miejsca.set(klucz(m),w);
-    this.zywe.add(w);
     return true;
   }
 
@@ -200,7 +199,7 @@ export class Posilki<T extends { hp: number }> {
     if ((this.porzadki-=dtMs)<=0) { this.porzadki=500; this.odnow(); }
     if (!porazka && this.odlozone.size && (this.kontrola -= dtMs) <= 0) {
       this.kontrola = 400;
-      for (const w of this.odlozone) if (w.seria.odlegloscM(gracz,this.skala) < 85) {
+      for (const w of this.odlozone) if (this.odlegloscM(w,gracz) < 85) {
         this.odlozone.delete(w);
         this.zywe.add(w);
         w.oblicz = true;
@@ -212,7 +211,7 @@ export class Posilki<T extends { hp: number }> {
       w.wezwana = FAL_NA_ULICY;
       this.h.sygnal(w.m,sklad(w,FAL_NA_ULICY),{typ:'zapowiedz',fala:FAL_NA_ULICY,ranga:FAL_NA_ULICY});
     }
-    for (const w of this.zywe) this.krokMiejsca(w, dtMs, this.kanal ? 0 : w.seria.odlegloscM(gracz,this.skala), porazka);
+    for (const w of this.zywe) this.krokMiejsca(w, dtMs, this.kanal ? 0 : this.odlegloscM(w,gracz), porazka);
   }
 
   private schowaj(w: Wpis) {
@@ -266,7 +265,7 @@ export class Posilki<T extends { hp: number }> {
         this.schowaj(w);
         this.zywe.delete(w);
         w.zakonczono = !seria.stan.ocalali.length;
-        if (!w.zakonczono && this.mapa === m.mapa) this.odlozone.add(w);
+        if (!w.zakonczono && this.tu(m)) this.odlozone.add(w);
       }
       this.h.sygnal(m,plan,zd);
     }
@@ -275,7 +274,7 @@ export class Posilki<T extends { hp: number }> {
     if ((porazka || odlegloscM > GRANICA_M) && this.zywe.has(w) && seria.stan.blokada) {
       this.schowaj(w);
       this.zywe.delete(w);
-      if (!w.zakonczono && this.mapa === m.mapa) this.odlozone.add(w);
+      if (!w.zakonczono && this.tu(m)) this.odlozone.add(w);
       return;
     }
     if (!w.oblicz || !this.zywe.has(w) || w.czekaj > 0) return;

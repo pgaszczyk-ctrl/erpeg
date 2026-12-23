@@ -12,6 +12,7 @@ import { osemka } from '../drogowskazy/Drogowskazy';
 import { hash } from '../gen/wspolne';
 import { lang, tx } from '../i18n';
 import { stylRegionu } from '../content/styleRegionow';
+import { kluczKratki, kratki, wlasciciel, type Kratka } from '../map/sektory';
 import { rysujKamien, typKamienia, obrazKamieniaNaMapie, type TypKamienia, type RysunekKamienia } from './rysunek';
 
 export const KAMIENIE = {
@@ -50,6 +51,8 @@ export interface KamienMilowy {
   /** Kierunek drogi przy kamieniu (jednostkowy). */
   dx: number; dy: number;
   cele?: CelKamienia[];
+  /** Zaokrąglone miejsce u właściciela (map/sektory.ts): z niego losuje się wygląd i liczba nazw. */
+  z: [number, number];
   typ: TypKamienia;
   zdobiony: boolean;
   klimat?: string;
@@ -89,8 +92,7 @@ export class KamienieMilowe {
     if (now - this.ostatnio < 600) return this.widocznosc();
     this.ostatnio = now;
     const K = this.K, R = KAMIENIE.widacM * PX_PER_M;
-    for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++)
-      for (let cy = Math.floor((hy - R) / K); cy <= Math.floor((hy + R) / K); cy++) this.planuj(cx, cy);
+    for (const q of kratki(this.city, K, hx - R, hy - R, hx + R, hy + R)) this.planuj(q);
     for (const k of this.kamienie.values()) {
       const d = Math.hypot(k.x - hx, k.y - hy);
       if (d < R * 1.3 && !k.img) this.postaw(k);
@@ -100,8 +102,8 @@ export class KamienieMilowe {
     this.widocznosc();
   }
 
-  private planuj(cx: number, cy: number) {
-    const key = `${cx},${cy}`;
+  private planuj(q0: Kratka) {
+    const { cx, cy, kx, ky } = q0, key = kluczKratki(this.city, q0);
     if (this.kamienie.has(key) || this.puste.has(key)) return;
     const K = this.K, box = { x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K };
     if (!this.city.ready(box)) return;
@@ -127,14 +129,14 @@ export class KamienieMilowe {
     }
     if (!best) { this.puste.add(key); return; }
     // Obok drogi, po stronie z hasha komórki; druga strona, gdy pierwsza zajęta.
-    const strona = hash(cx, cy, 991) < 0.5 ? 1 : -1;
+    const strona = hash(kx, ky, 991) < 0.5 ? 1 : -1;
     for (const s of [strona, -strona]) for (const odM of [1.6, 2.6, 3.8]) {
       const off = best.w / 2 + odM * PX_PER_M;
       const x = Math.round(best.x - best.dy * off * s), y = Math.round(best.y + best.dx * off * s);
       if (!this.city.isFree(x, y, 3, 2) || this.city.roadAt(x, y)) continue;
-      const ll = this.city.toLatLon(x, y);
+      const ll = this.city.toLatLon(x, y), w = wlasciciel(this.city, x, y);
       const klimat = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : undefined;
-      this.kamienie.set(key, { id: `${this.city.id}:kamien:${key}`, x, y, dx: best.dx, dy: best.dy, typ: typKamienia(x, y), zdobiony: hash(cx, cy, 993) < KAMIENIE.zdobione, klimat });
+      this.kamienie.set(key, { id: `${q0.id}:kamien:${kx},${ky}`, z: [Math.round(w.x), Math.round(w.y)], x, y, dx: best.dx, dy: best.dy, typ: typKamienia(Math.round(w.x), Math.round(w.y)), zdobiony: hash(kx, ky, 993) < KAMIENIE.zdobione, klimat });
       return;
     }
     this.puste.add(key);
@@ -162,12 +164,12 @@ export class KamienieMilowe {
       if (m && !cele.some((c) => c.nazwa === m.nazwa)) cele.push({ nazwa: m.nazwa, km: Math.max(1, Math.round(m.km * KAMIENIE.drogaRazy)), kier: osemka(m.ex, m.ey), lat: m.lat, lon: m.lon });
     }
     // Czasem tylko jedna nazwa (bliższa).
-    if (cele.length > 1 && hash(Math.round(k.x), Math.round(k.y), 995) < KAMIENIE.jednaNazwa) cele.splice(cele[0].km <= cele[1].km ? 1 : 0, 1);
+    if (cele.length > 1 && hash(k.z[0], k.z[1], 995) < KAMIENIE.jednaNazwa) cele.splice(cele[0].km <= cele[1].km ? 1 : 0, 1);
     k.cele = cele;
   }
 
   private postaw(k: KamienMilowy) {
-    const w = Math.floor(hash(Math.round(k.x), Math.round(k.y), 77) * 4);
+    const w = Math.floor(hash(k.z[0], k.z[1], 77) * 4);
     const klucz = `kamien-milowy-${k.typ}-${k.klimat ?? ''}-${w}`;
     if (!this.scene.textures.exists(klucz)) this.scene.textures.addCanvas(klucz, obrazKamieniaNaMapie(k.typ, k.klimat, w))?.setFilter(Phaser.Textures.FilterMode.NEAREST);
     if (!this.scene.textures.exists('kamien-cien')) {

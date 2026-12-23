@@ -52,7 +52,13 @@ export const KLATWA_TEKSTY = {
   get zdjeta() { return tx('Klątwa zdjęta', 'The curse is lifted'); },
 };
 
-interface Znak { opis: () => string }
+function cenaLicha() {
+  const n = LEGENDY.licho.moneta;
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14);
+  return `${n} ${tx(n === 1 ? 'monetę' : few ? 'monety' : 'monet', n === 1 ? 'coin' : 'coins')}`;
+}
+
+interface Znak { opis: () => string; wybierz?: () => string }
 export interface OpisLegendy {
   /** Nazwa śladu przy łowisku (AKCJA) i podpowiedź z trasy. */
   slad: () => string;
@@ -79,22 +85,22 @@ export interface OpisLegendy {
 
 export const OPISY_LEGEND: Record<Legenda, OpisLegendy> = {
   borowy: {
-    slad: () => tx('Pocięte gałązki', 'Cut twigs'),
-    podpowiedz: () => tx('Między pniami ktoś pociął gałązki i ułożył je w znak…', 'Someone has cut twigs between the trunks and laid them in a sign…'),
+    slad: () => tx('Splecione gałązki', 'Twisted twigs'),
+    podpowiedz: () => tx('Dwie młode brzozy splotły się gałęziami…', 'Two young birches have grown together, their branches entwined…'),
     tytul: () => tx('🌲 Ślad gospodarza lasu', '🌲 The forest keeper’s sign'),
-    wstep: () => tx('To nie robota drwala. Stary leśnik mówił: Borowy, gospodarz lasu, wiąże swoje ścieżki łykiem – kto pójdzie za węzłem, trafi do jego polany. Kto pójdzie złą drogą, rozgniewa go.\n\nDalej ścieżka się rozwidla. Idziesz?', 'This is no woodcutter’s work. The old forester used to say: Borowy, the keeper of the forest, ties his paths with bast – follow the knot and you reach his glade. Take the wrong path and you anger him.\n\nFurther on the path forks. Will you go?'),
+    wstep: () => tx('Przypominają ci się słowa leśnika.\n„Widzisz te dwie brzózki? Raz rozplątałem im gałęzie. Na drugi dzień patrzę, a one znowu splecione. Borowy tak znaczy drogę do swojej polany. Dalej już cię nie poprowadzę”.', 'You remember what the forester told you.\n“See those two birches? I pulled their branches apart once. Next morning they were all tangled up again. That’s how Borowy marks the way to his clearing. You’re on your own from here.”'),
     znaki: [
-      { opis: () => tx('Węzeł z łyka zawiązany na gałęzi.', 'A knot of bast tied round a branch.') },
-      { opis: () => tx('Świeżo złamana gałązka – przełom jeszcze jasny.', 'A freshly snapped twig – the break still pale.') },
-      { opis: () => tx('Kopczyk z trzech kamieni.', 'A little cairn of three stones.') },
+      { opis: () => tx('Gałęzie dwóch drzew oplotły się tak ciasno, że trudno je rozdzielić. Na obu widać świeże pąki.', 'The branches of two trees are wound tight around each other. Both have fresh buds.'), wybierz: () => tx('Idź pod gałęziami', 'Walk under the branches') },
+      { opis: () => tx('Ktoś przywiązał do sosny dwie gałązki. Wyschły już na wiór.', 'Someone tied two twigs to a pine. Both are dry and brittle.'), wybierz: () => tx('Idź w stronę sosny', 'Head towards the pine') },
+      { opis: () => tx('Na pniu widać dwa głębokie nacięcia. W jednym utkwił kawałek sznurka.', 'There are two deep cuts in the trunk. A scrap of string is caught in one of them.'), wybierz: () => tx('Idź za nacięciami', 'Follow the cuts') },
     ],
-    dobryZnak: () => tx('Węzeł z łyka – to jego znak. Ścieżka prowadzi łukiem między pniami.', 'A bast knot – his sign. The path curves away between the trunks.'),
-    zlyZnak: () => tx('Ścieżka zawraca… Las ucichł, coś cię obserwuje. Borowy wie, że nie szanujesz jego znaków.', 'The path turns back… The forest goes quiet, something is watching. Borowy knows you ignored his signs.'),
-    rozmowa: () => tx('Na polanie stoi wysoki starzec w płaszczu z liści, wsparty na kosturze. Patrzy długo, a las wokół szumi jak oddech.\n„Przyszedłeś moją ścieżką. Czego chcesz w moim lesie?”', 'A tall old man in a cloak of leaves stands in the glade, leaning on a staff. He looks at you for a long time and the forest breathes around you.\n“You came by my path. What do you want in my forest?”'),
+    dobryZnak: () => tx('Kawałek dalej rośnie druga taka para drzew. Za nimi widać polanę.', 'Another pair of trees grows the same way up ahead. Beyond them is a clearing.'),
+    zlyZnak: () => tx('Pod butem pęka sucha gałąź. Z głębi lasu dobiega stukot kostura. Coraz bliżej.', 'A twig snaps underfoot. Somewhere in the woods a staff taps against the ground. It’s getting closer.'),
+    rozmowa: () => tx('Starzec opiera się na kosturze. „Mało kto tu trafia. Czego szukasz w moim lesie?”', 'The old man leans on his staff. “Few people find their way here. What are you looking for in my woods?”'),
     pokojowo: () => tx('Pokłoń się gospodarzowi lasu', 'Bow to the keeper of the forest'),
     odejdz: () => tx('Odejdź cicho', 'Leave quietly'),
     walcz: () => tx('⚔ Zmierz się z nim', '⚔ Challenge him'),
-    nagrodaTekst: () => tx('Borowy kiwa głową i wręcza ci gałązkę. „Las cię zapamięta.” Znika między drzewami.', 'Borowy nods and hands you a twig. “The forest will remember you.” He vanishes among the trees.'),
+    nagrodaTekst: () => tx('Borowy odwzajemnia ukłon i podaje ci gałązkę. „Weź. Na pamiątkę”.', 'Borowy bows in return and hands you a twig. “Here. A keepsake.”'),
     gniew: () => tx('🌲 Borowy unosi kostur – las się gniewa!', '🌲 Borowy raises his staff – the forest is angry!'),
     pokonana: () => tx('Borowy rozsypuje się w liście. W mchu leży jego gałązka.', 'Borowy crumbles into leaves. His twig lies in the moss.'),
     trofeum: 'galazka_borowego',
@@ -103,14 +109,14 @@ export const OPISY_LEGEND: Record<Legenda, OpisLegendy> = {
     slad: () => tx('Mokre odciski', 'Wet footprints'),
     podpowiedz: () => tx('Od ścieżki ku wodzie prowadzą mokre odciski bosych stóp…', 'Wet bare footprints lead from the path towards the water…'),
     tytul: () => tx('💧 Mokre ślady przy brzegu', '💧 Wet tracks by the bank'),
-    wstep: () => tx('Ktoś wyszedł z wody i wrócił. Rybacy mówią o Babie Wodnej: pierze płótno nocą i suszy je na trzcinie, a kto jej pomoże, tego woda nie weźmie. Szukaj płótna na trzcinie – nie śladów rybaka.\n\nIdziesz za śladami?', 'Someone came out of the water and went back. Fishermen speak of the Water Hag: she washes linen at night and dries it on the reeds, and whoever helps her is spared by the water. Look for linen on the reeds – not a fisherman’s marks.\n\nWill you follow the tracks?'),
+    wstep: () => tx('Rybacy mówią, że Baba Wodna przychodzi tu nocą prać. Na mokrym piasku obok śladów bosych stóp odcisnęły się frędzle. Trzy krótkie, jeden długi. I znów trzy krótkie, jeden długi.', 'The fishers say the Water Hag comes here at night to do her washing. Beside the bare footprints in the wet sand you can see the imprint of a fringe. Three short strands, one long. Then three short, one long again.'),
     znaki: [
-      { opis: () => tx('Mokre płótno rozwieszone na trzcinie.', 'Wet linen hung on the reeds.') },
-      { opis: () => tx('Porzucony spławik i zwinięta żyłka.', 'A dropped float and coiled line.') },
-      { opis: () => tx('Odcisk buta z ćwiekami w błocie.', 'A hobnailed boot print in the mud.') },
+      { opis: () => tx('Na trzcinie wisi chusta. Tylko co czwarty frędzel sięga wody.', 'A shawl hangs from the reeds. Only every fourth strand of fringe reaches the water.'), wybierz: () => tx('Obejrzyj chustę', 'Examine the shawl') },
+      { opis: () => tx('Pod wierzbą schnie szal. Ktoś równiutko przyciął wszystkie frędzle.', 'A scarf is drying under the willow. The fringe is neatly trimmed to an even length.'), wybierz: () => tx('Podejdź do szala', 'Go to the scarf') },
+      { opis: () => tx('Na kamieniu leży ręcznik. Z każdego rogu zwisa długi chwost.', 'A towel lies on a stone. A long tassel hangs from each corner.'), wybierz: () => tx('Podnieś ręcznik', 'Pick up the towel') },
     ],
-    dobryZnak: () => tx('Płótno na trzcinie – jej. Ślady biegną wzdłuż brzegu.', 'Linen on the reeds – hers. The tracks run along the bank.'),
-    zlyZnak: () => tx('To ślady rybaka… Na wodzie rosną kręgi. Baba Wodna widzi, że szukasz nie tego, co trzeba.', 'Those are a fisherman’s marks… Rings spread on the water. The Water Hag sees you looking for the wrong thing.'),
+    dobryZnak: () => tx('Frędzle pasują do śladów w piasku. Za trzcinami słychać plusk.', 'The fringe matches the marks in the sand. You hear a splash beyond the reeds.'),
+    zlyZnak: () => tx('Spod nóg osuwa ci się kamień i z pluskiem wpada do wody. Ktoś krzyczy w trzcinach.', 'A stone slips underfoot and splashes into the water. Someone cries out in the reeds.'),
     rozmowa: () => tx('Na brzegu stoi blada kobieta w mokrej koszuli, z włosami jak wodorosty. Obok zerwana linka, a płótno pływa w płyciźnie.\n„Pomożesz, czy będziesz się gapić?”', 'A pale woman in a wet shift stands on the bank, hair like waterweed. Beside her a snapped line, the linen floating in the shallows.\n“Will you help, or just stare?”'),
     pokojowo: () => tx('Napraw zerwaną linkę', 'Mend the snapped line'),
     odejdz: () => tx('Wycofaj się na ląd', 'Back off to dry land'),
@@ -124,19 +130,19 @@ export const OPISY_LEGEND: Record<Legenda, OpisLegendy> = {
     slad: () => tx('Wydeptany krąg w zbożu', 'A trodden ring in the crop'),
     podpowiedz: () => tx('Na skraju pola ktoś wydeptał krąg w zbożu – w samo południe…', 'At the edge of the field someone trod a ring into the crop – at high noon…'),
     tytul: () => tx('☀ Krąg w zbożu', '☀ A ring in the crop'),
-    wstep: () => tx('W upalne południe po polach chodzi Południca. Kto pracuje w skwarze, temu zadaje pytania – a kto nie odpowie, tego dopadnie udar. Babcia mówiła: idź tam, gdzie leży wianek z maków, nie tam, gdzie sierp.\n\nIdziesz na pole?', 'On a hot noon the Noon Witch walks the fields. She asks riddles of anyone working in the heat – and whoever fails is struck by heatstroke. Grandma used to say: go where the poppy wreath lies, not where the sickle is.\n\nWill you go into the field?'),
+    wstep: () => tx('W samym środku wydeptanego kręgu leży kilka czerwonych płatków. Dalej w zbożu widać wąską ścieżkę. Babcia mawiała, że w taki skwar Południca wychodzi na pole i zadaje żniwiarzom zagadki.', 'A few red petals lie in the middle of the trampled circle. A narrow path leads into the grain. Gran used to say that in heat like this the Noon Witch walks the fields, asking the reapers riddles.'),
     znaki: [
       { opis: () => tx('Wianek z maków na miedzy.', 'A poppy wreath on the balk.') },
       { opis: () => tx('Sierp wbity w ziemię.', 'A sickle stuck into the ground.') },
       { opis: () => tx('Porzucony słomkowy kapelusz.', 'A dropped straw hat.') },
     ],
-    dobryZnak: () => tx('Wianek z maków – jej znak. Trop prowadzi w głąb pola.', 'The poppy wreath – her sign. The trail leads into the field.'),
+    dobryZnak: () => tx('W wianku brakuje kilku płatków. Kolejne leżą w zbożu, tuż przy ścieżce.', 'A few petals are missing from the wreath. More lie in the grain beside the path.'),
     zlyZnak: () => tx('Złe miejsce… Słońce nagle pali mocniej. Południca już cię widzi.', 'The wrong place… The sun suddenly burns harder. The Noon Witch has already seen you.'),
-    rozmowa: () => tx('W drżącym od upału powietrzu stoi wysoka kobieta w bieli, z sierpem w dłoni. Mówi cicho, a każde słowo pali jak słońce:\n„Odpowiesz na moje pytanie?”', 'In the shimmering heat stands a tall woman in white, a sickle in her hand. She speaks softly and every word burns like the sun:\n“Will you answer my question?”'),
+    rozmowa: () => tx('Kobieta w bieli zatrzymuje się na miedzy. „Mam dla ciebie zagadkę. Zgadniesz, dostaniesz nagrodę”. Poprawia chwyt na sierpie. „A jak nie, to się zmierzymy. Zaryzykujesz?”', 'A woman in white stops at the edge of the field. “I’ve got a riddle for you. Get it right and I’ll give you a prize.” She tightens her grip on her sickle. “Get it wrong and you’ll have to fight me. Care to try?”'),
     pokojowo: () => tx('Odpowiem na pytanie', 'I will answer'),
     odejdz: () => tx('Uciekaj w cień', 'Run for the shade'),
     walcz: () => tx('⚔ Stań do walki', '⚔ Stand and fight'),
-    nagrodaTekst: () => tx('Południca opuszcza sierp. „Mądrze.” Zostawia ci sierp na miedzy i rozpływa się w drżącym powietrzu.', 'The Noon Witch lowers her sickle. “Wisely.” She leaves her sickle on the balk and melts into the shimmering air.'),
+    nagrodaTekst: () => tx('„Zgadza się”. Południca podaje ci sierp trzonkiem do przodu i znika w zbożu.', '“That’s right.” The Noon Witch hands you her sickle, handle first, and disappears into the grain.'),
     gniew: () => tx('☀ Południca unosi sierp – udar!', '☀ The Noon Witch raises her sickle – heatstroke!'),
     pokonana: () => tx('Południca znika w drżącym powietrzu. Na ziemi leży jej sierp.', 'The Noon Witch vanishes into the shimmering air. Her sickle lies on the ground.'),
     trofeum: 'sierp_poludnicy',
@@ -145,7 +151,7 @@ export const OPISY_LEGEND: Record<Legenda, OpisLegendy> = {
     slad: () => tx('Rozsypana sól', 'Spilled salt'),
     podpowiedz: () => tx('Na ścieżce ktoś rozsypał sól… a obok coś mrugnęło jednym okiem.', 'Someone has spilled salt on the path… and something nearby blinked one eye.'),
     tytul: () => tx('👁 Rozsypana sól', '👁 Spilled salt'),
-    wstep: () => tx('Rozsypana sól to zły znak – Licho jest blisko. Chude, obdarte, z jednym okiem; przynosi pecha. Mówią, że Licho siedzi tam, gdzie leży czarne pióro. Lepiej go nie wywoływać… ale jeśli już, to od strony, gdzie się nie spodziewa.\n\nIdziesz?', 'Spilled salt is a bad sign – Licho is near. Thin, ragged, one-eyed; it brings ill luck. They say Licho sits where a black feather lies. Better not to wake it… but if you do, come from where it doesn’t expect.\n\nWill you go?'),
+    wstep: () => tx('W rozsypanej soli widać odcisk drobnych palców. Dalej na płocie siedzi wrona. Na twój widok zrywa się z głośnym krakaniem. Z zarośli odpowiada jej chichot. Licho gdzieś tu jest.', 'Tiny fingerprints mark the spilled salt. A crow on the fence takes off with a loud caw as you approach. A giggle answers from the bushes. Licho is nearby.'),
     znaki: [
       { opis: () => tx('Czarne pióro wetknięte w płot.', 'A black feather stuck in a fence.') },
       { opis: () => tx('Dwa patyki ułożone na krzyż.', 'Two sticks laid crosswise.') },
@@ -153,11 +159,11 @@ export const OPISY_LEGEND: Record<Legenda, OpisLegendy> = {
     ],
     dobryZnak: () => tx('Czarne pióro. Licho siedzi dalej i jeszcze cię nie widzi – zajdziesz je od tyłu.', 'The black feather. Licho sits further on and hasn’t seen you yet – you will come up behind it.'),
     zlyZnak: () => tx('Zły znak… Coś chichocze za plecami. Licho już wie, że idziesz.', 'A bad sign… Something giggles behind you. Licho knows you are coming.'),
-    rozmowa: () => tx('W zaroślach siedzi chude, obdarte stworzenie z jednym wielkim okiem. Jeszcze cię nie widzi – grzebie w ziemi i mruczy pod nosem.', 'A thin, ragged creature with one huge eye squats in the brush. It hasn’t noticed you yet – it digs in the dirt, muttering.'),
-    pokojowo: () => tx('Rzuć mu monetę na odczepnego', 'Toss it a coin to be rid of it'),
-    odejdz: () => tx('Odejdź, nie wywołuj Licha', 'Walk away, don’t wake Licho'),
+    rozmowa: () => tx('Licho siedzi w trawie i liczy drobne. „Osiem… dziewięć… Zaraz, ta już była”. Zaczyna od początku. Jeszcze cię nie zauważyło.', 'Licho sits in the grass, counting coins. “Eight… nine… Wait, I counted that one.” It starts over. It hasn’t noticed you yet.'),
+    pokojowo: () => tx(`Rzuć mu ${cenaLicha()}`, `Toss it ${cenaLicha()}`),
+    odejdz: () => tx('Wycofaj się', 'Back away'),
     walcz: () => tx('⚔ Przepędź Licho', '⚔ Drive Licho away'),
-    nagrodaTekst: () => tx('Licho łapie monetę, chichocze i znika w zaroślach. Pecha nie zostawiło.', 'Licho grabs the coin, giggles and vanishes into the brush. It left no ill luck behind.'),
+    nagrodaTekst: () => tx('Licho zgarnia pieniądze w obie garście i daje drapaka.', 'Licho scoops up the coins in both hands and scurries off.'),
     gniew: () => tx('👁 Licho chichocze – pech!', '👁 Licho giggles – ill luck!'),
     pokonana: () => tx('Licho piszczy i rozwiewa się jak dym. Zostało tylko jego oko.', 'Licho squeals and drifts away like smoke. Only its eye remains.'),
     trofeum: 'oko_licha',
@@ -178,17 +184,24 @@ export const LEGENDY_TEKSTY = {
   get finalCel() { return tx('Miejsce legendy', 'The legend’s place'); },
   get porozmawiaj() { return tx('Porozmawiaj', 'Talk'); },
   get dzisJuz() { return tx('Dziś już tu byłeś – legenda wróci jutro.', 'You have been here today – the legend returns tomorrow.'); },
-  get bezMonet() { return tx('Nie masz monety…', 'You have no coin…'); },
+  get bezMonet() { return tx(`Potrzebujesz ${LEGENDY.licho.moneta} ${LEGENDY.licho.moneta === 1 ? 'monety' : 'monet'}.`, `You need ${cenaLicha()}.`); },
   get blednaOdpowiedz() { return tx('„Źle!” Słońce uderza ci do głowy.', '“Wrong!” The sun strikes your head.'); },
   get naprawiasz() { return tx('Naprawiasz linkę…', 'Mending the line…'); },
   nagroda(exp: number, zloto: number) { return tx(`+${zloto} monet, +${exp} EXP i trofeum legendy.`, `+${zloto} coins, +${exp} EXP and the legend’s trophy.`); },
 };
 
-/** Pytania Południcy (prosto, o polu i słońcu). Pierwsza odpowiedź dobra – kolejność przycisków tasowana. */
+/** Pierwsza odpowiedź jest poprawna, przyciski są tasowane. */
 export const PYTANIA_POLUDNICY: { pytanie: () => string; odp: (() => string)[] }[] = [
-  { pytanie: () => tx('Co rośnie, choć nikt go nie sieje, i kłuje, choć nie ma zębów?', 'What grows though no one sows it, and stings though it has no teeth?'), odp: [() => tx('Pokrzywa', 'A nettle'), () => tx('Żyto', 'Rye'), () => tx('Mak', 'A poppy')] },
-  { pytanie: () => tx('Kiedy cień jest najkrótszy?', 'When is a shadow shortest?'), odp: [() => tx('W samo południe', 'At high noon'), () => tx('O świcie', 'At dawn'), () => tx('O zmierzchu', 'At dusk')] },
-  { pytanie: () => tx('Z czego piecze się chleb?', 'What is bread baked from?'), odp: [() => tx('Z mąki ze zboża', 'Flour from grain'), () => tx('Z maku', 'Poppy seeds'), () => tx('Ze słomy', 'Straw')] },
-  { pytanie: () => tx('Co robi rozsądny żniwiarz w największy skwar?', 'What does a wise reaper do in the worst heat?'), odp: [() => tx('Odpoczywa w cieniu i pije wodę', 'Rests in the shade and drinks water'), () => tx('Kosi szybciej', 'Reaps faster'), () => tx('Zdejmuje kapelusz', 'Takes off his hat')] },
-  { pytanie: () => tx('Co rano wstaje zza lasu, a wieczorem chowa się za pole?', 'What rises behind the forest every morning and hides behind the field at night?'), odp: [() => tx('Słońce', 'The sun'), () => tx('Księżyc', 'The moon'), () => tx('Mgła', 'Fog')] },
+  {
+    pytanie: () => tx('Południca wskazuje sierpem na gruszę. „Rano jej cień miał dziesięć kroków długości. Potem ledwie trzy. Teraz znów ma dziesięć. Co się z nim stanie za chwilę?”', 'The Noon Witch points her sickle at a pear tree’s shadow. “This morning it was ten paces long. Then barely three. Now it’s ten again. What will it do next?”'),
+    odp: [() => tx('Wydłuży się', 'Get longer'), () => tx('Skróci się', 'Get shorter'), () => tx('Zostanie taki sam', 'Stay the same')],
+  },
+  {
+    pytanie: () => tx('„Pełny dzban waży sześć funtów. Gdy wyleję połowę wody, waży cztery. Ile waży sam dzban?”', '“A full jug weighs six pounds. When I pour out half the water, it weighs four. How much does the empty jug weigh?”'),
+    odp: [() => tx('Dwa funty', 'Two pounds'), () => tx('Trzy funty', 'Three pounds'), () => tx('Cztery funty', 'Four pounds')],
+  },
+  {
+    pytanie: () => tx('„Dwóch ojców i dwóch synów przyszło na żniwa. Każdy dostał po sierpie, a sierpy rozdałam tylko trzy. Jak to możliwe?”', '“Two fathers and two sons came for the harvest. Each got a sickle, but I handed out only three. Who came?”'),
+    odp: [() => tx('Dziadek, ojciec i syn', 'Grandfather, father and son'), () => tx('Dwóch braci i kuzyn', 'Two brothers and a cousin'), () => tx('Dwóch braci i ich ojciec', 'Two brothers and their father')],
+  },
 ];

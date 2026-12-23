@@ -17,55 +17,68 @@
           "kwestie": [
             [
               "Iga",
-              "Jeśli jeszcze ktoś przyniesie wełnę dla małego, będę musiała wynająć drugi wóz."
+              "Jeśli jeszcze ktoś przyniesie wełnę dla małego, będę musiała wynająć drugi wóz.",
+              "If anyone else brings wool for the little one, I’ll have to hire another cart."
             ],
             [
               "Iga",
-              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka."
+              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka.",
+              "Julka asked me to catch you. An old man came to the bakery and asked if they still leave two baked apples by the oven."
             ],
             [
               "Gracz",
-              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni."
+              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni.",
+              "I remember that story. One apple for the dragon and the other for whoever brought the stone to the bakery."
             ],
             [
               "Iga",
-              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko."
+              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko.",
+              "The baker asked him how he knew about that. He said the second apple was his."
             ],
             [
               "Gracz",
-              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?"
+              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?",
+              "But the mechanic’s great-grandfather brought that stone! How old would that make this man?"
             ],
             [
               "Iga",
-              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje."
+              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje.",
+              "The baker didn’t dare ask his age. She just asked why it took him so long to come for his apple."
             ],
             [
               "Gracz",
-              "I co jej powiedział?"
+              "I co jej powiedział?",
+              "What did he say?"
             ],
             [
               "Iga",
-              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”."
+              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”.",
+              "“Oh, I did come, ma’am. But I was on foot and the dragon could fly. By the time I got there, he’d eaten both apples.”"
             ],
             [
               "Gracz",
-              "A skąd Julka wie, co się działo w piekarni?"
+              "A skąd Julka wie, co się działo w piekarni?",
+              "How did Julka hear about all this?"
             ],
             [
               "Iga",
-              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu."
+              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu.",
+              "The baker sent for her. The man was looking for someone who’d studied the stone. When Julka mentioned your tuning fork, he asked if you ever hear a bell ringing."
             ],
             [
               "Gracz",
-              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?"
+              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?",
+              "Yes, ever since we hooked up your tuning fork. Sometimes it sounds like I’m standing right under a bell tower. How does he know?"
             ],
             [
               "Iga",
-              "Najlepiej sam go zapytaj. Julka skierowała go do nas. Zaznaczyłam ci na mapie, gdzie na ciebie czeka."
+              "Najlepiej zapytaj go przy okazji. Julka przysłała go do nas. Zaznaczyłam ci na mapie, gdzie czeka.",
+              "Better ask him when you meet. Julka sent him our way. I’ve marked where he’s waiting on your map."
             ],
             [
               "Iga",
-              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił."
+              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił.",
+              "The baker sent him two baked apples. One for him and one in case the dragon turns up too."
             ]
           ]
         },
@@ -76,55 +89,68 @@
           "kwestie": [
             [
               "Iga",
-              "Do księgi wpisałam tylko naprawę przewodu, tak jak ustaliliśmy."
+              "Do księgi wpisałam tylko naprawę przewodu, tak jak ustaliliśmy.",
+              "Just the pipe repair in the log, as we agreed."
             ],
             [
               "Iga",
-              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka."
+              "Julka prosiła, żebym cię zatrzymała. W piekarni zjawił się starszy pan i zapytał, czy nadal zostawiają przy piecu dwa pieczone jabłka.",
+              "Julka asked me to catch you. An old man came to the bakery and asked if they still leave two baked apples by the oven."
             ],
             [
               "Gracz",
-              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni."
+              "Pamiętam tę opowieść. Jedno jabłko było dla smoka, a drugie dla tego, kto przyniósł kamień do piekarni.",
+              "I remember that story. One apple for the dragon and the other for whoever brought the stone to the bakery."
             ],
             [
               "Iga",
-              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko."
+              "Piekarka zapytała go, skąd zna ten zwyczaj. Powiedział, że to jemu należy się drugie jabłko.",
+              "The baker asked him how he knew about that. He said the second apple was his."
             ],
             [
               "Gracz",
-              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?"
+              "Przecież ten kamień przywiózł pradziad naszego majstra! Ile lat musiałby mieć ten człowiek?",
+              "But the mechanic’s great-grandfather brought that stone! How old would that make this man?"
             ],
             [
               "Iga",
-              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje."
+              "Piekarka nie śmiała zapytać go o wiek. Spytała tylko, dlaczego dopiero teraz przyszedł po swoje.",
+              "The baker didn’t dare ask his age. She just asked why it took him so long to come for his apple."
             ],
             [
               "Gracz",
-              "I co jej powiedział?"
+              "I co jej powiedział?",
+              "What did he say?"
             ],
             [
               "Iga",
-              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”."
+              "„Ależ ja przychodziłem, proszę pani. Tyle że ja szedłem pieszo, a smok leciał. Zanim dotarłem do piekarni, zdążył zjeść oba jabłka”.",
+              "“Oh, I did come, ma’am. But I was on foot and the dragon could fly. By the time I got there, he’d eaten both apples.”"
             ],
             [
               "Gracz",
-              "A skąd Julka wie, co się działo w piekarni?"
+              "A skąd Julka wie, co się działo w piekarni?",
+              "How did Julka hear about all this?"
             ],
             [
               "Iga",
-              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu."
+              "Piekarka posłała po nią, bo ten pan szukał kogoś, kto badał kamień. Kiedy Julka wspomniała o twoim stroiku, zapytał, czy zdarza ci się słyszeć bicie dzwonu.",
+              "The baker sent for her. The man was looking for someone who’d studied the stone. When Julka mentioned your tuning fork, he asked if you ever hear a bell ringing."
             ],
             [
               "Gracz",
-              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?"
+              "Tak, odkąd podłączyliśmy wasz stroik. Czasem mam wrażenie, że stoję tuż pod dzwonnicą. Skąd on o tym wie?",
+              "Yes, ever since we hooked up your tuning fork. Sometimes it sounds like I’m standing right under a bell tower. How does he know?"
             ],
             [
               "Iga",
-              "Najlepiej sam go zapytaj. Julka skierowała go do nas. Zaznaczyłam ci na mapie, gdzie na ciebie czeka."
+              "Najlepiej zapytaj go przy okazji. Julka przysłała go do nas. Zaznaczyłam ci na mapie, gdzie czeka.",
+              "Better ask him when you meet. Julka sent him our way. I’ve marked where he’s waiting on your map."
             ],
             [
               "Iga",
-              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił."
+              "Piekarka przysłała mu dwa pieczone jabłka. Jedno dla niego, a drugie na wypadek, gdyby smok też się zjawił.",
+              "The baker sent him two baked apples. One for him and one in case the dragon turns up too."
             ]
           ]
         },
@@ -135,55 +161,68 @@
           "kwestie": [
             [
               "Julka",
-              "Piekarka przysłała do mnie starszego pana, który szukał kogoś, kto badał kamień spod jej pieca. Ale najpierw zgadnij, po co poszedł do piekarni."
+              "Piekarka przysłała do mnie starszego pana, który szukał kogoś, kto badał kamień spod jej pieca. Ale najpierw zgadnij, po co poszedł do piekarni.",
+              "The baker sent an old man to see me. He wanted to find whoever studied the stone under her oven. But guess why he went to the bakery in the first place."
             ],
             [
               "Gracz",
-              "Po chleb?"
+              "Po chleb?",
+              "For bread?"
             ],
             [
               "Julka",
-              "Po jabłko. I to koniecznie po to drugie. Pamiętasz, dla kogo je zostawiali?"
+              "Po jabłko. I to koniecznie po to drugie. Pamiętasz, dla kogo je zostawiali?",
+              "For an apple. The second one, to be exact. Remember who it was for?"
             ],
             [
               "Gracz",
-              "Jedno dla smoka, a drugie dla tego, kto przyniósł kamień. Chcesz mi powiedzieć, że to był on?"
+              "Jedno dla smoka, a drugie dla tego, kto przyniósł kamień. Chcesz mi powiedzieć, że to był on?",
+              "One for the dragon and the other for whoever brought the stone. You’re telling me that was him?"
             ],
             [
               "Julka",
-              "Tak twierdzi. Piekarka zapytała, czemu przez tyle lat nie odebrał swojego jabłka. Podobno przychodził, tylko smok zawsze był pierwszy i zjadał oba."
+              "Tak twierdzi. Piekarka zapytała, czemu przez tyle lat nie odebrał swojego jabłka. Podobno przychodził, tylko smok zawsze był pierwszy i zjadał oba.",
+              "So he says. The baker asked why he hadn’t come to collect his apple all these years. Apparently he did, but the dragon always got there first and ate both."
             ],
             [
               "Gracz",
-              "A skąd wiedział, że ktoś badał kamień?"
+              "A skąd wiedział, że ktoś badał kamień?",
+              "How did he know someone had studied the stone?"
             ],
             [
               "Julka",
-              "Piekarka opowiedziała mu o drganiach i pokazała, jak działa stroik. Od razu zapytał, kto ma drugi."
+              "Piekarka opowiedziała mu o drganiach i pokazała, jak działa stroik. Od razu zapytał, kto ma drugi.",
+              "The baker told him about the vibrations and showed him how the tuning fork works. He immediately asked who had the other one."
             ],
             [
               "Gracz",
-              "Ja go mam. Ostatnio sam z siebie zaczyna dzwonić."
+              "Ja go mam. Ostatnio sam z siebie zaczyna dzwonić.",
+              "I do. Lately it’s been ringing all by itself."
             ],
             [
               "Julka",
-              "Jak dzwon na wieży?"
+              "Jak dzwon na wieży?",
+              "Like a bell in a tower?"
             ],
             [
               "Gracz",
-              "Właśnie tak. Skąd wiesz?"
+              "Właśnie tak. Skąd wiesz?",
+              "Exactly. How did you know?"
             ],
             [
               "Julka",
-              "Ten pan prosił, żebym cię o to zapytała. Zaznaczyłam ci, gdzie czeka. Piekarka przysłała mu dwa pieczone jabłka."
+              "Ten pan prosił, żebym cię o to zapytała. Zaznaczyłam ci, gdzie czeka. Piekarka przysłała mu dwa pieczone jabłka.",
+              "He asked me to find out. I’ve marked where he’s waiting. The baker sent him two baked apples."
             ],
             [
               "Gracz",
-              "Dwa? Mówił, że przyprowadzi smoka?"
+              "Dwa? Mówił, że przyprowadzi smoka?",
+              "Two? Did he say he’d bring the dragon?"
             ],
             [
               "Julka",
-              "Przyszedł sam. Piekarka na wszelki wypadek upiekła też drugie."
+              "Przyszedł sam. Piekarka na wszelki wypadek upiekła też drugie.",
+              "He came alone. The baker made an extra one just in case."
             ]
           ]
         },
@@ -194,27 +233,33 @@
           "kwestie": [
             [
               "List od Julki",
-              "Pamiętasz te dwa jabłka, które kiedyś zostawiano przy piecu? Jedno dla smoka, drugie dla człowieka, który przyniósł kamień. Wyobraź sobie, że w piekarni zjawił się starszy pan i poprosił o to drugie."
+              "Pamiętasz te dwa jabłka, które kiedyś zostawiano przy piecu? Jedno dla smoka, drugie dla człowieka, który przyniósł kamień. Wyobraź sobie, że w piekarni zjawił się starszy pan i poprosił o to drugie.",
+              "Remember the two apples they used to leave by the oven? One for the dragon and one for the man who brought the stone. Well, an old man just turned up at the bakery and asked for the second one."
             ],
             [
               "List od Julki",
-              "Piekarka zapytała go, dlaczego czekał tyle lat. Podobno przychodził po jabłko, ale zanim dotarł na miejsce, smok zwykle zdążył zjeść oba."
+              "Piekarka zapytała go, dlaczego czekał tyle lat. Podobno przychodził po jabłko, ale zanim dotarł na miejsce, smok zwykle zdążył zjeść oba.",
+              "The baker asked why he’d waited so long. Apparently he used to come for his apple, but the dragon would usually eat both before he got there."
             ],
             [
               "List od Julki",
-              "Potem zaczęli rozmawiać o kamieniu. Kiedy dowiedział się, że mierzyliście drgania za pomocą dwóch stroików, poprosił, żebym cię odnalazła."
+              "Potem zaczęli rozmawiać o kamieniu. Kiedy dowiedział się, że mierzyliście drgania za pomocą dwóch stroików, poprosił, żebym cię odnalazła.",
+              "Then they got talking about the stone. When he heard how you measured the vibrations with two tuning forks, he asked me to find you."
             ],
             [
               "List od Julki",
-              "Chce wiedzieć, czy twój stroik dzwoni czasem sam z siebie. Powiedział mi nawet, że brzmi wtedy jak dzwon na wieży."
+              "Chce wiedzieć, czy twój stroik dzwoni czasem sam z siebie. Powiedział mi nawet, że brzmi wtedy jak dzwon na wieży.",
+              "He wants to know if your tuning fork ever rings by itself. He even said it sounds like a bell in a tower."
             ],
             [
               "Gracz",
-              "Przecież właśnie taki dźwięk słyszę od kilku dni. Jak on to odgadł?"
+              "Przecież właśnie taki dźwięk słyszę od kilku dni. Jak on to odgadł?",
+              "That’s exactly what I’ve been hearing for days. How did he know?"
             ],
             [
               "List od Julki",
-              "Na odwrocie zaznaczyłam ci miejsce spotkania. W paczce są dwa pieczone jabłka. Starszy pan przyszedł sam, ale piekarka woli być przygotowana na każdą ewentualność. Julka"
+              "Na odwrocie zaznaczyłam miejsce spotkania. W paczce są dwa pieczone jabłka. Starszy pan przyszedł sam, ale piekarka upiekła drugie na wszelki wypadek. Julka",
+              "I’ve marked the meeting place on the back. There are two baked apples in the parcel. The old man came alone, but the baker made an extra one just in case. Julka"
             ]
           ]
         }
@@ -231,12 +276,14 @@
         {
           "id": "take",
           "tekst": "Zaniosę mu jabłka.",
+          "tekstEn": "I’ll take him the apples.",
           "kwestie": [],
           "skutek": "Paczka trafia do zadania tylko raz."
         },
         {
           "id": "later",
           "tekst": "Najpierw dokończę swoje sprawy.",
+          "tekstEn": "I’ve got things to finish first.",
           "kwestie": [],
           "skutek": "Wiadomość zostaje do odebrania.",
           "pauza": true,
@@ -251,74 +298,90 @@
       "kwestie": [
         [
           "Gracz",
-          "Przyniosłem dwa pieczone jabłka. Jedno dla pana, drugie dla smoka. A gdzie właściwie jest smok?"
+          "Mam dwa pieczone jabłka. Jedno dla pana, drugie dla smoka. A gdzie właściwie jest smok?",
+          "I’ve got two baked apples. One for you and one for the dragon. Where is the dragon, by the way?"
         ],
         [
           "Starszy pan",
-          "W swojej jaskini, dobrych kilkaset kilometrów stąd. Wygląda na to, że dziś dla odmiany to ja zjem oba jabłka."
+          "W swojej jaskini, dobrych kilkaset kilometrów stąd. Wygląda na to, że dziś dla odmiany to ja zjem oba jabłka.",
+          "In his cave, several hundred kilometres away. Looks like I get to eat both for a change."
         ],
         [
           "Gracz",
-          "Podobno to pan przyniósł kamień do piekarni. Nasz majster zarzeka się, że zrobił to jego pradziad."
+          "Podobno to pan przyniósł kamień do piekarni. Nasz majster zarzeka się, że zrobił to jego pradziad.",
+          "I hear you brought the stone to the bakery. Our mechanic swears it was his great-grandfather."
         ],
         [
           "Starszy pan",
-          "I słusznie. Ja znalazłem kamień, a jego pradziad przywiózł go wozem. Ostatni kawałek mieliśmy go nieść we dwóch, ale akurat wtedy odezwały mi się plecy."
+          "I słusznie. Ja znalazłem kamień, a jego pradziad przywiózł go wozem. Ostatni kawałek mieliśmy go nieść we dwóch, ale akurat wtedy odezwały mi się plecy.",
+          "He’s right. I found the stone and his great-grandfather brought it by cart. We were supposed to carry it together the last stretch, but my back started acting up."
         ],
         [
           "Gracz",
-          "Chyba nawet nie zapytałem, jak się pan nazywa."
+          "A jak się pan nazywa?",
+          "What’s your name?"
         ],
         [
           "Starszy pan",
-          "Mam na imię Eryk. Jestem magiem. Szukam cię, bo mój przyjaciel od kilku nocy słyszy ten sam dzwon co ty."
+          "Mam na imię Eryk. Jestem magiem. Szukam cię, bo mój przyjaciel od kilku nocy słyszy ten sam dzwon co ty.",
+          "Eryk. I’m a mage. I’ve been looking for you because a friend of mine has been hearing the same bell as you for the past few nights."
         ],
         [
           "Gracz",
-          "Eryk? To o panu jest ta książka „Pogromca smoków”?"
+          "Eryk? To o panu jest ta książka „Pogromca smoków”?",
+          "Eryk? Is that book “The Dragon Slayer” about you?"
         ],
         [
           "Eryk",
-          "O mnie i o Orwinie. Tak ma na imię ten smok, dla którego trzymasz jabłko. To on pierwszy usłyszał dzwon i poprosił, żebym cię odnalazł."
+          "O mnie i o Orwinie. Tak ma na imię ten smok, dla którego trzymasz jabłko. To on pierwszy usłyszał dzwon i poprosił, żebym cię odnalazł.",
+          "About me and Orwin. That’s the dragon whose apple you’re holding. He heard the bell first and asked me to find you."
         ],
         [
           "Gracz",
-          "Usłyszał go w jaskini, kilkaset kilometrów stąd?"
+          "Usłyszał go w jaskini, kilkaset kilometrów stąd?",
+          "He heard it in his cave, hundreds of kilometres away?"
         ],
         [
           "Eryk",
-          "Przy jego legowisku jest żyła arkionu. Od kilku dni drży w tym samym rytmie co twój stroik. Jeśli pozwolisz mi go nastroić, porozmawiasz z Orwinem."
+          "Przy jego legowisku jest żyła arkionu. Od kilku dni drży w tym samym rytmie co twój stroik. Jeśli pozwolisz mi go nastroić, porozmawiasz z Orwinem.",
+          "There’s a vein of arkion by his lair. For days it’s been vibrating in time with your tuning fork. Let me tune it and you can talk to Orwin."
         ],
         [
           "Gracz",
-          "Będę go też widział?"
+          "A zobaczę go też?",
+          "Will I see him too?"
         ],
         [
           "Eryk",
-          "Tak, ale tylko ty. Ja od lat słyszę Orwina, nawet kiedy dzielą nas setki kilometrów. Gdybyś się przestraszył, wystarczy, że puścisz stroik. Chcesz spróbować?"
+          "Tak, ale tylko ty. Ja słyszę Orwina nawet z drugiego końca kraju. Jak się przestraszysz, po prostu puść stroik. Spróbujemy?",
+          "Yes, but only you will see him. I can hear Orwin even from the other end of the country. If you get scared, just let go of the tuning fork. Shall we try?"
         ]
       ],
       "poWyborze": [
         [
           "Eryk",
-          "Schowam ci to jabłko, Orwinie. Posłuchajcie teraz obaj, co się dzieje ze stroikiem."
+          "Schowam ci to jabłko, Orwinie. Stroik już drży.",
+          "I’ll put your apple away, Orwin. The tuning fork’s already vibrating."
         ],
         [
           "Orwin",
-          "A teraz przysuń stroik do ucha. Powiedz, kiedy usłyszysz dzwon."
+          "Przysuń stroik do ucha. Powiedz, kiedy usłyszysz dzwon.",
+          "Hold it up to your ear. Tell me when you hear the bell."
         ],
         [
           "Gracz",
-          "Teraz! Słyszałeś?"
+          "Teraz! Słyszałeś?",
+          "Now! Did you hear that?"
         ],
         [
           "Orwin",
-          "Tak. Ale tym razem słyszę też, że ktoś woła o pomoc."
+          "Tak. Ale tym razem słyszę też, że ktoś woła o pomoc.",
+          "Yes. But this time I can also hear someone calling for help."
         ]
       ],
       "punkt": "B",
       "miejsce": "Miejsce spotkania",
-      "cel": "Porozmawiaj z Orwinem i sprawdź, czy obaj słyszycie ten sam dzwon.",
+      "cel": "Porozmawiaj z Orwinem i sprawdź, czy słyszycie ten sam dzwon.",
       "start": "Paczka odebrana, gracz rozpoczyna rozmowę ze starszym panem.",
       "ustaw": "W punkcie B stoi wyłącznie Eryk. Gracz trzyma paczkę. Do zgody nie ujawniaj smoka w obrazie, interfejsie ani dźwięku.",
       "event": "show_fork · Zgoda na dostrojenie, prywatne spotkanie, potem wspólny dźwięk dzwonu.",
@@ -328,50 +391,61 @@
         {
           "id": "apple",
           "tekst": "Jak mam ci podać twoje jabłko?",
+          "tekstEn": "How do I give you your apple?",
           "kwestie": [
             [
               "Orwin",
-              "Przez stroik? Obawiam się, że się nie zmieści."
+              "Przez stroik? Obawiam się, że się nie zmieści.",
+              "Through the tuning fork? I’m afraid it won’t fit."
             ],
             [
               "Eryk",
-              "Mogę je zabrać do jaskini, kiedy będę wracał."
+              "Mogę je zabrać do jaskini, kiedy będę wracał.",
+              "I can take it to the cave on my way back."
             ],
             [
               "Orwin",
-              "To bardzo miłe z twojej strony, Eryku. A mógłbyś mi jeszcze obiecać, że nie zgłodniejesz po drodze?"
+              "To bardzo miłe z twojej strony, Eryku. A mógłbyś mi jeszcze obiecać, że nie zgłodniejesz po drodze?",
+              "That’s very kind of you, Eryk. Could you also promise me you won’t get hungry on the way?"
             ]
           ]
         },
         {
           "id": "tamer",
           "tekst": "Jak właściwie okiełznałeś Orwina?",
+          "tekstEn": "How did you tame Orwin?",
           "kwestie": [
             [
               "Eryk",
-              "Położyłem jabłko na otwartej dłoni. Podszedł, zjadł i pozwolił mi się pogłaskać."
+              "Położyłem jabłko na otwartej dłoni. Podszedł, zjadł i pozwolił mi się pogłaskać.",
+              "I held out an apple on my open palm. He came over, ate it and let me stroke him."
             ],
             [
               "Orwin",
-              "Początek się zgadza. Potem przez trzy dni chodziłem za nim, bo nie umiałem otworzyć sprzączki od jego torby."
+              "Początek się zgadza. Potem przez trzy dni chodziłem za nim, bo nie umiałem otworzyć sprzączki od jego torby.",
+              "That’s how it started. Then I followed him around for three days because I couldn’t work the buckle on his bag."
             ]
           ]
         },
         {
           "id": "years",
           "tekst": "Od jak dawna się znacie?",
+          "tekstEn": "How long have you known each other?",
           "kwestie": [
             [
               "Orwin",
-              "Ponad trzy tysiące lat. Dokładniej ci nie powiem, bo przez pierwsze kilkaset nie przyszło nam do głowy, żeby liczyć."
+              "Ponad trzy tysiące lat. Dokładniej ci nie powiem, bo przez pierwsze kilkaset nie przyszło nam do głowy, żeby liczyć.",
+              "Over three thousand years. I couldn’t say exactly. It didn’t occur to us to count for the first few hundred."
             ],
             [
               "Gracz",
-              "Smoki podobno żyją bardzo długo. Ale jakim cudem ty jeszcze tu jesteś, Eryku?"
+              "Smoki podobno żyją bardzo długo. Ale jakim cudem ty jeszcze tu jesteś, Eryku?",
+              "Dragons live a long time, I hear. But how are you still here, Eryk?"
             ],
             [
               "Eryk",
-              "Ja też miałem kiedyś umrzeć. Orwin się uparł, że jeszcze nie pora. Kiedyś ci opowiem, co wtedy zrobił."
+              "Ja też miałem kiedyś umrzeć. Orwin się uparł, że jeszcze nie pora. Kiedyś ci opowiem, co wtedy zrobił.",
+              "I nearly died once. Orwin insisted it wasn’t my time yet. I’ll tell you what he did one day."
             ]
           ]
         }
@@ -381,47 +455,58 @@
         {
           "id": "connect",
           "tekst": "Dobrze, spróbujmy. Co mam zrobić?",
+          "tekstEn": "All right, let’s try. What do I do?",
           "skutek": "Dopiero po tym wyborze uruchom kontakt. Gracz poznaje Orwina.",
           "kwestie": [
             [
               "Eryk",
-              "Dobrze. Trzymaj stroik za rączkę. Orwinie, słyszysz nas?"
+              "Trzymaj stroik za rączkę. Orwinie, słyszysz nas?",
+              "Hold the tuning fork by the handle. Orwin, can you hear us?"
             ],
             [
               "Gracz",
-              "Eryku! Mówiłeś, że on jest w jaskini!"
+              "Eryku! Mówiłeś, że on jest w jaskini!",
+              "Eryk! You said he was in his cave!"
             ],
             [
               "Eryk",
-              "Bo jest. A co widzisz?"
+              "Bo jest. A co widzisz?",
+              "He is. What do you see?"
             ],
             [
               "Gracz",
-              "Mam jego kieł przy samym policzku! Zrób coś!"
+              "Mam jego kieł przy samym policzku! Zrób coś!",
+              "His fang’s right against my cheek! Do something!"
             ],
             [
               "Eryk",
-              "Orwinie, odsuń trochę łeb od kamienia."
+              "Orwinie, odsuń trochę łeb od kamienia.",
+              "Orwin, move your head back from the stone a bit."
             ],
             [
               "Orwin",
-              "Wybacz, chciałem tylko sprawdzić, czy to rzeczywiście są pieczone jabłka."
+              "Wybacz, chciałem tylko sprawdzić, czy to rzeczywiście są pieczone jabłka.",
+              "Sorry, I just wanted to check if those were really baked apples."
             ],
             [
               "Gracz",
-              "Chwileczkę. Ty też mnie widzisz?"
+              "Chwileczkę. Ty też mnie widzisz?",
+              "Wait. You can see me too?"
             ],
             [
               "Orwin",
-              "Widzę i słyszę. Powiedz mi, czy Eryk zdążył ci już opowiedzieć, jak bardzo bolały go plecy?"
+              "Widzę i słyszę. Powiedz mi, czy Eryk zdążył ci już opowiedzieć, jak bardzo bolały go plecy?",
+              "I can see and hear you. Tell me, has Eryk told you yet how badly his back hurt?"
             ],
             [
               "Eryk",
-              "Orwinie, proszę cię…"
+              "Orwinie, proszę cię…",
+              "Orwin, please…"
             ],
             [
               "Orwin",
-              "Pradziad majstra wniósł kamień sam. Eryk niósł za nim czapkę."
+              "Pradziad majstra wniósł kamień sam. Eryk niósł za nim czapkę.",
+              "The mechanic’s great-grandfather carried that stone in by himself. Eryk followed him carrying his hat."
             ]
           ],
           "sygnaly": [
@@ -441,11 +526,13 @@
         },
         {
           "id": "wait_contact",
-          "tekst": "Wolałbym się jeszcze zastanowić.",
+          "tekst": "Daj mi jeszcze chwilę.",
+          "tekstEn": "Give me a moment.",
           "kwestie": [
             [
               "Eryk",
-              "Oczywiście. Kiedy się zdecydujesz, daj mi znać."
+              "Oczywiście. Kiedy się zdecydujesz, daj mi znać.",
+              "Of course. Let me know when you’re ready."
             ]
           ],
           "pauza": true,
@@ -466,27 +553,33 @@
       "kwestie": [
         [
           "Żołnierz Czarnego Ptaka",
-          "Przestań dzwonić! Młynarka z dziećmi jest jeszcze na moście!"
+          "Przestań dzwonić! Młynarka z dziećmi jest jeszcze na moście!",
+          "Stop ringing that bell! The miller and her children are still on the bridge!"
         ],
         [
           "Gracz",
-          "O jakim moście mówisz? Eryku, skąd tu się wziął ten człowiek?"
+          "O jakim moście mówisz? Eryku, skąd tu się wziął ten człowiek?",
+          "What bridge? Eryk, where did this man come from?"
         ],
         [
           "Żołnierz Czarnego Ptaka",
-          "Znam tego maga. Raz już próbował wezwać smoka. Mam rozkaz go zatrzymać. Zejdź mi z drogi!"
+          "Znam tego maga. Raz już próbował wezwać smoka. Mam rozkaz go zatrzymać. Zejdź mi z drogi!",
+          "I know that mage. He’s already tried to summon a dragon once. My orders are to stop him. Out of my way!"
         ],
         [
           "Gracz",
-          "Opuść miecz! Nie przepuszczę cię, dopóki mi nie wyjaśnisz, co tu się dzieje."
+          "Opuść miecz! Nie przepuszczę cię, dopóki mi nie wyjaśnisz, co tu się dzieje.",
+          "Lower your sword! You’re not getting past me until you tell me what’s going on."
         ],
         [
           "Żołnierz Czarnego Ptaka",
-          "Kapitan kazał mi bronić przeprawy. Ostatni raz ci mówię, odsuń się!"
+          "Kapitan kazał mi bronić przeprawy. Ostatni raz ci mówię, odsuń się!",
+          "The captain told me to guard the crossing. I won’t tell you again. Move!"
         ],
         [
           "Eryk",
-          "Uważaj na miecz! Ja też widzę tego żołnierza. Spróbuj go rozbroić!"
+          "Uważaj na miecz! Ja też widzę tego żołnierza. Spróbuj go rozbroić!",
+          "Watch his sword! I can see the soldier too. Try to disarm him!"
         ]
       ],
       "punkt": "C",
@@ -513,47 +606,58 @@
       "kwestie": [
         [
           "Gracz",
-          "Kiedy puściłem stroik, Orwin zniknął. A ten człowiek omal mnie nie zabił. Została po nim nawet tarcza."
+          "Wystarczyło puścić stroik i Orwin zniknął. A ten żołnierz omal mnie nie zabił! Została po nim nawet tarcza.",
+          "I let go of the tuning fork and Orwin vanished. But that man nearly killed me. He even left his shield behind."
         ],
         [
           "Eryk",
-          "Orwina widziałeś dzięki stroikowi. Tego człowieka widziałem też ja. Spójrz na jego tarczę. Czy ten czarny ptak trzyma w dziobie klucz?"
+          "Orwina widać tylko przez stroik. Żołnierza widziałem też ja. Spójrz na tarczę. Czy ten czarny ptak trzyma w dziobie klucz?",
+          "You can only see Orwin through the tuning fork. I saw the soldier too. Look at the shield. Is that black bird holding a key in its beak?"
         ],
         [
           "Gracz",
-          "Tak, i ma złamane skrzydło. Znasz ten znak?"
+          "Tak, i ma złamane skrzydło. Znasz ten znak?",
+          "Yes, and its wing’s broken. Do you know the emblem?"
         ],
         [
           "Eryk",
-          "Osiemset lat temu żołnierze z tym znakiem na tarczach odcięli nam drogę przez most. Od kilku nocy śni mi się ta przeprawa. Za każdym razem budzi mnie dzwon przy młynie."
+          "Osiemset lat temu żołnierze z tym znakiem na tarczach odcięli nam drogę przez most. Od kilku nocy śni mi się ta przeprawa. Za każdym razem budzi mnie dzwon przy młynie.",
+          "Eight hundred years ago soldiers with that emblem on their shields cut us off at the bridge. I’ve been dreaming of that crossing for the past few nights. The bell at the mill always wakes me up."
         ],
         [
           "Gracz",
-          "A ja słyszę go na jawie. I o mało nie oberwałem od człowieka, który ci się przyśnił."
+          "A ja słyszę go na jawie. Jakim cudem żołnierz z twojego snu mógł mnie tu zaatakować?",
+          "I hear it when I’m awake. How could a soldier from your dream attack me here?"
         ],
         [
           "Orwin",
-          "Pamiętasz, jak kamień spod pieca i próbka ze składu drgnęły w tej samej chwili? Odkąd wróciła kometa, dzieje się tak z wieloma bryłami arkionu."
+          "Pamiętasz, jak kamień spod pieca i próbka ze składu drgnęły w tej samej chwili? Odkąd wróciła kometa, dzieje się tak z wieloma bryłami arkionu.",
+          "Remember when the stone under the oven and the sample from the yard vibrated at the same time? Ever since the comet returned, that’s been happening to pieces of arkion all over the place."
         ],
         [
           "Gracz",
-          "Rozumiem, że mój stroik może wychwycić drgania innego kamienia. Ale co to ma wspólnego z twoim snem, Eryku?"
+          "Rozumiem, że mój stroik może wychwycić drgania innego kamienia. Ale co to ma wspólnego z twoim snem, Eryku?",
+          "I get how my tuning fork could pick up vibrations from another stone. But what does that have to do with your dream, Eryk?"
         ],
         [
           "Eryk",
-          "Arkion potrafi przechować wspomnienie. Kiedy śni mi się przeprawa, Orwin słyszy w jaskini ten sam dzwon co ja. Dlatego zacząłem szukać innych, którzy go słyszą."
+          "Arkion potrafi przechować wspomnienie. Kiedy śni mi się przeprawa, Orwin słyszy w jaskini ten sam dzwon co ja. Dlatego zacząłem szukać innych, którzy go słyszą.",
+          "Arkion can hold a memory. When I dream of the crossing, Orwin hears the same bell in his cave. That’s why I started looking for others who could hear it."
         ],
         [
           "Gracz",
-          "A dzisiaj oprócz dzwonu pojawił się żołnierz."
+          "A dzisiaj oprócz dzwonu pojawił się żołnierz.",
+          "And today we got a soldier along with the bell."
         ],
         [
           "Eryk",
-          "Widzisz tę rysę w powietrzu? Gdy zadzwonił stroik, otworzyła się tam szczelina. Przez chwilę widziałem most, a potem ten żołnierz przeszedł na naszą stronę."
+          "Widzisz tę rysę w powietrzu? Gdy zadzwonił stroik, otworzyła się tam szczelina. Przez chwilę widziałem most, a potem ten żołnierz przeszedł na naszą stronę.",
+          "See that crack in the air? When the tuning fork rang, a rift opened there. For a moment I could see the bridge. Then the soldier stepped through."
         ],
         [
           "Gracz",
-          "Jeśli za nim pójdzie reszta oddziału, zaraz będziemy tu mieli całą bitwę. Jak to zatrzymać?"
+          "Jeśli za nim pójdzie reszta oddziału, zaraz będziemy tu mieli całą bitwę. Jak to zatrzymać?",
+          "If the rest of his unit follows, we’ll have a battle on our hands. How do we stop them?"
         ]
       ],
       "punkt": "B",
@@ -568,14 +672,17 @@
         {
           "id": "whose",
           "tekst": "Skąd wiesz, że to twoje wspomnienie?",
+          "tekstEn": "How do you know it’s your memory?",
           "kwestie": [
             [
               "Eryk",
-              "Pamiętam człowieka, który niósł tę tarczę. Widziałem go z okna młyna."
+              "Pamiętam człowieka, który niósł tę tarczę. Widziałem go z okna młyna.",
+              "I remember the man who carried that shield. I saw him from the mill window."
             ],
             [
               "Orwin",
-              "Ja widziałem ten most z góry. Kiedyś próbowaliśmy ustalić, ilu ludzi stamtąd zabraliśmy. Nawet liczba łodzi nam się nie zgadzała."
+              "Ja widziałem ten most z góry. Kiedyś próbowaliśmy ustalić, ilu ludzi stamtąd zabraliśmy. Nawet liczba łodzi nam się nie zgadzała.",
+              "I saw the bridge from above. We once tried to work out how many people we got out of there. We couldn’t even agree on the number of boats."
             ]
           ]
         }
@@ -596,43 +703,53 @@
       "kwestie": [
         [
           "Eryk",
-          "We śnie zawsze widzę tę samą scenę. Odzywa się dzwon, żołnierz rusza przez most, a za nim idą następni. Ktoś musi wejść do mojego wspomnienia i uciszyć ten dzwon."
+          "We śnie zawsze widzę tę samą scenę. Odzywa się dzwon, żołnierz rusza przez most, a za nim idą następni. Ktoś musi wejść do mojego wspomnienia i uciszyć ten dzwon.",
+          "In my dream it’s always the same. The bell rings, the soldier crosses the bridge and the others follow. Someone has to enter my memory and silence the bell."
         ],
         [
           "Gracz",
-          "Znasz drogę do młyna. Czemu sam tam nie wejdziesz?"
+          "Znasz drogę do młyna. Czemu sam tam nie wejdziesz?",
+          "You know the way to the mill. Why don’t you go in yourself?"
         ],
         [
           "Eryk",
-          "Bo tam wciąż jestem tym chłopakiem, który za wszelką cenę chce uderzyć w dzwon. Boję się, że jak tam wejdę, znowu uwierzę, że muszę to zrobić."
+          "Bo tam wciąż jestem tym chłopakiem, który za wszelką cenę chce uderzyć w dzwon. Boję się, że jak tam wejdę, znowu uwierzę, że muszę to zrobić.",
+          "Because in there I’m still the boy who’ll do anything to ring that bell. I’m afraid I’ll go in and believe I have to do it all over again."
         ],
         [
           "Gracz",
-          "Dobrze, powiedzmy, że znajdę dzwon. Co mam z nim zrobić i jak potem wrócę?"
+          "Dobrze, powiedzmy, że znajdę dzwon. Co mam z nim zrobić i jak potem wrócę?",
+          "All right, say I find the bell. What do I do with it? How do I get back?"
         ],
         [
           "Eryk",
-          "Założę na twój stroik mosiężną obrączkę. Widzisz te dwa nacięcia? Przesuń ją do pierwszego."
+          "Założę na twój stroik mosiężną obrączkę. Widzisz te dwa nacięcia? Przesuń ją do pierwszego.",
+          "I’ll fit a brass ring to your tuning fork. See those two notches? Slide it to the first one."
         ],
         [
           "Gracz",
-          "Dzwon ucichł. Nawet przy samym uchu go nie słyszę."
+          "Dzwon ucichł. Nawet przy samym uchu go nie słyszę.",
+          "The bell’s gone quiet. I can’t hear a thing even with the fork right by my ear."
         ],
         [
           "Eryk",
-          "To na razie wystarczy. Kiedy dotrzesz do młyna, przesuń obrączkę do drugiego nacięcia i przyłóż stroik do dzwonu."
+          "To na razie wystarczy. Kiedy dotrzesz do młyna, przesuń obrączkę do drugiego nacięcia i przyłóż stroik do dzwonu.",
+          "That’s enough for now. When you get to the mill, slide the ring to the second notch and touch the tuning fork to the bell."
         ],
         [
           "Gracz",
-          "A jeśli ktoś później znowu uderzy w dzwon?"
+          "A jeśli ktoś później znowu uderzy w dzwon?",
+          "What if someone rings the bell again?"
         ],
         [
           "Eryk",
-          "Usłyszą go tylko ludzie na moście. Pamiętaj, że po wejściu obrączka sama odskoczy. Kiedy zechcesz wrócić, ustaw ją na pierwszym nacięciu."
+          "Usłyszą go tylko ludzie na moście. Pamiętaj, że po wejściu obrączka sama odskoczy. Kiedy zechcesz wrócić, ustaw ją na pierwszym nacięciu.",
+          "Only the people on the bridge will hear it. Remember, the ring will spring back when you go in. Slide it to the first notch when you want to come back."
         ],
         [
           "Eryk",
-          "Spójrz, w którą stronę wychyla się igła stroika. Tam znajdziemy miejsce, w którym da się przejść na drugą stronę."
+          "Spójrz, w którą stronę wychyla się igła stroika. Tam znajdziemy miejsce, w którym da się przejść na drugą stronę.",
+          "Look where the needle on the tuning fork is pointing. That’s where we can cross over."
         ]
       ],
       "sygnaly": [
@@ -659,23 +776,28 @@
       "kwestie": [
         [
           "Gracz",
-          "Słyszę, jak ktoś woła dzieci. Czy ludzie po drugiej stronie też będą mnie słyszeć?"
+          "Słyszę, jak ktoś woła dzieci. Czy ludzie po drugiej stronie też będą mnie słyszeć?",
+          "I can hear someone calling for the children. Will the people on the other side hear me too?"
         ],
         [
           "Orwin",
-          "Żołnierz słyszał cię doskonale. Uważaj, co im obiecasz."
+          "Żołnierz słyszał cię doskonale. Uważaj, co im obiecasz.",
+          "The soldier heard you just fine. Be careful what you promise them."
         ],
         [
           "Eryk",
-          "Będę się do ciebie odzywał przez stroik. Przy młynie spotkasz mnie sprzed ośmiuset lat. Dla tamtego Eryka będziesz zupełnie obcym człowiekiem."
+          "Będę się do ciebie odzywał przez stroik. Przy młynie spotkasz mnie sprzed ośmiuset lat. Dla tamtego Eryka będziesz zupełnie obcym człowiekiem.",
+          "I’ll talk to you through the tuning fork. At the mill you’ll meet me as I was eight hundred years ago. That Eryk won’t know you."
         ],
         [
           "Gracz",
-          "Jeśli uciszę dzwon, żołnierz już tu nie wróci?"
+          "Jeśli uciszę dzwon, żołnierz już tu nie wróci?",
+          "If I silence the bell, will that stop the soldier coming back?"
         ],
         [
           "Eryk",
-          "Na to liczę. Jeśli wolisz się jeszcze przygotować, mamy chwilę."
+          "Na to liczę. Jeśli wolisz się jeszcze przygotować, mamy chwilę.",
+          "I hope so. We have time if you want to get ready first."
         ]
       ],
       "punkt": "D",
@@ -690,10 +812,12 @@
         {
           "id": "enter",
           "tekst": "Wejdę. Powiedz mi tylko, w którą stronę iść, kiedy już tam będę.",
+          "tekstEn": "I’ll go in. Which way do I go once I’m there?",
           "kwestie": [
             [
               "Eryk",
-              "Będę cię prowadził. Tylko nie chowaj stroika do plecaka, bo się nie dokrzyczę."
+              "Będę cię prowadził. Tylko nie chowaj stroika do plecaka, bo się nie dokrzyczę.",
+              "I’ll guide you. Just keep the tuning fork out of your pack or you won’t hear me."
             ]
           ],
           "skutek": "Wejście do wspomnienia. Nie włącza regularnych szczelin."
@@ -701,10 +825,12 @@
         {
           "id": "wait",
           "tekst": "Wolę się najpierw przygotować.",
+          "tekstEn": "I’d like to get ready first.",
           "kwestie": [
             [
               "Eryk",
-              "Dobrze. Zostanę tutaj i przypilnuję wejścia."
+              "Dobrze. Zostanę tutaj i przypilnuję wejścia.",
+              "All right. I’ll stay here and watch the entrance."
             ]
           ],
           "skutek": "Pozostaw aktywne D i możliwość powrotu do innych spraw.",
@@ -720,19 +846,23 @@
       "kwestie": [
         [
           "Głos Eryka",
-          "Słyszysz mnie? Spójrz na drugi brzeg. Widzisz, jak się obraca koło młyńskie?"
+          "Słyszysz mnie? Spójrz na drugi brzeg. Widzisz, jak się obraca koło młyńskie?",
+          "Can you hear me? Look across the river. Can you see the mill wheel turning?"
         ],
         [
           "Gracz",
-          "Koło widzę, ale się nie obraca. A ludzie na moście biegną prosto na mnie."
+          "Koło widzę, ale się nie obraca. A ludzie na moście biegną prosto na mnie.",
+          "I can see the wheel, but it’s not turning. And everyone on the bridge is running straight at me."
         ],
         [
           "Głos Eryka",
-          "W takim razie zdążyli już zamknąć śluzę. W górze rzeki pękła tama i ludzie uciekają do miasta. Ty musisz przejść na drugi brzeg, do młyna."
+          "W takim razie zdążyli już zamknąć śluzę. W górze rzeki pękła tama i ludzie uciekają do miasta. Ty musisz przejść na drugi brzeg, do młyna.",
+          "Then they’ve already shut the sluice. A dam burst upstream and people are fleeing to town. You have to get to the mill on the far bank."
         ],
         [
           "Młynarka",
-          "Pomożesz mi? Koło wózka zaklinowało się między deskami. Ludzie napierają z tyłu, a ja ledwie utrzymuję dzieci przy sobie."
+          "Pomożesz mi? Koło wózka zaklinowało się między deskami. Ludzie napierają z tyłu, a ja ledwie utrzymuję dzieci przy sobie.",
+          "Can you help me? A wheel’s stuck between the planks. People are pushing from behind and I can barely keep the children with me."
         ]
       ],
       "punkt": "M1",
@@ -747,10 +877,12 @@
         {
           "id": "axle",
           "tekst": "Proszę przytrzymać dzieci. Ja podniosę wózek za oś.",
+          "tekstEn": "Hold on to the children. I’ll lift the cart by the axle.",
           "kwestie": [
             [
               "Młynarka",
-              "Podnieś z mojej strony. Jak tylko koło wyskoczy, popchnę razem z tobą."
+              "Podnieś z mojej strony. Jak tylko koło wyskoczy, popchnę razem z tobą.",
+              "Lift it on my side. As soon as the wheel comes free I’ll push with you."
             ]
           ],
           "skutek": "Interakcja z osią. Młynarka skupia dzieci, gracz pcha wózek.",
@@ -759,10 +891,12 @@
         {
           "id": "line",
           "tekst": "Zatrzymam ludzi. Spróbuje pani cofnąć wózek?",
+          "tekstEn": "I’ll hold the crowd back. Can you back the cart up?",
           "kwestie": [
             [
               "Młynarka",
-              "Wystarczą mi dwa kroki do tyłu. Tylko nie pozwól im znowu napierać."
+              "Wystarczą mi dwa kroki do tyłu. Tylko nie pozwól im znowu napierać.",
+              "I only need two steps. Just don’t let them start pushing again."
             ]
           ],
           "skutek": "Interakcja przy poręczy. Otwórz korytarz, młynarka sama wycofuje wózek.",
@@ -777,27 +911,33 @@
       "kwestie": [
         [
           "Młynarka",
-          "Dziękuję ci. Tutaj już sobie poradzimy. Haniu, a gdzie ty masz drugi bucik?"
+          "Dziękuję ci. Tutaj już sobie poradzimy. Haniu, a gdzie ty masz drugi bucik?",
+          "Thank you. We’ll manage from here. Hania, where’s your other shoe?"
         ],
         [
           "Hania",
-          "Nie wiem. Jak wózek ruszył, to już mi tylko jedna noga dzwoniła."
+          "Nie wiem. Jak wózek ruszył, to już mi tylko jedna noga dzwoniła.",
+          "I don’t know. When the cart started moving again, only one of my feet was ringing."
         ],
         [
           "Gracz",
-          "To ty tak dzwoniłaś? A ja co chwilę sprawdzałem, czy mi się obrączka na stroiku nie zsunęła."
+          "To ty tak dzwoniłaś? A ja co chwilę zerkam, czy mi się obrączka ze stroika nie zsuwa.",
+          "Was that you jingling? I keep checking to see if the ring’s slipping off my tuning fork."
         ],
         [
           "Młynarka",
-          "Przyszyłam jej do bucików po małym dzwoneczku. Spróbuj kiedyś znaleźć takiego szkraba między workami mąki."
+          "Przyszyłam jej do bucików po małym dzwoneczku. Spróbuj kiedyś znaleźć takiego szkraba między workami mąki.",
+          "I sewed a little bell onto each shoe. Try finding a child that small among sacks of flour."
         ],
         [
           "Gracz",
-          "Wracam przez most. Rozejrzę się po drodze."
+          "Wracam przez most. Rozejrzę się po drodze.",
+          "I’m going back across the bridge. I’ll keep an eye out."
         ],
         [
           "Hania",
-          "Jest czerwony, taki jak ten. Tylko na drugą nogę."
+          "Jest czerwony, taki jak ten. Tylko na drugą nogę.",
+          "It’s red, just like this one. Only for the other foot."
         ]
       ],
       "punkt": "M0",
@@ -811,15 +951,18 @@
       "pytania": [
         {
           "id": "shoe",
-          "tekst": "A jeśli znajdę go dopiero po drodze do młyna?",
+          "tekst": "A jeśli znajdę go dopiero przy młynie?",
+          "tekstEn": "What if I find it by the mill?",
           "kwestie": [
             [
               "Hania",
-              "To zostaw go w oknie, na dole. Do tego na górze nie dosięgnę."
+              "To zostaw go w oknie, na dole. Do tego na górze nie dosięgnę.",
+              "Then leave it on the downstairs windowsill. I can’t reach the one upstairs."
             ],
             [
               "Młynarka",
-              "Będziemy tu czekać, aż wszyscy przejdą. Dziękuję ci."
+              "Będziemy tu czekać, aż wszyscy przejdą. Dziękuję ci.",
+              "We’ll wait here until everyone’s across. Thank you."
             ]
           ]
         }
@@ -832,35 +975,43 @@
       "kwestie": [
         [
           "Młody Eryk",
-          "Widzisz gdzieś na moście kobietę z wózkiem? Przed chwilą jeszcze stała przy poręczy, a teraz mi zniknęła."
+          "Widzisz gdzieś na moście kobietę z wózkiem? Przed chwilą jeszcze stała przy poręczy, a teraz mi zniknęła.",
+          "Can you see a woman with a cart on the bridge? She was by the railing a moment ago and now I can’t see her."
         ],
         [
           "Gracz",
-          "Młynarka? Przeprowadziłem ją z dziećmi do miasta. Eryku, po co ci ta lina?"
+          "Młynarka? Jest już z dziećmi po drugiej stronie. Eryku, po co ci ta lina?",
+          "The miller? She’s across with the children. Eryk, what’s the rope for?"
         ],
         [
           "Młody Eryk",
-          "Skąd znasz moje imię?"
+          "Skąd znasz moje imię?",
+          "How do you know my name?"
         ],
         [
           "Głos Eryka",
-          "Lepiej mu nie tłumacz. Jak się w coś wgryzłem w tym wieku, potrafiłem człowieka zamęczyć pytaniami."
+          "Lepiej mu nie tłumacz. Jak się w coś wgryzłem w tym wieku, potrafiłem człowieka zamęczyć pytaniami.",
+          "Better not explain. At that age, once something caught my interest I could wear you out with questions."
         ],
         [
           "Gracz",
-          "Znam Orwina. Przyszedłem ci pomóc."
+          "Znam Orwina. Chcę ci pomóc.",
+          "I know Orwin. I want to help you."
         ],
         [
           "Młody Eryk",
-          "W takim razie wiesz, że przyleci na dźwięk tego dzwonu. Widzisz tamtą wyspę? Zostali na niej ludzie, a woda już sięga im do kolan."
+          "W takim razie wiesz, że przyleci na dźwięk tego dzwonu. Widzisz tamtą wyspę? Zostali na niej ludzie, a woda już sięga im do kolan.",
+          "Then you know he’ll come when he hears this bell. See that island? There are still people on it and the water’s already up to their knees."
         ],
         [
           "Gracz",
-          "Jeśli Orwin może ich stamtąd zabrać, to na co czekasz?"
+          "Jeśli Orwin może ich stamtąd zabrać, to na co czekasz?",
+          "If Orwin can get them out, what are you waiting for?"
         ],
         [
           "Młody Eryk",
-          "Kapitan przydepnął linę. Powiedział, że odrąbie mi rękę, jeśli jeszcze raz spróbuję za nią pociągnąć."
+          "Kapitan przydepnął linę. Powiedział, że odrąbie mi rękę, jeśli jeszcze raz spróbuję za nią pociągnąć.",
+          "The captain’s got his foot on the rope. He said he’d cut my hand off if I tried to pull it again."
         ]
       ],
       "punkt": "M2",
@@ -879,23 +1030,28 @@
       "kwestie": [
         [
           "Kapitan Czarnego Ptaka",
-          "Puść tę linę, chłopcze. Już raz ci mówiłem, co się stanie, jak tu sprowadzisz smoka."
+          "Puść tę linę, chłopcze. Już raz ci mówiłem, co się stanie, jak tu sprowadzisz smoka.",
+          "Let go of that rope, boy. I’ve already told you what’ll happen if you bring a dragon here."
         ],
         [
           "Gracz",
-          "Na wyspie zostali ludzie. Jak inaczej mają się stąd wydostać?"
+          "Na wyspie zostali ludzie. Jak inaczej mają się stąd wydostać?",
+          "There are still people on the island. How else are they going to get off?"
         ],
         [
           "Kapitan Czarnego Ptaka",
-          "Posłałem po nich dwie łodzie. Jeśli smok przeleci tuż nad wodą, obie wywróci. Dopóki nie przybiją do brzegu, nikt nie ruszy dzwonu."
+          "Posłałem po nich dwie łodzie. Jeśli smok przeleci tuż nad wodą, obie wywróci. Dopóki nie przybiją do brzegu, nikt nie ruszy dzwonu.",
+          "I sent two boats for them. If a dragon flies low over the water, he’ll capsize both. Nobody touches the bell until they reach the bank."
         ],
         [
           "Gracz",
-          "Skąd masz ten czerwony bucik z dzwoneczkiem? Przed chwilą pomogłem dziewczynce, która go zgubiła."
+          "Skąd masz ten czerwony bucik? Wiem, która dziewczynka go zgubiła.",
+          "Where did you get that red shoe? I know which little girl lost it."
         ],
         [
           "Kapitan Czarnego Ptaka",
-          "Widziałeś tę dziewczynkę? Gdzie ona jest?"
+          "Wiesz, gdzie ona jest? Nic jej się nie stało?",
+          "Do you know where she is? Is she all right?"
         ]
       ],
       "punkt": "M3",
@@ -910,18 +1066,22 @@
         {
           "id": "trust",
           "tekst": "Hania jest już z matką w mieście. Chcesz jej oddać bucik?",
+          "tekstEn": "Hania’s in town with her mother. Want to give her the shoe back?",
           "kwestie": [
             [
               "Kapitan Czarnego Ptaka",
-              "A jej brat? Młynarka miała ze sobą dwoje dzieci."
+              "A jej brat? Młynarka miała ze sobą dwoje dzieci.",
+              "And her brother? The miller had two children with her."
             ],
             [
               "Gracz",
-              "Oboje są bezpieczni. Pozwól mi teraz podejść do dzwonu. Chcę go uciszyć."
+              "Oboje są bezpieczni. Pozwól mi teraz podejść do dzwonu. Chcę go uciszyć.",
+              "They’re both safe. Let me get to the bell. I want to silence it."
             ],
             [
               "Kapitan Czarnego Ptaka",
-              "Widziałem już, co potrafią wasze sztuczki. Dopóki łodzie nie wrócą, nie zbliżysz się do tej liny."
+              "Widziałem już, co potrafią wasze sztuczki. Dopóki łodzie nie wrócą, nie zbliżysz się do tej liny.",
+              "I’ve seen what your tricks can do. You’re not going near that rope until the boats are back."
             ]
           ],
           "skutek": "Gracz podaje imię. Kapitan ujawnia, że wie o drugim dziecku."
@@ -929,18 +1089,22 @@
         {
           "id": "guard",
           "tekst": "Jest bezpieczna. Najpierw powiedz, skąd masz jej bucik.",
+          "tekstEn": "She’s safe. First tell me where you got her shoe.",
           "kwestie": [
             [
               "Kapitan Czarnego Ptaka",
-              "Usłyszałem ten dzwoneczek, kiedy ostatnia łódź odbijała od brzegu. A teraz odłóż to, co masz w ręce."
+              "Usłyszałem ten dzwoneczek, kiedy ostatnia łódź odbijała od brzegu. A teraz odłóż to, co masz w ręce.",
+              "I heard that little bell as the last boat was pushing off. Now put down whatever you’re holding."
             ],
             [
               "Gracz",
-              "To stroik. Chcę tylko uciszyć dzwon."
+              "To stroik. Chcę tylko uciszyć dzwon.",
+              "It’s a tuning fork. I just want to silence the bell."
             ],
             [
               "Kapitan Czarnego Ptaka",
-              "Powiedziałem, odłóż. Nie będę ryzykował życia moich ludzi."
+              "Powiedziałem, odłóż. Nie będę ryzykował życia moich ludzi.",
+              "I said put it down. I won’t risk my men’s lives."
             ]
           ],
           "skutek": "Gracz nie podaje imienia. Kapitan rozpoznaje dźwięk dzwoneczka."
@@ -949,7 +1113,8 @@
       "poWyborze": [
         [
           "Młody Eryk",
-          "Uważaj na lewą rękę! Ma nóż za tarczą."
+          "Uważaj na lewą rękę! Ma nóż za tarczą.",
+          "Watch his left hand! There’s a knife behind his shield."
         ]
       ],
       "zadanie": "Q17"
@@ -960,35 +1125,43 @@
       "kwestie": [
         [
           "Gracz",
-          "Eryku, stoję przy dzwonie. Słyszę go tak wyraźnie, że aż mnie bolą uszy, a serce dzwonu nawet nie drgnie."
+          "Eryku, stoję przy dzwonie. Słyszę go tak wyraźnie, że aż mnie bolą uszy, a serce dzwonu nawet nie drgnie.",
+          "Eryk, I’m by the bell. It’s so loud my ears hurt, but the clapper isn’t moving."
         ],
         [
           "Głos Eryka",
-          "To ten sam dźwięk, który wydawał twój stroik. Przesuń obrączkę do drugiego nacięcia i przyłóż stroik do krawędzi dzwonu."
+          "To ten sam dźwięk, który wydawał twój stroik. Przesuń obrączkę do drugiego nacięcia i przyłóż stroik do krawędzi dzwonu.",
+          "That’s the sound your tuning fork made. Slide the ring to the second notch and touch the fork to the rim of the bell."
         ],
         [
           "Gracz",
-          "Teraz słyszę już tylko wodę pod kołem."
+          "Teraz słyszę już tylko wodę pod kołem.",
+          "Now all I can hear is the water under the wheel."
         ],
         [
           "Głos Eryka",
-          "U nas też ucichło. Możesz wracać."
+          "U nas też ucichło. Możesz wracać.",
+          "It’s quiet here too. You can come back."
         ],
         [
           "Młody Eryk",
-          "Orwin! Tutaj, przy młynie!"
+          "Orwin! Tutaj, przy młynie!",
+          "Orwin! Over here, by the mill!"
         ],
         [
           "Gracz",
-          "Chłopak pociągnął za sznur. Orwin nadlatuje od strony miasta!"
+          "Chłopak pociągnął za sznur. Orwin nadlatuje od strony miasta!",
+          "The boy pulled the rope. Orwin’s flying in from town!"
         ],
         [
           "Gracz",
-          "Pali się młyn! Eryku, którędy mam cię stąd wyciągnąć?"
+          "Pali się młyn! Eryku, którędy mam cię stąd wyciągnąć?",
+          "The mill’s on fire! Eryk, how do I get you out?"
         ],
         [
           "Głos Eryka",
-          "Orwin mnie wtedy wyciągnął. Teraz ty musisz się stamtąd wydostać! Przesuń obrączkę do pierwszego nacięcia i wracaj!"
+          "Orwin mnie wtedy wyciągnął. Teraz ty musisz się stamtąd wydostać! Przesuń obrączkę do pierwszego nacięcia i wracaj!",
+          "Orwin got me out that day. Now you have to get yourself out! Slide the ring to the first notch and come back!"
         ]
       ],
       "sygnaly": [
@@ -1034,35 +1207,43 @@
       "kwestie": [
         [
           "Eryk",
-          "Możesz już rozluźnić palce. Ściskasz ten stroik tak mocno, że zaraz go wygniesz."
+          "Możesz już rozluźnić palce. Ściskasz ten stroik tak mocno, że zaraz go wygniesz.",
+          "You can relax your grip now. You’re squeezing that tuning fork so hard you’ll bend it."
         ],
         [
           "Gracz",
-          "Młynarka z dziećmi zdążyła przejść na drugi brzeg. Wiesz, co się z nimi później stało?"
+          "Młynarka z dziećmi zdążyła przejść na drugi brzeg. Wiesz, co się z nimi później stało?",
+          "The miller made it across with her children. Do you know what happened to them?"
         ],
         [
           "Eryk",
-          "Wszyscy troje przeżyli. Przez następne dziesięć lat młynarka przysyłała mi na urodziny worek mąki. Nigdy nie udało mi się jej przekonać, że nie umiem piec."
+          "Wszyscy troje przeżyli. Przez następne dziesięć lat młynarka przysyłała mi na urodziny worek mąki. Nigdy nie udało mi się jej przekonać, że nie umiem piec.",
+          "All three survived. For the next ten years she sent me a sack of flour on my birthday. I could never convince her I didn’t know how to bake."
         ],
         [
           "Gracz",
-          "A udało się kiedyś ustalić, od czego zapalił się młyn? Zauważyłem ogień zaraz po tym, jak nadleciał Orwin."
+          "Wiadomo, od czego zapalił się młyn? Ogień pojawił się zaraz po tym, jak nadleciał Orwin.",
+          "Did anyone ever find out how the mill caught fire? The flames appeared just after Orwin flew in."
         ],
         [
           "Eryk",
-          "Chyba coś ci się pomyliło. Kiedy Orwin przyleciał, z młyna został już tylko komin."
+          "Chyba coś ci się pomyliło. Kiedy Orwin przyleciał, z młyna został już tylko komin.",
+          "You must be mistaken. By the time Orwin arrived, only the chimney was left."
         ],
         [
           "Gracz",
-          "Eryku, stałem obok ciebie, kiedy ciągnąłeś za sznur. Młyn był cały."
+          "Eryku, pamiętam dokładnie. Kiedy pociągnąłeś za sznur, młyn był jeszcze cały.",
+          "Eryk, I remember it clearly. When you pulled the rope, the mill was still standing."
         ],
         [
           "Eryk",
-          "Orwinie, słyszysz nas? Przecież sam mnie wyciągałeś z pogorzeliska. Powiedz mu, co widziałeś."
+          "Orwinie, słyszysz nas? To ty mnie wyciągałeś z pogorzeliska. Powiedz nam, co widziałeś.",
+          "Orwin, can you hear us? You pulled me out of the ruins. Tell us what you saw."
         ],
         [
           "Orwin",
-          "Kiedy po ciebie wróciłem, rzeczywiście stał już tylko komin. Ale to był mój drugi przelot nad mostem, Eryku."
+          "Kiedy po ciebie wróciłem, rzeczywiście stał już tylko komin. Ale to był mój drugi przelot nad mostem, Eryku.",
+          "When I came back for you, only the chimney was left, that’s true. But that was my second flight over the bridge, Eryk."
         ]
       ],
       "punkt": "D",

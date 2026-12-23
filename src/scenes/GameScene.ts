@@ -1,5 +1,7 @@
 import { Porty } from '../porty/index';
 import { porty, mapyPortow } from '../porty/registry';
+import { KAMIEN, KAMIEN_TEKSTY } from '../content/kamienTeleportacji';
+import { kamien, ladowisko, odczytajWspolrzedne, type LatLon } from '../teleport';
 import {crystalMap,world as astralWorld} from '../astral/map';
 import {bindRift,astral} from '../astral/client';
 import { malujDom, skosDomu } from '../map/szyldDomu';
@@ -89,7 +91,9 @@ import { Naped } from '../pojazdy/naped';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
 import { rewards } from '../party/rewardClient';
 import type {CombatEnemy} from '../party/combatProtocol';
-import { SurfaceCombat } from '../party/surface';
+import { SurfaceCombat, zamknieteWDruzynie } from '../party/surface';
+import type { Zejscie } from '../party/jama';
+import { bindHealing } from '../party/healing';
 import { bindPartyWorld } from '../party/world';
 import { CelowanieReczne, roznicaKata, naciagLuku, zasiegNaciagu, szansaZLuku } from '../walka/celowanieReczne';
 import { StworyChibi, stworyChibi, strojKsiegi } from '../chibi/StworyChibi';
@@ -117,6 +121,7 @@ import { straganObraz } from '../map/targ09';
 import { GEN_DOTS } from '../map/ziemia09';
 import { STAN as stanDrzew } from '../map/drzewa09';
 import { DRZEWA_09, ZBIERANIE_AKCJA } from '../content/korony';
+import { wlasciciel, naTeMape, tenSamSwiat, mapaZKlucza, bezMapy } from '../map/sektory';
 import { Explored, FogView, visionPolygon, BASE_VIEW_RANGE, pointInPolygon, markBuilding, FOG_CELL } from '../map/Fog';
 import { LUP_HERSZTA, BERSERKER } from '../content/gangi';
 import { MISJE, WROGOWIE, ZADAN_NARAZ, KOLOR_GLOWNEGO, KOLORY_ZADAN, jakDaleko, type RodzajWroga, type Misja } from '../content/fabula';
@@ -177,7 +182,7 @@ import { OWOCE, LECZENIE_OWOCAMI, ALCHEMIK, MIKSTURA_Z_POTWORA, WARZYWA, LAS, SI
 import { producerRecipe, foodIcon } from '../content/wytworcy';
 import { PRODUCER_LOCATIONS } from '../content/wytworcy-miejsca';
 import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
-import { PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
+import { mieczZeSkrzyni, PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, addPotion, takePotion, potionCount, fruitCount, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
@@ -303,6 +308,8 @@ import { auraCelu } from '../auraCelu';
 import { ZYWIOLY, opisOdpornosci, type Zywiol } from '../content/zywioly';
 
 const RESPAWN_MS = 20000;
+/** World maps: ground further than this from the hero is let go (forts are planned up to 2.5 km + their 2 km surroundings). */
+const ZWOLNIJ_ZA_M = 7000;
 const DOOR_RADIUS = 14;
 /** How close one has to come to a riddle-giver to talk. */
 const NPC_RADIUS = 12;
@@ -416,7 +423,7 @@ export interface HudState {
   /** The weather now, e.g. "🌧 8°C" (empty until known). */
   pogoda?: string;
   /** Active quests (at most 3): goal line, where its arrow points, its colour. */
-  quests: { text: string; pos: { x: number; y: number } | null; color: string; main: boolean }[];
+  quests: Pick<QuestInfo, 'text' | 'pos' | 'color' | 'main' | 'arrowLift'>[];
   /** Healing potions and edible goods in the backpack (the HUD's heal button). */
   potions: number;
   fruit: number;
@@ -437,7 +444,8 @@ export interface QuestInfo {
   text: string;
   pos: { x: number; y: number } | null;
   color: string;
-  waypoint?: { x: number; y: number };
+  /** Visual clearance above the target in screen pixels. Only applied after projection. */
+  arrowLift?: number;
   /** Where the quest was taken (for the quest log). */
   start?: string;
 }
@@ -564,7 +572,7 @@ type Enemy = Slime & {
 
 /** Permanent mission rewards, as named in the reward line. */
 const FLAGI_NAZWY: Record<NonNullable<Misja['flaga']>, string> = {
-  znizka_woznica: 'zniżka u woźniców',
+  get znizka_woznica() { return tx('zniżka u woźniców', 'coach fare discount'); },
   schemat_pistoletu: 'schemat pistoletu (pistolet parowy za pół ceny)',
   receptura_alchemika: 'receptura alchemika (mikstura z 30 owoców)',
 };
@@ -806,6 +814,7 @@ export class GameScene extends Phaser.Scene {
   private orchards!: Orchards;
   private forest!: Forest;
   private nextTiles = 0;
+  private zwolnijAt = 0;
   private backgroundRadius = 420;
   private story!: Story;
   /** Blinking talk bubbles over characters with something to say (a pool). */
@@ -985,24 +994,19 @@ export class GameScene extends Phaser.Scene {
       if(m.zrodlo==='scenka')mgly.push({id,x:m.x,y:m.y,r:WEJSCIA.mgielkaM*PX_PER_M});
       if(Math.hypot(w.x-m.x,w.y-m.y)>10*PX_PER_M)mgly.push({id:id+'|w',x:w.x,y:w.y,r:WEJSCIA.mgielkaDrzwiM*PX_PER_M});
     };
-    const dodaj=(m:Miejsce,numer:number,alarm:boolean)=>{
+    const dodaj=(m:Miejsce,numer:number,alarm:boolean,zejscie?:Wlaz['zejscie'])=>{
       const id=punktSpotkania(m);
       if(!blisko(m) || lista.some(l=>l.id===id))return;
       const w=this.wejscieM(m);
-      lista.push({x:w.x,y:w.y,id,numer,alarm,wejscie:w,miejsce:m});
+      lista.push({x:w.x,y:w.y,id,numer,alarm,wejscie:w,miejsce:m,zejscie});
       mgla(id,m,w);
     };
     for(const {m,numer,alarm} of this.posilki?.wlazy()??[])dodaj(m,numer,alarm);
-    for(const w of this.surface?.wlazy()??[]){
-      if(w.pokonane && w.miejsce && this.posilki){
-        const s=stanSpotkania(punktSpotkania(w.miejsce)), n=s?.liczby[2];
-        if(n && Array.from({length:n},(_,i)=>'2/'+i).every(k=>Object.hasOwn(s!.wyplaty,k))){this.posilki.przejmij(w.miejsce);continue}
-      }
-      if(w.miejsce && !this.posilki?.rozbite(w.miejsce))dodaj(w.miejsce,w.pokonane?1:w.numer,w.alarm);
-    }
+    for(const w of this.surface?.wlazy()??[])
+      if(w.miejsce && !this.posilki?.rozbite(w.miejsce))dodaj(w.miejsce,w.numer,w.alarm && !w.zejscie,w.zejscie);
     const reszta=[...this.streets.grupy.filter(g=>!g.wstrzymany).map(g=>g.grupa?.miejsce),
       ...(this.scenki?.miejsca()??[])];
-    for(const m of reszta)if(m && !this.posilki?.skonczone(m))dodaj(m,this.posilki?.rozbite(m)?1:0,false);
+    for(const m of reszta)if(m && !this.posilki?.skonczone(m) && !zamknieteWDruzynie(m))dodaj(m,this.posilki?.rozbite(m)?1:0,false);
     // Trwająca fala nie ma już numeru, ale wejście i mgiełka zostają do końca walki.
     this.wlazy=lista;
     this.wejscia.pokaz(lista);
@@ -1021,11 +1025,16 @@ export class GameScene extends Phaser.Scene {
       text:T.opis()+(m.gatunek==='glut'?'\n\n'+tx('Przyda się mróz. U alchemika kupisz esencję do broni.','Frost helps. An alchemist sells essences for your weapon.'):''),
       buttons:[T.schodze(),tx('Odchodzę','Leave')],zamknij:1,
       onChoose:i=>{
-        if(i!==0 || !blisko() || this.inCombat() || !this.posilki?.wlazy().some(v=>v.m===m && v.numer===n && !v.alarm))return;
-        const seed=seedKanalu(m), b=w.wejscie.budynek;
+        if(i!==0 || !blisko() || this.inCombat())return;
+        // Z drużyną: poziom mógł się zmienić, gdy okno było otwarte.
+        const razem=w.zejscie && this.surface?.wlazy().find(v=>v.zejscie?.klucz===w.zejscie!.klucz);
+        if(w.zejscie ? !razem : !this.posilki?.wlazy().some(v=>v.m===m && v.numer===n && !v.alarm))return;
+        const mapa=razem?.zejscie?.mapa;
+        const seed=(mapa && czytajIdLochu(mapa)?.seed) || seedKanalu(m), b=w.wejscie.budynek;
         if(b)zapamietajObrys(seed,b.rings,{x:w.x,y:w.y});
         const kat=w.wejscie.kat ?? Math.PI/2;
-        void this.zejdzDoLochu({id:w.id,rodzaj:RODZAJ_PODZIEMIA[typ],seed,kanal:n,podziemie:typ,
+        void this.zejdzDoLochu({id:w.id,rodzaj:RODZAJ_PODZIEMIA[typ],seed,kanal:razem?.numer??n,podziemie:typ,
+          druzyna:razem?.zejscie,
           x:w.x+Math.cos(kat)*8,y:w.y+Math.sin(kat)*8,nazwa:T.nazwa()});
       }
     });
@@ -1325,6 +1334,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     this.backgroundRadius = 420;
     this.nextTiles = 0;
+    this.zwolnijAt = 0;
     // Hitch log: each method and helper gets its own section (src/odcinki.ts).
     mierzScene(this, 'g');
     for (const ms of [3000, 20000]) this.time.delayedCall(ms, () => mierzScene(this, 'g'));
@@ -1437,7 +1447,8 @@ export class GameScene extends Phaser.Scene {
     this.gory = this.kameraTerenu?.relief ? null : GoryFiltr.make(this, this.city);
     this.mapView.onRipe = (q) => this.ripeCrop(q);
     this.mapView.onRipeGone = (im) => this.removePickup(im);
-    this.explored = new Explored();
+    this.zMapySasiada();
+    this.explored = new Explored(this.city.loch ? undefined : this.city, (id) => session.fogs[id]);
     const inLublin = this.city.id === 'lublin';
     session.mapId = this.city.id;
     this.explored.load(this.city.loch ? undefined : inLublin ? session.fog : session.fogs[this.city.id]);
@@ -1492,6 +1503,9 @@ export class GameScene extends Phaser.Scene {
       ciemno: () => this.city.loch ? 1 : Math.max(1 - (this.fogView?.daylight ?? 1), weather.kind === 'czysto' ? 0 : weather.cloud * 0.55),
     });
     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
+    const aid=bindHealing(this.player,text=>this.toast(text,1600),()=>this.emitHud(),
+      ()=>!!this.healing&&!this.travelling&&!this.leaving&&!this.wHali&&!this.player.level&&this.scene.isVisible(),()=>this.sprawdzOddech(true));
+    this.healing=(!this.city.loch || this.city.loch.astral || lochSesja.druzyna) ? aid : undefined; // także we wspólnym podziemiu drużyny
     this.celLuku = this.ostatnioTrafiony = undefined;
     const zapamietaj = (t: Trafienie) => { if (t.fx.bohater) this.ostatnioTrafiony = t.cel; };
     this.events.on('trafienie', zapamietaj);
@@ -1689,14 +1703,19 @@ export class GameScene extends Phaser.Scene {
       }
       // A newsboy's errand: remembered where it was given (newsboys walk around).
       if (m.placeId?.startsWith('gazeta:')) {
-        const parts = m.placeId.split(':');
-        if (parts.slice(1, -2).join(':') === this.city.id && ['active', 'goal'].includes(missionState(m))) {
-          const door = { x: Number(parts[parts.length - 2]), y: Number(parts[parts.length - 1]) };
+        const parts = m.placeId.split(':'), mapa = parts.slice(1, -2).join(':');
+        const at = { x: Number(parts[parts.length - 2]), y: Number(parts[parts.length - 1]) };
+        const door = mapa === this.city.id ? at : naTeMape(this.city, mapa, at);
+        if (door && ['active', 'goal'].includes(missionState(m))) {
           this.addMission({ m, door, target: stageTarget(this.city, m, door) }, false);
         }
         continue;
       }
       const place = this.city.places.find((p) => p.id === m.placeId);
+      // World maps bring their places with the tiles: keep where the giver stands, wherever this scene starts.
+      const swiat = !place && !m.dawca && /^(w:[^/]+)\/[^:]+:(-?\d+):(-?\d+)/.exec(m.placeId ?? '');
+      const dom = swiat && naTeMape(this.city, swiat[1], { x: Number(swiat[2]) * this.city.unitPx, y: Number(swiat[3]) * this.city.unitPx });
+      if (swiat && dom) m.dawca = { ...this.city.toLatLon(dom.x, dom.y), mapId: swiat[1] };
       if (place) {
         const door = { ...place.door, building: place.building ?? undefined };
         this.addMission({ m, door, target: stageTarget(this.city, m, door) }, false);
@@ -1866,7 +1885,7 @@ export class GameScene extends Phaser.Scene {
         pora: () => ({ mokro: isWet() }),
         bossOut: (g) => this.toast(`⚠ Cały gang pokonany – wychodzi ${ENEMY_KINDS[g.kind.herszt].name.toLowerCase()}!`, 3000),
         cleared: (g) => {
-          const k=kluczSpotkania('ulica',this.city.id,g.id);
+          const k=kluczSpotkania('ulica',mapaZKlucza(this.city,g.id),bezMapy(g.id));
           if(g.grupa && !this.completeEncounter(k)) return;
           const exp=g.grupa ? wyplata({k,kind:'!final',i:0,ile:1},session.exp,()=>0).suma : extraExp(g.kind.nagroda.exp,'gang',g.kind.nazwa);
           const coins = luckyCoins(g.kind.nagroda.monety);
@@ -2239,6 +2258,7 @@ export class GameScene extends Phaser.Scene {
     });
     const artillery=this.artillery;this.events.once('shutdown',()=>artillery?.destroy());
     this.replayAbandoned();
+    void this.przygotujKamien();
     if (!demo.on && (this.covered || remainingProtection)) this.startProtection(this.covered ? 5 : remainingProtection);
     if (this.walkedIn) this.toast(this.walkedIn, 4000);
     this.walkedIn = null;
@@ -2289,41 +2309,7 @@ export class GameScene extends Phaser.Scene {
     this.fitZoom();
     cam.centerOn(this.player.x, this.player.y);
     if (!this.city.loch && !demo.on && !widok3dAktywny) {
-      const surface=this.surface=new SurfaceCombat({
-        city:this.city,player:this.player,time:this.time,
-        spawn:(x,y,kind)=>{
-          const s=this.spawnEnemy(x,y,undefined,kind,true);
-          s.temp=true;s.setData('partyOnly',true);
-          return s;
-        },
-        remove:s=>{
-          this.enemies=this.enemies.filter(e=>e!==s);
-          if(s.active)s.destroy();
-        },
-        hurt:(s,amount)=>{
-          if(!s.wychodzi && !this.player.level && !this.przyStalym(this.player.x,this.player.y))
-            this.wilkHost().hurt(new Phaser.Math.Vector2(s.x,s.y),amount);
-        },
-        stopAI:s=>{
-        this.wilki.get(s as Enemy)?.destroy();
-        this.wilki.delete(s as Enemy);
-        },
-        wygrana:()=>this.game.events.emit('victory'),
-        rozstaw:(m,ile)=>rozstawWyjscie(this.wejscieM(m),ile,punktSpotkania(m),this.wolnePrzyWejsciu,this.player),
-        przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
-        wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),
-        dead:(s,f)=>this.sharedDeath(s as Enemy,f),
-        notify:n=>this.toast(n?tx('⚔ Nadchodzą ','⚔ Incoming ')+'★'.repeat(n):tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
-      });
-      const warning=(s:Slime,target:boolean)=>{
-        const mark=this.add.text(s.x,s.y-28,target?'!!':'!',{fontSize:'14px',fontStyle:'bold',
-          color:target?'#ffcd57':'#ffffff',stroke:'#34150d',strokeThickness:3}).setOrigin(.5).setDepth(s.y+60);
-        mark.setVisible(s.visible);
-        this.time.delayedCall(620,()=>mark.destroy());
-      };
-      this.events.on('party-warning',warning);
-      this.events.once('shutdown',()=>this.events.off('party-warning',warning));
-      this.events.once('shutdown',()=>{surface.close();this.surface=undefined});
+      this.uruchomWspolna();
       bindRift(this,()=>this.scene.isVisible()&&!this.wHali&&!this.leaving&&!this.travelling&&!loadingGame()
         &&!artilleryTransit.active&&!this.nocleg?.settled&&!this.player.isDead);
       bindPartyWorld(this, () => !astral.inside && this.scene.isVisible() && !this.wHali && !this.leaving &&
@@ -2340,6 +2326,7 @@ export class GameScene extends Phaser.Scene {
       this.events.once('shutdown',()=>life.abort());
       void import('../near/client').then(({connect})=>connect(this,life.signal));
     }
+    if(this.city.loch?.kanal && lochSesja.druzyna)this.uruchomJame(lochSesja.druzyna);
     if(this.city.loch?.astral){
       bindRift(this,()=>this.scene.isVisible()&&!this.travelling);
       bindPartyWorld(this,()=>!this.travelling&&!this.player.isDead,(x,y)=>pointInPolygon(this.vision,x,y));
@@ -2661,6 +2648,12 @@ export class GameScene extends Phaser.Scene {
         ? this.city.ensure(v.centerX, v.centerY, Math.max(v.width, v.height) / 2 + 100 * PX_PER_M)
         : this.city.ensure(this.player.x, this.player.y, Math.min(LOAD_RADIUS, (this.backgroundRadius += 400) * PX_PER_M));
       load.catch((e: Error) => report('tiles', e.message));
+      // World maps go on for ever: let go of the ground far behind (ZWOLNIJ_ZA_M is beyond everything planned ahead).
+      if (!intro && now >= this.zwolnijAt) {
+        this.zwolnijAt = now + 10_000;
+        const doors = new Set(this.missions.map((rm) => rm.door?.building));
+        this.city.zwolnij(this.player.x, this.player.y, ZWOLNIJ_ZA_M * PX_PER_M, (b) => this.mapView.highlight.has(b) || doors.has(b));
+      }
     }
     if (intro) {
       // The hero's and people's frames are computed under the loading cover too (owner, 7 Dec 2026: after loading
@@ -2874,7 +2867,10 @@ export class GameScene extends Phaser.Scene {
     if (this.prolog?.protectingStart) this.noHurtUntil = Math.max(this.noHurtUntil, now + 1000);
     // Underground: none of the surface's life (people, gangs, trees, hunting grounds, training).
     let ruch:RuchUliczny|undefined;
-    if(this.city.loch?.kanal)this.posilki?.krok(this.player,dt*1000);
+    if(this.city.loch?.kanal){
+      if(lochSesja.druzyna)this.surface?.tick(this.enemies,()=>false);
+      else this.posilki?.krok(this.player,dt*1000);
+    }
     if (!podZiemia) {
     this.orchards.update(this.player.x, this.player.y, now);
     if (this.chopping.size) this.updateChopping(now);
@@ -3442,6 +3438,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** The skill of the weapon in the main hand (sword, bow or wand). */
+  private healing?: ReturnType<typeof bindHealing>;
+  private leechSwing() {
+    const id=gear.equip.bron;
+    return id?.includes('~') && id.includes('wampir') && !isBroken(id) && !weaponRequirement(id) ? {weapon:id} : undefined;
+  }
   private handSkill(): Umiejetnosc {
     const r = rangedWeapon();
     return r ? (r.rodzaj === 'magia' ? 'magia' : 'luk') : 'miecz';
@@ -3941,6 +3942,10 @@ export class GameScene extends Phaser.Scene {
     if (!live()) return;
     const lvl = poziomPostaci(session.exp);
     const u = this.umiejetnosc();
+    const pomoc = u.id === 'uzdrowienie' ? rangedWeapon()?.pomoc : undefined;
+    const cost = pomoc?.mana ?? (u.bron === 'magia' ? ZASOBY.koszt.mocnyCzar : ZASOBY.koszt.mocny);
+    const duration = pomoc?.sekundy ?? ZASOBY.mocnyCooldownS;
+    const left = pomoc ? (this.healing?.remaining() ?? 0) : duration - (zasoby.czas - zasoby.mocnyAt);
     const cel = this.celPaska(), kosztUniku = this.kosztUniku();
     this.oprawaFal?.cel(cel);
     ustawZasobyHud({
@@ -3953,11 +3958,9 @@ export class GameScene extends Phaser.Scene {
       // No choice any more: the special comes from the equipment (owner, 24 Nov 2026).
       wybor: undefined,
       wybierz: undefined,
-      cooldown: 1 - (zasoby.czas - zasoby.mocnyAt) / ZASOBY.mocnyCooldownS,
-      cooldownLeft: Math.max(0, Math.ceil(ZASOBY.mocnyCooldownS - (zasoby.czas - zasoby.mocnyAt))),
-      cost: u.bron === 'magia' ? ZASOBY.koszt.mocnyCzar : ZASOBY.koszt.mocny,
-      gotowy: zasoby.czas - zasoby.mocnyAt >= ZASOBY.mocnyCooldownS,
-      stac: u.bron === 'magia' ? zasoby.m >= ZASOBY.koszt.mocnyCzar : zasoby.s >= ZASOBY.koszt.mocny,
+      cooldown: left / duration, cooldownLeft: Math.max(0, Math.ceil(left)),
+      cost, gotowy: left <= 0,
+      stac: (u.bron === 'magia' ? zasoby.m : zasoby.s) >= cost,
     });
   }
 
@@ -4106,7 +4109,7 @@ export class GameScene extends Phaser.Scene {
             const hp = cel.hp;
             trafiono = true;
             if (cel.hit(new Phaser.Math.Vector2(gracz.x, gracz.y), this.time.now, dmg,
-              { rodzaj: rodzajCiosu(), mocny: seria, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
+              { rodzaj: rodzajCiosu(), mocny: seria, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
             else if (cel.hp < hp) this.essenceHit(imb, cel, this.time.now);
           }
         }
@@ -4146,7 +4149,7 @@ export class GameScene extends Phaser.Scene {
         const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
         this.drawSweep(0, 2 * Math.PI, r);
         const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => meleeDamage(Math.random) * W.mnoznik,
-          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() }, undefined, true);
+          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() }, undefined, true);
         if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
       } else {
         const hit = new Phaser.Math.Vector2(this.player.x + Math.cos(aim) * PLAYER.attackReach,
@@ -4249,6 +4252,7 @@ export class GameScene extends Phaser.Scene {
       else if (fighting || drill || strong) this.swingWeapon(swingAim, strong);
       else this.faintSwing(swingAim);
     }
+    const leechSwing = this.leechSwing();
     for (const s of single ?? [...this.enemies]) {
       if (s.isDead || s.inAir) continue;
       if (!single && Phaser.Math.Distance.Between(hit.x, hit.y, s.x, s.y) > PLAYER.attackRadius * this.player.reach * (strong ? WALKA.zasiegMiecz : 1) + s.size && !inArc(s) && !onHero(s)) continue;
@@ -4259,7 +4263,7 @@ export class GameScene extends Phaser.Scene {
       }
       const imb = imbueOf(gear.equip.bron)?.e;
       landed = true;
-      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, zywiol: zywiolBroni(), zrodla: losujAtak(undefined), miazdzenie: this.miazdzy(s) };
+      const fx = { rodzaj: rodzajCiosu(), mlot: typ === "mlot", mocny: strong, bohater: true, leechSwing, zywiol: zywiolBroni(), zrodla: losujAtak(undefined), miazdzenie: this.miazdzy(s) };
       const cios = fx.zrodla.razem * power * this.essenceBoost(imb, s) * (szeroki && hits > 1 ? TECHNIKI.ciecie : 1);
       const lancuch = lancuchBroni();
       if (lancuch && Math.random() < lancuch.szansa) this.time.delayedCall(60, () => this.lancuchPiorunow(s, cios, lancuch, this.time.now));
@@ -4553,7 +4557,7 @@ export class GameScene extends Phaser.Scene {
       return p.x === sc.x && p.y === sc.y ? zapas : p;
     };
     const [a, b] = o.nagroda.monety;
-    const k=kluczSpotkania('scenka',this.city.id,sc.id);
+    const k=kluczSpotkania('scenka',mapaZKlucza(this.city,sc.id),sc.id);
     const wpis=stanSpotkania(k);
     if(wpis && 'final' in wpis.wyplaty) return false;
     if(wpis && !this.completeEncounter(k)) return false;
@@ -5118,6 +5122,73 @@ export class GameScene extends Phaser.Scene {
     item.setData('kind', `ammo:${k}`).setData('n', n).setData('bob', true);
     this.wyrzucLup(item, od ?? { x, y }, 120, false);
   }
+
+  /** Walka drużyny: na ulicy, a z `jama` na poziomie wspólnego podziemia. */
+  private uruchomWspolna(jama?:ConstructorParameters<typeof SurfaceCombat>[0]['jama']) {
+    const surface=this.surface=new SurfaceCombat({
+      znane:()=>[...this.streets.grupy.map(g=>g.grupa?.miejsce),...(this.scenki?.miejsca()??[])],
+      jama,
+      city:this.city,player:this.player,time:this.time,
+      spawn:(x,y,kind)=>{
+        const s=this.spawnEnemy(x,y,undefined,kind,true);
+        s.temp=true;s.setData('partyOnly',true);
+        return s;
+      },
+      remove:s=>{
+        this.enemies=this.enemies.filter(e=>e!==s);
+        if(s.active)s.destroy();
+      },
+      hurt:(s,amount,life,seq)=>{
+        const before=this.player.hp;
+        if(!s.wychodzi && !this.player.level && !this.przyStalym(this.player.x,this.player.y))
+          this.wilkHost().hurt(new Phaser.Math.Vector2(s.x,s.y),amount);
+        this.events.emit('aid-wound',life,seq,before-this.player.hp);
+      },
+      stopAI:s=>{
+      this.wilki.get(s as Enemy)?.destroy();
+      this.wilki.delete(s as Enemy);
+      },
+      wygrana:()=>this.game.events.emit('victory'),
+      rozstaw:(m,ile)=>rozstawWyjscie(this.wejscieM(m),ile,punktSpotkania(m),this.wolnePrzyWejsciu,this.player),
+      przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
+      wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),
+      dead:(s,f)=>this.sharedDeath(s as Enemy,f),
+      notify:n=>this.toast(n?tx('⚔ Nadchodzą ','⚔ Incoming ')+'★'.repeat(n):tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
+    });
+    const warning=(s:Slime,target:boolean)=>{
+      const mark=this.add.text(s.x,s.y-28,target?'!!':'!',{fontSize:'14px',fontStyle:'bold',
+        color:target?'#ffcd57':'#ffffff',stroke:'#34150d',strokeThickness:3}).setOrigin(.5).setDepth(s.y+60);
+      mark.setVisible(s.visible);
+      this.time.delayedCall(620,()=>mark.destroy());
+    };
+    this.events.on('party-warning',warning);
+    this.events.once('shutdown',()=>this.events.off('party-warning',warning));
+    this.events.once('shutdown',()=>{surface.close();this.surface=undefined});
+  }
+
+  /** Drużyna zeszła za tą samą grupą: wrogowie z serwera, towarzysze widoczni obok. */
+  private uruchomJame(z:Zejscie) {
+    const plan=this.city.loch!, poziom=plan.poziom as 3|4|5;
+    this.uruchomWspolna({...z,poziom,
+      komnaty:p=>wKomnatach(plan,p,p.czlonkowie).map(q=>q.punkt),
+      pokonana:p=>{
+        const lup=premiaGrupy(p,Math.random);
+        if(lup.length)this.lupZPanelu(this.player.x,this.player.y,lup);
+        if(p.fala<5)this.toast(tx('Droga w głąb jest wolna.','The way deeper is open.'),3500);
+      },
+      przejdz:mapa=>this.przejdzPoziom(poziom,idPoziomu(mapa,poziom)),
+      koniec:()=>{
+        if(!this.loch || this.travelling || this.player.isDead)return;
+        this.toast(tx('Drużyna zostawiła to miejsce. Wracasz na górę.','The party has left this place. You head back up.'),3500);
+        this.time.delayedCall(1500,()=>{if(this.loch && !this.player.isDead)this.wyjdzZLochu()});
+      },
+    });
+    bindPartyWorld(this,()=>this.scene.isVisible()&&!this.travelling&&!this.leaving&&!loadingGame()&&!this.player.isDead,
+      (x,y)=>pointInPolygon(this.vision,x,y),{klucz:z.klucz,poziom});
+  }
+
+  /** Czy ten poziom podziemia jest już czysty (samemu albo z drużyną). */
+  private get podNizej() { return this.city.loch?.kanal ? lochSesja.druzyna ? !!this.surface?.poziomJamy.nizej : !!this.posilki?.moznaNizej : false; }
 
   private kolejkaSpotkania?: Phaser.Time.TimerEvent;
   private zapisSpotkania() {
@@ -7099,7 +7170,7 @@ export class GameScene extends Phaser.Scene {
     const co = loch.przy(hit.x, hit.y) ?? loch.przy(this.player.x, this.player.y) ?? loch.przy(this.player.x, this.player.y + FEET.dy);
     if(loch.plan.kanal && (co==='schody'||co==='zejscie')){
       const dol=co==='zejscie';
-      if(dol && !this.posilki?.moznaNizej){
+      if(dol && !this.podNizej){
         this.toast(tx('Najpierw pokonaj wszystkich na tym poziomie.','Defeat everyone on this level first.'),2300);
         return true;
       }
@@ -7107,7 +7178,7 @@ export class GameScene extends Phaser.Scene {
       this.dialog({title:loch.nazwaPoziomu,
         text:dol?tx('Zejść głębiej? ','Go deeper? ')+'★'.repeat(n):tx('Wracasz na górę?','Go back up?'),
         buttons:[dol?LOCH_TEKSTY.schodzeNizej:LOCH_TEKSTY.wychodze,LOCH_TEKSTY.zostaje],zamknij:1,
-        onChoose:i=>{if(i===0){if(!dol)this.wyjdzZLochu();else if(this.posilki?.moznaNizej)this.przejdzPoziom(n)}}
+        onChoose:i=>{if(i===0){if(!dol)this.wyjdzZLochu();else if(this.podNizej)this.przejdzPoziom(n)}}
       });
       return true;
     }
@@ -7282,6 +7353,7 @@ export class GameScene extends Phaser.Scene {
     const ll = this.city.toLatLon(w.x, w.y);
     lochSesja.powrot = { m: this.city.id, x: w.x, y: w.y + (w.sala || w.kanal ? 0 : 6), nazwa: w.misja?.nazwa ?? w.nazwa ?? (w.dom ? tr(DOM_FRAKCJE[w.dom.frakcja].nazwa) : LOCHY[w.rodzaj].nazwa) };
     lochSesja.misja = w.misja ?? null;
+    lochSesja.druzyna = w.druzyna ? {klucz:w.druzyna.klucz,gatunek:w.druzyna.gatunek} : null;
     // The tutorial owns its stable instance globally; entering the ordinary dungeon earlier never consumes it.
     const tutorialId = w.sala || w.kanal ? undefined : this.prolog?.prepareDungeon(w);
     session.tu = { m: this.city.id, x: w.x, y: lochSesja.powrot.y };
@@ -7299,7 +7371,7 @@ export class GameScene extends Phaser.Scene {
     cam.fadeOut(500, 0, 0, 0);
     if (w.dom && !w.mur) zapamietajObrys(w.seed, w.dom.rings, w.dom.drzwi);
     const dom = w.dom ? { frakcja: w.dom.frakcja, pieter: w.dom.pieter, piwnica: w.dom.piwnica, klasa: w.dom.klasa } : undefined;
-    const id = tutorialId ?? idLochu({ kanal:w.podziemie, poziom:w.kanal, sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
+    const id = tutorialId ?? (w.druzyna?.mapa ? idPoziomu(w.druzyna.mapa, w.kanal!) : undefined) ?? idLochu({ kanal:w.podziemie, poziom:w.kanal, sala: w.sala, rodzaj: w.rodzaj, seed: w.seed, lat: ll.lat, lon: ll.lon, misja: !!w.misja, skala: w.skala, dom, mur: w.mur, ...(glebia && dom ? { poziom: 0, glebia } : {}) });
     if (w.dom) nazwyLochow.set(id, tr(DOM_FRAKCJE[w.dom.frakcja].nazwa));
     if (w.misja?.nazwa ?? w.nazwa) nazwyLochow.set(id, (w.misja?.nazwa ?? w.nazwa)!);
     this.time.delayedCall(520, () => {
@@ -7361,6 +7433,7 @@ export class GameScene extends Phaser.Scene {
         if (zaslona) setTimeout(() => zaslona.zamknij(), 700);
         session.hp = porazka ? PLAYER.maxHp : this.player.hp;
         lochSesja.powrot = null;
+        lochSesja.druzyna = null;
         lochSesja.porazka = porazka;
         if (!porazka) this.walkedIn = LOCH_TEKSTY.wyszedl;
         this.game.registry.set('city', city);
@@ -7487,19 +7560,25 @@ export class GameScene extends Phaser.Scene {
       for (let q = 0; q < tab.length; q++) { sum += tab[q]; if (n < sum) return q; }
       return 4;
     };
+    const sprzet: { id:string; x:number; y:number; delay:number }[] = [];
     const przedmiot = () => {
       const r = rodziny[Math.floor(skarb.los() * rodziny.length)];
       if (!r) return;
       const q = jakosc();
       const id = PRZEDMIOTY.find((p) => p.baza === r.id && p.jakosc === q)?.id ?? r.id;
       const at = obok();
-      this.upuscPrzedmiot(at.x, at.y, id, od, opozn() + 150);
+      sprzet.push({id,x:at.x,y:at.y,delay:opozn()+150});
     };
     if (skarb.los() < LUP.przedmiot) przedmiot();
     if (skarb.los() < LUP.drugi) przedmiot();
     for (const w of profil?.lup ?? []) if (skarb.los() * 100 < w.szansa) {
       const at = obok();
       this.upuscPrzedmiot(at.x, at.y, w.id, od, opozn() + 150);
+    }
+    // Consume affix rolls after the regular loot, leaving the seeded chest contents intact.
+    for(const drop of sprzet){
+      const id=misja?drop.id:mieczZeSkrzyni(drop.id,!!U,klasa,poziomPostaci(session.exp),()=>skarb.los());
+      this.upuscPrzedmiot(drop.x,drop.y,id,od,drop.delay);
     }
     this.lupZwloka = 0;
     this.time.delayedCall(700, () => this.floatText(od.x, od.y - 6, `+${N.exp} EXP`, '#ffe08a', 1800));
@@ -7796,12 +7875,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Puts what was explored on this map into the session (saved with the game). */
-  private keepFog() {
+  keepFog() {
     if (this.loch) return; // a dungeon's fog is never kept (it is made again every visit)
     if (this.city.id === 'lublin') session.fog = this.explored.serialize();
     else {
       session.fogs[this.city.id] = this.explored.serialize();
       session.fogsZmienione.add(this.city.id);
+      // Land seen beyond this sector's line is kept by the sector it lies in (map/sektory.ts).
+      for (const [id, mgla] of this.explored.zmienioneSasiednie()) {
+        session.fogs[id] = mgla;
+        session.fogsZmienione.add(id);
+      }
     }
   }
 
@@ -8315,11 +8399,12 @@ export class GameScene extends Phaser.Scene {
     // Three rides, drawn again every half hour (content/pociagi.ts); at a big station each coachman drives one side of the world.
     const base = p.id.replace(/#\d+$/, '');
     const big = this.city.places.some((q) => q.id === `${base}#2`);
-    const side = coachSide(this.city.id, p.id, big);
+    const mapa = wlasciciel(this.city, p.door.x, p.door.y).id;
+    const side = coachSide(mapa, p.id, big);
     // Mission reward: a lasting discount, and one free ride (not a long train) at the station that gave it.
     const free = (session.flagi.przejazd ?? 0) > 0 && this.city.id === 'lublin' && p.name.includes(WOZNICA.gratisNaStacji);
     const cut = session.flagi.znizka_woznica ? 1 - WOZNICA.znizka : 1;
-    const trips: (Offer & { gratis?: boolean })[] = coachOffers(this.city.id, at, p.name, p.id, side).map((t) =>
+    const trips: (Offer & { gratis?: boolean })[] = coachOffers(mapa, at, p.name, p.id, side).map((t) =>
       free && !t.level ? { ...t, price: 0, gratis: true } : { ...t, price: Math.ceil((t.price * cut) / WOZNICA.zaokraglenie) * WOZNICA.zaokraglenie },
     );
     const title = `${this.pociagi?.ma(p) ? '🚂 Konduktor' : '🐴 Woźnica'} – ${p.name}${side ? ` (${STRONY[side]})` : ''}`;
@@ -8376,7 +8461,7 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
       // Already on this map (the scene started again): its look was drawn with the other places.
-      const fresh = this.city.addPort(key, port.nazwa, port.lat, port.lon);
+      const fresh = this.city.addPort(key, port.nazwa, port.lat, port.lon, wlasciciel(this.city, at.x, at.y).id);
       const place = fresh ?? this.city.places.find((q) => q.kind === 'port' && q.id.endsWith(`/${key}`));
       if (!place) continue;
       this.porty.set(place.id, port);
@@ -8538,7 +8623,7 @@ export class GameScene extends Phaser.Scene {
     const d = DIAMENT;
     const here = this.city.toLatLon(this.player.x, this.player.y);
     const dist = (s: { lat: number; lon: number }) => Math.hypot((s.lat - here.lat) * 111.13, (s.lon - here.lon) * 111.32 * Math.cos((here.lat * Math.PI) / 180));
-    const list = session.byl.filter((s) => s.mapId !== this.city.id || dist(s) > 1).slice(-8).reverse();
+    const list = session.byl.filter((s) => !tenSamSwiat(s.mapId, this.city.id) || dist(s) > 1).slice(-8).reverse();
     if (!list.length) {
       this.dialog({ title, text: '„Za diament zawiozę cię do każdego miasta, w którym już byłeś – ale jeszcze nigdzie ze mną nie jeździłeś.”', buttons: ['OK'], onChoose: () => {} });
       return;
@@ -8784,7 +8869,7 @@ export class GameScene extends Phaser.Scene {
     this.samouczek?.gazeciarz();
     const day = new Date().toISOString().slice(0, 10);
     let h = 0;
-    for (const ch of `${f.id}:${day}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    for (const ch of `${bezMapy(f.id)}:${day}`) h = (h * 31 + ch.charCodeAt(0)) | 0;
     const shout = tr(GAZETA.okrzyki[Math.abs(h) % GAZETA.okrzyki.length]);
     const d = newsboyDelivers(f) ? newsboyDelivery(this.city, f) : null;
     const buttons: string[] = [tr(ROZMOWA.czytaj)];
@@ -8900,7 +8985,7 @@ export class GameScene extends Phaser.Scene {
     if (f.role === 'gazeciarz') return this.newsboy(f);
     const M = MIESZKANCY;
     let h = 2166136261;
-    for (const ch of f.id + today()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    for (const ch of bezMapy(f.id) + today()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     const pick = (a: string[]) => a[(h >>> 0) % a.length];
     let hello = pick(M.powitania);
     // A town the hero hasn't been to (bug report 18): the 1st and 3rd person spoken to say where we are.
@@ -9340,7 +9425,7 @@ export class GameScene extends Phaser.Scene {
     const description = tx('W lesie lub na polu otwórz Kufer i wybierz „Śpij i zakończ grę”. Śpiwór nie zajmuje miejsca w plecaku.',
       'In a forest or field, open the Trunk and choose “Sleep and exit”. Sleeping bags take up no backpack slots.');
     // The axe: buy one, or sharpen a blunt one.
-    const toolItems = [ ...(this.sellsAxe(p) ? [item('siekiera')!] : []), item('kilof')! ].filter(it => !owns(it.id));
+    const toolItems = [ ...this.kamienWSklepie(), ...(this.sellsAxe(p) ? [item('siekiera')!] : []), item('kilof')! ].filter(it => !owns(it.id));
     const fixes = repairable().filter(id => item(id)?.miejsce === 'bron');
     const tools: [string, () => void][] = toolItems.map(it => [this.label(it), () => this.buy(it)]);
     const entries: ShopEntry[] = [
@@ -9583,7 +9668,8 @@ export class GameScene extends Phaser.Scene {
     const from = this.city.toLatLon(this.player.x, this.player.y);
     const here = t.statek ? (this.portHere()?.nazwa ?? mapName(this.city.id)) : this.stationHere();
     if (!warta) {
-      this.remember({ name: here, ...from, key: `${this.city.id}|${here}`, mapId: this.city.id, mapName: mapName(this.city.id) });
+      const mapa = wlasciciel(this.city, this.player.x, this.player.y).id;
+      this.remember({ name: here, ...from, key: `${mapa}|${here}`, mapId: mapa, mapName: mapName(mapa) });
       this.remember(t.to);
     }
     this.emitHud();
@@ -9643,8 +9729,28 @@ export class GameScene extends Phaser.Scene {
       });
   }
 
+  /**
+   * Saved spots of the neighbouring world sectors, on the map we walk on now: the line between sectors is crossed
+   * without a new scene (map/sektory.ts), so everything nearby has to be told in this map's coordinates.
+   */
+  private zMapySasiada() {
+    const st = session.story;
+    for (const o of [session.at, st.target, st.dragon, st.luska, st.proby?.gang, st.proby?.spot]) {
+      const q = o && o.m !== this.city.id && naTeMape(this.city, o.m, o);
+      if (!q) continue;
+      const f = o as { fx?: number; fy?: number };
+      if (f.fx !== undefined && f.fy !== undefined) {
+        const p = naTeMape(this.city, o.m, { x: f.fx, y: f.fy });
+        if (p) { f.fx = p.x; f.fy = p.y; }
+      }
+      o.m = this.city.id; o.x = q.x; o.y = q.y;
+    }
+    const u = wynajem.aktywny, q = u && u.mapa !== this.city.id && naTeMape(this.city, u.mapa, u);
+    if (u && q) { u.mapa = this.city.id; u.x = q.x; u.y = q.y; }
+  }
+
   private checkingBorder = false;
-  /** Walking uses exactly the same geographic owner as every form of transport. */
+  /** Only prepared maps (Lublin, the station towns) have an edge one walks over; the world goes on (map/sektory.ts). */
   private crossBorder(now: number) {
     if(mapyPortow.get(this.city.id)?.virtual)return; // A carrier hall has no walkable border with an airport.
     if (this.travelling || this.checkingBorder || demo.on || makietaWzgorz() || this.city.loch || now < this.crossAt || this.player.isDead) return;
@@ -9667,6 +9773,8 @@ export class GameScene extends Phaser.Scene {
     this.checkingBorder = true;
     void getSurfaceMap(ll.lat, ll.lon).then(async target => {
       if (!this.sys.isActive() || this.city !== source || this.travelling || this.player.isDead || target.id === source.id) return;
+      // The world is one endless map: the ground ahead is already streaming in, nothing to load again.
+      if (worldOrigin(source.id) && worldOrigin(target.id)) return;
       // A cold regional index may have arrived after the player moved. Never rewind the walk.
       if (worldOrigin(source.id)) {
         ll = source.toLatLon(this.player.x, this.player.y);
@@ -9675,6 +9783,105 @@ export class GameScene extends Phaser.Scene {
       this.walkOnto(ll, target.id === 'lublin' ? '🏰 Wchodzisz do Lublina.' : '🌍 Idziesz dalej.');
     }).catch(() => { this.crossAt = this.time.now + 10_000; })
       .finally(() => { this.checkingBorder = false; });
+  }
+
+  // ---------------------------------------------------------------- the testers' teleport stone (content/kamienTeleportacji.ts)
+
+  /** Asks the server once per login who may have the stone; the one it was given to finds it in the backpack. */
+  private async przygotujKamien() {
+    const token = session.token;
+    if (demo.on || makieta || !token) return;
+    if (kamien.token !== token) {
+      try {
+        const stan = await api.kamienTeleportacji(token);
+        if (session.token !== token) return;
+        Object.assign(kamien, { token, stan });
+      } catch { return; } // offline: asked again on the next map
+    }
+    if (kamien.stan !== 'dar' || session.flagi[KAMIEN] || !this.sys.isActive() || artilleryTransit.active) return;
+    if (!owns(KAMIEN) && !addItem(KAMIEN)) return; // a full backpack: every shop sells it, and it is tried again at the next login
+    session.flagi[KAMIEN] = 1;
+    this.gearChanged();
+    this.save(true);
+    this.time.delayedCall(4500, () => this.toast(KAMIEN_TEKSTY.prezent, 6000));
+  }
+
+  /** What stands in the way of the stone right now ('' = nothing). */
+  private kamienNie(): string {
+    if (!kamien.stan) return KAMIEN_TEKSTY.niedostepny;
+    if (this.inCombat() || this.musicState()?.combat) return tx('Nie w trakcie walki!', 'Not during combat!');
+    if (this.loch || mapyPortow.get(this.city.id)?.virtual) return tx('Najpierw wyjdź na powierzchnię.', 'Go back to the surface first.');
+    if (this.pojazd) return tx('Najpierw zsiądź.', 'Dismount first.');
+    if (this.leaving || this.travelling || this.player.isDead || this.wHali || this.nocleg || this.story.busy || this.czynnosc ||
+        this.witam || demo.on || makieta || artilleryTransit.active || loadingGame()) return tx('Nie teraz.', 'Not right now.');
+    return '';
+  }
+
+  /** „Użyj” in the backpack: coordinates as copied from Google, then the nearest place where the hero can stand. */
+  async uzyjKamienia() {
+    const nie = owns(KAMIEN) ? this.kamienNie() : KAMIEN_TEKSTY.niedostepny;
+    if (nie) return this.toast(nie, 2500);
+    if (this.scene.isPaused()) return;
+    this.scene.pause();
+    let cel: LatLon | null = null;
+    try {
+      let tekst = '', info = KAMIEN_TEKSTY.pytanie;
+      while (!cel) {
+        const t = await askText(KAMIEN_TEKSTY.okno, info, '51.2477, 22.5678', { value: tekst, ok: KAMIEN_TEKSTY.przenies, upper: false });
+        if (!t) break;
+        cel = odczytajWspolrzedne(tekst = t);
+        info = KAMIEN_TEKSTY.zle;
+      }
+    } finally {
+      this.scene.resume();
+      resetKeys();
+    }
+    // resume() is only queued here: the scene still counts as paused until the next frame.
+    if (!cel || !(this.sys.isActive() || this.sys.isPaused())) return;
+    const wciazNie = this.kamienNie();
+    if (wciazNie) return this.toast(wciazNie, 2500);
+    this.teleportuj(cel);
+  }
+
+  /** No ride, no fee, no „metres walked” (the hero is simply made anew on the other map); the hotel stays the load point. */
+  private teleportuj(cel: LatLon) {
+    const token = session.token;
+    this.travelling = true;
+    this.keepFog();
+    this.toast(KAMIEN_TEKSTY.szuka, 4000);
+    const cam = this.cameras.main;
+    cam.fadeOut(700, 0, 0, 0);
+    let czas = 0;
+    const przygotuj = async () => {
+      const w = await ladowisko(cel, getSurfaceMap);
+      if (!w) throw Error(KAMIEN_TEKSTY.brak);
+      // The landing can lie across a map border: the map that owns it takes over, like after a ride.
+      const { city, at } = await surfacePosition({ m: w.city.id, x: w.x, y: w.y });
+      await city.ensure(at.x, at.y, 420 * PX_PER_M);
+      return { city, at };
+    };
+    Promise.race([przygotuj(), new Promise<never>((_, zle) => { czas = window.setTimeout(() => zle(Error(KAMIEN_TEKSTY.dlugo)), 90_000); })])
+      .then(async ({ city, at }) => {
+        if (session.token !== token || !this.sys.isActive() || this.player.isDead) return;
+        session.arrive = { x: at.x, y: at.y };
+        session.tu = { m: city.id, x: at.x, y: at.y };
+        await prepareMap(city);
+        if (session.token !== token || !this.sys.isActive()) return;
+        saveNow(this.player.hp).catch(() => { /* saved again with the next save point */ });
+        this.walkedIn = KAMIEN_TEKSTY.jestes;
+        this.game.registry.set('city', city);
+        this.scene.stop('ui');
+        this.scene.restart();
+      })
+      .catch((e: Error) => {
+        if (session.token !== token || !this.sys.isActive()) return;
+        session.arrive = null;
+        session.tu = this.miejsceZapisu();
+        this.travelling = false;
+        cam.fadeIn(300);
+        this.toast(KAMIEN_TEKSTY.nieUdalo + e.message, 4000);
+      })
+      .finally(() => clearTimeout(czas));
   }
 
   /** Restarts the scene on another map with the hero at (lat, lon) – no coach, no fee. */
@@ -10188,6 +10395,10 @@ export class GameScene extends Phaser.Scene {
     if (u.id === 'salwa' && this.nabor?.cwiczebne) { this.toast(tx('Na treningu liczy się zwykły strzał – Salwa wyłączona.', 'Training counts plain shots only – Volley is off.'), 2500); return; }
     const bron = item(gear.equip.bron);
     if (bron?.oburacz && isBroken(bron.id)) return void this.toast(tx('Napraw broń w sklepie.', 'Repair your weapon at a shop.'), 1400);
+    if (u.id === 'uzdrowienie') {
+      if (!this.healing) return void this.toast(tx('Leczenie działa na mapie i w szczelinie.', 'Heal on the surface or in a rift.'),1500);
+      return this.healing.use();
+    }
     if (u.id === 'seria') return this.atakLina(true);
     if (!this.zaplacMocny(u.bron)) return;
     this.playerAttacks();
@@ -10330,6 +10541,7 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(aim, true);
     this.swingWeapon(aim, true);
     let landed = false;
+    const leechSwing = this.leechSwing();
     for (const e of [...this.enemies]) {
       if (e.isDead || e.inAir || e.peaceful) continue;
       const dx = e.x - this.player.x, dy = e.y - (this.player.y + 2);
@@ -10339,7 +10551,7 @@ export class GameScene extends Phaser.Scene {
       landed = true;
       const hpPrzed = e.hp;
       const zrodla = losujAtak(undefined);
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * WALKA.mocnyMnoznikLive, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * WALKA.mocnyMnoznikLive, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, WALKA.miecz.ogluszenieMs);
     }
     if (landed) {
@@ -10487,12 +10699,13 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(Math.atan2(this.player.facing.y, this.player.facing.x), true, true);
     this.swingWeapon(Math.atan2(this.player.facing.y, this.player.facing.x), true);
     let landed = false;
+    const leechSwing = this.leechSwing();
     for (const e of [...this.enemies]) {
       if (e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
       const zrodla = losujAtak(undefined);
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * Z.mnoznik, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * Z.mnoznik, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
     }
     if (landed) {
       this.wearWeapon(gear.equip.bron);
@@ -10956,7 +11169,7 @@ export class GameScene extends Phaser.Scene {
     const groups: [Przedmiot['miejsce'], Przedmiot['rodzaj']?][] =
       where === 'biblioteka' ? [['bron', 'magia'], ['dystans', 'magia'], ['helm'], ['zbroja']] : [['bron'], ['bron', 'luk'], ['dystans'], ['dystans', 'luk'], ['zbroja'], ['helm'], ['buty']];
     for (const [miejsce, rodzaj] of groups) {
-      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.oburacz && !p.narzedzie && !p.stroj);
+      const all = PRZEDMIOTY.filter((p) => (!p.baza || p.baza === p.id) && p.miejsce === miejsce && p.rodzaj === rodzaj && p.cena > 0 && (p.gdzie ?? 'sklep') === where && !p.szklany && !p.oburacz && !p.narzedzie && !p.pomoc && !p.stroj);
       if (miejsce === 'helm') {
         // Headwear is also about looks: every one not owned yet is on offer.
         out.push(...all.filter((p) => !owns(p.id)));
@@ -10967,16 +11180,23 @@ export class GameScene extends Phaser.Scene {
       const next = all.filter((p) => p.moc > best).sort((a, b) => a.moc - b.moc)[0];
       if (next) out.push(next);
     }
+    if (where === 'biblioteka') out.push(...PRZEDMIOTY.filter(p => p.pomoc && !owns(p.id)));
     // A side branch: the glass sword, always on offer while not owned.
     if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && (p.gdzie ?? 'sklep') === 'sklep' && p.cena > 0 && !owns(p.id)));
     return out;
   }
 
   private label(p: Przedmiot) {
+    if (p.uzycie) return `${p.nazwa} – ${this.cenaDla(p)} monet`;
     const what = p.miejsce === 'bron' ? weaponRows(p, 'buy')[0].join(' ') : p.rodzaj === 'magia' ? `czary +${p.moc}` : p.rodzaj === 'luk' ? `strzały +${p.moc}` : `pancerz ${p.moc}`;
     return `${p.nazwa} – ${this.cenaDla(p)} monet (${what})`;
   }
 
+
+  /** Every shop sells the teleport stone, but only to the testers the server names. */
+  private kamienWSklepie(): Przedmiot[] {
+    return kamien.stan && kamien.token === session.token && !owns(KAMIEN) ? [item(KAMIEN)!] : [];
+  }
 
   private shopStock(p: CityPlace) {
     const offers = this.offers('sklep');
@@ -10984,7 +11204,7 @@ export class GameScene extends Phaser.Scene {
       for (const o of this.offers('biblioteka')) if (!offers.some(q => q.id === o.id)) offers.unshift(o);
     }
     if (this.sellsAxe(p) && !ownsAxe()) offers.unshift(item('siekiera')!);
-    return offers;
+    return [...this.kamienWSklepie(), ...offers];
   }
 
   private openShop(p: CityPlace, _legacyTab = 0) {
@@ -11147,7 +11367,7 @@ export class GameScene extends Phaser.Scene {
     const survey = known ? null : mapMissionForLibrary(this.city, p);
     // A finished survey from any library can be handed in here.
     const report = this.missions.find((rm) => rm.m.dowolnaBiblioteka && missionState(rm.m) === 'goal');
-    const surveyBtn = report ? `📜 Oddaj relację: ${report.m.tytul}` : known ? `🗺 ${known.m.tytul}` : survey ? `🗺 ${survey.tytul} (+${survey.doswiadczenie} EXP)` : null;
+    const surveyBtn = report ? `📜 ${tx('Oddaj szkic', 'Hand in sketch')}: ${report.m.tytul}` : known ? `🗺 ${known.m.tytul}` : survey ? `🗺 ${survey.tytul} (+${survey.doswiadczenie} EXP)` : null;
     const riddleBtn = left > 0 ? `🧩 Zagadka naukowca (zostały ${left})` : '🧩 Zagadki na dziś wyczerpane';
     const mapBtn = this.mamMapePodroznika() ? null : `🗺 Przepisz dworce z mapy – ${MAPA_PODROZNIKA.cena} 💰`;
     this.shopDialog(p, {
@@ -11476,7 +11696,7 @@ export class GameScene extends Phaser.Scene {
         title: who,
         // Owner 7 Oct 2026: no reward told when a quest is offered – only the explorers' (library) survey says it, so the player knows how far it sends him.
         text: m.opis + (m.dowolnaBiblioteka ? `\n\n${this.rewardText(m)}.` : '') + (m.wymaga?.zabierz && m.wymaga.przedmiot ? `\n\n(Oddajesz: ${item(m.wymaga.przedmiot)?.nazwa ?? m.wymaga.przedmiot})` : ''),
-        buttons: [tx('Przyjmuję','Accept'), tx('Nie teraz','Not now')],
+        buttons: [m.przyjmij ?? tx('Przyjmuję','Accept'), tx('Nie teraz','Not now')],
         onChoose: (i) => {
           if (i !== 0 || this.questsFull()) return;
           const w = m.wymaga;
@@ -11583,7 +11803,11 @@ export class GameScene extends Phaser.Scene {
         if (m.flaga === 'znizka_woznica' && !session.flagi.znizka_woznica) {
           session.flagi.znizka_woznica = 1;
           session.flagi.przejazd = (session.flagi.przejazd ?? 0) + 1;
-          this.time.delayedCall(2600, () => this.toast(`🐴 Zniżka u woźniców: −${Math.round(WOZNICA.znizka * 100)}% na zawsze, a na dworcu ${WOZNICA.gratisNaStacji} jeden kurs gratis!`, 4000));
+          const discount = Math.round(WOZNICA.znizka * 100);
+          this.time.delayedCall(2600, () => this.toast(tx(
+            `🐴 Od teraz u woźniców płacisz o ${discount}% mniej. Jeden kurs ze stacji ${WOZNICA.gratisNaStacji} masz za darmo.`,
+            `🐴 You now get ${discount}% off coach fares and one free ride from ${WOZNICA.gratisNaStacji} station.`,
+          ), 4000));
         }
         setMissionState(m, 'done');
         this.plainAgain(m.id);
@@ -11634,6 +11858,8 @@ export class GameScene extends Phaser.Scene {
       this.etapy.begin(rm);
     };
     if (m.scenariusz && said && z.typ === 'decyzja') z.komunikat = said;
+    // The chosen newspaper note is the ending itself. Keep it with the pending job until payment.
+    if (last && m.naMiejscu && z.typ === 'decyzja' && !m.zakonczenie && said) m.zakonczenie = said;
     const gave = z.daje?.length ? `\n\n📜 ${tx('Masz', 'You have')}: ${z.daje.join(', ')}` : '';
     // The closing words (komunikat), then the next stage. One-stage missions keep their old messages.
     if (m.etapy?.length && (z.komunikat || gave)) this.dialog({ ...z.dialogueMeta, title: m.tytul, text: `${z.komunikat ?? ''}${gave}`.trim(), buttons: [tx('Dalej','Next')], onChoose: after });
@@ -11731,7 +11957,7 @@ export class GameScene extends Phaser.Scene {
         if (live()) {
           if (this.goalHinted !== rm.m.id) {
             this.goalHinted = rm.m.id;
-            this.toast(tx(`👆 Jesteś na miejscu – naciśnij AKCJA lub ${skroty.akcja}, żeby: ${rm.m.tytul}`, `👆 You are here – press ACT or E to: ${rm.m.tytul}`), 3200);
+            this.toast(tx(`👆 ${z.cel} · AKCJA lub ${skroty.akcja}`, `👆 ${z.cel} · ACT or ${skroty.akcja}`), 3200);
           }
           continue;
         }
@@ -11749,6 +11975,28 @@ export class GameScene extends Phaser.Scene {
     if (!multi && z.komunikat && !rm.m.naMiejscu) {
       setMissionState(rm.m, 'goal');
       this.refreshMarkers();
+      if (rm.m.dowolnaBiblioteka) {
+        // Choose once, at the end of the survey. Passing a different library must not retarget the arrow.
+        const distance = (p: CityPlace) => Math.hypot(p.door.x - this.player.x, p.door.y - this.player.y);
+        const nearest = this.city.places.filter(p => p.kind === 'library')
+          .reduce<CityPlace | null>((a, p) => !a || distance(p) < distance(a) ? p : a, null);
+        const choice = nearest && nearest.id !== rm.m.placeId ? nearest : null;
+        this.dialog({
+          title: `🗺 ${rm.m.tytul}`,
+          text: z.komunikat
+            + (choice ? tx(`\n\nNajbliższa biblioteka: ${choice.name}. Dokąd ma prowadzić strzałka?`, `\n\nNearest library: ${choice.name}. Where should the arrow point?`) : ''),
+          buttons: choice ? [tx('Do najbliższej', 'Nearest library'), tx('Do zleceniodawcy', 'Original library')] : [tx('Wracam', 'Head back')],
+          onChoose: i => {
+            if (choice && i === 0) {
+              const { lat, lon } = this.city.toLatLon(choice.door.x, choice.door.y);
+              rm.m.wskazanaBiblioteka = { lat, lon, nazwa: choice.name };
+            }
+            this.emitHud();
+            void this.save();
+          },
+        });
+        return;
+      }
       this.dialog({ title: `🗺 ${rm.m.tytul}`, text: z.komunikat, buttons: [tx('Wracam!', 'Heading back!')], onChoose: () => this.emitHud() });
     } else this.completeStage(rm, tx('Dotarłeś! ', 'You made it! '));
   }
@@ -11840,9 +12088,11 @@ export class GameScene extends Phaser.Scene {
         return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text,pos:null,color:'#ffb35c'}];
       }
       if(this.loch.plan.kanal){
-        const ile=this.posilki?.pozostalo??0;
+        const jama=lochSesja.druzyna?this.surface?.poziomJamy:undefined;
+        if(lochSesja.druzyna && !jama?.wczytany)return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text:'…',pos:null,color:'#ffb35c'}];
+        const ile=jama?jama.zostalo:this.posilki?.pozostalo??0;
         const text=ile?TEKSTY_WEJSC[this.loch.plan.kanal].zostalo()+' · '+ile
-          :this.posilki?.moznaNizej?tx('Zejdź niżej w najdalszej komnacie.','Go down in the farthest chamber.'):tx('To już wszyscy. Wróć na górę wejściem.','That was everyone. Go back up the way you came.');
+          :this.podNizej?tx('Zejdź niżej w najdalszej komnacie.','Go down in the farthest chamber.'):tx('To już wszyscy. Wróć na górę wejściem.','That was everyone. Go back up the way you came.');
         return [{id:'loch',main:false,title:this.loch.nazwaPoziomu,text,pos:null,color:'#ffb35c'}];
       }
       const n = this.loch.zostalo;
@@ -12210,9 +12460,10 @@ export class GameScene extends Phaser.Scene {
         const pos = foes.length ? foes.reduce((a, b) => (dist(a) < dist(b) ? a : b)) : thing ?? rm.target;
         out.push({ ...q, text: `${part}${z.cel}${this.etapy.progress(rm.m.id)}${clock}`, pos: { x: pos.x, y: pos.y } });
       } else if (st === 'goal' && rm.m.dowolnaBiblioteka) {
-        const lib = this.city.places.filter((p) => p.kind === 'library').reduce<CityPlace | null>((a, p) => (!a || dist(p.door) < dist(a.door) ? p : a), null);
-        out.push({ ...q, text: `Oddaj relację w bibliotece${lib ? `: ${lib.name}` : ''}`, pos: lib ? lib.door : rm.door });
-      } else if (st === 'goal') out.push({ ...q, text: `Wróć do: ${rm.m.adres}`, pos: rm.door });
+        const lib = rm.m.wskazanaBiblioteka;
+        const pos = lib ? resolvePlace(this.city, lib) : rm.door;
+        out.push({ ...q, text: `${tx('Oddaj szkic', 'Hand in sketch')}: ${lib?.nazwa ?? rm.m.adres}`, pos });
+      } else if (st === 'goal') out.push({ ...q, text: tx(`Wróć do: ${rm.m.adres}`, `Return to: ${rm.m.adres}`), pos: rm.door });
     }
     // Accepted elsewhere stays in the journal, with no arrow on this map.
     for (const m of Object.values(session.gen)) {
@@ -12359,7 +12610,7 @@ export class GameScene extends Phaser.Scene {
       ochronaM: this.player.ochronaM,
       street: this.city.streetNear(this.player.x, this.player.y),
       pogoda: weatherLabel(this.folk.noc),
-      quests: quests.map(({ id, text, pos, waypoint, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : waypoint ?? pos, color, main })),
+      quests: quests.map(({ id, text, pos, arrowLift, color, main }) => ({ text, pos: session.bezStrzalki.includes(id) ? null : pos, arrowLift, color, main })),
       potions: this.potions(),
       fruit: totalFruit(),
       fruitPerHeal: this.fruitPerHeart(),

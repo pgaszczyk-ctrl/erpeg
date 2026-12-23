@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import type { CityMap } from '../map/CityMap';
 import { hash } from '../gen/wspolne';
+import { kluczKratki, kratki, type Kratka } from '../map/sektory';
 
 export const PTAKI = {
   komorkaPx: 80,
@@ -85,8 +86,8 @@ export class Ptaki {
     return null;
   }
 
-  private komorka(cx: number, cy: number) {
-    const k = `${cx},${cy}`;
+  private komorka(q: Kratka) {
+    const { cx, cy, kx, ky } = q, k = kluczKratki(this.city, q);
     if (this.komorki.has(k)) return this.komorki.get(k)!;
     const K = PTAKI.komorkaPx;
     // Not cached until the map there is loaded (else an unloaded tile would say „no field” for good).
@@ -94,9 +95,9 @@ export class Ptaki {
     let v: { g: Gatunek; x: number; y: number } | null = null;
     // A few tries per cell, so small squares get their pigeons too.
     for (let i = 0; i < 6 && !v; i++) {
-      const x = (cx + 0.15 + 0.7 * hash(cx, cy, 31 + i * 7)) * K, y = (cy + 0.15 + 0.7 * hash(cx, cy, 32 + i * 7)) * K;
+      const x = (cx + 0.15 + 0.7 * hash(kx, ky, 31 + i * 7)) * K, y = (cy + 0.15 + 0.7 * hash(kx, ky, 32 + i * 7)) * K;
       const g = this.gatunekW(x, y);
-      if (g) v = hash(cx, cy, 33) < PTAKI[g].szansa ? { g, x, y } : null;
+      if (g) v = hash(kx, ky, 33) < PTAKI[g].szansa ? { g, x, y } : null;
       if (g) break;
     }
     if (this.komorki.size > 20000) this.komorki.clear();
@@ -104,15 +105,15 @@ export class Ptaki {
     return v;
   }
 
-  private zrobStado(id: string, cx: number, cy: number, v: { g: Gatunek; x: number; y: number }, now: number): Stado {
+  private zrobStado(id: string, { kx, ky }: Kratka, v: { g: Gatunek; x: number; y: number }, now: number): Stado {
     const P = PTAKI[v.g], key = teksturaPtakow(this.scene, v.g);
-    const n = P.ile[0] + Math.floor(hash(cx, cy, 34) * (P.ile[1] - P.ile[0] + 1));
+    const n = P.ile[0] + Math.floor(hash(kx, ky, 34) * (P.ile[1] - P.ile[0] + 1));
     const ptaki: Ptak[] = [];
     for (let i = 0; i < n * 3 && ptaki.length < n; i++) {
-      const a = hash(cx, cy, 40 + i) * Math.PI * 2, r = P.kolo * Math.sqrt(hash(cx, cy, 80 + i));
+      const a = hash(kx, ky, 40 + i) * Math.PI * 2, r = P.kolo * Math.sqrt(hash(kx, ky, 80 + i));
       const x = v.x + Math.cos(a) * r, y = v.y + Math.sin(a) * r * 0.7;
       if (this.gatunekW(x, y) !== v.g) continue;
-      const img = this.scene.add.image(x, y, key, 0).setOrigin(0.5, 1).setScale(0.5).setDepth(y).setFlipX(hash(cx, cy, 120 + i) < 0.5);
+      const img = this.scene.add.image(x, y, key, 0).setOrigin(0.5, 1).setScale(0.5).setDepth(y).setFlipX(hash(kx, ky, 120 + i) < 0.5);
       ptaki.push({ img, x, y, stan: 'ziemia', od: now, do: 0, ax: x, ay: y, bx: x, by: y, zmianaAt: now + Math.random() * 1500, klatka: 0 });
     }
     return { id, g: v.g, x: v.x, y: v.y, ptaki, strach: 0 };
@@ -143,14 +144,13 @@ export class Ptaki {
       this.blok = blok;
       this.niegotowe = false;
       const K = PTAKI.komorkaPx, R = PTAKI.promienPx, chce = new Set<string>();
-      for (let cy = Math.floor((hy - R) / K); cy <= Math.floor((hy + R) / K); cy++)
-        for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++) {
-          const v = this.komorka(cx, cy);
-          if (!v) continue;
-          const id = `${this.city.id}:${cx},${cy}`;
-          chce.add(id);
-          if (!this.stada.has(id)) this.stada.set(id, this.zrobStado(id, cx, cy, v, now));
-        }
+      for (const q of kratki(this.city, K, hx - R, hy - R, hx + R, hy + R)) {
+        const v = this.komorka(q);
+        if (!v) continue;
+        const id = `${q.id}:${q.kx},${q.ky}`;
+        chce.add(id);
+        if (!this.stada.has(id)) this.stada.set(id, this.zrobStado(id, q, v, now));
+      }
       for (const [id, s] of this.stada) if (!chce.has(id)) { for (const p of s.ptaki) p.img.destroy(); this.stada.delete(id); }
     }
     const g = this.cienie;

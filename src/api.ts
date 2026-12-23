@@ -258,6 +258,8 @@ export const api = {
   arenaRywal: (token: string, snap: DuchAreny) => rpc<RywalAreny>('arena_rywal', { p_token: token, p_snap: snap }),
   arenaWynik: (token: string, bilet: string, wygrana: boolean) =>
     rpc<{ punkty?: number; delta?: number; wygrane?: number; przegrane?: number; blad?: string }>('arena_wynik', { p_token: token, p_bilet: bilet, p_wygrana: wygrana }),
+  /** The testers' teleport stone: 'dar' = lies in the backpack, 'sklep' = sold in shops, null = not for this character. */
+  kamienTeleportacji: (token: string) => rpc<'dar' | 'sklep' | null>('kamien_teleportacji', { p_token: token }),
   arenaListy: (token: string) => rpc<{ dzien: string; walk: number; wygranych: number }[]>('arena_listy', { p_token: token }),
   arenaOdbierz: (token: string, dzien: string) => rpc<number>('arena_odbierz', { p_token: token, p_dzien: dzien }),
   arenaRanking: (token: string) => rpc<{ top: { name: string; poziom: number; punkty: number; wygrane: number; przegrane: number }[];

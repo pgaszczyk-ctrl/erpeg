@@ -1,5 +1,6 @@
 import { CityMap, PX_PER_M as m, distToPolyline } from './CityMap';
 import { rng } from '../rng';
+import { kto } from './sektory';
 import range from './zasieg-stad.json';
 
 const chamois = new Set(range.chamois);
@@ -110,9 +111,11 @@ export class Ground {
 }
 export function generate(city: CityMap, i: number, j: number): Herd | null {
   const tr = city.terrain;
+  // The cell's own numbers in the sector that owns it: the same herd whichever map it is seen from.
+  const { kx, ky } = kto(city, cell, i, j);
   // Thin suitable cells independently of the member RNG. Avoid a herd on every ledge.
-  if (!tr || city.loch || rng(Math.imul(i, 73856093) ^ Math.imul(j, 19349663))() >= 0.25) return null;
-  const r = rng(Math.imul(i, 83492791) ^ Math.imul(j, 19349663) ^ 0x42c7f),
+  if (!tr || city.loch || rng(Math.imul(kx, 73856093) ^ Math.imul(ky, 19349663))() >= 0.25) return null;
+  const r = rng(Math.imul(kx, 83492791) ^ Math.imul(ky, 19349663) ^ 0x42c7f),
     ox = (i + 0.5) * cell,
     oy = (j + 0.5) * cell;
   const { lat, lon } = city.toLatLon(ox, oy),

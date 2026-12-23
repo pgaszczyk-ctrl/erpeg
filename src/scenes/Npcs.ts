@@ -4,9 +4,10 @@ import { bezPajakow } from '../ustawieniaGracza';
 import Phaser from 'phaser';
 import { TEX } from '../art';
 import { hdOn, fitHd, hdFolkLooks, personOf, ensureHd } from '../sprites';
-import type { CityMap } from '../map/CityMap';
+import type { CityMap, Place } from '../map/CityMap';
 import { PX_PER_M } from '../map/CityMap';
 import { rng } from '../rng';
+import { srodekMapy } from '../map/sektory';
 import {
   POZIOMY, MADRALE, SZANSA_NA_RACHUNEK, SZANSA_NA_LOGICZNA, MADRALA_CO_ILE_MIEJSC, MADRALA_ODLEGLOSC_M, type Zagadka,
 } from '../content/zagadki';
@@ -241,7 +242,17 @@ export function riddleFor(npc: Npc, day: string, age: number, seen: Record<strin
 export class Npcs {
   readonly list: Npc[] = [];
 
-  constructor(private scene: Phaser.Scene, city: CityMap, day: string) {
+  /** World maps: schools and churches come with their tiles; each one decides by itself, once the ground round it is in. */
+  private czekaja: Place[] = [];
+  private nast = 0;
+
+  constructor(private scene: Phaser.Scene, private city: CityMap, private day: string) {
+    if (srodekMapy(city.id)) {
+      this.czekaja = city.places.filter((p) => p.kind === 'school' || p.kind === 'church');
+      const koniec = city.onPlaces((l) => this.czekaja.push(...l.filter((p) => p.kind === 'school' || p.kind === 'church')));
+      scene.events.once('shutdown', () => koniec());
+      return;
+    }
     const r = rng(hash(`npcs:${city.id === 'lublin' ? '' : city.id}${day}`));
     const spots = city.places.filter((p) => p.kind === 'school' || p.kind === 'church');
     const dist = MADRALA_ODLEGLOSC_M * PX_PER_M;
@@ -261,8 +272,36 @@ export class Npcs {
     });
   }
 
+  /** The riddle-giver of one school or church of a world map, or null (the same for everyone, whichever map it is seen from). */
+  private przy(p: Place): Npc | null {
+    const { city } = this;
+    const r = rng(hash(`npcs:${p.id}${this.day}`));
+    if (Math.floor(r() * MADRALA_CO_ILE_MIEJSC) !== 0) return null;
+    for (let t = 0; t < 40; t++) {
+      const a = r() * Math.PI * 2, d = MADRALA_ODLEGLOSC_M * PX_PER_M * (0.9 + r() * 0.2);
+      const x = p.door.x + Math.cos(a) * d, y = p.door.y + Math.sin(a) * d;
+      if (!city.roadAt(x, y) || city.isBlocked(x, y) || city.isBlocked(x, y + 5)) continue;
+      const who = MADRALE[Math.floor(r() * MADRALE.length)];
+      return { id: `npc-${p.id}`, x, y, name: who.imie, greeting: who.powitanie, female: who.k, difficulty: Math.floor(r() * 3) - 1 };
+    }
+    return null;
+  }
+  private dojrzale(px: number, py: number) {
+    const now = this.scene.time.now, R = MADRALA_ODLEGLOSC_M * 1.15 * PX_PER_M;
+    if (!this.czekaja.length || now < this.nast) return;
+    this.nast = now + 1000;
+    const i = this.czekaja.findIndex(({ door: d }) => Math.abs(d.x - px) < R + 500 && Math.abs(d.y - py) < R + 500 &&
+      this.city.ready({ x0: d.x - R, y0: d.y - R, x1: d.x + R, y1: d.y + R }));
+    if (i < 0) return;
+    const [p] = this.czekaja.splice(i, 1);
+    const n = this.przy(p);
+    if (n) this.list.push(n);
+    this.nast = 0;
+  }
+
   /** Shows the ones near the hero (sprites are made on the way), hides the rest. */
   update(px: number, py: number, isVisible: (x: number, y: number) => boolean, answered: (n: Npc) => boolean) {
+    this.dojrzale(px, py);
     for (const n of this.list) {
       const near = Math.abs(n.x - px) < 400 && Math.abs(n.y - py) < 400;
       if (near && !n.sprite) {

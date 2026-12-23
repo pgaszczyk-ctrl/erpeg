@@ -33,13 +33,16 @@
 .m-podium.obracam {cursor:grabbing}
 .m-podium:focus-visible {outline:2px solid #efc67b;outline-offset:-3px}
 .m-podium canvas {pointer-events:none}
-.m-portret-akcje {display:grid;grid-template-columns:minmax(0,1fr) 16% 16%;border-top:1px solid #755b3b}
+.m-portret-akcje {display:grid;grid-template-columns:minmax(0,1fr) repeat(3,15%);border-top:1px solid #755b3b}
+.m-portret-akcje.m-zarost {grid-template-columns:minmax(0,1fr) repeat(4,13%)}
+#menu .m-portret-akcje button[hidden] {display:none}
 #menu .m-portret-akcje .m-plec {display:contents}
 .m-portret-akcje .m-plec>span {display:none}
 .m-portret-akcje .m-plec>small {grid-column:1/-1;grid-row:2;padding:4px 6px;background:#231b16}
 #menu .m-portret-akcje .m-plec-rzad {gap:0;min-width:0}
 #menu .m-portret-akcje button {min-width:0;min-height:42px;padding:4px 1px;border:0;border-left:1px solid #89683f;box-shadow:none;border-radius:0;color:#ffe8b0;font-size:15px;line-height:1.15;background:#192d3e}
 #menu .m-portret-akcje button[data-akcja] {font:21px/1 system-ui,sans-serif}
+#menu .m-portret-akcje svg {width:min(22px,90%);display:block;margin:auto}
 #menu .m-portret-akcje button[data-akcja=los] {font-size:28px}
 #menu .m-portret-akcje button:first-child {border-left:0}
 #menu .m-portret-akcje button:hover {background:#334952}

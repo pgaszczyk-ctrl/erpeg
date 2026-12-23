@@ -46,6 +46,7 @@ export function battle(game:GameScene,initial:Run,seat:string,hud:HTMLElement,le
   });
   const brush=painter(g),front=painter(energy);
   let run=initial,stamp=performance.now(),seen=0,paint=-100,notice='',num=run.squad[seat].last;
+  game.events.emit('aid-run',initial.id,(key:string)=>run.squad[key] ? world(run.squad[key]) : undefined);
   const blows:{seq:number;idx:number;damage:number;confirm:(amount:number)=>void}[]=[];
   const rnd=random(run.seed);
   const enemies=[run,...run.mobs].map((state,i)=>{
@@ -128,7 +129,11 @@ export function battle(game:GameScene,initial:Run,seat:string,hud:HTMLElement,le
       return;
     }
     if(flor){
-      const label=attacksFlor(brush,m,now,pos,damage=>game.gryzelHurt(at,damage+Math.floor(run.level*.12),true));
+      const label=attacksFlor(brush,m,now,pos,damage=>{
+        const before=game.player.hp;
+        game.gryzelHurt(at,damage+Math.floor(run.level*.12),true);
+        game.events.emit('aid-wound',run.id,m.seq,before-game.player.hp);
+      });
       panel.battle(demonName(id,lang),run.hp,run.max,label,0);
       return;
     }
@@ -145,6 +150,7 @@ export function battle(game:GameScene,initial:Run,seat:string,hud:HTMLElement,le
       if(hit<500&&pose.shapes.some(s=>danger(s,pos))){
         const before=game.player.hp;
         game.gryzelHurt(at,attack[2]+Math.floor(run.level*.3),oby?m.attack===0||m.attack===2:[0,1,2,6].includes(m.attack));
+        game.events.emit('aid-wound',run.id,m.seq,before-game.player.hp);
         if(!oby&&m.attack===3){
           drain=recordDrain(m.seq,t,pos,before,knockedOut?0:game.player.hp);
           if(drain)pending=drain;
@@ -205,6 +211,6 @@ export function battle(game:GameScene,initial:Run,seat:string,hud:HTMLElement,le
     },
     drop:panel.drop,scroll:panel.scroll,
     status(text:string){notice=text;panel.result(text)},
-    close(){brood?.close();game.events.off('prerender',upright);game.events.off('render',restore);restore();game.events.off('astral-retreat',defeat);game.events.off('update',frameUpdate);g.destroy();energy.destroy();game.textures.remove(key)}
+    close(){game.events.emit('aid-run');brood?.close();game.events.off('prerender',upright);game.events.off('render',restore);restore();game.events.off('astral-retreat',defeat);game.events.off('update',frameUpdate);g.destroy();energy.destroy();game.textures.remove(key)}
   };
 }
