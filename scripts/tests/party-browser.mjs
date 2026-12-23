@@ -141,6 +141,7 @@ async function login(name,url,mobile) {
       const signature=fn==='party_frame_d05'?'$3::uuid,$4::jsonb':fn==='party_rewards_d06'?'$3::uuid,$4::jsonb':'$3::jsonb,$4::jsonb,$5::text';
       const result=await db.query('select public.'+fn+'($1,$2,'+signature+') as snap',[q.p_token,realm,...params]);
       json=result.rows[0].snap;
+      if(process.env.PARTY_PODZIEMIA && fn==='party_frame_d05')q.p_commands.forEach((c,i)=>{if(c.op==='start'||c.op==='reset')console.log(name,c.op,c.wave,c.groupKey,json?.[i]?.error??'ok',c.enemies?.length)});
       if(fn==='party_save_d06')network.saves++;
       if(astral&&fn!=='party_frame_d05') console.log(fn,name);
       network.calls++;network.bytes+=JSON.stringify(json).length+JSON.stringify(q).length;
@@ -321,6 +322,11 @@ async function check() {
     const [remoteB,remoteA]=await Promise.all([waitPeer(a,'Arceus'),waitPeer(b,'Jam')]);
     console.log('visible',remoteB,remoteA);
     await shot(a,'world-PC'); await shot(b,'world-phone');
+    if(process.env.PARTY_PODZIEMIA){
+      await (await import('./party-podziemia-browser.mjs')).podziemia(a,b,shot,network,db);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(process.env.PARTY_COMBAT){
       await (await import('./party-combat-browser.mjs')).fight(a,b,shot,network,db);
       assert(network.saves>=2);
