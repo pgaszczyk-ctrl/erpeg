@@ -47,8 +47,8 @@ export interface Przedmiot {
   oburacz?: 'miecz' | 'topor' | 'mlot' | 'lina';
   /** What a ranged weapon shoots (default arrows). */
   amunicja?: Amunicja;
-  /** Źródło przedmiotu. Dla łupu cena służy wycenie i naprawom. */
-  gdzie?: 'sklep' | 'biblioteka' | 'lup';
+  /** Źródło przedmiotu. Dla łupu i nagród (nie do kupienia) cena służy wycenie i naprawom. */
+  gdzie?: 'sklep' | 'biblioteka' | 'lup' | 'nagroda';
   /**
    * Moc specjalna (przedmioty mityczne, tylko z tajnych haseł):
    * 'swiatlo' = świeci i widać dalej, 'pioruny' = sam razi pioruny wrogów w pobliżu,
@@ -142,7 +142,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'mlot_dwureczny', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 17000, wytrzymalosc: 1100,
     get nazwa() { return tx('Młot dwuręczny', 'Warhammer'); },
     get opis() { return tx('Zaczyna od uderzenia w ziemię. Wir trafia wszystkich dookoła.', 'Opens with a ground slam. Whirlwind hits everyone around you.'); } },
-  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, zywiol: 'piorun',
+  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, zywiol: 'piorun', gdzie: 'nagroda',
     get nazwa() { return tx('Młot burzowy', 'Storm hammer'); },
     get opis() { return tx('Błękitny kryształ jarzy się w ciemnej stali. Ciosy i Wir niosą obrażenia od pioruna.', 'A blue crystal glows in dark steel. Strikes and Whirlwind deal lightning damage.'); } },
   { id: 'rope_dart', miejsce: 'bron', oburacz: 'lina', moc: 7, cena: 6000, wytrzymalosc: 900,

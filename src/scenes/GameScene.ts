@@ -10908,7 +10908,7 @@ export class GameScene extends Phaser.Scene {
       if (next) out.push(next);
     }
     // A side branch: the glass sword, always on offer while not owned.
-    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && p.gdzie !== 'lup' && p.cena > 0 && !owns(p.id)));
+    if (where === 'sklep') out.push(...PRZEDMIOTY.filter((p) => (p.szklany || p.oburacz) && (p.gdzie ?? 'sklep') === 'sklep' && p.cena > 0 && !owns(p.id)));
     return out;
   }
 

@@ -81,3 +81,12 @@ assert.equal(sellGoodsKind('drewno', 3), 3 * 12);
 assert.equal(gear.bag[0].counts.chrust, 1);
 assert.deepEqual(gear.bag[1].counts, { drewno: 1 });
 console.log('PASS: quantity validation, one kind across mixed stacks, stale stock, wood and brushwood');
+{
+  // Młot burzowy to nagroda (23 XII 2026): oferta sklepu bierze tylko dwuręczne z gdzie = sklep.
+  const { PRZEDMIOTY } = await import(path.join(root, 'content/przedmioty.js'));
+  const src = readFileSync('src/scenes/GameScene.ts', 'utf8');
+  const filtr = src.match(/PRZEDMIOTY\.filter\((\(p\) => \(p\.szklany \|\| p\.oburacz\).*)\)\);/)[1];
+  const oferta = PRZEDMIOTY.filter(new Function('owns', `return ${filtr}`)(() => false)).map(p => p.id);
+  assert.deepEqual(oferta.sort(), ['miecz_dwureczny', 'mlot_dwureczny', 'rope_dart', 'szklany_miecz', 'topor_dwureczny']);
+  console.log('PASS: storm hammer is not for sale');
+}
