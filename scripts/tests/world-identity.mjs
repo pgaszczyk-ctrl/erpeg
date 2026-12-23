@@ -31,7 +31,7 @@ const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, s
     return { ok: true, json: async () => raw };
   },
 });
-for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts', 'src/map/world.ts', 'src/travel.ts'])
+for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts','src/map/przejazdy.ts', 'src/map/world.ts', 'src/travel.ts'])
   vm.runInContext(source(p), ctx, { filename: p });
 ctx.useWorldSource({});
 await ctx.loadWorld();

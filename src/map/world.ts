@@ -17,6 +17,7 @@ import { Crossings, type Span } from './poziomy';
 import { Terrain } from './terrain';
 import { WORLD_ARCHIVE } from './worldRules';
 import { SZOPY } from '../content/budynki';
+import { przejazdy, type Droga } from './przejazdy';
 import { CityMap, PX_PER_M, type Building, type Place, type SourceSpan, type RawTile, type WorldLoader } from './CityMap';
 
 /** The bucket holding the immutable world map archives (not stored in the repository). */
@@ -478,6 +479,7 @@ function worldLoader(map: CityMap): WorldLoader {
       }
     });
     const named: { pts: number[][]; name: string }[] = [];
+    const drogi: Droga[] = [];
     each('roads', (f, i, pr) => {
       if (f.type !== 2) return;
       const p = f.properties;
@@ -503,12 +505,13 @@ function worldLoader(map: CityMap): WorldLoader {
         }
         if(tunnel)return;
         const flags=bridge?1:0;
+        if (kind !== 'rail' && kind !== 'tram' && kind !== 'platform') drogi.push({ kind, bridge, pts });
         out.l.push([idOf(2, i * 8 + (j & 7)), kind, flags, flat(pts), (p.name as string) || 0]);
         if (p.name && kind !== 'rail' && kind !== 'tram') named.push({ pts, name: String(p.name) });
       });
     });
     // Buildings, then their house numbers (with the nearest named street).
-    const blds: { rings: number[][][]; box: number[]; addr: string[]; levels: number; id: number; architecture: Building['architecture'] }[] = [];
+    const blds: { rings: number[][][]; box: number[]; addr: string[]; levels: number; id: number; architecture: Building['architecture']; feature?: number; warstwa: number }[] = [];
     const nums: { x: number; y: number; n: string }[] = [];
     each('buildings', (f, i, pr) => {
       if (f.type === 1 && f.properties.addr_housenumber) {
@@ -525,7 +528,7 @@ function worldLoader(map: CityMap): WorldLoader {
           for (const key of ['building','building:architecture','building:material','building:levels','roof:shape','roof:material','start_date','historic','amenity']) if (f.properties[key] != null) tags[key] = String(f.properties[key]);
           if (!tags.building && f.properties.kind_detail) tags.building = String(f.properties.kind_detail);
           const sourceId = f.id != null ? `feature:${f.id}${j ? `:part:${j}` : ''}` : `tile:${tx}:${ty}:${i}:${j}`;
-          blds.push({ rings, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], addr: [], levels: h ? Math.max(1, Math.round(h / 3)) : SZOPY.domyslniePieter, id: idOf(3, i * 8 + (j & 7)), architecture: { sourceId, idSource:'feature', tags } });
+          blds.push({ rings, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], addr: [], levels: h ? Math.max(1, Math.round(h / 3)) : SZOPY.domyslniePieter, id: idOf(3, i * 8 + (j & 7)), architecture: { sourceId, idSource:'feature', tags }, feature: f.id, warstwa: Number(f.properties.layer) || 0 });
         });
       }
     });
@@ -620,13 +623,20 @@ function worldLoader(map: CityMap): WorldLoader {
     }
     const grid = roadGrid(roadSegs);
     for (const b of blds) {
+      // Before straightening: bridge pylons and toll gates standing over the road (map/przejazdy.ts).
+      const nad = przejazdy(b.rings, b.box, drogi, b.warstwa, !!b.addr.length);
+      if (nad.konstrukcja) {
+        // The building's other half may come with the next world tile, where no road touches it.
+        if (b.feature !== undefined) (out.nadDroga ??= []).push(b.feature);
+        continue;
+      }
       straighten(b.rings, grid);
       const m2 = Math.abs(areaOf(b.rings[0])) / 4; // half-metres²
       if (!b.addr.length && m2 < SZOPY.usunM2) continue;
       const open = !b.addr.length && m2 < SZOPY.przejscieM2 ? 1 : 0;
       const castle = castles.find((c) => c.x >= b.box[0] && c.x <= b.box[2] && c.y >= b.box[1] && c.y <= b.box[3] && inside(b.rings[0], c.x, c.y));
       if (castle && b.architecture) b.architecture.tags.historic = 'castle';
-      out.b.push([b.id, b.rings.map(flat), b.addr.join(' | ') || 0, castle?.name || 0, b.levels, open, b.architecture]);
+      out.b.push([b.id, b.rings.map(flat), b.addr.join(' | ') || 0, castle?.name || 0, b.levels, open, b.architecture, nad.lista.length ? nad.lista : undefined]);
     }
     return out;
   };
@@ -685,12 +695,13 @@ function worldLoader(map: CityMap): WorldLoader {
       Math.hypot((p.lat - lat) * 111320, (p.lon - lon) * 111320 * Math.cos(lat * Math.PI / 180)) - p.r));
     // Places belong to the game tile they stand in (each is added once).
     const inBox = (x: number, y: number) => x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
+    const nadDroga = new Set(all.flatMap((t) => t.nadDroga ?? []).map((id) => `feature:${id}`));
     return {
       townM,
       rentals: all.flatMap(t=>(t.rentals??[]).filter(([x,y])=>inBox(x,y))),
       a: all.flatMap((t) => t.a),
       l: all.flatMap((t) => t.l),
-      b: all.flatMap((t) => t.b),
+      b: all.flatMap((t) => (nadDroga.size ? t.b.filter((q) => !nadDroga.has(q[6]?.sourceId.split(':part:')[0] ?? '')) : t.b)),
       p: all.flatMap((t) => t.p!.filter(([, , x, y]) => inBox(x, y))),
       k: all.flatMap((t) => t.k!),
       q: all.flatMap((t) => t.q!.filter(([x, y]) => inBox(x, y))),

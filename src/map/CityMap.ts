@@ -95,6 +95,8 @@ export interface Building extends Box {
   door?: { x: number; y: number };
   /** A small shed or garage (world maps): drawn, but doesn't stop the hero or shots. */
   open?: boolean;
+  /** World maps: roads running through it (a gateway) – free to walk along [line, half width]. */
+  przejazdy?: { pts: number[]; pol: number }[];
   /** A stadium's gate cut through its stands from the south: its two outer corners. */
   brama?: { x0: number; x1: number; y0: number; y1: number };
   /** The stadium's bowl (its hole before the gate was cut). */
@@ -180,11 +182,13 @@ function skalujPlan(p: PlanMiasta, sp: number): PlanMiasta {
 export type RawTile = {
   spans?: import('./poziomy').Span[];
   neighbours?: [number,number][];
+  /** World tiles: features left out as parts of a bridge or gates over a road (map/przejazdy.ts). */
+  nadDroga?: number[];
   townM?: number;
   a: [number, string, ...number[][]][];
   l: [number, string, number, number[], string | 0][];
-  /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through)] */
-  b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?][];
+  /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through), architecture, roads through it] */
+  b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?, [string, number[]][]?][];
   /** World map tiles only: places [kind, name, x, y, detail?, sellerKey?] (px). */
   p?: [Place['kind'], string, number, number, string?, string?][];
   /** World map tiles only: mountain peaks [name, height m, x, y] (px). */
@@ -1069,8 +1073,11 @@ export class CityMap {
     for (const [aid, kind, ...rings] of t.a) this.addArea(aid, kind, rings);
     for (const id of t.m ?? []) this.morze.add(id);
     for (const [lid, kind, flags, pts, name] of t.l) this.addLine(lid, kind, flags, pts, name);
-    for (const [bid, rings, addr, name, levels, open, architecture] of t.b) {
+    for (const [bid, rings, addr, name, levels, open, architecture, przez] of t.b) {
       const b = this.addBuilding(bid, rings, addr, name, levels, open, architecture);
+      if (przez) b.przejazdy = przez.map(([kind, pts]) => ({
+        pts: pts.map((v) => v * this.k), pol: Math.max((LINE_WIDTH_M[kind] ?? 3) / 2, PRZEJSCIE_M / 2) * PX_PER_M,
+      }));
       if (this.world && addr) {
         for (const a of b.addresses) {
           const key = normAddress(a), previous = this.byAddress.get(key);
@@ -1725,7 +1732,10 @@ export class CityMap {
       // fits (a footway's 2.5 m left a strip of under a pixel – the owner saw the arch but couldn't get through).
       if (l.pass && d <= Math.max(l.width / 2, (PRZEJSCIE_M / 2) * PX_PER_M)) onPassage = true;
     }
-    if (!ignoreBuildings && !onPassage && this.buildingAt(x, y)) return true;
+    if (!ignoreBuildings && !onPassage) {
+      const b = this.buildingAt(x, y);
+      if (b && !b.przejazdy?.some((p) => distToPolyline(p.pts, x, y) <= p.pol)) return true;
+    }
     if (onBridge) return false;
     if (this.terrain && this.roughOffPath(x, y, !!heroDepth)) return true;
     if (heroDepth !== undefined) return false;
