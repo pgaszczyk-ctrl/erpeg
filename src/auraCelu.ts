@@ -1,53 +1,26 @@
 import Phaser from 'phaser';
 
-// „You are there” without a word (owner, 23 Dec 2026): the place the arrow led to gives off a blurred golden glow,
-// at most half as big again as itself; it pulses twice and folds up into the middle of its door.
+// „You are there” without a word (owner, 23 Dec 2026): the entrance the arrow led to gives off a blurred golden glow,
+// at most half as big again as itself; it pulses twice and folds up into the middle of the door. Always the same size:
+// the building behind the door doesn't matter.
 
 export const AURA_CELU = {
   rosnieMs: 350, pulsMs: 480, zwijaMs: 600,
-  /** Where the visible glow ends, times the place's size (the blur's reach counted in). */
-  najwiecej: 1.5, zasiegRozmycia: 4,
+  /** Where the visible glow ends, times the entrance's size (the blur's reach counted in). */
+  najwiecej: 1.5, zasiegRozmycia: 3,
   /** Blur of the body and of the rim, map px (owner: neither a laser line nor a haze). */
-  rozmycie: 8, rozmycieBrzegu: 3.5, brzeg: 3,
-  /** A house up to this big (half its longer side, map px) glows in its own shape; in a larger block only the entrance. */
-  maksDom: 46,
-  /** The entrance's (or a bare spot's) glow before it grows, map px. */
-  promien: 17,
-  /** How far the walls stand up the screen: the glow surrounds the whole house, not just its footprint. */
-  sciana: { x: -4, y: -13 },
+  rozmycie: 7, rozmycieBrzegu: 3, brzeg: 2.5,
+  /** The entrance (or a bare spot): half its width and height, and how far its middle stands above the doorstep, map px. */
+  wejscie: { w: 11, h: 13, nadProgiem: 7 },
   kolor: '255,205,80', jasny: '255,232,160', glebokosc: 1_045_000,
 };
 
 type P = { x: number; y: number };
 
-function otoczka(p: P[]): P[] {
-  const s = [...p].sort((a, b) => a.x - b.x || a.y - b.y);
-  const pol = (l: P[]) => {
-    const o: P[] = [];
-    for (const q of l) {
-      while (o.length > 1 && (o[o.length - 1].x - o[o.length - 2].x) * (q.y - o[o.length - 2].y) - (o[o.length - 1].y - o[o.length - 2].y) * (q.x - o[o.length - 2].x) <= 0) o.pop();
-      o.push(q);
-    }
-    return o.slice(0, -1);
-  };
-  return [...pol(s), ...pol(s.reverse())];
-}
-
-export function auraCelu(scene: Phaser.Scene, drzwi: P, obrys: number[] | null) {
+export function auraCelu(scene: Phaser.Scene, drzwi: P) {
   const A = AURA_CELU;
-  let pts: P[] = [];
-  if (obrys) for (let i = 0; i < obrys.length; i += 2) pts.push({ x: obrys[i], y: obrys[i + 1] }, { x: obrys[i] + A.sciana.x, y: obrys[i + 1] + A.sciana.y });
-  const srodek = () => {
-    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: (x1 - x0) / 2, h: (y1 - y0) / 2 };
-  };
-  if (!pts.length || Math.max(srodek().w, srodek().h) > A.maksDom) {
-    const y = drzwi.y - (obrys ? A.promien * 0.45 : 0);
-    pts = Array.from({ length: 24 }, (_, i) => ({ x: drzwi.x + Math.cos((i * Math.PI) / 12) * A.promien, y: y + Math.sin((i * Math.PI) / 12) * A.promien }));
-  } else pts = otoczka(pts);
-  const s = srodek();
-
+  const s = { x: drzwi.x, y: drzwi.y - A.wejscie.nadProgiem, w: A.wejscie.w, h: A.wejscie.h };
+  const pts: P[] = Array.from({ length: 24 }, (_, i) => ({ x: s.x + Math.cos((i * Math.PI) / 12) * s.w, y: s.y + Math.sin((i * Math.PI) / 12) * s.h }));
   const rozmiar = Math.max(1.05, A.najwiecej - A.zasiegRozmycia / Math.min(s.w, s.h));
   // The glow once, at its full size, with no line anywhere: only the blurred shadows of the shape land on the canvas.
   const rozlew = A.rozmycie * 1.6, W = Math.ceil((s.w * rozmiar + rozlew) * 2), H = Math.ceil((s.h * rozmiar + rozlew) * 2);
@@ -86,7 +59,7 @@ export function auraCelu(scene: Phaser.Scene, drzwi: P, obrys: number[] | null) 
     onUpdate: () => {
       const t = licz.t;
       if (spokojnie) { obraz.setAlpha(Math.sin((Math.PI * t) / razem)); return; }
-      const maly = 1 / rozmiar; // the place's own size
+      const maly = 1 / rozmiar; // the entrance's own size
       if (t < A.rosnieMs) { const u = t / A.rosnieMs; obraz.setScale(maly + (1 - maly) * E.Sine.Out(u)).setAlpha(u); return; }
       const p = t - A.rosnieMs;
       if (p < A.pulsMs * 2) { // two pulses: it draws in and dims, then swells back

@@ -11936,7 +11936,7 @@ export class GameScene extends Phaser.Scene {
     const budynek = miejsce?.building ?? this.city.buildingAt(pos.x, pos.y);
     // Near enough to see the door (a station's point can lie across the tracks: then its own distance is enough).
     if (!dworzec && budynek && daleko(drzwi) > M.doDrzwiM) return;
-    auraCelu(this, drzwi, budynek?.rings[0] ?? null);
+    auraCelu(this, drzwi);
     droga = null;
     this.emitHud();
   }
