@@ -11,6 +11,7 @@ import { ODPORNOSCI, opisMnoznika, ZYWIOLY, type Odpornosci, type Zywiol } from 
 import { rozliczAtak, zastosujEfekty, type ObronaFali, type ZrodlaAtaku } from '../balans/odpornosc';
 
 export interface TrafienieFx {
+  leechSwing?: import('../content/afiksy').Zamach;
   rodzaj?: 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
   mocny?: boolean;
   /** A critical shot (WALKA.luk.krytyk); a crushing blow is shown the same way. */
@@ -672,7 +673,10 @@ export class Slime extends Phaser.GameObjects.Sprite {
       this.lastProvokedAt = now;
       this.pursuitUntil = Math.max(this.pursuitUntil, now + 15000);
     }
+    const leech = fx.bohater && !fx.rana && !fx.podpalenie ? fx.leechSwing : undefined;
+    const events = this.scene.events;
     if (applied > 0 && this.partyHit?.(damage, fx, (amount, krytyk) => {
+      if (leech && amount>0) events.emit('direct-leech',leech,amount);
       if (!this.active || !amount) return;
       // The server's own roll: a critical or a crushing blow gets the same star as alone.
       const f = krytyk ? { ...fx, krytyk } : fx;
@@ -684,6 +688,7 @@ export class Slime extends Phaser.GameObjects.Sprite {
           this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,now:this.scene.time.now}));
       }
     })) return false;
+    if (leech && applied>0) events.emit('direct-leech',leech,applied);
     this.hp -= damage;
     if (prog && this.hp <= prog.hp) {
       this.hp = prog.hp;

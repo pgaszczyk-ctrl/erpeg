@@ -1,3 +1,4 @@
+import { numerTwarzy, numerZarostu, LICZBA_TWARZY } from '../chibi/twarze';
 // The hero's big figure from the artist's layers (pack 51-G001), recoloured by the game: the grey layers (skin, hair,
 // brows) get a colour ramp around the chosen colour, the lips/blush layer a rose from the skin, the clothes and eyes
 // stay as drawn. Used by the Kufer's look tab, its daguerreotype, the HUD portrait and dialog portraits.
@@ -5,7 +6,7 @@ import type { Look } from '../look';
 import { SKORY_51, WLOSY_51, FRYZURY, PODBRODEK_51, PLOTNO_51, type Plec, type Fryzura } from '../content/wygladPostaci';
 import { SKORY_MODUL, WLOSY_MODUL } from '../content/modul';
 
-export interface Wyglad { p: Plec; f: string; w: number; s: number }
+export interface Wyglad { p: Plec; t?: number; z?: number; f: string; w: number; s: number }
 
 type Rgb = [number, number, number];
 const zHex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -43,11 +44,11 @@ const najblizszy = (c: Rgb | undefined, lista: { hex: string }[], zapas: number)
  */
 export function wygladGracza(look: Look, name: string): Wyglad {
   const p = plecPostaci(look);
-  if (look.wyg) return { p, f: fryzura(p, look.wyg.f).id, w: look.wyg.w % WLOSY_51.length, s: look.wyg.s % SKORY_51.length };
+  if (look.wyg) return { p, t: numerTwarzy(look.wyg.t), z: numerZarostu(p, look.wyg.z), f: fryzura(p, look.wyg.f).id, w: look.wyg.w % WLOSY_51.length, s: look.wyg.s % SKORY_51.length };
   const h = hash(name.toLowerCase());
   const m = look.modul;
   return {
-    p,
+    p, t: 0, z: 0,
     f: FRYZURY[p][h % FRYZURY[p].length].id,
     w: m ? najblizszy(WLOSY_MODUL[m.w], WLOSY_51, 2) : (h >>> 5) % WLOSY_51.length,
     s: m ? najblizszy(SKORY_MODUL[m.s], SKORY_51, 1) : (h >>> 9) % 4,
@@ -55,12 +56,12 @@ export function wygladGracza(look: Look, name: string): Wyglad {
 }
 
 /** A random look for a new character (any hairstyle, any hair colour but grey, any skin). */
-export function losowyWyglad(p: Plec): { f: string; w: number; s: number } {
+export function losowyWyglad(p: Plec): { t: number; z: number; f: string; w: number; s: number } {
   const r = (n: number) => Math.floor(Math.random() * n);
-  return { f: FRYZURY[p][r(FRYZURY[p].length)].id, w: r(WLOSY_51.length - 1), s: r(SKORY_51.length) };
+  return { t: r(LICZBA_TWARZY), z: p === 'm' ? r(3) : 0, f: FRYZURY[p][r(FRYZURY[p].length)].id, w: r(WLOSY_51.length - 1), s: r(SKORY_51.length) };
 }
 
-export const kluczWygladu = (w: Wyglad) => `${w.p}-${w.f}-${w.w}-${w.s}`;
+export const kluczWygladu = (w: Wyglad) => `${w.p}-${w.f}-${w.w}-${w.s}-${numerTwarzy(w.t)}-${numerZarostu(w.p,w.z)}`;
 
 // ---------------------------------------------------------------- layers
 const obrazy = new Map<string, Promise<HTMLImageElement | null>>();
@@ -116,7 +117,7 @@ function rampa(B: Rgb, ref: number): Uint8ClampedArray {
 }
 
 let robocze: HTMLCanvasElement | null = null;
-function narysuj(ctx: CanvasRenderingContext2D, img: HTMLImageElement, kolor?: { B: Rgb; refMnoznik?: number; roz?: boolean }) {
+function narysuj(ctx: CanvasRenderingContext2D, img: HTMLImageElement, kolor?: { B: Rgb; refMnoznik?: number; roz?: boolean }, twarz?: Wyglad) {
   if (!kolor) { ctx.drawImage(img, 0, 0); return; }
   robocze ??= document.createElement('canvas');
   robocze.width = PLOTNO_51.w;
@@ -143,7 +144,72 @@ function narysuj(ctx: CanvasRenderingContext2D, img: HTMLImageElement, kolor?: {
     }
   }
   r.putImageData(id, 0, 0);
-  ctx.drawImage(robocze, 0, 0);
+  if (!twarz?.t) { ctx.drawImage(robocze, 0, 0); return; }
+  // The legacy portrait shares a skin layer with the body. Shape only the cheeks and jaw.
+  const chin = PODBRODEK_51[twarz.p], width = robocze.width;
+  const cheek = [0, .065, -.044][numerTwarzy(twarz.t)];
+  const jaw = [0, .075, -.05][numerTwarzy(twarz.t)];
+  const top = chin - 180;
+  ctx.drawImage(robocze, 0, 0, width, top, 0, 0, width, top);
+  for (let y = top; y < chin; y += 2) {
+    const k = (y - top) / 180;
+    const dx = width / 2 * (k < .5 ? 2*k*cheek : cheek + (2*k-1)*(jaw-cheek));
+    ctx.drawImage(robocze, 0,y,width,2, -dx,y,width+2*dx,2);
+  }
+  ctx.drawImage(robocze, 0,chin,width,robocze.height-chin, 0,chin,width,robocze.height-chin);
+}
+
+// The static HUD and dialogue layers use a 768 × 1152 front portrait.
+function rysujZarost(ctx: CanvasRenderingContext2D, w: Wyglad, hair: Rgb) {
+  const z = numerZarostu(w.p, w.z);
+  if (!z) return;
+  ctx.save();
+  const scale = [1, 1.07, .954][numerTwarzy(w.t)];
+  ctx.translate(384*(1-scale), 0);
+  ctx.scale(scale, 1);
+  ctx.beginPath();
+  ctx.moveTo(251,392);
+  ctx.bezierCurveTo(270,454,309,431,343,456);
+  ctx.quadraticCurveTo(384,479,425,456);
+  ctx.bezierCurveTo(460,431,496,454,515,392);
+  if (z === 1) {
+    ctx.bezierCurveTo(498,468,513,464,448,488);
+    ctx.quadraticCurveTo(384,502,320,488);
+    ctx.bezierCurveTo(256,469,269,471,251,392);
+    ctx.globalAlpha=.48;
+  } else {
+    ctx.bezierCurveTo(509,483,491,498,465,517);
+    ctx.lineTo(464,511);
+    ctx.quadraticCurveTo(444,541,419,542);
+    ctx.lineTo(419,536);
+    ctx.quadraticCurveTo(384,562,349,536);
+    ctx.lineTo(349,542);
+    ctx.quadraticCurveTo(324,541,304,511);
+    ctx.lineTo(303,517);
+    ctx.bezierCurveTo(274,496,260,478,251,392);
+    ctx.strokeStyle='#281e1b';
+    ctx.lineWidth=5;
+    ctx.stroke();
+  }
+  const shade=ctx.createLinearGradient(0,421,0,550);
+  shade.addColorStop(0,'rgb('+hair.join(',')+')');
+  shade.addColorStop(1,'rgb('+hair.map(v=>Math.round(v*.65)).join(',')+')');
+  ctx.fillStyle=shade;
+  ctx.fill();
+  if (z === 2) {
+    // Match the two halves on the 3D head while leaving the mouth uncovered.
+    ctx.beginPath();
+    ctx.moveTo(384,429);
+    ctx.bezierCurveTo(365,412,341,443,321,445);
+    ctx.bezierCurveTo(345,460,367,433,384,437);
+    ctx.bezierCurveTo(401,433,423,460,447,445);
+    ctx.bezierCurveTo(427,443,403,412,384,429);
+    ctx.closePath();
+    ctx.lineWidth=2;
+    ctx.stroke();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 const postacie = new Map<string, Promise<HTMLCanvasElement | null>>();
@@ -171,11 +237,17 @@ export function zlozPostac(w: Wyglad): Promise<HTMLCanvasElement | null> {
     const ctx = c.getContext('2d')!;
     const S = zHex(SKORY_51[w.s % SKORY_51.length].hex), H = zHex(WLOSY_51[w.w % WLOSY_51.length].hex);
     if (tyl) narysuj(ctx, tyl, { B: H });
-    narysuj(ctx, skora, { B: S, refMnoznik: 0.9 });
+    narysuj(ctx, skora, { B: S, refMnoznik: 0.9 }, w);
     narysuj(ctx, stroj);
+    ctx.save();
+    const scale = [1, 1.09, .95][numerTwarzy(w.t)];
+    ctx.translate(PLOTNO_51.w * .5 * (1-scale), 0);
+    ctx.scale(scale, 1);
     narysuj(ctx, twarz);
     if (usta) narysuj(ctx, usta, { B: [S[0] * 0.55 + 199 * 0.45, S[1] * 0.55 + 92 * 0.45, S[2] * 0.55 + 87 * 0.45], roz: true });
     if (brwi) narysuj(ctx, brwi, { B: [H[0] * 0.45, H[1] * 0.45, H[2] * 0.45] });
+    ctx.restore();
+    rysujZarost(ctx, w, H);
     if (przod) narysuj(ctx, przod, { B: H });
     return c;
   })();
@@ -199,7 +271,7 @@ export function portretPostaci(w: Wyglad): Promise<HTMLCanvasElement | null> {
       if (!cala) return null;
       // Owner, 25 Nov 2026: the face with all its hair fills the whole window (no dark margin round a small head).
       // The square spans from the top of the hair to just under the chin, or the head's full width if wider.
-      const broda = PODBRODEK_51[w.p];
+      const broda = PODBRODEK_51[w.p] + (numerZarostu(w.p,w.z) === 2 ? 52 : 0);
       const d = cala.getContext('2d')!.getImageData(0, 0, cala.width, broda).data;
       let gora = broda, lewo = cala.width, prawo = 0;
       for (let y = 0; y < broda; y++) {

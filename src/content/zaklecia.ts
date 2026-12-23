@@ -26,7 +26,7 @@ export const ZAKLECIA: Record<string, Zaklecie> = {
   piorun: { nazwa: { pl: 'Iskra', en: 'Spark' }, grupa: 'bron', zywiol: 'piorun', wartosci: [15, 20, 25], trofeum: 'zebatki' },
   swiatlo: { nazwa: { pl: 'Blask', en: 'Glow' }, grupa: 'bron', zywiol: 'swiatlo', wartosci: [15, 20, 25], trofeum: 'zywica' },
   magia: { nazwa: { pl: 'Szept', en: 'Whisper' }, grupa: 'bron', zywiol: 'magia', wartosci: [15, 20, 25], trofeum: 'nic_pajecza' },
-  pragnienie: { nazwa: { pl: 'Pragnienie', en: 'Thirst' }, grupa: 'bron', efekt: 'wysysanie', wartosci: [15, 12, 9], trofeum: 'blona_skrzydla' },
+  pragnienie: { nazwa: { pl: 'Pragnienie', en: 'Thirst' }, grupa: 'bron', efekt: 'wysysanie', wartosci: [10, 15, 20], trofeum: 'blona_skrzydla' },
   pospiech: { nazwa: { pl: 'Pośpiech', en: 'Haste' }, grupa: 'bron', efekt: 'tempo', wartosci: [2, 3, 5], trofeum: 'pazur_szpona' },
   oko: { nazwa: { pl: 'Bystre oko', en: 'Keen eye' }, grupa: 'bron', efekt: 'celnosc', wartosci: [2, 4, 6], trofeum: 'pioro_sepa' },
   luska: { nazwa: { pl: 'Łuska', en: 'Scale' }, grupa: 'pancerz', efekt: 'pancerz', wartosci: [1, 2, 3], trofeum: 'karapaks' },
@@ -64,10 +64,10 @@ export function wkladyZaklete(c: Cechy, v?: Zaklety | null, wlasny: Zywiol = 'fi
   return lista;
 }
 
-/** Ta sama cecha na przedmiocie i w zaklęciu nie sumuje się: działa silniejsza (przy wysysaniu krótsza przerwa). */
+/** Ta sama cecha na przedmiocie i w zaklęciu nie sumuje się: działa silniejsza. */
 export function silniejsza(efekt: Efekt, a: number, b: number) {
   if (!a || !b) return a || b;
-  return efekt === 'wysysanie' ? Math.min(a, b) : Math.max(a, b);
+  return Math.max(a, b);
 }
 
 export function opisZaklecia(v: Zaklety, zywioly: Record<Zywiol, { nazwa: string }>, jezyk: 'pl' | 'en' = 'pl') {

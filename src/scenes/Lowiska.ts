@@ -46,6 +46,7 @@ import { tx } from '../i18n';
 import { stylRegionu } from '../content/styleRegionow';
 import { GROUND_DEPTH } from '../map/MapRenderer';
 import { rng } from '../rng';
+import { calyUWlasciciela, kluczKratki, kratki, kto, mapaZKlucza, type Kratka } from '../map/sektory';
 import type { RodzajWroga } from '../content/fabula';
 import { LOWISKA, LOWISKA_EPI } from '../content/lowiska';
 import { GANG_MGLA } from '../content/gangi';
@@ -157,8 +158,8 @@ export class Lowiska {
   }
 
   /** Łowisko jednej komórki – stabilne ziarno (bez loginowego nonce'u). */
-  private planCell(cx: number, cy: number) {
-    const key = `${cx},${cy}`;
+  private planCell(q: Kratka) {
+    const { cx, cy } = q, key = kluczKratki(this.city, q), numer = `${q.kx},${q.ky}`;
     if (this.planned.has(key)) return;
     this.planned.add(key);
     // Miejsca pamięci (Majdanek, Auschwitz…): żadnych łowisk ani obozów potworów.
@@ -168,12 +169,13 @@ export class Lowiska {
     const E = LOWISKA_EPI;
     // Siedlisko (obóz z palisadą) ma pierwszeństwo: komórka z obozem nie dostaje łowiska. Obóz leży w środkowej
     // części komórki, więc nigdy nie zachodzi na łowiska sąsiednich komórek (ich zasięg ≤ 0,15 komórki + promień).
-    if (this.obozy && this.planujObozW(cx, cy, key)) return;
-    const r = rng(hashSeed(`${this.city.id}:lowisko-epi:${key}`));
+    if (this.obozy && this.planujObozW(q)) return;
+    const r = rng(hashSeed(`${q.id}:lowisko-epi:${numer}`));
     if (r() > E.szansa) return;
     const R = E.promienM * M;
     for (let t = 0; t < 24; t++) {
       const x = (cx + 0.15 + r() * 0.7) * this.komorka, y = (cy + 0.15 + r() * 0.7) * this.komorka;
+      if (!calyUWlasciciela(this.city, this.komorka, cx, cy, x, y, R)) continue;
       if (!this.otwarte(x, y) || this.city.isBlocked(x, y) || this.nearAvoid(x, y, E.odMiejscM)) continue;
       if (this.forty?.blisko(x, y, E.promienM + 60)) continue;
       if (this.lowiska.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + R)) continue;
@@ -187,28 +189,28 @@ export class Lowiska {
         if (this.otwarte(x + Math.cos(a) * d, y + Math.sin(a) * d)) ok++;
       }
       if (ok / prob < E.minOtwartego) continue;
-      this.lowiska.push(this.zbuduj(`${this.city.id}:lowisko:${key}`, x, y, R, r));
+      this.lowiska.push(this.zbuduj(`${q.id}:lowisko:${numer}`, x, y, R, r));
       return;
     }
-    this.planPark(cx, cy, r);
+    this.planPark(q, r);
   }
 
   /** Drogowskazy (src/drogowskazy): cell size, whether a cell may hold a settlement at all (only the first roll of its
    * fixed seed, no terrain needed), planning a far cell on demand once its tiles are in, and the cell's settlement. */
   get komorkaPx() { return this.komorka; }
-  mozeSiedlisko(cx: number, cy: number) {
-    return this.obozy && rng(hashSeed(`${this.city.id}:siedlisko:v${WERSJA_SIEDLISK}:${cx},${cy}`))() <= OBOZ.szansa;
+  mozeSiedlisko(q: Kratka) {
+    return this.obozy && rng(hashSeed(`${q.id}:siedlisko:v${WERSJA_SIEDLISK}:${q.kx},${q.ky}`))() <= OBOZ.szansa;
   }
-  zaplanowana(cx: number, cy: number) { return this.planned.has(`${cx},${cy}`); }
+  zaplanowana(q: Kratka) { return this.planned.has(kluczKratki(this.city, q)); }
   zaplanuj(cx: number, cy: number) {
-    const K = this.komorka;
+    const K = this.komorka, q = kto(this.city, K, cx, cy);
     if (!this.city.ready({ x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K })) return false;
-    this.planCell(cx, cy);
+    this.planCell(q);
     return true;
   }
-  siedliskoKomorki(cx: number, cy: number) {
-    const k = `:${cx},${cy}`;
-    return this.siedliska.find((s) => s.id.endsWith(k)) ?? null;
+  siedliskoKomorki(q: Kratka) {
+    const k = `:${q.kx},${q.ky}`;
+    return this.siedliska.find((s) => s.id.startsWith(`${q.id}:`) && s.id.endsWith(k)) ?? null;
   }
 
   /** Siedliska włączone (src/siedliska/wlacznik.ts) – ustawia GameScene. */
@@ -272,8 +274,9 @@ export class Lowiska {
   }
 
   /** Obóz w komórce (stałe ziarno: mapa + komórka + wersja generatora); true = jest. */
-  private planujObozW(cx: number, cy: number, key: string) {
-    const r = rng(hashSeed(`${this.city.id}:siedlisko:v${WERSJA_SIEDLISK}:${key}`));
+  private planujObozW(q: Kratka) {
+    const { cx, cy } = q, key = `${q.kx},${q.ky}`;
+    const r = rng(hashSeed(`${q.id}:siedlisko:v${WERSJA_SIEDLISK}:${key}`));
     if (r() > OBOZ.szansa) return false;
     const T = TEREN_SIEDLISK, teren = this.teren();
     for (let t = 0; t < 18; t++) {
@@ -293,11 +296,13 @@ export class Lowiska {
       const wagi: [TypSiedliska, number][] = mokro ? [['bagno', 0.6], ['oboz', 0.25], ['rumowisko', 0.15]] : las ? TYPY_W_LESIE : TYPY_SIEDLISK.filter(([k]) => k !== 'bagno');
       let u = r() * wagi.reduce((a, [, w]) => a + w, 0), typ: TypSiedliska = wagi[0][0];
       for (const [k, w] of wagi) if ((u -= w) < 0) { typ = k; break; }
-      const id = `${this.city.id}:${typ === 'oboz' ? 'oboz' : typ}:${key}`;
+      const id = `${q.id}:${typ === 'oboz' ? 'oboz' : typ}:${key}`;
       const ll = this.city.toLatLon(x, y);
       const region = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany';
       const s = typ === 'bagno' ? planujBagno(id, x, y, teren, M) : typ === 'rumowisko' ? planujRumowisko(id, x, y, teren, M) : typ === 'driady' ? planujObozDriad(id, x, y, teren, M, region) : planujOboz(id, x, y, teren, M, region);
       if (!s) continue;
+      // Cały u jednego właściciela: obozy dwóch sektorów nigdy nie zajdą na siebie na szwie.
+      if (!calyUWlasciciela(this.city, this.komorka, cx, cy, s.x, s.y, Math.max(...s.obrys.map((v, i) => Math.abs(v - (i % 2 ? s.y : s.x)))) + 6 * M)) continue;
       this.dodajOboz(s);
       return true;
     }
@@ -345,7 +350,8 @@ export class Lowiska {
   }
 
   /** Miejski park (owner: „nawet w miejskich parkach mogą czasem być”): małe łowisko z samym obrzeżem. */
-  private planPark(cx: number, cy: number, r: () => number) {
+  private planPark(q: Kratka, r: () => number) {
+    const { cx, cy } = q;
     const P = LOWISKA_EPI.park;
     if (r() > P.szansa) return;
     const R = P.promienM * M;
@@ -361,7 +367,7 @@ export class Lowiska {
         if (this.city.areaKindsAt(x + Math.cos(a) * d, y + Math.sin(a) * d).includes('park')) ok++;
       }
       if (ok / prob < P.minParku) continue;
-      const id = `${this.city.id}:park:${cx},${cy}`;
+      const id = `${q.id}:park:${q.kx},${q.ky}`;
       const l: Lowisko = { id, x, y, r: R, pakiety: [], park: true };
       const start = r() * Math.PI * 2;
       for (let i = 0; i < P.miejsc; i++) {
@@ -667,7 +673,7 @@ export class Lowiska {
   }
 
   private punkt(p:Pakiet) {
-    return klucz(p.szef || p.warstwa==='rdzen' ? 'szef':'lowisko',this.city.id,p.id);
+    return klucz(p.szef || p.warstwa==='rdzen' ? 'szef':'lowisko',mapaZKlucza(this.city,p.id),p.id);
   }
   private spawnAll(p: Pakiet) {
     if (!p.spots) {
@@ -762,11 +768,10 @@ export class Lowiska {
 
   update(px: number, py: number, now = this.scene.time.now) {
     const K = this.komorka;
-    const cx = Math.floor(px / K), cy = Math.floor(py / K);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const ccx = cx + dx, ccy = cy + dy;
+    for (const q of kratki(this.city, K, px - K, py - K, px + K, py + K)) {
+      const { cx: ccx, cy: ccy } = q;
       // Only once that cell's tiles are loaded – else nothing is open land yet and the cell would stay empty for good.
-      if (this.city.ready({ x0: ccx * K, y0: ccy * K, x1: (ccx + 1) * K, y1: (ccy + 1) * K })) this.planCell(ccx, ccy);
+      if (this.city.ready({ x0: ccx * K, y0: ccy * K, x1: (ccx + 1) * K, y1: (ccy + 1) * K })) this.planCell(q);
     }
     this.oddychaj(now);
 

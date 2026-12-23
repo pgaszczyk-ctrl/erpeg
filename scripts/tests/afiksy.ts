@@ -24,6 +24,8 @@ for (const id of ['excalibur', 'swietlisty', 'gromowladny', 'mlot_burzowy', 'kil
 // 2. Wszystkie kombinacje: id tam i z powrotem, właściwy kolor, brak pustych nazw i opisów.
 const Z = Object.fromEntries(['fizyczny', 'ogien', 'mroz', 'piorun', 'swiatlo', 'magia'].map((z) => [z, { nazwa: z }])) as Record<Zywiol, { nazwa: string }>;
 const st = [1, 2, 3] as const, zbior = new Set<string>();
+const tytuly = {pl:new Set<string>(),en:new Set<string>()};
+const podpisane = {pl:new Set<string>(),en:new Set<string>()};
 const licz = { bron: [0, 0, 0, 0], pancerz: [0, 0, 0, 0] };
 for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROSTKI_PANCERZA]] as const) {
   const S = [undefined, ...Object.keys(przyr).flatMap((id) => st.map((stopien) => ({ id, stopien })))];
@@ -40,10 +42,18 @@ for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROST
     ok(A.kodujId(z.baza, z.cechy) === id, `id tam i z powrotem ${id}`);
     for (const j of ['pl', 'en'] as const) {
       const n = A.nazwaMagiczna(j === 'pl' ? 'Stalowy miecz — solidny' : 'Steel sword', c, j);
+      if(c.moc){
+        tytuly[j].add(n.nazwa);
+        podpisane[j].add(n.nazwa+' '+n.podpis);
+      }
       ok(!/undefined|null|—/.test(n.nazwa + (n.podpis ?? '')), `nazwa ${id}: ${n.nazwa}`);
       ok(A.opisCech(c, Z, j).length === A.KOLORY[A.kolorCech(c)].cech, `opis ${id}`);
     }
   }
+}
+for(const j of ['pl','en'] as const){
+  console.log(j, 'fioletowe miecze, tytuły, z podpisem', licz.bron[3],tytuly[j].size,podpisane[j].size);
+  ok(podpisane[j].size===licz.bron[3], 'powtarzający się podpis '+j);
 }
 for (const zle of ['stalowy~', 'stalowy~mroz4', 'stalowy~mroz1.mroz2', 'stalowy~xyz1', 'stalowy~lancuch', 'stalowy~wampir1.mroz1', 'stalowy~mroz1~mroz1', 'stalowy~constructor1', 'stalowy~pocalunek1', 'stalowy~mroz1.twardy1', '~mroz1'])
   ok(A.odczytajId(zle) === null, `złe id przyjęte: ${zle}`);
@@ -83,14 +93,14 @@ ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.glut), 11), 'chochlik słaby n
 ok(rowne(A.poOporach(10, c('x~mroz1'), ODPORNOSCI.zombie), 8), 'zombie niewrażliwy na mróz: zostaje część fizyczna');
 ok(rowne(A.poOporach(10, c('x~magia2'), undefined, 'magia'), 10.5) && A.wklady(c('x~magia2'), 'magia').length === 1, 'różdżka zaklęć');
 ok(rowne(A.poOporach(10, c('x~wampir1'), ODPORNOSCI.szkielet), 7.5), 'sam przedrostek nie zmienia żywiołu');
-
-// 5. Wampirze: limit niezależny od tempa ciosów.
-for (const [stopien, maks] of [[1, 5], [2, 7], [3, 10]] as const) {
-  let od = 0, leczenia = 0;
-  for (let t = 0; t < 60000; t += 173) { const nast = A.wysysanie(c(`x~wampir${stopien}`), t, od, 5); if (nast !== null) { od = nast; leczenia++; } }
-  ok(leczenia <= maks && leczenia >= maks - 2, `leczenie na minutę: ${leczenia}/${maks}`);
+for (const [stopien, procent] of [[1,10],[2,15],[3,20]] as const) {
+  const cecha = c('x~wampir' + stopien);
+  let hp = 0;
+  for (let i=0;i<100;i++) hp += A.wysysanie(cecha, 5, () => i/100);
+  ok(hp === procent, 'szansa na trafienie');
+  ok(A.wysysanie(cecha, 0, () => 0) === 0, 'brak obrażeń');
 }
-ok(A.wysysanie(c('x~wampir1'), 9999, 0, 0) === null, 'pudło nie leczy');
+
 
 // 6. Siła: kolor daje przewagę, ale nie przepaść.
 const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || x.id in A.PRZYROSTKI_ZYWIOLU; });
@@ -136,6 +146,10 @@ for (let i = 0; i < 20000; i++) {
 const nr1 = A.nowyNumer(new Set(), los), nr2 = A.nowyNumer(new Set([nr1]), los);
 ok(nr1 !== nr2 && A.odczytajId(`stalowy#${nr1}`)?.nr === nr1 && A.kodujId('stalowy', c('x~mroz2'), nr1) === `stalowy~mroz2#${nr1}`, 'numer sztuki');
 ok(A.odczytajId(`stalowy~mroz2#${nr1}`)?.cechy.przyrostek?.id === 'mroz' && A.bazaId(`stalowy_jakosc2~mroz2#${nr1}`) === 'stalowy_jakosc2' && A.bazaId(`stalowy#${nr1}`) === 'stalowy', 'baza z numerem');
+for(const j of ['pl','en'] as const){
+  console.log(j, 'fioletowe miecze, tytuły, z podpisem', licz.bron[3],tytuly[j].size,podpisane[j].size);
+  ok(podpisane[j].size===licz.bron[3], 'powtarzający się podpis '+j);
+}
 for (const zle of ['stalowy#', 'stalowy#abc', 'stalowy#abcdef#abcdef', 'stalowy#abcdef~mroz1']) ok(A.odczytajId(zle) === null, `zły numer: ${zle}`);
 const zak = (z: string, stopien: 1 | 2 | 3, ms: number = K.KOWAL.czasMs): K.Zaklety => ({ z, stopien, ms });
 ok(Object.values(K.ZAKLECIA).every((z) => OWOCE[z.trofeum]), 'trofea istnieją w grze');
@@ -149,11 +163,15 @@ for (const z of Object.keys(K.ZAKLECIA)) for (const q of [1, 2, 3] as const) for
 ok(rowne(K.wkladyZaklete(c('x~mroz1'), zak('mroz', 1))[1].czesc, 0.35), 'ten sam żywioł łączy się w jeden wkład');
 ok(K.uplywWalki(zak('mroz', 1, 5000), 500, false, true)!.ms === 5000 && K.uplywWalki(zak('mroz', 1, 5000), 500, true, false)!.ms === 5000, 'poza walką i w plecaku czas stoi');
 ok(K.uplywWalki(zak('mroz', 1, 5000), 500, true, true)!.ms === 4500 && K.uplywWalki(zak('mroz', 1, 5000), 600000, true, true)!.ms === 4000 && K.uplywWalki(zak('mroz', 1, 300), 500, true, true) === null, 'upływ w walce');
-ok(K.silniejsza('wysysanie', 12, 9) === 9 && K.silniejsza('tempo', 3, 5) === 5 && K.silniejsza('wysysanie', 0, 9) === 9, 'nie sumuje się');
+ok(K.silniejsza('wysysanie', 20, 15) === 20 && K.silniejsza('tempo', 3, 5) === 5 && K.silniejsza('wysysanie', 0, 9) === 9, 'nie sumuje się');
 ok(K.odczytajZaklecie({ z: 'constructor', stopien: 1, ms: 5 }) === null && K.odczytajZaklecie({ z: 'mroz', stopien: 4, ms: 5 }) === null && K.odczytajZaklecie({ z: 'mroz', stopien: 1, ms: 9e9 })!.ms === K.KOWAL.czasMs, 'zepsuty wpis zaklęcia');
 
 // 7. Składanie wpisu nie rusza wspólnego katalogu.
 const przed = JSON.stringify(item('zelazne_buty'));
+ok(n('Rope Dart', 'x~wampir3') === 'Wampirzy grot na linie', 'polska nazwa grotu');
+const fiolet = c('x~mroz3.wampir3.' + Object.keys(A.MOCE)[0]);
+const podpis = A.nazwaMagiczna(item('stalowy').nazwa, fiolet).podpis;
+ok(!!podpis && !!A.zlozPrzedmiot(item('stalowy'), fiolet).opis?.includes(podpis), 'wyróżnik fioletowego wariantu w opisie');
 const buty = A.zlozPrzedmiot(item('zelazne_buty'), c('x~wiatr2.twardy3'));
 ok(buty.id === 'zelazne_buty~wiatr2.twardy3' && buty.moc === item('zelazne_buty').moc + 3 && rowne(buty.bieg!, 0.03) && buty.baza === 'zelazne_buty', 'złożone buty');
 ok(JSON.stringify(item('zelazne_buty')) === przed, 'katalog nietknięty');

@@ -40,7 +40,8 @@ const poleObrysu = (r: number[]) => { let a = 0; for (let i = 0, j = r.length - 
 const hashSeed = (s: number, k: number) => { let h = Math.imul(s ^ (k * 2654435761), 2246822519) >>> 0; h ^= h >>> 13; h = Math.imul(h, 3266489917) >>> 0; h ^= h >>> 16; return h / 4294967296; };
 const m09Zabronione = (b: Building) => !!b.open;
 import type { Terrain } from './terrain';
-import { STAN } from './drzewa09';
+import { STAN, type SektorDrzew } from './drzewa09';
+import { sektoryW } from './sektory';
 import { POLA, miesiacUpraw } from '../content/pola';
 import { idRosliny, ksztaltBudynku, pokrycieZCm, stylMostu, type WielkoscMiasta, type Most } from '../gen';
 import { weather } from '../weather';
@@ -90,6 +91,8 @@ export const GROUND_DEPTH = -1e8;
 const LOW_MEMORY = typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
 // Makieta wysokości (?wzgorza=…): szeroki widok i zapas na wypiętrzenie – więcej kawałków naraz.
 const MAKIETA_WZGORZ = typeof location !== 'undefined' && location.search.includes('wzgorza=');
+/** From this speed of the view (map px/s; walking is ~32) a whole chunk is painted ahead. */
+const SZYBKO_PX = 38;
 const MAX_CHUNKS = MAKIETA_WZGORZ ? 24 : DOTS > 1 ? (LOW_MEMORY ? 6 : 8) : 16;
 const CAR_ROADS = new Set(['major', 'medium', 'minor', 'pedestrian', 'service']);
 /**
@@ -650,6 +653,9 @@ export class MapRenderer {
 
   /** The view's middle last frame, and which way it last moved (−1/0/1 on each axis). */
   private lastMid = { x: NaN, y: NaN };
+  private lastMidAt = 0;
+  /** How fast the view moves (map px/s, smoothed). */
+  private tempo = 0;
   private ruchX = 0;
   private ruchY = 0;
 
@@ -702,6 +708,9 @@ export class MapRenderer {
       };
       this.przejecia = p;
     }
+    const zwolnione = (daleko: Parameters<Przejecia['poZwolnieniu']>[0]) => this.przejecia?.poZwolnieniu(daleko);
+    map.zwolnioneSluchacze.add(zwolnione);
+    scene.events.once('shutdown', () => map.zwolnioneSluchacze.delete(zwolnione));
     const off = map.onTile((b) => {
       this.przejecia?.poKafelku(b);
       // Walls hang up to ~60 px below a footprint: one chunk of margin.
@@ -884,9 +893,15 @@ export class MapRenderer {
       this.ruchY = sy > 0.05 ? 1 : sy < -0.05 ? -1 : 0;
     }
     this.lastMid = { x: v.centerX, y: v.centerY };
-    const A = prefetch ? CHUNK / 2 : 0;
-    const cx0 = Math.floor((v.x-extraX - (this.ruchX < 0 ? A : M)) / CHUNK), cx1 = Math.floor((v.right+extraX + (this.ruchX > 0 ? A : M)) / CHUNK);
-    const cy0 = Math.floor((v.y-extraY - (this.ruchY < 0 ? A : M)) / CHUNK), cy1 = Math.floor((v.bottom+extraY + (this.ruchY > 0 ? A : M)) / CHUNK);
+    // On a bicycle or a scooter a chunk painted half a chunk ahead comes too late: look further ahead, and nothing behind.
+    const teraz = performance.now(), dt = teraz - this.lastMidAt;
+    this.lastMidAt = teraz;
+    if (dt > 0 && dt < 500) this.tempo += (Math.min(400, (Math.hypot(sx, sy) * 1000) / dt) - this.tempo) * Math.min(1, dt / 600);
+    const szybko = this.tempo > SZYBKO_PX;
+    const A = prefetch ? (szybko ? CHUNK : CHUNK / 2) : 0;
+    const Mx = szybko && this.ruchX ? 0 : M, My = szybko && this.ruchY ? 0 : M;
+    const cx0 = Math.floor((v.x-extraX - (this.ruchX < 0 ? A : Mx)) / CHUNK), cx1 = Math.floor((v.right+extraX + (this.ruchX > 0 ? A : Mx)) / CHUNK);
+    const cy0 = Math.floor((v.y-extraY - (this.ruchY < 0 ? A : My)) / CHUNK), cy1 = Math.floor((v.bottom+extraY + (this.ruchY > 0 ? A : My)) / CHUNK);
     const mx = v.centerX / CHUNK - 0.5, my = v.centerY / CHUNK - 0.5;
     const vx0 = Math.floor(v.x / CHUNK), vx1 = Math.floor(v.right / CHUNK), vy0 = Math.floor(v.y / CHUNK), vy1 = Math.floor(v.bottom / CHUNK);
     for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
@@ -1350,7 +1365,16 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+  }
+
+  /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */
+  private sektoryKawalka(x0: number, y0: number): SektorDrzew[] | undefined {
+    const Z = 48;
+    const s = sektoryW(this.map, { x0: x0 - Z, y0: y0 - Z, x1: x0 + CHUNK + Z, y1: y0 + CHUNK + Z });
+    if (!s.length || (s.length === 1 && s[0].id === this.map.id)) return undefined;
+    const G = GEN_DOTS;
+    return s.map((q) => ({ x0: q.x0 * G, y0: q.y0 * G, x1: q.x1 * G, y1: q.y1 * G, ax: q.ax, bx: q.bx * G, ay: q.ay, by: q.by * G }));
   }
 
   /** Bridges and viaducts near the chunk (whole lines, so their ends stay real), style by region/kind/built-up land.

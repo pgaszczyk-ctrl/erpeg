@@ -9,6 +9,7 @@ import { krajMapy } from '../kraj';
 import { GAZETA } from '../content/gazeta';
 import { LUDZIE_W_DESZCZU } from '../content/pogoda';
 import { rng } from '../rng';
+import { bezMapy, kluczKratki, kratkaW, kratki, type Kratka } from '../map/sektory';
 import { rownolegla } from '../gen';
 import type { RuchUliczny, Ucieczka } from './RuchUliczny';
 import { Odstepy, promienM } from './Odstepy';
@@ -106,15 +107,15 @@ export class Townsfolk {
   }
 
   /** The people of one 1 km square: along paved streets that start in it. */
-  private folkOf(cx: number, cy: number): Folk[] {
-    const key = `${cx}:${cy}`;
+  private folkOf(k: Kratka): Folk[] {
+    const { cx, cy } = k, key = kluczKratki(this.city, k, ':');
     let list = this.cells.get(key);
     if (list) return list;
     list = [];
     const box = { x0: cx * CELL, y0: cy * CELL, x1: (cx + 1) * CELL, y1: (cy + 1) * CELL };
     // Not loaded yet: nobody now, and don't remember it.
     if (!this.city.ready(box)) return [];
-    const r = rng(hash(`${this.city.id}:folk:${key}`));
+    const r = rng(hash(`${k.id}:folk:${k.kx}:${k.ky}`));
     // Names follow the country of this square (report #9).
     const srodek = this.city.toLatLon((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
     const kraj = krajMapy(this.city.id, srodek.lat, srodek.lon);
@@ -158,7 +159,7 @@ export class Townsfolk {
     const papers = GAZETA.ilu.find((g) => places >= g.miejsc)?.ile ?? 0;
     const streets = q.lines.filter((l) => PAVED.has(l.kind) && l.pts.length >= 4 && l.pts[0] >= box.x0 && l.pts[0] < box.x1 && l.pts[1] >= box.y0 && l.pts[1] < box.y1)
       .sort((a, b) => lengthM(b) - lengthM(a));
-    const rp = rng(hash(`${this.city.id}:gazeta:${key}`));
+    const rp = rng(hash(`${k.id}:gazeta:${k.kx}:${k.ky}`));
     for (let i = 0; i < papers && streets.length; i++) {
       const l = streets[Math.min(streets.length - 1, Math.floor(rp() * Math.min(streets.length, 6)))];
       const walker = new Walker([l.pts], SPEED * 0.9, rp);
@@ -181,7 +182,7 @@ export class Townsfolk {
    * close by, so the player is curious at once). Joins that square's people; the square must be loaded.
    */
   newsboyAt(x: number, y: number) {
-    const key = `${Math.floor(x / CELL)}:${Math.floor(y / CELL)}`;
+    const key = kluczKratki(this.city, kratkaW(this.city, CELL, x, y), ':');
     const id = `${key}:gazeta-demo`;
     const walker = new Walker([[x, y, x + 1, y]], 0, rng(hash(id)));
     walker.x = x;
@@ -280,23 +281,21 @@ export class Townsfolk {
       }
       // The rain stopped: umbrellas closed.
       if (!this.wet()) for (const f of this.active) if (f.umbrella) { f.umbrella.destroy(); f.umbrella = undefined; }
-      const c0x = Math.floor((px - NEAR) / CELL), c1x = Math.floor((px + NEAR) / CELL);
-      const c0y = Math.floor((py - NEAR) / CELL), c1y = Math.floor((py + NEAR) / CELL);
-      for (let cy = c0y; cy <= c1y; cy++) {
-        for (let cx = c0x; cx <= c1x; cx++) {
-          for (const f of this.folkOf(cx, cy)) {
+      {
+        for (const q of kratki(this.city, CELL, px - NEAR, py - NEAR, px + NEAR, py + NEAR)) {
+          for (const f of this.folkOf(q)) {
             if (f.gone || this.active.has(f) || Math.abs(f.x - px) > NEAR || Math.abs(f.y - py) > NEAR) continue;
             // A new cell must not introduce a pedestrian into a patrol or a restored group.
             if (!f.waiting && f.role !== 'gazeciarz' && !f.ucieczka && (!ruch.bezpiecznie(f.x, f.y) || !ruch.pozaWalka(f))) continue;
             if (this.noc && !f.waiting && !f.route && f.role !== 'gazeciarz' &&
-                hash(f.id + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000) continue;
+                hash(bezMapy(f.id) + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000) continue;
             // In the rain fewer people are out (always the same ones stay at home).
             const wet = this.wet();
-            if (wet && f.role !== 'gazeciarz' && (hash(`${f.id}:deszcz`) % 1000) / 1000 >= LUDZIE_W_DESZCZU.ilu && !f.waiting) continue;
+            if (wet && f.role !== 'gazeciarz' && (hash(`${bezMapy(f.id)}:deszcz`) % 1000) / 1000 >= LUDZIE_W_DESZCZU.ilu && !f.waiting) continue;
             if (isHd(f.tex)) f.tex = ensureHd(this.scene, f.tex);
             f.sprite = this.scene.add.sprite(f.x, f.y, f.tex, 'down-0').setOrigin(0.5, 0.6);
             if (isHd(f.tex)) fitHd(f.sprite);
-            if (wet && (hash(`${f.id}:parasol`) % 1000) / 1000 < LUDZIE_W_DESZCZU.parasol) f.umbrella = this.makeUmbrella(hash(f.id));
+            if (wet && (hash(`${bezMapy(f.id)}:parasol`) % 1000) / 1000 < LUDZIE_W_DESZCZU.parasol) f.umbrella = this.makeUmbrella(hash(bezMapy(f.id)));
             if (f.role === 'gazeciarz') f.sign = this.scene.add.image(f.x, f.y, this.paperTexture()).setScale(0.5);
             this.active.add(f);
           }

@@ -3,6 +3,7 @@
 // (nie o północy – budynek nie może ściemnieć na oczach gracza).
 import type { Building, CityMap } from './map/CityMap';
 import { PX_PER_M } from './map/CityMap';
+import { kluczKratki, kratkaW, kratki, type Kratka } from './map/sektory';
 import { FRAKCJE, PRZEJETE, type Frakcja } from './content/przejete';
 import { punktPamieci } from './content/miejscaPamieci';
 
@@ -26,7 +27,7 @@ interface Decyzja { b: Building | null; frakcja?: Frakcja }
 
 export class Przejecia {
   private kratka = PRZEJETE.kratkaM * PX_PER_M;
-  private kandydaciKratki = new Map<string, Building[]>();
+  private kandydaciKratki = new Map<string, { box: ReturnType<Przejecia['ramka']>; lista: Building[] }>();
   private decyzje = new Map<string, Decyzja>();
   private miejsca: Set<Building> | null = null;
   private miejscaIle = -1;
@@ -36,8 +37,6 @@ export class Przejecia {
   onNowy: (b: Building) => void = () => {};
 
   constructor(private map: CityMap) {}
-
-  private klucz(cx: number, cy: number) { return `${cx},${cy}`; }
 
   /** Budynki z miejscem gry (sklep, szkoła, szpital…): nigdy zajęte – usługi muszą działać, zakazane miejsca odpadają. */
   private zMiejscem(b: Building) {
@@ -79,10 +78,11 @@ export class Przejecia {
   }
 
   /** Kandydaci kratki (środek budynku w kratce) albo null, gdy jej kafelki jeszcze nie dojechały. */
-  private kandydaci(cx: number, cy: number): Building[] | null {
-    const kl = this.klucz(cx, cy);
+  private kandydaci(q: Kratka, i = 0, j = 0): Building[] | null {
+    // Sąsiad w siatce właściciela kratki, nawet gdy leży już za linią sektora: ta sama „waga okolicy” z każdej mapy.
+    const cx = q.cx + i, cy = q.cy + j, kl = kluczKratki(this.map, { id: q.id, kx: q.kx + i, ky: q.ky + j });
     const z = this.kandydaciKratki.get(kl);
-    if (z) return z;
+    if (z) return z.lista;
     const box = this.ramka(cx, cy);
     if (!this.map.ready(box)) return null;
     const out: Building[] = [];
@@ -92,22 +92,22 @@ export class Przejecia {
       if (this.kandydat(b)) out.push(b);
     }
     out.sort((a, b) => a.id - b.id);
-    this.kandydaciKratki.set(kl, out);
+    this.kandydaciKratki.set(kl, { box, lista: out });
     return out;
   }
 
-  private decyzja(cx: number, cy: number): Decyzja | null {
-    const kl = this.klucz(cx, cy);
+  private decyzja(q: Kratka): Decyzja | null {
+    const { cx, cy } = q, kl = kluczKratki(this.map, q);
     const d = this.decyzje.get(kl);
     if (d) return d;
     if (!dzien) return null;
-    const wlasne = this.kandydaci(cx, cy);
+    const wlasne = this.kandydaci(q);
     if (!wlasne) return null;
     // „Waga” okolicy: wszyscy kandydaci w 3×3 kratkach. Szansa kratki = c × (jej kandydaci / okolica): każde miasteczko
     // dostaje razem ok. jednego zajętego, duże miasto ok. jednego na każde 3×3 km zabudowy – Lublin kilkanaście.
     let okolica = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
-      const c = i || j ? this.kandydaci(cx + i, cy + j) : wlasne;
+      const c = i || j ? this.kandydaci(q, i, j) : wlasne;
       if (!c) return null; // sąsiad niegotowy: zdecydujemy, gdy dojedzie
       okolica += c.length;
     }
@@ -117,7 +117,7 @@ export class Przejecia {
       return sx > box.x0 + brzeg && sx < box.x1 - brzeg && sy > box.y0 + brzeg && sy < box.y1 - brzeg;
     });
     const szansa = okolica >= PRZEJETE.okolicaOd && wlasne.length >= PRZEJETE.kratkaOd ? Math.min(PRZEJETE.maks, (PRZEJETE.K * wlasne.length * (okolica < PRZEJETE.miasteczkoDo ? PRZEJETE.miasteczko : 1)) / okolica) : 0;
-    const ziarno = `${this.map.id}|${dzien}|${cx},${cy}`;
+    const ziarno = `${q.id}|${dzien}|${q.kx},${q.ky}`;
     let wynik: Decyzja = { b: null };
     if (wSrodku.length && hashStr(ziarno) < szansa) {
       let best = wSrodku[0], bh = 2;
@@ -137,25 +137,28 @@ export class Przejecia {
   /** Kto zajął ten budynek dziś (undefined = nikt albo jeszcze nie wiadomo). */
   frakcja(b: Building): Frakcja | undefined {
     if (this.map.loch) return undefined;
-    const cx = Math.floor(((b.x0 + b.x1) / 2) / this.kratka), cy = Math.floor(((b.y0 + b.y1) / 2) / this.kratka);
-    const d = this.decyzja(cx, cy);
-    if (!d) { this.czekaja.add(this.klucz(cx, cy)); return undefined; }
-    return d.b === b ? d.frakcja : undefined;
+    const q = kratkaW(this.map, this.kratka, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+    const d = this.decyzja(q);
+    if (!d) { this.czekaja.set(kluczKratki(this.map, q), q); return undefined; }
+    return d.b?.id === b.id ? d.frakcja : undefined;
   }
 
   /** Kratki, o które pytano, zanim dojechały kafelki: po każdym nowym kafelku próbujemy jeszcze raz. */
-  private czekaja = new Set<string>();
+  private czekaja = new Map<string, Kratka>();
   /** Nowy kafelek mapy: kandydaci jego okolicy od nowa (mogli dojść), czekające kratki rozstrzygnięte, jeśli się da. */
   poKafelku(box: { x0: number; y0: number; x1: number; y1: number }) {
-    const k = this.kratka;
-    for (let cx = Math.floor(box.x0 / k); cx <= Math.floor(box.x1 / k); cx++)
-      for (let cy = Math.floor(box.y0 / k); cy <= Math.floor(box.y1 / k); cy++) this.kandydaciKratki.delete(this.klucz(cx, cy));
-    for (const kl of [...this.czekaja]) {
-      const [cx, cy] = kl.split(',').map(Number);
-      const d = this.decyzja(cx, cy);
+    for (const [kl, { box: b }] of this.kandydaciKratki)
+      if (b.x0 <= box.x1 && b.x1 >= box.x0 && b.y0 <= box.y1 && b.y1 >= box.y0) this.kandydaciKratki.delete(kl);
+    for (const [kl, q] of [...this.czekaja]) {
+      const d = this.decyzja(q);
       if (!d) continue;
       this.czekaja.delete(kl);
     }
+  }
+
+  /** Teren daleko z tyłu oddany (CityMap.zwolnij): kandydaci trzymali jego budynki, a decyzje i tak zostają. */
+  poZwolnieniu(daleko: (b: { x0: number; y0: number; x1: number; y1: number }) => boolean) {
+    for (const [kl, { box }] of this.kandydaciKratki) if (daleko(box)) this.kandydaciKratki.delete(kl);
   }
 
   /** Zajęte budynki w kratkach, które już rozstrzygnięto (testy, mapa, przyszłe wieści w Kurierze). */
@@ -167,9 +170,7 @@ export class Przejecia {
 
   /** Rozstrzyga wszystkie kratki w ramce (testy, liczenie ile zajętych na mapie). */
   policz(box: { x0: number; y0: number; x1: number; y1: number }) {
-    const k = this.kratka;
-    for (let cx = Math.floor(box.x0 / k); cx <= Math.floor(box.x1 / k); cx++)
-      for (let cy = Math.floor(box.y0 / k); cy <= Math.floor(box.y1 / k); cy++) this.decyzja(cx, cy);
+    for (const q of kratki(this.map, this.kratka, box.x0, box.y0, box.x1, box.y1)) this.decyzja(q);
     return this.lista();
   }
 }

@@ -1,6 +1,9 @@
 import { imieWDialogu } from '../content/imiona';
 import { inneExp } from '../balans/pamiec';
-import { addPotion } from '../inventory';
+import { addFruit, addPotion, fruitCount, planFruit, takeFruit, totalFruit } from '../inventory';
+import { nazwaZasobu } from '../ui/zakladkiPlecaka';
+import { skroty } from '../skroty';
+import { live } from '../walka/live';
 import { SKALA_POSTACI } from '../skala';
 import Phaser from 'phaser';
 import { TEX, makeLookTexture } from '../art';
@@ -8,13 +11,12 @@ import { fitHd, ensureHd } from '../sprites';
 import { PX_PER_M, type CityMap, type Place } from '../map/CityMap';
 import { HISTORIA, MELODIA, poziomPostaci, imieMedrca, expNaPoziom } from '../content/historia';
 import { TRUDNOSCI } from '../content/trudnosc';
-import { tr } from '../i18n';
+import { tr, tx } from '../i18n';
 import { playMelody } from '../ui/melody';
 import { showBrag } from '../ui/brag';
 import { consumeAttack } from '../controls';
 import { session, earn, krotkaNazwa, type Story as StoryState } from '../quests';
 import { PROBY_MAGA, type Proba } from '../content/probyMaga';
-import { addFruit, totalFruit, eatFruit } from '../inventory';
 import { screech } from '../sfx';
 import type { Slime } from '../objects/Slime';
 import { SMOKI_WLACZONE } from '../content/smoki';
@@ -71,6 +73,8 @@ export class Story {
   private scale?: Phaser.GameObjects.GameObject[];
   /** The burnt circle of the trial „krag”, once the hero is near. */
   private ring?: Phaser.GameObjects.GameObject[];
+  /** Shown instead of the main arrow while searching near the approximate marker. */
+  private searchArea?: Phaser.GameObjects.Graphics;
   /** Trial checks run a few times a second. */
   private trialAt = 0;
   /** The place whose trial dialog was shown (shown again after walking away). */
@@ -518,11 +522,11 @@ export class Story {
   }
 
   private trialName(k: Proba) {
-    return fill(PROBY_MAGA[k].nazwa, { ile: PROBY_MAGA.mikstura.ile });
+    return fill(tr(PROBY_MAGA[k].nazwa), { ile: PROBY_MAGA.mikstura.ile });
   }
 
   private trialOrder(k: Proba) {
-    return fill(PROBY_MAGA[k].zlecenie, { ile: PROBY_MAGA.mikstura.ile });
+    return fill(tr(PROBY_MAGA[k].zlecenie), { ile: PROBY_MAGA.mikstura.ile });
   }
 
   /** Can this trial be done here? Sets it up when it can. */
@@ -550,7 +554,7 @@ export class Story {
     const spot = this.host.questSpot(p.x, p.y);
     if (!spot) return false;
     const a = Math.random() * Math.PI * 2;
-    const off = Math.random() * PROBY_MAGA.krag.mylenieM * PX_PER_M;
+    const off = Math.random() * Math.max(0, PROBY_MAGA.krag.mylenieM * PX_PER_M - Math.SQRT2); // allow for rounding both positions
     this.state.proby!.spot = { m: this.city.id, x: Math.round(spot.x), y: Math.round(spot.y), fx: Math.round(spot.x + Math.cos(a) * off), fy: Math.round(spot.y + Math.sin(a) * off), s: PX_PER_M };
     return true;
   }
@@ -580,8 +584,8 @@ export class Story {
       st.proby = { done: [], carry: 0 };
       const k = this.assignNext();
       const intro = fill(tr(st.luska?.done ? PROBY_MAGA.wstep : PROBY_MAGA.wstepBez), { poziom: need });
-      const text = k ? `${intro}\n\n${fill(PROBY_MAGA.nastepna, { proba: this.trialName(k) })}\n${this.trialOrder(k)}` : `${intro}\n\n${fill(PROBY_MAGA.poProbach, { brak: expNaPoziom(need) - session.exp, poziom: need })}`;
-      this.host.dialog({ title, text, buttons: ['Zrobię to!'], onChoose: () => {
+      const text = k ? `${intro}\n\n${fill(tr(PROBY_MAGA.nastepna), { proba: this.trialName(k) })}\n${this.trialOrder(k)}` : `${intro}\n\n${fill(tr(PROBY_MAGA.poProbach), { brak: expNaPoziom(need) - session.exp, poziom: need })}`;
+      this.host.dialog({ title, text, buttons: [tx('Zrobię to', 'I’ll do it')], onChoose: () => {
         this.host.hud();
         this.host.save();
       } });
@@ -589,9 +593,9 @@ export class Story {
     }
     const k = st.proby.k;
     const text = k
-      ? `${fill(PROBY_MAGA.wTrakcie, { proba: this.trialName(k), poziomTeraz: poziomPostaci(session.exp), poziom: need })}\n\n${this.trialOrder(k)}`
-      : fill(PROBY_MAGA.poProbach, { brak: expNaPoziom(need) - session.exp, poziom: need });
-    this.host.dialog({ title, text, buttons: ['Dobrze'], onChoose: () => {} });
+      ? `${fill(tr(PROBY_MAGA.wTrakcie), { proba: this.trialName(k), poziomTeraz: poziomPostaci(session.exp), poziom: need })}\n\n${this.trialOrder(k)}`
+      : fill(tr(PROBY_MAGA.poProbach), { brak: expNaPoziom(need) - session.exp, poziom: need });
+    this.host.dialog({ title, text, buttons: [tx('Dobrze', 'All right')], onChoose: () => {} });
   }
 
   /** A trial done: EXP, the pigeon's note with a bit of the story, the next trial. */
@@ -609,15 +613,15 @@ export class Story {
     const next = ready ? undefined : this.assignNext();
     if (ready) pr.gotowy = true;
     const tail = ready
-      ? fill(PROBY_MAGA.gotowy, { poziom: need, cel: this.state.target?.name ?? this.sageName() })
+      ? fill(tr(PROBY_MAGA.gotowy), { poziom: need, cel: this.state.target?.name ?? this.sageName() })
       : next
-        ? `${fill(PROBY_MAGA.nastepna, { proba: this.trialName(next) })}\n${this.trialOrder(next)}`
-        : fill(PROBY_MAGA.koniecProb, { poziom: need });
+        ? `${fill(tr(PROBY_MAGA.nastepna), { proba: this.trialName(next) })}\n${this.trialOrder(next)}`
+        : fill(tr(PROBY_MAGA.koniecProb), { poziom: need });
     this.busy = true;
     this.host.dialog({
-      title: PROBY_MAGA.golab,
+      title: tr(PROBY_MAGA.golab),
       text: `${tr(PROBY_MAGA[k].liscik)}\n\n+${exp} EXP\n\n${tail}`,
-      buttons: ['Dalej!'],
+      buttons: [tx('Dalej', 'Next')],
       onChoose: () => {
         this.busy = false;
         this.host.hud();
@@ -654,6 +658,7 @@ export class Story {
       }
     }
     const pr = st.proby;
+    if ((this.ring || this.searchArea) && (st.st !== 'uczelnia' || pr?.k !== 'krag' || pr.spot?.m !== this.city.id)) this.clearRing();
     if (st.st !== 'uczelnia' || !pr) return;
     const need = HISTORIA.mag.wymaganyPoziom;
     if (poziomPostaci(session.exp) >= need) {
@@ -662,7 +667,7 @@ export class Story {
       if (!pr.gotowy) {
         pr.gotowy = true;
         this.busy = true;
-        this.host.dialog({ title: PROBY_MAGA.golab, text: fill(PROBY_MAGA.gotowy, { poziom: need, cel: st.target?.name ?? this.sageName() }), buttons: ['Ruszam!'], onChoose: () => {
+        this.host.dialog({ title: tr(PROBY_MAGA.golab), text: fill(tr(PROBY_MAGA.gotowy), { poziom: need, cel: st.target?.name ?? this.sageName() }), buttons: [tx('Ruszam', 'On my way')], onChoose: () => {
           this.busy = false;
           this.host.hud();
           this.host.save();
@@ -681,14 +686,27 @@ export class Story {
       if (!pr.spot || pr.spot.m !== this.city.id) {
         if (!this.newSpot()) return;
       }
-      const s = pr.spot!;
-      const kk = PX_PER_M / (s.s || PX_PER_M);
-      const d = Math.hypot(s.x * kk - p.x, s.y * kk - p.y);
-      if (d < 160 && !this.ring) this.drawRing(s.x * kk, s.y * kk);
+      const area = this.burntCircle()!;
+      const d = Math.hypot(area.x - p.x, area.y - p.y);
+      if (area.inside !== !!this.searchArea) {
+        if (area.inside) {
+          const g = this.searchArea = this.scene.add.graphics().setDepth(-1e7 - 1);
+          g.fillStyle(0xffcc66, 0.075).fillCircle(area.fx, area.fy, area.r);
+          g.lineStyle(2, 0x4c310d, 0.65).strokeCircle(area.fx, area.fy, area.r);
+          g.lineStyle(1, 0xffdb79, 0.95).strokeCircle(area.fx, area.fy, area.r);
+          g.fillStyle(0xffdb79, 0.9).fillCircle(area.fx, area.fy, 2);
+          if (d >= reach) this.host.toast(area.hint, 5500);
+        } else {
+          this.searchArea?.destroy();
+          this.searchArea = undefined;
+        }
+        this.host.hud();
+      }
+      if (d < 160 && !this.ring) this.drawRing(area.x, area.y);
       if (d < reach) {
         addFruit('luska');
         this.busy = true;
-        this.host.dialog({ title: '🔥 Wypalony krąg', text: PROBY_MAGA.krag.znalezione, buttons: ['Dalej'], onChoose: () => {
+        this.host.dialog({ title: tx('🔥 Wypalony krąg', '🔥 Scorched circle'), text: tr(PROBY_MAGA.krag.znalezione), buttons: [tx('Dalej', 'Next')], onChoose: () => {
           this.busy = false;
           this.completeTrial('krag');
         } });
@@ -724,6 +742,18 @@ export class Story {
     this.gangPlaced = true;
   }
 
+  /** Both the HUD and the ground overlay use the same scaled position, including older saves. */
+  private burntCircle() {
+    const s = this.state.proby?.spot;
+    if (!s || s.m !== this.city.id) return null;
+    const k = PX_PER_M / (s.s || PX_PER_M);
+    const x = s.x * k, y = s.y * k, fx = s.fx * k, fy = s.fy * k;
+    const m = PROBY_MAGA.krag.mylenieM;
+    const r = Math.max(m * PX_PER_M, Math.hypot(x - fx, y - fy));
+    const inside = Math.hypot(this.host.player.x - fx, this.host.player.y - fy) <= r;
+    return { x, y, fx, fy, r, inside, hint: fill(tr(PROBY_MAGA.krag.wObszarze), { m }) };
+  }
+
   private drawRing(x: number, y: number) {
     const g = this.scene.add.graphics().setDepth(-1e7);
     g.fillStyle(0x2a1d12, 0.55).fillEllipse(x, y, 34, 26);
@@ -733,6 +763,8 @@ export class Story {
   }
 
   private clearRing() {
+    this.searchArea?.destroy();
+    this.searchArea = undefined;
     for (const o of this.ring ?? []) o.destroy();
     this.ring = undefined;
   }
@@ -745,20 +777,20 @@ export class Story {
     const order = r.odpowiedzi.map((_, j) => j).sort((a, b) => hash(`${place.id}:${i}:${a}`) - hash(`${place.id}:${i}:${b}`));
     this.busy = true;
     this.host.dialog({
-      title: `${L.tytul} – ${krotkaNazwa(place.name) ?? place.name}`,
+      title: `${tr(L.tytul)} – ${krotkaNazwa(place.name) ?? place.name}`,
       text: `${tr(r.opowiesc)}\n\n${tr(r.pytanie)}`,
       buttons: order.map((j) => tr(r.odpowiedzi[j])),
       odpowiedzi: true,
       onChoose: (b) => {
         if (order[b] !== 0) {
-          this.host.dialog({ title: L.tytul, text: L.zle, buttons: ['Słucham'], onChoose: () => this.lesson(place, i) });
+          this.host.dialog({ title: tr(L.tytul), text: tr(r.zle), buttons: [tx('Spróbuję jeszcze raz', 'I’ll try again')], onChoose: () => this.lesson(place, i) });
           return;
         }
         if (i + 1 < L.rundy.length) {
           this.lesson(place, i + 1);
           return;
         }
-        this.host.dialog({ title: L.tytul, text: L.koniec, buttons: ['Dziękuję!'], onChoose: () => {
+        this.host.dialog({ title: tr(L.tytul), text: tr(L.koniec), buttons: [tx('Dziękuję', 'Thank you')], onChoose: () => {
           this.busy = false;
           this.completeTrial('lekcja');
         } });
@@ -766,21 +798,36 @@ export class Story {
     });
   }
 
-  /** The alchemist brews the wizard's potion from the hero's fruit or mushrooms. */
+  /** Show exactly what will go into the cauldron. A changed basket needs fresh consent. */
   private potion(place: Place) {
     const M = PROBY_MAGA.mikstura;
-    const masz = totalFruit();
-    if (masz < M.ile) {
-      this.host.dialog({ title: `⚗ ${place.name}`, text: fill(M.zaMalo, { ile: M.ile, masz }), buttons: ['Uzbieram'], onChoose: () => {} });
+    const title = `⚗ ${place.name}`;
+    const plan = planFruit(M.ile);
+    if (!plan) {
+      this.host.dialog({ title, text: fill(tr(M.zaMalo), { ile: M.ile, masz: totalFruit() }), buttons: [tx('Wrócę później', 'I’ll come back later')], onChoose: () => {} });
       return;
     }
-    eatFruit(M.ile);
-    if (!addPotion()) session.mikstury++;
+    const lista = plan.map(({ kind, n }) => `${nazwaZasobu(kind)} × ${n}`).join(' · ');
     this.busy = true;
-    this.host.dialog({ title: `⚗ ${place.name}`, text: M.zrobione, buttons: ['Dziękuję!'], onChoose: () => {
-      this.busy = false;
-      this.completeTrial('mikstura');
-    } });
+    let answered = false;
+    this.host.dialog({
+      title, text: `${tr(M.potwierdz)}\n\n${lista}`,
+      buttons: [fill(tr(M.oddaj), { ile: M.ile }), tx('Wrócę później', 'I’ll come back later')], zamknij: 1,
+      onChoose: (i) => {
+        if (answered) return;
+        answered = true;
+        this.busy = false;
+        if (i !== 0 || this.state.proby?.k !== 'mikstura') return;
+        if (plan.some(({ kind, n }) => fruitCount(kind) < n)) return this.potion(place);
+        for (const { kind, n } of plan) takeFruit(kind, n);
+        if (!addPotion()) session.mikstury++;
+        this.busy = true;
+        this.host.dialog({ title, text: fill(tr(M.zrobione), { klawisz: live() ? skroty.lecz : 'H' }), buttons: [tx('Dziękuję', 'Thank you')], onChoose: () => {
+          this.busy = false;
+          this.completeTrial('mikstura');
+        } });
+      },
+    });
   }
 
   private trialGoal(k: Proba): { text: string; pos: { x: number; y: number } | null } {
@@ -789,23 +836,22 @@ export class Story {
       const own = this.state.proby?.gang;
       if (own && own.m === this.city.id) {
         const kk = PX_PER_M / (own.s || PX_PER_M);
-        return { text: PROBY_MAGA.gang.cel, pos: { x: own.x * kk, y: own.y * kk } };
+        return { text: tr(PROBY_MAGA.gang.cel), pos: { x: own.x * kk, y: own.y * kk } };
       }
       const g = this.host.nearestGang(p.x, p.y, 3000 * PX_PER_M);
-      return g ? { text: PROBY_MAGA.gang.cel, pos: { x: g.x, y: g.y } } : { text: PROBY_MAGA.gang.szukaj, pos: null };
+      return g ? { text: tr(PROBY_MAGA.gang.cel), pos: { x: g.x, y: g.y } } : { text: tr(PROBY_MAGA.gang.szukaj), pos: null };
     }
     if (k === 'krag') {
-      const s = this.state.proby?.spot;
-      if (!s || s.m !== this.city.id) return { text: PROBY_MAGA.krag.cel, pos: null };
-      const kk = PX_PER_M / (s.s || PX_PER_M);
-      return { text: PROBY_MAGA.krag.cel, pos: { x: s.fx * kk, y: s.fy * kk } };
+      const area = this.burntCircle();
+      if (area?.inside) return { text: area.hint, pos: null };
+      return { text: tr(PROBY_MAGA.krag.cel), pos: area ? { x: area.fx, y: area.fy } : null };
     }
     if (k === 'lekcja') {
       const at = this.nearest(['school', 'library']);
-      return { text: fill(PROBY_MAGA.lekcja.cel, { miejsce: at ? krotkaNazwa(at.place.name) ?? at.place.name : 'szkoła albo biblioteka' }), pos: at ? { ...at.place.door } : null };
+      return { text: fill(tr(PROBY_MAGA.lekcja.cel), { miejsce: at ? krotkaNazwa(at.place.name) ?? at.place.name : tx('szkoła albo biblioteka', 'school or library') }), pos: at ? { ...at.place.door } : null };
     }
     const at = this.nearest(['alchemist']);
-    return { text: fill(PROBY_MAGA.mikstura.cel, { ile: PROBY_MAGA.mikstura.ile, masz: totalFruit() }), pos: at ? { ...at.place.door } : null };
+    return { text: fill(tr(PROBY_MAGA.mikstura.cel), { ile: PROBY_MAGA.mikstura.ile, masz: totalFruit() }), pos: at ? { ...at.place.door } : null };
   }
 
   /** Where the story arrow points (when no mission is on). */
@@ -820,10 +866,10 @@ export class Story {
     const need = HISTORIA.mag.wymaganyPoziom;
     if (st.st === 'uczelnia' && st.proby && lvl < need) {
       if (st.proby.k) return this.trialGoal(st.proby.k);
-      return { text: fill(PROBY_MAGA.krzepa, { teraz: lvl, poziom: need, brak: expNaPoziom(need) - session.exp }), pos: null };
+      return { text: fill(tr(PROBY_MAGA.krzepa), { teraz: lvl, poziom: need, brak: expNaPoziom(need) - session.exp }), pos: null };
     }
     if (st.st === 'uczelnia' && st.target && st.proby && st.target.m === this.city.id) {
-      return { text: fill(PROBY_MAGA.wroc, { cel: st.target.name }), pos: { x: st.target.x * k(st.target.s), y: st.target.y * k(st.target.s) } };
+      return { text: fill(tr(PROBY_MAGA.wroc), { cel: st.target.name }), pos: { x: st.target.x * k(st.target.s), y: st.target.y * k(st.target.s) } };
     }
     if (st.st === 'uczelnia' && st.target) {
       if (st.target.m !== this.city.id) return { text: `Wróć i idź do: ${st.target.name}`, pos: null };

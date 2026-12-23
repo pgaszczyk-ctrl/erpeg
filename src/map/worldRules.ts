@@ -21,6 +21,10 @@ export function registerSurfaceRegion(id: string, contains: (lat: number, lon: n
 /** A geographic quest can cross both sector edges and prepared/world source boundaries. */
 export function surfaceBindingMatches(owner: string, current: string, anchors: readonly { lat: number; lon: number }[]) {
   if (owner === current) return true;
+  // One world map goes on past its sector's line (map/sektory.ts), so land nearby is on it whichever sector it belongs to.
+  const m = /^w:(-?[\d.]+),(-?[\d.]+)$/.exec(current);
+  if (m) return anchors.some(p => Math.abs(p.lat - Number(m[1])) <= 1 && Math.abs(p.lon - Number(m[2])) <= 1
+    && ![...preparedRegions.values()].some(contains => contains(p.lat, p.lon)));
   const contains = preparedRegions.get(current);
-  return anchors.some(p => current.startsWith('w:') ? worldMapId(p.lat, p.lon) === current : !!contains?.(p.lat, p.lon));
+  return anchors.some(p => !!contains?.(p.lat, p.lon));
 }

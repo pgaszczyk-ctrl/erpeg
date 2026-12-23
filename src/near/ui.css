@@ -11,7 +11,7 @@ body:has(#hud:is(.off,.dim)) #near-hud,#near-hud[hidden],#near-hud [hidden]{disp
 html.exp-obrot #near-hud .n-dock{left:calc(env(safe-area-inset-bottom) + 12px);top:calc(env(safe-area-inset-left) + 16px + var(--drop))}
 #near-hud :is(.n-bar,.n-faces,.n-person,.n-invite,.n-nav,.n-write){display:flex;align-items:center;gap:4px}
 #near-hud .n-bar{gap:9px;height:53px}
-#near-hud .n-open,#near-hud .n-contact{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;background:#302929;box-shadow:inset 0 0 0 2px #c69544,inset 0 3px #fff4bb,0 2px var(--ink);border-radius:11px}
+#near-hud .n-open,#near-hud .n-shortcuts button,#near-hud .n-contact{position:relative;display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;background:#302929;box-shadow:inset 0 0 0 2px #c69544,inset 0 3px #fff4bb,0 2px var(--ink);border-radius:11px}
 #near-hud .n-open canvas{width:24px}
 #near-hud .n-open:is(.n-live,.n-mute)::after{content:'';position:absolute;bottom:-3px;right:-3px;width:10px;height:10px;border:2px solid var(--ink);background:#8adf75;border-radius:50%}
 #near-hud .n-open.n-mute::after{background:#ff935c}
@@ -85,3 +85,14 @@ html.exp-obrot #near-hud .n-dock{left:calc(env(safe-area-inset-bottom) + 12px);t
   #near-hud .n-friend{padding:4px 6px}
   #near-hud .n-list:has(.n-friends){gap:2px}
 }
+/* The menu occupies the same space when expanded. Invites stay alongside the rail. */
+#near-hud .n-shortcuts{position:absolute;top:53px;left:0;display:grid;gap:6px}
+#near-hud .n-dock:has(.n-panel:not([hidden])) .n-shortcuts{display:none}
+#near-hud .n-shortcuts canvas{width:32px;height:32px}
+#near-hud .n-shortcuts button{background:linear-gradient(#524038 0 48%,#362925 48% 100%)}
+#near-hud .n-mic[data-state=live]{box-shadow:inset 0 0 0 2px #90df77,inset 0 3px #f4ffc7,0 2px var(--ink)}
+#near-hud .n-mic[data-state=ready]{box-shadow:inset 0 0 0 2px #ffda64,inset 0 3px #fff7b2,0 2px var(--ink)}
+#near-hud .n-panel[hidden]+.n-toast{margin-left:52px}
+#near-hud .n-short .n-shortcuts{top:53px;gap:4px}
+#near-hud .n-short .n-shortcuts button{height:38px}
+#near-hud .n-short .n-shortcuts canvas{width:28px;height:28px}

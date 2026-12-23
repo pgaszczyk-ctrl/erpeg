@@ -101,6 +101,7 @@ export function comicIcon(id: string): string {
   zamach: '<path d="M23 13C16 4 3 11 6 22C9 34 30 29 29 16C28 4 10 0 2 11M2 4V12H10" fill="none" stroke="#f5bb49" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
   mocny_strzal: '<circle cx="16" cy="18" r="12" fill="#f6e2b1" stroke="#19171b" stroke-width="2.5"/><circle cx="16" cy="18" r="7" fill="#c54b31"/><circle cx="16" cy="18" r="2" fill="#f6e2b1"/><path d="M17 17L29 4M24 4H30V10" fill="none" stroke="#efbd50" stroke-width="2"/>',
   salwa: '<path d="M5 31L15 5M10 10L15 4L17 13M15 32L24 10M19 14L24 8L26 17M25 33L32 17M27 19L32 14L33 23" fill="none" stroke="#efbd50" stroke-width="3" stroke-linejoin="round"/>',
+  uzdrowienie: '<path d="M18 34L5 21C-6 10 7 -3 18 7C29 -3 42 10 31 21Z" fill="#35cc8a" stroke="#19171b" stroke-width="2.5"/><path d="M18 10V24M11 17H25" stroke="#fff9cd" stroke-width="5"/>',
   mocny_czar: '<path d="M5 32L24 12" stroke="#f5bb49" stroke-width="2"/><path d="M24 1L27 8L35 10L28 14L27 22L22 15L14 15L20 9Z" fill="#b6e6fa" stroke="#19171b" stroke-width="2"/>',
   wachlarz: '<path d="M15 34C-2 30 9 17 8 10L16 16L20 2C23 14 35 20 29 29L22 35L21 22L15 27Z" fill="#f1a331" stroke="#19171b" stroke-width="2.5"/>',
   heal: '<path d="M12 3H23V10L30 22Q34 33 24 35H11Q1 33 5 23L12 11Z" fill="#d4e7da" stroke="#19171b" stroke-width="2.5"/><path d="M7 22H28L30 29L25 33H10L5 29Z" fill="#df4936"/><path d="M11 3H24V8H11Z" fill="#c99a43" stroke="#19171b" stroke-width="2.5"/><path d="M9 24L8 28" stroke="#fff0d5" stroke-width="2"/>',

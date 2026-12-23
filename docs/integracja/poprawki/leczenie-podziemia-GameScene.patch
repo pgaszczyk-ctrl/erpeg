@@ -1,0 +1,13 @@
+diff --git a/src/scenes/GameScene.ts b/src/scenes/GameScene.ts
+index 069ecce6..cdaf028f 100644
+--- a/src/scenes/GameScene.ts
++++ b/src/scenes/GameScene.ts
+@@ -1505,7 +1505,7 @@ export class GameScene extends Phaser.Scene {
+     if (TEST) (window as unknown as Record<string, unknown>).__magia = this.magia;
+     const aid=bindHealing(this.player,text=>this.toast(text,1600),()=>this.emitHud(),
+       ()=>!!this.healing&&!this.travelling&&!this.leaving&&!this.wHali&&!this.player.level&&this.scene.isVisible(),()=>this.sprawdzOddech(true));
+-    this.healing=(!this.city.loch || this.city.loch.astral) ? aid : undefined;
++    this.healing=(!this.city.loch || this.city.loch.astral || lochSesja.druzyna) ? aid : undefined; // także we wspólnym podziemiu drużyny
+     this.celLuku = this.ostatnioTrafiony = undefined;
+     const zapamietaj = (t: Trafienie) => { if (t.fx.bohater) this.ostatnioTrafiony = t.cel; };
+     this.events.on('trafienie', zapamietaj);

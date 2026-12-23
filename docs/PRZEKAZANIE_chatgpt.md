@@ -1,3 +1,38 @@
+## 23.12.2026 · Noski i szerokość kobiecych twarzy
+
+- Względem wersji z wąsami zmieniły się tylko noski oraz szerokości policzków w src/chibi/twarze.ts i src/chibi/rysownik.ts. Wycofano ostatni eksperyment z rysami twarzy. Przywrócono dokładnie poprzednie portrety dialogowe i HUD.
+- Lokalnie porównano piksele oczu z wersją 2c64128 dla 24 kombinacji twarzy, kąta i rozmiaru. Wyniki zgodne, kod portretów identyczny. Bez publikacji.
+
+## 23.12.2026 · Wąsy do dłuższej brody
+
+- W src/chibi/rysownik.ts dodano dwie zwężające się części wąsów w kolorze włosów. Obracają się z głową i mieszczą się pod nosalem. W src/ui/postacEdytor.ts zaktualizowano też portret do rozmów i HUD. Wybór dłuższej brody wystarcza, format zapisu pozostaje ten sam.
+- Test scripts/tests/chibi-twarze.mjs sprawdza kolor wąsów pod żelaznym hełmem i widoczność ust dla trzech twarzy. W Chromium sprawdzono sylwetki z profilu, menu obu płci, podgląd w hełmie żelaznym i skórzanym oraz zmianę koloru włosów. Wyłącznie lokalnie, dotyk emulowany.
+
+## 23.12.2026 · Łagodniejsze twarze i zarost
+
+- W src/chibi/twarze.ts i rysownik.ts zaokrąglono dolną część twarzy i zmniejszono ruch ust i brwi. Są trzy warianty na płeć. Poprzedni czwarty wariant przechodzi na klasyczny.
+- Osobny przycisk zarostu w rekrutMenu.ts i character.ts dla mężczyzn. Pole look.wyg.z przyjmuje 0, 1 lub 2. Odcień pochodzi z włosów. Zarost jest widoczny na modelu, liście bohaterów i portretach w postacEdytor.ts. Uwzględniono też dane graczy w party/world.ts i Arenie.
+- Lokalnie przeszły npm run build, npx vite build oraz testy chibi-twarze, chibi-garda, chibi-kufer-ruch i browser-kufer-obrot. Sprawdzono w Chromium dziewięć kombinacji męskich portretów, edytor, powrót do zapisu na symulowanym serwerze oraz dotyk w obu orientacjach. Bez prób na fizycznym telefonie i sesji wieloosobowej. Bez publikacji.
+
+## 23.12.2026 · Wybór twarzy i mimika
+
+- W src/chibi/twarze.ts i rysownik.ts dodano cztery warianty na płeć. Przycisk w src/ui/przyciskTwarzy.ts działa w rekrutMenu.ts i character.ts. Mimika w pokazKufra.ts i kreatorze jest chwilowa.
+- Pole look.wyg.t ma wartości 0–3. Domyślna jest klasyczna twarz B. Wybór uwzględniają model gracza, portrety, lista postaci, Arena i odczyt wyglądu innych graczy. Zaktualizowano klucz atlasu.
+- Lokalna baza 1.153 po poprawkach kufra i profilu. Przeszły npm run build, npx vite build oraz testy chibi-twarze, chibi-garda, chibi-kufer-ruch i browser-kufer-obrot. Chromium, 1280×800, 844×390 i 390×844, dotyk emulowany. Zapis i odczyt po ponownym wejściu sprawdzono na symulowanym serwerze. Bez publikacji, prób na fizycznym telefonie i sesji wieloosobowej.
+
+## 23.12.2026 · Kufer, ruch postaci i włosy pod hełmem
+
+- W src/chibi/rysownik.ts odwrócono ostrze topora i siekiery w spoczynku. Pasma przy skroniach i na karku dopasowano do fryzury oraz dolnej krawędzi hełmu. Zmiana dotyczy wspólnego modelu postaci.
+- W src/chibi/pokazKufra.ts i src/ui/character.ts dodano oddech oraz krótki pokaz broni co 5 sekund. Obrót zeruje czas. Edycja, ograniczenie ruchu w systemie i awaria workera wyłączają pokaz. Pamięć podręczna mieści do 56 klatek. Bez zmian mechaniki walki.
+- Lokalnie przeszły npm run build, npx vite build oraz testy scripts/tests/chibi-garda.mjs, chibi-kufer-ruch.mjs, choreografia.mjs i browser-kufer-obrot.mjs. Sprawdzono grę w Chromium w trzech rozmiarach okna, z emulacją dotyku. Osobny podgląd HTML z dysku korzysta z klasycznego workera z osadzonym kodem. Nie sprawdzano na fizycznym telefonie. Bez publikacji.
+
+## 23.12.2026 · Postawa z bronią dwuręczną i obracanie postaci w kufrze
+
+- Baza b852cea, wersja 1.153. Zmiana lokalna. Bez wysyłania kodu na GitHub i bez wydania.
+- W src/chibi/rysownik.ts trzymanie broni oburącz na postoju obniża biodra i wysuwa kolana, rozstawia stopy oraz ustawia jedną odrobinę z przodu. Chód, bieg i osobne animacje przysiadu zachowują swój ruch. Rysowanie pełnego portretu używa ograniczeń brył z src/chibi/promienieRoweru.ts.
+- W src/ui/character.ts i kartaEkwipunku.css kliknięcie portretu pokazuje ikonki pod talizmanami. Bez lusterka. Przeciąganie obraca postać w 32 kierunkach. Widok zachowuje kąt przy zmianie stroju i wyglądu. Po zatwierdzeniu powraca założony hełm. Wspólny próg gestu z src/ui/przewijanie.ts zapobiega przewijaniu kufra w trakcie obracania.
+- Sprawdzono npm run build, tsc --noEmit, npx vite build oraz lokalny podgląd w Chromium. Testy Node 24 w scripts/tests/chibi-garda.mjs i scripts/tests/browser-kufer-obrot.mjs. Mysz i klawiatura 1280×800 oraz emulowany dotyk 844×390 i 390×844, w tym obrócona strona. Wykorzystano sztuczny zapis i mapę. Bez testu na fizycznym telefonie.
+
 ## 22.12.2026 · S01 · ochrona kopii i próby zapasowe
 
 - Na prośbę właściciela wykonano kopię 50998218004 i test pominięcia powtórki 50999145760. Workflow kopia-bazy.yml, scripts/kopie/r2-day.py i test, cloudflare/s01 oraz docs/kopie/S01-nadzor.md. R2: jeden klucz dziennie, zapis warunkowy i uzupełnianie sumy. Próba odtworzenia wymaga zgodności schematu. Kontrole GitHub 05:30–06:20 co 5 minut. Alarm w ChatGPT o 07:00. Worker wymaga aktywacji na koncie właściciela i sekretu Actions. Nie wyłączać zapasowych kontroli przed potwierdzeniem.

@@ -1,3 +1,4 @@
+import {tx} from '../../../i18n'
 import {session} from '../../../quests'
 import {poziomPostaci,szybkoscPostaci} from '../../../content/historia'
 import {PREDKOSC_PIESZO_KMH} from '../../../czasPodrozy'
@@ -65,20 +66,14 @@ export class Szczelina {
   if(p.scene>=12)return null
   const where=destination(p),a=entry?.plan[where]??offer.a
   const pos=at(g,a)
-  const name=where==='A'?['Iga','Iga','Julka','Przesyłka'][p.origin]:p.scene===1&&p.cursor<6?'Starszy pan':'Eryk'
+  const name=where==='A'?['Iga','Iga','Julka',tx('Przesyłka','Parcel')][p.origin]:p.scene===1&&p.cursor<6?tx('Starszy pan','Old man'):'Eryk'
   return {entry,p,pos,where,name}
  }
  goal(g:Gra):QuestInfo|null{
   const t=this.target(g)
   if(!t||!t.p.scene&&g.dane.q14&&g.dane.q14.etap!=='koniec')return null
-  const {p,pos,where,entry}=t
-  const points=where==='B'?entry?.plan.toB:where==='D'?entry?.plan.toD:undefined
-  let waypoint={x:pos.x,y:pos.y-20}
-  if(points&&odl(g.player,pos)>6)for(let i=points.length-1;i>=0;i--){
-   const q=at(g,points[i]),d=odl(g.player,q)
-   if(d>3&&d<160&&prosto(g.city,g.player,q)){waypoint=q;break}
-  }
-  return {id:'kampania.orwin',main:true,title:p.scene<6?'Drugie jabłko':'Ostatni na moście',text:label(p),pos,waypoint,color:'#7ee7d7'}
+  const {p,pos}=t
+  return {id:'kampania.orwin',main:true,title:p.scene<6?tx('Drugie jabłko','The Second Apple'):tx('Ostatni na moście','Last on the Bridge'),text:label(p),pos,arrowLift:20,color:'#7ee7d7'}
  }
  update(g:Gra){
   const t=this.target(g)
@@ -93,7 +88,7 @@ export class Szczelina {
   if(!t||this.pending||!near(g,t.pos))return others
   const open=()=>void this.open(g,t)
   const overlap=others.filter(o=>odl(o,t.pos)<3)
-  const prompt=t.p.scene===0?'Drugie jabłko':t.name
+  const prompt=t.p.scene===0?tx('Drugie jabłko','The Second Apple'):t.name
   const run=()=>{
    if(!this.ready()||this.pending||!near(g,t.pos))return
    if(!overlap.length)return open()
@@ -102,8 +97,8 @@ export class Szczelina {
     if(g.sc.scene.isPaused())g.sc.events.once('resume',()=>{if(!this.dead&&this.ready())fn()})
     else fn()
    }
-   for(const o of overlap)options.push([o.id==='kampania.warta'?(g.dane.q14?.etap==='koniec'?'Powrót ze zmiany':'Nocna zmiana'):o.krotko||o.label,()=>setTimeoutWhenReady(()=>o.run())])
-   g.okno('Wybierz sprawę.',options,t.name)
+   for(const o of overlap)options.push([o.id==='kampania.warta'?(g.dane.q14?.etap==='koniec'?tx('Powrót ze zmiany','After the shift'):tx('Nocna zmiana','Night shift')):o.krotko||o.label,()=>setTimeoutWhenReady(()=>o.run())])
+   g.okno(tx('Wybierz sprawę.','Choose a task.'),options,t.name)
   }
   return [{...t.pos,id:'kampania.orwin',label:t.name,range:5*M,priority:true,kind:'talk',run},...others.filter(o=>!overlap.includes(o))]
  }
@@ -113,9 +108,9 @@ export class Szczelina {
   try{
    const route=t.entry?.plan??await plan(g,t.pos,this.people())
    if(this.dead||!this.ready()||!near(g,t.pos)||g.dane.szczelina!==t.entry)return
-   if(!wolne(g.city,t.pos.x,t.pos.y)&&t.where!=='A'&&!route.compact){g.toast('Brak bezpiecznego miejsca na spotkanie.');return}
+   if(!wolne(g.city,t.pos.x,t.pos.y)&&t.where!=='A'&&!route.compact){g.toast(tx('Brak bezpiecznego miejsca na spotkanie.','There’s no safe place to meet.'));return}
    this.talk(g,route,t.p)
-  }catch{if(!this.dead)g.toast('Nie udało się przygotować spotkania. Spróbuj ponownie.')}
+  }catch{if(!this.dead)g.toast(tx('Nie udało się przygotować spotkania. Spróbuj ponownie.','Couldn’t arrange the meeting. Try again.'))}
   finally{this.pending=false}
  }
  private talk(g:Gra,plan:Route,p:Progress,notice=''){
@@ -125,16 +120,21 @@ export class Szczelina {
   let close=actions.findIndex(([key])=>key==='close')
   if(close<0){
    close=actions.length
-   actions.push(['close',memory(p)&&!p.outside?'I · Powrót':'Zamknij'])
+   actions.push(['close',memory(p)&&!p.outside?tx('I · Powrót','I · Return'):tx('Zamknij','Close')])
   }
   const lines=[step.text]
-  if(['sword','knife','shield','won','lost'].includes(step.flag??'')){
-   lines.push('Rozbrojenie '+p.round+'/'+(p.scene===9?4:3)+'   ·   Odporność '+(3-p.hurt)+'/3')
+  const fighting=['sword','knife','shield','won','lost'].includes(step.flag??'')
+  if(fighting){
+   lines.push(tx('Rozbrojenie ','Disarm ')+p.round+'/'+(p.scene===9?4:3)+tx('   ·   Odporność ','   ·   Stamina ')+(3-p.hurt)+'/3')
   }
-  if(notice)lines.push(notice)
+  if(notice){
+   // Show the outcome of the previous exchange before the next attack.
+   if(fighting)lines.unshift(notice)
+   else lines.push(notice)
+  }
   let used=false
   this.dialog({
-   title:step.who==='Gracz'?session.name:step.who,kto:null,text:lines.join('\n\n'),
+   title:step.who==='Gracz'?session.name:step.who,kto:null,text:lines.join(fighting?'\n':'\n\n'),
    buttons:actions.map(([,text])=>text),zamknij:close,
    onChoose:i=>{
     if(used||this.dead||g.s.numer!==campaign||g.dane.szczelina!==entry)return
@@ -148,7 +148,7 @@ export class Szczelina {
     }
     if(result.close){
      if(result.msg)g.toast(result.msg)
-     else if(next.scene===12)g.toast('Odblokowano kolejne wspomnienia.')
+     else if(next.scene===12)g.toast(tx('Odblokowano kolejne wspomnienia.','More memories unlocked.'))
      return
     }
     this.talk(g,plan,next,result.msg)

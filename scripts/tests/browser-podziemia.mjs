@@ -71,14 +71,14 @@ async function przebieg(typ, daj) {
   // Drużyna (klient, bez serwera): fala II dopiero po podejściu, trzeciej na ulicy nikt nie woła.
   const druzyna = await game(family => {
     const S = window.__game.scene.getScene('game').surface; if (!S) return null;
-    const s = Object.create(S.constructor.prototype), current = { wave: 1, now: 100, nextAt: 90, enemies: [] }; let blisko = false;
+    const s = Object.create(S.constructor.prototype), current = { groupKey: 'scenka:abc', wave: 1, now: 100, nextAt: 90, enemies: [] }; let blisko = false;
     const g = { replica: { scope: { partyId: 'r', groupKey: 'scenka:abc' }, current }, slots: new Map(), x: 0, y: 0, family, odKiedy: -1e9 };
     Object.assign(s, { room: 'r', groups: new Map([['k', g]]), h: { city: { id: 'lublin', toLatLon: (x, y) => ({ lat: y, lon: x }) }, player: { x: 5, y: 5 }, przyWejsciu: () => blisko, rozstaw: (_, n) => Array.from({ length: n }, (_, i) => ({ x: 10 + i * 6, y: 3 })) } });
     const daleko = s.command(g).op; blisko = true; const c = s.command(g);
     current.wave = 2; g.wezwana = undefined; const potem = new Set(Array.from({ length: 30 }, () => s.command(g).op));
-    return { daleko, op: c.op, fala: c.wave, ile: new Set(c.enemies?.map(e => e.lon)).size, krata: !!c.grate, potem: [...potem].join(), wlaz: s.wlazy().map(w => [w.numer, w.pokonane]).flat() };
+    return { daleko, op: c.op, fala: c.wave, ile: new Set(c.enemies?.map(e => e.lon)).size, krata: !!c.grate, potem: [...potem].join(), wlaz: s.wlazy().map(w => [w.numer, w.zejscie?.klucz]).flat() };
   }, typ === 'sad' ? 'glut' : typ);
-  assert.deepEqual(druzyna, { daleko: 'read', op: 'start', fala: 2, ile: 4, krata: typ === 'sad' || typ === 'glut', potem: 'read', wlaz: [3, true] }, typ + ': fale w drużynie');
+  assert.deepEqual(druzyna, { daleko: 'read', op: 'start', fala: 2, ile: 4, krata: typ === 'sad' || typ === 'glut', potem: 'read', wlaz: [3, 'scenka:abc'] }, typ + ': fale w drużynie');
   const kat = m.w.kat ?? Math.PI * .62, odl = 24;
   const stan = () => game(m => {
     const s = window.__game.scene.getScene('game');

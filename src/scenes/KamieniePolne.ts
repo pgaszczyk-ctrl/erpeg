@@ -8,6 +8,7 @@
 import Phaser from 'phaser';
 import type { CityMap } from '../map/CityMap';
 import { hash } from '../gen/wspolne';
+import { kluczKratki, kratki, type Kratka } from '../map/sektory';
 
 export const KAMIENIE_POLNE = {
   /** World cell (map px) holding at most one stone, and the chance it does. */
@@ -82,18 +83,18 @@ export class KamieniePolne {
   }
 
   /** Is there a stone in this cell, and where (planned once, from the map). */
-  private komorka(cx: number, cy: number) {
-    const k = `${cx},${cy}`;
+  private komorka(q: Kratka) {
+    const { cx, cy, kx, ky } = q, k = kluczKratki(this.city, q);
     if (this.komorki.has(k)) return this.komorki.get(k)!;
     const K = KAMIENIE_POLNE.komorkaPx;
     // Not cached until the map there is loaded (else an unloaded tile would say „no field” for good).
     if (!this.city.ready({ x0: cx * K, y0: cy * K, x1: (cx + 1) * K, y1: (cy + 1) * K })) { this.niegotowe = true; return null; }
     let v: { x: number; y: number; w: number; s: number } | null = null;
-    if (hash(cx, cy, 4711) < KAMIENIE_POLNE.szansa) {
-      const x = (cx + 0.15 + 0.7 * hash(cx, cy, 11)) * K, y = (cy + 0.15 + 0.7 * hash(cx, cy, 12)) * K;
+    if (hash(kx, ky, 4711) < KAMIENIE_POLNE.szansa) {
+      const x = (cx + 0.15 + 0.7 * hash(kx, ky, 11)) * K, y = (cy + 0.15 + 0.7 * hash(kx, ky, 12)) * K;
       if (this.city.surfaceAt(x, y) === 'pole') { // fields and allotments (bare dug soil in winter)
-        const s = Math.floor(hash(cx, cy, 13) * 1e6);
-        v = { x, y, w: 4 + Math.floor(hash(cx, cy, 14) * 4), s };
+        const s = Math.floor(hash(kx, ky, 13) * 1e6);
+        v = { x, y, w: 4 + Math.floor(hash(kx, ky, 14) * 4), s };
       }
     }
     if (this.komorki.size > 60000) this.komorki.clear();
@@ -109,20 +110,19 @@ export class KamieniePolne {
     this.niegotowe = false;
     const K = KAMIENIE_POLNE.komorkaPx, R = KAMIENIE_POLNE.promienPx;
     const chce = new Set<string>();
-    for (let cy = Math.floor((hy - R) / K); cy <= Math.floor((hy + R) / K); cy++)
-      for (let cx = Math.floor((hx - R) / K); cx <= Math.floor((hx + R) / K); cx++) {
-        const id = `kp:${this.city.id}:${cx},${cy}`;
+    for (const q of kratki(this.city, K, hx - R, hy - R, hx + R, hy + R)) {
+        const { kx, ky } = q, id = `kp:${q.id}:${kx},${ky}`;
         if (PODNIESIONE.has(id)) continue;
-        const v = this.komorka(cx, cy);
+        const v = this.komorka(q);
         if (!v) continue;
         chce.add(id);
         if (this.kamienie.has(id)) continue;
-        const wyglad = Math.floor(hash(cx, cy, 15) * WYGLADY.length);
+        const wyglad = Math.floor(hash(kx, ky, 15) * WYGLADY.length);
         const key = `kamien-pole-${wyglad}-${v.w}-${v.s % 4}`;
         if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, obrazKamieniaPolnego(wyglad, v.w, v.s % 4 + wyglad * 7));
         this.scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
         // Base at the stone's spot; half a map px per picture px (world pixels), flat on the ground.
-        const img = this.scene.add.image(v.x, v.y, key).setOrigin(0.5, 1).setScale(0.5).setDepth(v.y - 10).setFlipX(hash(cx, cy, 16) < 0.5);
+        const img = this.scene.add.image(v.x, v.y, key).setOrigin(0.5, 1).setScale(0.5).setDepth(v.y - 10).setFlipX(hash(kx, ky, 16) < 0.5);
         this.kamienie.set(id, { id, x: v.x, y: v.y, img });
       }
     for (const [id, k] of this.kamienie) if (!chce.has(id)) { k.img.destroy(); this.kamienie.delete(id); }

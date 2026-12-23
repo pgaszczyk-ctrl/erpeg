@@ -79,3 +79,70 @@ export function portrait(person:Person) {
   c.getContext('2d')!.drawImage(frame,0,0);
   return c;
 }
+
+// Hand-drawn 16 px sprites. Keep the outline and highlights on integer pixels.
+export type MicState='off'|'ready'|'live'|'muted';
+const micPixels=[
+  '      ####      ',
+  '     #hhhl#     ',
+  '    #hhlmmx#    ',
+  '    #hlxxxm#    ',
+  '    #hllmmx#    ',
+  ' ## #hlxxxm# ## ',
+  ' #h##hllmmx##l# ',
+  ' #l##hlxxxm##m# ',
+  ' #l##llmmmx##m# ',
+  '  #l##mmmx##m#  ',
+  '  #ml######mx#  ',
+  '   ##lmmmxxx#   ',
+  '     ##lm##     ',
+  '      #lm#      ',
+  '    ##hllm##    ',
+  '   #llmmmmxx#   ',
+];
+const ladybird=[
+  '    #      #    ',
+  '     #    #     ',
+  '      ####      ',
+  '    ##h##h##    ',
+  ' # ##xxxxxx## # ',
+  '  #hlmmm#mmm##  ',
+  '  #hhll#llmmx#  ',
+  ' #hl##l#ll##mx# ',
+  '##ll##l#lm##mx##',
+  ' #llmlm#lmmmmx# ',
+  ' #lmmlm#mmmmxx# ',
+  '  #l##m#mm##x#  ',
+  ' ##m##m#mm##x## ',
+  ' # #mmx#mxxx# # ',
+  '    ##xxxx##    ',
+  '      ####      ',
+];
+const metal={
+  off:['#f5f8ff','#b8c5d0','#79899f','#45536b'],
+  ready:['#fff7b2','#ffda64','#ed992f','#a35720'],
+  live:['#f4ffc7','#a1f673','#52cd73','#22845b'],
+  muted:['#fff0c2','#ffb76a','#f16c42','#af3730'],
+  bug:['#fff1c1','#ff7960','#ed3939','#921e32']
+};
+export function shortcutIcon(state:MicState|'bug') {
+  const c=document.createElement('canvas');
+  c.width=c.height=16;
+  c.ariaHidden='true';
+  const g=c.getContext('2d')!;
+  const [h,l,m,x]=metal[state];
+  const colors:Record<string,string>={'#':'#170f1c',h,l,m,x};
+  (state==='bug'?ladybird:micPixels).forEach((row,y)=>[...row].forEach((v,i)=>{
+    if(v===' ')return;
+    g.fillStyle=colors[v];g.fillRect(i,y,1,1);
+  }));
+  if(state==='muted'||state==='off'){
+    for(let i=2;i<=13;i++){
+      g.fillStyle=colors['#'];g.fillRect(i,13-i,1,4);
+    }
+    for(let i=2;i<=13;i++){
+      g.fillStyle=state==='off'?'#dce4ef':'#ff845b';g.fillRect(i,14-i,1,2);
+    }
+  }
+  return c;
+}

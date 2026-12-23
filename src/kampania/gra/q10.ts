@@ -1,5 +1,6 @@
 import {formatCzasKrotki} from '../../czasPodrozy'
 import {lang,tx} from '../../i18n'
+import {session} from '../../quests'
 import {dlugosc} from '../lokalna/droga'
 import {opisPunktu} from '../teksty/punkty'
 import type {Gra} from './gra'
@@ -73,12 +74,15 @@ function forma(g:Gra) {
 
 function odczyty(g:Gra) {
   switch(g.s.podetap){
-    case 0:
-      return dopasuj(g,
-        tx('Stroik przy piecu drgnął przy 2., 5. i 6. uderzeniu zegara. Który zapis próbki pasuje?',
-           'The oven fork shook at ticks 2, 5 and 6. Which trace from the sealed sample matches?'),
-        ['2 · 3 · 6','2 · 5 · 6','1 · 4 · 5'],1,
-        tx('Porównaj wszystkie trzy drgania.','Match all three vibrations.'),()=>g.zmien('dalej'))
+    case 0: {
+      const podpowiedz=tx('Wasze pierwsze uderzenie to moje drugie. A więc wasze drugie to moje trzecie.', 'Your first chime was my second. So your second was my third.')
+      const porownaj=(pomoc:boolean):void=>g.mowi(tx('Kustoszka','Keeper'),
+        tx('Zaczęłam liczyć uderzenia zegara o jedno wcześniej niż wy. U was stroik drgnął przy drugim, piątym i szóstym uderzeniu. Który zapis z mojego notesu pasuje?',
+           'I started counting the chimes one beat before you did. Your fork moved on chimes two, five and six. Which reading in my notes matches?')+
+        (pomoc?'\n'+podpowiedz:''),false,
+        ['1 · 4 · 5','2 · 5 · 6','3 · 6 · 7'].map((zapis,i)=>[zapis,()=>i===2?g.zmien('dalej'):porownaj(true)]))
+      return porownaj(session.level.wiek<=6)
+    }
     case 1:
       return dopasuj(g,
         tx('Skargi na dzwoniące garnki wpisano do księgi 300 i 150 lat temu. Teraz znów napływają. Ile lat mija między kolejnymi zgłoszeniami?',

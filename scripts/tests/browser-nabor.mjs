@@ -94,10 +94,13 @@ try {
   else if (!process.env.LL) assert.equal(plan.miejsca.posterunek.zastepczy, false, 'Lublin centre: a real post');
   await page.waitForTimeout(2500);
   await zrzut('1-nabor');
-  // The offer: no, no → refusal; then yes.
+  // A single refusal gives directions back to the post. Signing up later still works.
   let d = await pogadaj('dowodca');
-  assert.match(d.text, lang === 'pl' ? /Straż szuka rekrutów/ : /looking for recruits/);
-  await choose(1); d = await czekajDialog(/Na pewno|Are you sure/); await choose(1);
+  assert.match(d.text, lang === 'pl' ? /szkoleniu straży/ : /guard training/);
+  assert.deepEqual(d.buttons, lang === 'pl' ? ['Zapisuję się', 'Może później'] : ['Sign me up', 'Maybe later']);
+  await choose(1);
+  d = await czekajDialog(/na posterunku|at the guard post/);
+  assert.equal(d.buttons.length, 1);
   await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.s.status === 'odmowa' && !window.__game.scene.getScene('game').nabor.zajety);
   await choose(0);
   d = await pogadaj('dowodca'); await choose(0);
@@ -182,14 +185,17 @@ try {
   // Decision: B, C, then A.
   d = await pogadaj('urzednik');
   assert.equal(d.buttons.length, 4);
-  await choose(1); await czekajEtap('b_krzepa'); await czekajDialog(/Porządny|Proper/); await choose(0);
+  assert.match(d.buttons[1], /mieczem|sword/);
+  assert.match(d.buttons[2], /rabusiami|robbers/);
+  assert.match(d.buttons[3], /przerwy|break/);
+  await choose(1); await czekajEtap('b_krzepa'); await czekajDialog(/trenerowi|trainer/); await choose(0);
   d = await pogadaj('trener'); assert.match(d.text, /Krzepa|Strength/); await choose(0);
   await ev(() => { window.__gear.skills.miecz = 5000; });
   d = await pogadaj('trener'); await choose(0); await czekajEtap('decyzja');
   assert(saved.bag.some((s) => s.item === 'zelazny_jakosc2'), 'B: better sword');
   d = await pogadaj('urzednik'); assert.equal(d.buttons.length, 3, 'B not again');
   const miksturyPrzed = await ev(() => window.__game.scene.getScene('game').potions());
-  await choose(1); await czekajEtap('c_krypta'); d = await czekajDialog(/piwnicach|cellars/);
+  await choose(1); await czekajEtap('c_krypta'); d = await czekajDialog(/skrzynię|chest/);
   assert.match(d.text, /alchemika|alchemist/, 'where to buy potions');
   assert.equal(await ev(() => window.__game.scene.getScene('game').potions()), miksturyPrzed + 4, 'four potions with the cellar task');
   await page.waitForTimeout(12000); await zrzut('9-zadanie');
@@ -204,15 +210,20 @@ try {
   assert(saved.bag.some((s) => s.item === 'luk_marcina') || saved.equip.bron === 'luk_marcina', 'Marcin bow given');
   d = await pogadaj('urzednik'); assert.match(d.text, /Marcina|Marcin's/); await choose(0); await czekajEtap('luk_sprzet');
   assert.equal(saved.story.nabor.luk, 'luk_marcina');
-  // The trainer first explains arrows and aiming in three short windows, then how to hold the bow.
-  d = await pogadaj('trener'); assert.match(d.text, /strzały|arrows/); await choose(0);
-  d = await czekajDialog(/celowanie|aiming/); await choose(0);
-  d = await czekajDialog(/kijem|stick/); await choose(0);
-  d = await czekajDialog(/Naciągasz|Draw and release/); await choose(0);
-  d = await pogadaj('trener'); assert.match(d.text, /Naciągasz|Draw and release/, 'intro only once'); await choose(0);
+  // The trainer introduces the arrows and the gear. Controls wait until the bow is equipped.
+  d = await pogadaj('trener'); assert.match(d.text, /strzał|arrows/); await choose(0);
+  d = await czekajDialog(/kołczan|quiver/);
+  assert.doesNotMatch(d.text, /stożek|cone/);
+  await choose(0);
+  d = await pogadaj('trener'); assert.match(d.text, /kołczan|quiver/, 'intro only once'); await choose(0);
   // Bow path: put the bow and quiver on.
   await ev(() => { const g = window.__gear; for (const id of ['luk_marcina', 'kolczan_lowcy']) { const i = g.bag.findIndex((s) => s.item === id); const it = g.bag[i]; g.bag.splice(i, 1); const m = id.startsWith('kolczan') ? 'dystans' : 'bron'; if (g.equip[m] && g.equip[m] !== 'kijek') g.bag.push({ item: g.equip[m] }); g.equip[m] = it.item; } });
   await czekajEtap('luk_kukla');
+  await page.waitForFunction(() => window.__game.scene.getScene('game').nabor.celowaniePokazane);
+  d = await pogadaj('trener');
+  assert.match(d.text, /8 m/);
+  assert.match(d.text, mobile ? /ATAK|ATTACK/ : /Spację|Space/);
+  await choose(0);
   const strzaly = await ev(() => window.__gear.ammo.strzaly);
   // One real shot at the dummy (practice arrow: the count doesn't change).
   await ev(() => { const s = window.__game.scene.getScene('game'), k = s.nabor.kukla; s.player.setPosition(k.x - 30, k.y); s.player.facing.set(1, 0); });

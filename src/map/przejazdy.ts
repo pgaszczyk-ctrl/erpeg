@@ -12,7 +12,7 @@ const JEZDNIE = new Set(['major', 'medium', 'minor']);
 /** Shorter crossings (half-metres) are only a road brushing a corner. */
 const MIN_W_SRODKU = 6;
 
-const wewnatrz = (r: number[][], x: number, y: number) => {
+const wObrysie = (r: number[][], x: number, y: number) => {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++)
     if (r[i][1] > y !== r[j][1] > y && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
@@ -39,7 +39,7 @@ export function przejazdy(rings: number[][][], box: number[], drogi: Droga[], wa
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
         // Courtyards (inner rings) are open already.
-        if (wewnatrz(rings[0], x, y) && !rings.slice(1).some((r) => wewnatrz(r, x, y))) tu += dl / n;
+        if (wObrysie(rings[0], x, y) && !rings.slice(1).some((r) => wObrysie(r, x, y))) tu += dl / n;
       }
       if (!tu) continue;
       w += tu;

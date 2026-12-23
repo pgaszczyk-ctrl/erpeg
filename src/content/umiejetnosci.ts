@@ -8,7 +8,7 @@ import { PRZEDMIOTY, type Umiejetnosc } from './przedmioty';
 import { tx } from '../i18n';
 
 export type IdUmiejetnosci = 'mocny' | 'zamach' | 'tarcza' | 'mocny_strzal' | 'przebicie' | 'salwa' | 'mocny_czar' | 'wachlarz' | 'krag' | 'blask'
-  | 'parowy' | 'belt' | 'lodowa_fala' | 'ziemia' | 'wir' | 'seria';
+  | 'parowy' | 'belt' | 'lodowa_fala' | 'ziemia' | 'wir' | 'seria' | 'uzdrowienie';
 
 export interface Umiej {
   id: IdUmiejetnosci;
@@ -35,6 +35,8 @@ export const UMIEJETNOSCI: Umiej[] = [
   { id: 'salwa', get nazwa() { return tx('Salwa', 'Volley'); }, ikona: '🏹', bron: 'luk', poziom: 0, get opis() { return tx('Strzały naraz w wachlarzu, prosto z kołczanu.', 'Several arrows at once in a fan, straight from the quiver.'); } },
   { id: 'parowy', get nazwa() { return tx('Strzał parowy', 'Steam blast'); }, ikona: '💨', bron: 'luk', poziom: 0, get opis() { return tx('Pistolet wypuszcza cały zapas pary: gorący podmuch przed tobą odrzuca i oszałamia wrogów.', 'The pistol vents all its steam: a hot blast ahead knocks enemies back and dazes them.'); } },
   { id: 'belt', get nazwa() { return tx('Bełt ogłuszający', 'Stunning bolt'); }, ikona: '🔩', bron: 'luk', poziom: 0, get opis() { return tx('Ciężki bełt z pełnym naciągiem: mocno rani, odrzuca i ogłusza trafionego.', 'A heavy, fully drawn bolt: hurts hard, knocks back and stuns.'); } },
+  { id: 'uzdrowienie', get nazwa() { return tx('Uzdrowienie', 'Mend'); }, ikona: '💚', bron: 'magia', poziom: 0,
+    get opis() { return tx('Leczy wszystkich pozostałych rannych graczy w promieniu 50 m.', 'Heal all other wounded players within 50 m.'); } },
   { id: 'lodowa_fala', get nazwa() { return tx('Lodowa fala', 'Frost wave'); }, ikona: '❄', bron: 'magia', poziom: 0, get opis() { return tx('Kryształ kostura wypuszcza falę mrozu: lodowe kolce przed tobą ranią i zamrażają.', 'The staff’s crystal releases a frost wave: ice spikes ahead hurt and freeze.'); } },
   { id: 'ziemia', get nazwa() { return tx('Uderzenie w ziemię', 'Ground slam'); }, ikona: '🪨', bron: 'miecz', poziom: 0, get opis() { return tx('Narzędzie wbite z całej siły w ziemię: pęknięcia rozchodzą się dookoła i ogłuszają wrogów.', 'Your tool slammed into the ground: cracks run all round and stun enemies.'); } },
   { id: 'mocny_czar', get nazwa() { return tx('Mocny czar', 'Strong spell'); }, ikona: '✨', bron: 'magia', poziom: 0, get opis() { return tx('Skupiony czar: znacznie silniejszy pocisk.', 'A focused spell: a much stronger missile.'); } },
@@ -67,6 +69,7 @@ export function specjalnyZEkwipunku(bron: Umiejetnosc, drugaReka: string | null 
     if (id === 'luk_marcina') return 'salwa';
     return druga.startsWith('kolczan') ? 'salwa' : 'przebicie';
   }
+  if (PRZEDMIOTY.find(p => p.id === id)?.pomoc) return 'uzdrowienie';
   if (id.startsWith('kostur')) return 'lodowa_fala';
   if (druga.startsWith('kula')) return 'wachlarz';
   if (druga.startsWith('ksiega')) return 'mocny_czar';

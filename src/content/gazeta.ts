@@ -125,20 +125,42 @@ export const REPORTAZ = {
   minMonet: 15,
   expNaKm: 60,
   minExp: 25,
-  tytuly: [
-    { pl: 'Reportaż: {cel}', en: 'Report: {cel}' },
-    { pl: 'Sensacja przy {cel}!', en: 'Sensation at {cel}!' },
-    { pl: 'Plotki spod {cel}', en: 'Gossip from {cel}' },
-    { pl: 'Co słychać przy {cel}?', en: 'What’s new at {cel}?' },
-  ] as Txt[],
-  opisy: [
-    { pl: 'Redakcja słyszała, że przy {cel} z kanałów bucha dziwnie kolorowa para. Idź tam, rozejrzyj się i spisz notatkę – wydrukujemy ją jutro na pierwszej stronie!', en: 'The editors heard that oddly coloured steam is puffing from the drains at {cel}. Go there, look around and write a note – we’ll print it on tomorrow’s front page!' },
-    { pl: 'Mieszkańcy piszą, że koło {cel} chochliki podmieniają szyldy. Sprawdź, co się tam dzieje, i zanotuj wszystko, co zobaczysz.', en: 'Readers write that imps swap the shop signs near {cel}. Find out what’s going on and note everything you see.' },
-    { pl: 'Podobno przy {cel} ktoś widział cień smoka w kałuży. Bzdura czy sensacja? Idź i sprawdź na własne oczy.', en: 'Someone says they saw a dragon’s shadow in a puddle at {cel}. Nonsense or a scoop? Go and see for yourself.' },
-    { pl: 'Przy {cel} otwarto ponoć nowy parowy wynalazek. Zajrzyj tam i opisz go naszym czytelnikom.', en: 'A new steam invention was supposedly unveiled at {cel}. Take a look and describe it for our readers.' },
-  ] as Txt[],
-  cel: { pl: 'Spisz notatkę: {cel}', en: 'Write a note: {cel}' } as Txt,
-  komunikat: { pl: 'Notatka spisana! Gazeciarz odbierze ją przy następnym wydaniu, a honorarium już trafiło do sakiewki.', en: 'Note written! The newsboy will collect it for the next edition, and your fee is already in your purse.' } as Txt,
+  cel: { pl: 'Spisz notatkę: {cel}', en: 'Write a note: {cel}' },
+  // Losujemy cały temat. Jeśli ma dwa zakończenia, gracz wybiera treść notatki na miejscu.
+  tematy: [
+    {
+      tytul: { pl: 'Kolorowa para · {cel}', en: 'Coloured steam · {cel}' },
+      opis: { pl: 'Podobno z kanału bucha fioletowa para. Sprawdzisz, skąd się bierze? Na kartce mam tylko adres: {cel}.', en: 'We’ve had reports of purple steam rising from a drain. Can you find out where it comes from? All I have is an address: {cel}.' },
+      koniec: { pl: 'Z kratki unosi się para. Tuż obok farbiarz wylewa do rynsztoka resztę barwnika. Po chwili para z fioletowej robi się zielona.', en: 'Steam rises through the grate. A dyer tips the last of his dye into the gutter. A moment later the steam turns from purple to green.' },
+    },
+    {
+      tytul: { pl: 'Zamienione szyldy · {cel}', en: 'Swapped signs · {cel}' },
+      opis: { pl: 'Ktoś nocą pozamieniał szyldy. Mieszkańcy winią chochliki. Sprawdź, czy ktoś je widział. Zacznij tutaj: {cel}.', en: 'Someone swapped the signs overnight. The neighbours blame the imps. Find out if anyone saw them. Start here: {cel}.' },
+      koniec: { pl: 'Dozorca widział, jak chochliki zdejmowały szyldy. „Pierwszy powiesiły na swoim miejscu. A potem jeden drugiemu zaczął podawać na chybił trafił”.', en: 'The caretaker saw the imps taking down the signs. “The first one went back in the right place. Then they just started handing them to each other at random.”' },
+    },
+    {
+      tytul: { pl: 'Smok w kałuży · {cel}', en: 'A dragon in a puddle · {cel}' },
+      opis: { pl: 'Dziewczynka napisała do nas, że widziała w kałuży odbicie smoka. Sprawdzisz, co tam się stało? Podała ten adres: {cel}.', en: 'A girl wrote to us saying she saw a dragon reflected in a puddle. Can you find out what happened? Here’s the address she gave us: {cel}.' },
+      scena: { pl: 'W kałuży kołysze się smok. Podnosisz głowę. Nad drzwiami skrzypi blaszany szyld.\n„Tego też widziałam” – mówi dziewczynka. „Tylko że tamten poleciał w drugą stronę”.', en: 'A dragon sways in the puddle. You look up. A tin sign creaks above the door.\n“I saw that one too,” says the girl. “But the other one flew the opposite way.”' },
+      opcje: [
+        {
+          id: 'szyld',
+          tekst: { pl: 'Opisz szyld', en: 'Describe the sign' },
+          wynik: { pl: 'W kałuży odbija się blaszany smok z szyldu nad drzwiami. Kiedy mocniej zawieje, smok nawet macha skrzydłami.', en: 'The puddle reflects the tin dragon on the sign above the door. In a strong wind it even flaps its wings.' },
+        },
+        {
+          id: 'dziewczynka',
+          tekst: { pl: 'Przytocz słowa dziewczynki', en: 'Quote the girl' },
+          wynik: { pl: 'Na szyldzie jest jeden smok. Dziewczynka, która przyglądała się kałuży, widziała dwa. „Tamten poleciał w drugą stronę” – opowiada.', en: 'There’s one dragon on the sign. The girl watching the puddle saw two. “The other one flew the opposite way,” she says.' },
+        },
+      ],
+    },
+    {
+      tytul: { pl: 'Próba maszyny parowej · {cel}', en: 'Steam engine trial · {cel}' },
+      opis: { pl: 'Dziś pierwszy pokaz nowej maszyny parowej. Konstruktor przysłał nam adres, ale ani słowa o tym, do czego służy. Zajrzyj tam i napisz, co udało ci się ustalić. Adres: {cel}.', en: 'A new steam engine goes on show today. The inventor sent us the address but didn’t say what it does. Go and take a look, then write up what you find. Address: {cel}.' },
+      koniec: { pl: 'Maszyna zamiata bruk. Za pierwszym przejazdem zebrała pół worka liści. Za drugim trzeba było wyciągać ze szczotki fartuch konstruktora.', en: 'The machine sweeps the street. On the first pass it picked up half a sack of leaves. On the second, someone had to pull the inventor’s apron out of the brush.' },
+    },
+  ],
 };
 
 /** Every label of the paper itself. */

@@ -193,6 +193,8 @@ export class Player extends Phaser.GameObjects.Sprite {
   }
 
   heal(amount: number) {
+    const before = this.hp;
     this.hp = Math.min(PLAYER.maxHp, this.hp + amount);
+    if (this.hp > before) this.scene.events.emit('hp-restored', this.hp - before);
   }
 }

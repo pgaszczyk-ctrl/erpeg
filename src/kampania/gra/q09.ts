@@ -40,19 +40,13 @@ function stroiki(g:Gra){
   }
   // Recover a spring and a cord from the broken scale. The host consumes the available
   // ingredients on success and covers only the shortfall, with nothing added to the bag.
-  const linka=()=>proba(g,tytul,
-    tx('Sprężyna zdjęta. Linka jest cała, ale supeł nie przejdzie przez oczko.',
-       'The spring is free. The cord is intact, but the knot won’t fit through the eyelet.'),
-    [tx('Rozwiąż supeł','Undo the knot'),tx('Przetnij linkę','Cut the cord')],0,
-    tx('Po przecięciu linka będzie za krótka.','A cut cord would be too short.'),()=>g.zmien('dalej',true))
-  const waga=()=>proba(g,tytul,
-    tx('Na szalce leży ciężarek. Sprężyna napina linkę. Co zdejmiesz najpierw?',
-       'There’s a weight on the pan. The spring pulls the cord tight. What do you remove first?'),
-    [tx('Sprężynę','The spring'),tx('Ciężarek','The weight')],1,
-    tx('Sprężyna jest napięta. Trzeba odciążyć szalkę.','The spring is under tension. Unload the pan first.'),linka)
+  const linka=()=>g.mowi(tx('Majster','Mechanic'),
+    tx('Przytrzymam linkę. Spróbuj podważyć supeł tą igłą. Potrzebuję całej linki, od końca do końca.',
+      'I’ll hold the cord. See if you can work the knot loose with this needle. I need the full length.'),
+    false,[[tx('Rozplącz linkę','Untie the cord'),()=>g.zmien('dalej',true)]])
   g.okno(stan+'\n'+tx('Majster dołoży brakujące części, jeśli rozbierzesz zepsutą wagę. Z odzyskanych elementów złożycie oba stroiki.',
     'Use the parts you have. Dismantle the broken scale and the mechanic will supply the rest and build both forks.'),
-    [[tx('Rozbierz wagę','Dismantle the scale'),waga]],tytul)
+    [[tx('Rozbierz wagę','Dismantle the scale'),linka]],tytul)
 }
 
 function probka(g:Gra, dalej:Akcja){
@@ -69,47 +63,40 @@ function probka(g:Gra, dalej:Akcja){
 
 function odbitka(g:Gra, dalej:Akcja){
   const gdzie=g.s.miejsca['5A']?.wariant==='golab'
-    ? tx('Gołąb przyniósł kartkę Julki.','The pigeon brought Julka’s note.')
-    : tx('Julka podaje kopię dla patrolu.','Julka hands you the patrol copy.')
+    ? tx('Gołąb przyniósł przesyłkę od Julki.', 'The pigeon has brought a packet from Julka.')
+    : tx('Julka podaje ci zgłoszenie piekarki.', 'Julka hands you the baker’s report.')
   const kalka=g.s.kopia
-    ? tx('Przykładasz własną kopię.','You put your own copy against it.')
-    : tx('Pod spodem jest odbitka z akt.','There is a file copy underneath.')
-  proba(g,tx('Pod światło','Against the light'),
-    gdzie+' '+kalka+' '+tx('Na obu widać pieczęć. Nazwa ulicy prześwituje tylko z dolnej kartki. Czego brakuje na górnej?',
-      'Both show the seal. The street name shows through from the bottom sheet only. What is missing on top?'),
-    [tx('Pieczęci','The seal'),tx('Adresu','The address')],1,
-    tx('Obie pieczęcie są całe. Na miejscu ulicy widać okruszki gumki.',
-       'Both seals are intact. There are eraser crumbs where the street name should be.'),dalej)
+    ? tx('Kładziesz obok swoją kopię.', 'You lay your copy beside it.')
+    : tx('Porównujesz je z odbitką z akt.', 'You compare it with a copy from the files.')
+  const tytul=tx('Zgłoszenie kradzieży','Theft report')
+  g.okno(gdzie+' '+kalka+' '+tx('Podpisy i pieczęcie się zgadzają. Kiedy przesuwasz palcem po kartce Julki, wyczuwasz pod nim okruszki gumki.',
+    'The signatures and seals match. You run a finger over Julka’s sheet and feel bits of eraser.'),
+    [[tx('Obejrzyj kartkę pod światło','Hold it up to the light'),()=>g.okno(
+      tx('W papierze zostały wgłębienia po piórze. Litera po literze odczytujesz adres piekarni. Ktoś go starł.',
+        'You can still see the marks left by the pen. Letter by letter you make out the bakery address. Someone erased it.'),
+      [[tx('Sprawdź pozostałe tropy','Check the other leads'),dalej]],tytul)]],tytul)
 }
 
 function woz(g:Gra, dalej:Akcja){
   const tytul=tx('Kopia woźnicy','Driver’s copy')
   const skrytka=g.s.miejsca['5B']?.wariant==='skladzik'
-  const formularz=()=>proba(g,tytul,
-    tx('Na formularzu patrolu pod adresem jest nazwisko właściciela. U woźnicy zaraz po adresie zaczyna się spis ładunku.',
-      'On the patrol copy the owner’s name is below the address. On the driver’s copy the cargo list starts there instead.'),
-    [tx('Zaznacz brak właściciela','Mark missing owner'),tx('Zaznacz brak adresu','Mark missing address')],0,
-    tx('Adres piekarni ocalał. Sprawdź następny wiersz.','The bakery address survived. Look at the next line.'),dalej)
-  proba(g,tytul,skrytka
-    ? tx('Przeciekający dach. Skrzynia z formularzami stoi w kałuży.','A leaking roof. The box of forms is sitting in a puddle.')
-    : tx('Koło grzęźnie w błocie. Woźnica podaje dwie suche deski.','A wheel is sinking into the mud. The driver hands you two dry planks.'),
-    skrytka?[tx('Otwórz w kałuży','Open it in the puddle'),tx('Przenieś na półkę','Lift it onto a shelf')]:
-      [tx('Pchaj w błoto','Push into the mud'),tx('Podłóż deski pod koło','Slide planks under the wheel')],1,
-    skrytka?tx('Najpierw znajdź suche miejsce.','Find a dry spot first.'):
-      tx('Koło buksuje. Trzeba utwardzić podłoże.','The wheel spins. Give it a firm surface.'),formularz)
+  const formularz=()=>g.mowi(tx('Woźnica','Driver'),
+    tx('Nazwisko właścicielki? Pokaż mi, gdzie ja mam je wpisać.', 'The owner’s name? Show me where I’m supposed to put it.'),
+    false,[[tx('Porównaj formularze','Compare the forms'),dalej]])
+  if(g.s.miejsca['5B']?.wariant==='dowod')return g.okno(
+    tx('Między papierami znajdujesz formularz woźnicy.', 'You find the driver’s form among the papers.'),
+    [[tx('Porównaj formularze','Compare the forms'),dalej]],tytul)
+  if(skrytka)return g.okno(
+    tx('Z dachu kapie woda. Skrzynia z formularzami stoi już w kałuży.', 'The roof leaks. The box of forms is sitting in a puddle.'),
+    [[tx('Przenieś skrzynię na półkę','Lift the box onto a shelf'),formularz]],tytul)
+  g.mowi(tx('Woźnica','Driver'),tx('Podsuń mi te deski pod koło, bo zaraz ugrzęznę po osie.', 'Slip those boards under the wheel before I sink up to the axles.'),
+    false,[[tx('Podłóż deski pod koło','Slide the boards under the wheel'),formularz]])
 }
 
 function golab(g:Gra, dalej:Akcja){
-  const blaszki=[tx('Niska','Low'),tx('Środkowa','Middle'),tx('Wysoka','High')]
-  const kolejnosc=[0,2,1]
-  function ustaw(i:number){
-    const tytul=tx('Blaszki','Tabs')+' · '+i+'/3'
-    proba(g,tytul,tx('Zamek bębna powtarza gwizdy spod pieca. Niski, wysoki, środkowy.',
-      'The drum lock repeats the whistles from under the oven. Low, high, middle.'),
-      blaszki,kolejnosc[i],tx('Blaszka nie weszła. Teraz ','That tab won’t fit. Next up — ')+blaszki[kolejnosc[i]].toLowerCase()+'.',
-      i===2?dalej:()=>ustaw(i+1))
-  }
-  ustaw(0)
+  g.okno(tx('Dotykasz blaszki na zamku bębna. Ten gwizd już znasz. Tak samo odzywały się łuski na zaworze w piekarni.',
+    'You touch a tab on the drum lock. That whistle is familiar. The scales on the bakery valve made the same sound.'),
+    [[tx('Powtórz rytm z piekarni','Repeat the bakery pattern'),dalej]],tx('Zamek bębna','Drum lock'))
 }
 
 function arkusze(g:Gra, dalej:Akcja){

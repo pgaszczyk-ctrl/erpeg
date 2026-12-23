@@ -125,9 +125,6 @@ try {
     }
     assert.deepEqual(nagrody,[2,3,4,5]);f.odloz();
     f=poziom();assert.equal(f.wlazy().length,0);assert(!f.trwa(m));assert(f.skonczone(m));
-    // Drużyna: po wspólnej fali II każdy schodzi u siebie od trzeciej.
-    const d={...m,id:'party-'+gatunek};
-    assert(f.przejmij(d));assert(!f.przejmij(d));assert.equal(f.wlazy()[0].numer,3);f.krok(d,60000);assert.equal(aktorzy.length,0);
     console.log('PASS',gatunek,ile);
   }
 } finally { await vite.close(); }

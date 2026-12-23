@@ -27,6 +27,7 @@ export class Landmarks {
   }
 
   update(px: number, py: number) {
+    // Each square decides by itself, so the map's own cells do; the grid only says which ones are ready.
     const cx = Math.floor(px / KM);
     const cy = Math.floor(py / KM);
     for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) this.cell(x, y);

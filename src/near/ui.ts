@@ -1,7 +1,7 @@
 import {mountFriends} from './friends';
 import { tx } from '../i18n';
 import type { Action, Invite, Person, Point, Snapshot, Speech } from './types';
-import { gestures, icon, phrases, portrait } from './uiArt';
+import { gestures, icon, phrases, portrait, shortcutIcon, type MicState } from './uiArt';
 import './ui.css';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls='', text='') {
@@ -34,6 +34,13 @@ export class NearUI {
   private launch=button(tx('Rozmowy','Conversations'),()=>{
     if(!this.panel.hidden) this.hide(); else this.open('chat');
   },'n-open',icon('chat'));
+  private shortcuts=el('div','n-shortcuts');
+  private mic=button('',()=>this.toggleMic(),'n-mic');
+  private feedback=button(tx('Prześlij opinię lub zgłoś błąd','Send feedback or report a bug'),()=>{
+    this.hide();
+    this.onFeedback?.();
+  },'n-feedback',shortcutIcon('bug'));
+  onFeedback?:()=>void;
   private targets=new Map<string,HTMLButtonElement>();
   private bubbles=new Map<string,{node:HTMLElement,end:number}>();
   private speaking=new Set<string>();
@@ -61,7 +68,8 @@ export class NearUI {
     this.root.hidden=this.panel.hidden=this.notice.hidden=true;
     this.notice.role='status';
     this.bar.append(this.launch,this.faces);
-    this.dock.append(this.bar,this.panel,this.notice);
+    this.shortcuts.append(this.mic,this.feedback);
+    this.dock.append(this.bar,this.shortcuts,this.panel,this.notice);
     this.root.append(this.dock);
     document.body.append(this.root);
     const signal=this.abort.signal;
@@ -93,10 +101,40 @@ export class NearUI {
     this.frame=requestAnimationFrame(this.place);
   }
 
+  private toggleMic() {
+    const s=this.state;
+    if(!s)return;
+    if(this.visibility&&!this.visibility.active()){
+      this.open('options');return;
+    }
+    if(s.quiet)return this.notify(tx('Rozmowy czasowo wyłączone przez moderatora.','Chat temporarily disabled by a moderator.'));
+    if(s.self.child&&!s.friendVoice)return this.notify(tx('Głos jest dostępny dla kont testowych.','Voice is available for test accounts.'));
+    if(s.circle.length){
+      if(s.muted)this.unlock?.();
+      this.send({type:'mute',value:!s.muted});
+    }else{
+      if(!s.voiceEnabled)this.unlock?.();
+      this.send({type:'voice',value:!s.voiceEnabled});
+    }
+  }
+  private updateMic(s:Snapshot,paired:boolean) {
+    const mode:MicState=paired?(s.muted?'muted':'live'):s.voiceEnabled?'ready':'off';
+    if(this.mic.dataset.state===mode)return;
+    const label={
+      off:tx('Włącz gotowość do rozmowy','Enable voice invitations'),
+      ready:tx('Wyłącz gotowość do rozmowy','Disable voice invitations'),
+      live:tx('Wycisz swój mikrofon','Mute your microphone'),
+      muted:tx('Przywróć swój mikrofon','Unmute your microphone')
+    }[mode];
+    this.mic.dataset.state=mode;
+    this.mic.ariaLabel=this.mic.title=label;
+    this.mic.replaceChildren(shortcutIcon(mode));
+  }
   private layout() {
     // All coordinates are CSS pixels in the game's body, including a rotated phone.
     const hud=document.getElementById('hud-tel');
     const scale=hud?.style.transform.match(/scale\(([.0-9]+)\)/)?.[1];
+    this.dock.classList.toggle('n-short',this.root.clientHeight<360);
     this.dock.style.setProperty('--drop',Math.round(65*Number(scale||1)+10)+'px');
     this.dock.style.setProperty('--room',Math.max(136,this.root.clientHeight-(hud?.offsetTop||16)-65*Number(scale||1)-82)+'px');
   }
@@ -153,7 +191,7 @@ export class NearUI {
     const reply=(yes:boolean)=>{
       if(this.pending!==inv.id || this.fadedAt || performance.now()>=this.deadline) return;
       this.fade();
-      if(yes && inv.kind!=='party') this.unlock?.();
+      if(yes && inv.kind!=='party') { this.hide(); this.unlock?.(); }
       this.send({type:'answer',id:inv.id,yes});
     };
     box.append(portrait(candidate),info,
@@ -200,6 +238,7 @@ export class NearUI {
         b.classList.toggle('speaking',this.speaking.has(p.id));
         this.faces.append(b);
       }
+      this.updateMic(s,list.length>0);
       this.launch.title=list.length ? (s.muted?tx('Mikrofon wyciszony','Microphone muted'):tx('Rozmowa głosowa','Voice chat')) : tx('Rozmowy (/)','Conversations (/)');
       this.launch.classList.toggle('n-live',list.length>0 && !s.muted);
       this.launch.classList.toggle('n-mute',list.length>0 && s.muted);

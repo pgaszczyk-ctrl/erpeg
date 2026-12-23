@@ -16,6 +16,7 @@ import { punktPamieci } from '../content/miejscaPamieci';
 import { Crossings, type Span } from './poziomy';
 import { Terrain } from './terrain';
 import { WORLD_ARCHIVE } from './worldRules';
+import { sektorW, wlasciciel } from './sektory';
 import { SZOPY } from '../content/budynki';
 import { przejazdy, type Droga } from './przejazdy';
 import { CityMap, PX_PER_M, type Building, type Place, type SourceSpan, type RawTile, type WorldLoader } from './CityMap';
@@ -435,10 +436,16 @@ function worldLoader(map: CityMap): WorldLoader {
     if(!coverage)loadedWorld.set(map,coverage=new Set())
     coverage.add(tx*n+ty)
     const lon0 = lonOf(tx), lon1 = lonOf(tx + 1), lat0 = latOf(ty), lat1 = latOf(ty + 1);
-    // Tile coordinates → map units (half-metres), as CityMap stores them.
+    // Tile coordinates → map units (half-metres), as CityMap stores them. Rounded in the sector the tile's middle lies
+    // in (sektory.ts): a wall or a road is the same shape on every map it is seen from, not half a metre off, so
+    // whatever is planned round it (camps, scenes, doors) comes out the same too.
+    const srodek = map.fromLatLon((lat0 + lat1) / 2, (lon0 + lon1) / 2);
+    const s = sektorW(map, srodek.x, srodek.y);
+    const obcy = s && s.id !== map.id ? s : null;
     const proj = (ext: number) => (q: { x: number; y: number }) => {
       const p = map.fromLatLon(lat0 + (lat1 - lat0) * (q.y / ext), lon0 + (lon1 - lon0) * (q.x / ext));
-      return [Math.round(p.x / k), Math.round(p.y / k)];
+      if (!obcy) return [Math.round(p.x / k), Math.round(p.y / k)];
+      return [(Math.round((obcy.ax * p.x + obcy.bx) / k) * k - obcy.bx) / obcy.ax / k, (Math.round((obcy.ay * p.y + obcy.by) / k) * k - obcy.by) / obcy.ay / k];
     };
     const flat = (pts: number[][]) => {
       const o: number[] = [];
@@ -586,6 +593,10 @@ function worldLoader(map: CityMap): WorldLoader {
       if (!kind) return;
       const point = f.loadGeometry()[0][0];
       const [x, y] = pr(point);
+      // Its id belongs to the sector it stands in, so a shop or a school is the same one from every map (sektory.ts).
+      const dokladnie = map.fromLatLon(lat0 + (lat1 - lat0) * (point.y / f.extent), lon0 + (lon1 - lon0) * (point.x / f.extent));
+      const w = wlasciciel(map, dokladnie.x, dokladnie.y);
+      const id = `${w.id}/${kind}:${Math.round(w.x / k)}:${Math.round(w.y / k)}`;
       const preschool=kind==='school'&&[f.properties.kind,f.properties.amenity,f.properties.kind_detail]
           .some(k=>k==='kindergarten'||k==='preschool');
       const fallback = preschool ? (lang==='pl'?'Przedszkole':'Preschool') : f.properties.kind === 'pharmacy'
@@ -597,14 +608,14 @@ function worldLoader(map: CityMap): WorldLoader {
         // Use the source point rather than coordinates relative to the starting town.
         const key = f.id != null ? 'poi:' + f.id : `poi:${tx + point.x / f.extent}:${ty + point.y / f.extent}`;
         const type = f.properties.kind === 'shop' ? f.properties.kind_detail : f.properties.kind;
-        out.p!.push([kind, name, x * k, y * k, kind === 'gear' ? String(type) : undefined, key]);
+        out.p!.push([kind, name, x * k, y * k, kind === 'gear' ? String(type) : undefined, key, id]);
         return;
       }
       if (kind === 'school') {
-        out.p!.push([kind, name, x * k, y * k, preschool ? 'kindergarten' : String(f.properties['isced:level'] ?? f.properties.kind_detail ?? '')]);
+        out.p!.push([kind, name, x * k, y * k, preschool ? 'kindergarten' : String(f.properties['isced:level'] ?? f.properties.kind_detail ?? ''), undefined, id]);
         return;
       }
-      out.p!.push(kind === 'church' && f.properties.kind_detail ? [kind, name, x * k, y * k, String(f.properties.kind_detail)] : [kind, name, x * k, y * k]);
+      out.p!.push([kind, name, x * k, y * k, kind === 'church' && f.properties.kind_detail ? String(f.properties.kind_detail) : undefined, undefined, id]);
     });
     // Tiny sheds and garages without an address (they made towns a maze, bug report 15): under
     // SZOPY.usunM2 dropped, under SZOPY.przejscieM2 drawn but walked through (last field 1).

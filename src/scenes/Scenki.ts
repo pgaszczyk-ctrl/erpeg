@@ -20,6 +20,7 @@ import { PlanerScenek, type Scenka } from '../scenki/plan';
 import type { RodzajWroga } from '../content/fabula';
 import type { InteractionTarget } from '../interaction';
 import { tr, tx } from '../i18n';
+import { kratki, mapaZKlucza } from '../map/sektory';
 
 const M = PX_PER_M;
 const DEKAL = -1e7 + 0.6;
@@ -197,7 +198,7 @@ export class Scenki {
     return [...this.aktywne.values()].flatMap(({ sc, grupa }) => {
       if (grupa) return [grupa.miejsce];
       const gatunek = OPISY_SCENEK[sc.typ].grupa.kind;
-      return czyGatunekGrupy(gatunek) ? [{ mapa: this.city.id, zrodlo: 'scenka' as const, id: sc.id, x: sc.x, y: sc.y, gatunek }] : [];
+      return czyGatunekGrupy(gatunek) ? [{ mapa: mapaZKlucza(this.city, sc.id), zrodlo: 'scenka' as const, id: sc.id, x: sc.x, y: sc.y, gatunek }] : [];
     });
   }
   czysta(id: string) { return this.stan.czyste.has(id); }
@@ -207,7 +208,7 @@ export class Scenki {
     const o = OPISY_SCENEK[sc.typ];
     const rekwizyt = this.scene.add.image(sc.x, sc.y, `scenka-${o.rekwizyt}`).setOrigin(0.5, 0.9).setScale(0.5).setDepth(sc.y);
     const slady = sc.slady.map((s) => this.scene.add.image(s.x, s.y, `slad-${o.slad}`).setScale(0.5).setRotation(s.a + Math.PI / 2).setDepth(DEKAL));
-    const zapis=stan(klucz('scenka',this.city.id,sc.id));
+    const zapis=stan(klucz('scenka',mapaZKlucza(this.city,sc.id),sc.id));
     if (zapis && 'final' in zapis.wyplaty) this.stan.odebrane.add(sc.id);
     const grupa = this.pamiec?.get(sc.id)?.grupa;
     if (grupa && (!grupa.zywi.size || this.host.rozbite?.(grupa.miejsce))) this.stan.czyste.add(sc.id);
@@ -244,7 +245,7 @@ export class Scenki {
       const gatunek = OPISY_SCENEK[sc.typ].grupa.kind;
       if (czyGatunekGrupy(gatunek)) {
         const { id,x,y } = sc;
-        a.grupa = new PierwszaGrupa({ mapa:this.city.id, zrodlo:'scenka', id,x,y,gatunek },a.zywi);
+        a.grupa = new PierwszaGrupa({ mapa:mapaZKlucza(this.city,id), zrodlo:'scenka', id,x,y,gatunek },a.zywi);
         this.pamiec.set(id,{sc,grupa:a.grupa});
         if (!a.zywi.size || this.host.rozbite?.(a.grupa.miejsce)) {
           a.zywi.clear();
@@ -272,11 +273,11 @@ export class Scenki {
   update(px: number, py: number, now: number) {
     if (now < this.dalej) return;
     this.dalej = now + 400;
-    const K = this.planer.komorka, cx = Math.floor(px / K), cy = Math.floor(py / K);
-    const zasieg = 2;
+    const K = this.planer.komorka;
+    const zasieg = 2 * K;
     const widziane = new Set<string>();
-    for (let dx = -zasieg; dx <= zasieg; dx++) for (let dy = -zasieg; dy <= zasieg; dy++) {
-      const x = cx + dx, y = cy + dy, m = 60 * M;
+    for (const { cx: x, cy: y } of kratki(this.city, K, px - zasieg, py - zasieg, px + zasieg, py + zasieg)) {
+      const m = 60 * M;
       if (!this.planer.zaplanowane(x, y) && !this.city.ready({ x0: x * K - m, y0: y * K - m, x1: (x + 1) * K + m, y1: (y + 1) * K + m })) continue;
       const sc = this.planer.kratka(x, y);
       if (!sc) continue;

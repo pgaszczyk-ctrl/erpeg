@@ -133,9 +133,19 @@ function praca(g:Gra,p:Decyzja){
       [tx('Mały','Small'),powtorz],[tx('Duży','Large'),koniec],
     ],z.tytul)
   }else{
-    g.okno(tx('Dwie plomby z tą samą datą i podpisem. Na rachunku dwa dojazdy i dwie plomby. Co zakwestionujesz?','Both seals bear the same date and signature. The bill lists two visits and two seals. What will you dispute?'),[
-      [tx('Drugi dojazd','Second visit'),koniec],[tx('Drugą plombę','Second seal'),powtorz],
-    ],z.tytul)
+    const ksiega=tx('W księdze jest tylko jeden wjazd ekipy klanu na to zlecenie.','The gate log shows just one visit by the clan crew for this job.')
+    const plomby=tx('Na kwitach widnieją numery 36 i 37. Te same numery są na obu plombach przy pompie.',
+      'The receipts list seals 36 and 37. Both numbers match the seals on the pump.')
+    const sprawdz=(wjazd:boolean,numery:boolean)=>{
+      const opcje:Opcja[]=[]
+      if(!wjazd)opcje.push([tx('Sprawdź księgę wjazdów','Check the gate log'),()=>sprawdz(true,numery)])
+      if(!numery)opcje.push([tx('Porównaj numery plomb','Compare seal numbers'),()=>sprawdz(wjazd,true)])
+      if(wjazd&&numery)opcje.push([tx('Zakwestionuj drugi dojazd','Dispute the second visit'),koniec])
+      const opis=tx('Na rachunku są dwie plomby i dwa dojazdy.','The invoice lists two seals and two visits.')
+      const dowody=tx('Obok leżą księga wjazdów i kwity z numerami plomb.','The gate log and the receipts with the seal numbers are next to it.')
+      g.okno([opis,!wjazd&&!numery&&dowody,wjazd&&ksiega,numery&&plomby].filter(Boolean).join('\n'),opcje,z.tytul)
+    }
+    sprawdz(false,false)
   }
 }
 

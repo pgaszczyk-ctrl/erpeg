@@ -59,6 +59,7 @@ await db.exec("alter table party_d02_private.combat_credit add column if not exi
 await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
 for(const file of ['party_combat_przed_153','party_krytyki_153'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+if(process.env.PARTY_PODZIEMIA)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
 if(astral) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
@@ -84,7 +85,7 @@ const browser = await chromium.launch({executablePath:process.env.BROWSER_EXECUT
 let calls = 0;
 const host = 'http://127.0.0.1:' + (process.env.PORT || 4301);
 const errors = [], pages = [];
-const out = 'work/party-'+(walk?'walk-'+process.env.PORT+'-':'')+realm+(process.env.RIFT_CASE||'')+'/';
+const out = 'work/party-'+(walk?'walk-'+process.env.PORT+'-':'')+realm+(process.env.RIFT_CASE||'')+(process.env.KATALOG||'')+'/';
 fs.mkdirSync(out,{recursive:true});
 const shot = (p,name) => p.screenshot({path:out+'party-'+name+'.png'});
 async function login(name,url,mobile) {
@@ -141,6 +142,7 @@ async function login(name,url,mobile) {
       const signature=fn==='party_frame_d05'?'$3::uuid,$4::jsonb':fn==='party_rewards_d06'?'$3::uuid,$4::jsonb':'$3::jsonb,$4::jsonb,$5::text';
       const result=await db.query('select public.'+fn+'($1,$2,'+signature+') as snap',[q.p_token,realm,...params]);
       json=result.rows[0].snap;
+      if(process.env.PARTY_PODZIEMIA && fn==='party_frame_d05')q.p_commands.forEach((c,i)=>{if(c.op==='start'||c.op==='reset')console.log(name,c.op,c.wave,c.groupKey,json?.[i]?.error??'ok',c.enemies?.length)});
       if(fn==='party_save_d06')network.saves++;
       if(astral&&fn!=='party_frame_d05') console.log(fn,name);
       network.calls++;network.bytes+=JSON.stringify(json).length+JSON.stringify(q).length;
@@ -321,6 +323,11 @@ async function check() {
     const [remoteB,remoteA]=await Promise.all([waitPeer(a,'Arceus'),waitPeer(b,'Jam')]);
     console.log('visible',remoteB,remoteA);
     await shot(a,'world-PC'); await shot(b,'world-phone');
+    if(process.env.PARTY_PODZIEMIA){
+      await (await import('./party-podziemia-browser.mjs')).podziemia(a,b,shot,network,db);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if(process.env.PARTY_COMBAT){
       await (await import('./party-combat-browser.mjs')).fight(a,b,shot,network,db);
       assert(network.saves>=2);

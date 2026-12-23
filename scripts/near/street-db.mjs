@@ -2,7 +2,7 @@ import {createRequire} from 'node:module'
 import {readFileSync} from 'node:fs'
 const {PGlite}=createRequire(import.meta.url)('@electric-sql/pglite')
 export async function setupStreet(){
- const db=new PGlite()
+ const db=process.env.HEAL_BIN?await (await import('./healing-postgres.mjs')).fresh():new PGlite()
  await db.exec(`create role anon; create role authenticated;
  create schema near37; create table near37.testers(owner uuid primary key);
  create table public.players(id uuid default gen_random_uuid() primary key, name text, owner uuid default gen_random_uuid(), dead boolean default false, session_open boolean default true, session_expires_at timestamptz default now()+interval '1 day', token_hash text);

@@ -261,7 +261,7 @@ export class Korony {
   owoce(t: Drzewo09) {
     if (this.pozaSezonem(t)) return 0;
     const id = idDrzewa(t);
-    if (!STAN.owoce.has(id)) STAN.owoce.set(id, 2 + Math.floor(hash(t.x, t.y, 611) * 4));
+    if (!STAN.owoce.has(id)) STAN.owoce.set(id, 2 + Math.floor(hash(...(t.z ?? [t.x, t.y] as const), 611) * 4));
     return STAN.owoce.get(id)!;
   }
 
@@ -291,7 +291,7 @@ export class Korony {
   /** Czy w punkcie (px mapy) stoi pień (kolizje postaci); krzaki i pieńki nie zatrzymują. */
   blocked(x: number, y: number) {
     for (const k of this.siatka.get(this.kratka(x, y)) ?? []) {
-      if (k.pada || k.t.g.startsWith('krzak') || hash(k.t.x, k.t.y, 211) >= KORONY.pnieBlokuja) continue;
+      if (k.pada || k.t.g.startsWith('krzak') || hash(...(k.t.z ?? [k.t.x, k.t.y] as const), 211) >= KORONY.pnieBlokuja) continue;
       if (Math.abs(k.t.x / GEN_DOTS - x) < KORONY.pienSzer && Math.abs(k.t.y / GEN_DOTS - y) < KORONY.pienWys) return true;
     }
     return false;

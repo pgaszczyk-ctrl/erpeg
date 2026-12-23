@@ -1,4 +1,5 @@
 import { tx } from '../i18n';
+import { losujCechy, PRZEDROSTKI, zlozPrzedmiot, opisEfektu } from './afiksy';
 // ============================================================================
 //  PRZEDMIOTY I UMIEJĘTNOŚCI
 //  Gracz zaczyna jako wojownik z kijkiem. W bibliotece może nauczyć się
@@ -72,10 +73,13 @@ export interface Przedmiot {
   zywiol?: Zywiol;
   /** The weapon's own special attack (instead of the one from the second hand) – also from `mocWymaga`. */
   specjalny?: IdUmiejetnosci;
+  pomoc?: { hp: number; mana: number; sekundy: number; obieRece: boolean };
   /** Chain lightning on a landed blow when the hero's magic reaches `magia`: chance, extra jumps, damage share per jump. */
   lancuch?: { magia: number; szansa: number; skoki: number; mnoznik: number; zasiegW: number };
   /** Przedmiot fabularny (np. pączek dla herszta): nic nie daje, służy do misji. */
   fabularny?: boolean;
+  /** Not worn: lies in the backpack and has a „Użyj” button there (the testers' teleport stone). */
+  uzycie?: 'teleport';
   /** Prepared food: heals this many hearts, after potions and edible harvests. */
   leczenie?: number;
   /** Krótki opis pokazywany w karcie postaci. */
@@ -159,6 +163,18 @@ export const PRZEDMIOTY: Przedmiot[] = [
   // ikony12 C1: temporary numbers. Crossbow shoots bolts, the steam pistol bullets (AMUNICJA in zuzycie.ts).
   { id: 'kusza', nazwa: 'Kusza', miejsce: 'bron', rodzaj: 'luk', amunicja: 'belty', moc: 10, cena: 25000, wytrzymalosc: 1200 },
   { id: 'pistolet_parowy', nazwa: 'Pistolet parowy', miejsce: 'bron', rodzaj: 'luk', amunicja: 'naboje', moc: 14, cena: 60000, wytrzymalosc: 1400 },
+  { id: 'rozdzka_rosy', get nazwa() { return tx('Różdżka rosy', 'Dew wand'); }, miejsce: 'bron', rodzaj: 'magia', gdzie: 'biblioteka',
+    moc: 3, obrazenia: [4, 6], cena: 2400, specjalny: 'uzdrowienie', pomoc: { hp: 2, mana: 12, sekundy: 3, obieRece: false },
+    get opis() { return tx('Leczy każdego innego rannego gracza w promieniu 50 m o 2 HP. Koszt 12 many, odnowienie 3 s.', 'Heals each other wounded player within 50 m for 2 HP. Costs 12 mana, 3 s cooldown.'); } },
+  { id: 'rozdzka_serca', get nazwa() { return tx('Różdżka serca', 'Heart wand'); }, miejsce: 'bron', rodzaj: 'magia', gdzie: 'biblioteka',
+    moc: 4, obrazenia: [6, 8], cena: 6800, specjalny: 'uzdrowienie', pomoc: { hp: 3, mana: 16, sekundy: 3, obieRece: false },
+    get opis() { return tx('Leczy każdego innego rannego gracza w promieniu 50 m o 3 HP. Koszt 16 many, odnowienie 3 s.', 'Heals each other wounded player within 50 m for 3 HP. Costs 16 mana, 3 s cooldown.'); } },
+  { id: 'kostur_opiekuna', get nazwa() { return tx('Kostur opiekuna', 'Guardian staff'); }, miejsce: 'bron', rodzaj: 'magia', gdzie: 'biblioteka',
+    moc: 6, obrazenia: [9, 11], cena: 11500, specjalny: 'uzdrowienie', pomoc: { hp: 4, mana: 20, sekundy: 4, obieRece: true },
+    get opis() { return tx('Dwuręczny. Leczy każdego innego rannego gracza w promieniu 50 m o 4 HP. Koszt 20 many, odnowienie 4 s.', 'Two-handed. Heals each other wounded player within 50 m for 4 HP. Costs 20 mana, 4 s cooldown.'); } },
+  { id: 'kostur_jutrzenki', get nazwa() { return tx('Kostur Jutrzenki', 'Dawn staff'); }, miejsce: 'bron', rodzaj: 'magia', gdzie: 'biblioteka',
+    moc: 8, obrazenia: [12, 15], cena: 27000, specjalny: 'uzdrowienie', pomoc: { hp: 6, mana: 26, sekundy: 4, obieRece: true },
+    get opis() { return tx('Dwuręczny. Leczy każdego innego rannego gracza w promieniu 50 m o 6 HP. Koszt 26 many, odnowienie 4 s.', 'Two-handed. Heals each other wounded player within 50 m for 6 HP. Costs 26 mana, 4 s cooldown.'); } },
   { id: 'rozdzka', nazwa: 'Różdżka', miejsce: 'bron', rodzaj: 'magia', moc: 4, cena: 2000, gdzie: 'biblioteka' },
   // Owner's new items (25 Nov 2026, artist pictures with the request for on-hero miniatures). Numbers temporary.
   { id: 'kostur_krysztalowy', nazwa: 'Kryształowy kostur', miejsce: 'bron', rodzaj: 'magia', moc: 6, cena: 9000, gdzie: 'biblioteka', opis: 'Kostur z fioletowym kryształem w drewnianych szponach.' },
@@ -241,6 +257,10 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'zawor_golema', get nazwa() { return tx('Zawór golema', 'Golem valve'); }, miejsce: 'talizman', moc: 2, cena: 0, efekt: 'obrona', get opis() { return tx('Mosiężny zawór z serca rurowego golema, wciąż ciepły. Obrona +2.', 'A brass valve from a pipe golem’s heart, still warm. Defence +2.'); } },
   { id: 'zlota_pilka', nazwa: 'Złota piłka na łańcuszku', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'celnosc', opis: 'Została po Elzecie 10. Noszona jako talizman: trafiasz pewniej (+10% trafień).' },
   { id: 'buty_biegacza', nazwa: 'Buty biegacza', miejsce: 'buty', moc: 2, cena: 0, bieg: 0.1, opis: 'Magiczne buty od Elzeta 10 („Prosto z butiku”). Chodzisz o 10% szybciej.' },
+  // TESTOWY, do usunięcia po testach (content/kamienTeleportacji.ts). „nagroda” = poza zwykłą ofertą; w sklepie widzą go tylko
+  // testerzy wskazani przez serwer (GameScene.shopStock).
+  { id: 'kamien_teleportacji', get nazwa() { return tx('Kamień teleportacji', 'Teleport stone'); }, miejsce: 'talizman', moc: 0, cena: 1, gdzie: 'nagroda', fabularny: true, uzycie: 'teleport',
+    get opis() { return tx('Kamień dla testerów. Podaj mu współrzędne, a przeniesie cię w najbliższe miejsce, gdzie da się stanąć. Nie zużywa się.', 'A stone for testers. Give it coordinates and it takes you to the nearest place where you can stand. It never runs out.'); } },
   { id: 'paczek', nazwa: 'Pączek', miejsce: 'talizman', moc: 0, cena: 0, fabularny: true,
     leczenie: WYTWORCY.paczkarnia.hearts,
     opis: 'Pączek z Dobrej Cukierni. Ktoś łasy na słodycze na pewno go zechce.' },
@@ -259,6 +279,7 @@ const WYMAGANIA_BRONI: Record<string, number> = {
   zelazny: 3, miecz_mosiezny: 4, stalowy: 5, szabla_hartowana: 8, rycerski: 10,
   karabela_damascenska: 12, szklany_miecz: 10, siekiera: 1,
   luk: 1, luk_refleksyjny: 5, dlugi_luk: 7, kusza: 10, pistolet_parowy: 12,
+  rozdzka_rosy: 1, rozdzka_serca: 3, kostur_opiekuna: 4, kostur_jutrzenki: 7,
   rozdzka: 1, kostur_krysztalowy: 4, swietlisty: 1, gromowladny: 6, excalibur: 5, karabin_trybunal: 12,
 };
 for (const p of PRZEDMIOTY) if (p.miejsce === 'bron') p.wymaganySkill = WYMAGANIA_BRONI[p.id] ?? 1;
@@ -277,6 +298,25 @@ for (const [id, min, max] of RODZINY_BRONI) {
   p.nazwa = zGwiazdkami(nazwa, 1);
   for (const q of [0, 2, 3, 4]) PRZEDMIOTY.push({ ...p, id: `${id}_jakosc${q}`, jakosc: q,
     nazwa: zGwiazdkami(nazwa, q), obrazenia: [min + q, max + q] });
+}
+
+// Preserve each steel sword's quality, appearance, requirements and base damage.
+for (const base of PRZEDMIOTY.filter(p=>p.baza==='stalowy')) for (const stopien of [1,2,3] as const) {
+  const weapon = zlozPrzedmiot(base,{przedrostek:{id:'wampir',stopien}},'pl');
+  const percent=PRZEDROSTKI.wampir.wartosci[stopien-1];
+  PRZEDMIOTY.push({...weapon, gdzie:'lup',
+    get nazwa(){return tx(weapon.nazwa, PRZEDROSTKI.wampir.nazwy[stopien-1].en+' steel sword')},
+    get opis(){
+    return tx(opisEfektu('wysysanie',percent,'pl'),opisEfektu('wysysanie',percent,'en'));
+  }});
+}
+
+// Only leech is playable locally. Other unimplemented effects never appear on loot.
+export function mieczZeSkrzyni(id:string, ukryta:boolean, klasa:number, poziom:number, los:()=>number) {
+  const base=PRZEDMIOTY.find(p=>p.id===id);
+  if(base?.baza!=='stalowy'||id.includes('~')) return id;
+  const prefix=losujCechy(base,ukryta?'ukryta':'skrzynia',klasa,poziom,los)?.przedrostek;
+  return prefix?.id==='wampir' ? id+'~wampir'+prefix.stopien : id;
 }
 
 /** Armour qualities share save IDs and artwork with their ordinary variant. */

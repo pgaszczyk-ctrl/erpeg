@@ -2,4 +2,4 @@
 #character .k-efekty > div { display:flex; gap:5px; align-items:center; justify-content:space-between; padding:3px 0 }
 #character .k-efekty > div + div { border-top:1px solid #809283 }
 #character .k-efekty time { color:#ffdf8a; font-variant-numeric:tabular-nums }
-#character .k-opis .k-wypij { width:100%; min-height:40px; margin:4px 0; background:#275447; color:#fff1ce }
+#character .k-opis .k-wypij, #character .k-opis .k-uzyj { width:100%; min-height:40px; margin:4px 0; background:#275447; color:#fff1ce }

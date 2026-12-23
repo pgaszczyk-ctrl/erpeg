@@ -189,8 +189,8 @@ export type RawTile = {
   l: [number, string, number, number[], string | 0][];
   /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through), architecture, roads through it] */
   b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?, [string, number[]][]?][];
-  /** World map tiles only: places [kind, name, x, y, detail?, sellerKey?] (px). */
-  p?: [Place['kind'], string, number, number, string?, string?][];
+  /** World map tiles only: places [kind, name, x, y, detail?, sellerKey?, id?] (px; `id` = whole, with the owning sector). */
+  p?: [Place['kind'], string, number, number, (string | undefined)?, (string | undefined)?, string?][];
   /** World map tiles only: mountain peaks [name, height m, x, y] (px). */
   k?: [string, number, number, number][];
   /** World maps: post offices, post boxes, parcel lockers (px). */
@@ -595,6 +595,14 @@ class Grid<T extends Box> {
         c.push(it);
       }
   }
+  /** Drops the items of `nie`. */
+  usun(nie: Set<T>) {
+    for (const [k, c] of this.cells) {
+      const r = c.filter((it) => !nie.has(it));
+      if (!r.length) this.cells.delete(k);
+      else if (r.length !== c.length) this.cells.set(k, r);
+    }
+  }
   at(x: number, y: number): T[] {
     return this.cells.get(Math.floor(x / CELL) * 100000 + Math.floor(y / CELL)) ?? [];
   }
@@ -786,8 +794,8 @@ export class CityMap {
 
   private placeBuildings = new Map<Building, Place[]>();
   /** A place at (x, y) px: in the building there, or the nearest one close by. */
-  private addPlace(kind: Place['kind'], name: string, x: number, y: number, addr: string | 0 | undefined, key: string, detail?: string) {
-    let id = `${this.id === 'lublin' ? '' : `${this.id}/`}${key}`;
+  private addPlace(kind: Place['kind'], name: string, x: number, y: number, addr: string | 0 | undefined, key: string, detail?: string, calyId?: string) {
+    let id = calyId ?? `${this.id === 'lublin' ? '' : `${this.id}/`}${key}`;
     // Position keys are rounded to half a metre. Keep the existing ID for the first tenant.
     if (this.placeIds.has(id) && (kind === 'shop' || kind === 'gear') &&
         this.places.some(q => q.id === id && q.name !== name)) id += ':' + name;
@@ -841,8 +849,8 @@ export class CityMap {
    * A ferry port from the world list (porty.ts): the captain stands on the nearest spot one can walk away
    * from (the terminal may be on the quay). Call once its tile is loaded.
    */
-  addPort(key: string, name: string, lat: number, lon: number) {
-    const id = `${this.id === 'lublin' ? '' : `${this.id}/`}${key}`;
+  addPort(key: string, name: string, lat: number, lon: number, wlasciciel = this.id) {
+    const id = `${wlasciciel === 'lublin' ? '' : `${wlasciciel}/`}${key}`;
     if (this.placeIds.has(id)) return null;
     const p = this.fromLatLon(lat, lon);
     this.placeIds.add(id);
@@ -1068,6 +1076,52 @@ export class CityMap {
     return Promise.all(jobs).then(() => undefined);
   }
 
+  /**
+   * A world map has no end and the hero no loading screen between its sectors, so the ground far behind is let go:
+   * tiles further than `r` from (x, y), in batches. Comes back like any new tile when he returns. Places stay (with
+   * their buildings and ids), and so does everything `trzymaj` asks for. Returns how many tiles went.
+   */
+  zwolnij(x: number, y: number, r: number, trzymaj: (b: Building) => boolean = () => false) {
+    if (!this.world) return 0;
+    const T = this.tilePx, a0 = Math.floor((x - r) / T), a1 = Math.floor((x + r) / T), b0 = Math.floor((y - r) / T), b1 = Math.floor((y + r) / T);
+    const kafle = [...this.loadedTiles].filter((k) => {
+      const cx = Math.round(k / 100000), cy = k - cx * 100000;
+      return cx < a0 || cx > a1 || cy < b0 || cy > b1;
+    });
+    if (kafle.length < 16) return 0;
+    for (const k of kafle) { this.loadedTiles.delete(k); this.townDistance.delete(k); }
+    const K = { x0: a0 * T, y0: b0 * T, x1: (a1 + 1) * T, y1: (b1 + 1) * T };
+    // Whatever still touches a tile that stays must stay too (that tile won't bring it again).
+    const daleko = (q: Box) => q.x1 < K.x0 || q.x0 > K.x1 || q.y1 < K.y0 || q.y0 > K.y1;
+    const zostaw = <Q>(lista: Q[], nie: (q: Q) => boolean) => {
+      const out = new Set<Q>();
+      let n = 0;
+      for (const q of lista) if (nie(q)) out.add(q); else lista[n++] = q;
+      lista.length = n;
+      return out;
+    };
+    const ar = zostaw(this.areas, daleko), li = zostaw(this.lines, (l) => l.id >= 0 && daleko(l)); // (id < 0: a stadium's gate, made only once)
+    const bu = zostaw(this.buildings, (b) => daleko(b) && !this.placeBuildings.has(b) && !trzymaj(b));
+    this.areaGrid.usun(ar);
+    this.lineGrid.usun(li);
+    this.buildingGrid.usun(bu);
+    for (const a of ar) { this.haveArea.delete(a.id); this.morze.delete(a.id); }
+    for (const l of li) this.haveLine.delete(l.id);
+    for (const b of bu) { this.haveBuilding.delete(b.id); this.builtById.delete(b.id); this.podworka.delete(b); this.gated.delete(b); }
+    for (const [k, b] of this.byAddress) if (bu.has(b)) this.byAddress.delete(k);
+    const punkt = (p: { x: number; y: number }) => p.x < K.x0 || p.x >= K.x1 || p.y < K.y0 || p.y >= K.y1;
+    zostaw(this.posts, punkt);
+    zostaw(this.rentals, punkt);
+    zostaw(this.serviceSites, punkt);
+    this.banks = undefined;
+    this.surfaces.clear();
+    this.zabudowaWezly.clear();
+    for (const f of this.zwolnioneSluchacze) f(daleko);
+    return kafle.length;
+  }
+  /** Called when far ground was let go (caches holding buildings drop theirs): `daleko(box)` = gone. */
+  readonly zwolnioneSluchacze = new Set<(daleko: (b: Box) => boolean) => void>();
+
   private addTile(cx: number, cy: number, t: RawTile) {
     if (t.townM !== undefined) this.townDistance.set(cx * 100000 + cy, t.townM);
     for (const [aid, kind, ...rings] of t.a) this.addArea(aid, kind, rings);
@@ -1100,8 +1154,8 @@ export class CityMap {
     this.loadedTiles.add(cx * 100000 + cy);
     if (t.p?.length) {
       for(const [,,x,y] of t.p)this.serviceSites.push({x,y});
-      const added = t.p.map(([kind, name, x, y, detail, sellerKey]) => {
-        const pl = this.addPlace(kind, name, x, y, 0, `${kind}:${Math.round(x / this.k)}:${Math.round(y / this.k)}`, detail);
+      const added = t.p.map(([kind, name, x, y, detail, sellerKey, id]) => {
+        const pl = this.addPlace(kind, name, x, y, 0, `${kind}:${Math.round(x / this.k)}:${Math.round(y / this.k)}`, detail, id);
         if (pl && sellerKey) pl.sellerKey = sellerKey;
         return pl;
       }).filter((p): p is Place => !!p);

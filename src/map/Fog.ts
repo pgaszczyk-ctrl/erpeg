@@ -6,6 +6,7 @@ import { PX_PER_M } from './CityMap';
 import { MGLA } from '../content/mgla';
 import { SKALA_PLIKOW } from '../content/swiat';
 import { kodujKawalek, dekodujKawalek } from './mglaZapis';
+import { sektorW, type Sektor } from './sektory';
 
 // Fog of war:
 // - clear: what the hero sees right now (a cone where they look, a small
@@ -48,6 +49,35 @@ export class Explored {
   private lastX = NaN;
   private lastY = NaN;
   private lastChunk?: Uint8Array;
+  /** World maps: the map's own sector, and the fog of the ones around it (sektory.ts), each in its own coordinates. */
+  private wlasny: Sektor | null = null;
+  private inne = new Map<string, Explored>();
+
+  /** `zapis` = the saved fog of another world sector, so land beyond the line is the same land on every map. */
+  constructor(private city?: CityMap, private zapis?: (id: string) => { s: number; chunks: Record<string, string> } | undefined) {
+    if (city) this.wlasny = sektorW(city, 0, 0);
+  }
+
+  /** The neighbouring sector holding the middle of this cell, or null when it is ours. */
+  private sasiad(x: number, y: number) {
+    const w = this.wlasny;
+    if (!w || (x >= w.x0 && x < w.x1 && y > w.y0 && y <= w.y1)) return null;
+    return sektorW(this.city!, x, y);
+  }
+  private mglaSasiada(q: Sektor) {
+    let e = this.inne.get(q.id);
+    if (!e) {
+      this.inne.set(q.id, (e = new Explored()));
+      e.load(this.zapis?.(q.id));
+    }
+    return e;
+  }
+  /** Fog of the neighbouring sectors changed since the last call, to be saved under their own ids. */
+  zmienioneSasiednie() {
+    const out: [string, { s: number; chunks: Record<string, string> }][] = [];
+    for (const [id, e] of this.inne) if (e.dirty) { out.push([id, e.serialize()]); e.dirty = false; }
+    return out;
+  }
 
   private chunk(cx: number, cy: number, create: boolean) {
     if (cx === this.lastX && cy === this.lastY && (this.lastChunk || !create)) return this.lastChunk;
@@ -63,6 +93,15 @@ export class Explored {
   mark(x: number, y: number) {
     const gx = Math.floor(x / FOG_CELL);
     const gy = Math.floor(y / FOG_CELL);
+    const mx = (gx + 0.5) * FOG_CELL, my = (gy + 0.5) * FOG_CELL;
+    const q = this.sasiad(mx, my);
+    if (q) {
+      // The cell's middle answers hasCell here; the point itself keeps the neighbour's own grid free of gaps.
+      const e = this.mglaSasiada(q);
+      e.mark(q.ax * mx + q.bx, q.ay * my + q.by);
+      e.mark(q.ax * x + q.bx, q.ay * y + q.by);
+      return;
+    }
     const c = this.chunk(Math.floor(gx / CHUNK_CELLS), Math.floor(gy / CHUNK_CELLS), true)!;
     const i = (gy - Math.floor(gy / CHUNK_CELLS) * CHUNK_CELLS) * CHUNK_CELLS + (gx - Math.floor(gx / CHUNK_CELLS) * CHUNK_CELLS);
     if (!c[i]) {
@@ -72,7 +111,10 @@ export class Explored {
   }
 
   /** Cell coordinates (not px). */
-  hasCell(gx: number, gy: number) {
+  hasCell(gx: number, gy: number): boolean {
+    const mx = (gx + 0.5) * FOG_CELL, my = (gy + 0.5) * FOG_CELL;
+    const q = this.sasiad(mx, my);
+    if (q) return this.mglaSasiada(q).hasCell(Math.floor((q.ax * mx + q.bx) / FOG_CELL), Math.floor((q.ay * my + q.by) / FOG_CELL));
     const cx = Math.floor(gx / CHUNK_CELLS);
     const cy = Math.floor(gy / CHUNK_CELLS);
     const c = this.chunk(cx, cy, false);
@@ -100,6 +142,7 @@ export class Explored {
     this.chunks.clear();
     this.lastX = NaN;
     this.lastChunk = undefined;
+    this.inne.clear();
     if (!data) return;
     const k = PX_PER_M / (data.s || PX_PER_M);
     for (const [key, v] of Object.entries(data.chunks)) {
@@ -122,6 +165,25 @@ export class Explored {
       }
     }
     this.dirty = false;
+    this.oddajSasiadom();
+  }
+
+  /** Older saves kept a strip beyond the sector's line in this map's own fog: hand it over to the neighbour once. */
+  private oddajSasiadom() {
+    const w = this.wlasny, K = CHUNK_CELLS * FOG_CELL;
+    if (!w) return;
+    for (const [key, c] of this.chunks) {
+      const [cx, cy] = key.split(',').map(Number);
+      if (cx * K >= w.x0 && (cx + 1) * K <= w.x1 && cy * K >= w.y0 && (cy + 1) * K <= w.y1) continue;
+      for (let i = 0; i < c.length; i++) {
+        if (!c[i]) continue;
+        const x = cx * K + ((i % CHUNK_CELLS) + 0.5) * FOG_CELL, y = cy * K + (Math.floor(i / CHUNK_CELLS) + 0.5) * FOG_CELL;
+        if (!this.sasiad(x, y)) continue;
+        c[i] = 0;
+        this.mark(x, y);
+        this.dirty = true;
+      }
+    }
   }
 }
 

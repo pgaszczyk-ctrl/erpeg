@@ -66,7 +66,7 @@ export function bindRift(game:GameScene,ready:()=>boolean){
   async function award(r:Run,seat:string){
     if(paying||paid===r.id)return;
     const screen=view,id=r.demon??'Gryzel';
-    if(!r.squad[seat]?.hits){paid=r.id;drop(tx('Bez trafienia nie ma nagrody.','Land a hit to earn XP.'));return}
+    if(!r.squad[seat]?.hits&&!r.squad[seat]?.assisted){paid=r.id;drop(tx('Zadaj obrażenia lub ulecz sojusznika, żeby zdobyć EXP.','Deal damage or heal an ally to earn XP.'));return}
     paying=true;
     screen?.status(tx('Zapisuję wyprawę…','Saving…'));
     try{

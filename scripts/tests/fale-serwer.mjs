@@ -61,6 +61,26 @@ try {
     f.odloz();
     wynik.push({opis:zrodlo+' '+co+' '+proba,stary,kroki});nonce+=100;
   }
+  // Drużyna: fala I w „ruchy”, wspólne fale II–V w „extra” (GameScene.sharedDeath), bez bloku `fale`. Udział może być niepełny.
+  const {planGrupy}=await load('balans/grupy/index');
+  for(const [i,gatunek] of ['glut','wilk','kopacz','szczur','bandyta'].entries())for(const udzial of [1,.5]){
+    const sc=Object.entries(OPISY_SCENEK).find(([,o])=>o.grupa.kind===gatunek);
+    const generacja='druzyna'+i+udzial,swiat={czas:Date.now(),dane:{},generacja,rew:0,nr:0,pozaWalka:0,ruchy:[],nrExtra:0,extra:[]};
+    pam.wczytajSwiat(structuredClone(swiat));
+    let exp=2000,exp0=exp,n=0;const stats={kills:{},gangs:0,scenki:0},stary={swiat,stats:structuredClone(stats),daily:{}},kroki=[];
+    const k=punkt({mapa:'lublin',zrodlo:'scenka',id:gatunek+udzial}),bral=()=>udzial===1||n++%2===0;
+    const zapisz=()=>{const s=structuredClone(pam.zapiszSwiat());kroki.push({nowy:{swiat:s,stats:structuredClone(stats),daily:{}},exp0,exp1:exp});pam.potwierdz(s);exp0=exp};
+    const [typ,o]=sc,ile=1+o.grupa.ile[0];
+    for(let j=0;j<ile;j++){const kind=j===0?o.elita:j%2===0&&o.grupa.domieszka?o.grupa.domieszka:o.grupa.kind;
+      if(!bral())continue;exp+=pam.wyplata({k,kind,i:j,ile},exp,()=>bazaExp(kind)).suma;stats.kills[kind]=(stats.kills[kind]??0)+1}
+    if(udzial===1){exp+=pam.wyplata({k,kind:'!final',i:0,ile:1,scenka:typ},exp,()=>0).suma;stats.scenki++}
+    zapisz();
+    for(let fala=2;fala<=5;fala++){
+      for(const c of planGrupy({ziarno:'pokoj',gatunek,fala}).czlonkowie)if(bral()){exp+=pam.extraExp(bazaExp(c.kind),'wrog',c.kind);stats.kills[c.kind]=(stats.kills[c.kind]??0)+1}
+      zapisz();
+    }
+    wynik.push({opis:'drużyna '+gatunek+' udział '+udzial,stary,kroki});
+  }
   console.error('PASS dziennik:',wynik.length,'spotkań,',wynik.reduce((s,w)=>s+w.kroki.length,0),'zapisów, wielkość fali II:',JSON.stringify(rozmiary));
   console.log(JSON.stringify(wynik));
 } finally { await vite.close(); }

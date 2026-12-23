@@ -22,6 +22,12 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   const { baza, skill, stopien, premia } = weapon;
   const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
   const rows: StatRow[] = [[tx('Obrażenia', 'Damage'), format(baza)]];
+  if (p.pomoc) {
+    const { hp, mana, sekundy, obieRece } = p.pomoc;
+    rows.push([tx('Na osobę', 'Per player'), '+' + hp + ' HP · 50 m'],
+      [tx('Mana / odnowienie', 'Mana / cooldown'), mana + ' / ' + sekundy + ' s'],
+      [tx('Chwyt', 'Grip'), obieRece ? tx('Oburącz', 'Two hands') : tx('Jedna ręka', 'One hand')]);
+  }
   rows.push(...requirementRows(p));
   rows.push([`${tx(UMIEJETNOSCI[skill].nazwa, en)} ${stopien}`, `+${Math.round(premia.trening * 100)}%`]);
   if (premia.postac) {
@@ -79,11 +85,16 @@ const englishNames: Record<string, string> = {
   stalowy: 'Steel sword', szabla_hartowana: 'Tempered sabre', rycerski: 'Knight’s sword',
   karabela_damascenska: 'Damascus karabela', szklany_miecz: 'Glass sword', luk: 'Bow',
   luk_refleksyjny: 'Recurve bow', dlugi_luk: 'Longbow', kusza: 'Crossbow', pistolet_parowy: 'Steam pistol',
+  rozdzka_rosy: 'Dew wand',
+  rozdzka_serca: 'Heart wand',
+  kostur_opiekuna: 'Guardian staff',
+  kostur_jutrzenki: 'Dawn staff',
   rozdzka: 'Wand', kostur_krysztalowy: 'Crystal staff', swietlisty: 'Radiant sword',
   gromowladny: 'Thunder sword', karabin_trybunal: 'Tribunal rifle',
 };
 
 export function cardName(p: Przedmiot) {
+  if (p.id.includes('~wampir')) return p.nazwa;
   const name = p.miejsce === 'bron' ? englishNames[p.baza ?? p.id] : undefined;
   if (!name) return nazwaBezJakosci(p.nazwa);
   return tx(nazwaBezJakosci(p.nazwa), name);

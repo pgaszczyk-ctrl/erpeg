@@ -1,5 +1,5 @@
 export type Point={x:number;y:number};
-export type PlayerState=Point & {hp:number;slowed?:number;drained?:number;applied?:number;seen:number;last:number;hits:number;yes?:boolean};
+export type PlayerState=Point & {hp:number;slowed?:number;drained?:number;applied?:number;seen:number;last:number;hits:number;assisted?:boolean;yes?:boolean};
 export type Run={
   stage:'ask'|'gate'|'run'|'lost'|'win';id:string;seed:number;now:number;end:number;
   squad:Record<string,PlayerState>;gate:{lat:number;lon:number};max:number;hp:number;at:number;
