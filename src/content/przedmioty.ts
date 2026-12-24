@@ -13,7 +13,7 @@ export type Miejsce = 'bron' | 'dystans' | 'zbroja' | 'helm' | 'buty' | 'amulet'
 /** Trzy miejsca na talizmany (przedmioty z miejsce: 'talizman' idą do pierwszego wolnego). */
 export const TALIZMANY: Miejsce[] = ['talizman', 'talizman2', 'talizman3'];
 import type { Amunicja } from './zuzycie';
-import type { Zywiol } from './zywioly';
+import type { Dodatki, Zywiol } from './zywioly';
 import type { IdUmiejetnosci } from './umiejetnosci';
 
 import { WYTWORCY } from './wytworcy';
@@ -71,6 +71,15 @@ export interface Przedmiot {
   wymaganyPoziom?: number;
   /** The weapon's element (content/zywioly.ts) – works only from `mocWymaga`, like its other powers. */
   zywiol?: Zywiol;
+  /**
+   * Elements ADDED to every hit, each its own range; the weapon's own damage stays physical (owner, 24 Dec 2026:
+   * „obrażenia podawaj zawsze fizyczne, a plusy od żywiołów niżej”). One weapon may carry several. The range is what
+   * the card prints: level and skill do not raise it. Asleep below `mocWymaga`. The party server keeps the same table
+   * (docs/sql/party_zywioly.sql).
+   */
+  dodatki?: Dodatki;
+  /** 0–1: how strongly the added elements slow (1 = like an essence, may also freeze or stun on a strong blow). */
+  silaDodatkow?: number;
   /** The weapon's own special attack (instead of the one from the second hand) – also from `mocWymaga`. */
   specjalny?: IdUmiejetnosci;
   pomoc?: { hp: number; mana: number; sekundy: number; obieRece: boolean };
@@ -146,7 +155,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'mlot_dwureczny', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 17000, wytrzymalosc: 1100,
     get nazwa() { return tx('Młot dwuręczny', 'Warhammer'); },
     get opis() { return tx('Zaczyna od uderzenia w ziemię. Wir trafia wszystkich dookoła.', 'Opens with a ground slam. Whirlwind hits everyone around you.'); } },
-  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, zywiol: 'piorun', gdzie: 'nagroda',
+  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, dodatki: { piorun: [1, 12] }, gdzie: 'nagroda',
     get nazwa() { return tx('Młot burzowy', 'Storm hammer'); },
     get opis() { return tx('Błękitny kryształ jarzy się w ciemnej stali. Ciosy i Wir niosą obrażenia od pioruna.', 'A blue crystal glows in dark steel. Strikes and Whirlwind deal lightning damage.'); } },
   { id: 'rope_dart', miejsce: 'bron', oburacz: 'lina', moc: 7, cena: 6000, wytrzymalosc: 900,
@@ -221,13 +230,13 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'zelazne_buty', nazwa: 'Żelazne buty', miejsce: 'buty', moc: 2, cena: 4400 },
   // Mityczne: nie ma ich w sklepach, dostaje się je za tajne hasło (np. z ulotki
   // w prawdziwym miejscu). Hasła i nagrody ustawia się w panelu admina.
-  { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', zywiol: 'swiatlo', mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
+  { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', dodatki: { swiatlo: [4, 6] }, mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
   // Unique weapons are to be per country (owner: Excalibur only in England) – how it is found comes later.
-  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
+  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', dodatki: { swiatlo: [6, 10] }, specjalny: 'blask', mocWymaga: 7,
     get opis() { return tx('Miecz legendarnego ducha. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excaliboo.', 'The sword of a legendary ghost. Requires level 10 and Strength 5. Its light and Excaliboo’s Radiance awaken at Strength 7.'); } },
   // Talizmany (miejsce na szyi): tylko w nagrodę za misje.
   { id: 'podkowa_szczescia', nazwa: 'Podkowa Szczęścia', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', opis: 'Dopóki ją nosisz, każdy potwór i każda rozbita banda dają 10% więcej monet.' },
-  { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', zywiol: 'piorun',
+  { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', dodatki: { piorun: [1, 9] },
     lancuch: { magia: 3, szansa: 0.25, skoki: 3, mnoznik: 0.6, zasiegW: 3 },
     opis: 'Od 8. poziomu i krzepy 6: sam razi piorunami wrogów w pobliżu, a jego ciosy niosą piorun. Kto zna magię (3), temu cios czasem skacze łańcuchem po kilku wrogach.' },
   // „Serce Zębatka” (owner's quest chain, 6 Oct 2026): rewards of its missions, made in the admin panel.

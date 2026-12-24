@@ -11,7 +11,7 @@ import { CityMap } from '../map/CityMap';
 import { drawCity } from '../map/drawCity';
 import { MISJE, type Misja, type RodzajWroga } from '../content/fabula';
 import { PRZEDMIOTY, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM, type Umiejetnosc } from '../content/przedmioty';
-import { normalizeSlot, goodsLabel } from '../inventory';
+import { normalizeSlot, goodsLabel, dodatkiBroni } from '../inventory';
 import { TRUDNOSCI, trudnoscZWieku } from '../content/trudnosc';
 import { PX_PER_M } from '../map/CityMap';
 import { POLECENIE_GEMINI, SCHEMAT_QUIZOW, sprawdzQuizy, krajPytania } from '../content/quizyGemini';
@@ -1221,6 +1221,7 @@ async function bronTab(main: HTMLElement, query = '', editedId?: string) {
       stat('Żywioł', p.zywiol
         ? `${ZYWIOLY[p.zywiol].nazwa} (od: ${powerSkill})`
         : ZYWIOLY[kind === 'magia' ? 'magia' : 'fizyczny'].nazwa),
+      ...dodatkiBroni(p).map(({ zywiol, zakres }) => stat(`Dodatek: ${ZYWIOLY[zywiol].nazwa}`, `+${zakres[0]}–${zakres[1]} (od: ${powerSkill})`)),
       stat('Atak specjalny', [
         p.specjalny && `${attackName(p.specjalny)} (od: ${powerSkill})`,
         attackName(baseSpecial) + (p.specjalny ? ' (przed odblokowaniem mocy)' : ''),

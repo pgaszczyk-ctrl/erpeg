@@ -23,6 +23,12 @@ export const ZYWIOLY: Record<Zywiol, { readonly nazwa: string; ikona: string; ko
   magia: { get nazwa() { return tx('Magia', 'Arcane'); }, ikona: '✦', kolor: 0xc79bff },
 };
 
+export type ZywiolMagiczny = Exclude<Zywiol, 'fizyczny'>;
+/** Obrażenia od żywiołów dodane do fizycznych: „❄ Mróz +1–2”. */
+export type Dodatki = Partial<Record<ZywiolMagiczny, readonly [number, number]>>;
+/** Kolejność wierszy na karcie. Kolory: index.html `--zyw-*` (te same co ZYWIOLY.kolor). */
+export const KOLEJNOSC_DODATKOW: readonly ZywiolMagiczny[] = ['mroz', 'ogien', 'piorun', 'magia', 'swiatlo'];
+
 export type Odpornosci = Partial<Record<Zywiol, number>>;
 
 /** Odporności zwykłych wrogów (rodzaj z ENEMY_KINDS). */

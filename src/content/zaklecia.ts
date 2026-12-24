@@ -8,7 +8,7 @@
 
 import type { Owoc } from './sklepy';
 import type { Zywiol } from './zywioly';
-import { opisEfektu, wklady, type Cechy, type Efekt, type Grupa, type ZywiolMagiczny } from './afiksy';
+import { opisEfektu, type Efekt, type Grupa, type ZywiolMagiczny } from './afiksy';
 
 interface Txt { pl: string; en: string }
 interface Zaklecie {
@@ -53,14 +53,13 @@ export function uplywWalki(v: Zaklety, dt: number, wWalce: boolean, zalozony: bo
   return ms > 0 ? { ...v, ms } : null;
 }
 
-/** Wkłady żywiołów razem z zaklęciem: część własna przechodzi na żywioł zaklęcia, cecha stała zostaje. */
-export function wkladyZaklete(c: Cechy, v?: Zaklety | null, wlasny: Zywiol = 'fizyczny') {
-  const lista = wklady(c, wlasny), z = v && ZAKLECIA[v.z];
+/** Cios broni z zaklęciem: część własna przechodzi na żywioł zaklęcia. Dodatki z cech (Przedmiot.dodatki) liczą się osobno. */
+export function wkladyZaklete(v?: Zaklety | null, wlasny: Zywiol = 'fizyczny') {
+  const lista: { zywiol: Zywiol; czesc: number }[] = [{ zywiol: wlasny, czesc: 1 }], z = v && ZAKLECIA[v.z];
   if (!z?.zywiol || z.zywiol === wlasny) return lista;
   const ile = Math.min(lista[0].czesc, z.wartosci[v!.stopien - 1] / 100);
   lista[0].czesc -= ile;
-  const taki = lista.find((w) => w.zywiol === z.zywiol);
-  if (taki) taki.czesc += ile; else lista.push({ zywiol: z.zywiol, czesc: ile });
+  lista.push({ zywiol: z.zywiol, czesc: ile });
   return lista;
 }
 

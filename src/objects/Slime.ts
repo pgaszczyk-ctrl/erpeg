@@ -684,8 +684,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
       if (comicHud) comicBurst(this.scene,this.x,this.y,'hit',amount,{nad:14,mocny:f.mocny,krytyk:f.krytyk});
       if (!fx.podpalenie && !fx.rana) {
         this.scene.events.emit('trafienie', {cel:this,x:this.x,y:this.y,zX:from.x,zY:from.y,ile:amount,zabity:this.isDead,fx:f} satisfies Trafienie);
-        if (!this.isDead && fx.bohater) zastosujEfekty(wynik,amount,!!this.obronaFali,(zywiol,ile)=>
-          this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,now:this.scene.time.now}));
+        if (!this.isDead && fx.bohater) zastosujEfekty(wynik,amount,!!this.obronaFali,(zywiol,ile,sila)=>
+          this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,sila,now:this.scene.time.now}));
       }
     })) return false;
     if (leech && applied>0) events.emit('direct-leech',leech,applied);
@@ -716,8 +716,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
     if (applied > 0 && !fx.podpalenie && !fx.rana) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
     if (applied > 0 && !this.isDead) this.odchyl(from, !!(fx.mocny || fx.krytyk));
     if (!this.isDead && fx.bohater && !fx.podpalenie && !fx.rana)
-      zastosujEfekty(wynik, applied, !!this.obronaFali, (zywiol, ile) =>
-        this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile, now }));
+      zastosujEfekty(wynik, applied, !!this.obronaFali, (zywiol, ile, sila) =>
+        this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile, sila, now }));
     if (!fx.podpalenie && !fx.rana) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); // a burn tick doesn't flash
     if (!fx.podpalenie && !fx.rana) this.scene.time.delayedCall(90, () => {
       this.setTintMode(Phaser.TintModes.MULTIPLY).clearTint();

@@ -185,7 +185,7 @@ import { WORKSHOP_LOCATIONS } from '../content/warsztaty-miejsca';
 import { mieczZeSkrzyni, PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_POZIOM, PIORUNY, type Przedmiot, type Umiejetnosc } from '../content/przedmioty';
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, addPotion, takePotion, potionCount, fruitCount, practice, cooldown, skillLevel, skillProgress,
-  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
+  weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, niesieZywiol, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
   condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
@@ -4105,11 +4105,12 @@ export class GameScene extends Phaser.Scene {
           kontakt = true;
           if (cel && this.celLiny(cel, zasieg)) {
             const imb = imbueOf(bron)?.e;
-            const dmg = meleeDamage(Math.random) * (seria ? S.mnoznik : 1) * this.essenceBoost(imb, cel);
+            const zrodla = losujAtak();
+            const dmg = zrodla.razem * (seria ? S.mnoznik : 1) * this.essenceBoost(imb, cel);
             const hp = cel.hp;
             trafiono = true;
             if (cel.hit(new Phaser.Math.Vector2(gracz.x, gracz.y), this.time.now, dmg,
-              { rodzaj: rodzajCiosu(), mocny: seria, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
+              { zrodla, rodzaj: rodzajCiosu(), mocny: seria, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
             else if (cel.hp < hp) this.essenceHit(imb, cel, this.time.now);
           }
         }
@@ -4148,7 +4149,7 @@ export class GameScene extends Phaser.Scene {
       if (wir) {
         const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
         this.drawSweep(0, 2 * Math.PI, r);
-        const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => meleeDamage(Math.random) * W.mnoznik,
+        const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => this.rzut(W.mnoznik),
           { rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() }, undefined, true);
         if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
       } else {
@@ -4960,11 +4961,11 @@ export class GameScene extends Phaser.Scene {
       // Atlas bestiariusza, etap 2a: sztuczki (objects/StworAI.ts).
       kierunek: () => this.player.facing,
       unieruchom: (ms, ciosow) => {
-        if (zywiolBroni() === 'ogien') return false; // fire burns the web at once
+        if (niesieZywiol('ogien')) return false; // fire burns the web at once
         this.wSieci = { do: this.time.now + ms, ciosow };
         return true;
       },
-      zywiolBohatera: () => zywiolBroni(),
+      niesieZywiol,
       lupy: (x, y, r) => this.pickups.filter((i) => i.active && i.getData('lup') && !i.getData('zKufra') && !i.getData('ukradziony')
         && this.time.now >= ((i.getData('gotowyAt') as number | undefined) ?? 0) && Math.hypot(i.x - x, i.y - y) <= r),
       zabierz: (item) => {
@@ -10458,6 +10459,12 @@ export class GameScene extends Phaser.Scene {
     return e.lider || e.okaz || e.elzet || jestBossem(e.kindId) || LIDERZY.has(e.kindId) ? M.boss : M.zycie;
   }
 
+  /** One blow for `obszar`, with its added elements kept apart. */
+  private rzut(mnoznik: number, zywiol?: Zywiol) {
+    const zrodla = losujAtak(undefined, zywiol);
+    return { ile: zrodla.razem * mnoznik, zrodla };
+  }
+
   /** A cone or a circle around the hero: everyone in it is hit with `dmg`; returns whether anyone was. */
   private obszar(now: number, reach: number, aim: number, arc: number, dmg: () => number | { ile: number; zrodla: ReturnType<typeof losujAtak> }, fx: Parameters<Enemy['hit']>[3], po?: (e: Enemy) => void, miazdzy = false) {
     if (this.player.level) return false;
@@ -10486,7 +10493,7 @@ export class GameScene extends Phaser.Scene {
     this.swingWeapon(aim, true);
     efekty.pekniecia(this, this.player.x, this.player.y + 3, reach);
     this.oprawa?.wstrzas('mocny');
-    const landed = this.obszar(now, reach, aim, Math.PI * 2, () => meleeDamage(Math.random) * Z.mnoznik,
+    const landed = this.obszar(now, reach, aim, Math.PI * 2, () => this.rzut(Z.mnoznik, 'fizyczny'),
       { rodzaj: 'tepe', mocny: true, bohater: true }, (e) => e.daze(now, Z.ogluszenieMs));
     if (landed) { this.wearWeapon(gear.equip.bron); this.practiced('miecz'); }
   }
@@ -10616,7 +10623,8 @@ export class GameScene extends Phaser.Scene {
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
       const hpPrzed = e.hp;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * B.mnoznik, { rodzaj: 'ostrze', mocny: true, bohater: true, zywiol: 'swiatlo' })) this.onEnemyKilled(e);
+      const rzut = this.rzut(B.mnoznik, 'swiatlo');
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, rzut.ile, { zrodla: rzut.zrodla, rodzaj: 'ostrze', mocny: true, bohater: true, zywiol: 'swiatlo' })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, B.oslepienieMs, '☀', 0xfff3c4);
     }
     if (landed) {

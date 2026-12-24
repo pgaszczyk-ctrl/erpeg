@@ -59,7 +59,7 @@ export interface StworHost {
   /** Sieć trafiła: bohater stoi `ms` albo do `ciosow` cięć; false = przepalona (broń ognia). */
   unieruchom?: (ms: number, ciosow: number) => boolean;
   /** Żywioł broni bohatera teraz (ogień/lód osuszają kałużę). */
-  zywiolBohatera?: () => string | undefined;
+  niesieZywiol?: (z: 'ogien' | 'mroz' | 'piorun') => boolean;
   /** Łup leżący na ziemi w promieniu (Kradzież – nigdy z plecaka). */
   lupy?: (x: number, y: number, r: number) => Phaser.GameObjects.Image[];
   zabierz?: (item: Phaser.GameObjects.Image) => void;
@@ -1287,21 +1287,21 @@ export class StworAI {
     this.gfxChmury.clear();
     if (!this.strefy.length) return;
     const p = this.h.player;
-    const zyw = this.h.zywiolBohatera?.();
+    const niesie = (z: 'ogien' | 'mroz' | 'piorun') => this.h.niesieZywiol?.(z) ?? false;
     const wloczka = this.h.wloczka?.() ?? false;
     this.strefy = this.strefy.filter((z) => {
       if (now >= z.do) return false;
       const w = Math.hypot((p.x - z.x) / z.r, (p.y - z.y) / (z.r * 0.75)) <= 1;
       const zostalo = Math.min(1, (z.do - now) / 800);
       if (z.typ === 'zaslona') {
-        if (w && zyw === 'piorun') { this.h.toast?.(SZTUCZKI_TEKSTY.rozproszona, 1600); return false; }
+        if (w && niesie('piorun')) { this.h.toast?.(SZTUCZKI_TEKSTY.rozproszona, 1600); return false; }
         if (w) this.h.zaslona?.(z.kolor ?? 'sadza', 250);
         this.rysujChmure(this.gfxChmury, z, now, Math.min(zostalo, (now - z.od) / 300));
         return true;
       }
       if (z.typ === 'kaluza' && z.ogien) {
         // Płonąca plama po dynamicie: parzy co chwilę i spowalnia; broń lodu ją gasi.
-        if (w && zyw === 'mroz') { this.h.toast?.(SZTUCZKI_TEKSTY.ogienZgaszony, 1600); return false; }
+        if (w && niesie('mroz')) { this.h.toast?.(SZTUCZKI_TEKSTY.ogienZgaszony, 1600); return false; }
         if (w) {
           this.h.spowolnij(z.spowolnienie, 250);
           if (now >= (z.tik ?? 0)) {
@@ -1315,9 +1315,9 @@ export class StworAI {
       }
       if (z.typ === 'kaluza') {
         if (z.szron) {
-          if (w && zyw === 'ogien') { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
+          if (w && niesie('ogien')) { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
           if (w && !this.szadzPowiedziana) { this.szadzPowiedziana = true; this.h.toast?.(SZTUCZKI_TEKSTY.szadz, 1800); }
-        } else if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
+        } else if (w && (niesie('ogien') || niesie('mroz'))) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
         if (w) this.h.spowolnij(z.spowolnienie, 250);
         if (w && z.rdza) this.h.rdza?.(300);
       } else if (w && z.trzymala) this.h.spowolnij(z.spowolnienie, 250);

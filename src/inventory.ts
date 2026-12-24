@@ -14,7 +14,7 @@ import {
 import { OWOCE, GRUPY, STOS_ZASOBU, type Grupa, type Owoc } from './content/sklepy';
 import { tx } from './i18n';
 import { esencja, OCHRONA, type Esencja } from './content/esencje';
-import type { Zywiol } from './content/zywioly';
+import { KOLEJNOSC_DODATKOW, type Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
 import { ZUZYCIE, STRZALY, AMUNICJA, type Amunicja } from './content/zuzycie';
 
@@ -408,7 +408,7 @@ export function powerSkill(id: string | null | undefined): Umiejetnosc {
 /** Why an item's own power (efekt) is still asleep: its skill below `mocWymaga`. Null = it works. */
 export function powerRequirement(id: string | null | undefined): string | null {
   const p = item(id);
-  if (!p?.mocWymaga || !(p.efekt || p.zywiol || p.specjalny)) return null;
+  if (!p?.mocWymaga || !(p.efekt || p.zywiol || p.dodatki || p.specjalny)) return null;
   const skill = powerSkill(id);
   return skillLevel(skill) < p.mocWymaga ? `Moc przedmiotu – wymaga ${UMIEJETNOSCI[skill].dopelniacz}: ${p.mocWymaga}` : null;
 }
@@ -432,6 +432,40 @@ function zywiolJednej(id: string | null | undefined): Zywiol | undefined {
   if (!p?.zywiol || weaponRequirement(id) || mocUspiona(id)) return undefined;
   return p.zywiol;
 }
+
+/** Elements added to this weapon's hits, in the card's order, awake or not. */
+export function dodatkiBroni(p: Przedmiot | undefined) {
+  return KOLEJNOSC_DODATKOW.flatMap((zywiol) => {
+    const zakres = p?.dodatki?.[zywiol];
+    return zakres ? [{ zywiol, zakres }] : [];
+  });
+}
+
+/** Do the hero's blows carry this element at all (burns a web, clears smoke, melts frost)? */
+export function niesieZywiol(z: Zywiol) {
+  return zywiolBroni() === z || bronieWRekach().some((id) =>
+    !weaponRequirement(id) && !mocUspiona(id) && !isBroken(id) && dodatkiBroni(item(id)).some((d) => d.zywiol === z));
+}
+
+/**
+ * The elements one hit adds, already rolled; a second weapon gives its usual share. No `los` = the average.
+ * The level and skill bonus does not apply, so a card's „+1–2” is exactly what is added.
+ */
+export function dodatkiCiosu(main: Przedmiot | undefined, strzal: boolean, los?: () => number) {
+  const out: { zywiol: Zywiol; sila: number; efekt: number }[] = [];
+  const dodaj = (p: Przedmiot | undefined, udzial: number) => {
+    if (!p?.dodatki || isBroken(p.id) || mocUspiona(p.id)) return;
+    for (const { zywiol, zakres: [min, max] } of dodatkiBroni(p))
+      out.push({ zywiol, sila: losujTrafienie([min, max], los) * udzial, efekt: p.silaDodatkow ?? 1 });
+  };
+  if (strzal || !main?.rodzaj) dodaj(main, 1);
+  const druga = aktywnaDrugaBron(main, item(gear.equip.dystans));
+  if (druga && !(strzal && main?.id === druga.id && main.id !== gear.equip.bron)) dodaj(druga, udzialDrugiej(main, druga));
+  return out;
+}
+/** The share of its damage a second weapon adds. */
+export const udzialDrugiej = (main: Przedmiot | undefined, druga: Przedmiot) =>
+  !main?.rodzaj && !druga.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL;
 
 /** The weapon's own special attack (Excalibur's Blask), only while its power works. */
 export function specjalnyBroni(id?: string | null): IdUmiejetnosci | undefined {
@@ -497,7 +531,8 @@ function trafienie(main: Przedmiot | undefined, strzal: boolean, los?: () => num
   if (weaponRequirement(main?.id)) return 0;
   const { pierwsza, druga } = skladnikiCiosu(main, strzal, false);
   return losujTrafienie(pierwsza.baza, los) * pierwsza.mnoznik
-    + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0);
+    + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0)
+    + dodatkiCiosu(main, strzal, los).reduce((suma, d) => suma + d.sila, 0);
 }
 
 export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
@@ -510,7 +545,7 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   const sameOffHand = strzal && main?.id === bron?.id && main?.id !== gear.equip.bron;
   if (bron && !sameOffHand) {
     const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
-    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * (!main?.rodzaj && !bron.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL) };
+    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * udzialDrugiej(main, bron) };
   } else if (strzal && main && !obieRece(main) && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
     && (!main.obrazenia || !!main.pomoc || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.

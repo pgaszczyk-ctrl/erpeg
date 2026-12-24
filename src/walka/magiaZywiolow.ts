@@ -41,7 +41,7 @@ export class MagiaZywiolow {
   /** For tests: how many targets each started chain lit in the end. */
   readonly historia: { start: Slime; cele: Slime[]; lancuch: Lancuch }[] = [];
   private pradDo = new WeakMap<Slime, number>();
-  private onEfekt = (e: { cel: Slime; zywiol: Zywiol; mocny: boolean; ile: number; now: number }) => this.efekt(e.cel, e.zywiol, e.mocny, e.ile, e.now);
+  private onEfekt = (e: { cel: Slime; zywiol: Zywiol; mocny: boolean; ile: number; sila?: number; now: number }) => this.efekt(e.cel, e.zywiol, e.mocny, e.ile, e.now, e.sila);
 
   constructor(private scene: Phaser.Scene, private host: MagiaHost) {
     this.g = scene.add.graphics().setDepth(GLEBIA);
@@ -70,15 +70,18 @@ export class MagiaZywiolow {
     s.ruchDo = Math.max(s.ruchDo, now + ms);
   }
 
-  efekt(s: Slime, z: Zywiol, mocny: boolean, ile: number, now: number) {
+  /** `sila` below 1 (a weapon's small added element): only a gentler slow, never a freeze or a stun. */
+  efekt(s: Slime, z: Zywiol, mocny: boolean, ile: number, now: number, sila = 1) {
     if (s.isDead || !s.active) return;
+    if (sila < 1) mocny = false;
+    const slabiej = (mnoz: number) => 1 - (1 - mnoz) * sila;
     const chroniony = now < s.ochronaDo;
     if (z === 'mroz') {
       if (mocny && !chroniony) {
         s.unieruchomionyDo = Math.max(s.unieruchomionyDo, now + M.lod.unieruchomienieMs);
         s.ochronaDo = now + M.lod.unieruchomienieMs + M.ochronaMs;
         this.wybuchSzronu(s);
-      } else this.zwolnij(s, now, M.lod.zwolnienieMs, M.lod.zwolnienieRuch);
+      } else this.zwolnij(s, now, M.lod.zwolnienieMs, slabiej(M.lod.zwolnienieRuch));
     } else if (z === 'piorun') {
       if (mocny && !chroniony && !s.heavy && s.kindId !== 'smok') {
         s.daze(now, M.prad.ogluszenieMs, '⚡'); // przerywa zapowiedź ataku (StworAI)
@@ -86,8 +89,8 @@ export class MagiaZywiolow {
         this.pradDo.set(s, now + M.prad.ogluszenieMs);
         this.wyladowanie(s);
       } else {
-        this.zwolnij(s, now, M.prad.zwolnienieMs, M.prad.zwolnienieRuch);
-        s.atakMnoz = M.prad.zwolnienieAtaku;
+        this.zwolnij(s, now, M.prad.zwolnienieMs, slabiej(M.prad.zwolnienieRuch));
+        s.atakMnoz = slabiej(M.prad.zwolnienieAtaku);
         s.atakDo = Math.max(s.atakDo, now + M.prad.zwolnienieMs);
       }
     } else if (z === 'ogien') {

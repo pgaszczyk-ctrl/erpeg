@@ -2,11 +2,13 @@ import { styl } from '../balans/style';
 import { CIEZAR } from '../content/pancerz';
 import { WALKA } from '../content/walka';
 import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedmioty';
-import { miazdzaca, szansaKrytyku, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
+import { dodatkiBroni, miazdzaca, powerRequirement, powerSkill, szansaKrytyku, udzialDrugiej, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
+import { ZYWIOLY, type Zywiol } from '../content/zywioly';
 
-export type StatRow = [string, string] | [string, string, 'brak'];
+/** The third value is the row's CSS class: `brak` = red, `zyw-…` = the element's colour (index.html --zyw-*). */
+export type StatRow = [string, string] | [string, string, 'brak' | `zyw-${Zywiol}`];
 
 function format([min, max]: ZakresTrafienia) {
   return min === max ? String(min) : `${min}–${max}`;
@@ -19,8 +21,9 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   const main = mode === 'off' && worn ? worn : p;
   const hit = podgladTrafienia(main, mode === 'buy');
   const skill = p.rodzaj ?? 'miecz';
-  // One number: what a hit really does in this hero's hands (owner, 24 Dec 2026). The bare weapon and the skill and
-  // level bonuses are the arithmetic behind it, never shown. In the off hand: what this weapon adds to the pair.
+  // The physical part of a hit in this hero's hands, one range (owner, 24 Dec 2026: „obrażenia podawaj zawsze
+  // fizyczne, a plusy od żywiołów niżej”). The bare weapon and the skill and level bonuses are the arithmetic behind
+  // it, never shown. In the off hand: what this weapon adds to the pair.
   const ile = mode === 'off' ? hit.druga : hit.razem;
   const rows: StatRow[] = [[tx('Obrażenia', 'Damage'), ile[1] > 0 ? format(ile) : tx('brak', 'none')]];
   if (p.pomoc) {
@@ -30,6 +33,7 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
       [tx('Chwyt', 'Grip'), obieRece ? tx('Oburącz', 'Two hands') : tx('Jedna ręka', 'One hand')]);
   }
   rows.push(...requirementRows(p));
+  rows.push(...dodatkiRows(p, mode === 'off' ? udzialDrugiej(worn, p) : 1));
   const [min, max] = hit.druga;
   if (max > 0 && mode !== 'off') {
     const share = min === max ? String(min) : format(hit.druga);
@@ -37,7 +41,9 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   }
   if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}%`]);
   if (mode !== 'off' && worn && worn.id !== p.id) {
-    rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem)]);
+    const plus = dodatkiBroni(worn).filter(() => !powerRequirement(worn.id));
+    const suma = plus.reduce<ZakresTrafienia>(([a, b], d) => [a + d.zakres[0], b + d.zakres[1]], [0, 0]);
+    rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem) + (plus.length ? ` (+${format(suma)})` : '')]);
   }
   if (p.oburacz && p.oburacz !== 'lina') {
     const s = styl(p);
@@ -53,6 +59,15 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
     }
   }
   return rows;
+}
+
+/** „❄ Mróz +1–2”: every element the weapon adds, its own row and colour; red with the needed skill while asleep. */
+export function dodatkiRows(p: Przedmiot, udzial = 1): StatRow[] {
+  const spi = !!powerRequirement(p.id), skill = powerSkill(p.id);
+  const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
+  const od = spi ? tx(` od ${UMIEJETNOSCI[skill].dopelniacz} ${p.mocWymaga}`, ` from ${en} ${p.mocWymaga}`) : '';
+  return dodatkiBroni(p).map(({ zywiol, zakres }) => [`${ZYWIOLY[zywiol].ikona} ${ZYWIOLY[zywiol].nazwa}${od}`,
+    `+${format([Math.round(zakres[0] * udzial), Math.max(1, Math.round(zakres[1] * udzial))])}`, spi ? 'brak' : `zyw-${zywiol}`]);
 }
 
 /** Shared by the shop and inventory. Test actual levels, never the projected hit stats. */
