@@ -1,3 +1,4 @@
+import { DZUNGLA } from './dzungla';
 import { Wyrobiska } from './lotniska/wyrobisko'
 import { mapyPortow } from '../porty/registry'
 import { CrossingView } from "./CrossingView";
@@ -1365,7 +1366,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, tropik: !!llKlimat && Math.abs(llKlimat.lat) < DZUNGLA.zwrotnik, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */

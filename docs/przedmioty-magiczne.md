@@ -13,6 +13,8 @@ Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
 - **Bez krwi i okrucieństwa w słownictwie** (właściciel: grają też młodsi). „Krwawienie” topora dwuręcznego w obecnej grze
   (`weaponStats.ts`) też zmienić, np. na „Zadrapanie”.
 - **Excaliboo zastępuje Excalibura** pod tym samym id `excalibur` (`IMIENNE`).
+- **Karta zawsze pokazuje zakres obrażeń mocy, nie samą nazwę** (właściciel, 24 XII 2026): `opisCech(…, cios)` z zakresem trafienia tej postaci;
+  dzisiejsze bronie i esencje robi `src/ui/efektyBroni.ts`.
 - Przyrostek broni zawsze oznacza żywioł i zawsze te same liczby, niezależnie od koloru przedmiotu.
 
 ## Skąd dzisiejszy błąd

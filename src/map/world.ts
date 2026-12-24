@@ -9,6 +9,7 @@
 
 import { lang } from '../i18n';
 import { PMTiles, type Source, type RangeResponse } from 'pmtiles';
+import { DZUNGLA, lasZSatelity, zarosnietaSkala } from './dzungla';
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { discoveryPlan } from './planOdkryc';
@@ -468,10 +469,24 @@ function worldLoader(map: CityMap): WorldLoader {
       for (let i = 0; i < l.length; i++) f(l.feature(i), i, pr);
     };
 
+    // The tropics: what the satellite sees as jungle, where OSM has nothing or one huge "bare rock" (dzungla.ts).
+    // Without that tile (test samples, no network) the map stays as OSM has it.
+    const kd = 2 ** (Z - DZUNGLA.zoom);
+    const las = Math.abs(lat0) < DZUNGLA.zwrotnik
+      ? lasZSatelity(await kafelSwiata(DZUNGLA.zoom, Math.floor(tx / kd), Math.floor(ty / kd)).catch(() => null), Z, tx, ty) : [];
+    if (las.length && (layer('buildings')?.length ?? 0) <= DZUNGLA.maksBudynkow) {
+      const pr = proj(1);
+      // Below every OSM area of this tile (areas are painted by id); never the id of a needle forest (Podloze09).
+      const id = idOf(0, 0) - 1;
+      out.a.push([id % 3 ? id : id - 1, 'forest', ...las.map((r) => flat(r.map(([x, y]) => pr({ x, y }))))]);
+    }
     each('landuse', (f, i, pr) => {
       const kind = LANDUSE[String(f.properties.kind)];
       if (!kind || f.type !== 3) return;
-      polygons(f).forEach((poly, j) => out.a.push([idOf(0, i * 8 + (j & 7)), kind, ...poly.map((r) => flat(r.map(pr)))]));
+      polygons(f).forEach((poly, j) => {
+        const zarosla = kind === 'rock' && zarosnietaSkala(las, poly[0].map((q) => [q.x / f.extent, q.y / f.extent]));
+        out.a.push([idOf(0, i * 8 + (j & 7)), zarosla ? 'scrub' : kind, ...poly.map((r) => flat(r.map(pr)))]);
+      });
     });
     each('water', (f, i, pr) => {
       if (f.type === 3) polygons(f).forEach((poly, j) => {

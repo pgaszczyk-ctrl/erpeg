@@ -500,9 +500,9 @@ function trafienie(main: Przedmiot | undefined, strzal: boolean, los?: () => num
     + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0);
 }
 
-export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
+/** `off` = what the second hand holds; a card may ask about a quiver or orb that still lies in the backpack. */
+export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean, off = item(gear.equip.dystans)) {
   const pierwsza = parametryBroni(main, strzal, nowa);
-  const off = item(gear.equip.dystans);
   const bron = aktywnaDrugaBron(main, off);
   let druga: { baza: ZakresTrafienia; mnoznik: number } | undefined;
   // The same catalogue id can occupy both hands. Exclude only the

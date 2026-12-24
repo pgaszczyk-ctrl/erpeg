@@ -17,6 +17,8 @@ export interface StanDoOsiagniec {
   poziom: number;
   tytul: string | null;
   hasla: number;
+  /** Zdobyte cuda świata (content/cudaSwiata.ts; każdy ma też własną pieczęć w Księdze). */
+  cuda: number;
 }
 
 export interface Osiagniecie {
@@ -45,6 +47,9 @@ const achievements: Osiagniecie[] = [
   { id: 'poziom20', ikona: '👑', nazwa: 'Mistrz', opis: 'Osiągnij 20. poziom.', cel: 20, ile: (s) => s.poziom },
   { id: 'smok', ikona: '🐉', nazwa: 'Cień smoka', opis: 'Zakończ historię smoka (dowolnym tytułem).', cel: 1, ile: (s) => (s.tytul ? 1 : 0) },
   { id: 'haslo', ikona: '🤫', nazwa: 'Wtajemniczony', opis: 'Zdradź komuś tajemne hasło.', cel: 1, ile: (s) => s.hasla },
+  { id: 'cud1', ikona: '🌍', nazwa: tx('Pierwszy cud', 'First wonder'), opis: tx('Dotrzyj do jednego z cudów świata.', 'Reach one of the wonders of the world.'), cel: 1, ile: (s) => s.cuda },
+  { id: 'cuda10', ikona: '🧳', nazwa: tx('Łowca cudów', 'Wonder hunter'), opis: tx('Dotrzyj do 10 cudów świata.', 'Reach 10 wonders of the world.'), cel: 10, ile: (s) => s.cuda },
+  { id: 'cuda50', ikona: '🌐', nazwa: tx('Obieżyświat', 'Globetrotter'), opis: tx('Dotrzyj do 50 cudów świata.', 'Reach 50 wonders of the world.'), cel: 50, ile: (s) => s.cuda },
 ];
 
 export const OSIAGNIECIA: Osiagniecie[] = achievements.map(a => ({...a,nazwa:legacyText(a.nazwa),opis:legacyText(a.opis)}));

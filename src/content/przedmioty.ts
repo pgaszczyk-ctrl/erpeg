@@ -229,7 +229,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'podkowa_szczescia', nazwa: 'Podkowa Szczęścia', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', opis: 'Dopóki ją nosisz, każdy potwór i każda rozbita banda dają 10% więcej monet.' },
   { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', zywiol: 'piorun',
     lancuch: { magia: 3, szansa: 0.25, skoki: 3, mnoznik: 0.6, zasiegW: 3 },
-    opis: 'Od 8. poziomu i krzepy 6: sam razi piorunami wrogów w pobliżu, a jego ciosy niosą piorun. Kto zna magię (3), temu cios czasem skacze łańcuchem po kilku wrogach.' },
+    opis: 'Od 8. poziomu i krzepy 6: sam razi piorunami wrogów w pobliżu, a jego ciosy niosą piorun. Kto zna magię (3), ten puszcza łańcuch po kilku wrogach.' },
   // „Serce Zębatka” (owner's quest chain, 6 Oct 2026): rewards of its missions, made in the admin panel.
   { id: 'gwizdek_maszynisty', nazwa: 'Gwizdek Maszynisty', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', opis: 'Mosiężny gwizdek z parowozu. Noszony jako talizman: chodzisz o 4% szybciej.' },
   { id: 'kluczyk_nakrecacz', nazwa: 'Kluczyk Nakręcacz', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', opis: 'Kluczyk do nakręcania mechanizmów. Noszony jako talizman: chodzisz o 4% szybciej.' },

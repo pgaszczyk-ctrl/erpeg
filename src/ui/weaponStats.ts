@@ -5,6 +5,7 @@ import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedm
 import { miazdzaca, szansaKrytyku, gear, item, podgladTrafienia, poziomTeraz, skillLevel } from '../inventory';
 import type { ZakresTrafienia } from '../content/bron';
 import { tx } from '../i18n';
+import { moceBroni, zakres } from './efektyBroni';
 
 export type StatRow = [string, string] | [string, string, 'brak'];
 
@@ -41,7 +42,8 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
     const share = min === max ? String(min) : format(hit.druga);
     rows.push([tx('W tym druga ręka', 'Off-hand share'), max ? share : tx('Nieaktywna', 'Inactive')]);
   }
-  if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}%`]);
+  if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}% · ${zakres([hit.razem[0] * WALKA.luk.krytyk.mnoznik, hit.razem[1] * WALKA.luk.krytyk.mnoznik])}`]);
+  rows.push(...moceBroni(p, mode));
   if (mode !== 'off' && worn && worn.id !== p.id) {
     rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem)]);
   }
@@ -49,9 +51,9 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
     const s = styl(p);
     rows.push([tx('Zasięg','Reach'), '+'+Math.round((s.zasieg-1)*100)+'%'],
       [tx('Czas zamachu','Swing time'), '+'+Math.round((s.czas-1)*100)+'%'],
-      [tx('Kondycja','Stamina'), '×'+s.koszt],
-      [tx('Efekt','Effect'), p.oburacz==='miecz' ? tx('Drugi cel 38%','2nd target 38%') :
-        p.oburacz==='topor' ? tx('Zadrapanie','Scratch') : tx('Przebicie i zachwianie','Pierce and stagger')]);
+      [tx('Kondycja','Stamina'), '×'+s.koszt]);
+    // The greatsword's second target and the axe's scratch are damage: efektyBroni.ts shows their range.
+    if (p.oburacz === 'mlot') rows.push([tx('Efekt','Effect'), tx('Przebicie i zachwianie','Pierce and stagger')]);
     if (miazdzaca(p)) {
       const M = WALKA.miazdzacy, pct = (n: number) => `${Math.round(n * 100)}%`;
       rows.push([tx('Miażdżący cios', 'Crushing blow'), pct(M.szansa)],
@@ -60,6 +62,10 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   }
   return rows;
 }
+
+/** What the first row of armour, a shield, a quiver or an orb counts. */
+export const nazwaWsparcia = (p: Przedmiot) => p.rodzaj === 'magia' ? tx('Obrażenia czarów', 'Spell damage')
+  : p.rodzaj === 'luk' ? tx('Obrażenia strzał', 'Arrow damage') : tx('Pancerz', 'Armour');
 
 /** Shared by the shop and inventory. Test actual levels, never the projected hit stats. */
 export function requirementRows(p: Przedmiot): StatRow[] {

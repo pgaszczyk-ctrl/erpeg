@@ -1378,6 +1378,7 @@ export class UIScene extends Phaser.Scene {
         [tx('Menu i wyjście z gry', 'Menu and exit'), () => this.openGameMenu()],
       ],
       obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
+      gdzie: () => game.gdzieJestem(),
       onClose: (drops) => {
         try {
           if (drops.length) game.upuscZKufra(drops);

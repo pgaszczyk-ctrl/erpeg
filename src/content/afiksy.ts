@@ -313,15 +313,25 @@ export function opisEfektu(efekt: Efekt, n: number, jezyk: Jezyk = 'pl'): string
   return t[efekt][jezyk];
 }
 
-/** Wiersze na kartę przedmiotu. */
-export function opisCech(c: Cechy, zywioly: Record<Zywiol, { nazwa: string }>, jezyk: Jezyk = 'pl', wlasny: Zywiol = 'fizyczny'): string[] {
+/** Część trafienia, którą zadaje sama moc (reszta mocy nie rani). */
+const OBRAZENIA_MOCY: Record<string, number> = { lancuch: 0.4, echo: 0.5, fala: 0.25, taniec: 0.5 };
+
+/**
+ * Wiersze na kartę przedmiotu. `cios` = zakres jednego trafienia tej postaci: wtedy zamiast samych procentów widać
+ * obrażenia (właściciel, 24.12.2026: sama nazwa mocy ani procent nie daje poczucia skali).
+ */
+export function opisCech(c: Cechy, zywioly: Record<Zywiol, { nazwa: string }>, jezyk: Jezyk = 'pl', wlasny: Zywiol = 'fizyczny', cios?: readonly [number, number]): string[] {
   const out: string[] = [];
+  const ile = (czesc: number) => {
+    const [a, b] = cios!.map((v) => Math.round(v * czesc));
+    return a === b ? String(Math.max(1, a)) : `${a}–${b}`;
+  };
   const s = c.przyrostek, p = c.przedrostek;
   if (s && ma(PRZYROSTKI_ZYWIOLU, s.id))
-    out.push(wklady(c, wlasny).map((w) => `${zywioly[w.zywiol].nazwa} ${Math.round(w.czesc * 100)}%`).join(' + '));
+    out.push(wklady(c, wlasny).map((w) => `${zywioly[w.zywiol].nazwa} ${cios ? ile(w.czesc) : `${Math.round(w.czesc * 100)}%`}`).join(' + '));
   else if (s) out.push(opisEfektu(PRZYROSTKI_PANCERZA[s.id].efekt, PRZYROSTKI_PANCERZA[s.id].wartosci[s.stopien - 1], jezyk));
   if (p) out.push(opisEfektu(PRZEDROSTKI[p.id].efekt, PRZEDROSTKI[p.id].wartosci[p.stopien - 1], jezyk));
-  if (c.moc) out.push(MOCE[c.moc].opis[jezyk]);
+  if (c.moc) out.push(MOCE[c.moc].opis[jezyk] + (cios && OBRAZENIA_MOCY[c.moc] ? ` (${ile(OBRAZENIA_MOCY[c.moc])})` : ''));
   return out;
 }
 

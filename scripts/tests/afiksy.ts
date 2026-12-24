@@ -55,6 +55,7 @@ for(const j of ['pl','en'] as const){
   console.log(j, 'fioletowe miecze, tytuły, z podpisem', licz.bron[3],tytuly[j].size,podpisane[j].size);
   ok(podpisane[j].size===licz.bron[3], 'powtarzający się podpis '+j);
 }
+ok(A.opisCech({ przyrostek: { id: 'mroz', stopien: 1 } }, Z, 'pl', 'fizyczny', [10, 14])[0].endsWith('8–11 + ' + Z.mroz.nazwa + ' 2–3'), 'mróz z zakresem obrażeń');
 for (const zle of ['stalowy~', 'stalowy~mroz4', 'stalowy~mroz1.mroz2', 'stalowy~xyz1', 'stalowy~lancuch', 'stalowy~wampir1.mroz1', 'stalowy~mroz1~mroz1', 'stalowy~constructor1', 'stalowy~pocalunek1', 'stalowy~mroz1.twardy1', '~mroz1'])
   ok(A.odczytajId(zle) === null, `złe id przyjęte: ${zle}`);
 ok(A.odczytajId('stalowy_jakosc2')?.baza === 'stalowy_jakosc2', 'zwykłe id bez zmian');

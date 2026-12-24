@@ -84,6 +84,8 @@ export interface Zlecenie {
   profil?: ReturnType<typeof profil>;
   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
   klimat?: string;
+  /** Between the tropics (dzungla.ts): the trees are tropical whatever the building style. */
+  tropik?: boolean;
   /** World maps, only near a sector's line: which sectors plant here (drzewa09.ts SektorDrzew). */
   sektory?: SektorDrzew[];
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
@@ -581,7 +583,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Wielkie obozy (placki): w środku zostaje co trzecie drzewo między wydeptanymi plackami (klepisko i tak go nie ma).
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
-  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
+  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.tropik ? 'tropik' : z.klimat ?? 'umiarkowany', (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
     (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
   const profile=z.profil;

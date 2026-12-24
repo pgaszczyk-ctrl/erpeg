@@ -65,6 +65,7 @@ import { CITY_SCENARIOS, isWithdrawnCityQuest } from '../content/questy/scenario
 import { lang } from '../i18n';
 import { legacyText, dialogueMetadata } from '../content/questy/text';
 import { weaponRows } from '../ui/weaponStats';
+import { premiaWsparcia } from '../ui/efektyBroni';
 import type { Alchemist, AlchemyState, AlchemyRecipe } from '../ui/alchemist';
 import { shopPortrait } from '../ui/shopPortrait';
 import { shopItem, shopName, goodsName, backpackOffers, type BuyingPolicy, type ShopEntry, type ShopPresentation } from '../ui/shopData';
@@ -196,6 +197,7 @@ import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
+import { cudaPrzy, flagaCudu, nazwaCudu, zdobyty } from '../content/cudaSwiata';
 import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
 import { przejscieSiedlisk } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
@@ -3077,6 +3079,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.player.level) this.checkGoals();
     this.updateBubbles();
     if (this.city.peaks.length) this.updatePeaks();
+    this.updateCuda(now);
     if (now > this.trailAt) {
       // Where the hero walks, for bug reports (log.ts).
       this.trailAt = now + 20_000;
@@ -6773,6 +6776,11 @@ export class GameScene extends Phaser.Scene {
     return undefined;
   }
 
+  /** Where the hero stands on Earth; null underground and in the demo. */
+  gdzieJestem() {
+    return !demo.on && !this.city.loch ? this.city.toLatLon(this.player.x, this.player.y) : null;
+  }
+
   /** Picture of a creature for the Księga (side view, its own frame size); undefined until the worker has drawn it. */
   obrazStwora(rodzaj: string): string | undefined {
     const st = strojKsiegi(rodzaj);
@@ -8196,6 +8204,21 @@ export class GameScene extends Phaser.Scene {
       if (this.peaksClimbed.has(key)) continue;
       this.peaksClimbed.add(key);
       this.toast(`⛰ ${k.name} – ${k.ele} m n.p.m.\nJesteś na szczycie!`, 5000);
+    }
+  }
+
+  /** Wonders of the world (content/cudaSwiata.ts): coming near one is an achievement of its own, once per character. */
+  private cudaAt = 0;
+  private updateCuda(now: number) {
+    if (now < this.cudaAt) return;
+    this.cudaAt = now + 1000;
+    const tu = this.gdzieJestem();
+    if (!tu || this.player.isDead || this.travelling) return;
+    for (const c of cudaPrzy(tu.lat, tu.lon)) {
+      if (zdobyty(session.flagi, c.id)) continue;
+      session.flagi[flagaCudu(c.id)] = Math.floor(Date.now() / 86_400_000);
+      this.toast(`🌍 ${tx('Cud świata zdobyty', 'Wonder of the world reached')}: ${nazwaCudu(c)}!\n${tr(c.opis)}`, 7000);
+      this.zapiszWkrotce();
     }
   }
 
@@ -11188,7 +11211,7 @@ export class GameScene extends Phaser.Scene {
 
   private label(p: Przedmiot) {
     if (p.uzycie) return `${p.nazwa} – ${this.cenaDla(p)} monet`;
-    const what = p.miejsce === 'bron' ? weaponRows(p, 'buy')[0].join(' ') : p.rodzaj === 'magia' ? `czary +${p.moc}` : p.rodzaj === 'luk' ? `strzały +${p.moc}` : `pancerz ${p.moc}`;
+    const what = p.miejsce === 'bron' ? weaponRows(p, 'buy')[0].join(' ') : p.rodzaj === 'magia' ? `czary +${premiaWsparcia(p)}` : p.rodzaj === 'luk' ? `strzały +${premiaWsparcia(p)}` : `pancerz ${p.moc}`;
     return `${p.nazwa} – ${this.cenaDla(p)} monet (${what})`;
   }
 

@@ -156,6 +156,11 @@ function wedlugKlimatu(g: string, klimat: string, r: Rodzaj, u: number): string 
       if (g === 'swierk' || g === 'sosna') return u < 0.5 ? 'palma' : 'jalowiec';
       if (lisciaste) return u < 0.55 ? 'palma' : u < 0.75 ? 'krzak_kwitnacy' : g;
       return g;
+    // Między zwrotnikami (dzungla.ts): palmy i rozłożyste liściaste, bez świerków, sosen, brzóz i jałowców.
+    case 'tropik':
+      if (g === 'swierk' || g === 'sosna') return u < 0.6 ? 'palma' : 'buk';
+      if (lisciaste) return u < 0.45 ? 'palma' : u < 0.6 ? 'krzak_kwitnacy' : g === 'brzoza' ? 'dab' : g;
+      return g;
     case 'polnoc':
       if (g === 'dab' || g === 'buk' || g === 'lipa') return u < 0.5 ? 'brzoza' : 'swierk';
       return g;

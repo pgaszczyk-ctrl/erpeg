@@ -72,7 +72,7 @@ try{for(const mobile of [false,true]){
  assert.equal(r.rozdzka,'krag');assert.deepEqual(r.krag,[true,true]);assert.equal(r.kula,'wachlarz');
  assert.deepEqual(r.nowe,['salwa','belt','parowy','lodowa_fala','ziemia','mocny']);
  assert.deepEqual(r.lod,[true,false,true],'frost cone ahead freezes, not behind');assert.deepEqual(r.ziemia,[true,true]);assert.deepEqual(r.para,[true,true],'steam blast hits and uses one bullet');
- const moc=karta.find(k=>/Moc od/.test(k.t));assert(moc&&moc.brak,'power row red below skill 5: '+JSON.stringify(karta));
+ const moc=karta.find(k=>/od krzepy/.test(k.t));assert(moc&&moc.brak,'power row red below skill 5: '+JSON.stringify(karta));
  assert(karta.some(k=>/Atak specjalny/.test(k.t)),'special row on the card');
  assert.deepEqual(errors,[]);
  await context.close();

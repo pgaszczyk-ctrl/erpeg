@@ -95,7 +95,7 @@ try{for(const mobile of [false,true]){
  assert.equal(r.grZyw,'piorun');assert.equal(r.lancuchM1,false);assert.equal(r.lancuchM3,true);
  assert(lancuch[0]>0&&lancuch[1]>0&&lancuch[2]>0&&lancuch[3]===0,'chain jumps to the two near ones, not the far one: '+lancuch);
  assert(karta.some(k=>/Wymaga poziomu/.test(k.t)&&!k.brak),'level row met: '+JSON.stringify(karta));
- assert(karta.some(k=>/Moc od krzepy 7/.test(k.t)&&!k.brak),'power row awake at krzepa 7');
+ assert(karta.some(k=>/Światło/.test(k.t)&&/\d+–\d+/.test(k.t)&&!k.brak),'light damage range awake at krzepa 7: '+JSON.stringify(karta));
  assert(karta.some(k=>/Atak specjalny/.test(k.t)&&/Blask/.test(k.t)),'special = Blask');
  assert.deepEqual(errors,[]);
  await context.close();
