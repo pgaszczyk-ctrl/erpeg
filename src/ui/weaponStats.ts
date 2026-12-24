@@ -9,7 +9,7 @@ import { tx } from '../i18n';
 export type StatRow = [string, string] | [string, string, 'brak'];
 
 function format([min, max]: ZakresTrafienia) {
-  return `${min}–${max}`;
+  return min === max ? String(min) : `${min}–${max}`;
 }
 
 /** Compare complete ordinary hits, including only the support available to each weapon.
@@ -18,10 +18,11 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   const worn = item(gear.equip.bron);
   const main = mode === 'off' && worn ? worn : p;
   const hit = podgladTrafienia(main, mode === 'buy');
-  const weapon = mode === 'off' ? podgladTrafienia(p) : hit;
-  const { baza, skill, stopien, premia } = weapon;
-  const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
-  const rows: StatRow[] = [[tx('Obrażenia', 'Damage'), format(baza)]];
+  const skill = p.rodzaj ?? 'miecz';
+  // One number: what a hit really does in this hero's hands (owner, 24 Dec 2026). The bare weapon and the skill and
+  // level bonuses are the arithmetic behind it, never shown. In the off hand: what this weapon adds to the pair.
+  const ile = mode === 'off' ? hit.druga : hit.razem;
+  const rows: StatRow[] = [[tx('Obrażenia', 'Damage'), ile[1] > 0 ? format(ile) : tx('brak', 'none')]];
   if (p.pomoc) {
     const { hp, mana, sekundy, obieRece } = p.pomoc;
     rows.push([tx('Na osobę', 'Per player'), '+' + hp + ' HP · 50 m'],
@@ -29,15 +30,8 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
       [tx('Chwyt', 'Grip'), obieRece ? tx('Oburącz', 'Two hands') : tx('Jedna ręka', 'One hand')]);
   }
   rows.push(...requirementRows(p));
-  rows.push([`${tx(UMIEJETNOSCI[skill].nazwa, en)} ${stopien}`, `+${Math.round(premia.trening * 100)}%`]);
-  if (premia.postac) {
-    const format = { style: 'percent', maximumFractionDigits: 2, roundingMode: 'halfEven' } as const;
-    rows.push([tx('Poziom postaci', 'Level bonus'), '+' + premia.postac.toLocaleString(tx('pl-PL','en-US'), format)]);
-  }
-  if (skill === 'luk') rows.push([tx('Premia łucznicza', 'Archery bonus'), `+${Math.round((WALKA.luk.obrazeniaMnoznik - 1) * 100)}%`]);
-  rows.push([tx('Trafienie', 'Hit damage'), format(hit.razem)]);
   const [min, max] = hit.druga;
-  if (max > 0 || mode === 'off') {
+  if (max > 0 && mode !== 'off') {
     const share = min === max ? String(min) : format(hit.druga);
     rows.push([tx('W tym druga ręka', 'Off-hand share'), max ? share : tx('Nieaktywna', 'Inactive')]);
   }

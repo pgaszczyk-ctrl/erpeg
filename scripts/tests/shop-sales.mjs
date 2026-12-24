@@ -12,7 +12,7 @@ function compile(file) {
 }
 compile('src/shopSales.ts'); compile('src/ui/shopData.ts');
 const { bagSaleOffer, sellBagItem, sellGoodsKind } = await import(path.join(root, 'shopSales.js'));
-const { gear, freshGear, item, pointsForLevel, ustawPoziomPostaci } = await import(path.join(root, 'inventory.js'));
+const { gear, freshGear, item, podgladTrafienia, pointsForLevel, ustawPoziomPostaci } = await import(path.join(root, 'inventory.js'));
 const { shopBagItem, shopItem } = await import(path.join(root, 'ui/shopData.js'));
 const { setLanguage } = await import(path.join(root, 'i18n.js'));
 setLanguage('pl');
@@ -32,6 +32,12 @@ for (const [id, skill, label, n] of [
     gear.skills[skill] = pointsForLevel(n);
     assert.deepEqual(shopItem(p, 0, p.cena, mode).stats[1], [label, String(n)]);
   }
+}
+// One damage number, the real hit; the arithmetic behind it (skill and level bonuses) stays off the card.
+for (const id of ['zelazny', 'dlugi_luk', 'kostur_krysztalowy', 'miecz_dwureczny']) {
+  const rows = shopItem(item(id), 0, 0, 'owned').stats, [min, max] = podgladTrafienia(item(id)).razem;
+  assert.deepEqual(rows[0], ['Obrażenia', min === max ? String(min) : `${min}–${max}`], id);
+  assert(!rows.some(([k]) => /^(Krzepa|Celność|Skupienie) \d|^Poziom postaci|^Trafienie|^Premia/.test(k)), JSON.stringify(rows));
 }
 // Armour lists its requirement in the same place as weapons: right under the main number.
 for (const id of ['zelazny_helm', 'kolczuga']) {
