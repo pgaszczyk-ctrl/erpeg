@@ -1225,7 +1225,8 @@ function itemCard(id: string, offHand: boolean) {
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
   const k = skillOfItem(id);
-  if (it && it.miejsce !== 'bron') list.push(...requirementRows(it));
+  // Right under the main number, as on weapons.
+  if (it && it.miejsce !== 'bron') list.splice(1, 0, ...requirementRows(it));
   // The special attack comes from the equipment (owner, 24 Nov 2026): what this item gives, or – for the weapon in
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {

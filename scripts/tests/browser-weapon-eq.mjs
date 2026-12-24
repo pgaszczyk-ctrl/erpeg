@@ -66,6 +66,14 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  assert(!(await page.locator('.weapon-card').innerText()).includes('Za niski poziom umiejętności'));
  assert.equal(await page.locator('.c-actions button').filter({hasText:/^Załóż$/}).count(),0);
  await page.screenshot({path:`work/comic-hud/${name}-locked.png`});
+ // Armour shows its requirement in the same place as weapons: second row, under the main number.
+ await g(()=>{window.__gear.bag[0]={item:'kolczuga'};});
+ await slot.dispatchEvent('pointerdown',{pointerId:4,clientX:1,clientY:1});
+ await slot.dispatchEvent('pointerup',{pointerId:4,clientX:1,clientY:1,bubbles:true});
+ const zbroja=await page.locator('.weapon-card .c-stat').allInnerTexts();
+ assert(zbroja[0].includes('Pancerz')&&zbroja[1].includes('Wymaga krzepy'),zbroja.join(' | '));
+ assert.equal(zbroja.filter(t=>t.includes('Wymaga krzepy')).length,1);
+ await page.screenshot({path:`work/comic-hud/${name}-armour.png`});
  await g(()=>{window.__gear.bag[0]={item:'luk_rekruta'};});
  await slot.dispatchEvent('pointerdown',{pointerId:3,clientX:1,clientY:1});
  await slot.dispatchEvent('pointerup',{pointerId:3,clientX:1,clientY:1,bubbles:true});

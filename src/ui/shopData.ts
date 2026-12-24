@@ -64,7 +64,8 @@ export function shopItem(p: Przedmiot, index: number, price: number, mode: 'buy'
     const label = p.rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : p.rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
     stats.push([label, String(p.moc)], ...pancerzRows(p));
   }
-  if (!p.pojazd && p.miejsce !== 'bron') stats.push(...requirementRows(p));
+  // Right under the main number, as on weapons.
+  if (!p.pojazd && p.miejsce !== 'bron') stats.splice(1, 0, ...requirementRows(p));
   if (p.wytrzymalosc) {
     const left = mode === 'owned' ? condition(p.id)?.left : undefined;
     stats.push([tx('Wytrzymałość', 'Durability'), `${left ?? p.wytrzymalosc}/${p.wytrzymalosc}`]);

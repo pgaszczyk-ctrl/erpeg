@@ -33,6 +33,20 @@ for (const [id, skill, label, n] of [
     assert.deepEqual(shopItem(p, 0, p.cena, mode).stats[1], [label, String(n)]);
   }
 }
+// Armour lists its requirement in the same place as weapons: right under the main number.
+for (const id of ['zelazny_helm', 'kolczuga']) {
+  const p = item(id), n = p.wymaganaKrzepa;
+  assert(n > 1, id);
+  for (const mode of ['buy', 'owned']) {
+    gear.skills.miecz = pointsForLevel(n - 1);
+    const rows = shopItem(p, 0, p.cena, mode).stats;
+    assert.equal(rows[0][0], 'Pancerz');
+    assert.deepEqual(rows[1], ['Wymaga krzepy', String(n), 'brak']);
+    assert.equal(rows.filter(row => row[0] === 'Wymaga krzepy').length, 1);
+    gear.skills.miecz = pointsForLevel(n);
+    assert.deepEqual(shopItem(p, 0, p.cena, mode).stats[1], ['Wymaga krzepy', String(n)]);
+  }
+}
 setLanguage('en');
 const high = { ...item('zelazny'), wymaganyPoziom: 5 };
 ustawPoziomPostaci(() => 4);
