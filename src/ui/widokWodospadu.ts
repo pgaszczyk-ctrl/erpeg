@@ -1,8 +1,7 @@
-// „Popatrz w górę” (właściciel, 24.12.2026): pełnoekranowe ujęcie spod wielkiego wodospadu. Kamera z góry schodzi za plecy
+// „Popatrz” (właściciel, 24.12.2026): pełnoekranowe ujęcie cudu świata – spod wodospadu, na górę, w głąb kanionu. Kamera z góry schodzi za plecy
 // bohatera, podnosi się wzdłuż wody aż po niebo i zostaje na obrazie z całym wodospadem. Dotknięcie albo klawisz zamyka.
-import type { OpisWodospadu } from '../gen/wodospad';
+import type { OpisWidoku } from '../gen/widok.worker';
 import { WIDOK_MS } from '../gen/widokWodospadu';
-import type { Obraz } from '../gen/wspolne';
 import { tx } from '../i18n';
 
 const STYL = `
@@ -22,13 +21,13 @@ export const zamknijWidok = () => otwarty?.();
 export interface GotowyWidok { pokaz(koniec: () => void): void; porzuc(): void }
 
 /** Liczy scenę w tle; `gotowe` dostaje ją dopiero, gdy pierwsza klatka może wejść od razu. Bez Web Workera po prostu nic nie pokaże. */
-export function przygotujWidok(opis: OpisWodospadu, bohater: Obraz, jasno: number, nazwa: string, gotowe: (w: GotowyWidok | null) => void): () => void {
+export function przygotujWidok(opis: OpisWidoku, stroj: Record<string, unknown>, jasno: number, nazwa: string, gotowe: (w: GotowyWidok | null) => void): () => void {
   let w: Worker;
   try { w = new Worker(new URL('../gen/widok.worker.ts', import.meta.url), { type: 'module' }); } catch { gotowe(null); return () => {}; }
   const porzuc = () => w.terminate();
   w.onerror = () => { porzuc(); gotowe(null); };
   w.onmessage = () => gotowe({ porzuc, pokaz: (koniec) => pokaz(w, nazwa, koniec) });
-  w.postMessage({ opis, bohater, jasno });
+  w.postMessage({ opis, stroj, jasno });
   return porzuc;
 }
 

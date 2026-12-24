@@ -115,6 +115,11 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
         const x=x0+bx+i,o=(by+j)*n+bx+i,c=px[o],r=kind(x,y);
         if(!r||r==='woda'||r==='plycizna')continue;
         let f=f0+df*i, mix=t0+dt*i,br=0;
+        if(barwa){
+          // World maps: relief starts softly (a hard threshold showed as squares on a salt flat) and pale sand is not burnt out.
+          const o1=f-1;
+          f=o1>0?1+Math.max(0,o1-.035)*clamp((246-Math.max(c&255,c>>>8&255))/70):1+Math.min(0,o1+.035);
+        }
         const snowy=(c&255)>155 && (c>>>16&255)>=(c&255);
         if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'&&r!=='gola'&&r!=='lod'){
           // A packed snow track should read as a continuous route even at a switchback.

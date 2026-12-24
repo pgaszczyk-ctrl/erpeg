@@ -214,6 +214,13 @@
       .k-seal-on { border: 2px solid #e2b25a; opacity: 1; box-shadow: 0 0 12px rgba(247,200,67,.25); }
       .k-seal-ic { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; background: #3a2a1c; filter: grayscale(1); }
       .k-seal-on .k-seal-ic { background: radial-gradient(circle at 35% 30%, #e05a4a, #8e1f14); filter: none; box-shadow: 0 0 0 2px #2a1c10; }
+      .k-wsp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 46%), 1fr)); gap: 10px; margin: 8px 0; }
+      .k-wsp-k { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 6px 6px 8px; background: #f0e2bd; color: #3a2a1c; border: 2px solid #1e1a24; box-shadow: 0 3px 0 #1e1a24; }
+      .k-wsp-k:focus-visible { outline: 3px solid #f7d27a; outline-offset: 2px; } .k-wsp-k b { font-size: 15px; line-height: 1.1; } .k-wsp-kiedy { font-size: 12px; color: #6d5537; }
+      .k-wsp-ob { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; background: #7f9aa8 center / cover; image-rendering: pixelated; border: 2px solid #1e1a24; margin-bottom: 3px; }
+      .k-wsp-gra { width: 34px; height: 34px; background: #e2b25a; border: 2px solid #1e1a24; display: flex; align-items: center; justify-content: center; opacity: .92; }
+      .k-wsp-gra::before { content: ''; border-left: 13px solid #1e1a24; border-top: 9px solid transparent; border-bottom: 9px solid transparent; margin-left: 3px; }
+      .k-wsp-k.laduje .k-wsp-gra { animation: k-wsp-czeka .5s steps(2) infinite; } .k-wsp-k.brak .k-wsp-ob { filter: grayscale(1); } @keyframes k-wsp-czeka { 50% { opacity: .35; } }
       .k-cuda { margin-top: 6px; } .k-cuda > summary { min-height: 40px; display: flex; align-items: center; padding: 0 10px; cursor: pointer; background: #2a2018; border: 2px solid #1e1a24; color: #f7d27a; font-size: 15px; } .k-cuda > .k-seals { margin-top: 8px; }
       .k-seal-name { font-size: 14px; font-weight: 700; } .k-seal-desc { font-size: 12px; color: #c9b48a; } .k-seal-pr { font-size: 12px; color: #ffb347; }
       /* Camera window (brag.ts showPhoto). */

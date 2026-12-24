@@ -43,7 +43,7 @@ import { renderuj } from '../chibi/rysownik';
 import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
-import { albumCudow } from './cudaSwiata';
+import { albumCudow, ksiegaWspomnien } from './cudaSwiata';
 import { MISJE } from '../content/fabula';
 import { wygladGracza, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
 import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
@@ -1061,7 +1061,7 @@ function show(host: CharacterHost) {
       seals.append(c);
     }
     s.append(el('div', 'k-sub', `Zdobyte pieczęcie: ${got} z ${OSIAGNIECIA.length + series.size}`), seals);
-    body.append(s, albumCudow(host.gdzie?.()));
+    body.append(ksiegaWspomnien(), s, albumCudow(host.gdzie?.()));
     const t = section('Kronika');
     const kills = (Object.entries(st.kills) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     t.append(rows([

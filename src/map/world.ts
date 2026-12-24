@@ -498,8 +498,11 @@ function worldLoader(map: CityMap): WorldLoader {
         dodaj((id0 + 7) % 3 ? 7 : 8, 'forest', lasSat);
       }
     }
+    // Salt flats (Uyuni, Etosha) are tagged as wetland: white crust there, not reeds.
+    const sol = floraW((lat0 + lat1) / 2, (lon0 + lon1) / 2)?.profil.gola === 'sol';
     each('landuse', (f, i, pr) => {
-      const kind = LANDUSE[String(f.properties.kind)];
+      let kind = LANDUSE[String(f.properties.kind)];
+      if (sol && kind === 'wetland') kind = 'bare';
       if (!kind || f.type !== 3) return;
       polygons(f).forEach((poly, j) => {
         // A big unbuilt `park` is a national or nature park: its border says nothing about the ground.

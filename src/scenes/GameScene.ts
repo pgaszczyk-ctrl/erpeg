@@ -199,8 +199,10 @@ import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
 import { WielkieWodospady } from './WielkieWodospady';
-import { opisRysunku } from '../content/wielkieWodospady';
-import { CUDA, CUDA_EXP, cudaPrzy, flagaCudu, nazwaCudu, zdobyty } from '../content/cudaSwiata';
+import { WIELKIE_WODOSPADY } from '../content/wielkieWodospady';
+import { WIDOKI_TERENU } from '../content/widoki';
+import { strojPostaci } from '../chibi/LudzikChibi';
+import { CUDA_EXP, cudaPrzy, flagaCudu, nazwaCudu, odleglosc as odlegloscCudu, zdobyty } from '../content/cudaSwiata';
 import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
 import { przejscieSiedlisk } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
@@ -3681,7 +3683,10 @@ export class GameScene extends Phaser.Scene {
       // Cel „w powietrzu” między bohaterem a wodą: bez ramki, sam napis przy AKCJI; drzewo tuż obok wygrywa.
       const d = Math.hypot(wod.x - this.player.x, wod.y - this.player.y) || 1, u = Math.min(1, 44 / d);
       out.push({ id: `widok:${wod.id}`, x: this.player.x + (wod.x - this.player.x) * u, y: this.player.y + (wod.y - this.player.y) * u, kind: 'use', label: '', ukryty: true,
-        krotko: tx('Popatrz w górę', 'Look up'), range: 60, run: () => this.popatrzWGore(wod.id) });
+        krotko: tx('Popatrz w górę', 'Look up'), range: 60, run: () => this.popatrz(wod.id) });
+    } else if (this.cudTu && !this.widokWToku) {
+      const id = this.cudTu;
+      out.push({ id: `widok:${id}`, x: this.player.x, y: this.player.y - 44, kind: 'use', label: '', ukryty: true, krotko: tx('Popatrz', 'Take a look'), range: 60, run: () => this.popatrz(id) });
     }
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
@@ -8260,59 +8265,44 @@ export class GameScene extends Phaser.Scene {
   private widokWToku?: () => void;
   private widokOd = 0;
 
-  /** Pierwsze dojście pod wodospad (na tym urządzeniu): chwila spokoju i kamera sama pokazuje całą wysokość. */
+  /** Cud, przy którym stoi bohater i który ma widok; `nowyCud` = właśnie zdobyty, widok jeszcze się nie pokazał. */
+  private cudTu?: string;
+  private nowyCud?: string;
+
+  /** Pierwsze dojście: chwila spokoju i kamera sama pokazuje całe miejsce. Potem AKCJA „Popatrz” albo Księga wspomnień. */
   private pierwszyWidok(now: number) {
-    const w = this.wielkieWodospady?.panorama;
-    if (!w || this.widokWToku || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; return; }
+    const w = this.wielkieWodospady?.panorama?.id, id = w ?? (this.nowyCud === this.cudTu && this.nowyCud && !(this.nowyCud in WIELKIE_WODOSPADY) ? this.nowyCud : undefined);
+    if (!id || this.widokWToku || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; return; }
     if (!this.widokOd) { this.widokOd = now; return; }
     if (now - this.widokOd < 1600) return;
     this.widokOd = Infinity;
-    try { if (localStorage.getItem(`exp-widok:${w.id}`)) return; localStorage.setItem(`exp-widok:${w.id}`, '1'); } catch { return; }
-    this.popatrzWGore(w.id);
+    if (w) try { if (localStorage.getItem(`exp-widok:${w}`)) return; localStorage.setItem(`exp-widok:${w}`, '1'); } catch { return; }
+    this.nowyCud = undefined;
+    this.popatrz(id);
   }
 
-  /** „Popatrz w górę”: ujęcie z dołu wodospadu (src/ui/widokWodospadu.ts). */
-  popatrzWGore(id: string) {
+  /** „Popatrz” na cud świata (src/ui/widokCudu.ts): świat zasypia, kamera odjeżdża na cały widok. */
+  popatrz(id: string) {
     if (this.widokWToku || this.inCombat() || this.player.isDead) return;
-    const p = this.player, c = CUDA.find((q) => q.id === id);
-    if (!c) return;
+    const p = this.player;
     p.vel.set(0, 0); p.facing.set(0, -1);
     const koniec = () => { this.widokWToku = undefined; };
     let porzuc = () => {};
     this.widokWToku = () => { porzuc(); koniec(); };
     this.events.once('shutdown', () => this.widokWToku?.());
-    // Obraz postaci od tyłu bierzemy z gry (z całym ekwipunkiem) po chwili, gdy zdąży się odwrócić.
-    let proby = 0;
-    const wez = () => {
+    // Chwila, żeby bohater zdążył się odwrócić ku temu, na co patrzy.
+    this.time.delayedCall(350, () => {
       if (!this.widokWToku) return;
-      if (this.ludzik3d && !this.ludzik3d.tylem && ++proby < 14) { p.facing.set(0, -1); this.time.delayedCall(110, wez); return; }
-      const bohater = this.obrazPostaci();
-      if (!bohater) return koniec();
-      void import('../ui/widokWodospadu').then(({ przygotujWidok }) => {
+      void import('../ui/widokCudu').then(({ przygotujWidokCudu }) => {
         if (!this.widokWToku) return;
-        porzuc = przygotujWidok(opisRysunku(id), bohater, Math.max(0.2, this.fogView.daylight), nazwaCudu(c), (w) => {
+        porzuc = przygotujWidokCudu(id, strojPostaci(session.look, session.name, gear.equip), Math.max(0.2, this.fogView.daylight), (w) => {
           if (!w) return koniec();
           if (!this.widokWToku || this.inCombat() || p.isDead || !this.scene.isActive()) { w.porzuc(); return koniec(); }
           (this.scene.get('ui') as import('./UIScene').UIScene).openWidok(w);
           koniec();
         });
       }).catch(koniec);
-    };
-    this.time.delayedCall(350, wez);
-  }
-
-  /** Aktualna klatka bohatera jako piksele generatora (null, gdy nie ma narysowanej postaci). */
-  private obrazPostaci() {
-    const im = this.ludzik3d?.obrazy()[0] as Phaser.GameObjects.Image | undefined;
-    if (!im?.frame) return null;
-    const f = im.frame, w = Math.round(f.cutWidth), h = Math.round(f.cutHeight), c = document.createElement('canvas');
-    if (!w || !h) return null;
-    c.width = w; c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, 0, 0, w, h);
-    const px = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer);
-    for (let i = 0; i < px.length; i++) px[i] = px[i] >>> 24 > 127 ? (px[i] | 0xff000000) >>> 0 : 0;
-    return { w, h, px };
+    });
   }
 
   private updateCuda(now: number) {
@@ -8320,12 +8310,16 @@ export class GameScene extends Phaser.Scene {
     this.cudaAt = now + 1000;
     const tu = this.gdzieJestem();
     if (!tu || this.player.isDead || this.travelling) return;
-    for (const c of cudaPrzy(tu.lat, tu.lon)) {
+    const przy = cudaPrzy(tu.lat, tu.lon);
+    this.cudTu = przy.filter((c) => c.id in WIELKIE_WODOSPADY ? false : WIDOKI_TERENU.has(c.id)).map((c) => ({ c, m: odlegloscCudu(tu.lat, tu.lon, c.lat, c.lon) })).sort((a, b) => a.m - b.m)[0]?.c.id;
+    if (this.nowyCud && this.nowyCud !== this.cudTu) this.nowyCud = undefined;
+    for (const c of przy) {
       if (zdobyty(session.flagi, c.id)) continue;
       session.flagi[flagaCudu(c.id)] = Math.floor(Date.now() / 86_400_000);
       // Nagroda: samo doświadczenie. Serwer liczy je z nowych flag `cud:` (docs/sql/cuda_dzungla_156.sql).
       session.exp += inneExp(CUDA_EXP);
       this.emitHud();
+      if (c.id === this.cudTu) this.nowyCud = c.id;
       this.toast(`🌍 ${tx('Cud świata zdobyty', 'Wonder of the world reached')}: ${nazwaCudu(c)}! +${CUDA_EXP} EXP\n${tr(c.opis)}`, 7000);
       this.zapiszWkrotce();
     }

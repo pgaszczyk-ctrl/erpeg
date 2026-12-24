@@ -169,7 +169,7 @@ function ziemiaSwiata(r: Rodzaj, x: number, y: number, fl: NonNullable<OpcjePodl
     // Skwery się podlewa: na sucho zostaje zwykły park, tam gdzie trawa jest bujna – taka jak dokoła.
     case 'park': return f.runi === 'bujna' || f.runi === 'tropikalna' ? kolorTrawy(f.runi, x, y, null, true) : 0;
     case 'las_lisciasty': case 'las_iglasty': {
-      const m = kolorMchu(f.mech, x, y, f.wLesie);
+      const m = kolorMchu(f.mech === 'porosty' && f.gola === 'lawa' ? 'dywan' : f.mech, x, y, f.wLesie);
       if (m) return m;
       if (f.dzungla) return h < 0.03 ? T.liscie[3] : h > 0.985 ? T.trawa_blysk[0] : pick(T.dzungla, mix * 0.8 + (szum(x / 40 + 3, y / 40 + 6) - 0.5) * 0.5 + 0.08);
       if (f.sciolka === 'sucha') return h < 0.05 ? SUCHA[4] : pick(SUCHA.slice(0, 4), mix * 0.85 + (szum(x / 33 + 3, y / 33 + 6) - 0.5) * 0.45 + 0.05);

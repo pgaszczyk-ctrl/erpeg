@@ -64,4 +64,4 @@ def main():
             G.add(n)
             if r is not None: la, lo, _ = M[n]; y = (90 - la - 3) * 10; x = (lo + 180) * 10; S[y:y + 30, x:x + 30] = r
     np.save(p, S); json.dump(sorted(G), open(q, 'w')); print(len(G), 'z', 48 * 120, 'kafli, ląd w', int((S[..., :11].sum(2) > 0).sum()), 'kratkach,', round(time.time() - t0), 's')
-main()
+if __name__ == '__main__': main()
