@@ -43,7 +43,7 @@ export interface Namiot {
 }
 
 /** Rekwizyty: zapasy, siedziska przy ognisku i łupy (ukradzione zwoje miedzi, mosiężne rury, skrzynie z trybikami). */
-export type RodzajRekwizytu = 'skrzynia' | 'beczka' | 'drewno' | 'pienek' | 'zwoje' | 'rury' | 'lup';
+export type RodzajRekwizytu = 'skrzynia' | 'beczka' | 'drewno' | 'pienek' | 'zwoje' | 'rury' | 'lup' | 'totem' | 'kokosy' | 'kosci' | 'legowisko';
 
 export interface Rekwizyt { x: number; y: number; rodzaj: RodzajRekwizytu; seed: number }
 

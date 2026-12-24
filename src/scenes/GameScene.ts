@@ -197,7 +197,9 @@ import { Lowiska } from './Lowiska';
 import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
-import { cudaPrzy, flagaCudu, nazwaCudu, zdobyty } from '../content/cudaSwiata';
+import { WielkieWodospady } from './WielkieWodospady';
+import { opisRysunku } from '../content/wielkieWodospady';
+import { CUDA, CUDA_EXP, cudaPrzy, flagaCudu, nazwaCudu, zdobyty } from '../content/cudaSwiata';
 import { KamienieMilowe, type KamienMilowy } from '../kamienie/KamienieMilowe';
 import { przejscieSiedlisk } from '../siedliska/rejestr';
 import type { Siedlisko } from '../siedliska/typy';
@@ -1422,6 +1424,8 @@ export class GameScene extends Phaser.Scene {
     this.mapView = new MapRenderer(this, this.city);
     this.brod = new Brod(this,this.city);
     this.falls = new Wodospady(this,this.city);
+    this.wielkieWodospady = WYGLAD_09 && !this.city.loch ? new WielkieWodospady(this, this.city) : undefined;
+    if (TEST) (window as unknown as Record<string, unknown>).__wodospady = this.wielkieWodospady;
     // Zajęte budynki (src/przejete.ts): nigdy dom gracza ani hotel, w którym ma punkt wczytania.
     this.mapView.przejeteWyklucz = (b) => b === this.home
       || (!!this.odkrycia && this.city.odkrycia.query(b).size > 0)
@@ -2479,9 +2483,40 @@ export class GameScene extends Phaser.Scene {
     (camera as unknown as { wyprost: number }).wyprost = this.city?.loch?.astral ? 1 : 1 / k;
   }
 
+  /** Przy wielkim wodospadzie kadr się oddala (cała ściana na ekranie); odejście albo walka przywraca zwykły. */
+  private wPanoramie = false;
+  private panoramaWzrok = 0;
+  private panorama(ms: number, walka: boolean) {
+    const cam = this.cameras.main, w = walka || hold.active || this.witam ? null : this.wielkieWodospady?.panorama;
+    const relief = this.kameraTerenu?.relief;
+    if (relief) {
+      const ll = this.city.toLatLon(this.player.x, this.player.y);
+      relief.moc = w ? 0.25 : Math.abs(ll.lat) < 23.5 ? 0.45 : 1;
+    }
+    if (!w && !this.wPanoramie) return false;
+    const siatka = WYGLAD_09 ? GEN_DOTS : 1, short = Math.min(this.scale.width, this.scale.height) / OSTROSC;
+    const zwykly = zoomZPrzyblizeniem(Math.max(2, Math.floor(short / 176)) * OSTROSC, siatka);
+    const cel = w ? Math.min(zwykly, Math.max(siatka, Math.round(cam.height / (w.wys + 70) / siatka) * siatka)) : zwykly;
+    this.wPanoramie = !!w || Math.abs(cam.zoomX - cel) > 0.02;
+    if (!this.wPanoramie) { this.fitZoom(); this.wzrokOdNowa(); return true; }
+    if (Math.abs(cam.zoomX - cel) > 0.02) {
+      const z = cam.zoomX + (cel - cam.zoomX) * (1 - Math.exp(-Math.min(60, ms) / 420)), g = Math.abs(z - cel) < 0.03 ? cel : z;
+      cam.setZoom(g, g * this.cameraPitch());
+      if (g === cel || this.time.now - this.panoramaWzrok > 260) { this.panoramaWzrok = this.time.now; this.wzrokOdNowa(); }
+    }
+    return true;
+  }
+
+  private wzrokOdNowa() {
+    this.lastVision = { x: NaN, y: NaN, a: NaN };
+    this.wzrokAt = -Infinity;
+    this.mglaWidok = { x: NaN, y: NaN, w: 0, at: -Infinity, armaty: 0 };
+  }
+
   /** Only the ordinary player follow camera owns the walking zoom. */
   private aktualizujZoom(ms: number, walka: boolean) {
     const cam = this.cameras.main;
+    if (this.panorama(ms, walka)) return;
     if (!automatycznaKamera() || this.story.busy || this.witam || !this.kameraSpaceruDostepna() ||
         cam.panEffect.isRunning || cam.zoomEffect.isRunning ||
         (cam as unknown as { _follow: unknown })._follow !== this.player) return;
@@ -2810,6 +2845,7 @@ export class GameScene extends Phaser.Scene {
     if (protectedBeforeMove && !this.player.ochronaM) this.hudTimer = 0;
     if (this.pojazd && this.player.x===bx && this.player.y===by) this.naped.stop();
     this.krokAtaku = { x: this.player.x - bx, y: this.player.y - by };
+    if (this.wielkieWodospady && this.ruch) this.ruch.podnies = this.wielkieWodospady.podnies;
     this.ruch?.kamera(this.player, dt, this.krokAtaku);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
     const podZiemia = !!this.loch;
@@ -2817,7 +2853,7 @@ export class GameScene extends Phaser.Scene {
     // Hiding in the bushes: see-through under trees.
     const hidden = !this.player.level && this.city.areaKindsAt(this.player.x, this.player.y + FEET.dy).some((k) => HIDE_IN.has(k));
     // Keep the existing blink for ordinary map transitions.
-    this.player.setAlpha(now < this.protectUntil ? 0.45 + 0.55 * Math.abs(Math.sin(now / 120)) : hidden ? 0.5 : 1);
+    this.player.setAlpha(now < this.protectUntil ? 0.45 + 0.55 * Math.abs(Math.sin(now / 120)) : hidden ? (Math.abs(this.city.toLatLon(this.player.x, this.player.y).lat) < 23.5 ? 0.86 : 0.5) : 1);
 
     this.unstickHero(now);
     if (!podZiemia) {
@@ -3066,6 +3102,8 @@ export class GameScene extends Phaser.Scene {
       this.smokiNaMapie?.dym(this.time.now);
       this.zlozaPierwotne?.update();
     }
+    this.wielkieWodospady?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
+    this.pierwszyWidok(now);
     this.zabytki.update(this.player.x, this.player.y);
     // Loot slides to the hero from a few metres (a light magnet), but only once it has landed.
     // A trunk drop can unlock before the hero falls asleep. Keep it on the ground.
@@ -3295,6 +3333,7 @@ export class GameScene extends Phaser.Scene {
   private karawany?: Karawany;
   private herds?: StadaGorskie;
   private falls!: Wodospady;
+  private wielkieWodospady?: WielkieWodospady;
   private brod!: Brod;
   private crossingOrigin = .5;
   private positionCrossing() {
@@ -3636,6 +3675,13 @@ export class GameScene extends Phaser.Scene {
     if(this.tropOkazowy)out.push(...this.tropOkazowy.cele(this.player.x,this.player.y));
     if(this.legendy)out.push(...this.legendy.cele(this.player.x,this.player.y));
     if(this.forty)out.push(...this.forty.cele(this.player.x,this.player.y));
+    const wod = this.wielkieWodospady?.panorama;
+    if (wod && !this.widokWToku) {
+      // Cel „w powietrzu” między bohaterem a wodą: bez ramki, sam napis przy AKCJI; drzewo tuż obok wygrywa.
+      const d = Math.hypot(wod.x - this.player.x, wod.y - this.player.y) || 1, u = Math.min(1, 44 / d);
+      out.push({ id: `widok:${wod.id}`, x: this.player.x + (wod.x - this.player.x) * u, y: this.player.y + (wod.y - this.player.y) * u, kind: 'use', label: '', ukryty: true,
+        krotko: tx('Popatrz w górę', 'Look up'), range: 60, run: () => this.popatrzWGore(wod.id) });
+    }
     for(const k of this.kamieniePolne?.blisko(this.player.x,this.player.y,KAMIENIE_POLNE.zasiegPx+4)??[])
       out.push({id:k.id,x:k.x,y:k.y,kind:'use',label:tx('Kamień','Stone'),ukryty:true,range:KAMIENIE_POLNE.zasiegPx,run:()=>this.podniesKamien(k)});
     return out.filter(t=>Math.hypot(t.x-this.player.x,t.y-this.player.y)<INTERAKCJA_PX+4&&pointInPolygon(this.vision,t.x,t.y));
@@ -3712,7 +3758,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if(!t){this.interactionSelection.clear();ustawInterakcjeHud(false);return;}
-    if(t.ukryty){ustawInterakcjeHud(true);return;}
+    if(t.ukryty){ustawInterakcjeHud(true,undefined,t.krotko);return;}
     if(this.view3d){ustawInterakcjeHud(true,t.label,t.krotko);return;}
     const a=.5+.16*Math.sin(this.time.now/420);
     // The object's own silhouette (a person, the stairs, a sign, a chest); a door without a picture gets a small glowing
@@ -8209,6 +8255,65 @@ export class GameScene extends Phaser.Scene {
 
   /** Wonders of the world (content/cudaSwiata.ts): coming near one is an achievement of its own, once per character. */
   private cudaAt = 0;
+  /** Widok spod wodospadu liczy się w tle; bohater stoi wtedy tyłem do nas, zwrócony ku wodzie. */
+  private widokWToku?: () => void;
+  private widokOd = 0;
+
+  /** Pierwsze dojście pod wodospad (na tym urządzeniu): chwila spokoju i kamera sama pokazuje całą wysokość. */
+  private pierwszyWidok(now: number) {
+    const w = this.wielkieWodospady?.panorama;
+    if (!w || this.widokWToku || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; return; }
+    if (!this.widokOd) { this.widokOd = now; return; }
+    if (now - this.widokOd < 1600) return;
+    this.widokOd = Infinity;
+    try { if (localStorage.getItem(`exp-widok:${w.id}`)) return; localStorage.setItem(`exp-widok:${w.id}`, '1'); } catch { return; }
+    this.popatrzWGore(w.id);
+  }
+
+  /** „Popatrz w górę”: ujęcie z dołu wodospadu (src/ui/widokWodospadu.ts). */
+  popatrzWGore(id: string) {
+    if (this.widokWToku || this.inCombat() || this.player.isDead) return;
+    const p = this.player, c = CUDA.find((q) => q.id === id);
+    if (!c) return;
+    p.vel.set(0, 0); p.facing.set(0, -1);
+    const koniec = () => { this.widokWToku = undefined; };
+    let porzuc = () => {};
+    this.widokWToku = () => { porzuc(); koniec(); };
+    this.events.once('shutdown', () => this.widokWToku?.());
+    // Obraz postaci od tyłu bierzemy z gry (z całym ekwipunkiem) po chwili, gdy zdąży się odwrócić.
+    let proby = 0;
+    const wez = () => {
+      if (!this.widokWToku) return;
+      if (this.ludzik3d && !this.ludzik3d.tylem && ++proby < 14) { p.facing.set(0, -1); this.time.delayedCall(110, wez); return; }
+      const bohater = this.obrazPostaci();
+      if (!bohater) return koniec();
+      void import('../ui/widokWodospadu').then(({ przygotujWidok }) => {
+        if (!this.widokWToku) return;
+        porzuc = przygotujWidok(opisRysunku(id), bohater, Math.max(0.2, this.fogView.daylight), nazwaCudu(c), (w) => {
+          if (!w) return koniec();
+          if (!this.widokWToku || this.inCombat() || p.isDead || !this.scene.isActive()) { w.porzuc(); return koniec(); }
+          (this.scene.get('ui') as import('./UIScene').UIScene).openWidok(w);
+          koniec();
+        });
+      }).catch(koniec);
+    };
+    this.time.delayedCall(350, wez);
+  }
+
+  /** Aktualna klatka bohatera jako piksele generatora (null, gdy nie ma narysowanej postaci). */
+  private obrazPostaci() {
+    const im = this.ludzik3d?.obrazy()[0] as Phaser.GameObjects.Image | undefined;
+    if (!im?.frame) return null;
+    const f = im.frame, w = Math.round(f.cutWidth), h = Math.round(f.cutHeight), c = document.createElement('canvas');
+    if (!w || !h) return null;
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, 0, 0, w, h);
+    const px = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer);
+    for (let i = 0; i < px.length; i++) px[i] = px[i] >>> 24 > 127 ? (px[i] | 0xff000000) >>> 0 : 0;
+    return { w, h, px };
+  }
+
   private updateCuda(now: number) {
     if (now < this.cudaAt) return;
     this.cudaAt = now + 1000;
@@ -8217,7 +8322,10 @@ export class GameScene extends Phaser.Scene {
     for (const c of cudaPrzy(tu.lat, tu.lon)) {
       if (zdobyty(session.flagi, c.id)) continue;
       session.flagi[flagaCudu(c.id)] = Math.floor(Date.now() / 86_400_000);
-      this.toast(`🌍 ${tx('Cud świata zdobyty', 'Wonder of the world reached')}: ${nazwaCudu(c)}!\n${tr(c.opis)}`, 7000);
+      // Nagroda: samo doświadczenie. Serwer liczy je z nowych flag `cud:` (docs/sql/cuda_dzungla_156.sql).
+      session.exp += inneExp(CUDA_EXP);
+      this.emitHud();
+      this.toast(`🌍 ${tx('Cud świata zdobyty', 'Wonder of the world reached')}: ${nazwaCudu(c)}! +${CUDA_EXP} EXP\n${tr(c.opis)}`, 7000);
       this.zapiszWkrotce();
     }
   }

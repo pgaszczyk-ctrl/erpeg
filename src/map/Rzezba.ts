@@ -49,6 +49,9 @@ export class Rzezba {
   private readonly offset={x:0,y:0,scale:1,fog:0,amount:0};
   private readonly original=new Map<Image,unknown>();
 
+  /** Strength of the height haze (0..1): lighter in the tropics and at a great waterfall, where it hid the whole view. */
+  moc=1;
+
   constructor(private scene:Phaser.Scene,private t:Terrain){
     this.shader=depthShader(scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer);
   }
@@ -60,7 +63,7 @@ export class Rzezba {
     }
     const x0=Math.floor((v.x-PAD)/TILE)*TILE,y0=Math.floor((v.y-PAD)/TILE)*TILE;
     const w=2+Math.ceil((v.width+2*PAD)/TILE),h=2+Math.ceil((v.height+2*PAD)/TILE);
-    const key=[hx,hy,x0,y0,w,h,this.t.revision].join(',');
+    const key=[hx,hy,x0,y0,w,h,this.t.revision,this.moc].join(',');
     if(key===this.last)return;
     this.last=key;
     if(this.revision!==this.t.revision || this.field.size>24000){
@@ -83,7 +86,7 @@ export class Rzezba {
       const focus=smooth((Math.sqrt((x-hx)**2+(y-hy)**2)-TILE*Math.SQRT2)/TILE);
       const f=focus*smooth((Math.abs(dz)-1.5)/range);
       this.strength[k]=dz<0?-f:f;
-      this.haze[k]=Math.round((dz<0?122:84)*f);
+      this.haze[k]=Math.round((dz<0?122:84)*f*this.moc);
       if(this.haze[k])this.active=true;
     }
   }

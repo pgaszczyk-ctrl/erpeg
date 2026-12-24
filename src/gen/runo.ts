@@ -3,13 +3,15 @@
 // (program liczy je z pogody i odległości od postaci; 0 = bez ruchu). Port `genTufts` z makiety.
 import { Obraz, hex, hash, szum, ustaw, mieszaj, OBRYS } from './wspolne';
 
-export type Runo = 'trawa_niska' | 'trawa_wysoka' | 'trzcina' | 'paproc' | 'wrzos' | 'kwiaty' | 'kamyk' | 'glaz' | 'grzyb';
+export type Runo = 'trawa_niska' | 'trawa_wysoka' | 'trzcina' | 'paproc' | 'wrzos' | 'kwiaty' | 'kamyk' | 'glaz' | 'grzyb' | 'lisc' | 'storczyk';
 
 const C = {
   trawa: ['#3f6a2e', '#558039', '#70994a', '#8fb35c'].map(hex),
   wysoka: ['#5c8a3c', '#6a9643', '#80a952', '#a4c264', '#c4bb6c'].map(hex),
   trzcina: ['#4a6530', '#5c7a38', '#7a9a48', '#5a3a24', '#7a5232'].map(hex),
   paproc: ['#2f5a2a', '#3f6a32', '#5a8a40', '#77a552'].map(hex),
+  lisc: ['#143a24', '#1f5a32', '#2f7c40', '#58ac52'].map(hex),
+  storczyk: ['#c84a8a', '#f0a0c8', '#f0c84a', '#e8623a'].map(hex),
   wrzos: ['#5a4a6a', '#8a5a9a', '#b07ac0'].map(hex),
   kwiaty: ['#e05050', '#e8c84a', '#7a9ae8', '#f0f0f0', '#d97aa0'].map(hex),
   kamien: ['#4e4a50', '#6c676c', '#8a8488', '#a8a2a2'].map(hex),
@@ -48,6 +50,27 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
     }
     case 'paproc': {
       for (let b = -3; b <= 3; b++) zdzblo(o, x + b, y, 4 + (3 - Math.abs(b)), b * 1.4, wiatr * 0.4, C.paproc.slice(0, 3), C.paproc[3]);
+      break;
+    }
+    case 'lisc': {
+      // Dżungla: rozeta szerokich liści (monstera, kolokazja) – środkowy nerw jasny, brzeg ciemny.
+      const n = 3 + Math.floor(r(0) * 3);
+      for (let b = 0; b < n; b++) {
+        const a = (b / Math.max(1, n - 1) - 0.5) * 2.5, dl = 5 + Math.floor(r(b + 1) * 5);
+        for (let j = 1; j <= dl; j++) {
+          const t = j / dl, cx = x + Math.sin(a) * j, cy = y - Math.cos(a) * j * 0.85 + t * t * 2, pol = Math.round(Math.sin(t * Math.PI) * 1.8);
+          for (let q = -pol; q <= pol; q++) ustaw(o, Math.round(cx + Math.cos(a) * q), Math.round(cy + Math.sin(a) * q), q === 0 ? C.lisc[3] : Math.abs(q) === pol && q > 0 ? C.lisc[0] : C.lisc[q < 0 ? 2 : 1]);
+        }
+      }
+      break;
+    }
+    case 'storczyk': {
+      const k = Math.floor(r(0) * 4);
+      for (let b = -2; b <= 2; b++) zdzblo(o, x + b, y, 3, b * 1.2, 0, C.lisc.slice(0, 2), C.lisc[2]);
+      zdzblo(o, x, y, 7, (r(1) - 0.5) * 4, wiatr * 0.5, [C.lisc[1], C.lisc[2]], C.storczyk[k]);
+      const tx = x + Math.round((r(1) - 0.5) * 4);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) ustaw(o, tx + dx, y - 6 + dy, C.storczyk[k]);
+      ustaw(o, tx, y - 6, C.storczyk[k === 2 ? 1 : 2]);
       break;
     }
     case 'wrzos': {
@@ -99,7 +122,7 @@ export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
  * łąka gęsta i wysoka; las: paprocie i grzyby. Trzciny przy wodzie dodaje malujWode().
  * Zwraca listę od góry do dołu (gra rysuje je jako małe sprite'y z wiatrem albo maluje w kawałek).
  */
-export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number): Kepka[] {
+export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number, dzungla = false): Kepka[] {
   const out: Kepka[] = [];
   const krok = 3, sx = Math.ceil(x0 / krok) * krok, sy = Math.ceil(y0 / krok) * krok;
   for (let y = sy; y < y0 + h; y += krok) for (let x = sx; x < x0 + w; x += krok) {
@@ -107,7 +130,11 @@ export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW
     const hh = hash(x, y, 9), seed = (x * 7919 + y * 104729) | 0;
     const wys = szum(x / 60 + 2, y / 60 + 7); // plamy wysokiej trawy
     let r: Runo | null = null;
-    if (k === 'trawa' || k === 'park') {
+    // Poszycie dżungli: szerokie liście i paprocie w gęstych płatach, między nimi prześwity; storczyki.
+    if (dzungla && (k === 'las_lisciasty' || k === 'las_iglasty' || k === 'zarosla')) {
+      const g = szum(x / 34 + 11, y / 34 + 5) > 0.46 ? 1 : 0.35;
+      r = hh < 0.055 * g ? 'lisc' : hh < 0.13 * g ? 'paproc' : hh < 0.18 * g ? 'trawa_niska' : hh > 0.9965 ? 'storczyk' : hh > 0.995 ? 'grzyb' : null;
+    } else if (k === 'trawa' || k === 'park') {
       // Outside towns (meadows, verges) about 60 % of the grass is deep (owner, 7 Dec 2026: „rób taką częściej, jest
       // bardzo ładna”; was 40 % since 29 Nov), town lawns about 35 % (was a quarter). szum > 0.439 covers 60 % of the
       // land, > 0.592 about 35 %. Must stay identical to trawaWysoka() below (the hero sinks into it, trawaPrzod.ts).

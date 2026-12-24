@@ -259,3 +259,66 @@ export function planujObozDriad(id: string, x: number, y: number, t: TerenSiedli
   s.trudnosc = MZ.trudnosc;
   return s;
 }
+
+// ============================================================================ dżungla
+
+/** Wioska małpoludów: plan obozu z palisadą, ale chaty z liści zamiast namiotów, totemy przy bramach i kokosy zamiast skrzyń. */
+export function planujWioskeMalpoludow(id: string, x: number, y: number, t: TerenSiedliska, M: number): Siedlisko | null {
+  const s = planujOboz(id, x, y, t, M, 'ameryka_lacinska');
+  if (!s) return null;
+  const r = rng(hashSiedliska(`${id}:malpoludy:v${WERSJA_SIEDLISK}`)), MZ = MIESZKANCY_SIEDLISK.malpoludy;
+  s.typ = 'malpoludy';
+  s.namioty = s.namioty.map((n) => ({ ...n, ksztalt: n.szef || r() < 0.7 ? 'chata' : 'szalas' }));
+  s.nadOgniem = s.ogniska.map(() => (r() < 0.5 ? 'rozen' : null));
+  s.rekwizyty = s.rekwizyty.map((q) => { const u = r(); return { ...q, rodzaj: u < 0.35 ? 'kokosy' : u < 0.55 ? 'totem' : u < 0.7 ? 'kosci' : u < 0.85 ? 'drewno' : 'pienek' }; });
+  // Dwa totemy na zewnątrz każdej bramy: widać z daleka, czyja to wioska (słupy stoją poza przejściem).
+  for (const b of s.bramy) for (const z of [-1, 1]) {
+    const px = b.x + b.nx * 2 * M - b.ny * z * (b.szer / 2 + 1.6 * M), py = b.y + b.ny * 2 * M + b.nx * z * (b.szer / 2 + 1.6 * M);
+    if (!t.zablokowane(px, py)) s.rekwizyty.push({ x: px, y: py, rodzaj: 'totem', seed: Math.floor(r() * 1e6) });
+  }
+  s.stwory = { czlonkowie: s.stwory.czlonkowie.map(() => losujWage(MZ.czlonkowie, r())), berserk: s.stwory.berserk, moc: s.stwory.moc, szef: MZ.szef, obstawa: MZ.obstawa, ileObstawy: MZ.ileObstawy };
+  s.trudnosc = MZ.trudnosc;
+  return s;
+}
+
+/** Gniazdo chupacabr: wygnieciona polana bez płotu i ognia – legowiska, ogryzione kości, głazy i nora pośrodku. */
+export function planujGniazdoChupacabr(id: string, x: number, y: number, t: TerenSiedliska, M: number): Siedlisko | null {
+  const ob = planujOboz(id, x, y, t, M, 'ameryka_lacinska');
+  if (!ob) return null;
+  const r = rng(hashSiedliska(`${id}:chupacabry:v${WERSJA_SIEDLISK}`)), MZ = MIESZKANCY_SIEDLISK.chupacabry;
+  // Nawet na miejscu dużego obozu gniazdo jest małe: obrys ściągnięty do środka.
+  const R = Math.max(...ob.obrys.map((v, i) => Math.abs(v - (i % 2 ? ob.y : ob.x)))), k = Math.min(0.92, (30 * M) / R);
+  const obrys = ob.obrys.map((v, i) => { const c = i % 2 ? ob.y : ob.x; return c + (v - c) * k; });
+  const s = pusty(id, 'chupacabry', ob.seed, 'sredni', ob.x, ob.y, obrys, M);
+  s.podstawa = 'brak';
+  s.drzewa = 0.55;
+  s.placki = [];
+  const wSrodku = (px: number, py: number, marg: number) => wWielokacie(obrys, px, py) && odlegloscOdObrysu(obrys, px, py) > marg && !t.zablokowane(px, py);
+  const zajete: [number, number, number][] = [[ob.x, ob.y, 5 * M]];
+  const wolne = (rr: number, proby = 30): [number, number] | null => {
+    for (let i = 0; i < proby; i++) {
+      const a = r() * TAU, d = Math.sqrt(r()) * R * k, px = ob.x + Math.cos(a) * d, py = ob.y + Math.sin(a) * d;
+      if (wSrodku(px, py, rr) && !zajete.some(([zx, zy, zr]) => Math.hypot(zx - px, zy - py) < zr + rr)) { zajete.push([px, py, rr]); return [px, py]; }
+    }
+    return null;
+  };
+  s.glazy = [];
+  const skaly: number[] = [];
+  for (let i = 0, n = 5 + Math.floor(r() * 4); i < n; i++) {
+    const gr = (1.2 + r() * 1.9) * M, p = wolne(gr + 1.2 * M);
+    if (p) { s.glazy.push({ x: p[0], y: p[1], r: gr, seed: Math.floor(r() * 1e6) }); skaly.push(p[0], p[1], gr + M, gr * 0.7 + M); }
+  }
+  s.skaly = skaly;
+  s.martwe = [];
+  for (let i = 0; i < 3; i++) { const p = wolne(1.4 * M); if (p) s.martwe.push({ x: p[0], y: p[1], seed: Math.floor(r() * 1e6) }); }
+  s.rekwizyty.push({ x: ob.x, y: ob.y + 1.5 * M, rodzaj: 'legowisko', seed: 0 });
+  for (let i = 0, n = 9 + Math.floor(r() * 5); i < n; i++) { const p = wolne(1.5 * M); if (p) s.rekwizyty.push({ x: p[0], y: p[1], rodzaj: i % 3 ? 'kosci' : 'legowisko', seed: Math.floor(r() * 1e6) }); }
+  s.spawny = [{ x: ob.x, y: ob.y + 4 * M, rola: 'szef' }, { x: ob.x - 4 * M, y: ob.y + 3 * M, rola: 'obstawa' }, { x: ob.x + 4 * M, y: ob.y + 3 * M, rola: 'obstawa' }];
+  for (let i = 0; i < 9; i++) { const p = wolne(1.2 * M, 40); if (p) s.spawny.push({ x: p[0], y: p[1], rola: 'czlonek' }); }
+  s.spawny = s.spawny.filter((q) => !t.zablokowane(q.x, q.y));
+  if (!s.spawny.some((q) => q.rola === 'szef')) return null;
+  const ile = Math.min(3 + Math.floor(r() * 3), s.spawny.filter((q) => q.rola === 'czlonek').length);
+  s.stwory = { czlonkowie: Array.from({ length: ile }, () => 'chupacabra' as RodzajWroga), berserk: Array(ile).fill(false), moc: 1, szef: MZ.szef, obstawa: MZ.obstawa, ileObstawy: MZ.ileObstawy };
+  s.trudnosc = MZ.trudnosc;
+  return s;
+}

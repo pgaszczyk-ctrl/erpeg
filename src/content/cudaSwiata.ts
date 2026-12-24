@@ -43,6 +43,12 @@ export interface Cud {
 }
 
 export const ZASIEG_CUDU_M = 600;
+/**
+ * Doświadczenie za każde zdobyte miejsce (właściciel, 24.12.2026: „nagroda tylko doświadczenie”). Serwer sprawdza tę samą
+ * liczbę: zmiana tutaj = zmiana w docs/sql/cuda_dzungla_156.sql. Unikalne przedmioty za wybrane miejsca (na miejscu albo
+ * w gildii odkrywców) dojdą później – właściciel wskaże które.
+ */
+export const CUDA_EXP = 300;
 
 type Wpis = [id: string, kraj: string, pl: string, en: string, lat: number, lon: number, opisPl: string, opisEn: string, zasiegM?: number];
 

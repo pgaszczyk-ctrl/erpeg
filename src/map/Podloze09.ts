@@ -1,3 +1,4 @@
+import { rysujWodospad, type OpisWodospadu, type RysunekWodospadu } from '../gen/wodospad';
 import { WorkerGrafiki } from '../workerGrafiki';
 import type { Okno } from '../gen/budynki';
 import type { Rodzaj } from '../gen';
@@ -330,7 +331,7 @@ export interface OpcjeZlecenia {
   waga?: () => number;
 }
 
-type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number };
+type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number; wodospad?: RysunekWodospadu };
 class ZiemiaWTle {
   private workery: WorkerGrafiki<WynikMapy>[] = [];
   private czeka = new Map<number, (g: Gotowe) => void>();
@@ -347,6 +348,11 @@ class ZiemiaWTle {
       for (let i = 0; i < ile; i++) {
         const w = new WorkerGrafiki<WynikMapy>(() => new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' }), data => {
           const e = { data };
+          if (e.data.wodospad) {
+            this.wodospady.get(e.data.nr)?.(e.data.wodospad);
+            this.wodospady.delete(e.data.nr);
+            return;
+          }
           if (e.data.bud) {
             const ok = this.budynki.get(e.data.nr);
             this.budynki.delete(e.data.nr);
@@ -406,6 +412,20 @@ class ZiemiaWTle {
           const g = obrazBudynku(b, noc, miasto);
           ok({ obraz: naPlotno(g.obraz.px.slice(), g.obraz.w), x0: g.x0, y0: g.y0, okna:g.okna, wyrzuty:g.para.filter(z=>z.okres) });
         } catch (e) { nie(e); }
+      });
+    });
+  }
+
+  private wodospady = new Map<number, (r: RysunekWodospadu) => void>();
+  /** Wielki wodospad (gen/wodospad.ts): skalna ściana i klatki wody, liczone w tle (na telefonie ok. sekundy). */
+  wodospad(opis: OpisWodospadu): Promise<RysunekWodospadu> {
+    if (!this.workery.length) return Promise.resolve(rysujWodospad(opis));
+    const nr = ++this.nr, w = this.workery[this.kolej++ % this.workery.length];
+    return new Promise((ok, nie) => {
+      this.wodospady.set(nr, ok);
+      w.zlec(nr, { nr, wodospad: opis }, () => {
+        this.wodospady.delete(nr);
+        try { ok(rysujWodospad(opis)); } catch (e) { nie(e); }
       });
     });
   }

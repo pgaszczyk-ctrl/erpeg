@@ -39,6 +39,9 @@ export class DynamikaRuchu {
   private vy = 0;
   private ox = 0;
   private oy = 0;
+  /** Podniesienie kadru (px mapy) przy wielkim wodospadzie: GameScene ustawia cel, kamera dochodzi powoli. */
+  podnies = 0;
+  private wGore = 0;
   private kierunekX = 0;
   private kierunekY = 0;
   private marszS = 0;
@@ -112,9 +115,10 @@ export class DynamikaRuchu {
     this.oy += (ty - this.oy) * k;
     if (!wolno && Math.hypot(this.ox, this.oy) < 0.5) { this.ox = 0; this.oy = 0; }
     // Phaser centres on target − offset: a negative offset looks ahead.
-    cam.setFollowOffset(-this.ox, -this.oy);
+    this.wGore += ((this.host.kameraWolna() ? this.podnies : 0) - this.wGore) * (1 - Math.exp(-dt / 0.9));
+    cam.setFollowOffset(-this.ox, -this.oy + this.wGore);
   }
 
   /** After a jump (travel, teleport, dungeon): no slide from the old place. */
-  zeruj() { this.vx = this.vy = this.ox = this.oy = this.marszS = 0; }
+  zeruj() { this.vx = this.vy = this.ox = this.oy = this.marszS = this.wGore = 0; }
 }

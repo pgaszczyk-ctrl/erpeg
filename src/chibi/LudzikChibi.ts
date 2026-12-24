@@ -490,6 +490,8 @@ export class LudzikChibi {
   private ciecie?: { tekstura: Phaser.Textures.CanvasTexture; obraz: ImageData };
   /** The hero's own pictures (never outlined as an interactive object). */
   obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
+  /** Obrócony tyłem do nas i pokazany w tym obrocie (widok spod wodospadu bierze stąd postać od tyłu). */
+  get tylem() { return Math.cos(this.kat) < -0.985; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
   private obloczkiPary?: Para;

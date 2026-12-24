@@ -3,6 +3,7 @@
 // Here the very same tufts whose base lies just south of the hero's feet (in front of him) are painted again, with the
 // same generator, season tint and snow, into a small picture drawn over the hero: their pixels match the ground's
 // exactly, so the grass in front simply covers his boots and shins. Redrawn only when the hero moves a world pixel.
+import { stylRegionu } from './content/styleRegionow';
 import Phaser from 'phaser';
 import type { CityMap } from './map/CityMap';
 import { GEN_DOTS } from './map/ziemia09';
@@ -76,8 +77,9 @@ export class TrawaPrzod {
     o.px.fill(0);
     let ile = 0;
     const miasto = (x: number, y: number) => this.city.zabudowa(x / GEN_DOTS, y / GEN_DOTS);
+    const ll = this.city.toLatLon(hx, hy), dzungla = Math.abs(ll.lat) < 23.5 && stylRegionu(ll.lat, ll.lon).id !== 'suchy';
     // Seed over a box only in front of the feet: same grid and hashes as the chunk painter.
-    for (const k of posiejRuno(fx - BOK, fy + 1, BOK * 2 + 1, PRZOD, this.rodzajW, miasto)) {
+    for (const k of posiejRuno(fx - BOK, fy + 1, BOK * 2 + 1, PRZOD, this.rodzajW, miasto, dzungla)) {
       if (k.rodzaj !== 'trawa_wysoka' && k.rodzaj !== 'trzcina' && k.rodzaj !== 'paproc') continue;
       runo(o, k.x - x0, k.y - y0, k.rodzaj, k.seed, 0);
       ile++;

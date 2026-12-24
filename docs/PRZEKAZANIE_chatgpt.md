@@ -1289,12 +1289,19 @@ Pliki: `src/scenes/UIScene.ts`, `src/kampania/teksty/index.ts`, `src/version.ts`
 
 Sprawdzenie: pełne kompilacje obu wariantów i przeglądarkowy test stałości ramki, stron portretu, pisania, przewijania i wyboru przycisku na PC oraz telefonie w pionie/poziomie; dodatkowo zmiana rozmiaru do 844×340. Test używa syntetycznej mapy i przechwytuje wszystkie RPC; nie loguje prawdziwych postaci. Zrzuty są materiałami lokalnymi w `work/dialog-staly/`. Fizyczny iPhone nie był dostępny.
 
+## 24.12.2026 · Dżungla, małpoludy, chupacabry i wielkie wodospady (ta sama gałąź, BEZ publikacji)
+
+- **Kolejność przy scalaniu:** najpierw, za zgodą właściciela, `docs/sql/cuda_dzungla_156.sql` na wspólnej bazie, dopiero potem gra. Bez tego serwer odrzuci cały zapis postaci po zdobyciu cudu (300 EXP) albo pokonaniu nowego stwora. Nic nie zostało wgrane; fragmenty żywych funkcji sprawdzono samym odczytem (każdy występuje dokładnie raz), skutek na lokalnej bazie: `PGLITE_MODULE=… node scripts/tests/cuda-dzungla-sql.mjs`. Po zmianie liczb stworów uruchomić ponownie `scripts/sql-cuda-dzungla.ts`.
+- **Potrzebna pełna budowa** (`npm run build`), bo doszły stwory w atlasie chibi.
+- Szczegóły i lista plików: pierwsza notatka w CLAUDE.md. Testy: browser-dzungla.mjs (oba tryby, komputer i telefon), browser-cuda.mjs, wielkie-wodospady.mjs, siedliska.mjs, dzungla.mjs.
+- Nie zrobione: Dettifoss nie ma miejsca na mapie na dużą ścianę (cud i tak się zalicza); nagrody inne niż doświadczenie czekają na decyzję właściciela; płynności dżungli i widoku nie sprawdzono na prawdziwym telefonie.
+
 ## 24.12.2026 · Opisy mocy z obrażeniami, dżungla, cuda świata (gałąź claude/confident-archimedes-3fjlok, BEZ publikacji)
 
 Właściciel: „nic na testa i prod, do scalenia później przez GPT”. Bez zmian serwera, SQL, wersji i `produkcja/`. Trzy niezależne części:
 
 - **Opisy mocy.** `src/ui/efektyBroni.ts` liczy zakres obrażeń każdej mocy z tych samych funkcji co walka (`skladnikiCiosu` w inventory.ts ma nowy, czwarty, opcjonalny argument: druga ręka). Używają go weaponStats.ts, character.ts, flakony.ts, shopData.ts i nazwa towaru w GameScene. Nowa moc przedmiotu = nowy wiersz tam. Przygotowane cechy magiczne: `opisCech(…, cios)` w afiksy.ts. Testy: opisy-mocy.mjs, afiksy.mjs, browser-opisy-mocy.mjs.
 - **Dżungla** (zgłoszenie z Wenezueli). `src/map/dzungla.ts` + world.ts: między zwrotnikami warstwa `landcover` (z7) dosadza las pod obszarami OSM, a wielka „goła skała” porośnięta lasem to zarośla. Drzewa: `Zlecenie.tropik` → klimat 'tropik' w drzewa09.ts (dotyczy też tropikalnej Azji). Poza zwrotnikami bez zmian. Testy: dzungla.mjs (SWIAT=1 = prawdziwa mapa), browser-cuda.mjs z LL=.
-- **Cuda świata.** `src/content/cudaSwiata.ts` (252 miejsca, spis dla właściciela: docs/cuda-swiata.md), wykrywanie `GameScene.updateCuda`, zapis `session.flagi['cud:<id>']` = dzień, album `src/ui/cudaSwiata.ts` w Księdze, trzy zbiorcze pieczęcie (cud1, cuda10, cuda50; trafiają też do Kuriera). Bez nagród, rysunków i animacji – świadomie później. Id nie zmieniać. Testy: cuda-swiata.mjs (SWIAT=1: 252 z 252 dostępnych, 24.12.2026).
+- **Cuda świata.** `src/content/cudaSwiata.ts` (252 miejsca, spis dla właściciela: docs/cuda-swiata.md), wykrywanie `GameScene.updateCuda`, zapis `session.flagi['cud:<id>']` = dzień, album `src/ui/cudaSwiata.ts` w Księdze, trzy zbiorcze pieczęcie (cud1, cuda10, cuda50; trafiają też do Kuriera). Nagroda: samo doświadczenie (zob. wyżej). Id nie zmieniać. Testy: cuda-swiata.mjs (SWIAT=1: 252 z 252 dostępnych, 24.12.2026).
 
 Znane: bronie.mjs nie przechodzi także na bazie bez tych zmian. browser-zywioly.mjs i browser-specjalne.mjs zatrzymują się przed wejściem do gry (stare logowanie kodem w adresie), mają tylko zaktualizowane oczekiwane napisy.

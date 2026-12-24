@@ -361,6 +361,42 @@ export function rysujRekwizyt(rodzaj: RodzajRekwizytu, seed: number): Rysunek {
     // Trybik wystający ze skrzyni.
     for (let a = 0; a < 16; a++) { const r0 = a % 2 ? 3 : 2.2; ustaw(o, Math.round(bx - 2 + Math.cos((a / 16) * 6.28) * r0), Math.round(by - 10 + Math.sin((a / 16) * 6.28) * r0), MOSIADZ[a % 2 ? 1 : 2]); }
     ustaw(o, bx - 2, by - 10, hex('#2a2224'));
+  } else if (rodzaj === 'totem') {
+    // Totem małpoludów: słup z dwiema wyrzezanymi twarzami, malowane pasy i pióropusz z liści.
+    const BARWY = [[hex('#d8533a'), hex('#e8b84a')], [hex('#3a8a86'), hex('#e8b84a')], [hex('#d8533a'), hex('#f0e6cc')]][seed % 3];
+    for (let j = 0; j < 17; j++) for (let i = -3; i <= 3; i++) ustaw(o, bx + i, by - j, KORA[i < -1 ? 3 : i > 1 ? 0 : j % 5 === 0 ? 1 : 2]);
+    for (const j0 of [4, 11]) {
+      for (const i of [-2, 1]) { ustaw(o, bx + i, by - j0 - 2, hex('#f6efda')); ustaw(o, bx + i + 1, by - j0 - 2, hex('#1e1a24')); }
+      for (let i = -2; i <= 2; i++) { ustaw(o, bx + i, by - j0, BARWY[0]); if (i % 2 === 0) ustaw(o, bx + i, by - j0 + 1, hex('#f6efda')); }
+      for (let i = -3; i <= 3; i++) ustaw(o, bx + i, by - j0 - 4, BARWY[1]);
+    }
+    for (const [dx, h] of [[-4, 2], [-2, 4], [0, 5], [2, 4], [4, 2]]) for (let j = 0; j < h; j++) ustaw(o, bx + Math.round(dx * (0.5 + j / h / 2)), by - 17 - j, j === h - 1 ? BARWY[0] : LISCIE[2 + (j & 1)]);
+  } else if (rodzaj === 'kokosy') {
+    // Zapasy: stos kokosów i kiść bananów na liściu.
+    for (let i = -8; i <= 8; i++) for (let j = -2; j <= 2; j++) if ((i / 8) ** 2 + (j / 2.4) ** 2 < 1) ustaw(o, bx + i, by - 1 + j, LISCIE[j < 0 ? 2 : 1]);
+    const KOKOS = [hex('#3a2416'), hex('#5e3c24'), hex('#7e5636'), hex('#a47a50')];
+    for (const [dx, dy] of [[-5, 0], [-1, 0], [-3, -4]]) for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const e = Math.hypot(i, j); if (e < 3) ustaw(o, bx + dx + i, by - 3 + dy + j, i === 1 && j === 0 ? KOKOS[0] : KOKOS[i + j < -2 ? 3 : i + j < 1 ? 2 : 1]); }
+    for (let n = 0; n < 4; n++) for (let j = 0; j < 6; j++) ustaw(o, bx + 3 + n + Math.round(Math.sin(j / 2) * 1.4), by - 7 + j, j === 0 || j === 5 ? hex('#6a4a1e') : n % 2 ? hex('#e0b030') : hex('#f6d85a'));
+  } else if (rodzaj === 'kosci') {
+    // Ogryzione kości i czaszka z rogami (koza, z której chupacabra ma imię).
+    const K = [hex('#a89c84'), hex('#d8ceb4'), hex('#f2ecd8')];
+    for (const [ax, ay, dx, dy] of [[-8, 0, 7, -3], [1, 1, 7, -1], [-5, -4, 5, 3]]) {
+      for (let q = 0; q <= 6; q++) ustaw(o, Math.round(bx + ax + (dx * q) / 6), Math.round(by + ay + (dy * q) / 6) - 1, K[q % 3 ? 2 : 1]);
+      ustaw(o, bx + ax, by + ay - 2, K[2]); ustaw(o, bx + ax + dx, by + ay + dy, K[0]);
+    }
+    if (seed % 3 !== 1) {
+      for (let j = 0; j < 6; j++) for (let i = -2; i <= 2; i++) if (Math.abs(i) <= 2 - Math.floor(j / 3)) ustaw(o, bx + 5 + i, by - 9 + j, K[i < 0 ? 2 : 1]);
+      ustaw(o, bx + 4, by - 7, hex('#1e1a24')); ustaw(o, bx + 6, by - 7, hex('#1e1a24'));
+      for (const z of [-1, 1]) for (let j = 0; j < 4; j++) ustaw(o, bx + 5 + z * (2 + Math.min(2, j)), by - 9 - j, K[0]);
+    }
+  } else if (rodzaj === 'legowisko') {
+    // Wygniecione legowisko: owal z gałęzi i liści, ciemny środek.
+    for (let j = -5; j <= 5; j++) for (let i = -9; i <= 9; i++) {
+      const e = Math.hypot(i / 9, j / 5);
+      if (e > 1) continue;
+      const h = hash(i, j, seed + 3);
+      ustaw(o, bx + i, by - 4 + j, e < 0.55 ? hex(h < 0.5 ? '#3a2c20' : '#46362a') : h < 0.35 ? LISCIE[1] : h < 0.6 ? LISCIE[2] : KORA[1 + (h < 0.8 ? 1 : 0)]);
+    }
   } else {
     // Stos drewna: trzy warstwy szczap czołami do widza.
     for (const [dx, dz] of [[-6, 0], [-1, 0], [4, 0], [-4, 4], [1, 4], [-1, 8]]) {

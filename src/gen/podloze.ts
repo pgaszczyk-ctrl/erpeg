@@ -16,6 +16,8 @@ export type Rodzaj =
 /** Co jeszcze wie malarz podłoża: klimat (kostka), odległość od brzegu drogi i zabudowa (trakt). */
 export interface OpcjePodloza {
   klimat?: string;
+  /** Wilgotny las tropikalny: ściółka zielona od mchu i siewek zamiast brązowych liści. */
+  dzungla?: boolean;
   /** Odległość piksela drogi od jej brzegu (px generatora; 0 = poza drogą). */
   odl?: (x: number, y: number) => number;
   /** Zabudowa 0..1 (1 = miasto). */
@@ -28,6 +30,7 @@ const T = {
   trawa_blysk: P(['#93b75a', '#a4c264', '#2f5426']),
   laka: P(['#5a8238', '#6a9441', '#7ba54b', '#93b75a']),
   park: P(['#3a6229', '#456f33', '#507b38', '#5c873e', '#678f44', '#75994c']),
+  dzungla: P(['#26452a', '#2f5530', '#3a6634', '#467839', '#588a40']),
   liscie: P(['#3b4f2a', '#46592d', '#566233', '#6b5a34', '#7d6538']),
   igly: P(['#3d3d26', '#4a4529', '#5a4c2c', '#6b5530', '#45552e']),
   chodnik: P(['#857e71', '#948d80', '#a19a8b', '#aea797', '#6a6358', '#5f6a3e', '#bab3a2']),
@@ -97,8 +100,9 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza)
       return pick(r === 'park' ? T.park : T.trawa, t);
     }
     case 'laka': { const c = pick(T.laka, mix); return h < 0.006 ? hex(['#e8d06a', '#e6e6e6', '#d97aa0', '#8aa6e0'][Math.floor(hash(x, y, 2) * 4)]) : c; }
-    case 'las_lisciasty': return h < 0.05 ? T.liscie[3 + (h < 0.025 ? 1 : 0)] : pick(T.liscie.slice(0, 3), mix);
-    case 'las_iglasty': return h < 0.04 ? T.igly[4] : pick(T.igly.slice(0, 4), mix);
+    case 'las_lisciasty': case 'las_iglasty': if (op?.dzungla) return h < 0.03 ? T.liscie[3] : h > 0.985 ? T.trawa_blysk[0] : pick(T.dzungla, mix * 0.8 + (szum(x / 40 + 3, y / 40 + 6) - 0.5) * 0.5 + 0.08);
+      if (r === 'las_iglasty') return h < 0.04 ? T.igly[4] : pick(T.igly.slice(0, 4), mix);
+      return h < 0.05 ? T.liscie[3 + (h < 0.025 ? 1 : 0)] : pick(T.liscie.slice(0, 3), mix);
     case 'zarosla': return pick(T.zarosla, mix);
     case 'chodnik': return chodnik(x, y, n1, n2, h);
     case 'plac': { const ry = Math.floor(y / 16), ox = (ry & 1) * 12;

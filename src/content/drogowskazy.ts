@@ -47,6 +47,11 @@ export const STWORY_ZNAKU: Partial<Record<RodzajWroga, { pl: string; en: string;
   wodnik: { pl: 'wodników', en: 'water spirits', rys: 'kropla' },
   glut: { pl: 'chochlików', en: 'imps', rys: 'chochlik' },
   wielki_glut: { pl: 'chochlików', en: 'imps', rys: 'chochlik' },
+  malpolud: { pl: 'małpoludów', en: 'apefolk', rys: 'chochlik' },
+  malpolud_miotacz: { pl: 'małpoludów', en: 'apefolk', rys: 'chochlik' },
+  stary_malpolud: { pl: 'małpoludów', en: 'apefolk', rys: 'chochlik' },
+  chupacabra: { pl: 'chupacabr', en: 'chupacabras', rys: 'wilk' },
+  stara_chupacabra: { pl: 'chupacabr', en: 'chupacabras', rys: 'wilk' },
   koziol: { pl: 'kozłów', en: 'goats', rys: 'chochlik' },
 };
 export const STWOR_DOMYSLNY = { pl: 'potworów', en: 'monsters', rys: 'czaszka' as RysunekZnaku };
@@ -57,6 +62,8 @@ export const NAZWA_SIEDLISKA: Record<TypSiedliska, { pl: string; en: string }> =
   bagno: { pl: 'Bagno', en: 'Swamp of' },
   driady: { pl: 'Obóz', en: 'Camp of' },
   fort: { pl: 'Fort', en: 'Fort of' },
+  malpoludy: { pl: 'Wioska', en: 'Village of' },
+  chupacabry: { pl: 'Gniazdo', en: 'Den of' },
 };
 
 export type RysunekZnaku = 'bandyta' | 'wilk' | 'czaszka' | 'topielec' | 'driada' | 'kropla' | 'chochlik';

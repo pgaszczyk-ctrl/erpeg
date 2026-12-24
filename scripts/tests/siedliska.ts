@@ -3,7 +3,7 @@
 // Uruchamianie: node scripts/tests/siedliska.mjs   (PODGLAD=ścieżka.rgba zapisuje surowy obraz podglądu)
 import { writeFileSync } from 'node:fs';
 import { planujOboz } from '../../src/siedliska/plan';
-import { planujRumowisko, planujBagno, planujObozDriad } from '../../src/siedliska/planTypy';
+import { planujRumowisko, planujBagno, planujObozDriad, planujGniazdoChupacabr, planujWioskeMalpoludow } from '../../src/siedliska/planTypy';
 import { wElipsach } from '../../src/siedliska/kolizje';
 import { zablokowaneW, obejscie, wWielokacie, odlegloscOdObrysu, ustawGruboscPalisady } from '../../src/siedliska/kolizje';
 import { malujSiedlisko, doGeneratora } from '../../src/siedliska/ziemia';
@@ -250,4 +250,29 @@ if (bledy) { console.error(`siedliska: ${bledy} błędów`); process.exit(1); }
   sprawdz(ile > 20, `obozy driad: ${ile}`);
   console.log('obozy driad:', ile);
 }
+// Dżungla (24.12.2026): wioski małpoludów (chaty, totemy przy bramach) i gniazda chupacabr (bez płotu, małe, kości); determinizm i mieszkańcy.
+{
+  let wioski = 0, gniazda = 0;
+  for (let k = 0; k < 60; k++) {
+    const a = planujWioskeMalpoludow(`test:malpoludy:${k}`, 60, 60, teren, M), c = planujGniazdoChupacabr(`test:chupacabry:${k}`, 60, 60, teren, M);
+    sprawdz(JSON.stringify([a, c]) === JSON.stringify([planujWioskeMalpoludow(`test:malpoludy:${k}`, 60, 60, teren, M), planujGniazdoChupacabr(`test:chupacabry:${k}`, 60, 60, teren, M)]), `determinizm dżungli ${k}`);
+    if (a) {
+      wioski++;
+      sprawdz(a.typ === 'malpoludy' && a.namioty.every((n) => n.ksztalt === 'chata' || n.ksztalt === 'szalas') && a.pale.length > 0, `wioska ${k}: chaty i płot`);
+      sprawdz(a.rekwizyty.filter((q) => q.rodzaj === 'totem').length >= 2, `wioska ${k}: totemy`);
+      sprawdz(a.stwory.szef === 'stary_malpolud' && a.stwory.czlonkowie.length > 0 && a.stwory.czlonkowie.every((q) => q === 'malpolud' || q === 'malpolud_miotacz'), `wioska ${k}: mieszkańcy`);
+      for (const b of a.bramy) sprawdz(!a.rekwizyty.some((q) => q.rodzaj === 'totem' && Math.abs((q.x - b.x) * -b.ny + (q.y - b.y) * b.nx) < b.szer / 2 && Math.hypot(q.x - b.x, q.y - b.y) < b.szer / 2), `wioska ${k}: totem w bramie`);
+    }
+    if (c) {
+      gniazda++;
+      sprawdz(!c.pale.length && !c.sciany.length && !c.namioty.length && !c.ogniska.length, `gniazdo ${k}: bez obozu`);
+      sprawdz(Math.max(...c.obrys.map((v, i) => Math.abs(v - 60))) < 42 * M, `gniazdo ${k}: małe`);
+      sprawdz(c.stwory.szef === 'stara_chupacabra' && c.stwory.czlonkowie.length >= 3 && c.stwory.czlonkowie.length <= 6, `gniazdo ${k}: mieszkańcy ${c.stwory.czlonkowie.length}`);
+      sprawdz(c.rekwizyty.some((q) => q.rodzaj === 'kosci') && c.spawny.every((q) => !(c.glazy ?? []).some((g) => Math.hypot(g.x - q.x, g.y - q.y) < g.r)), `gniazdo ${k}: kości, nikt w głazie`);
+    }
+  }
+  sprawdz(wioski > 20 && gniazda > 20, `dżungla: ${wioski}/${gniazda}`);
+  console.log('wioski małpoludów:', wioski, 'gniazda chupacabr:', gniazda);
+}
+if (bledy) { console.error(`siedliska: ${bledy} błędów`); process.exit(1); }
 console.log('siedliska: OK');

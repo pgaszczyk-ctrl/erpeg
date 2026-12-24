@@ -5,7 +5,7 @@
 //  (Auyán-tepui przy Salto Ángel). Gra rysowała tam łąkę albo szary kamień. Mapa świata ma w małych przybliżeniach
 //  (do 7) warstwę `landcover` ze zdjęć satelitarnych, z dokładnością ok. 80 m. W strefie międzyzwrotnikowej:
 //   • tam, gdzie satelita widzi las, a kafelek nie jest zabudowany, POD wszystkim innym leży las,
-//   • wielki obszar skał, który satelita widzi jako las, to zarośla (da się po nich chodzić). Małe skały zostają.
+//   • wielki obszar skał, który satelita widzi jako las, to też las (właściciel, 24.12.2026: płaskowyż ma być gęstą dżunglą). Małe skały zostają.
 //  Dokładniejsze dane OSM (woda, pola, piaski, wsie) zawsze przykrywają tę warstwę. Poza tropikami nic się nie zmienia.
 //  Bez Phasera i DOM. Test: node scripts/tests/dzungla.mjs
 // ============================================================================

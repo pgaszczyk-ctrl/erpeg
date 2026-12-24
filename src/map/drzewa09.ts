@@ -22,7 +22,7 @@ const REGULY: Partial<Record<Rodzaj, Regula>> = {
   trawa: { odstep: 16, gestosc: 0.17, ochrona: 'ozdobne', wagi: [['lipa', 0.3], ['brzoza', 0.3], ['krzak', 0.4]] },
 };
 /** Bliżej wody (gatunki_osm.json biomy.przyWodzieZamien). */
-const PRZY_WODZIE: Record<string, string> = { dab: 'olcha', buk: 'olcha', lipa: 'wierzba', sosna: 'olcha' };
+const PRZY_WODZIE: Record<string, string> = { lapacho: 'figowiec', lapacho_rozowe: 'figowiec', tropikalne: 'figowiec', dab: 'olcha', buk: 'olcha', lipa: 'wierzba', sosna: 'olcha' };
 /** Kratka losowania (px generatora); gęstość reguły przeliczona na nią. */
 const KRATKA = 12;
 /** Kępy i polany (gatunki_osm.json kepy: szum w skali 120 px mapy, poniżej progu polana). */
@@ -110,7 +110,8 @@ function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, 
     let g = losuj(reg.wagi, hash(kx, ky, 504));
     // Skraj lasu: częściej krzaki.
     if (reg.skraj && g !== 'krzak' && [[32, 0], [-32, 0], [0, 32], [0, -32]].some(([dx, dy]) => rodzajW(x + dx, y + dy) !== r) && hash(kx, ky, 505) < 0.4) g = 'krzak';
-    g = wedlugKlimatu(g, klimat, r!, hash(kx, ky, 508));
+    if (klimat.startsWith('tropik')) g = tropikalny(klimat, r!, hash(kx, ky, 508), kepa);
+    else g = wedlugKlimatu(g, klimat, r!, hash(kx, ky, 508));
     if (sad) {
       const u = hash(Math.floor(kx / 32), ky, 512);
       g = u < 0.55 ? 'jablon' : u < 0.8 ? 'sliwa' : 'grusza';
@@ -156,17 +157,37 @@ function wedlugKlimatu(g: string, klimat: string, r: Rodzaj, u: number): string 
       if (g === 'swierk' || g === 'sosna') return u < 0.5 ? 'palma' : 'jalowiec';
       if (lisciaste) return u < 0.55 ? 'palma' : u < 0.75 ? 'krzak_kwitnacy' : g;
       return g;
-    // Między zwrotnikami (dzungla.ts): palmy i rozłożyste liściaste, bez świerków, sosen, brzóz i jałowców.
-    case 'tropik':
-      if (g === 'swierk' || g === 'sosna') return u < 0.6 ? 'palma' : 'buk';
-      if (lisciaste) return u < 0.45 ? 'palma' : u < 0.6 ? 'krzak_kwitnacy' : g === 'brzoza' ? 'dab' : g;
-      return g;
     case 'polnoc':
       if (g === 'dab' || g === 'buk' || g === 'lipa') return u < 0.5 ? 'brzoza' : 'swierk';
       return g;
     default:
       return g;
   }
+}
+
+/**
+ * Dżungla (właściciel, 24.12.2026: „nie tylko palmy, więcej różnorodnych drzew, liany”): między zwrotnikami cały las
+ * ma własny skład gatunków. Liczba i miejsca drzew zostają; zmienia się tylko, co rośnie. Skład zależy też od kępy
+ * (ten sam szum co polany), więc gdzieniegdzie jest więcej bambusa albo palm. Sawanna Afryki ma akacje.
+ */
+const DZUNGLA_WAGI: Partial<Record<Rodzaj, [string, number][]>> = {
+  las_lisciasty: [['tropikalne', 0.2], ['kapok', 0.09], ['figowiec', 0.09], ['palma', 0.12], ['cekropia', 0.1], ['paprotnik', 0.1],
+    ['lapacho', 0.03], ['lapacho_rozowe', 0.03], ['krzak_banan', 0.1], ['krzak_lisc', 0.1], ['krzak_bambus', 0.04]],
+  zarosla: [['krzak_lisc', 0.32], ['krzak', 0.18], ['krzak_kwitnacy', 0.07], ['krzak_banan', 0.1], ['paprotnik', 0.13], ['cekropia', 0.08], ['tropikalne', 0.07], ['palma', 0.05]],
+  mokradlo: [['figowiec', 0.3], ['palma', 0.25], ['krzak_bambus', 0.15], ['krzak_lisc', 0.2], ['paprotnik', 0.1]],
+  park: [['palma', 0.35], ['lapacho', 0.12], ['lapacho_rozowe', 0.12], ['tropikalne', 0.2], ['figowiec', 0.09], ['krzak_kwitnacy', 0.12]],
+  cmentarz: [['palma', 0.4], ['figowiec', 0.2], ['tropikalne', 0.2], ['krzak_kwitnacy', 0.2]],
+  trawa: [['palma', 0.3], ['tropikalne', 0.15], ['lapacho', 0.05], ['lapacho_rozowe', 0.05], ['krzak_banan', 0.15], ['krzak_lisc', 0.3]],
+  laka: [['jablon', 0.3], ['sliwa', 0.15], ['grusza', 0.1], ['krzak_banan', 0.45]],
+};
+const SAWANNA_WAGI: [string, number][] = [['akacja', 0.38], ['krzak', 0.34], ['krzak_kwitnacy', 0.08], ['palma', 0.08], ['tropikalne', 0.12]];
+function tropikalny(klimat: string, r: Rodzaj, u: number, kepa: number): string {
+  if (klimat === 'tropik-afryka' && (r === 'zarosla' || r === 'trawa')) return losuj(SAWANNA_WAGI, u);
+  const wagi = DZUNGLA_WAGI[r === 'las_iglasty' ? 'las_lisciasty' : r]!;
+  // Zakątki: gaj bambusa i gaj palm zamiast równej mieszanki wszędzie.
+  if (r === 'las_lisciasty' && kepa > 0.7 && u < 0.45) return u < 0.3 ? 'krzak_bambus' : 'palma';
+  if (r === 'las_lisciasty' && kepa > 0.36 && kepa < 0.42 && u < 0.35) return 'palma';
+  return losuj(wagi, u);
 }
 
 function losuj(wagi: [string, number][], u: number) {

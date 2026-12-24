@@ -79,6 +79,11 @@ export const STWORY: { id: string; nazwa: string; exp: number; gdzie: string }[]
   { id: 'sep', nazwa: 'Sęp szaropióry', exp: 16, gdzie: 'otwarte suche tereny' },
   { id: 'sniezny_wilk', nazwa: 'Śnieżny wilk', exp: 12, gdzie: 'chłodne lasy, gdy leży śnieg' },
   { id: 'waz_pnaczowy', nazwa: 'Wąż pnączowy', exp: 20, gdzie: 'wilgotne ciepłe lasy (Azja, Afryka, Ameryka Łacińska)' },
+  { id: 'malpolud', nazwa: 'Małpolud', exp: 24, gdzie: 'dżungla Ameryki, Azji i Oceanii – wioski małpoludów' },
+  { id: 'malpolud_miotacz', nazwa: 'Miotacz kokosów', exp: 22, gdzie: 'dżungla – wioski małpoludów' },
+  { id: 'stary_malpolud', nazwa: 'Srebrnogrzbiety wódz (elita)', exp: 100, gdzie: 'serce wioski małpoludów' },
+  { id: 'chupacabra', nazwa: 'Chupacabra', exp: 24, gdzie: 'dżungla obu Ameryk – gniazda chupacabr' },
+  { id: 'stara_chupacabra', nazwa: 'Matka chupacabr (elita)', exp: 75, gdzie: 'środek gniazda chupacabr' },
   { id: 'trzcinowy_lowca', nazwa: 'Trzcinowy łowca', exp: 36, gdzie: 'brzegi rzek w ciepłych regionach' },
   { id: 'krab_brzegowy', nazwa: 'Krab brzegowy', exp: 18, gdzie: 'morskie wybrzeże' },
   { id: 'szronowy_upior', nazwa: 'Szronowy upiór', exp: 48, gdzie: 'krypty i jaskinie na północy albo zimą' },
@@ -180,6 +185,11 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
   sep: [{ co: 'pioro_sepa', ile: 2, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   sniezny_wilk: [{ co: 'futro_sniezne', ile: 1, szansa: 55 }, { co: 'kiel', ile: 1, szansa: 30 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   waz_pnaczowy: [{ co: 'skora_weza', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
+  malpolud: [{ co: 'zloto', ile: 9, szansa: 70 }, { co: 'drewno', ile: 1, szansa: 35 }, { co: 'mikstura', ile: 1, szansa: 4 }],
+  malpolud_miotacz: [{ co: 'zloto', ile: 8, szansa: 70 }, { co: 'sliwka', ile: 2, szansa: 40 }, { co: 'mikstura', ile: 1, szansa: 4 }],
+  stary_malpolud: [{ co: 'zloto', ile: 45, szansa: 100 }, { co: 'kiel', ile: 2, szansa: 70 }, { co: 'mikstura', ile: 1, szansa: 40 }, { co: 'los_skorzana_zbroja', ile: 1, szansa: 6 }],
+  chupacabra: [{ co: 'kiel', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 4 }],
+  stara_chupacabra: [{ co: 'kiel', ile: 3, szansa: 100 }, { co: 'pazur_szpona', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 35 }],
   trzcinowy_lowca: [{ co: 'luska_trzcinowa', ile: 1, szansa: 65 }, { co: 'mikstura', ile: 1, szansa: 6 }],
   krab_brzegowy: [{ co: 'skorupa_kraba', ile: 1, szansa: 60 }, { co: 'mikstura', ile: 1, szansa: 3 }],
   szronowy_upior: [{ co: 'szronowy_krysztal', ile: 1, szansa: 55 }, { co: 'mikstura', ile: 1, szansa: 10 }],
@@ -206,7 +216,7 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
 
 /** Co wypadło z jednego stworka (każdy wiersz losowany osobno); null = ani panelu, ani łupu domyślnego. */
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
-export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak', 'gekon_cierniowy', 'jezozwierz', 'kamiennik', 'kozica', 'szpon_stepowy', 'sep', 'sniezny_wilk', 'waz_pnaczowy', 'trzcinowy_lowca', 'krab_brzegowy']);
+export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak', 'gekon_cierniowy', 'jezozwierz', 'kamiennik', 'kozica', 'szpon_stepowy', 'sep', 'sniezny_wilk', 'waz_pnaczowy', 'trzcinowy_lowca', 'krab_brzegowy', 'chupacabra', 'stara_chupacabra']);
 
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {

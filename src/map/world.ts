@@ -484,8 +484,8 @@ function worldLoader(map: CityMap): WorldLoader {
       const kind = LANDUSE[String(f.properties.kind)];
       if (!kind || f.type !== 3) return;
       polygons(f).forEach((poly, j) => {
-        const zarosla = kind === 'rock' && zarosnietaSkala(las, poly[0].map((q) => [q.x / f.extent, q.y / f.extent]));
-        out.a.push([idOf(0, i * 8 + (j & 7)), zarosla ? 'scrub' : kind, ...poly.map((r) => flat(r.map(pr)))]);
+        const zarosnieta = kind === 'rock' && zarosnietaSkala(las, poly[0].map((q) => [q.x / f.extent, q.y / f.extent]));
+        out.a.push([idOf(0, i * 8 + (j & 7)), zarosnieta ? 'forest' : kind, ...poly.map((r) => flat(r.map(pr)))]);
       });
     });
     each('water', (f, i, pr) => {

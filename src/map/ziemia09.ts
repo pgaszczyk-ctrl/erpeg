@@ -463,12 +463,13 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     return r === 'sad' ? 'laka' : r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
   };
   const obraz = nowy(N, N);
-  const opPodloza = { klimat: z.klimat, odl, miasto };
+  const dzungla = !!z.tropik && z.klimat !== 'suchy';
+  const opPodloza = { klimat: z.klimat, odl, miasto, dzungla };
   malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
   okruchy(obraz, X0, Y0, rodzajW);
   if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
   const trzciny = malujWode(obraz, X0, Y0, rodzajW);
-  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
+  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto, dzungla)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
   malujGroby(obraz, X0, Y0, N, rodzajW);
@@ -537,7 +538,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   }
   if (z.szron) oszronPodloze(obraz, X0, Y0, rodzajW, z.szron);
   // Light the snow too. On steep faces snow stays on shelves and in cracks.
-  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
+  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW, dzungla);
   const para: [number, number][] = [];
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
@@ -583,11 +584,13 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Wielkie obozy (placki): w środku zostaje co trzecie drzewo między wydeptanymi plackami (klepisko i tak go nie ma).
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
-  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.tropik ? 'tropik' : z.klimat ?? 'umiarkowany', (x, y) =>
+  // Tropiki mają własne gatunki (drzewa09.ts), poza pustynią i półpustynią.
+  const klimatDrzew = !dzungla ? z.klimat ?? 'umiarkowany' : z.klimat === 'afryka' ? 'tropik-afryka' : 'tropik';
+  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, klimatDrzew, (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
     (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
   const profile=z.profil;
-  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const))) : wszystkieDrzewa;
+  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const),dzungla?0.45:1)) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
   if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce, z.osobnePnie);

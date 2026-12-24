@@ -23,7 +23,7 @@ if (!process.argv[2]) console.log(CUDA.length, 'cudów w', new Set(CUDA.map((c) 
 if (process.env.SPIS && !process.argv[2]) {
   const kraje = new Intl.DisplayNames(['pl'], { type: 'region' });
   const md = [`# Cuda świata – ${CUDA.length} miejsc do zdobycia`, '',
-    'Każde miejsce to osobne osiągnięcie: wystarczy dojść w jego pobliże. Spis powstaje z `src/content/cudaSwiata.ts` (`SPIS=1 node scripts/tests/cuda-swiata.mjs`), nie poprawiać go ręcznie.',
+    'Każde miejsce to osobne osiągnięcie: wystarczy dojść w jego pobliże, nagroda to 300 punktów doświadczenia. Spis powstaje z `src/content/cudaSwiata.ts` (`SPIS=1 node scripts/tests/cuda-swiata.mjs`), nie poprawiać go ręcznie.',
     'Kolumna „z ilu metrów” mówi, jak blisko trzeba podejść. Miejsca święte i zamknięte liczą się z punktu widokowego. Link pokazuje dokładny punkt.', ''];
   for (const [rodzaj, r] of Object.entries(RODZAJE_CUDOW)) {
     const l = CUDA.filter((c) => c.rodzaj === rodzaj);

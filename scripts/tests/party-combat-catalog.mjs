@@ -10,7 +10,7 @@ import {dokladnyProg} from '../../src/content/progresja.ts';
 
 const monsters = readFileSync('src/objects/Slime.ts','utf8');
 const rows = [...monsters.matchAll(/^  (\w+): \{.*? hp: (\d+),.*?chaseSpeed: (\d+),.*?damage: ([\d.]+),/gm)];
-if (rows.length !== 71) throw Error('Review ENEMY_KINDS');
+if (rows.length !== 76) throw Error('Review ENEMY_KINDS');
 function values(name, data) {
   console.log('insert into party_d02_private.'+name+' values');
   console.log(data.map(row=>'  ('+row.map(x=>typeof x==='number'?x:"'"+(typeof x==='string'?x:JSON.stringify(x)).replaceAll("'","''")+"'").join(',')+')').join(',\n')+';');

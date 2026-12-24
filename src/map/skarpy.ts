@@ -25,7 +25,7 @@ type Grid=NonNullable<ReturnType<typeof profil>>;
 
 // Discard only decoration, with the same decision on both sides of a chunk seam.
 // Keep trees on plateaus. Open up sight lines through hollows and across banks.
-export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:number){
+export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:number,sila=1){
   const {step,w,pad,z,scale}=p;
   const k=(pad+Math.round(y/(step*2)))*w+pad+Math.round(x/(step*2));
   if(!Number.isFinite(z[k]))return true;
@@ -36,7 +36,7 @@ export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:num
   }
   const bank=clamp((slope-.065)/.17), valley=clamp((rise-2)/4.5);
   const gap=.94*bank+.65*valley*(1-bank);
-  return noise(worldX+321,worldY-47)>=gap;
+  return noise(worldX+321,worldY-47)>=gap*sila;
 }
 
 // Continuous piecewise planar noise. The intersections are straight edges, not circles.
@@ -67,7 +67,7 @@ function stone(x:number,y:number,t:number) {
 
 /** Ground and snow share the same light. Walls, tree trunks and shadows come later. */
 export function skarpy(p:Grid,px:Uint32Array,n:number,
-  x0:number,y0:number,kind:(x:number,y:number)=>string|null) {
+  x0:number,y0:number,kind:(x:number,y:number)=>string|null, dzungla=false) {
   const {w,z,step,scale,pad}=p, d=step*2;
   const shade=new Float32Array(z.length).fill(1),cliff=new Float32Array(z.length);
   const altitude=new Float32Array(z.length);
@@ -148,6 +148,8 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
             if(grain<.15 && cut<.52)br*=.79;
             if(grain>.79 && cut>.45)br*=1.12;
             mix=face*strength*(snowy?.77:.95);
+            // Jungle banks (owner, 24 Dec 2026): roots and moss hold the earth, bare soil shows only in the gullies.
+            if(dzungla && r!=='skala' && r!=='piasek')mix*=grain>.62 || cut>.78 ? .5 : .16;
           }
         }else mix=0;
         // Preserve detail on lit snow instead of clipping the whole sun-facing slope to white.

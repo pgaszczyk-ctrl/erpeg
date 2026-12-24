@@ -28,6 +28,8 @@ export type RodzajWroga = 'glut' | 'wielki_glut' | 'bandyta' | 'smok' | 'driada'
   | 'rabus_zabijaka' | 'rabus_rewolwerowiec' | 'rabus_dynamitard' | 'rabus_herszt'
   // Forty Brazylii: Kajmanie Bractwo.
   | 'kajman_straznik' | 'kajman_harpunnik' | 'kajman_mulowy' | 'kajman_stary'
+  // Dżungla (24.12.2026): obóz małpoludów i gniazdo chupacabr.
+  | 'malpolud' | 'malpolud_miotacz' | 'stary_malpolud' | 'chupacabra' | 'stara_chupacabra'
   | 'borowy' | 'baba_wodna' | 'poludnica' | 'licho';
 
 /**
