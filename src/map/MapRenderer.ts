@@ -1,4 +1,5 @@
 import { DZUNGLA } from './dzungla';
+import { floraKawalka, maFlore } from './flora';
 import { Wyrobiska } from './lotniska/wyrobisko'
 import { mapyPortow } from '../porty/registry'
 import { CrossingView } from "./CrossingView";
@@ -1274,7 +1275,8 @@ export class MapRenderer {
       }
       g.fill('evenodd');
     } : null, x0, y0, CHUNK, perony.filter((p) => p.ring.length).map((p) => p.ring), siedl);
-    const strefy = m.terrain ? strefyGor(m.terrain, kinds, x0, y0) : undefined;
+    // World maps know what grows there from the satellite, so no treeline is guessed from the height.
+    const strefy = m.terrain && !maFlore(m) ? strefyGor(m.terrain, kinds, x0, y0) : undefined;
     const szlaki = m.terrain ? this.szlakiGor(wide.lines, x0, y0) : undefined;
     // Tracks (rail and tram) cut to the chunk with a margin, in generator pixels.
     const tory: number[][] = [];
@@ -1366,7 +1368,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, tropik: !!llKlimat && Math.abs(llKlimat.lat) < DZUNGLA.zwrotnik, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, flora: floraKawalka(m, x0 - 24, y0 - 24, x0 + CHUNK + 24, y0 + CHUNK + 24, GEN_DOTS), tropik: !!llKlimat && Math.abs(llKlimat.lat) < DZUNGLA.zwrotnik, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */

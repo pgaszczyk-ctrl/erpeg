@@ -1,14 +1,15 @@
-// Podgląd drzew dżungli (bez gry), kolumny = gatunki, wiersze = pokroje: node node_modules/rolldown/bin/cli.mjs scripts/podglad-dzungli.ts --file .cache/dzungla.mjs --format esm --platform node && node .cache/dzungla.mjs wynik.png
+// Podgląd drzew dżungli (bez gry), kolumny = gatunki, wiersze = pokroje: node node_modules/rolldown/bin/cli.mjs scripts/podglad-dzungli.ts --file .cache/dzungla.mjs --format esm --platform node && node .cache/dzungla.mjs wynik.png [gatunki,po,przecinku] [pora]
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { drzewo } from '../src/gen/drzewa';
 const out = process.argv[2];
-const GAT = ['kapok', 'tropikalne', 'figowiec', 'cekropia', 'lapacho', 'lapacho_rozowe', 'paprotnik', 'palma', 'akacja', 'krzak_banan', 'krzak_lisc', 'krzak_bambus'];
+const PORA = (process.argv[4] ?? 'lato') as 'lato';
+const GAT = process.argv[3] ? process.argv[3].split(',') : ['kapok', 'tropikalne', 'figowiec', 'cekropia', 'lapacho', 'lapacho_rozowe', 'paprotnik', 'palma', 'akacja', 'krzak_banan', 'krzak_lisc', 'krzak_bambus'];
 const POKROJE = [2, 5, 8];
 const CW = 86, CH = 112, W = CW * GAT.length, H = CH * POKROJE.length;
 const px = new Uint32Array(W * H).fill(0xff2f5a3c);
 POKROJE.forEach((p, row) => GAT.forEach((g, i) => {
-  const d = drzewo(g, 1000 + p * 77 + g.length * 13, undefined, 'lato', p);
+  const d = drzewo(g, 1000 + p * 77 + g.length * 13, undefined, PORA, p);
   const ox = i * CW + Math.floor((CW - d.korona.w) / 2), oy = row * CH + CH - d.korona.h;
   for (const L of [d.pien, d.korona]) for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const c = L.px[y * L.w + x], X = ox + x, Y = oy + y;

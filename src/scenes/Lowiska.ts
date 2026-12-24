@@ -1,3 +1,4 @@
+import { floraW, maFlore } from '../map/flora';
 import { czas as czasSwiata, stan, oznacz, zaplacono } from '../balans/pamiec';
 import { klucz } from '../balans/rozliczenie';
 // ============================================================================
@@ -276,7 +277,10 @@ export class Lowiska {
 
   /** Wilgotne tropiki, w których żyje ktoś z dżungli (małpoludy albo chupacabry). */
   private wDzungli(ll: { lat: number; lon: number } | null) {
-    if (!ll || !Number.isFinite(ll.lat) || Math.abs(ll.lat) >= OBSADA.lowiska.tropikiDo || stylRegionu(ll.lat, ll.lon).id === 'suchy') return false;
+    if (!ll || !Number.isFinite(ll.lat)) return false;
+    // Region przyrodniczy wie lepiej niż szerokość geograficzna (sawanna i suchy las to nie dżungla).
+    const f = maFlore(this.city) ? floraW(ll.lat, ll.lon) : null;
+    if (f ? !f.profil.dzungla : Math.abs(ll.lat) >= OBSADA.lowiska.tropikiDo || stylRegionu(ll.lat, ll.lon).id === 'suchy') return false;
     const kto = mieszkancyDzungli(ll.lon);
     return kto.malpoludy || kto.chupacabry;
   }

@@ -9,7 +9,8 @@
 
 import { lang } from '../i18n';
 import { PMTiles, type Source, type RangeResponse } from 'pmtiles';
-import { DZUNGLA, lasZSatelity, zarosnietaSkala } from './dzungla';
+import { DZUNGLA, pokrycieZSatelity, zarosnietaSkala } from './dzungla';
+import { PODKLAD, floraW, wczytajFlore } from './flora';
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { discoveryPlan } from './planOdkryc';
@@ -469,21 +470,40 @@ function worldLoader(map: CityMap): WorldLoader {
       for (let i = 0; i < l.length; i++) f(l.feature(i), i, pr);
     };
 
-    // The tropics: what the satellite sees as jungle, where OSM has nothing or one huge "bare rock" (dzungla.ts).
+    // The satellite first (dzungla.ts); in the tropics it also decides about one huge "bare rock" under forest.
     // Without that tile (test samples, no network) the map stays as OSM has it.
     const kd = 2 ** (Z - DZUNGLA.zoom);
-    const las = Math.abs(lat0) < DZUNGLA.zwrotnik
-      ? lasZSatelity(await kafelSwiata(DZUNGLA.zoom, Math.floor(tx / kd), Math.floor(ty / kd)).catch(() => null), Z, tx, ty) : [];
-    if (las.length && (layer('buildings')?.length ?? 0) <= DZUNGLA.maksBudynkow) {
-      const pr = proj(1);
-      // Below every OSM area of this tile (areas are painted by id); never the id of a needle forest (Podloze09).
-      const id = idOf(0, 0) - 1;
-      out.a.push([id % 3 ? id : id - 1, 'forest', ...las.map((r) => flat(r.map(([x, y]) => pr({ x, y }))))]);
+    const tropik = Math.abs(lat0) < DZUNGLA.zwrotnik, dziko = (layer('buildings')?.length ?? 0) <= DZUNGLA.maksBudynkow;
+    const [satelita] = await Promise.all([kafelSwiata(DZUNGLA.zoom, Math.floor(tx / kd), Math.floor(ty / kd)).catch(() => null), wczytajFlore((lat0 + lat1) / 2, (lon0 + lon1) / 2)]);
+    const zSatelity = (k: string) => pokrycieZSatelity(satelita, Z, tx, ty, k);
+    const lasSat = zSatelity('forest'), las = tropik ? lasSat : [];
+    {
+      // The whole world (owner, 24 Dec 2026: „najpierw satelita, potem osm”): what the satellite sees lies under every OSM
+      // area of this tile (areas are painted by id, so these ids are the lowest). Towns keep their lawns, not wild woods.
+      const pr = proj(1), id0 = idOf(0, 0) - 12, f = floraW((lat0 + lat1) / 2, (lon0 + lon1) / 2);
+      const dodaj = (k: number, kind: string, r: [number, number][][]) => { if (r.length) out.a.push([id0 + k, kind, ...r.map((q) => flat(q.map(([x, y]) => pr({ x, y }))))]); };
+      const golo = zSatelity('barren'), trawa = zSatelity('grassland'), krzaki = zSatelity('scrub');
+      const pusto = !lasSat.length && !golo.length && !trawa.length && !krzaki.length && !zSatelity('farmland').length;
+      const calosc: [number, number][][] = [[[0, 0], [1, 0], [1, 1], [0, 1]]];
+      if (f?.podklad === PODKLAD.gola) dodaj(0, 'bare', calosc);
+      else if (f?.podklad === PODKLAD.lod) dodaj(0, 'snow', calosc);
+      else if (pusto && dziko && f?.podklad === PODKLAD.las) dodaj(id0 % 3 ? 0 : 1, 'forest', calosc);
+      else if (pusto && dziko && f?.podklad === PODKLAD.krzewy) dodaj(0, 'scrub', calosc);
+      dodaj(2, 'grass', f?.podklad === PODKLAD.gola || f?.podklad === PODKLAD.lod ? [...trawa, ...zSatelity('farmland')] : []);
+      dodaj(3, 'bare', golo);
+      dodaj(4, 'snow', zSatelity('glacier'));
+      if (dziko) {
+        dodaj(5, 'scrub', krzaki);
+        // Never the id of a needle forest (Podloze09).
+        dodaj((id0 + 7) % 3 ? 7 : 8, 'forest', lasSat);
+      }
     }
     each('landuse', (f, i, pr) => {
       const kind = LANDUSE[String(f.properties.kind)];
       if (!kind || f.type !== 3) return;
       polygons(f).forEach((poly, j) => {
+        // A big unbuilt `park` is a national or nature park: its border says nothing about the ground.
+        if (kind === 'park' && dziko && Math.abs(areaOf(poly[0].map((q) => [q.x / f.extent, q.y / f.extent]))) > DZUNGLA.duzyPark) return;
         const zarosnieta = kind === 'rock' && zarosnietaSkala(las, poly[0].map((q) => [q.x / f.extent, q.y / f.extent]));
         out.a.push([idOf(0, i * 8 + (j & 7)), zarosnieta ? 'forest' : kind, ...poly.map((r) => flat(r.map(pr)))]);
       });

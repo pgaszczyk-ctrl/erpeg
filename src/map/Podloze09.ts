@@ -63,7 +63,9 @@ function rodzajObszaru(a: Area): Rodzaj09 {
     case 'plaza': return 'plac';
     case 'paved': return 'bruk';
     case 'sand': return 'piasek';
-    case 'rock': case 'glacier': return 'skala';
+    case 'rock': return 'skala';
+    case 'glacier': case 'snow': return 'lod';
+    case 'bare': return 'gola'; // satelita: goła ziemia (dzungla.ts)
     default: return 'trawa';
   }
 }

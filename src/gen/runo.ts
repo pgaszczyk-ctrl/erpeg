@@ -1,19 +1,19 @@
 // Runo: kępki trawy, wysoka trawa, trzciny, paprocie, kwiaty, kamienie, grzyby.
 // Rysowane od podstawy (x, y = punkt, z którego roślina wyrasta). `wiatr` = przesunięcie wierzchołka w px
 // (program liczy je z pogody i odległości od postaci; 0 = bez ruchu). Port `genTufts` z makiety.
+import { TRAWY, type OdmianaTrawy } from './ziemie';
 import { Obraz, hex, hash, szum, ustaw, mieszaj, OBRYS } from './wspolne';
 
-export type Runo = 'trawa_niska' | 'trawa_wysoka' | 'trzcina' | 'paproc' | 'wrzos' | 'kwiaty' | 'kamyk' | 'glaz' | 'grzyb' | 'lisc' | 'storczyk';
+export type Runo = 'trawa_niska' | 'trawa_wysoka' | 'trzcina' | 'paproc' | 'wrzos' | 'kwiaty' | 'kamyk' | 'glaz' | 'grzyb' | 'lisc' | 'storczyk'
+  /** Świat: okrągła poduszka spinifeksu, wysoka kępa (tussock), pióropusz ostnicy, suchy krzaczek, rozeta wysokogórska, wełnianka. */
+  | 'poduszka' | 'kepa' | 'ostnica' | 'chrust' | 'rozeta' | 'welnianka';
 
 const C = {
-  trawa: ['#3f6a2e', '#558039', '#70994a', '#8fb35c'].map(hex),
-  wysoka: ['#5c8a3c', '#6a9643', '#80a952', '#a4c264', '#c4bb6c'].map(hex),
   trzcina: ['#4a6530', '#5c7a38', '#7a9a48', '#5a3a24', '#7a5232'].map(hex),
   paproc: ['#2f5a2a', '#3f6a32', '#5a8a40', '#77a552'].map(hex),
   lisc: ['#143a24', '#1f5a32', '#2f7c40', '#58ac52'].map(hex),
   storczyk: ['#c84a8a', '#f0a0c8', '#f0c84a', '#e8623a'].map(hex),
   wrzos: ['#5a4a6a', '#8a5a9a', '#b07ac0'].map(hex),
-  kwiaty: ['#e05050', '#e8c84a', '#7a9ae8', '#f0f0f0', '#d97aa0'].map(hex),
   kamien: ['#4e4a50', '#6c676c', '#8a8488', '#a8a2a2'].map(hex),
   grzyb: ['#e9dcc0', '#7a4a2a', '#c8402a', '#f2f2f2'].map(hex),
 };
@@ -26,17 +26,17 @@ function zdzblo(o: Obraz, bx: number, by: number, h: number, lean: number, wiatr
   }
 }
 
-export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number, wiatr = 0) {
-  const r = (k: number) => hash(seed, k, 77);
+export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number, wiatr = 0, odm: OdmianaTrawy = 'zwykla') {
+  const r = (k: number) => hash(seed, k, 77), T = TRAWY[odm];
   switch (rodzaj) {
     case 'trawa_niska': {
       const n = 3 + Math.floor(r(0) * 3);
-      for (let b = 0; b < n; b++) zdzblo(o, x - 2 + b + Math.floor(r(b + 1) * 2), y, 3 + Math.floor(r(b + 5) * 4), (r(b + 9) - 0.5) * 3, wiatr * 0.6, C.trawa.slice(0, 3), C.trawa[3]);
+      for (let b = 0; b < n; b++) zdzblo(o, x - 2 + b + Math.floor(r(b + 1) * 2), y, 3 + Math.floor(r(b + 5) * 4), (r(b + 9) - 0.5) * 3, wiatr * 0.6, T.niska.slice(0, 3), T.niska[3]);
       break;
     }
     case 'trawa_wysoka': {
       const n = 4 + Math.floor(r(0) * 4);
-      for (let b = 0; b < n; b++) zdzblo(o, x - 3 + b + Math.floor(r(b + 1) * 2), y, 8 + Math.floor(r(b + 5) * 8), (r(b + 9) - 0.5) * 4, wiatr, C.wysoka.slice(0, 3), r(b + 13) < 0.35 ? C.wysoka[4] : C.wysoka[3]);
+      for (let b = 0; b < n; b++) zdzblo(o, x - 3 + b + Math.floor(r(b + 1) * 2), y, 8 + Math.floor(r(b + 5) * 8), (r(b + 9) - 0.5) * 4, wiatr, T.wysoka.slice(0, 3), r(b + 13) < 0.35 ? T.wysoka[4] : T.wysoka[3]);
       break;
     }
     case 'trzcina': {
@@ -78,10 +78,10 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
       break;
     }
     case 'kwiaty': {
-      const k = C.kwiaty[Math.floor(r(0) * C.kwiaty.length)];
+      const k = T.kwiaty[Math.floor(r(0) * T.kwiaty.length)];
       for (let b = 0; b < 3; b++) {
         const bx = x - 2 + b * 2, h = 3 + Math.floor(r(b + 1) * 3);
-        zdzblo(o, bx, y, h, (r(b + 4) - 0.5) * 2, wiatr * 0.6, [C.trawa[0], C.trawa[1]], k);
+        zdzblo(o, bx, y, h, (r(b + 4) - 0.5) * 2, wiatr * 0.6, [T.niska[0], T.niska[1]], k);
         ustaw(o, bx + Math.round((r(b + 4) - 0.5) * 2 + wiatr * 0.6) + 1, y - h + 1, mieszaj(k, hex('#ffffff'), 0.3));
       }
       break;
@@ -100,6 +100,46 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
       }
       break;
     }
+    case 'poduszka': { // kula sztywnych igieł, jasna z góry-lewej
+      const R = 5 + Math.floor(r(0) * 5);
+      for (let j = 0; j <= R * 1.3; j++) for (let i = -R; i <= R; i++) {
+        const u = i / R, v = (j - R * 0.55) / (R * 0.75);
+        if (u * u + v * v > 1 + (hash(x + i, y - j, 78) - 0.5) * 0.5) continue;
+        const sw = -u * 0.5 + v * 0.6 + (hash(x + i, y - j, 79) - 0.5) * 0.7;
+        ustaw(o, x + i, y - j, T.wysoka[sw > 0.55 ? 4 : sw > 0.15 ? 3 : sw > -0.3 ? 1 : 0]);
+      }
+      for (let b = 0; b < 5; b++) zdzblo(o, x - 3 + b + Math.floor(r(b + 1) * 2), y - R, 4 + Math.floor(r(b + 5) * 4), (r(b + 9) - 0.5) * 5, wiatr * 0.5, [T.wysoka[2]], T.wysoka[4]);
+      break;
+    }
+    case 'kepa': { // tussock: gęsty snop, który się rozkłada na boki
+      const n = 11 + Math.floor(r(0) * 6), H = 8 + r(1) * 7;
+      for (let b = 0; b < n; b++) { const u = (b + 0.5) / n * 2 - 1; zdzblo(o, x + Math.round(u * 3), y - Math.round((1 - Math.abs(u)) * 1.5), Math.round(H * (1 - Math.abs(u) * 0.4) * (0.8 + r(b + 5) * 0.35)), u * 7.5 + (r(b + 30) - 0.5) * 2, wiatr * 0.8, [T.wysoka[0], T.wysoka[u < 0 ? 2 : 1]], T.wysoka[u < 0.2 ? 4 : 3]); }
+      break;
+    }
+    case 'ostnica': { // cienkie źdźbła ze srebrnym piórem
+      for (let b = 0; b < 5; b++) {
+        const h = 9 + Math.floor(r(b + 5) * 7), lean = 2 + (r(b + 9) - 0.3) * 5, bx = x - 3 + b + Math.floor(r(b + 1) * 2);
+        zdzblo(o, bx, y, h, lean, wiatr * 1.4, T.wysoka.slice(0, 3), T.wysoka[4]);
+        for (let q = 0; q < 4; q++) ustaw(o, bx + Math.round((lean + wiatr * 1.4) * (1 - q / h)) + 1, y - h + 1 + q, T.wysoka[q % 2 ? 3 : 4]);
+      }
+      break;
+    }
+    case 'chrust': { // suchy, kolczasty krzaczek półpustyni
+      const K = ['#4a3a2a', '#6b563c', '#8d7753', T.wysoka[1]].map((c) => (typeof c === 'string' ? hex(c) : c));
+      for (let b = 0; b < 8; b++) { const u = b / 7 * 2 - 1, h = 5 + Math.floor((1 - Math.abs(u)) * 4 + r(b + 1) * 3); zdzblo(o, x + Math.round(u), y, h, u * 6, wiatr * 0.2, [K[0], K[1]], K[r(b + 9) < 0.55 ? 3 : 2]); if (h > 6) ustaw(o, x + Math.round(u * 4), y - h + 3, K[3]); }
+      break;
+    }
+    case 'rozeta': { // srebrzysta rozeta wysokich gór (espeletia, starzec), czasem z żółtym kwiatostanem
+      const K = ['#4c5a44', '#74836a', '#a3b097', '#cfd7c2'].map(hex);
+      for (let b = 0; b < 11; b++) { const a = (b / 10 - 0.5) * 3.3, d = 6 + r(b) * 2; for (let j = 1; j <= d; j++) ustaw(o, x + Math.round(Math.sin(a) * j), y - 2 - Math.round(Math.cos(a) * j * 0.8), K[j === Math.floor(d) ? 1 : a < 0 ? 3 : 2]); }
+      if (r(20) < 0.4) for (let j = 0; j < 7; j++) ustaw(o, x + (j > 4 ? j - 5 : 0), y - 6 - j, j > 3 ? hex('#e8c84a') : K[1]);
+      ustaw(o, x, y, K[0]); ustaw(o, x, y - 1, K[0]);
+      break;
+    }
+    case 'welnianka': { // tundra i torfowisko: białe puchate główki
+      for (let b = 0; b < 3; b++) { const h = 5 + Math.floor(r(b + 1) * 4), l = (r(b + 4) - 0.5) * 3, bx = x - 2 + b * 2; zdzblo(o, bx, y, h, l, wiatr * 0.8, T.niska.slice(0, 2), hex('#f4f4ee')); const tx = bx + Math.round(l + wiatr * 0.8); ustaw(o, tx + 1, y - h + 1, hex('#ffffff')); ustaw(o, tx, y - h, hex('#ffffff')); ustaw(o, tx + 1, y - h + 2, hex('#cfd0c6')); }
+      break;
+    }
     case 'grzyb': {
       const czerw = r(0) < 0.3;
       ustaw(o, x, y, C.grzyb[0]); ustaw(o, x, y - 1, C.grzyb[0]);
@@ -114,7 +154,21 @@ export function runo(o: Obraz, x: number, y: number, rodzaj: Runo, seed: number,
 /** Deep-grass threshold of the patch noise for built-up share m (0 = open country, 1 = town). */
 export const progWysokiej = (m: number) => 0.439 + (0.592 - 0.439) * m;
 
-export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
+export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number; odm?: OdmianaTrawy }
+
+/** Co rośnie w trawie danej odmiany na otwartym terenie: [próg losu rosnąco, roślina]; w płatach głębokiej trawy szanse × 2. */
+const RUNO_ODMIAN: Partial<Record<OdmianaTrawy, [number, Runo][]>> = {
+  islandzka: [[0.045, 'trawa_niska'], [0.062, 'kwiaty'], [0.0645, 'welnianka'], [0.069, 'kamyk']],
+  tundra: [[0.05, 'trawa_niska'], [0.063, 'wrzos'], [0.067, 'welnianka'], [0.076, 'kwiaty'], [0.084, 'kamyk']],
+  srodziemna: [[0.06, 'trawa_niska'], [0.09, 'trawa_wysoka'], [0.1, 'kwiaty'], [0.108, 'chrust'], [0.114, 'kamyk']],
+  step: [[0.05, 'ostnica'], [0.1, 'trawa_wysoka'], [0.125, 'trawa_niska'], [0.13, 'kwiaty'], [0.133, 'kamyk']],
+  preria: [[0.17, 'trawa_wysoka'], [0.2, 'trawa_niska'], [0.212, 'kwiaty']],
+  sawanna: [[0.12, 'trawa_wysoka'], [0.15, 'kepa'], [0.18, 'trawa_niska'], [0.183, 'chrust']],
+  spinifex: [[0.017, 'poduszka'], [0.026, 'trawa_niska'], [0.029, 'chrust'], [0.032, 'kamyk']],
+  kepowa: [[0.045, 'kepa'], [0.07, 'trawa_niska'], [0.073, 'kwiaty'], [0.078, 'kamyk']],
+  alpejska: [[0.08, 'trawa_niska'], [0.1, 'kwiaty'], [0.108, 'kamyk']],
+  polpustynna: [[0.012, 'chrust'], [0.03, 'trawa_niska'], [0.034, 'kamyk']],
+};
 
 /**
  * Rozsiewa runo w prostokącie świata – deterministycznie (ten sam wynik na każdym telefonie i w każdym kawałku).
@@ -122,7 +176,7 @@ export interface Kepka { x: number; y: number; rodzaj: Runo; seed: number }
  * łąka gęsta i wysoka; las: paprocie i grzyby. Trzciny przy wodzie dodaje malujWode().
  * Zwraca listę od góry do dołu (gra rysuje je jako małe sprite'y z wiatrem albo maluje w kawałek).
  */
-export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number, dzungla = false): Kepka[] {
+export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => string | null, miasto?: (x: number, y: number) => number, dzungla: boolean | ((x: number, y: number) => boolean) = false, odmW?: (x: number, y: number) => OdmianaTrawy, dodatek?: (x: number, y: number, k: string, los: number) => Runo | null): Kepka[] {
   const out: Kepka[] = [];
   const krok = 3, sx = Math.ceil(x0 / krok) * krok, sy = Math.ceil(y0 / krok) * krok;
   for (let y = sy; y < y0 + h; y += krok) for (let x = sx; x < x0 + w; x += krok) {
@@ -130,23 +184,28 @@ export function posiejRuno(x0: number, y0: number, w: number, h: number, rodzajW
     const hh = hash(x, y, 9), seed = (x * 7919 + y * 104729) | 0;
     const wys = szum(x / 60 + 2, y / 60 + 7); // plamy wysokiej trawy
     let r: Runo | null = null;
+    const odm = odmW?.(x, y) ?? 'zwykla', RO = k === 'trawa' && (!miasto || miasto(x, y) < 0.7) ? RUNO_ODMIAN[odm] : undefined;
     // Poszycie dżungli: szerokie liście i paprocie w gęstych płatach, między nimi prześwity; storczyki.
-    if (dzungla && (k === 'las_lisciasty' || k === 'las_iglasty' || k === 'zarosla')) {
+    if ((typeof dzungla === 'function' ? dzungla(x, y) : dzungla) && (k === 'las_lisciasty' || k === 'las_iglasty' || k === 'zarosla')) {
       const g = szum(x / 34 + 11, y / 34 + 5) > 0.46 ? 1 : 0.35;
       r = hh < 0.055 * g ? 'lisc' : hh < 0.13 * g ? 'paproc' : hh < 0.18 * g ? 'trawa_niska' : hh > 0.9965 ? 'storczyk' : hh > 0.995 ? 'grzyb' : null;
+    } else if (RO) {
+      const m = wys > 0.55 ? hh / 1.9 : hh;
+      for (const [p, q] of RO) if (m < p) { r = q; break; }
     } else if (k === 'trawa' || k === 'park') {
       // Outside towns (meadows, verges) about 60 % of the grass is deep (owner, 7 Dec 2026: „rób taką częściej, jest
       // bardzo ładna”; was 40 % since 29 Nov), town lawns about 35 % (was a quarter). szum > 0.439 covers 60 % of the
       // land, > 0.592 about 35 %. Must stay identical to trawaWysoka() below (the hero sinks into it, trawaPrzod.ts).
       const m = k === 'trawa' && miasto ? miasto(x, y) : 1;
       if (wys > progWysokiej(m) && k === 'trawa') r = hh < 0.16 + 0.2 * (1 - m) ? 'trawa_wysoka' : hh < 0.2 + 0.2 * (1 - m) ? 'trawa_niska' : null;
-      else r = hh < 0.075 ? 'trawa_niska' : hh < 0.079 ? 'kwiaty' : hh < 0.081 ? 'kamyk' : null;
+      else r = hh < 0.075 ? 'trawa_niska' : hh < 0.075 + 0.004 * TRAWY[odm].kwitnie ? 'kwiaty' : hh < 0.077 + 0.004 * TRAWY[odm].kwitnie ? 'kamyk' : null;
     } else if (k === 'laka') r = hh < 0.2 ? 'trawa_wysoka' : hh < 0.27 ? 'trawa_niska' : hh < 0.295 ? 'kwiaty' : null;
     else if (k === 'zarosla' || k === 'mokradlo') r = hh < 0.14 ? (k === 'mokradlo' && hh < 0.06 ? 'trzcina' : 'trawa_wysoka') : null;
     else if (k === 'las_lisciasty') r = hh < 0.02 ? 'paproc' : hh < 0.024 ? 'grzyb' : hh < 0.03 ? 'trawa_niska' : null;
     else if (k === 'las_iglasty') r = hh < 0.012 ? 'paproc' : hh < 0.018 ? 'wrzos' : hh < 0.021 ? 'grzyb' : null;
     else if (k === 'cmentarz') r = hh < 0.04 ? 'trawa_niska' : null;
-    if (r) out.push({ x: x + Math.floor(hash(x, y, 10) * krok), y, rodzaj: r, seed });
+    if (!r && dodatek) r = dodatek(x, y, k, hh);
+    if (r) out.push(odm === 'zwykla' ? { x: x + Math.floor(hash(x, y, 10) * krok), y, rodzaj: r, seed } : { x: x + Math.floor(hash(x, y, 10) * krok), y, rodzaj: r, seed, odm });
   }
   return out;
 }

@@ -2,7 +2,7 @@
 // Port `buildCrown` z makiety, przeskalowany do docelowej wielkości (duży dąb ok. 96×112 px).
 import { Obraz, nowy, hex, rng, hash, ustaw, wez, OBRYS, obrysuj, mieszaj } from './wspolne';
 
-export type Ksztalt = 'kepy' | 'pietra' | 'zwisajaca' | 'kolumna' | 'plaska' | 'palma' | 'swiecznik' | 'liscie' | 'bambus';
+export type Ksztalt = 'kepy' | 'pietra' | 'zwisajaca' | 'kolumna' | 'plaska' | 'palma' | 'swiecznik' | 'liscie' | 'bambus' | 'kaktus' | 'rozeta';
 export type Kora = 'braz' | 'szary' | 'brzoza' | 'rudy' | 'ciemny';
 
 export interface Gatunek {
@@ -47,6 +47,21 @@ const L = {
   cekropia: ['#2c4c33', '#3f6b42', '#5a8d52', '#82b068', '#b3d189'],
   akacja: ['#33451f', '#4b612a', '#677f36', '#889f48', '#adbd64'],
   banan: ['#2a5220', '#3d7428', '#589a34', '#80c046', '#b0dc66'],
+  // Świat (24.12.2026): barwy gatunków spoza Polski.
+  klon: ['#26452a', '#386331', '#4f823c', '#6da04a', '#95c264'],
+  modrzew: ['#2f4d2c', '#456b37', '#5f8a45', '#80a958', '#a9ca74'],
+  laur: ['#122c20', '#1c4229', '#2a5a34', '#417a43', '#68a05a'],
+  kryptomeria: ['#17301f', '#24472b', '#346038', '#4b7c46', '#6d9c58'],
+  oliwka: ['#3d4a38', '#566650', '#72846a', '#93a487', '#b9c6aa'],
+  srebrny: ['#46503a', '#626e50', '#7f8b69', '#a0ab87', '#c4cda8'],
+  eukaliptus: ['#2f4636', '#456049', '#5f7c5e', '#7f9a76', '#a6bb95'],
+  dab_korkowy: ['#23361f', '#354c2a', '#4b6536', '#657f44', '#87a05a'],
+  pinia: ['#1f3d26', '#2f5531', '#43703c', '#5c8c49', '#80ab60'],
+  suchy: ['#4a4428', '#665d36', '#847a48', '#a3985e', '#c4b97e'],
+  lenga: ['#26402a', '#385a34', '#507640', '#6c934f', '#93b36a'],
+  wisnia: ['#a8587e', '#cc7ea2', '#e6a2bf', '#f4c4d6', '#fde6ee'],
+  jakaranda: ['#4c3c84', '#6a56a8', '#8a76c8', '#ab9ade', '#cfc4f0'],
+  kaktus: ['#24432c', '#356039', '#4c7f48', '#6b9d5a', '#97bf78'],
   krzak: ['#25412a', '#365e34', '#4c7c3e', '#69994d', '#8db766'],
 };
 
@@ -85,6 +100,31 @@ export const GATUNKI: Record<string, Gatunek> = {
   krzak_bambus: { plotno: [56, 90], r: 18, fy: 2.4, kepy: 11, ksztalt: 'bambus', pienH: 0, pienW: 0, kora: null, paleta: L.palma, sztywnosc: 2.2, sciecie: false },
   krzak:   { plotno: [40, 32],  r: 16, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, sciecie: false, lisciaste: true },
   krzak_kwitnacy: { plotno: [40, 32], r: 15, fy: 0.75, kepy: 7, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.7, kwiaty: '#e8a0c0', sciecie: false, lisciaste: true },
+  // ---- Flora świata (24.12.2026, content/flora.ts): gatunki dobierane do regionu przyrodniczego. ----
+  klon:    { plotno: [92, 108], r: 35, fy: 0.98, kepy: 13, ksztalt: 'kepy', pienH: 22, pienW: 7, kora: 'szary', paleta: L.klon, sztywnosc: 1.4, sciecie: true, lisciaste: true },
+  modrzew: { plotno: [56, 116], r: 23, fy: 1, kepy: 8, ksztalt: 'pietra', pienH: 14, pienW: 4, kora: 'rudy', paleta: L.modrzew, sztywnosc: 1.2, sciecie: true, lisciaste: true },
+  laur:    { plotno: [88, 96], r: 33, fy: 0.85, kepy: 14, ksztalt: 'kepy', pienH: 22, pienW: 8, kora: 'ciemny', paleta: L.laur, sztywnosc: 0.8, liany: 2, sciecie: true },
+  kryptomeria: { plotno: [44, 160], r: 17, fy: 3, kepy: 12, ksztalt: 'kolumna', pienH: 26, pienW: 6, kora: 'rudy', paleta: L.kryptomeria, sztywnosc: 0.7, sciecie: true },
+  sekwoja: { plotno: [70, 190], r: 37, fy: 1, kepy: 11, ksztalt: 'pietra', pienH: 44, pienW: 13, kora: 'rudy', paleta: L.jodla, sztywnosc: 0.5, sciecie: false },
+  pinia:   { plotno: [104, 110], r: 38, fy: 0.42, kepy: 13, ksztalt: 'plaska', pienH: 48, pienW: 7, kora: 'rudy', paleta: L.pinia, sztywnosc: 0.8, sciecie: true },
+  dab_korkowy: { plotno: [88, 84], r: 33, fy: 0.72, kepy: 12, ksztalt: 'kepy', pienH: 20, pienW: 9, kora: 'braz', paleta: L.dab_korkowy, sztywnosc: 0.9, sciecie: true },
+  oliwka:  { plotno: [64, 64], r: 24, fy: 0.78, kepy: 11, ksztalt: 'kepy', pienH: 14, pienW: 8, kora: 'szary', paleta: L.oliwka, sztywnosc: 1.1, sciecie: false },
+  eukaliptus: { plotno: [92, 130], r: 32, fy: 0.95, kepy: 7, ksztalt: 'swiecznik', pienH: 42, pienW: 6, kora: 'brzoza', paleta: L.eukaliptus, sztywnosc: 1.6, sciecie: true },
+  jakaranda: { plotno: [88, 100], r: 33, fy: 0.75, kepy: 11, ksztalt: 'kepy', pienH: 28, pienW: 6, kora: 'szary', paleta: L.jakaranda, sztywnosc: 1.3, sciecie: false },
+  wisnia:  { plotno: [80, 80], r: 30, fy: 0.72, kepy: 12, ksztalt: 'kepy', pienH: 18, pienW: 6, kora: 'ciemny', paleta: L.klon, sztywnosc: 1.6, sciecie: false, lisciaste: true },
+  lenga:   { plotno: [80, 90], r: 29, fy: 0.8, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 6, kora: 'szary', paleta: L.lenga, sztywnosc: 1, sciecie: true, lisciaste: true },
+  baobab:  { plotno: [110, 120], r: 38, fy: 0.42, kepy: 12, ksztalt: 'plaska', pienH: 52, pienW: 30, kora: 'szary', paleta: L.akacja, sztywnosc: 0.5, sciecie: false },
+  namorzyn: { plotno: [80, 80], r: 28, fy: 0.68, kepy: 12, ksztalt: 'kepy', pienH: 24, pienW: 5, kora: 'ciemny', paleta: L.tropik, sztywnosc: 0.9, korzenie: 'powietrzne', liany: 1, sciecie: false },
+  kaktus:  { plotno: [48, 90], r: 17, fy: 2, kepy: 0, ksztalt: 'kaktus', pienH: 0, pienW: 0, kora: null, paleta: L.kaktus, sztywnosc: 0, sciecie: false },
+  jukka:   { plotno: [64, 80], r: 19, fy: 0.95, kepy: 17, ksztalt: 'rozeta', pienH: 24, pienW: 6, kora: 'braz', paleta: L.srebrny, sztywnosc: 0.6, sciecie: false },
+  espeletia: { plotno: [50, 64], r: 16, fy: 0.95, kepy: 19, ksztalt: 'rozeta', pienH: 16, pienW: 9, kora: 'ciemny', paleta: L.srebrny, sztywnosc: 0.4, kwiaty: '#e8c84a', sciecie: false },
+  paprotnik_niski: { plotno: [56, 40], r: 22, fy: 0.5, kepy: 11, ksztalt: 'palma', pienH: 3, pienW: 3, kora: 'ciemny', paleta: L.palma, sztywnosc: 1.6, sciecie: false },
+  brzoza_karlowata: { plotno: [40, 24], r: 15, fy: 0.5, kepy: 8, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.olcha, sztywnosc: 1, sciecie: false, lisciaste: true },
+  hortensja: { plotno: [44, 36], r: 18, fy: 0.72, kepy: 9, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.krzak, sztywnosc: 1.1, kwiaty: '#7f9be0', kwitnie: 0.34, sciecie: false },
+  krzak_zolty: { plotno: [42, 34], r: 16, fy: 0.75, kepy: 9, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.dab_korkowy, sztywnosc: 1.1, kwiaty: '#ecc63a', kwitnie: 0.3, sciecie: false },
+  krzak_suchy: { plotno: [40, 28], r: 14, fy: 0.68, kepy: 8, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.suchy, sztywnosc: 0.7, sciecie: false },
+  wrzosowisko: { plotno: [40, 20], r: 15, fy: 0.42, kepy: 9, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.dab, sztywnosc: 0.6, kwiaty: '#a565b8', kwitnie: 0.42, sciecie: false },
+  lawenda: { plotno: [32, 24], r: 11, fy: 0.72, kepy: 8, ksztalt: 'kepy', pienH: 0, pienW: 0, kora: null, paleta: L.srebrny, sztywnosc: 1, kwiaty: '#8468c4', kwitnie: 0.5, sciecie: false },
 };
 
 /** Jesień: liście w brązach, rdzy i żółci (gatunek → 5 odcieni od najciemniejszego). */
@@ -97,6 +137,11 @@ const JESIEN: Record<string, string[]> = {
   olcha: ['#2e2614', '#4b3e1e', '#685628', '#866f34', '#a38a44'],
   wierzba: ['#4a4214', '#71661e', '#978a2a', '#bcae3c', '#d8cc5c'],
   owocowe: ['#4a1e14', '#73301c', '#9c4a24', '#c06a30', '#d98e48'],
+  klon: ['#4e1410', '#822018', '#b43420', '#dc5a2a', '#f29040'],
+  modrzew: ['#5a3e10', '#8a6418', '#b98a22', '#dcae34', '#f2d060'],
+  lenga: ['#571a12', '#8a2e1a', '#b84a22', '#d87030', '#ec9c4c'],
+  wisnia: ['#5a1e14', '#8c361c', '#b85426', '#da7a34', '#eea65a'],
+  brzoza_karlowata: ['#4a1a14', '#7a2c1a', '#a64420', '#c9682c', '#e0944a'],
   krzak: ['#3e1a16', '#64281e', '#8a3c26', '#ad5630', '#c87842'],
 };
 /** Wiosna: świeże, jaśniejsze liście i kwiaty (drzewa owocowe gęsto białe/różowe, reszta drobne bazie). */
@@ -128,10 +173,13 @@ function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: num
   const owocowe = !!g.owoc;
   const jesienna = g.lisciaste && pora === 'jesien' ? JESIEN[owocowe ? 'owocowe' : nazwa.startsWith('krzak') ? 'krzak' : nazwa] : undefined;
   let P = (jesienna ?? g.paleta).map(hex);
-  if (g.lisciaste && pora === 'wiosna') P = P.map((c, i) => mieszaj(c, hex('#b8e070'), 0.12 + i * 0.03));
+  if (nazwa === 'wisnia' && pora === 'wiosna') P = L.wisnia.map(hex);
+  else if (g.lisciaste && pora === 'wiosna') P = P.map((c, i) => mieszaj(c, hex('#b8e070'), 0.12 + i * 0.03));
   const ton = hash(seed, 0, 330);
   P = P.map(c => mieszaj(c, ton < 0.5 ? hex('#092d35') : hex('#efcd64'), Math.abs(ton - 0.5) * 0.23));
   if (g.ksztalt === 'liscie' || g.ksztalt === 'bambus') return wielkieLiscie(g, o, w, h, cx, r, R, P);
+  if (g.ksztalt === 'kaktus') return kaktus(o, w, h, cx, r, R, P, seed);
+  if (g.ksztalt === 'rozeta') return rozeta(g, o, w, h, cx, cy, r, R, P);
   const ks: Ksztaltka[] = [];
   if (g.ksztalt === 'swiecznik') {
     // Kilka parasoli na końcach gałęzi, między nimi prześwituje niebo (gałęzie dorysowuje `drzewo`).
@@ -236,7 +284,7 @@ function korona(g: Gatunek, w: number, h: number, cx: number, cy: number, r: num
       o.px[y * w + x] = g.kwitnie ? mieszaj(K, val[y * w + x] > 0.3 ? 0xffffffff : P[0], val[y * w + x] > 0.3 ? 0.3 : hash(x >> 1, y >> 1, seed + 22) * 0.4) : K;
   }
   // Wiosna: kwiaty na drzewach owocowych (gęste kępki 2×2, biel i róż), na reszcie drobne jasne bazie.
-  if (g.lisciaste && pora === 'wiosna' && !g.kwiaty) {
+  if (g.lisciaste && pora === 'wiosna' && !g.kwiaty && nazwa !== 'wisnia') {
     const [k1, k2] = (owocowe ? KWIATY_WIOSNY.owocowe : KWIATY_WIOSNY.inne).map(hex);
     const gest = owocowe ? 0.16 : 0.035;
     for (let y = 0; y < h - 1; y += 2) for (let x = 0; x < w - 1; x += 2) {
@@ -305,6 +353,48 @@ function zwieszLiany(g: Gatunek, o: Obraz, w: number, h: number, cx: number, r: 
       if (y > koniec - 3) { punkt(px - 1, y, K[2]); punkt(px + 2, y, K[0]); }
     }
   }
+}
+
+function wykoncz(o: Obraz, w: number, h: number, P: number[]) {
+  let gora = h, dol = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (o.px[y * w + x]) { gora = Math.min(gora, y); dol = Math.max(dol, y); }
+  obrysuj(o, OBRYS, () => P[0]);
+  return { o, gora, dol };
+}
+/** Saguaro: żebrowana kolumna z 0–3 ramionami wygiętymi w górę. */
+function kaktus(o: Obraz, w: number, h: number, cx: number, r: number, R: () => number, P: number[], seed: number) {
+  const dol = h - 1;
+  const rura = (x: number, y: number, pol: number) => {
+    for (let i = -pol; i <= pol; i++) {
+      const u = i / (pol + 0.4), zebro = (i + 40) % 2 === 0, t = u < -0.45 ? 4 : u < 0.1 ? 3 : u < 0.6 ? 2 : 1;
+      ustaw(o, Math.round(x) + i, Math.round(y), P[Math.max(0, zebro ? t : t - 1)]);
+      if (zebro && hash(Math.round(x) + i, Math.round(y), seed) < 0.12) ustaw(o, Math.round(x) + i, Math.round(y), hex('#e6e2c0'));
+    }
+  };
+  const gruby = Math.max(2, Math.round(r * 0.3)), H = h - 5;
+  const ramiona = Math.floor(R() * 3.6);
+  for (let a = 0; a < ramiona; a++) {
+    const s = a % 2 ? 1 : -1, y0 = dol - H * (0.3 + R() * 0.25), dl = r * (0.62 + R() * 0.25), wys = H * (0.22 + R() * 0.25), g2 = Math.max(1, gruby - 1);
+    for (let j = 0; j <= 14; j++) { const t = j / 14; rura(cx + s * dl * Math.sin(t * Math.PI / 2), y0 - (1 - Math.cos(t * Math.PI / 2)) * dl * 0.5, g2); }
+    for (let j = 0; j < wys; j++) rura(cx + s * dl, y0 - dl * 0.5 - j, j > wys - 2 ? g2 - 1 : g2);
+  }
+  for (let j = 0; j < H; j++) rura(cx, dol - j, j > H - 2 ? Math.max(1, gruby - 2) : j > H - 4 ? gruby - 1 : gruby);
+  if (R() < 0.4) for (let i = -1; i <= 1; i++) { ustaw(o, Math.round(cx) + i, dol - H, hex('#f4ecdc')); }
+  return wykoncz(o, w, h, P);
+}
+/** Jukka i espeletia: kula sztywnych liści-mieczy na szczycie pnia, spodnie zwiędłe i brązowe. */
+function rozeta(g: Gatunek, o: Obraz, w: number, h: number, cx: number, cy: number, r: number, R: () => number, P: number[]) {
+  const n = g.kepy, L2 = Array.from({ length: n }, (_, i) => ({ a: (i / (n - 1) - 0.5) * 4.7 + (R() - 0.5) * 0.18, d: r * (0.82 + R() * 0.28) })).sort((p, q) => Math.abs(q.a) - Math.abs(p.a));
+  for (const s of L2) {
+    const stary = Math.abs(s.a) > 1.95;
+    for (let j = 1; j <= s.d; j++) {
+      const t = j / s.d, x = cx + Math.sin(s.a) * j, y = cy + r * 0.12 - Math.cos(s.a) * j * 0.92 + t * t * r * 0.12, c = stary ? hex(t > 0.5 ? '#8f7a4e' : '#66532f') : P[s.a < -0.2 ? 4 : s.a < 0.7 ? 3 : 2];
+      ustaw(o, Math.round(x), Math.round(y), c);
+      if (t < 0.75) ustaw(o, Math.round(x + Math.cos(s.a)), Math.round(y + Math.sin(s.a)), stary ? hex('#4c3d24') : P[1]);
+    }
+  }
+  if (g.kwiaty && R() < 0.6) for (let i = 0; i < 9; i++) { const a = (R() - 0.5) * 2, d = r * (0.5 + R() * 0.5); ustaw(o, Math.round(cx + Math.sin(a) * d), Math.round(cy - Math.cos(a) * d), hex(g.kwiaty)); }
+  return wykoncz(o, w, h, P);
 }
 
 /** Bananowiec i wielkolistny krzak: pióra liści z jednego miejsca, łukiem na boki; bambus: pęk kolankowych łodyg. */
@@ -441,8 +531,8 @@ export function drzewo(nazwa: string, seed: number, skala = SKALA_DRZEW, pora: P
   const odchylenie = Math.round(pochylenie * (pienH + r * 0.4) * (kolumna ? 0.45 : 1));
   const asymetria = skos * r * (kolumna ? 0.5 : 1);
   const ry = g0.r * skala * g0.fy * sy;
-  const lisc = g0.ksztalt === 'liscie' || g0.ksztalt === 'bambus';
-  const wysokosc = lisc ? r * g0.fy * (g0.ksztalt === 'bambus' ? 1.9 : 1.45) * sy : pietra ? r * 3.2 : kolumna && !g0.kora ? r * 4.6 : ry * 2.05;
+  const lisc = g0.ksztalt === 'liscie' || g0.ksztalt === 'bambus', kakt = g0.ksztalt === 'kaktus';
+  const wysokosc = kakt ? r * 3.4 * sy / sx : g0.ksztalt === 'rozeta' ? r * 1.75 : lisc ? r * g0.fy * (g0.ksztalt === 'bambus' ? 1.9 : 1.45) * sy : pietra ? r * 3.2 : kolumna && !g0.kora ? r * 4.6 : ry * 2.05;
   const w = 2 * Math.ceil(r * (g0.ksztalt === 'liscie' ? 1.55 : 1.13) + Math.abs(odchylenie) + Math.abs(asymetria) * 0.65 + 2);
   const h = Math.ceil(pienH + wysokosc + 3);
   const g: Gatunek = { ...g0, plotno: [w, h], r, fy: ry / r, pienH,

@@ -67,7 +67,9 @@ function stone(x:number,y:number,t:number) {
 
 /** Ground and snow share the same light. Walls, tree trunks and shadows come later. */
 export function skarpy(p:Grid,px:Uint32Array,n:number,
-  x0:number,y0:number,kind:(x:number,y:number)=>string|null, dzungla=false) {
+  x0:number,y0:number,kind:(x:number,y:number)=>string|null, dzungla=false, barwa?:number) {
+  // World maps: bare banks have the real colour of the place's soil (map/flora.ts), brown earth everywhere else.
+  const zr=barwa?(barwa&255)*1.12:174, zg=barwa?(barwa>>>8&255)*1.12:121, zb=barwa?(barwa>>>16&255)*1.12:75;
   const {w,z,step,scale,pad}=p, d=step*2;
   const shade=new Float32Array(z.length).fill(1),cliff=new Float32Array(z.length);
   const altitude=new Float32Array(z.length);
@@ -114,7 +116,7 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
         if(!r||r==='woda'||r==='plycizna')continue;
         let f=f0+df*i, mix=t0+dt*i,br=0;
         const snowy=(c&255)>155 && (c>>>16&255)>=(c&255);
-        if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'){
+        if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'&&r!=='gola'&&r!=='lod'){
           // A packed snow track should read as a continuous route even at a switchback.
           mix=0;f=.62+.38*f;
           if(snowy && (r==='droga'||r==='trakt')){
@@ -149,16 +151,16 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
             if(grain>.79 && cut>.45)br*=1.12;
             mix=face*strength*(snowy?.77:.95);
             // Jungle banks (owner, 24 Dec 2026): roots and moss hold the earth, bare soil shows only in the gullies.
-            if(dzungla && r!=='skala' && r!=='piasek')mix*=grain>.62 || cut>.78 ? .5 : .16;
+            if(dzungla && r!=='skala' && r!=='piasek' && r!=='gola')mix*=grain>.62 || cut>.78 ? .5 : .16;
           }
         }else mix=0;
         // Preserve detail on lit snow instead of clipping the whole sun-facing slope to white.
         if(snowy)f=.93+.65*(Math.min(1,f)-1)+.14*Math.max(0,f-1);
         const a=f*(1-mix),b=br*mix;
         const cool=clamp(1-f)*(1-mix)*(snowy?1:.34);
-        const red=Math.min(255,(c&255)*a+b*(high?121:174));
-        const green=Math.min(255,((c>>>8)&255)*a+b*(high?132:121)+cool*19);
-        const blue=Math.min(255,((c>>>16)&255)*a+b*(high?147:75)+cool*46);
+        const red=Math.min(255,(c&255)*a+b*(high?121:zr));
+        const green=Math.min(255,((c>>>8)&255)*a+b*(high?132:zg)+cool*19);
+        const blue=Math.min(255,((c>>>16)&255)*a+b*(high?147:zb)+cool*46);
         px[o]=(c&0xff000000)|(blue<<16)|(green<<8)|red;
       }
     }

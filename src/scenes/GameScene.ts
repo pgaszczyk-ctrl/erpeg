@@ -1,3 +1,4 @@
+import { maFlore } from '../map/flora';
 import { Porty } from '../porty/index';
 import { porty, mapyPortow } from '../porty/registry';
 import { KAMIEN, KAMIEN_TEKSTY } from '../content/kamienTeleportacji';
@@ -2491,7 +2492,7 @@ export class GameScene extends Phaser.Scene {
     const relief = this.kameraTerenu?.relief;
     if (relief) {
       const ll = this.city.toLatLon(this.player.x, this.player.y);
-      relief.moc = w ? 0.25 : Math.abs(ll.lat) < 23.5 ? 0.45 : 1;
+      relief.moc = w ? 0.25 : Math.abs(ll.lat) < 23.5 ? 0.45 : maFlore(this.city) ? 0.6 : 1;
     }
     if (!w && !this.wPanoramie) return false;
     const siatka = WYGLAD_09 ? GEN_DOTS : 1, short = Math.min(this.scale.width, this.scale.height) / OSTROSC;

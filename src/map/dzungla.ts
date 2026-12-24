@@ -7,6 +7,11 @@
 //   • tam, gdzie satelita widzi las, a kafelek nie jest zabudowany, POD wszystkim innym leży las,
 //   • wielki obszar skał, który satelita widzi jako las, to też las (właściciel, 24.12.2026: płaskowyż ma być gęstą dżunglą). Małe skały zostają.
 //  Dokładniejsze dane OSM (woda, pola, piaski, wsie) zawsze przykrywają tę warstwę. Poza tropikami nic się nie zmienia.
+//
+//  CAŁY ŚWIAT (właściciel, 24.12.2026: „chciałbym taką zasadę dla całego świata… najpierw satelita, potem osm”): kolejność
+//  warstw w world.ts to 1) podkład kratki 0,1° (map/flora.ts, WorldCover), 2) kształty z `landcover` – las, zarośla, goła
+//  ziemia, śnieg, trawa, 3) konkrety z OSM. Granica parku czy rezerwatu niczego nie maluje, a duży niezabudowany `park`
+//  (parki narodowe) też nie. Jak to wygląda (gatunki, mech, trawa, kolor ziemi), mówi region przyrodniczy: content/flora.ts.
 //  Bez Phasera i DOM. Test: node scripts/tests/dzungla.mjs
 // ============================================================================
 import type { VectorTile } from '@mapbox/vector-tile';
@@ -20,6 +25,8 @@ export const DZUNGLA = {
   maksBudynkow: 20,
   /** Skała mniejsza niż ta część kafelka i niesięgająca jego brzegu zostaje skałą: satelita mógł jej nie zobaczyć. */
   malaSkala: 0.1,
+  /** `park` OSM większy niż ta część niezabudowanego kafelka to park narodowy albo krajobrazowy, nie miejski trawnik. */
+  duzyPark: 0.3,
 };
 
 type Punkt = [number, number];
@@ -47,13 +54,15 @@ function przytnij(r: Punkt[]): Punkt[] {
 }
 
 /** Las widziany z satelity w kafelku (z, tx, ty); `kafel` = kafelek przybliżenia DZUNGLA.zoom, w którym on leży. */
-export function lasZSatelity(kafel: VectorTile | null, z: number, tx: number, ty: number): Las {
+export const lasZSatelity = (kafel: VectorTile | null, z: number, tx: number, ty: number): Las => pokrycieZSatelity(kafel, z, tx, ty, 'forest');
+/** Dowolny rodzaj pokrycia: forest, scrub, grassland, barren, farmland, glacier, urban_area. */
+export function pokrycieZSatelity(kafel: VectorTile | null, z: number, tx: number, ty: number, rodzaj: string): Las {
   const l = kafel?.layers.landcover, k = 2 ** (z - DZUNGLA.zoom);
   if (!l) return [];
   const ox = tx % k, oy = ty % k, out: Las = [];
   for (let i = 0; i < l.length; i++) {
     const f = l.feature(i);
-    if (f.type !== 3 || f.properties.kind !== 'forest') continue;
+    if (f.type !== 3 || f.properties.kind !== rodzaj) continue;
     const s = k / l.extent;
     for (const r of f.loadGeometry()) {
       const p = r.map((q): Punkt => [q.x * s - ox, q.y * s - oy]);

@@ -1,3 +1,4 @@
+import type { ProfilFlory } from '../content/flora';
 import { LICZBA_POKROJOW, drzewo, hash, szum, GATUNKI, type Rodzaj, type Drzewo, type PoraDrzewa } from '../gen';
 
 // Drzewa overhaulu 09 (docs/paczka-dla-programisty/dane/gatunki_osm.json, SPEC_09 punkt 3): rozmieszczenie gęste
@@ -19,6 +20,8 @@ const REGULY: Partial<Record<Rodzaj, Regula>> = {
   las_iglasty: { odstep: 9, gestosc: 1, chop: 0.3, wagi: [['sosna', 0.65], ['swierk', 0.3], ['brzoza', 0.05]], skraj: true },
   // Lasy bez rodzaju liści w danych: las mieszany.
   las_lisciasty: { odstep: 9, gestosc: 1, chop: 0.3, wagi: [['sosna', 0.35], ['dab', 0.2], ['brzoza', 0.2], ['swierk', 0.15], ['buk', 0.1]], skraj: true },
+  // Goła ziemia (tylko mapy świata): z rzadka to, co rośnie w okolicy na otwartym terenie.
+  gola: { odstep: 16, gestosc: 0.09, ochrona: 'ozdobne', wagi: [['krzak', 1]] },
   trawa: { odstep: 16, gestosc: 0.17, ochrona: 'ozdobne', wagi: [['lipa', 0.3], ['brzoza', 0.3], ['krzak', 0.4]] },
 };
 /** Bliżej wody (gatunki_osm.json biomy.przyWodzieZamien). */
@@ -69,14 +72,14 @@ export const idDrzewa = (t: { x: number; y: number }) => `${t.x},${t.y}`;
 export const OWOCOWE = new Set(['jablon', 'grusza', 'sliwa']);
 
 /** Drzewa, których podstawa leży w prostokącie świata (px generatora). `wolne` = czy nie stoi w budynku. */
-export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean, sektory?: SektorDrzew[]): Drzewo09[] {
+export function rozstawDrzewa(x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean, sektory?: SektorDrzew[], flora?: (x: number, y: number) => ProfilFlory): Drzewo09[] {
   const out: Drzewo09[] = [];
   // Każdy sektor sadzi po swojemu, we własnej siatce: drzewo nie zmienia miejsca, gdy patrzy się na nie z sąsiedniej mapy.
-  for (const s of sektory ?? [CALA_MAPA]) sadzWSektorze(out, s, x0, y0, w, h, rodzajW, klimat, wolne, sadW);
+  for (const s of sektory ?? [CALA_MAPA]) sadzWSektorze(out, s, x0, y0, w, h, rodzajW, klimat, wolne, sadW, flora);
   return out;
 }
 
-function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean) {
+function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, w: number, h: number, rodzajW: (x: number, y: number) => Rodzaj | null, klimat: string, wolne: (x: number, y: number) => boolean, sadW?: (x: number, y: number) => boolean, flora?: (x: number, y: number) => ProfilFlory) {
   const swoj = s.ax === 1 && s.bx === 0 && s.ay === 1 && s.by === 0;
   const mx = (v: number) => (swoj ? v : Math.round((v - s.bx) / s.ax)), my = (v: number) => (swoj ? v : Math.round((v - s.by) / s.ay));
   const kx0 = Math.floor((s.ax * Math.max(x0, s.x0) + s.bx) / KRATKA), ky0 = Math.floor((s.ay * Math.max(y0, s.y0) + s.by) / KRATKA);
@@ -100,7 +103,11 @@ function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, 
     const odstep = reg.odstep * 2;
     let szansa = reg.gestosc * Math.min(1, (KRATKA * KRATKA) / (odstep * odstep));
     const kepa = szum(wx / KEPY_SKALA + 31, wy / KEPY_SKALA + 17);
-    if (r !== 'trawa') szansa *= kepa < PROG_POLANY ? 0.15 : 1;
+    // Region przyrodniczy: własny skład i gęstość (profil 'europa' nie ma składu, więc rośnie to co w Polsce).
+    const fl = flora?.(x, y), skladF = fl && skladRegionu(fl, r!);
+    if (skladF && fl!.gestosc) szansa *= r === 'zarosla' ? fl!.gestosc[1] : r === 'trawa' || r === 'gola' ? fl!.gestosc[2] : r === 'park' || r === 'cmentarz' ? 1 : fl!.gestosc[0];
+    else if (r === 'gola') continue;
+    if (r !== 'trawa' && r !== 'gola') szansa *= kepa < PROG_POLANY ? 0.15 : 1;
     if (hash(kx, ky, 503) >= (sad ? 0.94 : szansa)) continue;
     // Pień na tym samym podłożu (nie na drodze, w wodzie ani przy samym brzegu) i nie w budynku.
     if (rodzajW(x - 3, y) !== r || rodzajW(x + 3, y) !== r || rodzajW(x, y - 3) !== r || rodzajW(x, y + 3) !== r) continue;
@@ -109,8 +116,12 @@ function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, 
     if ([[16, 0], [-16, 0], [0, 16], [0, -16], [12, 12], [-12, -12], [12, -12], [-12, 12]].some(([dx, dy]) => rodzajW(x + dx, y + dy) === 'tory')) continue;
     let g = losuj(reg.wagi, hash(kx, ky, 504));
     // Skraj lasu: częściej krzaki.
-    if (reg.skraj && g !== 'krzak' && [[32, 0], [-32, 0], [0, 32], [0, -32]].some(([dx, dy]) => rodzajW(x + dx, y + dy) !== r) && hash(kx, ky, 505) < 0.4) g = 'krzak';
-    if (klimat.startsWith('tropik')) g = tropikalny(klimat, r!, hash(kx, ky, 508), kepa);
+    if (reg.skraj && !skladF && g !== 'krzak' && [[32, 0], [-32, 0], [0, 32], [0, -32]].some(([dx, dy]) => rodzajW(x + dx, y + dy) !== r) && hash(kx, ky, 505) < 0.4) g = 'krzak';
+    if (skladF) {
+      const u = hash(kx, ky, 508);
+      // Zakątki: gaj bambusa i gaj palm zamiast równej mieszanki wszędzie.
+      g = fl!.dzungla && r === 'las_lisciasty' && kepa > 0.7 && u < 0.45 ? (u < 0.3 ? 'krzak_bambus' : 'palma') : losuj(skladF, u);
+    } else if (klimat.startsWith('tropik')) g = tropikalny(klimat, r!, hash(kx, ky, 508), kepa);
     else g = wedlugKlimatu(g, klimat, r!, hash(kx, ky, 508));
     if (sad) {
       const u = hash(Math.floor(kx / 32), ky, 512);
@@ -119,9 +130,10 @@ function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, 
     const aleja = (r === 'park' || r === 'trawa') && !g.startsWith('krzak');
     if (aleja || PRZY_WODZIE[g]) {
       const obok = sasiedztwo(x, y, rodzajW, aleja);
-      if (obok === 'woda') g = PRZY_WODZIE[g] ?? g;
+      if (obok === 'woda') g = (skladF && !PRZY_WODZIE[g]?.startsWith('fig') ? undefined : PRZY_WODZIE[g]) ?? g;
       else if (obok === 'droga' && hash(kx, ky, 513) < 0.76) {
-        if (klimat === 'umiarkowany') g = 'topola';
+        if (skladF) { if (skladF.some(([k]) => k === 'cyprys')) g = 'cyprys'; }
+        else if (klimat === 'umiarkowany') g = 'topola';
         else if (klimat === 'srodziemnomorski' || klimat === 'balkany') g = 'cyprys';
       }
     }
@@ -134,6 +146,18 @@ function sadzWSektorze(out: Drzewo09[], s: SektorDrzew, x0: number, y0: number, 
       else t.o = reg.ochrona ?? 'gruby';
     }
     out.push(t);
+  }
+}
+
+function skladRegionu(f: ProfilFlory, r: Rodzaj): [string, number][] | undefined {
+  switch (r) {
+    case 'las_lisciasty': case 'las_iglasty': return f.las;
+    case 'zarosla': return f.zarosla;
+    case 'park': case 'cmentarz': return f.park;
+    case 'trawa': case 'gola': return f.trawa;
+    case 'mokradlo': return f.mokradlo ?? f.las;
+    case 'laka': return f.dzungla ? DZUNGLA_WAGI.laka : undefined;
+    default: return undefined;
   }
 }
 

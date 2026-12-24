@@ -1566,7 +1566,7 @@ export class CityMap {
     }
     if (path) return 'sciezka';
     if (top && (top.kind === 'forest' || top.kind === 'scrub')) return 'las';
-    if (top && top.kind === 'sand') return 'piasek';
+    if (top && (top.kind === 'sand' || top.kind === 'bare' || top.kind === 'snow')) return 'piasek';
     // Fields and allotments: soft tilled soil between the rows, not grass (owner, 29 Nov 2026).
     if (top && (top.kind === 'farmland' || top.kind === 'allotments')) return 'pole';
     return 'trawa';

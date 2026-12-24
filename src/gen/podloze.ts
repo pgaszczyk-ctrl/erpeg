@@ -2,6 +2,8 @@
 // więc sąsiednie kawałki mapy łączą się bez szwów i nic nie trzeba wczytywać.
 import { Obraz, hex, hash, szum, bayer, ciemniej } from './wspolne';
 import { kolorBruku, kolorTraktu } from './bruk';
+import { kolorGolej, kolorMchu, kolorPlazy, kolorTrawy, type BarwyZiemi } from './ziemie';
+import type { ProfilFlory } from '../content/flora';
 
 export type Rodzaj =
   | 'trawa' | 'laka' | 'park' | 'las_lisciasty' | 'las_iglasty' | 'bruk' | 'chodnik' | 'plac' | 'droga'
@@ -11,13 +13,17 @@ export type Rodzaj =
   /** Bagno siedlisk: błoto (spowalnia) i płycizna (brodzenie). */
   | 'bloto' | 'plycizna'
   /** Droga poza zabudową (trakt między miastami, src/gen/bruk.ts): ubita ziemia z koleinami zamiast kostki. */
-  | 'trakt';
+  | 'trakt'
+  /** Świat z satelity (map/dzungla.ts): goła ziemia w kolorach miejsca i lodowiec albo wieczny śnieg. */
+  | 'gola' | 'lod';
 
 /** Co jeszcze wie malarz podłoża: klimat (kostka), odległość od brzegu drogi i zabudowa (trakt). */
 export interface OpcjePodloza {
   klimat?: string;
   /** Wilgotny las tropikalny: ściółka zielona od mchu i siewek zamiast brązowych liści. */
   dzungla?: boolean;
+  /** Region przyrodniczy (map/flora.ts): profil w punkcie, udział mchu i gołej ziemi, prawdziwe barwy ziemi. Brak = jak w Polsce. */
+  flora?: { w: (x: number, y: number) => ProfilFlory; mech: number; gola: number; barwy: BarwyZiemi };
   /** Odległość piksela drogi od jej brzegu (px generatora; 0 = poza drogą). */
   odl?: (x: number, y: number) => number;
   /** Zabudowa 0..1 (1 = miasto). */
@@ -25,6 +31,7 @@ export interface OpcjePodloza {
 }
 
 const P = (a: string[]) => a.map(hex);
+const SZARA_SKALA: BarwyZiemi = { c: hex('#55515a'), j: hex('#a39ea0') };
 const T = {
   trawa: P(['#3f6a2e', '#4a7433', '#558039', '#628d40', '#70994a', '#80a552']),
   trawa_blysk: P(['#93b75a', '#a4c264', '#2f5426']),
@@ -92,6 +99,8 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza)
   if (r === 'trakt') return kolorTraktu(op?.klimat, x, y, op?.odl?.(x, y) ?? 5, op?.miasto?.(x, y) ?? 0, kolorPodloza('trawa', x, y));
   const n1 = szum(x / 9, y / 9), n2 = szum(x / 3.3 + 20, y / 3.3 + 7), h = hash(x, y, 1);
   const mix = n1 * 0.55 + n2 * 0.35 + h * 0.25 - 0.08;
+  const fl = op?.flora;
+  if (fl) { const c = ziemiaSwiata(r, x, y, fl, mix, h, op!.miasto?.(x, y) ?? 0); if (c) return c; }
   switch (r) {
     case 'trawa': case 'park': { // duże plamy jaśniejszej/ciemniejszej trawy + drobna faktura + pojedyncze błyski i cienie
       const duze = szum(x / 46 + 5, y / 46 + 9) - 0.5, t = mix * 0.85 + 0.12 + duze * 0.55;
@@ -116,6 +125,8 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza)
     case 'parking': return ((x % 24) === 0 && (y % 40) < 28) ? T.parking[3] : pick(T.parking.slice(0, 3), mix);
     case 'cmentarz': return pick(T.park, mix * 0.8);
     case 'mokradlo': return n1 > 0.62 ? T.mokradlo[2] : pick([T.mokradlo[0], T.mokradlo[1], T.mokradlo[3]], mix);
+    case 'gola': return kolorGolej('ziemia', x, y, SZARA_SKALA);
+    case 'lod': return lodowiec(x, y, n1, n2);
     case 'skala': return pick(T.skala, n1 * 0.6 + n2 * 0.6 - 0.1);
     case 'klepisko': { // wydeptana ziemia: ciemniejsze placki, rzadkie kępki trawy przy brzegach deptania
       const plama = szum(x / 14 + 3, y / 14 + 8);
@@ -134,6 +145,47 @@ export function kolorPodloza(r: Rodzaj, x: number, y: number, op?: OpcjePodloza)
       return t > 0.62 ? T.plycizna[3] : pick(T.plycizna.slice(0, 3), t);
     }
     case 'tory': return pick([hex('#6c6660'), hex('#7c756d'), hex('#8c847a'), hex('#5a544e')], h * 0.7 + n2 * 0.3);
+  }
+}
+
+const LOD = P(['#c3d6e0', '#d6e4ea', '#e6eff2', '#f4f9fa']);
+const SUCHA = P(['#5c5230', '#6f6238', '#827242', '#96844e', '#4a5a2e']);
+/** Lód i firn: błękitne szczeliny w poprzek spływu, biel z lekkim cieniem. */
+function lodowiec(x: number, y: number, n1: number, n2: number) {
+  const s = szum(x / 60 + 3, y / 13 + 8), d = Math.abs(s - 0.5);
+  if (d < 0.012 && n1 > 0.42) return hex('#5f9bbd');
+  if (d < 0.03 && n1 > 0.36) return hex('#9cc6da');
+  return pick(LOD, n1 * 0.5 + n2 * 0.25 + s * 0.35 - 0.03);
+}
+
+/** Podłoża zależne od regionu przyrodniczego; 0 = rysuj zwyczajnie. */
+function ziemiaSwiata(r: Rodzaj, x: number, y: number, fl: NonNullable<OpcjePodloza['flora']>, mix: number, h: number, miasto: number): number {
+  const f = fl.w(x, y), b = fl.barwy;
+  switch (r) {
+    case 'trawa': case 'zarosla': {
+      if (f.mech === 'babelkowy' || f.mech === 'porosty') { const m = kolorMchu(f.mech, x, y, Math.min(0.5, (f.mech === 'babelkowy' ? 0.2 : 0.06) + fl.mech * 0.8) * (1 - miasto)); if (m) return m; }
+      return f.runi === 'zwykla' ? 0 : kolorTrawy(f.runi, x, y, miasto > 0.75 ? null : b);
+    }
+    // Skwery się podlewa: na sucho zostaje zwykły park, tam gdzie trawa jest bujna – taka jak dokoła.
+    case 'park': return f.runi === 'bujna' || f.runi === 'tropikalna' ? kolorTrawy(f.runi, x, y, null, true) : 0;
+    case 'las_lisciasty': case 'las_iglasty': {
+      const m = kolorMchu(f.mech, x, y, f.wLesie);
+      if (m) return m;
+      if (f.dzungla) return h < 0.03 ? T.liscie[3] : h > 0.985 ? T.trawa_blysk[0] : pick(T.dzungla, mix * 0.8 + (szum(x / 40 + 3, y / 40 + 6) - 0.5) * 0.5 + 0.08);
+      if (f.sciolka === 'sucha') return h < 0.05 ? SUCHA[4] : pick(SUCHA.slice(0, 4), mix * 0.85 + (szum(x / 33 + 3, y / 33 + 6) - 0.5) * 0.45 + 0.05);
+      return f.sciolka === 'igly' ? (h < 0.04 ? T.igly[4] : pick(T.igly.slice(0, 4), mix)) : 0;
+    }
+    // Piasek w głębi pustyni ma kolor miejsca (Sossusvlei, Sahara), na wybrzeżu kolor plaży regionu.
+    case 'piasek': return fl.gola > 0.35 && f.gola !== 'lawa' && f.gola !== 'rumosz' ? kolorGolej('piasek', x, y, b) : kolorPlazy(f.plaza, x, y);
+    case 'skala': return f.id === 'europa' ? 0 : kolorMchu(f.mech, x, y, f.naGolej ?? 0) || kolorGolej(f.gola === 'lawa' ? 'lawa' : 'rumosz', x, y, fl.gola > 0.15 || f.gola === 'lawa' ? b : SZARA_SKALA);
+    case 'gola': {
+      const m = kolorMchu(f.mech, x, y, Math.max(f.naGolej ?? 0, fl.mech / Math.max(0.05, fl.mech + fl.gola)));
+      if (m) return m;
+      // Jedno miejsce to nie jeden rodzaj gruntu: jęzory lawy między żwirem, żwirowe łachy na piasku.
+      const n = szum(x / 210 + 5, y / 180 + 2) + (szum(x / 21 + 7, y / 17 + 3) - 0.5) * 0.16 + (szum(x / 5, y / 5 + 8) - 0.5) * 0.07;
+      return kolorGolej(f.gola === 'lawa' ? (n > 0.5 ? 'zwir' : 'lawa') : f.gola === 'piasek' ? (n > 0.76 ? 'zwir' : 'piasek') : f.gola === 'rumosz' ? (n > 0.55 ? 'zwir' : 'rumosz') : f.gola, x, y, b);
+    }
+    default: return 0;
   }
 }
 

@@ -1,3 +1,6 @@
+import { profilFlory, type ProfilFlory } from '../content/flora';
+import type { FloraZlecenia } from './flora';
+import type { Runo } from '../gen/runo';
 import { pobocza, okruchy } from '../gen/pobocza';
 import { skarpy, zachowajDrzewo, type profil } from './skarpy';
 import { rotate, ring } from './obrot';
@@ -38,7 +41,7 @@ export const RODZAJE: Rodzaj09[] = [
   'trawa', 'laka', 'park', 'las_lisciasty', 'las_iglasty', 'bruk', 'chodnik', 'plac', 'droga', 'piasek', 'woda',
   'pole_orka', 'pole_zboze', 'zarosla', 'parking', 'cmentarz', 'mokradlo', 'skala', 'tory', 'peron', 'targ', 'klepisko', 'bloto', 'plycizna',
   // Not drawn on the kind canvas: cobbles outside built-up land become 'trakt' in the worker (zabudowa).
-  'trakt', 'sad',
+  'trakt', 'sad', 'gola', 'lod',
 ];
 const SAD_ID = RODZAJE.indexOf('sad');
 const BRUK_ID = RODZAJE.indexOf('bruk'), TRAKT_ID = RODZAJE.indexOf('trakt');
@@ -86,6 +89,8 @@ export interface Zlecenie {
   klimat?: string;
   /** Between the tropics (dzungla.ts): the trees are tropical whatever the building style. */
   tropik?: boolean;
+  /** Region przyrodniczy (map/flora.ts); brak = mapy Lublina i miasteczek, wszystko jak dotąd. */
+  flora?: FloraZlecenia;
   /** World maps, only near a sector's line: which sectors plant here (drzewa09.ts SektorDrzew). */
   sektory?: SektorDrzew[];
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
@@ -463,13 +468,14 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     return r === 'sad' ? 'laka' : r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
   };
   const obraz = nowy(N, N);
-  const dzungla = !!z.tropik && z.klimat !== 'suchy';
-  const opPodloza = { klimat: z.klimat, odl, miasto, dzungla };
+  const profilW = florystyka(z.flora);
+  const dzungla = profilW ? !!profilFlory(typeof z.flora!.ids === 'number' ? z.flora!.ids : z.flora!.ids.v[0]).dzungla : !!z.tropik && z.klimat !== 'suchy';
+  const opPodloza = { klimat: z.klimat, odl, miasto, dzungla, flora: profilW && { w: profilW, mech: z.flora!.mech, gola: z.flora!.gola, barwy: z.flora!.barwy } };
   malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
   okruchy(obraz, X0, Y0, rodzajW);
   if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
-  const trzciny = malujWode(obraz, X0, Y0, rodzajW);
-  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto, dzungla)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
+  const trzciny = malujWode(obraz, X0, Y0, rodzajW, profilW && ((x, y) => profilW(x, y).plaza));
+  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto, profilW ? (x, y) => !!profilW(x, y).dzungla : dzungla, profilW && ((x, y) => profilW(x, y).runi), profilW && dodatekRegionu(profilW))) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0, k.odm);
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
   malujGroby(obraz, X0, Y0, N, rodzajW);
@@ -538,7 +544,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   }
   if (z.szron) oszronPodloze(obraz, X0, Y0, rodzajW, z.szron);
   // Light the snow too. On steep faces snow stays on shelves and in cracks.
-  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW, dzungla);
+  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW, dzungla || !!profilW, z.flora?.barwy.j);
   const para: [number, number][] = [];
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
@@ -588,7 +594,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const klimatDrzew = !dzungla ? z.klimat ?? 'umiarkowany' : z.klimat === 'afryka' ? 'tropik-afryka' : 'tropik';
   const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, klimatDrzew, (x, y) =>
     !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
-    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
+    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory, profilW);
   const profile=z.profil;
   const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const),dzungla?0.45:1)) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);
@@ -605,6 +611,31 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   }
   return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna };
 }
+
+/** Profil flory w px generatora: jeden na kawałek albo siatka z rozsypaną granicą regionów. */
+export function florystyka(f?: FloraZlecenia): ((x: number, y: number) => ProfilFlory) | undefined {
+  if (!f) return undefined;
+  if (typeof f.ids === 'number') { const p = profilFlory(f.ids); return () => p; }
+  const { x0, y0, b, w, h, v } = f.ids;
+  return (x, y) => {
+    const i = Math.max(0, Math.min(w - 1, Math.floor((x - x0) / b + hash(x, y, 41) * 1.6 - 0.3))), j = Math.max(0, Math.min(h - 1, Math.floor((y - y0) / b + hash(x, y, 42) * 1.6 - 0.3)));
+    return profilFlory(v[j * w + i]);
+  };
+}
+/** Rośliny, których nie daje zwykły siew: rozety wysokich gór, kępki na lawie, suche krzaczki na gołej ziemi, gęste paprocie. */
+export const dodatekRegionu = (profilW: (x: number, y: number) => ProfilFlory) => (x: number, y: number, k: string, los: number): Runo | null => {
+  if (k !== 'gola' && k !== 'trawa' && k !== 'las_lisciasty' && k !== 'las_iglasty') return null;
+  const f = profilW(x, y);
+  if (k === 'trawa') return f.id === 'paramo' && los > 0.991 ? 'rozeta' : null;
+  if (k === 'gola') {
+    if (f.gola === 'sol') return null;
+    if (f.id === 'islandia' || f.id === 'arktyka') return los > 0.9965 ? 'trawa_niska' : los > 0.995 ? 'kamyk' : los > 0.9942 ? 'kwiaty' : null;
+    return f.gola === 'piasek' ? (los > 0.9993 ? 'chrust' : null) : los > 0.997 ? 'chrust' : los > 0.995 ? 'kamyk' : los > 0.9935 ? 'trawa_niska' : null;
+  }
+  // Las: im więcej mchu, tym więcej paproci; na sucho kępki trawy i chrust.
+  if (f.sciolka === 'sucha') return los > 0.985 ? 'trawa_niska' : los > 0.981 ? 'chrust' : null;
+  return !f.dzungla && los > 1 - f.wLesie * 0.05 ? 'paproc' : null;
+};
 
 /**
  * The bands along mountain trails (owner, 11 Oct 2026: in the forest you couldn't see where to go): a coarse grid over
