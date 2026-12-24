@@ -199,7 +199,7 @@ import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
 import { WielkieWodospady } from './WielkieWodospady';
-import { WIELKIE_WODOSPADY } from '../content/wielkieWodospady';
+import { WIELKIE_WODOSPADY, stopaWodospadu } from '../content/wielkieWodospady';
 import { WIDOKI_TERENU } from '../content/widoki';
 import { strojPostaci } from '../chibi/LudzikChibi';
 import { CUDA_EXP, cudaPrzy, flagaCudu, nazwaCudu, odleglosc as odlegloscCudu, zdobyty } from '../content/cudaSwiata';
@@ -8271,7 +8271,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Pierwsze dojście: chwila spokoju i kamera sama pokazuje całe miejsce. Potem AKCJA „Popatrz” albo Księga wspomnień. */
   private pierwszyWidok(now: number) {
-    const w = this.wielkieWodospady?.panorama?.id, id = w ?? (this.nowyCud === this.cudTu && this.nowyCud && !(this.nowyCud in WIELKIE_WODOSPADY) ? this.nowyCud : undefined);
+    const w = this.wielkieWodospady?.panorama?.id, id = w ?? (this.nowyCud === this.cudTu && this.nowyCud && !stopaWodospadu(this.nowyCud) ? this.nowyCud : undefined);
     if (!id || this.widokWToku || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; return; }
     if (!this.widokOd) { this.widokOd = now; return; }
     if (now - this.widokOd < 1600) return;
@@ -8311,7 +8311,7 @@ export class GameScene extends Phaser.Scene {
     const tu = this.gdzieJestem();
     if (!tu || this.player.isDead || this.travelling) return;
     const przy = cudaPrzy(tu.lat, tu.lon);
-    this.cudTu = przy.filter((c) => c.id in WIELKIE_WODOSPADY ? false : WIDOKI_TERENU.has(c.id)).map((c) => ({ c, m: odlegloscCudu(tu.lat, tu.lon, c.lat, c.lon) })).sort((a, b) => a.m - b.m)[0]?.c.id;
+    this.cudTu = przy.filter((c) => !stopaWodospadu(c.id) && (c.id in WIELKIE_WODOSPADY || WIDOKI_TERENU.has(c.id))).map((c) => ({ c, m: odlegloscCudu(tu.lat, tu.lon, c.lat, c.lon) })).sort((a, b) => a.m - b.m)[0]?.c.id;
     if (this.nowyCud && this.nowyCud !== this.cudTu) this.nowyCud = undefined;
     for (const c of przy) {
       if (zdobyty(session.flagi, c.id)) continue;

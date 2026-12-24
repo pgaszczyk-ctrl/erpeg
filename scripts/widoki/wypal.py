@@ -96,7 +96,7 @@ def wypal(id, c):
     z0 = float(probki('t', zt, np.array([la0]), np.array([lo0]))[0][0, 0]); 
     if 'wys' in c: z0 = c['wys']
     if 'wys' not in c: z0 = max(z0, float(np.percentile(H[G < 45], 88)))  # stoimy na miejscu, z którego coś widać, nie w dołku
-    H = np.where((W == 80) & (H < 1), np.maximum(H, 0) * 0, H)  # morze bez dna
+    H = np.where((W == 80) & (H < 1) & (H > -60), np.maximum(H, 0) * 0, H)  # morze bez dna
     krz = rr ** 2 / (2 * R0) * .87; nad = c.get('nad', 3)
     if odl > 900:  # pagórek albo las tuż przed nami nie może zasłaniać celu: podnosimy oko, aż go widać
         T0 = H + (W == 10) * 15 - krz; sr = slice(int(NA / 2 - 5 / szer * NA), int(NA / 2 + 5 / szer * NA) + 1); cel = (G > odl * .8) & (G < odl * 1.25); przed = G < odl * .8
@@ -110,7 +110,7 @@ def wypal(id, c):
         nad = naj[1]
     oko = z0 + nad
     # Cień na stoku bywa w mapie pokrycia wodą: woda leży płasko.
-    st = np.hypot(np.gradient(H, axis=0) / np.maximum(1, np.gradient(rr, axis=0)), np.gradient(H, axis=1) / np.maximum(1, rr * math.radians(szer) / (NA - 1))); W[(W == 80) & (st > .07) & (H > 2)] = 60
+    st = np.hypot(np.gradient(H, axis=0) / np.maximum(1, np.gradient(rr, axis=0)), np.gradient(H, axis=1) / np.maximum(1, rr * math.radians(szer) / (NA - 1))); W[(W == 80) & (st > .07) & ((H > 2) | (H < -20))] = 60
     # Co widać z oka i z podniesionej kamery.
     wid = np.zeros(rr.shape, bool)
     for wz in (0, c.get('dzwig', 40) * .5, c.get('dzwig', 40)):

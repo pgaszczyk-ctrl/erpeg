@@ -45,7 +45,11 @@ export interface KadrWidoku {
   /** Gotowa panorama zamiast terenu (wnętrze, las) albo na nim (płaskie dziwy: horyzont w `TLO_HORYZONT`): public/widoki/rys. */
   tlo?: string; plaskie?: boolean;
   /** Bryły stojące w widoku: obrót (stopnie), dół w ułamku wysokości kadru pod jego środkiem, odbicie w wodzie. */
-  motywy?: { id: string; a?: number; dol?: number; odbicie?: boolean; s?: number }[];
+  motywy?: { id: string; a?: number; dol?: number; odbicie?: boolean; s?: number; /** Rysunek ciągnie się dalej w bok (odbity): z obu stron albo tylko w lewo. */ dalej?: 'oba' | 'lewo' | 'prawo'; /** Przesunięcie w ułamku wysokości kadru. */ x?: number }[];
+  /** Strome skały dostają szczerby, których nie zna siatka. */
+  ostre?: boolean;
+  /** Barwa ziemi pod nogami, gdy ta z satelity nie pasuje. */
+  ziemia?: string;
   gejzery?: { a?: number; dol?: number; h: number; co?: number; faza?: number }[];
   /** Kierunek słońca względem widoku (stopnie; −125 = z tyłu, z lewej). */
   slonce?: number;
@@ -54,7 +58,7 @@ export interface KadrWidoku {
 const LUT = 24;
 export interface ScenaTerenu {
   d: DaneWidoku; k: KadrWidoku; swiatlo: Float32Array; stromo: Uint8Array; barwy: Uint32Array; wodne: Uint32Array;
-  f: number; cel: number; srodek: number; przed: Przedpole; tlo?: Obraz; bryly: { o: Obraz[]; a: number; e: number; odbicie: boolean; s: number }[]; chmury: Uint8Array; jasno: number; seed: number;
+  f: number; cel: number; srodek: number; przed: Przedpole; tlo?: Obraz; bryly: { o: Obraz[]; a: number; e: number; odbicie: boolean; s: number; dalej?: 'oba' | 'lewo' | 'prawo' }[]; chmury: Uint8Array; jasno: number; seed: number;
 }
 const hashT = (() => { const o = new Float32Array(65536); for (let i = 0; i < 65536; i++) o[i] = hash(i & 255, i >> 8, 12); return o; })();
 const losT = (x: number, y: number) => hashT[((y & 255) << 8) | (x & 255)];
@@ -115,6 +119,7 @@ export function gruntMiejsca(d: DaneWidoku, las: string[] = [], krzaki: string[]
 function przygotujPrzedpole(k: KadrWidoku & { grunt: Rodzaj }, op: OpcjePodloza | undefined, runi: OdmianaTrawy, bohater: Obraz, seed: number): Przedpole {
   const N = 384, z = nowy(N, N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) z.px[y * N + x] = kolorPodloza(k.grunt, x + seed % 911, y + seed % 677, op) | 0xff000000;
+  if (k.ziemia) { const h = hex(k.ziemia), S = [0, 0, 0]; for (let i = 0; i < z.px.length; i += 7) for (let q = 0; q < 3; q++) S[q] += z.px[i] >>> q * 8 & 255; const n = Math.ceil(z.px.length / 7), m = S.map((v, q) => (h >>> q * 8 & 255) / Math.max(1, v / n)); for (let i = 0; i < z.px.length; i++) { const c = z.px[i]; z.px[i] = (0xff000000 | Math.min(255, (c >>> 16 & 255) * m[2]) << 16 | Math.min(255, (c >>> 8 & 255) * m[1]) << 8 | Math.min(255, (c & 255) * m[0])) >>> 0; } }
   const sprajty: Sprajt[] = [], rys = new Map<string, Obraz[]>(), gat = k.rosliny ?? [];
   for (let i = 0; i < (k.gesto ?? 7) && gat.length; i++) {
     const g = gat[Math.floor(hash(i, 1, seed) * gat.length)], v = Math.floor(hash(i, 2, seed) * 2), kl = `${g}:${v}`;
@@ -139,15 +144,18 @@ const KRAW = (() => { const o = new Float32Array(4096); for (let i = 0; i < 4096
 const krawedz = (x: number) => KRAW[Math.max(0, Math.min(4095, Math.round(x) + 2048))];
 
 export function przygotujTeren(d: DaneWidoku, k: KadrWidoku, bohater: Obraz, jasno: number, op?: OpcjePodloza, runi: OdmianaTrawy = 'zwykla', seed = 1, las?: string[], krzaki?: string[], rys: Record<string, Obraz> = {}): ScenaTerenu {
-  const N = d.na * d.nr, kol = d.kol.slice(), pokr = d.pokr.slice();
+  const N = d.na * d.nr, kol = d.kol.slice(), pokr = d.pokr.slice(), hz = k.zalane ? d.h.slice() : d.h;
+  // Zalana równina jest płaska: poziom wody, która już tu jest, a bez niej tuż pod nogami.
+  const lustra: number[] = []; if (k.zalane) for (let i = 0; i < N; i += 7) if (pokr[i] === 8 && d.r[Math.floor(i / d.na)] < 6000) lustra.push(d.h[i]);
+  lustra.sort((a, b) => a - b); const lustro = Math.min(-2, lustra.length > 20 ? lustra[lustra.length >> 1] : -4);
   // Śnieg wg wysokości, zalane równiny i kałuże mokradeł: dopisane do danych, reszta rysuje się zwyczajnie.
   for (let i = 0; i < N; i++) {
     const q = Math.floor(i / d.na), R = d.r[q], x = i % d.na;
     if (k.snieg && d.h[i] + d.oko + R * R * 6.83e-8 > k.snieg + (szum(x / 7, q / 5) - 0.5) * 420) { kol[i] = 64; pokr[i] = 7; }
-    if (k.zalane && d.h[i] / R < 0.004 && R > 26) pokr[i] = 8;
+    if (k.zalane && d.h[i] / R < 0.004 && R > 26) { pokr[i] = 8; hz[i] = lustro; }
     if (pokr[i] === 9 && R > 60 && szum(((x / d.na - 0.5) * R) / 60 + 400, R / 60) > 0.54) pokr[i] = 8;
   }
-  d = { ...d, kol, pokr };
+  d = { ...d, kol, pokr, h: hz };
   const { na, nr, r, h, pal } = d, da = d.szer / 180 * Math.PI / (na - 1), swiatlo = new Float32Array(na * nr), stromo = new Uint8Array(na * nr);
   // Słońce zza lewego ramienia modeluje grzbiety tak jak cienie w całej grze.
   const sa = (k.slonce ?? -118) / 180 * Math.PI, sx = Math.sin(sa) * 0.72, sz = Math.cos(sa) * 0.72, sy = 0.69;
@@ -192,7 +200,7 @@ export function przygotujTeren(d: DaneWidoku, k: KadrWidoku, bohater: Obraz, jas
   const kk = { ...gruntMiejsca(d, las, krzaki), ...k };
   const chmury = new Uint8Array(512 * 512);
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) chmury[y * 512 + x] = 255 * Math.min(1, Math.max(0, szum(x / 74 + seed % 50, y / 42 + 5) * 0.62 + szum(x / 27, y / 17 + 9) * 0.28 + szum(x / 9, y / 7) * 0.12));
-  return { d, k: kk, swiatlo, stromo, barwy, wodne, f, cel: gora - 0.29 / f, srodek: sr0, przed: przygotujPrzedpole(kk, op, runi, bohater, seed), tlo: k.tlo ? rys[k.tlo] : undefined, bryly: (k.motywy ?? []).filter((q) => rys[q.id]).map((q) => ({ o: mipy(rys[q.id], 3), a: (sr0 - (na - 1) / 2) * da + (q.a ?? 0) / 180 * Math.PI, e: gora - 0.29 / f - (q.dol ?? 0.2) / f, odbicie: !!q.odbicie, s: q.s ?? 1 })), chmury, jasno, seed };
+  return { d, k: kk, swiatlo, stromo, barwy, wodne, f, cel: gora - 0.29 / f, srodek: sr0, przed: przygotujPrzedpole(kk, op, runi, bohater, seed), tlo: k.tlo ? rys[k.tlo] : undefined, bryly: (k.motywy ?? []).filter((q) => rys[q.id]).map((q) => ({ o: mipy(rys[q.id], 3), a: (sr0 - (na - 1) / 2) * da + (q.a ?? 0) / 180 * Math.PI + (q.x ?? 0) / f, e: gora - 0.29 / f - (q.dol ?? 0.2) / f, odbicie: !!q.odbicie, s: q.s ?? 1, dalej: q.dalej })), chmury, jasno, seed };
 }
 
 export interface KameraTerenu { /** Pierwszy plan. */ y: number; z: number; pochyl: number; /** Dal: przybliżenie (× wysokość kadru), środek kadru (tangens), obrót (rad), wysokość ponad oko (m). */ f: number; p: number; a: number; dz: number }
@@ -231,7 +239,7 @@ export function rysujTeren(o: Obraz, s: ScenaTerenu, c: KameraTerenu, t: number)
       // Poszarpana korona lasu na graniach.
       if (cls === 1 && 20 * ods[q] * KF < 26) { const c0 = kolT * R / (KF * 11), ci = Math.floor(c0), fr = Math.abs((c0 - ci) * 2 - 1); hh += (6 + 15 * losT(ci, q)) * (1 - fr * 0.85); }
       // Strome skały: żebra i szczerby, których nie zna siatka co kilkadziesiąt metrów.
-      const sm = s.stromo[n]; if (sm > 96 && (cls === 6 || cls === 7 || cls === 10) && R > 420) hh += Math.min(90, sm - 96) * 1.1 * SKALA_T[(Math.floor(R / 21) & 255) * T + (Math.floor((kat + 9) * R / 13) & 255)];
+      const sm = s.stromo[n]; if (k.ostre && sm > 96 && (cls === 6 || cls === 7 || cls === 10) && R > 420) hh += Math.min(90, sm - 96) * 1.1 * SKALA_T[(Math.floor(R / 21) & 255) * T + (Math.floor((kat + 9) * R / 13) & 255)];
       if (igl && R > (igl.od ?? 90) && cls !== 8) {
         const gx = kat * R / igl.co, gz = R / igl.co, ix = Math.floor(gx), iz = Math.floor(gz), los = losT(ix, iz), rx = gx - ix - 0.5, rz = gz - iz - 0.5;
         if (los > 0.28) hh += igl.m * los * Math.min(1, Math.max(0, 1.5 - (rx * rx + rz * rz) * (7 + 6 * losT(iz, ix))));
@@ -256,7 +264,11 @@ export function rysujTeren(o: Obraz, s: ScenaTerenu, c: KameraTerenu, t: number)
           const to = Math.max(0, Math.min(5, Math.floor(L * 5.1 + (bayer(i, j) - 0.5) * 0.9)));
           // Komórki siatki są większe niż piksel: kolor pobieramy z lekkim rozrzutem, żeby nie było kratki.
           const jj = losT(kolT, tv); let kc = d.kol[(jj < 1 - v && q ? w0 : n) + (losT(tv + 31, kolT) < u ? 1 : 0)];
-          if (cls === 5 && R > 90) { const b = losT(kolT >> 2, tv >> 1); if (b > 0.42) kc = b > 0.8 ? 66 : b > 0.7 ? 67 : 65; }
+          if (cls === 5 && R > 90) {
+            // Domy: im bliżej, tym większe; dach, ściana, okna.
+            const bw = KF * 11 / R; if (bw < 7) { const b = losT(kolT >> 2, tv >> 1); if (b > 0.42) kc = b > 0.8 ? 66 : b > 0.7 ? 67 : 65; }
+            else if (bw < 60) { const bh = bw * 0.72, rz = Math.floor(tv / bh), kx = kolT / bw + (rz & 1) * 0.5, kk = Math.floor(kx), fx = kx - kk, fy = tv / bh - rz, b = losT(kk, rz); if (b > 0.5 && fx > 0.08 && fx < 0.92) { if (fy < 0.4) { if (Math.abs(fx - 0.5) < 0.24 + fy) kc = b > 0.75 ? 66 : 67; } else { const okno = fy > 0.56 && fy < 0.8 && Math.abs((fx * 3.4) % 1 - 0.5) < 0.22; if (!okno) kc = 65; } } }
+          }
           px[j * W + i] = s.barwy[(kc * 6 + to) * LUT + mg[q]];
         }
         ym = y;
@@ -314,12 +326,14 @@ function rysujTlo(o: Obraz, s: ScenaTerenu, F: number, p: number, a0: number) {
   }
 }
 function rysujBryle(o: Obraz, s: ScenaTerenu, b: ScenaTerenu['bryly'][number], F: number, p: number, a0: number, t: number) {
-  const { w: W, h: H, px } = o, sk = F / (290 * s.f) * b.s, m = Math.min(b.o.length - 1, Math.max(0, Math.round(Math.log2(1 / sk)))), M = b.o[m], q = sk * (1 << m), sx = W / 2 + (b.a - a0) * F, sy = H / 2 - F * (b.e - p), bw = M.w * q, bh = M.h * q, x0 = Math.max(0, Math.round(sx - bw / 2)), x1 = Math.min(W, Math.round(sx + bw / 2)), y0 = Math.max(0, Math.round(sy - bh)), y1 = Math.min(H, Math.round(sy));
+  const { w: W, h: H, px } = o, sk = F / (290 * s.f) * b.s, m = Math.min(b.o.length - 1, Math.max(0, Math.round(Math.log2(1 / sk)))), M = b.o[m], q = sk * (1 << m), sx = W / 2 + (b.a - a0) * F, sy = H / 2 - F * (b.e - p), bw = M.w * q, bh = M.h * q, x0 = b.dalej && b.dalej !== 'prawo' ? 0 : Math.max(0, Math.round(sx - bw / 2)), x1 = b.dalej && b.dalej !== 'lewo' ? W : Math.min(W, Math.round(sx + bw / 2)), y0 = Math.max(0, Math.round(sy - bh)), y1 = Math.min(H, Math.round(sy)), kol = new Int32Array(W);
+  // Poza rysunkiem odbicie lustrzane, tam i z powrotem.
+  for (let i = x0; i < x1; i++) { let c = Math.floor((i + 0.5 - (sx - bw / 2)) / q); if (b.dalej) { const br = 4, w = M.w - br * 2, o2 = w * 2; c = (((c - br) % o2) + o2) % o2; if (c >= w) c = o2 - 1 - c; c += br; } kol[i] = Math.max(0, Math.min(M.w - 1, c)); }
   if (b.odbicie) for (let j = Math.max(0, y1); j < Math.min(H, y1 + bh * 0.6); j++) {
     const d = j - sy, f = SKALA_T[((Math.floor(d * 1.7 + t * 0.004)) & 255) * T + (Math.floor(t * 0.005) & 255)] * (3 + d * 0.12), r = Math.floor((bh - d * 1.05 - f) / q); if (r < 0 || r >= M.h) continue;
     for (let i = x0; i < x1; i++) { const c = M.px[r * M.w + Math.max(0, Math.min(M.w - 1, Math.floor((i + 0.5 + f - (sx - bw / 2)) / q)))]; if (c >>> 24) px[j * W + i] = mieszaj(px[j * W + i], c, 0.42); }
   }
-  for (let j = y0; j < y1; j++) { const r = Math.min(M.h - 1, Math.floor((j + 0.5 - (sy - bh)) / q)) * M.w; for (let i = x0; i < x1; i++) { const c = M.px[r + Math.max(0, Math.min(M.w - 1, Math.floor((i + 0.5 - (sx - bw / 2)) / q)))]; if (c >>> 24) px[j * W + i] = c; } }
+  for (let j = y0; j < y1; j++) { const r = Math.min(M.h - 1, Math.floor((j + 0.5 - (sy - bh)) / q)) * M.w; for (let i = x0; i < x1; i++) { const c = M.px[r + kol[i]]; if (c >>> 24) px[j * W + i] = c; } }
 }
 
 /** Słup wody i pary: przygotowanie (bulgocze), wybuch, opadanie; pod koniec ujęcia zawsze w pełni wysokości. */

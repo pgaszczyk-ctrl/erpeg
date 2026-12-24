@@ -45,19 +45,19 @@ export const NATURA: Record<string, () => Model> = {
     return { cz, k: { x0: -46, x1: 24, y0: -62, y1: 14, gora: 0.2, bok: -0.5, zas: 90 } };
   },
   waverock: () => {
-    const fala: D = (x, y, z) => { const zz = z - sin(x / 26) * 5 - szum(x / 20 + 50, 4) * 5, q = 13 - y, prof = y > 14.6 ? 99 : -9 + 11 * Math.pow(max(0, y) / 14, 2.6); return max((zz - prof) * 0.55, y - 15 - max(0, -zz - 6) * 0.1, -y) + 0 * q; };
-    return { cz: [C(fala, m('#c98d52', (x, y) => (szum(x / 1.7 + 60, y / 26) - 0.5) * 0.7, (x, y, z) => { const p = szum(x / 2.1 + 90, y / 40); return y < 14.4 && p > 0.62 ? hex('#6d5644') : p < 0.33 ? hex('#e0c08c') : 0 * z; })), grunt(0, 14, 60, 22, '#b0713f'), korona(-24, 18, -12, 4, '#5f7f45'), korona(9, 18.4, -14, 5, '#54763f'), korona(27, 17.6, -10, 3.6, '#66844a')], k: { x0: -34, x1: 34, y0: -3, y1: 22, gora: 0.05, bok: 1.02, zas: 70 } };
+    const fala: D = (x, y, z) => { const zz = z - sin(x / 26) * 5 - szum(x / 20 + 50, 4) * 5, q = 13 - y, prof = y > 14.6 ? 99 : -9 + 11 * Math.pow(max(0, y) / 14, 2.6); return max((zz - prof) * 0.55, y - 15 - szum(x / 9 + 60, z / 9 + 60) * 1.4, -y) + 0 * q; };
+    return { cz: [C(fala, m('#c98d52', (x, y) => (szum(x / 1.7 + 60, y / 26) - 0.5) * 0.7, (x, y, z) => { const p = szum(x / 2.1 + 90, y / 40); return y < 14.4 && p > 0.62 ? hex('#6d5644') : p < 0.33 ? hex('#e0c08c') : 0 * z; })), grunt(0, 14, 60, 22, '#b0713f'), korona(-24, 18, -12, 4, '#5f7f45'), korona(9, 18.4, -14, 5, '#54763f'), korona(27, 17.6, -10, 3.6, '#66844a')], k: { x0: -34, x1: 34, y0: -3, y1: 23, gora: 0.05, bok: 1.02, zas: 70, kroki: 260 } };
   },
   grobla: () => {
     const cz: Czesc[] = [], d: D = (x, y, z) => { // sześciokątne kolumny różnej wysokości
-      const s = 1.3, q = x / (s * 1.5), i0 = Math.round(q); let naj = 1e9; for (let i = i0 - 1; i <= i0 + 1; i++) { const off = (i & 1) * 0.5, j = Math.round(z / (s * 1.732) - off), cx = i * s * 1.5, cz2 = (j + off) * s * 1.732, h = wys(cx, cz2), px = abs(x - cx), pz = abs(z - cz2), hx = max(px * 0.866 + pz * 0.5, pz) - s * 0.82; const v = hypot(max(hx, 0), max(y - h, 0)) + min(max(hx, y - h), 0); if (v < naj) naj = v; } return max(naj * 0.55, z - 40, abs(x) - 44); };
+      const s = 1.3, q = x / (s * 1.5), i0 = Math.round(q); let naj = 1e9; for (let i = i0 - 1; i <= i0 + 1; i++) { const off = (i & 1) * 0.5, j = Math.round(z / (s * 1.732) - off), cx = i * s * 1.5, cz2 = (j + off) * s * 1.732, h = wys(cx, cz2), px = abs(x - cx), pz = abs(z - cz2), hx = max(px * 0.866 + pz * 0.5, pz) - s * 0.82; const v = hypot(max(hx, 0), max(y - h, 0)) + min(max(hx, y - h), 0); if (v < naj) naj = v; } return max(naj * 0.55, z - 40, abs(x) - 90); };
     const wys = (x: number, z: number) => { const g = 9.5 * Math.exp(-(((x + 9) / 12) ** 2 + ((z + 9) / 11) ** 2)) + 6 * Math.exp(-(((x - 14) / 9) ** 2 + ((z + 13) / 9) ** 2)) + max(0, -z - 18) * 0.5; return Math.round((g + hash(Math.round(x * 3), Math.round(z * 3), 5) * 1.5 - max(0, z - 6) * 0.13) / 0.5) * 0.5; };
     cz.push(C(d, m('#6d675f', (x, y, z, _a, ny) => (ny > 0.6 ? 0.1 : (y % 1.4 < 0.2 ? -0.2 : 0)) + (szum3(x / 3, y / 3, z / 3) - 0.5) * 0.2, (x, y, z) => (y < 0.7 ? hex('#3f3c3c') : szum3(x / 4, y / 4, z / 4) > 0.6 ? hex('#9a8a62') : 0))));
     return { cz, k: { x0: -26, x1: 26, y0: -6, y1: 15, gora: 0.26, bok: 0.2, zas: 64 } };
   },
   pamukkale: () => {
     const cz: Czesc[] = [], w = m('#f3f1ea', (x, y) => (szum(x / 1.3 + 40, y / 8) - 0.5) * 0.26), wo = m('#5cc3d6', (x, _y, z) => (szum(x / 2 + 40, z / 1.2 + 9) - 0.5) * 0.3);
-    for (let r = 0; r < 7; r++) for (let i = 0; i < 9; i++) { const x = -46 + i * 11.4 + (r & 1) * 5.6 + (hash(i, r, 1) - 0.5) * 5, z = 24 - r * 10 + hash(i, r, 2) * 3, y = r * 4.2 + hash(i, r, 3) * 1.6, q = 6.4 + hash(i, r, 4) * 2.6; cz.push(C(bez(skalne((a, b, c) => max((hypot((a - x) / q, (c - z) / (q * 0.72)) - 1 - (y - b) * -0.0) * q * 0.66, b - y, y - 9 - b), 0.5, 2.6, 2.4), elipsa(x, y + 0.6, z, q * 0.86, 1.6, q * 0.6)), w, [x, y - 4, z, q + 6]), C(elipsa(x, y - 0.5, z, q * 0.88, 0.4, q * 0.62), wo, [x, y, z, q])); }
+    for (let r = 0; r < 7; r++) for (let i = -4; i < 13; i++) { const x = -46 + i * 11.4 + (r & 1) * 5.6 + (hash(i, r, 1) - 0.5) * 5, z = 24 - r * 10 + hash(i, r, 2) * 3, y = r * 4.2 + hash(i, r, 3) * 1.6, q = 6.4 + hash(i, r, 4) * 2.6; cz.push(C(bez(skalne((a, b, c) => max((hypot((a - x) / q, (c - z) / (q * 0.72)) - 1 - (y - b) * -0.0) * q * 0.66, b - y, y - 9 - b), 0.5, 2.6, 2.4), elipsa(x, y + 0.6, z, q * 0.86, 1.6, q * 0.6)), w, [x, y - 4, z, q + 6]), C(elipsa(x, y - 0.5, z, q * 0.88, 0.4, q * 0.62), wo, [x, y, z, q])); }
     return { cz, k: { x0: -50, x1: 50, y0: 2, y1: 44, gora: 0.42, bok: 0.14, zas: 80 } };
   },
   oldmanstorr: () => {
@@ -136,11 +136,11 @@ export const NATURA: Record<string, () => Model> = {
   bialapustynia: () => {
     const w = m('#f1ece0', (x, y, z) => pasy(1.4, 0.16)(x, y, z) + (szum3(x, y, z) - 0.5) * 0.16, (x, y, z) => (y < 1.2 ? hex('#d8c49a') : 0 * x * z)), cz: Czesc[] = [];
     const g = (x: number, z: number, s: number) => cz.push(C(skalne(zlane(0.8 * s, walec(x, z, 1.5 * s, -0.4, 3.4 * s, 0.9 * s), elipsa(x + 0.4 * s, 4.6 * s, z, 3.4 * s, 1.7 * s, 2.6 * s)), 0.24 * s, 1.2 * s), w, [x, 3 * s, z, 4.6 * s]));
-    g(-5, 0, 1.5); g(9, -7, 1.1); g(-17, -9, 1.2); g(20, -16, 1.4); g(1, -24, 1.3); g(-28, -26, 1.6);
+    g(-5, 0, 1.5); g(9, -7, 1.1); g(-17, -9, 1.2); g(20, -16, 1.4); g(1, -24, 1.3); g(-28, -26, 1.6); g(-38, -4, 1.2); g(37, -4, 1.5); g(48, -18, 1.3); g(-50, -14, 1.5);
     const kur: D = zlane(0.7, elipsa(16, 2, 3, 2.6, 1.6, 1.4), kapsula(17.8, 2.4, 3, 18.6, 4.4, 3, 0.7, 0.5), elipsa(19.2, 4.8, 3, 1, 0.6, 0.6), walec(15.6, 3, 0.7, -0.4, 1.4)); cz.push(C(skalne(kur, 0.14, 1), w));
-    for (let i = 0; i < 16; i++) { const x = (hash(i, 1) - 0.5) * 66, z = -34 - hash(i, 2) * 40, r = 2 + hash(i, 3) * 4; cz.push(C(skalne((a, b, c) => max(hypot(a - x, c - z) - r * (1.1 - b / (r * 2.6)), b - r * 1.7, -b) * 0.6, r * 0.2, r * 0.6), w, [x, r, z, r * 2])); }
+    for (let i = 0; i < 30; i++) { const x = (hash(i, 1) - 0.5) * 124, z = -34 - hash(i, 2) * 40, r = 2 + hash(i, 3) * 4; cz.push(C(skalne((a, b, c) => max(hypot(a - x, c - z) - r * (1.1 - b / (r * 2.6)), b - r * 1.7, -b) * 0.6, r * 0.2, r * 0.6), w, [x, r, z, r * 2])); }
     cz.push({ ...grunt(0, -26, 60, 48, '#e6d2a6') });
-    return { cz, k: { x0: -31, x1: 31, y0: -3, y1: 16, gora: 0.13, zas: 100 } };
+    return { cz, k: { x0: -31, x1: 31, y0: -3, y1: 21, gora: 0.13, zas: 100 } };
   },
   rekaPustyni: () => {
     const w = m('#d8b48c', (x, y, z) => (szum3(x / 1.5, y / 1.5, z / 1.5) - 0.5) * 0.26, plamy('#c39a72', 0.6, 3)), p = (x: number, y: number, x2: number, y2: number, x3: number, y3: number, r: number): D => zlane(0.7, kapsula(x, y, 0, x2, y2, 0.5, r, r * 0.92), kapsula(x2, y2, 0.5, x3, y3, 0.1, r * 0.92, r * 0.66));

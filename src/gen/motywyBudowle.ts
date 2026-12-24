@@ -113,7 +113,10 @@ export const BUDOWLE: Record<string, () => Model> = {
     const dom = (x: number, y: number, z: number, w: number, d: number) => { cz.push(C(bez(suma(klocek(x, y, z, w, 3, d), wspolne(dach(x, y + 3, z, w, 3, d, 'x'), suma(klocek(x - w, y, z, 0.6, 9, d), klocek(x + w, y, z, 0.6, 9, d)))), klocek(x, y + 0.6, z, w - 0.6, 9, d - 0.6), klocek(x - w * 0.4, y, z + d, 0.55, 2.1, 1), klocek(x + w * 0.4, y, z + d, 0.55, 2.1, 1), klocek(x, y + 3.2, z, 0.4, 1, 99)), s, [x, y + 3, z, w + d + 2])); };
     for (let r = 0; r < 4; r++) for (let i = 0; i < 6; i++) if (hash(i, r, 8) > 0.18) dom(-34 + i * 13.5 + hash(i, r, 9) * 4, 2.6 * (r * 2 + 1) + 2.4, 26 - (r * 2 + 1) * 5.4 - 3, 4.2 + hash(i, r, 10) * 1.6, 2);
     cz.push(C(skalne(klocek(20, 23, -24, 9, 4, 6, 1), 0.4, 3), s), C(skalne(klocek(22, 26, -25, 2, 4, 2, 0.4), 0.2, 1.4), s));
-    return { cz, k: { x0: -46, x1: 46, y0: -2, y1: 32, gora: 0.42, bok: 0.32, zas: 70 } };
+    // Huayna Picchu za miastem i zalesione zbocza po bokach.
+    const las = m('#4f8238', (x, y, z) => (szum3(x / 3, y / 3, z / 3) - 0.5) * 0.7, (x, y, z) => (szum3(x / 9, y / 14, z / 9) > 0.6 ? hex('#8d8878') : 0));
+    cz.push(C(skalne((x, y, z) => max((hypot((x - 16) / (46 - y * 0.42), (z + 96) / 34) - 1) * 14, y - 96 - szum(x / 9 + 50, 4) * 6) * 0.55, 3.4, 13, 1.8), las), C(skalne((x, y, z) => max((hypot((x + 34) / (32 - y * 0.5), (z + 90) / 26) - 1) * 12, y - 56) * 0.55, 3, 11, 1.6), las), C(skalne((x, y, z) => (y - 6 + max(0, 40 - abs(x)) * 0.9 - min(26, max(0, abs(x) - 44) * 0.7)) * 0.5, 2, 8), las));
+    return { cz, k: { x0: -60, x1: 60, y0: 2, y1: 74, gora: 0.26, bok: 0.24, zas: 130, dal: 140, mgla: { c: '#c9dbe0', od: 60, do: 170, ile: 0.45 } } };
   },
   koloseum: () => {
     const e = (x: number, z: number, k: number) => (hypot(x / (94 * k), z / (78 * k)) - 1) * 78 * k, tr = '#d3b78d';
@@ -144,8 +147,8 @@ export const BUDOWLE: Record<string, () => Model> = {
   },
   chichenitza: () => {
     const w = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => spoiny(3, 1.35, 0.1, 0.14)(x, y, z, nx, ny, nz), k = m('#cbbd9c', w);
-    const sch = (z: 0 | 1, s: number): D => (x, y, c) => { const p = z ? x : c, q = z ? c : x, v = s * p - (31.5 - y * 0.86); return max(v * 0.7, -s * p, abs(q) - 5, y - 25, -y); };
-    return { cz: [grunt(0, 0, 46, 46, '#86a04c'), C(schodki(0, 0, 28, 11, 24, 9), k), C(suma(sch(0, 1), sch(1, 1), sch(1, -1)), m('#d8cbab', (_x, y) => (y % 0.9 < 0.4 ? -0.22 : 0.05))), C(suma(...[-5.6, 5.6].map((q) => suma((x: number, y: number, c: number) => max((c - (32 - y * 0.86)) * 0.7, abs(x - q) - 0.7, y - 25.4, -y)))), m('#b8a987')), C(suma(elipsa(-5.6, 1.4, 33, 1.1, 1.4, 2), elipsa(5.6, 1.4, 33, 1.1, 1.4, 2)), m('#a89a7a')), C(bez(klocek(0, 24, 0, 8, 6, 7), klocek(0, 24, 7, 2.6, 4.2, 3)), k), C(klocek(0, 24, 2, 3, 4.4, 4), m('#3b332c')), C(suma(klocek(0, 28.4, 0, 8.5, 0.7, 7.5), klocek(0, 30, 0, 8.4, 0.6, 7.4)), k)], k: { x0: -44, x1: 44, y0: -7, y1: 32, gora: 0.16, bok: 0.42, zas: 50 } };
+    const sch = (z: 0 | 1, s: number): D => (x, y, c) => { const p = z ? x : c, q = z ? c : x, v = s * p - (31.5 - y * 0.86); return max(v * 0.7, 6 - s * p, abs(q) - 5, y - 25, -y); };
+    return { cz: [grunt(0, 0, 46, 46, '#86a04c'), C(schodki(0, 0, 28, 11, 24, 9), k), C(suma(sch(0, 1), sch(1, 1), sch(1, -1)), m('#d8cbab', (_x, y) => (y % 0.9 < 0.4 ? -0.22 : 0.05))), C(suma(...[-5.6, 5.6].map((q) => suma((x: number, y: number, c: number) => max((c - (32 - y * 0.86)) * 0.7, 4 - c, abs(x - q) - 0.7, y - 25.4, -y)))), m('#b8a987')), C(suma(elipsa(-5.6, 1.4, 33, 1.1, 1.4, 2), elipsa(5.6, 1.4, 33, 1.1, 1.4, 2)), m('#a89a7a')), C(bez(klocek(0, 24, 0, 8, 6, 7), klocek(0, 24, 7, 2.6, 4.2, 3)), k), C(klocek(0, 24, 2, 3, 4.4, 4), m('#3b332c')), C(suma(klocek(0, 28.4, 0, 8.5, 0.7, 7.5), klocek(0, 30, 0, 8.4, 0.6, 7.4)), k)], k: { x0: -44, x1: 44, y0: -7, y1: 32, gora: 0.16, bok: 0.42, zas: 50 } };
   },
   tikal: () => {
     const cz: Czesc[] = [], k = m('#b9ad97', (x, y, z) => (szum3(x / 4, y / 3, z / 4) - 0.5) * 0.5 + (y % 5 < 0.6 ? -0.14 : 0));
@@ -227,7 +230,7 @@ export const BUDOWLE: Record<string, () => Model> = {
     const k = m('#b26a4c', (x, y, z) => (szum3(x / 1.4, y / 2, z / 1.4) - 0.5) * 0.4), g = (x: number, y: number, z: number) => max(y - 0.2 - szum(x / 5 + 40, z / 5 + 40) * 0.7, -14 - y) * 0.9;
     const krz: D = suma(klocek(0, -12, 0, 6, 12, 2.1), klocek(0, -12, 0, 2.1, 12, 6)), dol = klocek(0, -12, 0, 11.4, 20, 11.4, 0.5);
     const rys = (x: number, _y: number, z: number) => { const r = max(min(max(abs(x) - 6, abs(z) - 2.1), max(abs(x) - 2.1, abs(z) - 6)), -9); return abs((r + 9) % 0.9) < 0.26 ? -0.3 : 0.05; };
-    return { cz: [C(bez(g, dol, klocek(13, -12, 5, 7, 14, 1)), m('#a9674a', (x, y, z) => (szum3(x, y, z) - 0.5) * 0.36, (x, y, z, _a, ny) => (ny > 0.6 && szum3(x / 2, y, z / 2) > 0.55 ? hex('#8f8a4c') : 0))), C(krz, { ...k, w: (x, y, z, nx, ny, nz) => (ny > 0.7 ? rys(x, y, z) : (abs(y + 6) < 0.3 || abs(y + 2.5) < 0.25 ? 0.16 : 0) + okna(4, 4, 0.18, 0.3, 0.6)(x, y, z, nx, ny, nz)) }), C(klocek(0, -13, 0, 11, 1, 11), m('#8f583f'))], k: { x0: -19, x1: 19, y0: -14, y1: 6, gora: 0.72, bok: 0.5, zas: 34 } };
+    return { cz: [C(bez(g, dol, klocek(13, -12, 5, 7, 14, 1)), m('#a9674a', (x, y, z) => (szum3(x, y, z) - 0.5) * 0.36, (x, y, z, _a, ny) => (ny > 0.6 && szum3(x * 1.2, y, z * 1.2) > 0.6 ? hex('#8f8a4c') : 0))), C(krz, { ...k, w: (x, y, z, nx, ny, nz) => (ny > 0.7 ? rys(x, y, z) : (abs(y + 6) < 0.3 || abs(y + 2.5) < 0.25 ? 0.16 : 0) + okna(4, 4, 0.18, 0.3, 0.6)(x, y, z, nx, ny, nz)) }), C(klocek(0, -13, 0, 11, 1, 11), m('#8f583f'))], k: { x0: -19, x1: 19, y0: -14, y1: 6, gora: 0.72, bok: 0.5, zas: 34 } };
   },
   abusimbel: () => {
     const k = m('#c89a62', (x, y, z) => pasy(4, 0.16)(x, y, z) + (szum3(x, y, z) - 0.5) * 0.12), cz: Czesc[] = [C(bez(skalne((x, y, z) => max(z + 3 + y * 0.12, -y, y - 40 + abs(x) * 0.1, -z - 30) * 0.9, 1.6, 9), klocek(0, 0, 0, 20, 31, 5)), k), C(suma(klocek(0, 0, -4.6, 20, 30, 1.6), klocek(0, 29.4, -3.4, 20.6, 2.2, 2.4)), m('#cfa269', (x, y) => (y > 26 && y < 29 && abs((x + 50) % 1.8) < 0.8 ? -0.24 : 0))), C(klocek(0, 0, -3, 1.6, 8.4, 1), m('#33241e'))];
