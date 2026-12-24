@@ -27,8 +27,8 @@ Wyjątki: w miastach i przy brzegu morza OSM wygrywa z satelitą; własne mapy L
 | `landcover` w mapie gry | 7 rodzajów pokrycia | ok. 80 m | już w grze | działa, od tego zaczynamy |
 | ESA WorldCover 2021 | 11 rodzajów, w tym mech i porosty, mokradła, namorzyny | 10 m | CC BY 4.0 | sprawdzone, da się pobierać |
 | RESOLVE Ecoregions 2017 | 846 ekoregionów | granice obszarów | CC BY 4.0 (pole w pliku) | sprawdzone, pobrane |
-| Köppen–Geiger (Beck 2023) | 30 stref klimatu | 1 km | CC BY 4.0, potwierdzić przy pliku | adres zablokowany w środowisku |
-| Sentinel-2 cloudless **2016** (EOX) | prawdziwy kolor | 10 m | CC BY 4.0; **nowsze roczniki tylko niekomercyjnie, nie używać** | adres zablokowany w środowisku |
+| Köppen–Geiger (Beck 2023) | 30 stref klimatu | 1 km | CC BY 4.0, potwierdzić przy pliku | adres dopuszczony, ale strona nie oddaje pliku automatom (kod 202, pusto); nie obchodzić. Nie jest konieczne: gatunki daje ekoregion, a piętra wysokość |
+| Sentinel-2 cloudless **2016** (EOX) | prawdziwy kolor | 10 m | CC BY 4.0; **nowsze roczniki tylko niekomercyjnie, nie używać** | adres dopuszczony 24.12.2026, sprawdzone. Warstwa `s2cloudless_3857` (bez roku w nazwie = 2016), adres `…/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg`. Tylko do przygotowania danych: gra nie może pytać cudzego serwera przy każdym graczu |
 
 Nowe źródła trzeba podpisać w grze i na stronie, jak OSM i pogodę.
 
@@ -49,7 +49,7 @@ Wnioski: (a) żadne źródło nie wystarcza samo: ekoregion środka Islandii mó
 ### Wykonanie
 1. Reguła warstw na istniejącym `landcover` dla całego świata (uogólnić `src/map/dzungla.ts`); nowe rodzaje podłoża: mech, tundra, czarna i kolorowa ziemia, step, sawanna.
 2. Ekoregiony jako mały plik w grze + tabela gatunków; zastępują zgadywanie z szerokości geograficznej.
-3. Kolor ziemi ze zdjęć, jeśli adres zostanie dopuszczony; w przeciwnym razie paleta przypisana do ekoregionu.
+3. Kolor ziemi ze zdjęć, średni kolor gołej ziemi, trawy i lasu na ekoregion i kratkę, zapisany jako mały plik w grze; zdjęcia są ciemne, więc trzeba je rozjaśnić do palety gry.
 4. WorldCover 10 m: próba na wycinkach. Własna kopia dla całego świata trafiłaby do magazynu mapy właściciela – **dopiero po jego zgodzie**.
 Sprawdzenie: przed/po dla Islandii, Azorów, Bieszczad, sawanny, pustyni, tajgi, stepu, Alp, wybrzeża i miasta; czas ładowania kafelka; testy dzungla, siedliska, cuda-swiata, road-surfaces.
 
