@@ -8,23 +8,50 @@ Gałąź `claude/confident-archimedes-3fjlok`, **bez publikacji** (test i produk
 - 252 cuda, 13 rodzajów. Animację „Popatrz w górę” ma 29 wodospadów (bez Dettifoss). Zostają 223 miejsca.
 - Dziś „już widziane” pamięta tylko urządzenie (localStorage `exp-widok:<id>`), a Księga nie umie odtworzyć widoku.
 
-## Etap 1. Biom: najpierw satelita, potem OSM
-Pomiar pod wszystkimi 252 cudami na mapie gry (`scripts/tests/biom-spis.ts`, sam odczyt):
+## Etap 1. Zasada rysowania całego świata: najpierw satelita, potem OSM
+Właściciel, 24.12.2026: „Chciałbym taką zasadę dla całego świata, żeby tak wyglądała procedura rysowania. Najpierw satelita, potem osm.” To zasada ogólna, nie tylko dla cudów i tropików.
 
-| | satelita (`landcover`) | OSM (`landuse`) |
-|---|---|---|
-| nie wie nic | 20 | 77 |
-| zna tylko granicę parku lub rezerwatu | – | 93 |
-| mówi, co tam naprawdę jest | 232 | 82 |
+### Kolejność warstw (każde pytanie ma jedno źródło)
+1. **Co tu rośnie i jaki jest klimat** → ekoregion (846 regionów świata) i strefa klimatyczna. Decyduje o gatunkach drzew, traw i krzewów, nigdy o tym, CZY rośnie las.
+2. **Co pokrywa ziemię** → satelita: las, krzewy, trawa, mech, goła ziemia, śnieg, mokradło, pole, miasto.
+3. **Jakiego koloru jest ziemia** → prawdziwy kolor ze zdjęcia satelitarnego, sprowadzony do palety gry (kolorowe góry Islandii, czerwona Australia, czarna lawa).
+4. **Wysokość i nachylenie** → już mamy: piętra roślinności, połoniny, piargi.
+5. **OSM na wierzch** → woda, drogi, budynki i konkretne obszary (las, pole, piasek, skała, plaża). Granica parku lub rezerwatu nie maluje niczego.
+6. **Pora roku, pogoda i śnieg** → już mamy.
 
-Zasady:
-1. Podkład = satelita (forest, grassland, scrub, barren, farmland, glacier, urban_area) + szerokość geograficzna i wysokość (dżungla / sawanna / step / pustynia / tundra / las iglasty).
-2. OSM leży na wierzchu tylko tam, gdzie mówi coś konkretnego: woda, drogi, budynki, las, pole, piasek, skała, mokradło, plaża.
-3. Granica parku narodowego i rezerwatu to nie biom: nie maluje trawnika ani parku miejskiego na podkładzie.
-4. Wyjątki: miasta i wsie (satelita ma ok. 80 m dokładności, OSM wygrywa), brzeg morza (tam satelita ma luki: 20 miejsc), małe skały i polany z OSM. Satelita też się myli (Angkor = „pole”), więc konkretny obszar OSM zawsze wygrywa.
-5. Mapa Lublina i miasteczek (własne pliki, bogaty OSM) bez zmian. Kolizje, drogi i stare zapisy bez zmian.
-6. Uogólnić `src/map/dzungla.ts` na cały świat; z biomu korzystają podłoże, drzewa, łowiska i siedliska.
-Sprawdzenie: te same miejsca przed/po (sawanna, pustynia, tundra, step, tajga, Alpy, Polska, miasto), czas ładowania kafelka, testy dzungla/siedliska/cuda-swiata/road-surfaces.
+Wyjątki: w miastach i przy brzegu morza OSM wygrywa z satelitą; własne mapy Lublina i miasteczek bez zmian. Kolizje, drogi i stare zapisy bez zmian.
+
+### Źródła
+| Źródło | Co daje | Dokładność | Licencja | Stan |
+|---|---|---|---|---|
+| `landcover` w mapie gry | 7 rodzajów pokrycia | ok. 80 m | już w grze | działa, od tego zaczynamy |
+| ESA WorldCover 2021 | 11 rodzajów, w tym mech i porosty, mokradła, namorzyny | 10 m | CC BY 4.0 | sprawdzone, da się pobierać |
+| RESOLVE Ecoregions 2017 | 846 ekoregionów | granice obszarów | CC BY 4.0 (pole w pliku) | sprawdzone, pobrane |
+| Köppen–Geiger (Beck 2023) | 30 stref klimatu | 1 km | CC BY 4.0, potwierdzić przy pliku | adres zablokowany w środowisku |
+| Sentinel-2 cloudless **2016** (EOX) | prawdziwy kolor | 10 m | CC BY 4.0; **nowsze roczniki tylko niekomercyjnie, nie używać** | adres zablokowany w środowisku |
+
+Nowe źródła trzeba podpisać w grze i na stronie, jak OSM i pogodę.
+
+### Pomiar 24.12.2026
+Pod 252 cudami (`scripts/tests/biom-spis.ts`): satelita mówi, co tam jest, w 232 miejscach; OSM w 82, w 93 zna tylko granicę parku lub rezerwatu, w 77 nic.
+
+| Miejsce | OSM | WorldCover (4 km wokół) | Ekoregion |
+|---|---|---|---|
+| Landmannalaugar | rezerwat | goła 57%, mech 36%, trawa 7% | Iceland boreal birch forests and alpine tundra |
+| środek Islandii | goła skała | goła 89%, mech 7%, trawa 4% | jw. |
+| Azory, Furnas | nic | drzewa 68%, trawa 21%, woda 7% | Azores temperate mixed forests |
+| Azory, Lagoa do Fogo | nic | drzewa 77%, trawa 16%, woda 6% | jw. |
+| Tarnica | trawa | drzewa 71%, trawa 29% | Carpathian montane forests |
+| dolina Wetliny | las | drzewa 95%, trawa 4% | jw. |
+
+Wnioski: (a) żadne źródło nie wystarcza samo: ekoregion środka Islandii mówi „lasy brzozowe”, a satelita widzi gołą ziemię; (b) szeroka klasa biomu też myli: Bieszczady są tam „iglaste”, a rosną głównie buki, więc gatunki przypisujemy do ekoregionu własną tabelą, a nie z nazwy klasy.
+
+### Wykonanie
+1. Reguła warstw na istniejącym `landcover` dla całego świata (uogólnić `src/map/dzungla.ts`); nowe rodzaje podłoża: mech, tundra, czarna i kolorowa ziemia, step, sawanna.
+2. Ekoregiony jako mały plik w grze + tabela gatunków; zastępują zgadywanie z szerokości geograficznej.
+3. Kolor ziemi ze zdjęć, jeśli adres zostanie dopuszczony; w przeciwnym razie paleta przypisana do ekoregionu.
+4. WorldCover 10 m: próba na wycinkach. Własna kopia dla całego świata trafiłaby do magazynu mapy właściciela – **dopiero po jego zgodzie**.
+Sprawdzenie: przed/po dla Islandii, Azorów, Bieszczad, sawanny, pustyni, tajgi, stepu, Alp, wybrzeża i miasta; czas ładowania kafelka; testy dzungla, siedliska, cuda-swiata, road-surfaces.
 
 ## Etap 2. Wspólny silnik widoku i Księga wspomnień
 - `widokWodospadu` → ogólna scena: niebo (pora dnia), dal, główny motyw, pierwszy plan, bohater od tyłu, kamera z góry → za plecy → w górę → kadr z podpisem. Motyw podaje własny ruch kamery (w głąb kanionu patrzy się w dół, nie w górę).
