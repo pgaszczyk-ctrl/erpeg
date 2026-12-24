@@ -85,6 +85,7 @@ import type { Paliwo } from '../pojazdy/piec';
 import { wynajem, ceny, type Postoj } from '../pojazdy/wynajem';
 import type { RodzajP01 } from '../chibi/pojazd';
 import { Rowerzysci } from '../pojazdy/rowerzysci';
+import { kadrKamery } from '../ulica/kadr';
 import { Obrazy } from '../pojazdy/obrazy';
 import { Stacje, odleglosc as dystansP, bok, type Stacja } from '../pojazdy/stacje';
 import { Naped } from '../pojazdy/naped';
@@ -788,7 +789,7 @@ export class GameScene extends Phaser.Scene {
     if(!p.level && !this.prolog?.protectingStart && !this.nabor?.trwa) {
       this.rowerzysci.krok(this.city,p,dt,now,q,this.obrazy,
         [{x:p.x,y:p.y+FEET.dy},...this.folk.naUlicy(),...this.fixed.positions(),...this.npcs.list,...this.training.visibleNpcs()],
-        (x,y)=>this.freeFeet(x,y),t=>pointInPolygon(this.vision,t.x,t.y),ruch);
+        (x,y)=>this.freeFeet(x,y),t=>pointInPolygon(this.vision,t.x,t.y),ruch,kadrKamery(this.cameras.main.worldView,p));
     }
     this.obrazy.koniec();
   }

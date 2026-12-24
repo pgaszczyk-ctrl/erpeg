@@ -14,10 +14,17 @@ import { rownolegla } from '../gen';
 import type { RuchUliczny, Ucieczka } from './RuchUliczny';
 import { Odstepy, promienM } from './Odstepy';
 import { Walker } from './FixedNpcs';
+import { RUCH_ULICY } from '../content/ruchUlicy';
+import { Spacer } from '../ulica/spacer';
+import { rzut } from '../ulica/trasa';
+import { MARGINES, kadrKamery, pozaKadrem } from '../ulica/kadr';
+import { alfaLudzi, rozplyn, zMgla } from '../ulica/mgielka';
 
 // People strolling along the cobbled (car) streets: 2 per 200 m. Most only
 // say hello; some challenge the hero to a duel or accept one (GameScene).
 // They are made per 1 km square near the hero, always the same ones.
+// Nobody appears or vanishes in the picture (owner, 24 Dec 2026): they come from beyond its edge, stroll on from
+// street to street (ulica/spacer.ts), leave out of sight after 200–600 m, and after dark go into a house nearby.
 
 export type FolkRole = 'wita' | 'wyzywa' | 'przyjmuje' | 'gazeciarz';
 
@@ -27,7 +34,7 @@ export interface Folk {
   name: string;
   /** Picture: `folk<n>`. */
   tex: string;
-  walker: Walker;
+  walker: Walker | Spacer;
   sprite?: Phaser.GameObjects.Sprite;
   x: number;
   y: number;
@@ -41,6 +48,12 @@ export interface Folk {
   along?: number;
   /** Arrived and went in (gone for this session). */
   gone?: boolean;
+  /** After dark: when to look for a door, then on the way home / at home until morning. */
+  doDomu?: number;
+  wDomu?: boolean;
+  /** Left out of sight: when they may come out again, and since when they have been out of the picture. */
+  wroci?: number;
+  pozaOd?: number;
   /** Waiting for the hero to bring back what imps stole (stands still). */
   waiting?: boolean;
   ucieczka?: Ucieczka;
@@ -76,6 +89,7 @@ export class Townsfolk {
   private cells = new Map<string, Folk[]>();
   private active = new Set<Folk>();
   private next = 0;
+  private nextDom = 0;
   /** Where the story's dragon is: nobody goes near it. */
   fear: { x: number; y: number } | null = null;
   /** How far (m) people keep from `fear`; null = MIESZKANCY.strachPrzedSmokiem (the QR demo uses its own). */
@@ -140,7 +154,7 @@ export class Townsfolk {
       const zTorami = tory.length > 0 && mid * 2 >= l.pts.length / 2;
       for (let i = 0; i < n; i++) {
         const pts = zTorami ? rownolegla(l.pts, (r() < 0.5 ? -1 : 1) * (l.width / 2 + PX_PER_M)) : l.pts;
-        const walker = new Walker([pts], SPEED * (0.7 + r() * 0.6), r);
+        const walker = new Spacer(pts, zTorami ? l.width + 2 * PX_PER_M : 0, SPEED * (0.7 + r() * 0.6), r, this.city);
         const roll = r();
         const role: FolkRole = roll < MIESZKANCY.tylkoWita ? 'wita' : roll < MIESZKANCY.tylkoWita + MIESZKANCY.wyzywa ? 'wyzywa' : 'przyjmuje';
         const tex = hdOn ? HD_LOOKS[Math.floor(r() * HD_LOOKS.length)] : `folk${Math.floor(r() * LOOKS)}`;
@@ -225,17 +239,50 @@ export class Townsfolk {
     return key;
   }
 
+  private usun(f: Folk) {
+    f.sprite?.destroy();
+    f.umbrella?.destroy();
+    f.sign?.destroy();
+    f.sprite = f.umbrella = f.sign = undefined;
+    f.pozaOd = undefined;
+    this.active.delete(f);
+  }
+  /** An ordinary passer-by: free to leave (not on an errand, in a duel, fleeing, or waiting for the hero). */
+  private zwykly(f: Folk) {
+    return !f.away && !f.waiting && !f.route && !f.gone && !f.ucieczka && f.walker instanceof Spacer;
+  }
+  private wNocyWDomu(f: Folk) {
+    return this.noc && !f.waiting && !f.route && f.role !== 'gazeciarz' &&
+      hash(bezMapy(f.id) + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000;
+  }
+
+  /** After dark: the nearest door they can walk straight to. One person at a time, a few houses each. */
+  private szukajDomu(f: Folk, ruch: RuchUliczny) {
+    const r = RUCH_ULICY.noc.drzwiM * PX_PER_M;
+    const domy = this.city.query({ x0: f.x - r, y0: f.y - r, x1: f.x + r, y1: f.y + r }).buildings
+      .filter((b) => !b.open)
+      .map((b) => ({ b, d: Math.hypot(Math.max(b.x0 - f.x, 0, f.x - b.x1), Math.max(b.y0 - f.y, 0, f.y - b.y1)) }))
+      .sort((a, b) => a.d - b.d).slice(0, 5);
+    const wejdz = (e: { x: number; y: number }) => {
+      if (Math.hypot(e.x - f.x, e.y - f.y) > r || !ruch.przejscie(f, e)) return false;
+      f.wDomu = true;
+      this.sendTo(f, [e.x, e.y]);
+      return true;
+    };
+    for (const { b } of domy) if (wejdz(this.city.entranceOf(b))) return true;
+    // A long block's only door may be round the corner: then its nearest wall (a gateway, a side entrance).
+    for (const { b } of domy) {
+      const w = b.rings[0], z = rzut([...w, w[0], w[1]], f);
+      if (z.d < 6) { if (wejdz({ x: f.x, y: f.y })) return true; } else if (wejdz({ x: z.x + (f.x - z.x) * 6 / z.d, y: z.y + (f.y - z.y) * 6 / z.d })) return true;
+    }
+    return false;
+  }
+
   /** The weather changed: people strolling around are made again (fewer and with umbrellas in the rain, or back out after it). */
   rethink() {
     for (const f of [...this.active]) {
       if (f.away || f.waiting || f.route || f.gone || f.ucieczka || f.sprite?.visible) continue;
-      f.sprite?.destroy();
-      f.sprite = undefined;
-      f.umbrella?.destroy();
-      f.umbrella = undefined;
-      f.sign?.destroy();
-      f.sign = undefined;
-      this.active.delete(f);
+      this.usun(f);
     }
     this.next = 0;
   }
@@ -266,34 +313,75 @@ export class Townsfolk {
     if (this.noc !== this.byloCiemno) {
       this.byloCiemno = this.noc;
       this.rethink();
+      if (this.noc) {
+        // Whoever is in the picture goes home one after another, not all at once.
+        for (const f of this.active) if (this.zwykly(f) && this.wNocyWDomu(f)) f.doDomu = now + Math.random() * RUCH_ULICY.noc.rozchodzaS * 1000;
+      } else for (const list of this.cells.values()) for (const f of list) {
+        f.doDomu = undefined;
+        if (!f.wDomu) continue;
+        f.wDomu = false;
+        if (this.active.has(f) && !f.gone) continue; // still on the way: walks in, comes out another day
+        this.usun(f);
+        f.gone = false;
+        f.route = f.cum = undefined;
+        if (f.walker instanceof Spacer) f.walker.odNowa();
+        f.x = f.walker.x;
+        f.y = f.walker.y;
+      }
+    }
+    const kadr = kadrKamery(this.scene.cameras?.main?.worldView, { x: px, y: py });
+    // Beyond the picture's edge on every screen (a wide monitor sees further than NEAR).
+    const nx = Math.max(NEAR, Math.abs(kadr.x - px) + kadr.hx + 70), ny = Math.max(NEAR, Math.abs(kadr.y - py) + kadr.hy + 70);
+    if (this.noc && now >= this.nextDom) {
+      this.nextDom = now + 250;
+      for (const f of this.active) {
+        if (!f.doDomu || now < f.doDomu || !this.zwykly(f)) continue;
+        f.doDomu = this.szukajDomu(f, ruch) ? undefined : now + 4000;
+        break;
+      }
     }
     if (now >= this.next) {
       this.next = now + 500;
       for (const f of [...this.active]) {
-        if (Math.abs(f.x - px) < NEAR * 1.5 && Math.abs(f.y - py) < NEAR * 1.5) continue;
-        f.sprite?.destroy();
-        f.sprite = undefined;
-        f.umbrella?.destroy();
-        f.umbrella = undefined;
-        f.sign?.destroy();
-        f.sign = undefined;
-        this.active.delete(f);
+        const daleko = Math.abs(f.x - px) >= nx * 1.5 || Math.abs(f.y - py) >= ny * 1.5;
+        if (this.zwykly(f) && f.walker instanceof Spacer) {
+          if (pozaKadrem(kadr, f) <= MARGINES) { f.pozaOd = undefined; continue; }
+          f.pozaOd ??= now;
+          // Out of the picture: after dark at once, otherwise after a proper walk and a moment for the hero to catch up.
+          const dosc = this.wNocyWDomu(f) || (f.walker.droga > f.walker.odcinek && now - f.pozaOd > RUCH_ULICY.pozaKadremS * 1000);
+          if (!daleko && !dosc) continue;
+          this.usun(f);
+          const [a, b] = RUCH_ULICY.pieszo.wracaS;
+          f.wroci = daleko ? 0 : now + 1000 * (a + Math.random() * (b - a));
+          f.walker.odNowa();
+          f.x = f.walker.x;
+          f.y = f.walker.y;
+        } else if (daleko) this.usun(f);
       }
       // The rain stopped: umbrellas closed.
       if (!this.wet()) for (const f of this.active) if (f.umbrella) { f.umbrella.destroy(); f.umbrella = undefined; }
       {
-        for (const q of kratki(this.city, CELL, px - NEAR, py - NEAR, px + NEAR, py + NEAR)) {
+        for (const q of kratki(this.city, CELL, px - nx, py - ny, px + nx, py + ny)) {
           for (const f of this.folkOf(q)) {
-            if (f.gone || this.active.has(f) || Math.abs(f.x - px) > NEAR || Math.abs(f.y - py) > NEAR) continue;
+            if (f.gone || this.active.has(f) || Math.abs(f.x - px) > nx || Math.abs(f.y - py) > ny || now < (f.wroci ?? 0)) continue;
             // A new cell must not introduce a pedestrian into a patrol or a restored group.
             if (!f.waiting && f.role !== 'gazeciarz' && !f.ucieczka && (!ruch.bezpiecznie(f.x, f.y) || !ruch.pozaWalka(f))) continue;
-            if (this.noc && !f.waiting && !f.route && f.role !== 'gazeciarz' &&
-                hash(bezMapy(f.id) + ':noc') % 1000 >= MIESZKANCY.noc.ludzi * 1000) continue;
+            if (this.wNocyWDomu(f)) continue;
             // In the rain fewer people are out (always the same ones stay at home).
             const wet = this.wet();
             if (wet && f.role !== 'gazeciarz' && (hash(`${bezMapy(f.id)}:deszcz`) % 1000) / 1000 >= LUDZIE_W_DESZCZU.ilu && !f.waiting) continue;
+            // Never in the middle of the picture (`dt` 0 = the scene is being filled under the loading cover):
+            // whoever lives in it comes in from the nearest end of their street beyond its edge.
+            if (dt && this.zwykly(f) && f.walker instanceof Spacer && pozaKadrem(kadr, f) <= MARGINES) {
+              if (!f.walker.odNowa(kadr, 220)) { f.wroci = now + 5000; continue; }
+              const { x, y } = f.walker;
+              if (!ruch.bezpiecznie(x, y) || !ruch.pozaWalka({ x, y })) { f.wroci = now + 5000; continue; }
+              f.x = x;
+              f.y = y;
+            }
             if (isHd(f.tex)) f.tex = ensureHd(this.scene, f.tex);
             f.sprite = this.scene.add.sprite(f.x, f.y, f.tex, 'down-0').setOrigin(0.5, 0.6);
+            zMgla(f.sprite);
             if (isHd(f.tex)) fitHd(f.sprite);
             if (wet && (hash(`${bezMapy(f.id)}:parasol`) % 1000) / 1000 < LUDZIE_W_DESZCZU.parasol) f.umbrella = this.makeUmbrella(hash(bezMapy(f.id)));
             if (f.role === 'gazeciarz') f.sign = this.scene.add.image(f.x, f.y, this.paperTexture()).setScale(0.5);
@@ -310,7 +398,7 @@ export class Townsfolk {
     const fearR = (this.fearM ?? MIESZKANCY.strachPrzedSmokiem) * PX_PER_M;
     for (const f of this.active) {
       if (f.away || f.gone || !f.sprite) {
-        f.umbrella?.setVisible(false);
+        f.umbrella?.setVisible(!!f.gone && !!f.sprite?.visible).setAlpha(f.sprite?.alpha ?? 0);
         f.sign?.setVisible(false);
         continue;
       }
@@ -333,8 +421,7 @@ export class Townsfolk {
         }
         if ((f.along ?? 0) >= total) {
           f.gone = true;
-          const s = f.sprite;
-          this.scene.tweens.add({ targets: s, alpha: 0, duration: 500, onComplete: () => s.setVisible(false) });
+          rozplyn(this.scene, f.sprite);
           continue;
         }
       } else if (f.role === 'gazeciarz') {
@@ -383,7 +470,8 @@ export class Townsfolk {
       const s = f.sprite!;
       s.setPosition(f.x, f.y).setDepth(f.y).setVisible(!scared && visible(f.x, f.y));
       const canopyY = f.y - s.displayHeight * s.originY + s.displayHeight * 0.3;
-      f.umbrella?.setPosition(f.x, canopyY).setDepth(s.depth + 0.5).setAlpha(s.alpha).setVisible(s.visible && s.alpha > 0.5);
+      const alfa = alfaLudzi.get(s) ?? (s.visible ? 1 : 0);
+      f.umbrella?.setPosition(f.x, canopyY).setDepth(s.depth + 0.5).setAlpha(s.alpha * alfa).setVisible(s.alpha * alfa > 0.02);
       // The newsboy's paper sign bobs over the head (above the fog like the talk bubbles).
       f.sign?.setPosition(Math.round(f.x), Math.round(f.y - s.displayHeight * s.originY - 3 + Math.sin(now / 260) * 0.8)).setDepth(1_150_000).setVisible(s.visible);
       if (Math.abs(dx) + Math.abs(dy) < 0.01) {
@@ -425,7 +513,8 @@ export class Townsfolk {
   /** Steps out for a duel (a fighter takes its place) and back after it. */
   away(f: Folk, on: boolean, at?: { x: number; y: number }) {
     f.away = on;
-    f.sprite?.setVisible(!on);
+    // The fighter stands in for them at once: no fading on the way out and back.
+    f.sprite?.setData('mgla', on ? 0 : 1).setVisible(!on);
     if (!on && at) {
       // Back on its street, next to where the duel ended.
       f.sprite?.setPosition(f.x, f.y);

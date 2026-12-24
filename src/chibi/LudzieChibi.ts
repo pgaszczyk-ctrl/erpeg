@@ -14,6 +14,7 @@ import { pracowniaChibi, CHIBI, type Klatka } from './LudzikChibi';
 import { Slime } from '../objects/Slime';
 import { TEX } from '../art';
 import { mieszkaniec, STALI, WARIANTOW, type Stroj, type Plec, type Wiek } from './strojeLudzi';
+import { alfaLudzi, zmglij } from '../ulica/mgielka';
 import { KIERUNKI_LUDZI, zChodem, zOddechem as oddechPozy } from './atlasPozy';
 
 const KIERUNKI = KIERUNKI_LUDZI, KROK_K = CHIBI.katy / KIERUNKI;
@@ -22,8 +23,12 @@ const hashS = (s: string) => { let h = 2166136261; for (const c of s) h = Math.i
 type Slot = {
   img: Phaser.GameObjects.Image; stroj: Stroj; yaw: number; px: number; py: number; droga: number; stoi: number; ostatnia?: Klatka;
   /** Idle life: own breathing phase offset, a glance aside (direction steps) until `zerkDo`, the next glance. */
+  /** Where they are turning to, and how much of them shows through the mist (sprites with data 'mgla'). */
+  cel: number; alfa: number;
   ziarno: number; zerk: number; zerkDo: number; nastZerk: number;
 };
+/** Turning round takes a moment: rad/s. */
+const OBROT = 7;
 /**
  * People standing still breathe and fidget (owner, 7 Dec 2026: „NPC muszą mieć choć trochę życia – sapać, lekko
  * się wiercić, a nie stać jak kołki”, like the menu figure): the menu's breathing pose (rysownik `oddechMenu`, chest
@@ -67,6 +72,7 @@ export class LudzieChibi {
   private sloty = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, Slot>();
   private p;
   private nastepnySkan = 0;
+  private bylo = 0;
   // ADDED_TO_SCENE covers new sprites immediately. Recheck old objects that
   // received their role later in small batches instead of one large spike.
   private scan: Phaser.GameObjects.GameObject[] = [];
@@ -126,6 +132,8 @@ export class LudzieChibi {
 
   update(forceScan = false) {
     const sc = this.scene, now = sc.time.now, view = sc.cameras.main.worldView;
+    const dt = Math.max(0, Math.min(0.1, (now - this.bylo) / 1000));
+    this.bylo = now;
     const obrot = ((sc.cameras.main as Phaser.Cameras.Scene2D.Camera & {quarter?: number}).quarter ?? 0) * Math.PI / 2;
     const first = !this.nastepnySkan;
     if (forceScan || first || (now >= this.nastepnySkan && !this.scan.length)) {
@@ -156,21 +164,32 @@ export class LudzieChibi {
         if (!stroj) continue;
         const img = sc.add.image(a.x, a.y, '__DEFAULT').setVisible(false).setData('chibiObraz', 1);
         const z = Math.random();
-        s = { img, stroj, yaw: 0, px: a.x, py: a.y, droga: 0, stoi: now - 220, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
+        s = { img, stroj, yaw: 0, cel: 0, alfa: 0, px: a.x, py: a.y, droga: 0, stoi: now - 220, ziarno: z * ODDECH_MS, zerk: 0, zerkDo: 0, nastZerk: now + ZERK.coMs[0] + z * ZERK.coMs[1] };
         this.sloty.set(a, s);
         a.setCrop(0, 0, 0, 0);
       }
       const dx = a.x - s.px, dy = a.y - s.py, d = Math.hypot(dx, dy);
-      if (d > 0.01 && d < 30) { s.yaw = Math.atan2(dx, dy); s.droga += d; s.stoi = now; }
+      if (d > 0.01 && d < 30) {
+        s.cel = Math.atan2(dx, dy);
+        if (!s.droga) s.yaw = s.cel;
+        s.droga += d;
+        s.stoi = now;
+      }
+      if (s.yaw !== s.cel) {
+        const r = Math.atan2(Math.sin(s.cel - s.yaw), Math.cos(s.cel - s.yaw));
+        s.yaw = Math.abs(r) <= OBROT * dt ? s.cel : s.yaw + Math.sign(r) * OBROT * dt;
+      }
       s.px = a.x; s.py = a.y;
       const naEkranie = a.x > view.x - 60 && a.x < view.right + 60 && a.y > view.y - 60 && a.y < view.bottom + 60;
-      const widac = a.visible && a.alpha > 0 && naEkranie;
+      const mgla = !!a.data?.get('mgla');
+      if (mgla) alfaLudzi.set(a, s.alfa = zmglij(s.alfa, a.visible, dt));
+      const widac = (a.visible || (mgla && s.alfa > 0)) && a.alpha > 0 && naEkranie;
       s.img.setVisible(widac);
       if (!widac) continue;
       const idzie = d > .01 || now - s.stoi < 220;
       // Data 'chibiPatrz' {x, y} = always face that point (sparring pair on the training square).
       const patrz = a.data?.get('chibiPatrz') as { x: number; y: number } | undefined;
-      if (patrz) s.yaw = Math.atan2(patrz.x - a.x, patrz.y - a.y);
+      if (patrz) s.yaw = s.cel = Math.atan2(patrz.x - a.x, patrz.y - a.y);
       let k = this.katIdx(s.yaw - (s.stroj === STALI.woznica ? 0 : obrot));
       if (!s.ostatnia) this.p.klatka(s.stroj.o, k, 0, 26, s.stroj.H, 'N');
       let kl: Klatka | undefined;
@@ -200,6 +219,7 @@ export class LudzieChibi {
       else kl ??= this.p.ma(s.stroj.o, k, 0, s.stroj.H, 'N') ?? this.najblizsza(s.stroj.o, k, 0, s.stroj.H) ?? s.ostatnia;
       if (!kl) {
         s.img.setVisible(false);
+        s.alfa = 0;
         if (this.p.atlasNiedostepny('ludzie')) { if (a.isCropped) a.setCrop(); }
         else if (!a.isCropped) a.setCrop(0, 0, 0, 0);
         continue;
@@ -213,7 +233,7 @@ export class LudzieChibi {
       const stopy = a.data?.get('chibiStopy') ? 0 : (8 * SKALA_POSTACI) / 0.5;
       if(s.img.data?.get('chibiStopa')!==stopy)s.img.setData('chibiStopa', stopy);
       s.img.setScale(skala).setOrigin(kl.ox / kl.w, (kl.oy - stopy) / kl.h)
-        .setPosition(a.x, a.y).setAlpha(a.alpha);
+        .setPosition(a.x, a.y).setAlpha(mgla ? a.alpha * s.alfa : a.alpha);
       if(s.img.depth!==a.depth+.01)s.img.setDepth(a.depth+.01);
       // A colour kept on purpose (data 'chibiTint': quest ghosts' blue, the hall's warm light).
       const tint = a.data?.get('chibiTint') as number | undefined;

@@ -46,11 +46,11 @@ const ubrania=[
   {skora:'#cb8b5a',wlosy:'#312236',mundur:'#985631',spodnie:'#333749',szal:'#ffd685'}
 ];
 export function pozaPojazdu(typ:RodzajP01,npc:number|undefined,faza:number,luk:number) {
-  const jazda={typ,droga:faza*CYKL,podpora:0,zejscie:0,kop:0,para:-1,pusty:npc===undefined,toczenie:npc!==undefined&&typ==='rower'||undefined,luk:luk||undefined};
+  const jazda={typ,droga:faza*CYKL,podpora:0,zejscie:0,kop:0,para:-1,pusty:npc===undefined,toczenie:npc!==undefined||undefined,luk:luk||undefined};
   return {styl:'A',plec:npc?'k':'m',detalBohatera:true,kolory:ubrania[npc??0],rekrut:true,fryz:npc?'kucyk':'krotkie',jazda};
 }
 
-// The two street cyclists share the atlas. On a bend they lift the inside pedal.
+// The street cyclists and scooter riders share the atlas. On a bend they lift the inside pedal.
 export function pozyRowerzystow() {
   const pozy:PozaAtlasu[]=[];
   for(const npc of [0,1]){
@@ -59,6 +59,8 @@ export function pozyRowerzystow() {
       const f=luk>0 ? 0 : .5;
       pozy.push({o:pozaPojazdu('rower',npc,f,luk),fazy:[f]});
     }
+    // Scooter riders: one pose straight on and one for each side of a turn.
+    for(const luk of [0,-1,1])pozy.push({o:pozaPojazdu('hulajnoga',npc,0,luk),fazy:[0]});
   }
   return pozy;
 }

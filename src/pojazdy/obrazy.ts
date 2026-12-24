@@ -15,9 +15,11 @@ export class Obrazy {
   constructor(private scena:Phaser.Scene){
     scena.events.once('shutdown',()=>{this.uzyte.clear();this.koniec();});
   }
-  pokaz(id:string,p:Punkt,typ:RodzajP01,kat:number,q:number,npc?:number,faza=0,depth=p.y,luk=0,droga=0){
+  pokaz(id:string,p:Punkt,typ:RodzajP01,kat:number,q:number,npc?:number,faza=0,depth=p.y,luk=0,droga=0,alfa=1){
     const k=(((Math.round(kat*8/Math.PI)-4*q)%16+16)%16)*4;
-    if(luk) faza=luk>0 ? 0 : .5;
+    // A scooter rider stands still on the deck: one pose for every phase (the wheels turn by themselves).
+    if(typ==='hulajnoga' && npc!==undefined) faza=0;
+    else if(luk) faza=luk>0 ? 0 : .5;
     const o=pozaPojazdu(typ,npc,faza,luk);
     const pr=pracowniaChibi(this.scena.textures);
     const kl=pr.klatka(o,k,faza,npc===undefined?22:7,CHIBI.detal,'P');
@@ -29,12 +31,12 @@ export class Obrazy {
       img.setTexture(kl.klucz).setScale(s).setOrigin(kl.ox/kl.w,(kl.oy-stopa)/kl.h);
       this.obiekty.set(id,ob={img,kl,kola:ob?.kola});
     }
-    if(ob && npc!==undefined && typ==='rower' && kl){
+    if(ob && npc!==undefined && kl){
       const kola=ob.kola??=new KolaRoweru(this.scena.textures);
-      const key=kola.narysuj(kl,k*Math.PI/32,luk,droga);
+      const key=kola.narysuj(kl,k*Math.PI/32,luk,droga,typ==='hulajnoga');
       if(ob.img.texture.key!==key)ob.img.setTexture(key).setOrigin(kl.ox/kl.w,(kl.oy-stopa)/kl.h);
     }
-    ob?.img.setPosition(p.x,p.y).setDepth(depth);
+    ob?.img.setPosition(p.x,p.y).setDepth(depth).setAlpha(alfa);
     this.uzyte.add(id);
   }
   koniec(){
