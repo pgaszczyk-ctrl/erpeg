@@ -86,6 +86,10 @@ try {
     await page.waitForSelector('#widok', { state: 'detached', timeout: 5000 });
     assert(await page.evaluate(() => window.__game.loop.running), 'gra wraca');
     assert(await page.evaluate((c) => localStorage.getItem(`exp-widok:${c}`), cud));
+    // Ten sam widok z góry bez napisów: krótki krok, żeby kamera wróciła do bohatera.
+    await gra('p.setPosition(p.x + 4, p.y + 3); return 1');
+    await page.waitForTimeout(1500);
+    await zrzut('podstawa');
   }
   assert.deepEqual(errors, []);
   console.log('OK', nazwa);
