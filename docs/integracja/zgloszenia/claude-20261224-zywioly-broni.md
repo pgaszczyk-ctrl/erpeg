@@ -1,0 +1,83 @@
+# Karta broni: obrażenia fizyczne, żywioły jako dodatki
+
+- **Autor:** Claude, na polecenie właściciela („obrażenia podawaj zawsze fizyczne, a plusy od żywiołów niżej… nie wdrażaj, przygotuj do scalenia dla gpt”)
+- **Gałąź:** `claude/great-archimedes-kais5l`
+- **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced118f9128a83bcf8ec0f5cc6d99276d3d` (razem; późniejszy commit dokłada tylko to zgłoszenie i łatkę)
+- **Baza i wspólny przodek:** `claude/bold-gauss-peehzd` @ `4cecadda98cf103095ddd2cbb55b11352e4b8f75`
+- **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono. `PRODUKCJA`, `produkcja/` i `src/version.ts` bez zmian.
+
+## Dla gracza
+
+1. „Obrażenia” to jedna liczba: tyle fizycznie zada ta postać. Zniknęły „Krzepa 3 +12%” i „Poziom postaci +39,89%”.
+2. Wymagania stoją zaraz pod spodem, tak samo na broni i na zbroi.
+3. Niżej każdy żywioł ma własny wiersz i kolor, zawsze zakresem: „❄ Mróz +1–2”. Mróz niebieski, ogień pomarańczowy, piorun żółty, magia fioletowa. Światło jest kremowe (wybór Claude'a).
+4. Jedna broń może mieć kilka żywiołów i wszystkie działają w walce.
+
+Zmiana w walce: cztery bronie biły w całości żywiołem, teraz biją fizycznie i dodają żywioł:
+Gromowładny +1–9, Młot burzowy +1–12, Świetlisty +4–6, Excaliboo +6–10 (liczby startowe).
+Są więc trochę mocniejsze na zwykłych wrogach, a słabsze na wrażliwych na ich żywioł.
+
+## Technicznie
+
+- `Przedmiot.dodatki` = `{ żywioł: [min, max] }`, stałe (poziom i krzepa ich nie podnoszą); `silaDodatkow` < 1 = tylko łagodniejsze spowolnienie.
+- `dodatkiCiosu` (`inventory.ts`) → `losujAtak` → `rozliczAtak` (osobny opór na każdy żywioł) → `zastosujEfekty`.
+- „Czy cios niesie żywioł” = `niesieZywiol(z)`. `zywiolBroni()` to już tylko esencja albo broń w całości żywiołowa.
+- Karta: `dodatkiRows` w `ui/weaponStats.ts`, kolory `--zyw-*` w `index.html` = `ZYWIOLY.kolor`.
+- Magiczne przyrostki (`content/afiksy.ts`, dalej niepodłączone do gry): zakres zamiast procentu ciosu.
+
+## Konflikty
+
+| Z czym | Wynik `git merge-tree` |
+| --- | --- |
+| `bold-gauss-peehzd` @ 4cecadda | czysto |
+| `claude/wizardly-cerf-6zfu38`, `chatgpt/20261223-kufer-postac` | tylko `CLAUDE.md`: zostaw obie notatki |
+| `claude/confident-archimedes-3fjlok` @ 5ba3f197 | `CLAUDE.md`, `src/content/afiksy.ts`, `src/ui/weaponStats.ts` + jedna poprawka bez konfliktu |
+
+**`confident-archimedes` wymaga poprawki, której git nie pokaże.** `src/ui/efektyBroni.ts` nie zna dodatków, więc karta zaniżałaby moce
+(łańcuch Gromowładnego 5–14 zamiast 5–20). Gotowe rozwiązanie, sprawdzone na scalonym drzewie, jest w pliku
+`claude-20261224-zywioly-broni.z-confident.patch`:
+
+```
+git merge --no-commit --no-ff <druga gałąź>
+P="src/content/afiksy.ts src/ui/weaponStats.ts src/ui/efektyBroni.ts scripts/tests/opisy-mocy.ts scripts/tests/afiksy.ts"
+git checkout 5ba3f197 -- $P
+git apply docs/integracja/zgloszenia/claude-20261224-zywioly-broni.z-confident.patch
+```
+
+W `CLAUDE.md` zostaw obie notatki. Jeśli tamta gałąź poszła dalej niż `5ba3f197`, porównaj jej nowsze zmiany w tych pięciu plikach.
+
+## SQL
+
+`docs/sql/party_zywioly.sql`: **przygotowany, nieuruchomiony, wymaga osobnej zgody właściciela.** Dodaje kolumnę `combat_weapon.extra`
+i dopisek w `combat_roll`. Bez niego gra działa, a w walkach drużynowych te cztery bronie liczą się po staremu.
+Przed uruchomieniem porównaj żywą funkcję `combat_roll` z repo: skrypt przerywa, gdy nie znajdzie oczekiwanego miejsca.
+Wycofanie jest opisane w komentarzu pliku.
+
+## Wpływ
+
+- Zapisy, ceny, łup, EXP i grafika: bez zmian.
+- Drużyna: do uruchomienia SQL walka solo i drużynowa różnią się dla tych czterech broni.
+
+## Testy (Node 22.24)
+
+- Bez błędów: `tsc --noEmit`, build testowy, `shop-sales`, `krytyk`, `krytyk-serwer`, `druga-bron`, `pancerz`, `afiksy`, `dodatki-zywiolow`.
+- `party-zywioly.mjs` (PGlite, `PGLITE_MODULE`; najpierw `dodatki-zywiolow.mjs`): także na `combat_roll` po zmianach z 23 XII (leczenie, warta chochlików).
+- `browser-dodatki.mjs`: Kufer, sklep i prawdziwy cios na 1280×800, 844×390 i telefonie trzymanym pionowo.
+- `browser-zywioly.mjs`: komputer i telefon. Test logował się starym sposobem, został naprawiony.
+- Scalone drzewo z `confident-archimedes`: `tsc`, `opisy-mocy`, `afiksy`, `shop-sales`, `druga-bron`, `dodatki-zywiolow`, `browser-dodatki` (telefon),
+  `browser-opisy-mocy` (komputer, kopia z małą mapą zamiast mapy Lublina).
+
+Nie przechodzą, a na bazie padają w tym samym miejscu: `lup.mjs`, `bronie.mjs`, `browser-druga-bron.mjs` (pioruny z drugiej ręki), `browser-specjalne.mjs`.
+`browser-magia-zywiolow.mjs` po naprawie logowania staje na „wolf was winding up”. Tego kroku nie porównano z bazą.
+`browser-weapon-eq.mjs` staje na starym warunku rozmiaru ikony.
+
+## Nie sprawdzono
+
+- Prawdziwego telefonu, walki drużynowej w przeglądarce z nowym SQL i żywej bazy.
+- Balansu w dłuższej grze.
+
+## Czego tu nie ma
+
+- Broni z kilkoma żywiołami w katalogu. Mechanizm działa, ale nazwę, liczby i miejsce zdobycia poda właściciel.
+- Uderzenie tarczą, Lodowa fala i strzał z bliska wliczają dodatki w sumę, bez osobnych oporów.
+- Różdżki dalej zadają obrażenia magiczne, a esencja dalej zamienia cały cios na swój żywioł.
