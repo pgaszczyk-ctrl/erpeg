@@ -66,6 +66,8 @@ export interface Siedlisko {
   pale: Pal[];
   /** Odcinki kolizji palisady (ax, ay, bx, by po kolei), bez przejść w bramach. */
   sciany: number[];
+  /** Niewidoczne prostokąty, które tylko blokują: x0, y0, x1, y1… (podstawa dużego cudu świata). */
+  bloki?: number[];
   namioty: Namiot[];
   ognisko: { x: number; y: number };
   /** Wszystkie ogniska (pierwsze = `ognisko`); wielkie obozy mają kilka „osiedli” namiotów, każde przy swoim. */

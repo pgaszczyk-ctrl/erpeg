@@ -1,4 +1,5 @@
 import { pointInRings, PX_PER_M as M, type CityMap } from '../map/CityMap';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { hash } from '../gen/wspolne';
 import type { Slime } from '../objects/Slime';
@@ -51,7 +52,7 @@ export class SpotkaniaNocne {
   }
 
   private wolne(x: number, y: number) {
-    return this.h.city.isFree(x,y,4,4) && !this.h.bezpieczne(x,y) && !punktPamieci(this.h.city,x,y);
+    return this.h.city.isFree(x,y,4,4) && !this.h.bezpieczne(x,y) && !punktPamieci(this.h.city,x,y) && !przyDuzymCudzie(this.h.city,x,y,90);
   }
 
   private cmentarze(px: number, py: number, out: Slot[]) {

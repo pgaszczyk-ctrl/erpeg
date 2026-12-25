@@ -199,6 +199,7 @@ import { siedliska } from '../siedliska/wlacznik';
 import { WidokSiedlisk } from '../siedliska/Widok';
 import { Drogowskazy, type Drogowskaz } from '../drogowskazy/Drogowskazy';
 import { WielkieWodospady } from './WielkieWodospady';
+import { CudaWTerenie } from './CudaWTerenie';
 import { WIELKIE_WODOSPADY, stopaWodospadu } from '../content/wielkieWodospady';
 import { WIDOKI_TERENU } from '../content/widoki';
 import { strojPostaci } from '../chibi/LudzikChibi';
@@ -1450,6 +1451,8 @@ export class GameScene extends Phaser.Scene {
       this.events.once('shutdown', () => { l.destroy(); if (this.ludzik3d === l) this.ludzik3d = undefined; });
     }
     this.zabytki = new Zabytki(this, this.city, this.mapView);
+    this.cudaWTerenie = WYGLAD_09 && !this.city.loch && this.city.id.startsWith('w:') ? new CudaWTerenie(this, this.city, this.mapView) : undefined;
+    if (TEST) (window as unknown as Record<string, unknown>).__cudaWTerenie = this.cudaWTerenie;
     // Góry v2 (world maps with terrain): blur, fog, shrinking and parallax of what lies below, on the graphics card.
     this.kameraTerenu = !widok3dAktywny && this.city.terrain && !this.city.loch && !makietaWzgorz() && !demo.on && (!makieta || terenMakiety)
       ? new KameraTerenu(this, this.city.terrain, () => this.player, terenMakiety?.q) : undefined;
@@ -3105,6 +3108,7 @@ export class GameScene extends Phaser.Scene {
       this.smokiNaMapie?.dym(this.time.now);
       this.zlozaPierwotne?.update();
     }
+    this.cudaWTerenie?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.wielkieWodospady?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.pierwszyWidok(now);
     this.zabytki.update(this.player.x, this.player.y);
@@ -3337,6 +3341,8 @@ export class GameScene extends Phaser.Scene {
   private herds?: StadaGorskie;
   private falls!: Wodospady;
   private wielkieWodospady?: WielkieWodospady;
+  /** Piramidy, wieża Eiffla, baobaby… stojące w świecie (scenes/CudaWTerenie.ts). */
+  private cudaWTerenie?: CudaWTerenie;
   private brod!: Brod;
   private crossingOrigin = .5;
   private positionCrossing() {

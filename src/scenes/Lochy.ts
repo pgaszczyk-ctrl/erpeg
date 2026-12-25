@@ -9,6 +9,7 @@ import { klucz } from '../balans/rozliczenie';
 import { bezPajakow } from '../ustawieniaGracza';
 import { OBSADA } from '../content/bestiariusz';
 import Phaser from 'phaser';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { rng } from '../rng';
@@ -563,7 +564,7 @@ export class LochyWejscia {
         if (r() > JASKINIE.szansa * (reg ? JASKINIE.wRegionie : 1)) { this.znane.set(id, null); continue; }
         const p = c.fromLatLon(lat, lon);
         if (!c.ready({ x0: p.x - 200, y0: p.y - 200, x1: p.x + 200, y1: p.y + 200 })) continue;
-        if (punktPamieci(c, p.x, p.y)) { this.znane.set(id, null); continue; } // miejsca pamięci bez jaskiń
+        if (punktPamieci(c, p.x, p.y) || przyDuzymCudzie(c, p.x, p.y)) { this.znane.set(id, null); continue; } // miejsca pamięci bez jaskiń
         const q = this.miejsceJaskini(p.x, p.y, 150 * M, true);
         if (!q) { this.znane.set(id, null); continue; }
         const kop = r() < (reg ? JASKINIE.kopalnieWRegionie : JASKINIE.kopalnie);

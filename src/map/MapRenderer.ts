@@ -701,7 +701,7 @@ export class MapRenderer {
     this.wysokie = new Wysokie(scene, this.korony, map.id);
     if (WYGLAD_09 && !architectureOnly && !map.loch && przejeteWlaczone()) {
       const p = new Przejecia(map);
-      p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.przejeteWyklucz(b);
+      p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.cudCovers(b) || this.przejeteWyklucz(b);
       // Decyzja zapadła po dojechaniu kafelków sąsiednich kratek: przemaluj kawałki pod budynkiem (ze ścianami i brudem).
       p.onNowy = (b) => {
         for (let cx = Math.floor((b.x0 - 20) / CHUNK); cx <= Math.floor((b.x1 + 20) / CHUNK); cx++)
@@ -1186,6 +1186,8 @@ export class MapRenderer {
 
   /** Buildings under a landmark picture (G12, Zabytki.ts): painted as a shadow only. */
   zabytekCovers: (b: Building) => boolean = () => false;
+  /** Budynki zastąpione dużym cudem świata (scenes/CudaWTerenie.ts): nie zostaje po nich nawet cień. */
+  cudCovers: (b: Building) => boolean = () => false;
 
   /** Repaints the chunks around a map point (a felled tree's stump, overhaul 09); the old picture stays until then. */
   redrawAround(x: number, y: number) {
@@ -1290,7 +1292,7 @@ export class MapRenderer {
     const { buildings } = m.query({ x0: x0 - pad - dalej, y0: y0 - pad - Math.ceil(dalej / 2), x1: x0 + CHUNK + pad, y1: y0 + CHUNK + Math.max(48,pad) });
     buildings.sort((a, b) => a.y1 - b.y1);
     const G = GEN_DOTS;
-    const budynki: Budynek09[] = buildings.map((b) => {
+    const budynki: Budynek09[] = buildings.filter((b) => !this.cudCovers(b)).map((b) => {
       const hl = this.highlight.get(b);
       const k = ksztalt09(b);
       const zabytek = this.zabytekCovers(b);

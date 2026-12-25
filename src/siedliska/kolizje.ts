@@ -58,6 +58,7 @@ export function zablokowaneW(s: Siedlisko, x: number, y: number, M: number) {
     if (x < Math.min(ax, bx) - GRUBOSC || x > Math.max(ax, bx) + GRUBOSC || y < Math.min(ay, by) - GRUBOSC || y > Math.max(ay, by) + GRUBOSC) continue;
     if (odlOdcinka(x, y, ax, ay, bx, by) <= GRUBOSC) return true;
   }
+  if (s.bloki) for (let i = 0; i < s.bloki.length; i += 4) if (x >= s.bloki[i] && x <= s.bloki[i + 2] && y >= s.bloki[i + 1] && y <= s.bloki[i + 3]) return true;
   for (const p of s.pale) if (p.brama && Math.abs(p.x - x) < 1.4 && Math.abs(p.y - y) < 1.2) return true;
   // Zamknięte wrota fortu: odcinek między słupami bramy.
   for (const b of s.bramy) {

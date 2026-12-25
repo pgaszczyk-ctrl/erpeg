@@ -34,6 +34,7 @@ import { weather } from '../weather';
 import { daylight } from '../map/Fog';
 import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
 import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, TYPY_W_LESIE, typyWDzungli, type TypSiedliska } from '../content/siedliska';
@@ -165,7 +166,7 @@ export class Lowiska {
     if (this.planned.has(key)) return;
     this.planned.add(key);
     // Miejsca pamięci (Majdanek, Auschwitz…): żadnych łowisk ani obozów potworów.
-    if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) return;
+    if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka) || przyDuzymCudzie(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka, 330)) return;
     // Najpierw fort okolicy (etap 6) – inaczej obóz albo łowisko mogłoby stanąć w jego obwodzie.
     if (this.forty && !this.forty.gotowe((cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) { this.planned.delete(key); return; }
     const E = LOWISKA_EPI;
@@ -296,7 +297,7 @@ export class Lowiska {
       if (this.nearAvoid(x, y, T.odMiejscM)) continue;
       if (this.forty?.blisko(x, y, 160)) continue;
       // U stóp wielkiego wodospadu nikt nie obozuje: widok zostaje wolny.
-      if (wodospadyPrzy(this.city, x, y, 170 * M).length) continue;
+      if (wodospadyPrzy(this.city, x, y, 170 * M).length || przyDuzymCudzie(this.city, x, y)) continue;
       // Typ wg terenu: przy mokradłach i wodzie najczęściej bagno, gdzie indziej obóz albo rumowisko (stałe ziarno komórki).
       const mokro = this.city.areaKindsAt(x, y).includes('wetland') || [60, 120].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
         const a = (k / 8) * Math.PI * 2, q = this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M);
