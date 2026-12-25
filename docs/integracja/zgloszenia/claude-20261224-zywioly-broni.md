@@ -2,7 +2,7 @@
 
 - **Autor:** Claude, na polecenie właściciela („obrażenia podawaj zawsze fizyczne, a plusy od żywiołów niżej… nie wdrażaj, przygotuj do scalenia dla gpt”; 25 XII: „bez ikonek, kolory mniej intensywne”, trzy nazwy par żywiołów)
 - **Gałąź:** `claude/great-archimedes-kais5l`
-- **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced`, `e1af6a0d3b1e74ac982d1ad67b608e59ba4aa13c` (razem; ostatni commit gałęzi zmienia tylko to zgłoszenie i łatkę)
+- **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced`, `e1af6a0d3b1e74ac982d1ad67b608e59ba4aa13c` (razem; ostatni commit gałęzi: nazwa „Tesli” zamiast „eteru”, to zgłoszenie i łatka)
 - **Baza i wspólny przodek:** `claude/bold-gauss-peehzd` @ `4cecadda98cf103095ddd2cbb55b11352e4b8f75`
 - **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono. `PRODUKCJA`, `produkcja/` i `src/version.ts` bez zmian.
 
@@ -26,7 +26,7 @@ Są więc trochę mocniejsze na zwykłych wrogach, a słabsze na wrażliwych na 
 - Karta: `dodatkiRows` w `ui/weaponStats.ts`, kolory `--zyw-*` w `index.html` = `ZYWIOLY.kolor`.
 - Magiczne przyrostki (`content/afiksy.ts`, dalej niepodłączone do gry): zakres zamiast procentu ciosu.
 - Pary żywiołów, `PARY_ZYWIOLOW`: wulkaniczny (ogień + piorun), sztormu (mróz + piorun), islandzki (mróz + ogień) od właściciela;
-  zorzy (mróz + magia), feniksa (ogień + magia), eteru (piorun + magia) to propozycja Claude'a, właściciel jeszcze jej nie zatwierdził.
+  zorzy (mróz + magia) i feniksa (ogień + magia) zatwierdził 25 XII. Tesli (piorun + magia, w id `tesla`) to propozycja Claude'a zamiast odrzuconego „eteru”; zmiana nazwy = jeden wiersz.
   To przyrostki. W id: `stalowy~islandzki1`, zawsze stopień 1.
 
 ## Konflikty
@@ -48,13 +48,18 @@ git checkout b221304e -- $P
 git apply docs/integracja/zgloszenia/claude-20261224-zywioly-broni.z-confident.patch
 ```
 
-W `CLAUDE.md` zostaw obie notatki. Jeśli tamta gałąź poszła dalej niż `b221304e`, porównaj jej nowsze zmiany w tych siedmiu plikach.
+W `CLAUDE.md` zostaw obie notatki. Na nowszym `a662bc4d` łatka też pasuje, bo te siedem plików się nie zmieniło. Przy jeszcze nowszym porównaj zmiany w tych plikach.
 
 ## SQL
 
-`docs/sql/party_zywioly.sql`: **przygotowany, nieuruchomiony, wymaga osobnej zgody właściciela.** Dodaje kolumnę `combat_weapon.extra`
+`docs/sql/party_zywioly.sql`: **przygotowany, nieuruchomiony. Właściciel zgodził się 25 XII** („walki drużynowe jak najbardziej mają uwzględniać te same statystyki”).
+Uruchom go razem z wydaniem na produkcję, nie wcześniej: baza jest wspólna, a obecna gra liczy te cztery bronie solo po staremu. Dodaje kolumnę `combat_weapon.extra`
 i dopisek w `combat_roll`. Bez niego gra działa, a w walkach drużynowych te cztery bronie liczą się po staremu.
-Przed uruchomieniem porównaj żywą funkcję `combat_roll` z repo: skrypt przerywa, gdy nie znajdzie oczekiwanego miejsca.
+Żywą funkcję `combat_roll` porównano 25 XII (sam odczyt): oba miejsca, które skrypt podmienia, są w niej dokładnie raz, a cztery bronie są w tabeli.
+Jeśli ktoś ją do wydania zmieni, skrypt się przerwie i niczego nie zapisze.
+
+Inne różnice drużyna/solo, które były już wcześniej i których ten skrypt NIE usuwa: serwer nie wie o zepsutej broni (bije dalej pełną siłą),
+a z esencji na broni liczy tylko mróz przeciw chochlikom od III fali.
 Wycofanie jest opisane w komentarzu pliku.
 
 ## Wpływ

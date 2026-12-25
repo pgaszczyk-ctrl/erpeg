@@ -1,6 +1,7 @@
--- Dodatki od żywiołów w walce drużynowej (24.12.2026). PRZYGOTOWANE, NIEURUCHOMIONE. Wymaga zgody właściciela: baza jest wspólna dla TEST i PROD.
+-- Dodatki od żywiołów w walce drużynowej (24.12.2026). PRZYGOTOWANE, NIEURUCHOMIONE.
+-- Właściciel zgodził się 25.12.2026 („walki drużynowe jak najbardziej mają uwzględniać te same statystyki”). Baza jest wspólna dla TEST i PROD.
 -- Obrażenia broni zostają fizyczne, a każdy żywioł dodaje własny rzut z własnym oporem (Przedmiot.dodatki w src/content/przedmioty.ts).
--- Uruchomić raz, po party_krytyki_153 i healing, razem z wydaniem gry albo tuż po nim. Starsza gra działa dalej.
+-- Uruchomić raz, po party_krytyki_153 i healing, razem z wydaniem gry na PROD, nie wcześniej (obecna gra liczy te bronie solo po staremu). Starsza gra działa dalej.
 -- Bez migracji nowa gra też działa: w drużynie te cztery bronie liczą się wtedy po staremu.
 -- Test na lokalnej bazie: scripts/tests/party-zywioly.mjs (sprawdza też zgodność wierszy z katalogiem gry).
 begin;

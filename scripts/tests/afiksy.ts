@@ -72,7 +72,7 @@ ok(n('Kolczuga', 'x~zycie3.kolczasty1') === 'Szorstka kolczuga żubra' && n('Sk�
 // Dwa żywioły to też przyrostek: stoi po nazwie, przymiotnik odmienia się z bronią, przedrostek może być obok.
 ok(n('Krótki miecz', 'x~wulkaniczny1') === 'Krótki miecz wulkaniczny' && n('Szabla hartowana', 'x~islandzki1') === 'Szabla hartowana islandzka', 'wulkaniczny, islandzka');
 ok(n('Kusza', 'x~sztorm1') === 'Kusza sztormu' && n('Krótki miecz', 'x~islandzki1.wampir3') === 'Wampirzy krótki miecz islandzki', 'sztormu, z przedrostkiem');
-ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~eter1') === 'Długi łuk eteru', 'pary z magią');
+ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~tesla1') === 'Długi łuk Tesli', 'pary z magią');
 ok(n('Krótki miecz', 'x~islandzki1.wampir1.echo') === 'Islandzkie Echo' && n('Krótki miecz', 'x~sztorm1.wampir1.fala') === 'Sztormowa Fala', 'własna nazwa fioletu');
 for (const [id, zyw] of [['wulkaniczny', 'ogien,piorun'], ['sztorm', 'mroz,piorun'], ['islandzki', 'mroz,ogien']]) ok(A.PARY_ZYWIOLOW[id].zywioly.join() === zyw, `właściciel: ${id}`);
 ok(new Set(Object.values(A.PARY_ZYWIOLOW).map((x) => [...x.zywioly].sort().join())).size === 6, 'każda para raz');

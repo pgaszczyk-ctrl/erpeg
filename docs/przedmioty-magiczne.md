@@ -29,9 +29,9 @@ Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
   | ogień + piorun | wulkaniczny | Wulkaniczne Echo | właściciel |
   | mróz + piorun | sztormu | Sztormowe Echo | właściciel |
   | mróz + ogień | islandzki | Islandzkie Echo | właściciel |
-  | mróz + magia | zorzy | Polarne Echo | propozycja |
-  | ogień + magia | feniksa | Odrodzone Echo | propozycja |
-  | piorun + magia | eteru | Eteryczne Echo | propozycja |
+  | mróz + magia | zorzy | Polarne Echo | zatwierdził właściciel |
+  | ogień + magia | feniksa | Odrodzone Echo | zatwierdził właściciel |
+  | piorun + magia | Tesli | Naelektryzowane Echo | propozycja (zamiast „eteru”) |
 
   Każdy żywioł daje tyle co na 1. stopniu (+1–2, piorun +1–3), razem średnio 3–3,5, czyli jak 2. stopień jednego żywiołu.
   Wypada zamiast niego w `SZANSA_PARY` (35%) przypadków, od wroga z 3 gwiazdkami i na broni o średnim ciosie od 12. Bez stopni: jedna nazwa, jedne liczby.
@@ -55,7 +55,7 @@ zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zm
 1. **Starsza wersja gry kasuje nieznane przedmioty.** `normalizeSlot` (`inventory.ts`) zwraca `null` dla nieznanego id
    i następny zapis utrwala stratę. TEST i produkcja mają wspólne zapisy. Najpierw na OBA serwery musi trafić samo
    czytanie nowych id (jak przy mgle, 1.038), dopiero potem losowanie. Uszkodzone id zostawiamy w plecaku.
-2. **Walka drużynowa liczy się na serwerze.** `combat_roll` (`docs/sql/party_combat_d04.sql`) szuka broni po dokładnym id;
+2. **Walka drużynowa liczy się na serwerze.** Zasada właściciela (25 XII): drużyna uwzględnia te same statystyki co walka solo, więc żadna cecha nie wchodzi do łupu, dopóki serwer jej nie liczy. `combat_roll` (`docs/sql/party_combat_d04.sql`) szuka broni po dokładnym id;
    brak wiersza = obrażenia kijka. Potrzebne `split_part(id,'~',1)`; dodatki żywiołów liczy już `docs/sql/party_zywioly.sql` (kolumna `extra`, test `party-zywioly.mjs`).
    Wysysanie życia liczyć od obrażeń potwierdzonych przez serwer (`confirm` w `partyHit`).
 3. ~~Podział żywiołów tylko w falach~~ Zrobione 24 XII: `rozliczAtak` liczy `dodatki` u każdego wroga. Uderzenie tarczą, Lodowa fala i strzał z bliska
