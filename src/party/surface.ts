@@ -43,9 +43,11 @@ type Host = {
     poziom:3|4|5;
     /** Rozstawienie fali w komnatach. */
     komnaty:(plan:ReturnType<typeof planGrupy>)=>{x:number;y:number}[];
-    pokonana:(plan:ReturnType<typeof planGrupy>)=>void;
+    pokonana:(plan:ReturnType<typeof planGrupy>,lup:boolean)=>void;
     /** Ktoś zszedł pierwszy innym wejściem: obowiązuje jego podziemie. */
     przejdz:(mapa:string)=>void;
+    /** Zeszło nas więcej: wrogowie właśnie dostali więcej życia. */
+    wzmocnieni:(ile:number)=>void;
     /** Nie ma już drużyny albo tego wydarzenia. */
     koniec:()=>void;
   };
@@ -91,6 +93,8 @@ export class SurfaceCombat {
   private lastContact=-Infinity;
   /** Ostatnia zgodna odpowiedź o wspólnym podziemiu. */
   private jamaOk=performance.now();
+  /** Skład na tym poziomie podziemia, o którym gracz już wie. */
+  private sklad=1;
   constructor(private h:Host) {}
 
   close() {
@@ -288,6 +292,8 @@ export class SurfaceCombat {
       // Fala II w zamkniętym wydarzeniu: wszyscy odeszli, zanim ktokolwiek zszedł.
       if(r.wave<this.h.jama.poziom-1 || (r.closed && r.wave<this.h.jama.poziom)){this.wJamie(now);return}
       this.jamaOk=now;
+      const ile=r.wave===this.h.jama.poziom ? r.cave?.crew??1 : 1;
+      if(ile>this.sklad){this.sklad=ile;this.h.jama.wzmocnieni(ile)}
     }
     if(cmd.op==='reset'){
       g.reset=!r.error;
@@ -300,7 +306,8 @@ export class SurfaceCombat {
        r.enemies.every(e=>e.deathId) && r.enemies.some(e=>e.eligible) &&
        (r.wave>1 || !r.groupKey.startsWith('spawn:'))){
       this.h.wygrana?.();
-      if(this.h.jama && r.wave===this.h.jama.poziom)this.h.jama.pokonana(this.planJamy(r.groupKey));
+      if(this.h.jama && r.wave===this.h.jama.poziom)
+        this.h.jama.pokonana(this.planJamy(r.groupKey),r.enemies.some(e=>e.eligible && e.loot!==false));
     }
     if(g.szukana && r.closed){this.groups.delete(r.groupKey);return}
     g.szukana=false;

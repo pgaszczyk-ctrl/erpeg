@@ -17,13 +17,17 @@ export type CombatEnemy = CombatSpawn & {
   target: number | null; attackAt: number | null; resistance: string | null;
   strike: { seq: number; seat: number; at: number; damage: number } | null;
   deathId: string | null; eligible: boolean;
+  /** Łup od 10% wkładu. Brak pola = starszy serwer, łup jak dotąd. */
+  loot?: boolean | null;
 };
 export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;
   driver: number | null; nextAt: number | null; closed: boolean;
   enemies: CombatEnemy[];
   /** Drużyna jest pod ziemią: mapa podziemia i poziom, na który schodzi się teraz. */
-  cave?: { map: string; level: number };
+  cave?: { map: string; level: number;
+    /** Ile osób było naraz na trwającym poziomie. Od tego zależy życie wrogów (docs/sql/party_sila_156.sql). */
+    crew?: number };
   ack: null | { actionId: string; lifeId: string; damage: number; duplicate: boolean;
     /** The server rolled a bow critical or a crushing blow (1.153). */
     special?: 'crit' | 'crush' | null };

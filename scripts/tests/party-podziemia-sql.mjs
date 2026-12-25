@@ -19,6 +19,7 @@ try {
   await serwerDruzyny(db);
   await db.exec(sql('party_podziemia_155'));
   await assert.rejects(db.exec(sql('party_podziemia_155')), /Inna wersja/); await db.exec('rollback');
+  await db.exec(sql('party_sila_156'));
   assert.equal((await q(`select bool_or(has_function_privilege('anon',p.oid,'execute')) a from pg_proc p where proname in ('in_place','good_cave','cave_free','cave_line','cave_step','boss_life')`))[0].a, false);
 
   const tu = { lat: 51.25, lon: 22.56 }, hero = { level: 1, outfit: {} };
@@ -71,7 +72,7 @@ try {
       // Ulica (także stara gra): pokonana fala II, bez wrogów spod ziemi. Nikt nie zawoła fali na ulicę.
       await poza('bob', {});
       const ul = await cmd('bob', { ...z, op: 'read' });
-      assert.equal(ul.wave, 2); assert(ul.enemies.every((e) => e.hp === 0)); assert(ul.nextAt && !ul.closed); assert.deepEqual(ul.cave, { map: city.id, level: fala });
+      assert.equal(ul.wave, 2); assert(ul.enemies.every((e) => e.hp === 0)); assert(ul.nextAt && !ul.closed); assert.deepEqual(ul.cave, { crew: 1, map: city.id, level: fala }, 'bob na ulicy nie wzmacnia wrogów');
       assert.equal((await cmd('bob', { ...z, op: 'start', wave: fala + 1 > 5 ? 5 : fala + 1, ...tu, grate: true, enemies: wrogowie.map((w) => ({ ...w, ...tu })) })).error, 'wave');
       assert.equal((await cmd('bob', { ...z, op: 'hit', lifeId: s.enemies[0].lifeId, actionId: crypto.randomUUID(), at: ul.now })).error, 'late', 'z ulicy nikogo nie trafi');
       // Dołącza bob: ci sami wrogowie. Fałszywy klucz podziemia nie wpuszcza.

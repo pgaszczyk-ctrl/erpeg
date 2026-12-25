@@ -5171,12 +5171,13 @@ export class GameScene extends Phaser.Scene {
     const plan=this.city.loch!, poziom=plan.poziom as 3|4|5;
     this.uruchomWspolna({...z,poziom,
       komnaty:p=>wKomnatach(plan,p,p.czlonkowie).map(q=>q.punkt),
-      pokonana:p=>{
-        const lup=premiaGrupy(p,Math.random);
+      pokonana:(p,udzial)=>{
+        const lup=udzial?premiaGrupy(p,Math.random):[];
         if(lup.length)this.lupZPanelu(this.player.x,this.player.y,lup);
         if(p.fala<5)this.toast(tx('Droga w głąb jest wolna.','The way deeper is open.'),3500);
       },
       przejdz:mapa=>this.przejdzPoziom(poziom,idPoziomu(mapa,poziom)),
+      wzmocnieni:n=>this.toast(tx(`Jest was ${n}. Wrogowie są twardsi.`,`There are ${n} of you. The foes are tougher.`),3000),
       koniec:()=>{
         if(!this.loch || this.travelling || this.player.isDead)return;
         this.toast(tx('Drużyna zostawiła to miejsce. Wracasz na górę.','The party has left this place. You head back up.'),3500);
@@ -5219,7 +5220,7 @@ export class GameScene extends Phaser.Scene {
     const cel=celAktora(s),token=session.token,scene=this.surface;
     const finish=(credit:boolean,share?:(xp:number)=>number)=>{
       this.processingShared=true;
-      try {this.onEnemyKilled(s,!credit,share)}
+      try {this.onEnemyKilled(s,!credit,share,f.loot!==false)}
       finally {
         this.processingShared=false;
         s.awaitingCredit=false;
@@ -5252,7 +5253,8 @@ export class GameScene extends Phaser.Scene {
     void claim();
   }
 
-  private onEnemyKilled(s: Enemy, shared=false, share?:(xp:number)=>number) {
+  /** `lup` = false: za mały wkład we wspólnej walce, zostaje EXP i licznik. */
+  private onEnemyKilled(s: Enemy, shared=false, share?:(xp:number)=>number, lup=true) {
     const cel=celAktora(s);
     if (s.ambient || s.scenka || cel) {
       if (this.rozliczeniGrup.has(s)) return;
@@ -5304,17 +5306,17 @@ export class GameScene extends Phaser.Scene {
       mnoznik:nagroda,straznik:!!s.getData('straznikSkarbu')},session.exp,()=>ustawione?.exp??s.kind.exp,share);
     if(wynik) this.zapisSpotkania();
     const zPanelu = wynik ? wynik.lup : live() ? losujLup(s.kindId) : null;
-    const lup = zPanelu ?? [];
-    if (!zPanelu) {
+    const zdobycz = zPanelu ?? [];
+    if (!zPanelu && lup) {
       this.dropLoot(s.x, s.y, s.kindId);
       if (live() && !ZWIERZETA.has(s.kindId)) {
         const id = losujPancerz(Math.random, losujJakosc);
-        if (id) lup.push({ co: id, ile: 1 });
+        if (id) zdobycz.push({ co: id, ile: 1 });
       }
     }
     const sprzet = live() && !wynik ? losujSprzet(s.kindId, !!s.getData('straznikSkarbu')) : null;
-    if (sprzet) lup.push({ co: sprzet, ile: 1 });
-    if (zPanelu || lup.length) this.lupZPanelu(s.x, s.y, lup);
+    if (sprzet) zdobycz.push({ co: sprzet, ile: 1 });
+    if (lup && (zPanelu || zdobycz.length)) this.lupZPanelu(s.x, s.y, zdobycz);
     this.enemies = this.enemies.filter((e) => e !== s);
     // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
     const expBaza = expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
@@ -5323,22 +5325,22 @@ export class GameScene extends Phaser.Scene {
       const pool=s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda);
       session.exp+=extraExp(share?share(pool):pool,'wrog',s.kindId,s.poziomLochu||1,nagroda);
     }
-    if (nagroda > 1) {
+    if (nagroda > 1 && lup) {
       const zloto = Math.round(expBaza * (nagroda - 1) * OBSADA.lowiska.nagroda.zlotaZaExp);
       if (zloto > 0) this.dropPickup(s.x, s.y, false, zloto, { x: s.x, y: s.y - 4 }, 120);
     }
     session.stats.kills[s.kindId] = (session.stats.kills[s.kindId] ?? 0) + 1;
     this.emitHud();
-    this.afterDeath(s,wynik?.bonus);
+    this.afterDeath(s,wynik?.bonus,lup);
   }
 
-  private afterDeath(s:Enemy,bonus?:number) {
+  private afterDeath(s:Enemy,bonus?:number,lup=true) {
     if (this.spotkania?.killed(s)) return;
     if (s.ambient) this.streets.killed(s);
     if (s.lowisko) this.lowiska?.killed(s);
     if (s.scenka) this.scenki?.killed(s);
     { const lg = this.legendy?.zabita(s); if (lg && this.klatwa && (lg === 'licho' ? 'pech' : lg === 'poludnica' ? 'udar' : '') === this.klatwa.typ) this.zdejmijKlatwe(); }
-    if (s.okaz && this.tropOkazowy?.zabity(s) && live()) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
+    if (s.okaz && this.tropOkazowy?.zabity(s) && live() && lup) for (let i = 0; i < OKAZ.trofea; i++) { const l = losujLup(s.kindId); if (l) this.lupZPanelu(s.x, s.y, l); }
     if (this.elzet?.zabity(s)) return;
     if (this.prolog?.killed(s)) return;
     if (this.loch?.zabity(s,bonus)) { this.prolog?.dungeonChanged(); return; } // dungeon state is recorded before another interaction
