@@ -49,6 +49,8 @@ import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca 
 import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
+import { Sprzety } from './Sprzety';
+import { paskiSladu, type Sprzet } from './sprzetyZiemia';
 import { MOZAIKI } from '../content/mozaiki';
 import { doGeneratora } from '../siedliska/ziemia';
 import { dekoracjeW } from '../dekoracje/plan';
@@ -470,6 +472,8 @@ const czasyWorker: number[] = [];
 Object.assign(window, { __czasyKawalkow: czasyKawalkow, __czasyCalosci: czasyCalosci });
 
 export interface Latarnia { x: number; y: number; szczytX: number; szczyt: number }
+/** Obrazki z DEKORACJE, które na mapie stoją jako bryły: rodzaj, cofnięcie środka od przedniej krawędzi (px mapy). */
+const BRYLY: Record<string, [Sprzet['typ'], number]> = { lawka: ['lawka', 2], kosz: ['kosz', 2], hydrant: ['hydrant', 2], slup: ['slup', 3], studzienka: ['studzienka', 0], donica: ['donica', 2], skrzynie: ['skrzynki', 3], welocyped: ['bicykl', 1], poczta: ['poczta', 2] };
 type Stojacy={x:number;y:number;name:string;frame:number};
 interface Chunk {
   podworka?: Ozdoba[];
@@ -498,7 +502,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { podworka?: Podworko[]; stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna' | 'sprzety'> & { podworka?: Podworko[]; stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -664,7 +668,19 @@ export class MapRenderer {
   /** Chunks drawn before a map tile arrived: redrawn in place (kept visible meanwhile). */
   private direction = 0;
   private rotatable=false;
-  private collecting?: {x0:number;y0:number;list:Stojacy[]};
+  private collecting?: {x0:number;y0:number;list:Stojacy[];sprzety:Sprzet[]};
+  /** Płaskie obrazki od frontu zastąpione bryłami (src/dekoracje/sprzety.ts): rodzaj i cofnięcie środka od przedniej krawędzi. */
+  private bryla(ctx: CanvasRenderingContext2D, name:string, frame:number, x:number, y:number, kat?:number) {
+    const typ=BRYLY[name];
+    if(!typ || !this.collecting)return false;
+    const X=Math.round(x*GEN_DOTS),Y=Math.round((y-typ[1])*GEN_DOTS),h=(Math.imul(X,73856093)^Math.imul(Y,19349663))>>>0;
+    const s:Sprzet={x:X,y:Y,typ:typ[0],kat:Math.round((kat ?? -.42+(h%5)*.14)*20)/20,seed:(h>>>4)%6+frame%2};
+    const {x0,y0,list,sprzety}=this.collecting, S=GEN_DOTS;
+    ctx.fillStyle='rgba(29,26,34,.34)';
+    for(const [dx,dy,n] of paskiSladu(s,this.slonce.dl))ctx.fillRect((X+dx)/S,(Y+dy)/S,n/S,1/S);
+    if(x>=x0 && x<x0+CHUNK && s.y/S>=y0 && s.y/S<y0+CHUNK){sprzety.push(s);list.push({name,frame,x,y});}
+    return true;
+  }
   private capture(name:string, art:HTMLCanvasElement, frames:number, frame:number, x:number,y:number) {
     const dst=this.collecting;
     if(!dst)return false;
@@ -695,6 +711,7 @@ export class MapRenderer {
   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
     if (map.crossings && !architectureOnly) this.crossingView = new CrossingView(scene,map.crossings);
     this.korony = new Korony(scene);
+    this.sprzety = new Sprzety(scene, (x, y) => this.sniegW(x, y));
     this.korony.snieg = (x, y) => this.sniegW(x, y);
     this.korony.pora = (x, y) => this.poraW(x, y);
     this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
@@ -1065,11 +1082,11 @@ export class MapRenderer {
         }
         const latarnie: Latarnia[] = [];
         const stojace:Stojacy[]=[];
-        if(this.rotatable)this.collecting={x0,y0,list:stojace};
+        if(this.rotatable)this.collecting={x0,y0,list:stojace,sprzety:ready.sprzety};
         try{odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));}
         finally{this.collecting=undefined;}
         const yards = this.architectureOnly ? [] : podworka(this.map,x0,y0,CHUNK,ready.drzewa,order.rury ?? [],GEN_DOTS,[...stojace,...latarnie]);
-        this.wykoncz(c, x0, y0, ver, { podworka: yards, stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        this.wykoncz(c, x0, y0, ver, { podworka: yards, stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, sprzety: ready.sprzety, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (!zywe()) return;
@@ -1092,6 +1109,8 @@ export class MapRenderer {
 
   /** Overhaul 09: tree crowns (wind, see-through), see src/map/Korony.ts. */
   readonly korony: Korony;
+  /** Nagrobki, ławki, kotły i inne drobne bryły (src/map/Sprzety.ts). */
+  readonly sprzety: Sprzety;
   /** Overhaul 09: tall buildings as sprites with a see-through cut-out (src/map/Wysokie.ts). */
   private readonly wysokie: Wysokie;
 
@@ -1109,7 +1128,8 @@ export class MapRenderer {
     c.wysokie = wysokieNowe;
     c.dane = d;
     c.podworka = d.podworka?.map(p => postaw(this.scene,p,this.direction,this.sniegW(p.x,p.y)>.25));
-    c.dodatki=d.stojace?.map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
+    this.sprzety.ustaw(c.key,d.sprzety);
+    c.dodatki=d.stojace?.filter(o=>!BRYLY[o.name]).map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
     const pit = this.wyrobiska;
     const trees = pit?.active ? d.drzewa.filter(t => !pit.cleared(t.x / GEN_DOTS, t.y / GEN_DOTS)) : d.drzewa;
     c.crowns = odcinek('kawalek-korony', () => trees.map((t) => this.korony.make(t)));
@@ -1138,6 +1158,7 @@ export class MapRenderer {
     c.podworka = undefined;
     for(const im of c.dodatki??[])im.destroy();
     c.dodatki=undefined;
+    this.sprzety.usun(c.key);
     c.zbior = undefined;
     if (c.ripe) for (const im of c.ripe) this.onRipeGone?.(im);
     c.ripe = undefined;
@@ -1208,6 +1229,7 @@ export class MapRenderer {
         for (const o of c.podworka) wiatr(o,now,this.direction,cam.worldView,weather.wind);
       }
       this.korony.update(now, dt, cam.worldView, punkty);
+      this.sprzety.update(cam.worldView, this.direction, now);
       this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y, relief);
     }
   }
@@ -2079,7 +2101,8 @@ export class MapRenderer {
   }
 
   /** One frame of a decoration sheet standing with its bottom middle at (x, y). */
-  private stand(ctx: CanvasRenderingContext2D, key: keyof typeof DEKORACJE, x: number, y: number, frame = 0) {
+  private stand(ctx: CanvasRenderingContext2D, key: keyof typeof DEKORACJE, x: number, y: number, frame = 0, kat?: number) {
+    if (this.bryla(ctx, key, frame, x, y, kat)) return;
     const c = this.deco[key];
     if (!c) return;
     const n = ('klatki' in DEKORACJE[key] ? (DEKORACJE[key] as { klatki: number }).klatki : 1);
@@ -2131,8 +2154,9 @@ export class MapRenderer {
           if (m.terrain && m.terrain.zoneAt(bx, by)) return; // no benches above the treeline (a national park, not a city one)
           // Avoid a grid of identical seats along every short OSM segment in the same park.
           if (Math.abs(hashSeed(Math.floor(bx*2),Math.floor(by*2))) > .20) return;
-          this.stand(ctx, 'lawka', bx, by);
-          if (n % 2 === 0) this.stand(ctx, 'kosz', bx + 11, by);
+          // Ławka stoi przodem do ścieżki.
+          this.stand(ctx, 'lawka', bx, by, 0, Math.atan2(-uy * side, -ux * side));
+          if (n % 2 === 0) this.stand(ctx, 'kosz', bx + ux * 10, by + uy * 10);
         });
       }
       if (l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor') {

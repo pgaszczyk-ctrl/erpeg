@@ -1,3 +1,11 @@
+## 25.12.2026 · Nagrobki i drobne sprzęty jako bryły pod kątami
+
+- Na prośbę właściciela, wyłącznie na gałęzi claude/festive-mendel-lkkyso. Bez TEST, PROD, SQL i zmiany numeru wersji.
+- src/dekoracje/sprzety.ts: modele nagrobków (bez krzyży), płyt, ławek, koszy, hydrantów, słupów ogłoszeniowych, donic, skrzyń, poczty, kotłów przy rurociągach, latarni, zegarów i wiat na peronach, płotków, poideł, paśników oraz sprzętów obozów i fortów.
+- Układ grobów: src/map/groby09.ts (kwatery z własnym kątem). Płyty i cienie maluje kawałek mapy (sprzetyZiemia.ts), rzeczy stojące odsyła worker w `sprzety`, pokazuje je src/map/Sprzety.ts: tylko w widoku, na jednej wspólnej teksturze, z głębią stopy i osobnym rysunkiem na ćwiartkę kamery. Bez kolizji.
+- Obozy i forty: src/map/obrazBryly.ts. Stare płaskie rysunki usunięto. Namioty, palisady, latarnie uliczne i zabytki grafika bez zmian.
+- Test: scripts/tests/browser-sprzety.mjs, komputer i emulowany telefon, dzień i noc.
+
 ## 25.12.2026 · Wejścia osadzone w terenie, dekoracje, odgłosy świata, cienki bełt
 
 - Na prośbę właściciela, wyłącznie na gałęzi claude/festive-mendel-lkkyso. Bez TEST, PROD, SQL i zmiany numeru wersji. Do scalenia razem z poprzednim wpisem o pelerynach.

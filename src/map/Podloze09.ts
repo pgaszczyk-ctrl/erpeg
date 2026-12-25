@@ -3,7 +3,7 @@ import type { Okno } from '../gen/budynki';
 import type { Rodzaj } from '../gen';
 import type { Area, Line } from './CityMap';
 import { nawierzchniaDrogi } from './nawierzchnia';
-import { GEN_DOTS, MARGINES, RODZAJE, ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, type ZlecenieWejscia, type Zlecenie, type Rodzaj09, type Budynek09 } from './ziemia09';
+import { GEN_DOTS, MARGINES, RODZAJE, ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, brylaSprzetu, type ZlecenieSprzetu, type ZlecenieWejscia, type Zlecenie, type Rodzaj09, type Budynek09 } from './ziemia09';
 import type { Sprite, DoZebrania, ZrodloPary, WielkoscMiasta } from '../gen';
 
 /** Obraz wysokiego budynku z Web Workera (px generatora) i jego wyloty pary. */
@@ -11,6 +11,7 @@ export interface ObrazBudynku { obraz: HTMLCanvasElement; x0: number; y0: number
 import type { Drzewo09 } from './drzewa09';
 import type { Siedlisko } from '../siedliska/typy';
 import type { RysunekWejscia } from '../loch/wejscieBryla';
+import type { Sprzet } from './sprzetyZiemia';
 import { obrysPlamy } from '../siedliska/kolizje';
 import { ustawOzdoby } from '../gen/budynki';
 
@@ -258,7 +259,7 @@ function naPlotno(px: Uint32Array, N: number, H = px.length / N) {
  * Ziemia liczona w tle: dwa Web Workery (po kolei zlecenia), a gdy przeglądarka ich nie da – od razu w grze.
  */
 /** Gotowy kawałek: ziemia z budynkami i pniami oraz drzewa, którym gra stawia korony. */
-export interface Gotowe { ziemia: HTMLCanvasElement; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; computeMs?: number }
+export interface Gotowe { ziemia: HTMLCanvasElement; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; sprzety: Sprzet[]; computeMs?: number }
 
 /** Warzywa z rysunkami od grafika (zamówienie 12, public/uprawy/uprawa_<warzywo>_<faza>.png). */
 export const WARZYWA_RYSUNKI = ['marchewka', 'dynia', 'kapusta', 'brokul', 'salata', 'ziemniak', 'burak'];
@@ -331,7 +332,7 @@ export interface OpcjeZlecenia {
   waga?: () => number;
 }
 
-type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; wej?: Omit<RysunekWejscia, 'px'>; x0?: number; y0?: number; computeMs?: number };
+type WynikMapy = { nr: number; px: Uint32Array; sprzety: Sprzet[]; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; wej?: Omit<RysunekWejscia, 'px'>; x0?: number; y0?: number; computeMs?: number };
 export type ObrazWejscia = Omit<RysunekWejscia, 'px'> & { obraz: HTMLCanvasElement };
 
 class ZiemiaWTle {
@@ -376,7 +377,7 @@ class ZiemiaWTle {
           this.workerZlecenia.delete(e.data.nr);
           if (idx !== undefined) this.zajete[idx] = Math.max(0, this.zajete[idx] - 1);
           queueMicrotask(() => this.pompuj());
-          gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, okna: e.data.okna, wyrzuty: e.data.wyrzuty, computeMs: e.data.computeMs });
+          gotowe?.({ ziemia: naPlotno(e.data.px, N), drzewa: e.data.drzewa, para: e.data.para, fale: e.data.fale, zbior: e.data.zbior, okna: e.data.okna, wyrzuty: e.data.wyrzuty, sprzety: e.data.sprzety, computeMs: e.data.computeMs });
         });
         this.workery.push(w);
       }
@@ -393,6 +394,21 @@ class ZiemiaWTle {
   /** Wejście do jaskini, kopalni, krypty albo katakumb (src/loch/wejscieBryla.ts), liczone w tle. */
   wejscie(z: Omit<ZlecenieWejscia, 'nr'>): Promise<ObrazWejscia> {
     const tu = () => { const o = brylaWejscia(z); return { ...o, obraz: naPlotno(o.px, o.w) }; };
+    if (!this.workery.length) return Promise.resolve(tu());
+    const nr = ++this.nr;
+    return new Promise((ok, nie) => {
+      this.wejscia.set(nr, ok);
+      this.workery[this.kolej++ % this.workery.length].zlec(nr, { nr, ...z }, () => {
+        this.wejscia.delete(nr);
+        try { ok(tu()); } catch (e) { nie(e); }
+      });
+    });
+  }
+
+  /** Obrazek nagrobka albo sprzętu ulicznego (src/map/Sprzety.ts), liczony w tle. */
+  sprzet(sprzet: ZlecenieSprzetu['sprzet'], cwierc: number, snieg: number): Promise<ObrazWejscia> {
+    const z = { sprzet: { typ: sprzet.typ, kat: sprzet.kat, seed: sprzet.seed, skala: sprzet.skala }, cwierc, snieg };
+    const tu = () => { const o = brylaSprzetu(z); return { ...o, obraz: naPlotno(o.px, o.w) }; };
     if (!this.workery.length) return Promise.resolve(tu());
     const nr = ++this.nr;
     return new Promise((ok, nie) => {
@@ -503,8 +519,8 @@ class ZiemiaWTle {
 
   private lokalnie(z: Zlecenie): Gotowe {
     const start = performance.now();
-    const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(z);
-    return { ziemia: naPlotno(px,z.N), drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now()-start };
+    const { px, drzewa, para, fale, zbior, okna, wyrzuty, sprzety } = ziemia(z);
+    return { ziemia: naPlotno(px,z.N), drzewa, para, fale, zbior, okna, wyrzuty, sprzety, computeMs: performance.now()-start };
   }
 
   policz(z: Zlecenie, opcje: OpcjeZlecenia = {}): Promise<Gotowe> {

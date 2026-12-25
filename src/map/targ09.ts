@@ -1,5 +1,6 @@
 import { hash, hex, ustaw, OBRYS, nowy, type Obraz } from '../gen';
-import { rysunekOzdoby, type RysunekOzdoby } from '../gen/budynki';
+import type { TypSprzetu } from '../dekoracje/sprzety';
+import type { Sprzet } from './sprzetyZiemia';
 
 // Stragany na placach (overhaul 09, właściciel 5.10.2026: „na placu Zamkowym zrobiłeś parking – lepiej stragany”).
 // Parkingi z OSM malujemy jak brukowany plac (rodzaj `targ` w mapie rodzajów), a na nich rzędy straganów:
@@ -12,11 +13,11 @@ export const TARG = {
   szansa: 0,
   /** Dekoracje od grafika w części miejsc (≈ 15 %), z ich udziałami. */
   dekoracje: 0.15,
-  mieszanka: [['donica_miedziana', 45], ['lawka_trybiki', 40], ['gablota_ogloszen', 15]] as [string, number][],
+  mieszanka: [['donica_miedziana', 45], ['lawka_trybiki', 40], ['gablota', 15]] as [TypSprzetu, number][],
 };
 
 /** Stragany albo dekoracje na pikselach rodzaju `targ`: `jestTarg(x, y)` w px generatora (współrzędne świata). */
-export function stragany(o: Obraz, X0: number, Y0: number, jestTarg: (x: number, y: number) => boolean) {
+export function stragany(o: Obraz, X0: number, Y0: number, postaw: (s: Sprzet) => void, jestTarg: (x: number, y: number) => boolean) {
   const [sx, sy] = TARG.co, M = 50;
   // Co druga kolumna miejsc (przejścia między nimi), w niej część miejsc: odstęp ≥ 2 miejsca w rzędzie.
   const dek = (gx: number, gy: number) => ((gx + (gy >> 1)) & 1) === 0 && hash(gx, gy, 821) < TARG.dekoracje * 2;
@@ -27,12 +28,9 @@ export function stragany(o: Obraz, X0: number, Y0: number, jestTarg: (x: number,
       if (dek(gx, gy)) {
         let r = hash(gx, gy, 822) * suma, n = TARG.mieszanka[0][0];
         for (const [k, w] of TARG.mieszanka) if ((r -= w) <= 0) { n = k; break; }
-        const rys = rysunekOzdoby(`plac_${n}`);
-        if (!rys) continue;
-        const pw = Math.ceil(rys.o.w / 2) + 3;
         // Cała podstawa i trochę wokół na placu (nie przy jezdni, nie w budynku).
-        if (![[-pw, 0], [pw, 0], [0, 4], [-pw, -6], [pw, -6], [0, -Math.min(rys.o.h, 30)]].every(([dx, dy]) => jestTarg(x + dx, y + dy))) continue;
-        dekoracja(o, X0, Y0, x, y, rys, hash(gx, gy, 823) < 0.5);
+        if (![[-15, 0], [15, 0], [0, 6], [-15, -8], [15, -8], [0, -22]].every(([dx, dy]) => jestTarg(x + dx, y + dy))) continue;
+        postaw({ x, y: y - 3, typ: n, kat: (Math.floor(hash(gx, gy, 823) * 6) - 4) * 0.2, seed: Math.floor(hash(gx, gy, 824) * 6) });
         continue;
       }
       if (hash(gx, gy, 811) >= TARG.szansa) continue;
@@ -46,24 +44,6 @@ const PASY = [['#b2453a', '#efe6cc'], ['#3c6652', '#efe6cc'], ['#3c4256', '#e9c5
 const MOS = ['#6b4a22', '#9a6420', '#c8963e', '#e9c56a'].map(hex);
 const STOL = ['#3e2a1c', '#5a3e28', '#765436', '#926c46'].map(hex);
 const TOWAR = [['#8f322a', '#cc6a52'], ['#c9b240', '#e8d878'], ['#3f6b38', '#70994a'], ['#5b3a7a', '#8a64a8'], ['#765436', '#a07a50']].map((p) => p.map(hex));
-
-/** Dekoracja od grafika stojąca na placu: podstawa w (x, y), krótki cień w prawo-dół, czasem lustrem. */
-function dekoracja(o: Obraz, X0: number, Y0: number, x: number, y: number, r: RysunekOzdoby, lustro: boolean) {
-  const ox = x - r.bx, oy = y - r.by;
-  const pel = (a: number, b: number) => a >= 0 && b >= 0 && a < r.o.w && b < r.o.h && (r.o.px[b * r.o.w + (lustro ? r.o.w - 1 - a : a)] >>> 24) > 0;
-  // cień: dolna część sylwetki położona na ziemi w prawo-dół
-  for (let b = r.o.h - 6; b < r.o.h + 2; b++) for (let a = 0; a < r.o.w + 3; a++) {
-    if (!pel(a - 3, b - 2) || pel(a, b)) continue;
-    const i = ox + a - X0, j = oy + b - Y0;
-    if (i < 0 || j < 0 || i >= o.w || j >= o.h) continue;
-    const c = o.px[j * o.w + i];
-    o.px[j * o.w + i] = (c & 0xff000000) | ((((c >>> 16) & 255) * 0.66) << 16) | ((((c >>> 8) & 255) * 0.64) << 8) | ((c & 255) * 0.6);
-  }
-  for (let b = 0; b < r.o.h; b++) for (let a = 0; a < r.o.w; a++) {
-    const c = r.o.px[b * r.o.w + (lustro ? r.o.w - 1 - a : a)];
-    if (c >>> 24) ustaw(o, ox + a - X0, oy + b - Y0, c);
-  }
-}
 
 /** Jeden stragan; (x, y) = środek przedniej krawędzi stołu przy ziemi. */
 function stragan(o: Obraz, X0: number, Y0: number, x: number, y: number, seed: number) {

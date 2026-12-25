@@ -1,114 +1,55 @@
-// Groby na cmentarzach (właściciel, 27.10.2026: „przy Unickiej jest duży cmentarz, a narysowałeś park” – generator
-// malował cmentarz fakturą parku). Rzędy kwater w siatce świata (ciągłe między kawałkami), alejka co kilka kolumn
-// i szerszy przejazd co kilka rzędów; w kwaterze płyta z nagrobkiem albo krzyżem, czasem znicz/kwiaty, czasem stary
-// ziemny grób z drewnianym krzyżem. Tylko tam, gdzie cała kwatera leży na cmentarzu. Bez DOM-u (Web Worker).
-import { hash, hex, mieszaj, type Obraz, type Rodzaj } from '../gen';
+// Groby na cmentarzach (właściciel, 27.10.2026: cmentarz ma wyglądać jak cmentarz, nie park; 25.12.2026: „przerysować, bo są
+// równiutkie; muszą być pod kątem, mieć płyty gdzieniegdzie, połamane, bez symboli religijnych”). Cmentarz dzieli się na
+// kwatery (kratka świata), każda z własnym kątem rzędów, a w niej kamienie dodatkowo same się poprzekręcały. Tu powstaje
+// tylko lista: modele są w src/dekoracje/sprzety.ts, płyty maluje w ziemi ziemia09, stojące kamienie stawia Sprzety.
+// Czysto z miejsca na mapie, bez DOM-u (Web Worker), więc sąsiednie kawałki widzą te same groby.
+import { hash, type Rodzaj } from '../gen';
+import type { TypNagrobka, TypPlyty } from '../dekoracje/sprzety';
 
-/** Kwatera (px generatora: 2 na px mapy): szerokość × wysokość z odstępem; co `alejkaCo` kolumna i co `przejazdCo` rząd puste. */
-const GROB = { kx: 12, ky: 20, alejkaCo: 5, przejazdCo: 4, zajete: 0.86 };
-/** Nieład jak na prawdziwych cmentarzach (właściciel, 21.11.2026: „za równiutko, powinny być bardziej chaotycznie”):
- * każdy rząd lekko przesunięty, groby różnej wielkości i wysunięte w swojej kwaterze, czasem grób podwójny,
- * puste miejsca w grupkach, a co jakiś czas cała kwatera skręcona o piksel w dół lub w górę. */
-const NIELAD = { rzad: 2, podwojny: 0.11, pusteGrupy: 0.22 };
+/** Kwatera i odstępy w px generatora (2 na px mapy); `zajete` = udział zajętych miejsc, `puste` = grupki pustych. */
+export const GROBY = { kwatera: 118, odKraju: 11, kolumna: 18, rzad: 33, zajete: 0.84, puste: 0.2, samaPlyta: 0.13, samKamien: 0.27 };
+/** Kąt co 15°: dzięki temu te same obrazki służą wielu grobom. */
+export const KROK_KATA = Math.PI / 12;
 
-const KAMIENIE = ['#8c8f96', '#62666e', '#34353c', '#b3a88f', '#a7aab0', '#7d7468'].map(hex);
-const JASNY = ['#b4b7bd', '#878b93', '#55575f', '#d3c8ae', '#c9ccd1', '#9e9586'].map(hex);
-const KRAWEDZ = hex('#26242b');
-const CIEN = hex('#1e1a24');
-const ZIEMIA = hex('#6b4a2e'), ZIEMIA_J = hex('#83603c');
-const DREWNO = hex('#5e3a20');
-const ZNICZ = hex('#b8322a'), PLOMYK = hex('#ffd36a');
-const KWIATY = ['#e05a4e', '#f1c40f', '#f2efe6', '#a66bc4', '#ff9a3c'].map(hex);
+const KAMIENIE: [TypNagrobka, number][] = [['n_luk', 24], ['n_prosty', 18], ['n_skos', 13], ['n_zlamany', 11], ['n_bluszcz', 9], ['n_zebatka', 8], ['n_glaz', 7], ['n_obelisk', 5], ['n_kolumna', 5]];
+const PLYTY: [TypPlyty, number][] = [['p_cala', 36], ['p_pekla', 20], ['p_rama', 18], ['p_ziemna', 14], ['p_zapadla', 12]];
+const los = <T>(l: [T, number][], u: number): T => {
+  let r = u * l.reduce((a, [, w]) => a + w, 0);
+  for (const [t, w] of l) if ((r -= w) <= 0) return t;
+  return l[0][0];
+};
 
-export function malujGroby(o: Obraz, X0: number, Y0: number, N: number, rodzajW: (x: number, y: number) => Rodzaj | null) {
-  const { kx, ky } = GROB;
-  const set = (x: number, y: number, c: number) => {
-    const i = x - X0, j = y - Y0;
-    if (i >= 0 && j >= 0 && i < N && j < N) o.px[j * N + i] = c;
-  };
-  const cien = (x: number, y: number, t: number) => {
-    const i = x - X0, j = y - Y0;
-    if (i >= 0 && j >= 0 && i < N && j < N) o.px[j * N + i] = mieszaj(o.px[j * N + i], CIEN, t);
-  };
-  const rect = (x: number, y: number, w: number, h: number, c: number) => {
-    for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) set(x + a, y + b, c);
-  };
-  // Kwatery dotykające kawałka (z zapasem na cień i podwójne groby).
-  const podwojny = (gx: number, gy: number) => {
-    const m = GROB.alejkaCo;
-    return ((gx % m) + m) % m !== m - 1 && ((gx + 1) % m + m) % m !== 0 && hash(gx, gy, 4407) < NIELAD.podwojny;
-  };
-  for (let gy = Math.floor((Y0 - ky * 2) / ky); gy <= Math.floor((Y0 + N) / ky); gy++) {
-    if (((gy % GROB.przejazdCo) + GROB.przejazdCo) % GROB.przejazdCo === 0) continue;
-    // Cały rząd przesunięty o kilka pikseli (rzędy nigdy nie są w jednej linii).
-    const przesRzedu = Math.round((hash(gy, 0, 4405) - 0.5) * 2 * NIELAD.rzad);
-    for (let gx = Math.floor((X0 - kx * 2) / kx); gx <= Math.floor((X0 + N) / kx); gx++) {
-      if (((gx % GROB.alejkaCo) + GROB.alejkaCo) % GROB.alejkaCo === 0) continue;
-      if (podwojny(gx - 1, gy)) continue; // miejsce zajęte przez podwójny grób z lewej
-      // Puste miejsca w grupkach (kwatery 3×2 rzadziej zajęte) i pojedyncze dziury.
-      const grupa = hash(Math.floor(gx / 3), Math.floor(gy / 2), 4406) < NIELAD.pusteGrupy ? 0.45 : 0;
-      if (hash(gx, gy, 4401) > GROB.zajete - grupa) continue;
-      const dw = podwojny(gx, gy);
-      const w = dw ? kx + 7 + Math.floor(hash(gx, gy, 4408) * 2) : 7 + Math.floor(hash(gx, gy, 4408) * 3);
-      const h = 12 + Math.floor(hash(gx, gy, 4409) * 4);
-      const luzX = Math.max(0, (dw ? 2 * kx : kx) - w - 1), luzY = Math.max(0, ky - h - 3);
-      const x = gx * kx + Math.floor(hash(gx, gy, 4411) * (luzX + 1)) + przesRzedu;
-      const y = gy * ky + 1 + Math.floor(hash(gx, gy, 4412) * (luzY + 1)) + (hash(gx >> 2, gy, 4413) < 0.3 ? 1 : 0);
-      const c = (w >> 1) - 1; // środek grobu (krzyż/znicz)
-      // Cała kwatera (z obrzeżem) na cmentarzu – nie na ścieżce, drodze ani w budynku.
-      if (![[-1, -1], [w, -1], [-1, h], [w, h], [w >> 1, h >> 1]].every(([a, b]) => rodzajW(x + a, y + b) === 'cmentarz')) continue;
-      const r = hash(gx, gy, 4402);
-      if (r < 0.14) {
-        // Stary ziemny grób z drewnianym krzyżem.
-        for (let b = 5; b < h; b++) for (let a = 0; a < w; a++) {
-          const brzeg = a === 0 || a === w - 1 || b === 5 || b === h - 1;
-          if (brzeg && (a === 0 || a === w - 1) && (b === 5 || b === h - 1)) continue;
-          set(x + a, y + b, brzeg ? KRAWEDZ : b < 8 ? ZIEMIA_J : ZIEMIA);
-        }
-        for (let b = 0; b < 7; b++) set(x + c, y + b, DREWNO), set(x + c + 1, y + b, DREWNO);
-        rect(x + c - 2, y + 2, 6, 1, DREWNO);
-        for (let b = 1; b < 8; b++) cien(x + c + 2, y + b, 0.3);
-        continue;
-      }
-      const k = Math.floor(hash(gx, gy, 4403) * KAMIENIE.length);
-      const kam = KAMIENIE[k], jas = JASNY[k];
-      // Cień płyty i nagrobka (światło z północnego zachodu).
-      for (let b = 1; b <= h; b++) cien(x + w, y + b, 0.35);
-      for (let a = 1; a <= w; a++) cien(x + a, y + h, 0.35);
-      // Płyta z obwódką i jaśniejszą krawędzią od góry.
-      for (let b = 4; b < h; b++) for (let a = 0; a < w; a++) {
-        const brzeg = a === 0 || a === w - 1 || b === 4 || b === h - 1;
-        set(x + a, y + b, brzeg ? KRAWEDZ : b === 5 ? jas : kam);
-      }
-      if (r < 0.42) {
-        // Krzyż w głowie grobu.
-        for (let b = 0; b < 6; b++) { set(x + c, y + b, jas); set(x + c + 1, y + b, kam); }
-        rect(x + c - 2, y + 1, 6, 1, jas);
-        rect(x + c - 2, y + 2, 6, 1, kam);
-        set(x + c - 1, y + 6, KRAWEDZ); set(x + c + 2, y + 6, KRAWEDZ);
-      } else {
-        // Nagrobek: zaokrąglona tablica.
-        for (let b = 0; b < 5; b++) for (let a = 0; a < w; a++) {
-          if (b === 0 && (a < 2 || a > w - 3)) continue;
-          const brzeg = a === 0 || a === w - 1 || b === 0 || (b === 1 && (a === 1 || a === w - 2));
-          set(x + a, y + b, brzeg ? KRAWEDZ : b === 1 ? jas : kam);
-        }
-        // Napis (dwie kreski).
-        rect(x + 2, y + 2, w - 4, 1, mieszaj(kam, KRAWEDZ, 0.45));
-      }
-      // Znicz albo kwiaty.
-      const s = hash(gx, gy, 4404);
-      if (s < 0.38) {
-        const zx = x + c + (s < 0.2 ? 0 : 1) + (dw ? (s < 0.1 ? -4 : 4) : 0);
-        set(zx, y + 8, ZNICZ);
-        set(zx, y + 9, ZNICZ);
-        set(zx, y + 7, PLOMYK);
-      } else if (s < 0.68) {
-        for (let q = 0; q < 3; q++) {
-          const a = 1 + Math.floor(hash(gx, gy, 4410 + q) * (w - 2)), b = 7 + Math.floor(hash(gx, gy, 4420 + q) * (h - 9));
-          set(x + a, y + b, KWIATY[Math.floor(hash(gx, gy, 4430 + q) * KWIATY.length)]);
-        }
-      }
+export interface Grob { x: number; y: number; kat: number; seed: number; kamien?: TypNagrobka; plyta?: TypPlyty }
+
+/** Groby, których podstawa leży w prostokącie (z zapasem na płytę); `rodzajW` = rodzaj ziemi w px generatora. */
+export function grobyW(X0: number, Y0: number, X1: number, Y1: number, rodzajW: (x: number, y: number) => Rodzaj | string | null): Grob[] {
+  const { kwatera: K, odKraju, kolumna, rzad } = GROBY, out: Grob[] = [];
+  const cm = (x: number, y: number) => rodzajW(Math.round(x), Math.round(y)) === 'cmentarz';
+  for (let ky = Math.floor(Y0 / K); ky <= Math.floor(Y1 / K); ky++) for (let kx = Math.floor(X0 / K); kx <= Math.floor(X1 / K); kx++) {
+    const sx = (kx + 0.5) * K, sy = (ky + 0.5) * K;
+    // Sąsiednie kwatery mają różne kąty: −45°…+15° (przód zwrócony między południe a wschód, tak go widać z kamery).
+    const kw = Math.floor(hash(kx, ky, 4501) * 5) - 3, kat = kw * KROK_KATA + (hash(kx, ky, 4502) - 0.5) * 0.12, c = Math.cos(kat), s = Math.sin(kat);
+    const n = Math.ceil(K / rzad) + 1, m = Math.ceil(K / kolumna) + 1, faza = hash(kx, ky, 4503) * kolumna, zapuszczona = hash(kx, ky, 4504) < 0.3;
+    for (let j = -n; j <= n; j++) for (let i = -m; i <= m; i++) {
+      const id = (kx * 73 + i) | 0, jd = (ky * 71 + j) | 0;
+      const u = i * kolumna + faza + (hash(id, jd, 4505) - 0.5) * 5, v = j * rzad + (hash(id, jd, 4506) - 0.5) * 8 + Math.sin(i * 0.8 + ky) * 2;
+      const x = Math.round(sx + u * c - v * s), y = Math.round(sy + u * s + v * c);
+      if (x < X0 || y < Y0 || x >= X1 || y >= Y1) continue;
+      if (Math.abs(x - sx) > K / 2 - odKraju || y - sy < -K / 2 + odKraju - 4 || y - sy > K / 2 - odKraju - 13) continue; // między kwaterami biegną alejki
+      if (hash(Math.floor(x / 44), Math.floor(y / 52), 4507) < GROBY.puste ? hash(id, jd, 4508) < 0.62 : hash(id, jd, 4508) > GROBY.zajete) continue;
+      // Kamień poprzekręcany względem rzędu: zwykle zgodnie, co trzeci o krok w bok.
+      const t = hash(id, jd, 4509), k = Math.max(-3, Math.min(1, kw + (t < 0.17 ? -1 : t > 0.83 ? 1 : 0))), kk = k * KROK_KATA, ck = Math.cos(kk), sk = Math.sin(kk);
+      const na = (a: number, b: number) => cm(x + a * ck - b * sk, y + a * sk + b * ck);
+      if (!na(-8, -4) || !na(8, -4) || !na(-8, 19) || !na(8, 19) || !na(0, 8)) continue;
+      const los1 = hash(id, jd, 4510), seed = Math.floor(hash(id, jd, 4511) * 6);
+      const rodzinny = hash(id, jd, 4512) < 0.035 && na(-16, 0) && na(16, 0);
+      let kamien = los1 < GROBY.samaPlyta ? undefined : rodzinny ? 'n_rodzinny' as const : los(KAMIENIE, hash(id, jd, 4513));
+      if (kamien && zapuszczona && hash(id, jd, 4514) < 0.4) kamien = (['n_zlamany', 'n_skos', 'n_bluszcz'] as const)[Math.floor(hash(id, jd, 4515) * 3)];
+      let plyta = los1 > 1 - GROBY.samKamien ? undefined : los(PLYTY, hash(id, jd, 4516));
+      if (plyta && zapuszczona && hash(id, jd, 4517) < 0.45) plyta = hash(id, jd, 4518) < 0.6 ? 'p_pekla' : 'p_zapadla';
+      if (kamien === 'n_zlamany' && plyta === 'p_cala') plyta = 'p_pekla';
+      out.push({ x, y, kat: k, seed, kamien, plyta });
     }
   }
+  return out.sort((a, b) => a.y - b.y);
 }

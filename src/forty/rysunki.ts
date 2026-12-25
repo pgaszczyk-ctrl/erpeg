@@ -8,106 +8,10 @@ export interface Rysunek { o: Obraz; kx: number; ky: number }
 
 const DREWNO = [hex('#4a3220'), hex('#6f4e31'), hex('#8a6238'), hex('#a7804e')];
 const MOSIADZ = [hex('#6a4a1a'), hex('#9a7030'), hex('#c8922a'), hex('#ecc56a')];
-const MIEDZ = [hex('#6a3418'), hex('#9a4e26'), hex('#c06a3a'), hex('#e09060')];
 const ZELAZO = [hex('#2e2c30'), hex('#47454a'), hex('#625f66')];
 
 function prost(o: Obraz, x0: number, y0: number, w: number, h: number, c: (x: number, y: number) => number) {
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) ustaw(o, x, y, c(x, y));
-}
-
-/** Wóz drabiniasty ze skrzyniami (skład części). */
-export function rysujWoz(): Rysunek {
-  const o = nowy(46, 34);
-  // Skrzynia wozu (z boku) + koła.
-  prost(o, 6, 14, 32, 10, (x, y) => (y === 14 ? DREWNO[3] : (x - 6) % 6 === 0 ? DREWNO[0] : DREWNO[y < 19 ? 2 : 1]));
-  for (const kx of [12, 32]) for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
-    const d = Math.hypot(x, y);
-    if (d < 5.5) ustaw(o, kx + x, 26 + y, d > 4.2 ? DREWNO[0] : d < 1.4 ? MOSIADZ[2] : (x === 0 || y === 0) ? DREWNO[1] : 0);
-  }
-  // Dyszel.
-  for (let x = 0; x < 7; x++) ustaw(o, x, 20, DREWNO[1]);
-  // Skrzynie i beczka na wozie.
-  prost(o, 9, 6, 10, 8, (x, y) => (y === 6 || x === 9 ? DREWNO[3] : x === 18 ? DREWNO[0] : (y === 10 ? MOSIADZ[1] : DREWNO[2])));
-  prost(o, 20, 4, 9, 10, (x, y) => (y === 4 || x === 20 ? DREWNO[3] : x === 28 ? DREWNO[0] : (x === 24 ? ZELAZO[1] : DREWNO[2])));
-  for (let y = 5; y < 14; y++) for (let x = 30; x < 37; x++) ustaw(o, x, y, y === 8 || y === 11 ? ZELAZO[1] : x < 32 ? DREWNO[3] : x > 34 ? DREWNO[0] : DREWNO[2]);
-  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
-  return { o, kx: 22, ky: 31 };
-}
-
-/** Ciepła maszyna: mosiężny kocioł na kamiennym cokole, tryb z boku, okienko pieca; `stoi` = wygaszona. */
-export function rysujMaszyne(klatka: number, stoi: boolean): Rysunek {
-  const o = nowy(40, 46);
-  // Cokół.
-  prost(o, 6, 36, 28, 7, (x, y) => ((x + (y > 39 ? 3 : 0)) % 6 === 0 || y === 39 ? hex('#4e4a48') : x < 14 ? hex('#a9a39a') : hex('#8e8880')));
-  // Kocioł (walec stojący): jasna lewa strona, ciemna prawa.
-  for (let y = 10; y < 36; y++) for (let x = 9; x < 31; x++) {
-    const u = (x - 9) / 22;
-    let c = MOSIADZ[u < 0.2 ? 3 : u < 0.55 ? 2 : u < 0.85 ? 1 : 0];
-    if (y % 8 === 0) c = MIEDZ[1];
-    if ((x === 10 || x === 29) && y % 4 === 2) c = MOSIADZ[3];
-    ustaw(o, x, y, c);
-  }
-  // Kopuła.
-  for (let y = 4; y < 10; y++) for (let x = 9; x < 31; x++) if (Math.hypot((x - 20) / 11, (y - 10) / 6) < 1) ustaw(o, x, y, MIEDZ[x < 17 ? 3 : x < 24 ? 2 : 1]);
-  // Komin.
-  prost(o, 22, 0, 4, 6, (x) => ZELAZO[x < 24 ? 2 : 1]);
-  // Okienko pieca.
-  const zar = stoi ? [hex('#2a2224'), hex('#3a3034')] : klatka % 2 ? [hex('#ffb040'), hex('#ff7a20')] : [hex('#ffd070'), hex('#ff9030')];
-  prost(o, 15, 24, 10, 7, (x, y) => (y === 24 || x === 15 || x === 24 || y === 30 ? ZELAZO[0] : zar[(x + y) % 2]));
-  // Tryb z boku (obraca się co klatkę).
-  for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
-    const d = Math.hypot(x, y), a = Math.atan2(y, x) + (stoi ? 0 : klatka * 0.39);
-    const zab = Math.cos(a * 8) > 0.3;
-    if (d < 4.2 || (d < 6 && zab)) ustaw(o, 33 + x, 22 + y, d < 1.5 ? ZELAZO[0] : d < 3 ? MOSIADZ[1] : MOSIADZ[d < 4.5 ? 2 : 0]);
-  }
-  // Manometr.
-  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.hypot(x, y) < 2.6) ustaw(o, 12 + x, 15 + y, Math.hypot(x, y) > 1.8 ? MOSIADZ[0] : hex('#f2ead8'));
-  ustaw(o, 12 + (stoi ? -1 : 1), 14, hex('#a02020'));
-  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
-  return { o, kx: 20, ky: 42 };
-}
-
-/**
- * Drezyna parowa (Parowi Rabusie z Doliny): krótki odcinek toru na podkładach, platforma na kołach, mały pionowy kocioł
- * z kominem na jednym końcu, dźwignia pompy pośrodku (kołysze się co klatkę), skrzynia z łupem pod plandeką na drugim;
- * `stoi` = wygaszona (dźwignia w poziomie, okienko ciemne).
- */
-export function rysujDrezyne(klatka: number, stoi: boolean): Rysunek {
-  const o = nowy(58, 44);
-  // Podkłady i szyny.
-  for (let x = 2; x < 56; x += 6) prost(o, x, 36, 4, 5, (xx, y) => (y === 36 ? DREWNO[3] : xx === x ? DREWNO[2] : DREWNO[1]));
-  for (const y of [37, 40]) for (let x = 0; x < 58; x++) ustaw(o, x, y, y === 37 ? ZELAZO[2] : ZELAZO[1]);
-  // Koła (z boku, na szynie).
-  for (const kx of [14, 42]) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
-    const d = Math.hypot(x, y), a = Math.atan2(y, x) + (stoi ? 0 : klatka * 0.8);
-    if (d < 4.5) ustaw(o, kx + x, 33 + y, d > 3.3 ? ZELAZO[0] : d < 1.2 ? MOSIADZ[2] : Math.abs(Math.sin(a * 2)) < 0.3 ? ZELAZO[2] : ZELAZO[1]);
-  }
-  // Platforma (deski z mosiężną listwą).
-  prost(o, 6, 26, 46, 4, (x, y) => (y === 26 ? DREWNO[3] : y === 29 ? MOSIADZ[1] : (x - 6) % 7 === 0 ? DREWNO[0] : DREWNO[2]));
-  // Kocioł (pionowy walec) z kominem na lewym końcu.
-  for (let y = 10; y < 26; y++) for (let x = 8; x < 20; x++) {
-    const u = (x - 8) / 12;
-    let c = MIEDZ[u < 0.2 ? 3 : u < 0.55 ? 2 : u < 0.85 ? 1 : 0];
-    if (y % 5 === 0) c = MOSIADZ[1];
-    ustaw(o, x, y, c);
-  }
-  prost(o, 11, 2, 5, 8, (x, y) => (y === 2 ? ZELAZO[2] : ZELAZO[x < 13 ? 2 : 1]));
-  prost(o, 10, 1, 7, 2, () => ZELAZO[0]);
-  const zar = stoi ? [hex('#2a2224'), hex('#3a3034')] : klatka % 2 ? [hex('#ffb040'), hex('#ff7a20')] : [hex('#ffd070'), hex('#ff9030')];
-  prost(o, 11, 19, 6, 4, (x, y) => (y === 19 || x === 11 || x === 16 || y === 22 ? ZELAZO[0] : zar[(x + y) % 2]));
-  // Dźwignia pompy: słupek i belka kołysząca się (4 klatki).
-  prost(o, 27, 16, 3, 10, (x) => ZELAZO[x === 27 ? 2 : 1]);
-  const kat = stoi ? 0 : [-0.32, -0.12, 0.32, 0.12][klatka % 4];
-  for (let t = -11; t <= 11; t++) {
-    const x = Math.round(28.5 + Math.cos(kat) * t), y = Math.round(15 + Math.sin(kat) * t);
-    ustaw(o, x, y, MOSIADZ[2]); ustaw(o, x, y + 1, MOSIADZ[0]);
-  }
-  for (const t of [-11, 11]) { const x = Math.round(28.5 + Math.cos(kat) * t), y = Math.round(15 + Math.sin(kat) * t); prost(o, x - 1, y - 2, 3, 2, () => DREWNO[1]); }
-  // Skrzynia z łupem pod plandeką (wystaje złoto) na prawym końcu.
-  prost(o, 36, 16, 14, 10, (x, y) => (y === 16 || x === 36 ? DREWNO[3] : x === 49 ? DREWNO[0] : y === 21 ? ZELAZO[1] : DREWNO[2]));
-  for (let y = 11; y < 17; y++) for (let x = 37; x < 50; x++) if (y > 12 || (x > 39 && x < 47)) ustaw(o, x, y, y < 14 && x > 41 && x < 46 ? MOSIADZ[3] : (x + y) % 7 === 0 ? hex('#7a6a50') : hex('#a89a78'));
-  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
-  return { o, kx: 29, ky: 39 };
 }
 
 /** Szopa łodzi (Kajmanie Bractwo): daszek z liści palmowych na palach, pod nim dwie dłubanki z łupem, wiosło oparte o pal. */
@@ -145,18 +49,6 @@ export function rysujWozownie(): Rysunek {
   for (let y = 22; y < 36; y++) for (let x = 11; x < 38; x++) ustaw(o, x, y, y < 25 ? hex('#b0a080') : (x + y) % 9 === 0 ? hex('#7a6a50') : y > 31 && y < 34 ? hex('#8a2a24') : hex('#9a8a68'));
   obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
   return { o, kx: 24, ky: 37 };
-}
-
-/** Schody na chodnik obronny (drewniane, oparte o mur; wejście od strony osady). */
-export function rysujSchody(): Rysunek {
-  const o = nowy(26, 34);
-  for (let s = 0; s < 7; s++) {
-    const y = 30 - s * 4, x0 = 4 + s;
-    prost(o, x0, y, 16, 3, (x, yy) => (yy === y ? DREWNO[3] : x === x0 ? DREWNO[2] : DREWNO[1]));
-  }
-  for (let y = 4; y < 33; y++) { ustaw(o, 3 + Math.floor((33 - y) / 4), y, DREWNO[0]); ustaw(o, 20 + Math.floor((33 - y) / 4), y, DREWNO[0]); }
-  obrysuj(o, OBRYS, (c) => mieszaj(c, OBRYS, 0.45));
-  return { o, kx: 12, ky: 33 };
 }
 
 /** Proporzec na drzewcu (klatka = falowanie). */

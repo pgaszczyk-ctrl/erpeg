@@ -8,6 +8,7 @@
 import { bayer, ciemniej, hash, hex, mieszaj, OBRYS, rgb, rng, skladowe, szum, type Obraz } from '../gen/wspolne';
 import { kolorPodloza } from '../gen/podloze';
 import { MODELE, TYPY_NOWE, type Narzedzia, type TypBajkowy, type TypParowy } from '../dekoracje/modele';
+import { SPRZETY, ZASIEG_SPRZETU, type TypSprzetu } from '../dekoracje/sprzety';
 
 export type TypWejscia = 'jaskinia' | 'kopalnia' | 'krypta' | 'podziemia';
 /** Dekoracje terenu z tego samego silnika (src/dekoracje/plan.ts): bryła, cień i ziemia tak samo osadzone w mapie. */
@@ -20,7 +21,7 @@ export type TypDekoracji = 'kloda' | 'pniak' | 'glazy' | 'stog' | 'ule' | 'studn
   | TypBajkowy | TypParowy;
 /** Nory stworów, z których wychodzą kolejne fale (src/walka/wychodzenie.ts). */
 export type TypNory = 'jama' | 'norka' | 'tunel';
-export type TypBryly = TypWejscia | TypDekoracji | TypNory;
+export type TypBryly = TypWejscia | TypDekoracji | TypNory | TypSprzetu;
 const NORY = new Set<TypBryly>(['jama', 'norka', 'tunel']);
 export const jestNora = (t: string): t is TypNory => NORY.has(t as TypBryly);
 /** Te giną w lesie bez szkody; reszta ma być widoczna od frontu. */
@@ -30,6 +31,8 @@ export const jestWejsciem = (t: TypBryly): t is TypWejscia => WEJSCIA.has(t);
 /** Promień rysunku i cienia dekoracji (px świata). */
 export const ZASIEG_DEKORACJI: Record<TypDekoracji | TypNory, number> = { jama: 34, norka: 28, tunel: 24, kloda: 26, pniak: 16, glazy: 24, stog: 26, ule: 30, studnia: 24, strach: 18, lodka: 28, drwa: 26, karmnik: 14, grzyby: 26, krysztaly: 24, krag: 30, domek: 24, galaz: 22, kociolek: 24, zebatki: 26, automat: 22, luneta: 20, wiatrak: 20,
   ...(Object.fromEntries(TYPY_NOWE.map((t) => [t, 28])) as Record<TypBajkowy | TypParowy, number>) };
+const zasiegBryly = (t: Exclude<TypBryly, TypWejscia>) => (ZASIEG_DEKORACJI as Record<string, number>)[t] ?? (ZASIEG_SPRZETU as Record<string, number>)[t];
+
 export interface WejscieMapy {
   id: string;
   typ: TypBryly;
@@ -45,7 +48,9 @@ export interface Podloze { x0: number; y0: number; w: number; h: number; px: Uin
 
 type V = [number, number, number];
 type Sdf = (x: number, y: number, z: number) => number;
-export type Mat = 'skala' | 'trawa' | 'mur' | 'jasny' | 'drewno' | 'mosiadz' | 'zelazo' | 'ruda' | 'swiatlo' | 'dachowka' | 'stopien' | 'sloma' | 'kora' | 'sloje' | 'plotno' | 'wiosko' | 'ziemia' | 'krysztal' | 'kapelusz' | 'trzon' | 'miedz' | 'runa' | 'lisc' | 'fiolet' | 'dyniowy';
+export type Mat = 'skala' | 'trawa' | 'mur' | 'jasny' | 'drewno' | 'mosiadz' | 'zelazo' | 'ruda' | 'swiatlo' | 'dachowka' | 'stopien' | 'sloma' | 'kora' | 'sloje' | 'plotno' | 'wiosko' | 'ziemia' | 'krysztal' | 'kapelusz' | 'trzon' | 'miedz' | 'runa' | 'lisc' | 'fiolet' | 'dyniowy'
+  // Nagrobki i sprzęty uliczne (src/dekoracje/sprzety.ts).
+  | 'granit' | 'marmur' | 'piaskowiec' | 'lastryko' | 'napis' | 'plakat' | 'szklo';
 interface Czesc { d: Sdf; m: Mat; nr: number; /** Środek i promień do szybkiego pominięcia. */ c: V; r: number; glad?: number }
 interface Model {
   czesci: Czesc[];
@@ -89,6 +94,13 @@ const RAMPY: Record<Exclude<Mat, 'trawa'>, number[]> = {
   lisc: P('#26371f', '#3a5628', '#547a33', '#739b41', '#97b958', '#bfd67e'),
   fiolet: P('#2c2148', '#43306a', '#604690', '#8063b0', '#a488cb', '#ccb6e4'),
   dyniowy: P('#5a2a1a', '#8a4420', '#ba6428', '#dc8636', '#f0a950', '#f9cd84'),
+  granit: P('#1c1d25', '#2e3039', '#43464f', '#5b5f68', '#777c84', '#989da3'),
+  marmur: P('#46434e', '#6b6873', '#918e94', '#b3b0b0', '#d0cdc8', '#eae7de'),
+  piaskowiec: P('#3d322f', '#5e4d43', '#826c58', '#a58d70', '#c4ac8a', '#dfcba8'),
+  lastryko: P('#2f2c33', '#4c484d', '#6b6667', '#8a8480', '#a8a29a', '#c5bfb4'),
+  napis: P('#19171e', '#26232b', '#36323a', '#454048', '#545058', '#66616a'),
+  plakat: P('#4a4148', '#74686a', '#a19488', '#c9bda6', '#e4dbc2', '#f7f0dc'),
+  szklo: P('#2c4452', '#3f6070', '#557b8a', '#7199a5', '#97bac1', '#c8dfe0'),
   stopien: P('#1a1820', '#36333c', '#5b565a', '#7f7974', '#a0978b', '#bdb4a3'),
 };
 const MECH = P('#39462c', '#4d5e36', '#647842', '#7f9450');
@@ -142,7 +154,7 @@ function kopiec(cy: number, rx: number, ry: number, h: number, seed: number): Sd
 }
 
 /** Małe rzeczy w terenie: środek podstawy w (0, 0), wymiary w px świata (bohater ma 24). */
-function dekoracja(typ: TypDekoracji | TypNory, s: number, seed: number): Model {
+function dekoracja(typ: TypDekoracji | TypNory | TypSprzetu, s: number, seed: number): Model {
   const r = rng(seed * 6271 + typ.length * 97), cz: Czesc[] = [], podstawa: Model['podstawa'] = [], dekor: Model['dekor'] = [];
   let nr = 0, wys = 20, lampa: V | undefined, drazenie: Sdf | undefined, otwor: Model['otwor'] = () => false;
   const dodaj = (d: Sdf, m: Mat, c: V, pr: number, glad = 0) => { cz.push({ d, m, nr: nr++, c, r: pr, glad }); };
@@ -189,8 +201,8 @@ function dekoracja(typ: TypDekoracji | TypNory, s: number, seed: number): Model 
       podstawa.push({ x: 0, y: -8 * s, rx: 18 * s, ry: 10 * s, h: 16 * s });
       wys = 32 * s;
     }
-  } else if (typ in MODELE) {
-    const N = typ as TypBajkowy | TypParowy;
+  } else if (typ in MODELE || typ in SPRZETY) {
+    if (typ in SPRZETY) wys = 4;
     const do_ = (z: number) => { wys = Math.max(wys, z * s + 3); };
     const k = (v: V): V => [v[0] * s, v[1] * s, v[2] * s];
     const t: Narzedzia = {
@@ -208,7 +220,7 @@ function dekoracja(typ: TypDekoracji | TypNory, s: number, seed: number): Model 
       bluszcz: (x, y, z, n) => { dekor.push({ typ: 'bluszcz', p: [x * s, y * s, z * s], n }); },
       swieci: (x, y, z) => { lampa = [x * s, y * s, z * s]; },
     };
-    MODELE[N](t);
+    (MODELE as Record<string, (t: Narzedzia) => void>)[typ]?.(t) ?? (SPRZETY as Record<string, (t: Narzedzia) => void>)[typ]?.(t);
   } else if (typ === 'kloda') {
     const g = 3.6 * s, dl = 15 * s;
     bal(0, 0, g * 0.86, dl, g);
@@ -410,7 +422,7 @@ function dekoracja(typ: TypDekoracji | TypNory, s: number, seed: number): Model 
     podstawa.push({ x: 0, y: 0, rx: 2.4 * s, ry: 2 * s, h: 18 * s });
     wys = 26 * s;
   }
-  return { czesci: cz, lampa, drazenie, otwor, wys, zasieg: ZASIEG_DEKORACJI[typ] * s * 0.8, podstawa, dekor };
+  return { czesci: cz, lampa, drazenie, otwor, wys, zasieg: typ in SPRZETY ? zasiegBryly(typ) * s : zasiegBryly(typ) * s * 0.8, podstawa, dekor };
 }
 
 function model(typ: TypBryly, s: number, seed: number): Model {
@@ -554,12 +566,15 @@ const modele = new Map<string, Model>();
 function modelDla(w: Pick<WejscieMapy, 'typ' | 'skala' | 'seed'>) {
   const k = `${w.typ}|${w.skala}|${w.seed % 12}`;
   let m = modele.get(k);
-  if (!m) { m = model(w.typ, w.skala, w.seed % 12 + 1); modele.set(k, m); if (modele.size > 60) modele.delete(modele.keys().next().value!); }
+  if (!m) { m = model(w.typ, w.skala, w.seed % 12 + 1); modele.set(k, m); if (modele.size > 160) modele.delete(modele.keys().next().value!); }
   return m;
 }
 
+/** Podstawy bryły w jej własnym układzie (cień i kontakt z ziemią). */
+export const podstawyBryly = (w: Pick<WejscieMapy, 'typ' | 'skala' | 'seed'>) => modelDla(w).podstawa;
+
 /** Ile px świata dookoła progu może zająć wejście (ziemia z zapasem na cień). */
-export const zasiegWejscia = (w: Pick<WejscieMapy, 'typ' | 'skala'>) => Math.ceil((jestWejsciem(w.typ) ? { jaskinia: 78, kopalnia: 78, krypta: 66, podziemia: 58 }[w.typ] : ZASIEG_DEKORACJI[w.typ]) * w.skala);
+export const zasiegWejscia = (w: Pick<WejscieMapy, 'typ' | 'skala'>) => Math.ceil((jestWejsciem(w.typ) ? { jaskinia: 78, kopalnia: 78, krypta: 66, podziemia: 58 }[w.typ] : zasiegBryly(w.typ)) * w.skala);
 
 export interface RysunekWejscia { px: Uint32Array; w: number; h: number; /** Próg w obrazku. */ ox: number; oy: number; /** O ile px świata podstawa sięga na ekranie poniżej progu (kolejność rysowania). */ dol: number; /** Latarnia względem progu (px świata na ekranie). */ lampa?: [number, number] }
 
@@ -747,6 +762,26 @@ function kolor(m: Mat, v: number, nz: number, x: number, y: number, z: number, w
   } else if (m === 'stopien') {
     // Jasny nosek na krawędzi każdego stopnia, ciemna szpara pod następnym.
     t += (hash(Math.round(x / 3), nr, 4) - 0.5) * 0.5 + (nz > 0.7 ? 0.35 : 1.1);
+  } else if (m === 'granit' || m === 'marmur' || m === 'piaskowiec' || m === 'lastryko') {
+    // Ziarno, żyłki, pęknięcie co któryś kamień i zielony nalot od ziemi oraz na wierzchu.
+    t += (hash(Math.round(x), Math.round(y) * 5 + zz, nr) - 0.5) * (m === 'lastryko' ? 1.3 : m === 'marmur' ? 0.35 : 0.8) + (nz < 0.5 ? 0.95 : -0.35);
+    if (m === 'marmur' && Math.abs(szum(x * 0.12 + 3, (y + z) * 0.17) - 0.5) < 0.03) t -= 0.8;
+    if (z > 1 && Math.abs(szum(x * 0.1 + 7, (y + z) * 0.08 + nr) - 0.47) < 0.012) t -= 1.7;
+    const nalot = szum(x * 0.2 + 4, (y + z) * 0.16 + nr);
+    if ((z < 3.5 && nz < 0.7 && nalot > 0.53) || (nz > 0.6 && nalot > 0.64)) return zSniegiem(mieszaj(MECH[Math.max(0, Math.min(3, Math.round(t - 1)))], R[Math.max(0, Math.min(5, Math.round(t)))], 0.3));
+  } else if (m === 'plakat') {
+    // Plakaty oklejone dookoła: prostokąty w kilku barwach, na nich ciemne wiersze.
+    const kol = Math.floor(((Math.atan2(y, x) + 9.6) / 6.283) * 7), rz = Math.floor((z - 3) / 8), u = (((Math.atan2(y, x) + 9.6) / 6.283) * 7) % 1, w = ((z - 3) / 8) % 1;
+    const h = hash(kol, rz, 71);
+    if (u > 0.08 && w > 0.1 && h < 0.8) {
+      const B = h < 0.2 ? RAMPY.dyniowy : h < 0.38 ? RAMPY.wiosko : h < 0.54 ? RAMPY.lisc : h < 0.66 ? RAMPY.plotno : R;
+      const pismo = w > 0.55 ? hash(kol * 7, Math.floor(z), 5) < 0.4 : Math.floor(z) % 2 === 0 && u > 0.2 && u < 0.85;
+      return zSniegiem(B[Math.max(0, Math.min(5, Math.round(t - (pismo ? 1.5 : 0))))]);
+    }
+    t -= 0.6;
+  } else if (m === 'szklo') {
+    // Odbicie nieba: jasne ukośne pasy.
+    if (nz > 0.4) { const b = (((x + y * 1.6) % 11) + 11) % 11; t += b < 1.6 ? 0.9 : b < 4 ? -0.4 : -1.5; }
   }
   void cien;
   return zSniegiem(R[Math.max(0, Math.min(5, Math.round(t)))]);
@@ -850,7 +885,7 @@ export function malujTerenWejscia(o: Obraz, X0: number, Y0: number, w: WejscieMa
 /** Pas bez drzew i grobów (px świata): pod bryłą i przed progiem, żeby korony nie zasłaniały wejścia. */
 export function przyWejsciu(w: WejscieMapy, x: number, y: number, zapas = 0) {
   if (!jestWejsciem(w.typ)) {
-    const dx = x - w.x, dy = y - w.y, R = ZASIEG_DEKORACJI[w.typ] * w.skala + zapas;
+    const dx = x - w.x, dy = y - w.y, R = zasiegBryly(w.typ) * w.skala + zapas;
     // Korona sięga wysoko nad pień, więc przed niezwykłą rzeczą zostaje polanka: inaczej drzewo od frontu by ją zasłoniło.
     return Math.hypot(dx, dy * 0.9) < R || (!ZWYKLE_DEKORACJE.has(w.typ) && dy > 0 && dy < 58 && Math.abs(dx) < R + 6 - dy * 0.12);
   }

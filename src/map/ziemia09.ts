@@ -16,7 +16,8 @@ import { wyposazPeron, type Peron09 } from './dworzec09';
 import { stragany } from './targ09';
 import { pasyPola, uprawaPasa, malujPas, type Sprite, type DoZebrania } from '../gen';
 import { malujMozaike, naMozaice, type Mozaika09 } from './mozaika09';
-import { malujGroby } from './groby09';
+import { grobyW, KROK_KATA } from './groby09';
+import { polozPlyte, rysujSprzet, sladSprzetu, type Sprzet } from './sprzetyZiemia';
 import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
@@ -432,7 +433,7 @@ function malujPerony(o: Obraz, ids: Uint8Array, S: number, X0: number, Y0: numbe
  * `ids`: mapa rodzajów S×S (indeksy RODZAJE), lewy-górny róg = (X0 − MARGINES, Y0 − MARGINES) w px generatora.
  * Zwraca piksele N×N (RGBA w kolejności bajtów ImageData).
  */
-export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; okna: Okno[] } {
+export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; okna: Okno[]; sprzety: Sprzet[] } {
   const { ids, S, X0, Y0, N } = z;
   // Built-up land: streets outside towns become cart roads ('trakt'), grass there grows tall (owner, 29 Nov 2026).
   const zb = z.zabudowa;
@@ -475,7 +476,13 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
   const wejscia = z.wejscia ?? [];
-  if (!z.tylkoZiemia) malujGroby(obraz, X0, Y0, N, wejscia.length ? (x, y) => { const r = rodzajW(x, y); return r === 'cmentarz' && wejscia.some((w) => przyWejsciu(w, x, y, -4)) ? 'park' : r; } : rodzajW);
+  // Stojące kamienie i inne bryły odsyła jako listę (stawia je Sprzety.ts), w ziemi zostają płyty i cienie.
+  const sprzety: Sprzet[] = [], postaw = (s: Sprzet) => { sprzety.push(s); };
+  if (!z.tylkoZiemia) for (const g of grobyW(X0 - 20, Y0 - 20, X0 + N + 9, Y0 + N + 6, wejscia.length ? (x, y) => { const r = rodzajW(x, y); return r === 'cmentarz' && wejscia.some((w) => przyWejsciu(w, x, y, -4)) ? 'park' : r; } : rodzajW)) {
+    const kat = g.kat * KROK_KATA;
+    if (g.plyta) { const p: Sprzet = { x: g.x, y: g.y, typ: g.plyta, kat, seed: g.seed }; sladSprzetu(obraz, X0, Y0, p, z.slonce); polozPlyte(obraz, X0, Y0, p); }
+    if (g.kamien) postaw({ x: g.x, y: g.y, typ: g.kamien, kat, seed: g.seed });
+  }
   // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
   if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
@@ -488,7 +495,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
       if (q.x >= X0 && q.y >= Y0 && q.x < X0 + N && q.y < Y0 + N) zbior.push(q);
   }
   // Roadside bits by cart roads (boulders, a bit of fence, a trough, a hay feeder), over grass and fields.
-  if (zb) ozdobyTraktu(obraz, X0, Y0, rodzajW, z.klimat);
+  if (zb) ozdobyTraktu(X0, Y0, N, rodzajW, postaw, z.klimat);
   // Tory: podsypka, podkłady, szyny (generator), potem perony na wierzchu (płyty z jasną krawędzią i żółtą linią).
   const wodaPod = (x: number, y: number) => {
     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
@@ -513,7 +520,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     }
     malujMost(obraz, m, X0, Y0, wodaPod);
   }
-  stragany(obraz, X0, Y0, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
+  if (!z.tylkoZiemia) stragany(obraz, X0, Y0, postaw, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
   // Zajęte budynki (właściciel 6.12.2026): błoto/popiół, gruz i śmieci dookoła (też na podwórkach), pod budynkami i drzewami.
   for (const b of z.budynki) {
     if (!b.przejety) continue;
@@ -544,14 +551,15 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Light the snow too. On steep faces snow stays on shelves and in cracks.
   if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
   const para: [number, number][] = [];
-  if (z.tylkoZiemia) return { px: obraz.px, drzewa: [], para, fale: [], zbior, wyrzuty: [], okna: [] };
+  if (z.tylkoZiemia) return { px: obraz.px, drzewa: [], para, fale: [], zbior, wyrzuty: [], okna: [], sprzety: [] };
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
-    for (const k of r.kotly ?? []) steam.push(malujKociol(obraz, X0, Y0, k));
+    for (const k of r.kotly ?? []) steam.push(malujKociol(obraz, X0, Y0, k, postaw));
     for (const q of steam)
       if (q[0]>=X0 && q[1]>=Y0 && q[0]<X0+N && q[1]<Y0+N) para.push(q);
   }
-  for (const p of z.perony) for (const q of wyposazPeron(obraz, X0, Y0, p)) if (q[0] >= X0 && q[1] >= Y0 && q[0] < X0 + N && q[1] < Y0 + N) para.push(q);
+  for (const p of z.perony) for (const q of wyposazPeron(obraz, X0, Y0, p, postaw)) if (q[0] >= X0 && q[1] >= Y0 && q[0] < X0 + N && q[1] < Y0 + N) para.push(q);
+  for (const s of sprzety) sladSprzetu(obraz, X0, Y0, s, z.slonce);
   // Drzewa: pnie z okolicy kawałka (korona wysoka, więc też z pasa poniżej), w kawałku tylko te, których podstawa jest w nim.
   const ramki = z.budynki.map((b) => {
     let a = Infinity, c = Infinity, e = -Infinity, f = -Infinity;
@@ -606,7 +614,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     if (hash(x, y, 903) > 0.32 || fx >= X0 + N || fy >= Y0 + N) continue;
     if ([[0, 0], [7, 0], [-7, 0], [0, 6], [0, -6]].every(([dx, dy]) => rodzajW(fx + dx, fy + dy) === 'woda')) fale.push([fx, fy]);
   }
-  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna };
+  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna, sprzety: sprzety.filter((s) => s.x >= X0 && s.y >= Y0 && s.x < X0 + N && s.y < Y0 + N) };
 }
 
 /**
@@ -647,6 +655,10 @@ function pasySzlakow(sz: Zlecenie['szlaki'], X0: number, Y0: number, N: number) 
 }
 
 /** Bryła wejścia do jaskini/katakumb na gotowej ziemi z tego miejsca (`podloze` = zlecenie `tylkoZiemia`). */
+/** Sam obrazek nagrobka albo sprzętu (kąt, ćwiartka kamery, śnieg). */
+export interface ZlecenieSprzetu { nr: number; sprzet: Pick<Sprzet, 'typ' | 'kat' | 'seed' | 'skala'>; cwierc: number; snieg: number }
+export const brylaSprzetu = (z: Omit<ZlecenieSprzetu, 'nr'>) => rysujSprzet(z.sprzet, z.cwierc, z.snieg);
+
 export interface ZlecenieWejscia { nr: number; wejscie: WejscieMapy; podloze: Zlecenie; cwierc: number; snieg: number }
 export function brylaWejscia(z: Omit<ZlecenieWejscia, 'nr'>): RysunekWejscia {
   const { px } = ziemia(z.podloze), N = z.podloze.N;

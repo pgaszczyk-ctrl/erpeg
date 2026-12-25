@@ -7,7 +7,9 @@ import { planujRumowisko, planujBagno, planujObozDriad } from '../../src/siedlis
 import { wElipsach } from '../../src/siedliska/kolizje';
 import { zablokowaneW, obejscie, wWielokacie, odlegloscOdObrysu, ustawGruboscPalisady } from '../../src/siedliska/kolizje';
 import { malujSiedlisko, doGeneratora } from '../../src/siedliska/ziemia';
-import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, type Rysunek } from '../../src/siedliska/rysunki';
+import { rysujOdcinek, rysujNamiot, rysujOgien, rysujMartwe, type Rysunek } from '../../src/siedliska/rysunki';
+import { rysujSprzet, type Sprzet } from '../../src/map/sprzetyZiemia';
+const bryla = (typ: Sprzet['typ'], seed = 0, kat = -0.3, skala = 1): Rysunek => { const r = rysujSprzet({ typ, kat, seed, skala }); return { o: { w: r.w, h: r.h, px: r.px }, kx: r.ox, ky: r.oy }; };
 import { kolorPodloza } from '../../src/gen/podloze';
 import { nowy, naloz } from '../../src/gen/wspolne';
 import { OBOZ } from '../../src/content/siedliska';
@@ -217,14 +219,14 @@ if (process.env.PODGLAD) for (const [nazwa, wz] of Object.entries(wzory)) {
   for (const p of q0.pale) { const l = odc.get(p.odc) ?? []; l.push(p); odc.set(p.odc, l); }
   for (const l of odc.values()) obr.push({ y: Math.max(...l.map((p) => p.y)), r: rysujOdcinek(l), x: 0, yy: 0 });
   for (const n of q0.namioty) obr.push({ y: n.y + n.d / 2, r: rysujNamiot(n), x: n.x, yy: n.y });
-  for (const w of q0.wieze) obr.push({ y: w.y + 7, r: rysujWieze(), x: w.x, yy: w.y });
-  for (const q of q0.rekwizyty) obr.push({ y: q.y, r: rysujRekwizyt(q.rodzaj, q.seed), x: q.x, yy: q.y });
+  for (const w of q0.wieze) obr.push({ y: w.y + 7, r: bryla('o_wieza'), x: w.x, yy: w.y });
+  for (const q of q0.rekwizyty) obr.push({ y: q.y, r: bryla(`o_${q.rodzaj}`, Math.abs(q.seed) % 2), x: q.x, yy: q.y });
   for (const [i, o] of q0.ogniska.entries()) {
     obr.push({ y: o.y, r: rysujOgien(1), x: o.x, yy: o.y });
     const w = q0.nadOgniem?.[i];
-    if (w) obr.push({ y: o.y + 1, r: rysujNadOgniem(w, 1), x: o.x, yy: o.y });
+    if (w) obr.push({ y: o.y + 1, r: bryla(`o_${w}`, 1), x: o.x, yy: o.y });
   }
-  for (const g of q0.glazy ?? []) obr.push({ y: g.y + g.r * 0.5, r: rysujGlaz(g.r, g.seed), x: g.x, yy: g.y });
+  for (const g of q0.glazy ?? []) obr.push({ y: g.y + g.r * 0.5, r: bryla('o_glaz', Math.abs(g.seed) % 6, -0.2, Math.max(0.5, Math.round(g.r / 6 * 4) / 4)), x: g.x, yy: g.y });
   for (const m of q0.martwe ?? []) obr.push({ y: m.y, r: rysujMartwe(m.seed % 5), x: m.x, yy: m.y });
   obr.sort((a, b) => a.y - b.y);
   for (const q of obr) naloz(obraz, q.r.o, Math.round(q.x - q.r.kx - ox), Math.round(q.yy - q.r.ky - oy));

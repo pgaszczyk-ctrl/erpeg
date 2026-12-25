@@ -1,4 +1,4 @@
-import { ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, type ZlecenieWejscia, type Zlecenie, type Budynek09 } from './ziemia09';
+import { ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, brylaSprzetu, type ZlecenieWejscia, type ZlecenieSprzetu, type Zlecenie, type Budynek09 } from './ziemia09';
 import type { WielkoscMiasta } from '../gen';
 import type { Sprite } from '../gen';
 import { ustawOzdoby } from '../gen/budynki';
@@ -8,7 +8,7 @@ import { rysujPojazd, cienPojazdu, lokomotywa, tender, wagonOsobowy, type Model 
 // (korony stawia gra) i miejsca pary. Liczy też klatki pojazdów kolejowych z modelu 3D (ok. 0,5–1 s każda).
 const MODELE: Record<string, Model> = { lokomotywa, tender, wagon_bordo: wagonOsobowy('kabina_b'), wagon_zielony: wagonOsobowy('kabina') };
 
-self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; pojazd: string; kat: number } | { rysunki: Record<string, Sprite>; ozdoby?: Record<string, Sprite> } | { nr: number; budynek: Budynek09; noc: boolean; miasto: WielkoscMiasta } | ZlecenieWejscia>) => {
+self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; pojazd: string; kat: number } | { rysunki: Record<string, Sprite>; ozdoby?: Record<string, Sprite> } | { nr: number; budynek: Budynek09; noc: boolean; miasto: WielkoscMiasta } | ZlecenieWejscia | ZlecenieSprzetu>) => {
   const d = e.data;
   if ('rysunki' in d) {
     if (d.ozdoby) ustawOzdoby(d.ozdoby);
@@ -21,8 +21,8 @@ self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; po
     (self as unknown as Worker).postMessage({ nr: d.nr, px, S: obraz.w, x0, y0, okna, wyrzuty: para.filter((z) => z.okres), bud: true }, [px.buffer]);
     return;
   }
-  if ('wejscie' in d) {
-    const o = brylaWejscia(d);
+  if ('wejscie' in d || 'sprzet' in d) {
+    const o = 'sprzet' in d ? brylaSprzetu(d) : brylaWejscia(d);
     (self as unknown as Worker).postMessage({ nr: d.nr, px: o.px, S: o.w, wej: { ...o, px: undefined } }, [o.px.buffer]);
     return;
   }
@@ -33,6 +33,6 @@ self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; po
     return;
   }
   const start = performance.now();
-  const { px, drzewa, para, fale, zbior, okna, wyrzuty } = ziemia(d);
-  (self as unknown as Worker).postMessage({ nr: d.nr, px, drzewa, para, fale, zbior, okna, wyrzuty, computeMs: performance.now() - start }, [px.buffer]);
+  const { px, drzewa, para, fale, zbior, okna, wyrzuty, sprzety } = ziemia(d);
+  (self as unknown as Worker).postMessage({ nr: d.nr, px, drzewa, para, fale, zbior, okna, wyrzuty, sprzety, computeMs: performance.now() - start }, [px.buffer]);
 };
