@@ -150,7 +150,7 @@ export const PRZEDMIOTY: Przedmiot[] = [
     get nazwa() { return tx('Młot burzowy', 'Storm hammer'); },
     get opis() { return tx('Błękitny kryształ jarzy się w ciemnej stali. Ciosy i Wir niosą obrażenia od pioruna.', 'A blue crystal glows in dark steel. Strikes and Whirlwind deal lightning damage.'); } },
   { id: 'rope_dart', miejsce: 'bron', oburacz: 'lina', moc: 7, cena: 6000, wytrzymalosc: 900,
-    nazwa: 'Rope Dart', get opis() { return tx('Ostrze na linie. Trafia najbliższego wroga i wraca. Potrójny błysk sięga do trzech różnych celów. Zajmuje obie ręce.', 'A dart on a cord. Hits the nearest foe and returns. Triple Flash hits up to three distinct targets. Uses both hands.'); } },
+    get nazwa() { return tx('Grot na linie', 'Rope Dart'); }, get opis() { return tx('Ostrze na linie. Trafia najbliższego wroga i wraca. Potrójny błysk sięga do trzech różnych celów. Zajmuje obie ręce.', 'A dart on a cord. Hits the nearest foe and returns. Triple Flash hits up to three distinct targets. Uses both hands.'); } },
   { id: 'stalowy', nazwa: 'Stalowy miecz', miejsce: 'bron', moc: 7, cena: 6000, wytrzymalosc: 900 },
   { id: 'szabla_hartowana', obrazenia: [11, 13], nazwa: 'Szabla hartowana', miejsce: 'bron', moc: 10, cena: 12000, wytrzymalosc: 1050, opis: 'Polska szabla; ostrze z tęczowym nalotem po hartowaniu.' },
   { id: 'rycerski', nazwa: 'Rycerski miecz', miejsce: 'bron', moc: 12, cena: 22500, wytrzymalosc: 1200 },

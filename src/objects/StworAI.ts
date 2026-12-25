@@ -927,6 +927,7 @@ export class StworAI {
       case 'rzut':
         if (P.rodzaj === 'dystans') {
           const v = P.rzut.predkosc * M;
+          if (this.belty) this.h.sounds?.at('bow-quick', 0, this.audible, 0.6);
           const origin = this.h.origin?.(s, 'ThrowOrigin', now) ?? { x: s.x + dir.x * 4, y: s.y + dir.y * 4 };
           if (P.sztuczki?.kaluza?.typ === 'ogien') {
             // Dynamit: leci łukiem w miejsce, gdzie bohater stoi teraz (koniec zapowiedzi) – wystarczy odejść.
@@ -1409,6 +1410,26 @@ export class StworAI {
     }
   }
 
+  /** Kusznicy i łucznicy strzelają bełtem, reszta rzuca żołędziem. */
+  private get belty() { return this.s.rolaKrypty === 'lucznik' || this.s.kindId === 'krasnolud_kusznik' || this.taktyka?.udzial.czlonek.rola === 'kusznik'; }
+
+  /**
+   * Cienki bełt (właściciel, 25.12.2026: „leci wielka gruba strzała, przerysuj, żeby była cieńszym bełtem”): drzewce na
+   * jeden piksel świata, stalowy grot i dwie krótkie lotki, za nim gasnąca smuga. Rysowany punktami na siatce świata
+   * (½ px mapy), więc pod każdym kątem ma tę samą grubość.
+   */
+  private belt(g: Phaser.GameObjects.Graphics, q: Pocisk) {
+    const v = Math.hypot(q.vx, q.vy) || 1, dx = q.vx / v, dy = q.vy / v, D = 0.5;
+    const pkt = (t: number, w: number, kolor: number, alfa = 1) => {
+      g.fillStyle(kolor, alfa).fillRect(Math.round((q.x + dx * t - dy * w) / D) * D, Math.round((q.y + dy * t + dx * w) / D) * D, D, D);
+    };
+    // Cień na ziemi pokazuje tor lotu, nie pogrubiając samego bełtu.
+    for (let t = 0; t < 5; t += D) g.fillStyle(0x1e1a24, 0.22).fillRect(Math.round((q.x - dx * t + 1) / D) * D, Math.round((q.y - dy * t + 4) / D) * D, D, D);
+    for (let t = 6; t < 15; t += D) pkt(-t, 0, 0xfff3d6, 0.34 * (1 - (t - 6) / 9));
+    for (let t = 0; t <= 5; t += D) pkt(-t, 0, t < 1 ? 0xf4fafc : t < 1.6 ? 0xa9b8c2 : t > 4.2 ? 0x4a2f1c : 0xe3bd80);
+    for (const w of [-0.5, 0.5]) { pkt(-4.5, w, 0xd8d2c4); pkt(-5, w, 0xb8483a); }
+  }
+
   // -------------------------------------------------------------- pociski (żołędzie)
 
   private lotPociskow(dt: number) {
@@ -1468,6 +1489,7 @@ export class StworAI {
         }
         if (Phaser.Math.Distance.Between(q.x, q.y, p.x, p.y - 4) <= q.r + 3) {
           if (this.s.kindId === 'glut' || this.s.kindId === 'wielki_glut') this.h.sounds?.at('chestnut-hit', 0, this.audible);
+          if (this.belty) this.h.sounds?.at('hit-arrow', 0, this.audible, 0.8);
           this.rana(new Phaser.Math.Vector2(q.x - q.vx * 0.05, q.y - q.vy * 0.05), q.obrazenie, this.s.kindId !== 'wodnik');
           if (q.obrazenie > 0) this.poTrafieniu(false);
           return false; // trafia najwyżej raz
@@ -1475,14 +1497,8 @@ export class StworAI {
       }
       q.zostalo -= krok;
       if (q.zostalo <= 0) return false;
+      if (this.belty) { this.belt(g, q); return true; }
       g.fillStyle(0x1e1a24, 1);
-      if (this.s.rolaKrypty === 'lucznik' || this.taktyka?.udzial.czlonek.rola === 'kusznik') {
-        const speed = Math.hypot(q.vx, q.vy) || 1;
-        const dx = q.vx / speed, dy = q.vy / speed;
-        g.lineStyle(1.5, 0xd4b277).lineBetween(q.x - dx * 7, q.y - dy * 7, q.x, q.y);
-        g.fillStyle(0xcbd6de).fillTriangle(q.x + dx * 2, q.y + dy * 2, q.x - dx * 2 - dy * 2, q.y - dy * 2 + dx * 2, q.x - dx * 2 + dy * 2, q.y - dy * 2 - dx * 2);
-        return true;
-      }
       g.fillCircle(q.x, q.y, 2.2);
       g.fillStyle(0x9a6a32, 1);
       g.fillCircle(q.x, q.y, 1.5);

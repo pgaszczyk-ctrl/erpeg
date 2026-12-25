@@ -217,7 +217,7 @@ export const IMIENNE: Record<string, { nazwa: Txt; opis: Txt }> = {
 
 const RODZAJE: [RegExp, Rodzaj][] = [
   [/\bbuty\b/i, 'mn'],
-  [/(szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
+  [/(peleryna|szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
   [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart|grot|płaszcz|kaftan|cloak|jerkin)/i, 'm'],
 ];
 export function rodzajNazwy(nazwa: string): Rodzaj | null {
@@ -230,7 +230,7 @@ const zMalej = (s: string) => (s === 'Rope Dart' ? s : s[0].toLowerCase() + s.sl
 /** Pełna nazwa; przy fiolecie najpierw nazwa własna. `bazowa` musi być w tym samym języku co `jezyk` (odmiana tylko po polsku). */
 export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): { nazwa: string; podpis?: string } {
   const nazwa = nazwaBezJakosci(bazowa);
-  const baza = jezyk === 'pl' && nazwa === 'Rope Dart' ? 'Grot na linie' : nazwa;
+  const baza = nazwa;
   const rodzaj = rodzajNazwy(baza) ?? 'm';
   const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id].nazwy[c.przedrostek.stopien - 1];
   const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];

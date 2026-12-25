@@ -1,3 +1,14 @@
+## 25.12.2026 · Wejścia osadzone w terenie, dekoracje, odgłosy świata, cienki bełt
+
+- Na prośbę właściciela, wyłącznie na gałęzi claude/festive-mendel-lkkyso. Bez TEST, PROD, SQL i zmiany numeru wersji. Do scalenia razem z poprzednim wpisem o pelerynach.
+- Wejścia do jaskiń, kopalni, krypt i katakumb to bryły 3D z src/loch/wejscieBryla.ts, liczone w workerze map. Ziemię, ścieżkę, rumosz i cień maluje kawałek mapy (ziemia09 `wejscia`), bryła stoi na pełnym pikselu świata. src/loch/wejscia.ts trzyma miejsce, kolizje (`CityMap.przeszkodaWejsc`) i obrazek. Drzewa i groby omijają to miejsce. Krypty i katakumby wolą miejsca niezasłonięte przez budynek. Usunięto zejscieObraz.ts, jaskiniaObraz.ts i browser-zejscia.mjs, klapa krypty już się nie uchyla, pukanie i kurz zostały.
+- Jama, norka i tunel fal (walka/wychodzenie.ts) korzystają z tego samego silnika. Krata, klapa i drzwi bez zmian.
+- Po uwadze właściciela wejścia zmniejszono (skala 0,78, duże 0,9, małe 0,7, krypty i katakumby 0,8). Pas bez drzew nie maleje razem z nimi.
+- Dekoracje: 10 zwykłych, 20 bajkowych i 20 steampunkowych. Modele w wejscieBryla.ts (pierwsze 20) i src/dekoracje/modele.ts (kolejne 30), obrazki i świetliki w Dekoracje.ts. src/dekoracje/plan.ts rozpoznaje miejsce (`miejscaW`: skraj lasu, alejka, dom, miedza, tory, widok…), a tabela `GDZIE` mówi, co gdzie wolno. Najwyżej jedna rzecz w kratce 64 px, ok. 30 niezwykłych na km². Bez dróg, budynków, cmentarzy, obozów i miejsc pamięci. Blokują ruch. Wyłącznik do porównań: `?dekoracje=0`. Test całego Lublina: scripts/tests/dekoracje-miejsca.mjs.
+- Odgłosy: src/audio/otoczenie.ts, wszystko syntezowane: wiatr, liście, woda, deszcz, jaskinia, ule, ptaki, wrony, dzięcioł, sowa, świerszcze, żaby, dzwoneczki przy bajkowych miejscach, sapanie pary i tykanie zegara. Zależą od gruntu, pogody i pory dnia. Przełącznik w oknie Muzyka i odgłosy (`exp-odglosy`).
+- Bełt wrogich kuszników i łuczników krypty (StworAI `belt`) ma grubość jednego piksela świata, dostał dźwięk strzału i trafienia. Rope Dart nazywa się po polsku Grot na linie, id rope_dart bez zmian.
+- Testy: scripts/tests/browser-wejscia.mjs (przesunięcie bryły i ziemi przy ułamkowym ruchu kamery) i browser-dekoracje-odglosy.mjs, komputer i emulowany telefon, oraz afiksy, lochy-plan, kopalnie-plan, siedliska, choreografia. Nie sprawdzono: brzmienia na słuch, prawdziwego telefonu, płynności na słabszych urządzeniach i miast spoza Lublina.
+
 ## 23.12.2026 · Noski i szerokość kobiecych twarzy
 
 - Względem wersji z wąsami zmieniły się tylko noski oraz szerokości policzków w src/chibi/twarze.ts i src/chibi/rysownik.ts. Wycofano ostatni eksperyment z rysami twarzy. Przywrócono dokładnie poprzednie portrety dialogowe i HUD.

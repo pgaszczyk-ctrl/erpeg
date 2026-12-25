@@ -288,6 +288,8 @@ const KOLOR_KURZU = { asfalt: 0xb9b2a4, sciezka: 0xc8b49a, trawa: 0xa9b184, las:
 import type { CombatSound } from '../audio/combatCatalog';
 import { SladyStop, PELNY_SNIEG } from '../sladyStop';
 import { TrawaPrzod } from '../trawaPrzod';
+import { Dekoracje } from '../dekoracje/Dekoracje';
+import { OdglosySwiata, type Okolica } from '../audio/otoczenie';
 import { KamieniePolne, KAMIENIE_POLNE } from './KamieniePolne';
 import { Scenki } from './Scenki';
 import { OPISY_SCENEK } from '../content/scenki';
@@ -1075,7 +1077,7 @@ export class GameScene extends Phaser.Scene {
     if (!live() || demo.on || (this.city.loch && !kanal)) return;
     if(!kanal){
       const wych=this.wychodzenie=new Wychodzenie(this,()=>this.sound.mute);
-      this.wejscia=new WejsciaMapy(this,wych);
+      this.wejscia=new WejsciaMapy(this,wych,{wejscie:(w,q)=>this.mapView.wejscie(w,q)});
     }
     const oprawa = this.oprawaFal = new OprawaFal(this, m => this.posilki?.stan(m), () => this.kameraTerenu?.quarter ?? 0, session.nonce);
     const otoczenie: Otoczenie = {
@@ -1298,6 +1300,9 @@ export class GameScene extends Phaser.Scene {
   private trawaPrzod?: TrawaPrzod;
   /** Stones lying on ploughed fields, picked up with ACT by those who know (scenes/KamieniePolne.ts). */
   private kamieniePolne?: KamieniePolne;
+  private dekoracje?: Dekoracje;
+  private otoczenie?: OdglosySwiata;
+  private odglosyAt = 0;
   /** Atlas łowisk, etap 1: krótkie scenki przy drodze (scenes/Scenki.ts). */
   scenki?: Scenki;
   /** Atlas, etap 3b: trop okazowy przy łowiskach (scenes/TropOkazowy.ts). */
@@ -1517,6 +1522,11 @@ export class GameScene extends Phaser.Scene {
     this.events.on('trafienie', zapamietaj);
     this.events.once('shutdown', () => this.events.off('trafienie', zapamietaj));
     this.slady = new SladyStop(this, (x,y) => this.kameraTerenu?.relief?.delta(x,y));
+    this.dekoracje?.destroy();
+    this.dekoracje = !this.city.loch ? new Dekoracje(this, this.city, this.mapView) : undefined;
+    this.otoczenie?.destroy();
+    this.otoczenie = new OdglosySwiata();
+    this.events.once('shutdown', () => { this.otoczenie?.destroy(); this.otoczenie = undefined; });
     this.kamieniePolne = !this.city.loch && !demo.on ? new KamieniePolne(this, this.city) : undefined;
     if (!this.city.loch && !demo.on && !this.view3d) {
       this.karawany = new Karawany({
@@ -2113,7 +2123,7 @@ export class GameScene extends Phaser.Scene {
 
     // Dungeons (content/lochy.ts): entrances on the surface, or – underground – the maze, its monsters and chest.
     this.lochy?.destroy();
-    this.lochy = live() && !demo.on && !this.city.loch ? new LochyWejscia(this, this.city) : undefined;
+    this.lochy = live() && !demo.on && !this.city.loch ? new LochyWejscia(this, this.city, this.mapView, () => 1 - Math.max(0, Math.min(1, this.fogView?.daylight ?? 1))) : undefined;
     if (this.lochy) { this.lochy.zajete = () => this.mapView.przejecia?.lista() ?? []; this.lochy.dzien = dzienPrzejec(); }
     if (this.widokSiedlisk) for (const sd of this.city.siedliska) this.jaskiniaSiedliska(sd);
     // Forty osadnicze (atlas, etap 6): planowane przy bohaterze, palisada jako siedlisko, warta jako grupy łowisk.
@@ -2591,6 +2601,24 @@ export class GameScene extends Phaser.Scene {
     this.npcs.update(this.player.x, this.player.y, (x, y) => pointInPolygon(this.vision, x, y) && !this.demoRun?.przySmoku(x, y), (n) => session.riddles[n.id] === today());
   }
 
+  /** Co słychać dookoła bohatera: grunt w 12 punktach, woda, pogoda, pora dnia, jaskinia i ule w pobliżu. */
+  private okolica(): Okolica {
+    const { x, y } = this.player, c = this.city, deszcz = weather.kind === 'ulewa' || weather.kind === 'burza' ? 1 : weather.kind === 'deszcz' ? 0.55 : 0;
+    const o: Okolica = { las: 0, pole: 0, woda: 0, miasto: 0, ciemno: 1 - Math.max(0, Math.min(1, this.fogView?.daylight ?? 1)), deszcz, snieg: weather.snowCm > 1, zima: this.mapView.poraW(x, y) === 'zima', wiatr: weather.wind, podZiemia: !!c.loch };
+    if (c.loch) return o;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2, r = k % 2 ? 70 : 30, g = c.surfaceAt(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      if (g === 'las') o.las += 1 / 9; else if (g === 'pole') o.pole += 1 / 9;
+    }
+    o.las = Math.min(1, o.las); o.pole = Math.min(1, o.pole); o.miasto = c.zabudowa(x, y);
+    for (const [r, v] of [[14, 1], [34, 0.6], [62, 0.3]]) if (c.nearWater(x, y, r)) { o.woda = v; break; }
+    for (const w of c.wejscia) { const d = Math.hypot(w.x / 2 - x, w.y / 2 - y); if (d < 90 && (1 - d / 90) > (o.jaskinia?.sila ?? 0)) o.jaskinia = { sila: 1 - d / 90, pan: (w.x / 2 - x) / 60 }; }
+    const u = this.dekoracje?.najblizsza('ule', x, y);
+    if (u && u.d < 44) o.ule = { sila: 1 - u.d / 44, pan: u.dx / 30 };
+    for (const [k, r] of [['magia', 52], ['para', 52], ['zegar', 40]] as const) { const q = this.dekoracje?.najblizsza(k, x, y); if (q && q.d < r) o[k] = 1 - q.d / r; }
+    return o;
+  }
+
   /** One simulation-free pass, after tile colliders have been installed and before the NPC scan. */
   private populateView(now: number) {
     const { x, y } = this.player;
@@ -2609,6 +2637,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.loch) this.updateResidents(now, 0);
     this.kamieniePolne?.update(x, y);
+    this.dekoracje?.update(x, y, now);
     this.cullFar(now);
     this.updatePosts(now);
     if (live()) this.rysujHpNad();
@@ -3043,6 +3072,8 @@ export class GameScene extends Phaser.Scene {
     const covered = this.mapView.sniegW(this.player.x, this.player.y) >= PELNY_SNIEG;
     this.slady?.update(this.player.x, this.player.y, this.player.depth, covered);
     this.kamieniePolne?.update(this.player.x, this.player.y);
+    this.dekoracje?.update(this.player.x, this.player.y, now, 1 - Math.max(0, Math.min(1, this.fogView?.daylight ?? 1)));
+    if (this.otoczenie && now >= this.odglosyAt) { this.odglosyAt = now + 400; this.otoczenie.update(this.okolica(), now); }
     this.karawany?.update(zajety ? 0 : delta/1000, this.player, this.kameraTerenu?.quarter ?? 0);
     this.herds?.update(this.player.x,this.player.y,now,delta,this.kameraTerenu?.quarter??0);
     this.ptaki?.update(this.player.x, this.player.y, now);
@@ -3236,6 +3267,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.player, teraz = this.time.now, cam = this.cameras.main.worldView;
     if (this.noc) odcinek('noc', () => {
       const off=obrotOsi(.27*p.lift,-p.lift,-(this.kameraTerenu?.quarter??0));
+      this.noc!.swiatla = [...(this.lochy?.swiatla() ?? []), ...(this.dekoracje?.swiatla() ?? [])];
       this.noc!.update(teraz,this.cameras.main,{x:p.x+off.x,y:p.y+off.y},
         (1-this.fogView.daylight)*(1-(this.mapView.crossingView?.indoor??0)), this.nocleg?.camp.light);
     });

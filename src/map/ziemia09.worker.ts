@@ -1,4 +1,4 @@
-import { ziemia, ustawRysunkiUpraw, obrazBudynku, type Zlecenie, type Budynek09 } from './ziemia09';
+import { ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, type ZlecenieWejscia, type Zlecenie, type Budynek09 } from './ziemia09';
 import type { WielkoscMiasta } from '../gen';
 import type { Sprite } from '../gen';
 import { ustawOzdoby } from '../gen/budynki';
@@ -8,7 +8,7 @@ import { rysujPojazd, cienPojazdu, lokomotywa, tender, wagonOsobowy, type Model 
 // (korony stawia gra) i miejsca pary. Liczy też klatki pojazdów kolejowych z modelu 3D (ok. 0,5–1 s każda).
 const MODELE: Record<string, Model> = { lokomotywa, tender, wagon_bordo: wagonOsobowy('kabina_b'), wagon_zielony: wagonOsobowy('kabina') };
 
-self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; pojazd: string; kat: number } | { rysunki: Record<string, Sprite>; ozdoby?: Record<string, Sprite> } | { nr: number; budynek: Budynek09; noc: boolean; miasto: WielkoscMiasta }>) => {
+self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; pojazd: string; kat: number } | { rysunki: Record<string, Sprite>; ozdoby?: Record<string, Sprite> } | { nr: number; budynek: Budynek09; noc: boolean; miasto: WielkoscMiasta } | ZlecenieWejscia>) => {
   const d = e.data;
   if ('rysunki' in d) {
     if (d.ozdoby) ustawOzdoby(d.ozdoby);
@@ -19,6 +19,11 @@ self.onmessage = (e: MessageEvent<(Zlecenie & { nr: number }) | { nr: number; po
     const { obraz, x0, y0, para, okna } = obrazBudynku(d.budynek, d.noc, d.miasto);
     const px = obraz.px.slice();
     (self as unknown as Worker).postMessage({ nr: d.nr, px, S: obraz.w, x0, y0, okna, wyrzuty: para.filter((z) => z.okres), bud: true }, [px.buffer]);
+    return;
+  }
+  if ('wejscie' in d) {
+    const o = brylaWejscia(d);
+    (self as unknown as Worker).postMessage({ nr: d.nr, px: o.px, S: o.w, wej: { ...o, px: undefined } }, [o.px.buffer]);
     return;
   }
   if ('pojazd' in d) {

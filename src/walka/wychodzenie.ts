@@ -7,6 +7,8 @@ import type { Wlaz } from '../balans/kanaly';
 import { pukanie } from '../sfx';
 import { wallHeight } from '../map/MapRenderer';
 import { teksturaWejscia } from './wejsciaObraz';
+import { jestNora } from '../loch/wejscieBryla';
+import type { MapRenderer } from '../map/MapRenderer';
 
 type Punkt = { x: number; y: number };
 interface Wpis { e: Slime; w: Wejscie; cel: Punkt; od: number; bieg: number; kopie: boolean; faza: 0 | 1 | 2 | 3; kret: number; grupa: string }
@@ -132,7 +134,7 @@ interface Obraz { img: Phaser.GameObjects.Image; blask: Phaser.GameObjects.Image
 export class WejsciaMapy {
   private obrazy = new Map<string, Obraz>();
   private kurzPo = 0;
-  constructor(private s: Phaser.Scene, private wychodzenie: Wychodzenie) {
+  constructor(private s: Phaser.Scene, private wychodzenie: Wychodzenie, private mapa?: Pick<MapRenderer, 'wejscie'>) {
     if (!s.textures.exists('wejscie-blask')) {
       const c = s.textures.createCanvas('wejscie-blask', 64, 64)!, g = c.context.createRadialGradient(32, 32, 2, 32, 32, 32);
       g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -153,9 +155,26 @@ export class WejsciaMapy {
         const blask = this.s.add.image(w.x, w.y - (t.naZiemi ? 0 : 4), 'wejscie-blask').setBlendMode(Phaser.BlendModes.ADD).setDepth(glebia + .01).setAlpha(0);
         o = { img, blask, stan, w, alarm: false, numer: 0, x: w.x, y: w.y };
         this.obrazy.set(p.id, o);
+        this.bryla(o);
       }
       o.alarm = p.alarm; o.numer = p.numer;
     }
+  }
+  /** Jama, norka i tunel jako bryły w kolorach ziemi z tego miejsca (jak wejścia do jaskiń), na pełnym pikselu świata. */
+  private bryla(o: Obraz) {
+    const typ = o.w.typ;
+    if (!this.mapa || !jestNora(typ)) return;
+    const X = Math.round(o.w.x * 2), Y = Math.round(o.w.y * 2);
+    o.x = X / 2; o.y = Y / 2;
+    o.img.setVisible(false);
+    const stary = () => { if (o.img.active) o.img.setVisible(true); };
+    this.mapa.wejscie({ id: 'nora', typ, x: X, y: Y, kat: 0, skala: 1.1, seed: Math.abs(X * 7 + Y) % 4 }, 0).then(r => {
+      if (!o.img.active) return;
+      const klucz = `bryla-nora-${X}-${Y}`;
+      if (!this.s.textures.exists(klucz)) this.s.textures.addCanvas(klucz, r.obraz)?.setFilter(1 /* NEAREST */);
+      o.img.setTexture(klucz).setDisplayOrigin(r.ox, r.oy).setPosition(o.x, o.y).setVisible(true);
+      o.img.once('destroy', () => this.s.textures.remove(klucz));
+    }).catch(stary);
   }
   krok(now: number, blisko: (p: Punkt) => boolean) {
     for (const o of this.obrazy.values()) {

@@ -109,6 +109,8 @@ export class Noc {
   private fireLit = false;
   private embers?: { x:number; y:number; intensity:number; at:number };
   private static id = 0;
+  /** Latarnie przy wejściach do jaskiń, świecące kryształy, lampiony i oczka wodne (px mapy na ekranie). */
+  swiatla: { x: number; y: number; zimne: boolean }[] = [];
   constructor(private scene: Phaser.Scene, private city: CityMap, private mapa: MapRenderer) {}
 
   private quarter = -1;
@@ -235,6 +237,10 @@ export class Noc {
       blask(g,fire.x,fire.y,21,'255,127,33',.32*fire.intensity,.82);
       g.globalCompositeOperation = 'destination-out';
     }
+    for (const s of this.swiatla) if (near(s.x,s.y,20)) blask(g,s.x,s.y+3,s.zimne?19:17,'0,0,0',.74);
+    g.globalCompositeOperation = 'source-over';
+    for (const s of this.swiatla) if (near(s.x,s.y,20)) blask(g,s.x,s.y+2,s.zimne?17:14,s.zimne?'92,214,235':'255,160,66',.24);
+    g.globalCompositeOperation = 'destination-out';
     promienie(this.d,this.city,this.mapa,x,y,r);
     g.save();
     g.beginPath();

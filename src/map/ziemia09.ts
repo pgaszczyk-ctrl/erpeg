@@ -20,6 +20,7 @@ import { malujGroby } from './groby09';
 import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
+import { malujTerenWejscia, przyWejsciu, rysujWejscie, type RysunekWejscia, type WejscieMapy } from '../loch/wejscieBryla';
 import { stylPoId } from '../content/styleRegionow';
 import { brudWokol, type Zaniedbanie } from '../gen/przejete';
 import { PRZEJETE } from '../content/przejete';
@@ -125,6 +126,10 @@ export interface Zlecenie {
   pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
   siedliska?: Siedlisko[];
+  /** Wejścia do jaskiń i katakumb przy kawałku: ziemia, rumosz i cień pod bryłą, bez drzew i grobów w tym miejscu. */
+  wejscia?: WejscieMapy[];
+  /** Sama ziemia (z porą roku i śniegiem), bez grobów, drzew i budynków: barwi trawę na kopcu wejścia. */
+  tylkoZiemia?: boolean;
   /**
    * Built-up land (CityMap.zabudowa) on a grid of `b` gen px, w × h corners from (x0, y0) gen px, 0..255: low = between
    * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
@@ -469,7 +474,8 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
-  malujGroby(obraz, X0, Y0, N, rodzajW);
+  const wejscia = z.wejscia ?? [];
+  if (!z.tylkoZiemia) malujGroby(obraz, X0, Y0, N, wejscia.length ? (x, y) => { const r = rodzajW(x, y); return r === 'cmentarz' && wejscia.some((w) => przyWejsciu(w, x, y, -4)) ? 'park' : r; } : rodzajW);
   // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
   if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
@@ -489,6 +495,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     return i >= 0 && j >= 0 && i < S && j < S && RODZAJE[ids[j * S + i]] === 'woda';
   };
   for (const sd of z.siedliska ?? []) malujSiedlisko(obraz, X0, Y0, sd, rodzajW);
+  for (const w of wejscia) malujTerenWejscia(obraz, X0, Y0, w, z.slonce, rodzajW);
   for (const mz of z.mozaiki ?? []) malujMozaike(obraz, X0, Y0, N, mz);
   for (const t of z.tramwaje ?? []) koleiny(obraz, t, X0, Y0);
   for (const t of z.tory) tor(obraz, t, X0, Y0, wodaPod);
@@ -537,6 +544,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Light the snow too. On steep faces snow stays on shelves and in cracks.
   if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
   const para: [number, number][] = [];
+  if (z.tylkoZiemia) return { px: obraz.px, drzewa: [], para, fale: [], zbior, wyrzuty: [], okna: [] };
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
     for (const k of r.kotly ?? []) steam.push(malujKociol(obraz, X0, Y0, k));
@@ -582,7 +590,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
   const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
-    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
+    !wObrysie(x, y) && !(wejscia.length && wejscia.some((w) => przyWejsciu(w, x, y))) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
     (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
   const profile=z.profil;
   const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const))) : wszystkieDrzewa;
@@ -636,4 +644,11 @@ function pasySzlakow(sz: Zlecenie['szlaki'], X0: number, Y0: number, N: number) 
     const gx = Math.floor((x - ox) / C), gy = Math.floor((y - oy) / C);
     return gx < 0 || gy < 0 || gx >= W || gy >= H ? 0 : g[gy * W + gx];
   };
+}
+
+/** Bryła wejścia do jaskini/katakumb na gotowej ziemi z tego miejsca (`podloze` = zlecenie `tylkoZiemia`). */
+export interface ZlecenieWejscia { nr: number; wejscie: WejscieMapy; podloze: Zlecenie; cwierc: number; snieg: number }
+export function brylaWejscia(z: Omit<ZlecenieWejscia, 'nr'>): RysunekWejscia {
+  const { px } = ziemia(z.podloze), N = z.podloze.N;
+  return rysujWejscie(z.wejscie, { x0: z.podloze.X0, y0: z.podloze.Y0, w: N, h: N, px }, z.cwierc, z.snieg);
 }

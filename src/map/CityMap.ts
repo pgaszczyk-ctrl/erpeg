@@ -783,10 +783,17 @@ export class CityMap {
    */
   siedliska: Siedlisko[] = [];
   przeszkoda: ((x: number, y: number) => boolean) | null = null;
+  /** Wejścia do jaskiń, kopalni i katakumb osadzone w terenie (src/loch/wejscia.ts): ziemia pod nimi w kawałkach mapy, skały blokują. */
+  wejscia: import('../loch/wejscieBryla').WejscieMapy[] = [];
+  przeszkodaWejsc: ((x: number, y: number) => boolean) | null = null;
+  /** Stogi, studnie, kłody i inne dekoracje terenu (src/dekoracje/plan.ts). */
+  przeszkodaDekoracji: ((x: number, y: number) => boolean) | null = null;
   /** Podłoże siedliska w punkcie (bagno: błoto/bród), null = zwykłe – ustawia src/siedliska/rejestr.ts. */
   podlozeSiedliska: ((x: number, y: number) => Surface | null) | null = null;
   /** Słuchacze nowych siedlisk (MapRenderer odświeża kawałki pod nimi). */
   readonly siedliskaSluchacze = new Set<(s: Siedlisko) => void>();
+  /** Nowe albo usunięte wejście: MapRenderer przemalowuje kawałki w ramce. */
+  readonly wejsciaSluchacze = new Set<(s: Pick<Siedlisko, 'ramka'>) => void>();
 
   private placeBuildings = new Map<Building, Place[]>();
   /** A place at (x, y) px: in the building there, or the nearest one close by. */
@@ -1768,6 +1775,8 @@ export class CityMap {
     if (this.tileSet && !this.loadedTiles.has(this.tileKey(x, y)) && this.tileSet.has(this.tileKey(x, y))) return true;
     if (this.crossings?.pillar(x,y) || (heroDepth === undefined && this.atFall(x,y))) return true;
     if (this.przeszkoda && this.przeszkoda(x, y)) return true;
+    if (this.przeszkodaWejsc && this.przeszkodaWejsc(x, y)) return true;
+    if (this.przeszkodaDekoracji && this.przeszkodaDekoracji(x, y)) return true;
     const lines = this.lineGrid.at(x, y);
     let onBridge = false;
     let onPassage = false;

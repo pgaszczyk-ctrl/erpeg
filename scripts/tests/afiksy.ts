@@ -168,7 +168,7 @@ ok(K.odczytajZaklecie({ z: 'constructor', stopien: 1, ms: 5 }) === null && K.odc
 
 // 7. Składanie wpisu nie rusza wspólnego katalogu.
 const przed = JSON.stringify(item('zelazne_buty'));
-ok(n('Rope Dart', 'x~wampir3') === 'Wampirzy grot na linie', 'polska nazwa grotu');
+ok(n('Grot na linie', 'x~wampir3') === 'Wampirzy grot na linie', 'polska nazwa grotu');
 const fiolet = c('x~mroz3.wampir3.' + Object.keys(A.MOCE)[0]);
 const podpis = A.nazwaMagiczna(item('stalowy').nazwa, fiolet).podpis;
 ok(!!podpis && !!A.zlozPrzedmiot(item('stalowy'), fiolet).opis?.includes(podpis), 'wyróżnik fioletowego wariantu w opisie');

@@ -18,7 +18,9 @@ import { tr, tx } from '../i18n';
 import { BERSERKER } from '../content/gangi';
 import { stylRegionu } from '../content/styleRegionow';
 import { poraRoku } from '../content/poryRoku';
-import { KLATEK_ZEJSCIA, obrazZejscia, plotnoKurzu, plotnoPoswiaty, type ObrazZejscia } from '../loch/zejscieObraz';
+import { plotnoKurzu } from '../loch/kurz';
+import { bezWejsc, dopasujWejscie, katFrontu, osadzWejscie, usunWejscia, usunWejscie, WidokWejscia } from '../loch/wejscia';
+import type { MapRenderer } from '../map/MapRenderer';
 import { KATY_PIKSELOWE } from '../gen/budynki';
 import { kapniecie, pukanie } from '../sfx';
 import { hashLochu, podloga, type PlanLochu } from '../loch/plan';
@@ -28,7 +30,6 @@ import type { Frakcja } from '../content/przejete';
 import { murFortu, pomostMuru, T_MURU } from '../forty/mur';
 import { FRAKCJE } from '../content/przejete';
 import { cechyDomu } from '../loch/dom';
-import { obrazJaskini } from '../loch/jaskiniaObraz';
 import type { Building } from '../map/CityMap';
 
 import { TEKSTY_WEJSC, type Podziemie } from '../balans/wejscia';
@@ -40,23 +41,6 @@ import { obrazOtworu, snopSwiatla, type Obraz } from '../loch/otwory';
 const M = PX_PER_M;
 /** Rysunek lochu: tyle pikseli płótna na piksel mapy (jak postacie – piksel świata to pół piksela mapy). */
 const D = 2;
-
-/** Zejścia rysowane kodem w pikselach świata (src/loch/zejscieObraz.ts): skala 1/2, zaczepione na progu. */
-const SKALA_ZEJSCIA = 1 / D;
-const OBRAZY_ZEJSC = new Map<string, ObrazZejscia>();
-const OBRAZY_JASKIN = new Map<string, ReturnType<typeof obrazJaskini>>();
-/** Texture of one entrance look (kind × one of the 8 pixel angles × which side is the front), made once per page. */
-function teksturaZejscia(scene: Phaser.Scene, rodzaj: RodzajLochu, kat: number, przod: 1 | -1): { key: string; o: ObrazZejscia } {
-  const key = `loch-zejscie-${rodzaj}-${kat}-${przod > 0 ? 'p' : 'l'}`;
-  let o = OBRAZY_ZEJSC.get(key);
-  if (!o) { o = obrazZejscia(rodzaj, kat, przod); OBRAZY_ZEJSC.set(key, o); }
-  if (!scene.textures.exists(key)) {
-    const t = scene.textures.addCanvas(key, o.canvas);
-    t?.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    for (let k = 0; k < KLATEK_ZEJSCIA; k++) t?.add(k, 0, k * o.w, 0, o.w, o.h);
-  }
-  return { key, o };
-}
 
 /** Lines that set an entrance's angle (roads and paths; not water, rails or boundaries). */
 const LINIE_KIERUNKU = /^(major|medium|minor|service|pedestrian|path|footway|track|steps|cycleway|residential|living_street)$/;
@@ -119,7 +103,6 @@ function tekstury(scene: Phaser.Scene) {
     t?.setFilter(Phaser.Textures.FilterMode.NEAREST);
     t?.add(0, 0, 0, 0, 10, 8); t?.add(1, 0, 10, 0, 10, 8);
   }
-  if (!tex.exists('loch-poswiata')) tex.addCanvas('loch-poswiata', plotnoPoswiaty())?.setFilter(Phaser.Textures.FilterMode.NEAREST);
   // Krypta: kamienna obudowa schodów w dół (od góry), z małym krzyżem na nadprożu.
   plotno('loch-wej-krypta', 36, 30, (c) => {
     c.fillStyle = ink; c.fillRect(2, 4, 32, 25);
@@ -159,31 +142,6 @@ function tekstury(scene: Phaser.Scene) {
     c.fillStyle = '#0b0a09'; c.beginPath(); c.ellipse(22, 25, 8.5, 6.5, 0, Math.PI, 0); c.fill(); c.fillRect(13.5, 25, 17, 4);
     c.fillStyle = '#5c7a42'; c.fillRect(6, 15, 4, 2); c.fillRect(34, 15, 3, 2); c.fillRect(15, 7, 3, 1);
     c.fillStyle = '#d9d2bf'; c.fillRect(31, 30, 4, 1); c.fillRect(33, 29, 1, 3);
-  });
-  // Wejście do kopalni: sztolnia w skalnym pagórku, drewniane stemple z oczepem, szyny i wózek z rudą.
-  plotno('loch-wej-kopalnia', 48, 38, (c) => {
-    const skala = ['#4e4438', '#6b5b48', '#857259', '#9c8668'];
-    c.fillStyle = ink; c.beginPath(); c.ellipse(24, 20, 23, 15, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = skala[1]; c.beginPath(); c.ellipse(24, 20, 22, 14, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = skala[2]; c.beginPath(); c.ellipse(21, 15, 16, 9, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = skala[3]; c.fillRect(11, 8, 8, 2); c.fillRect(28, 10, 6, 2);
-    c.fillStyle = '#5c7a42'; c.fillRect(5, 16, 4, 2); c.fillRect(38, 14, 4, 2);
-    // Ciemny otwór sztolni.
-    c.fillStyle = ink; c.fillRect(14, 15, 20, 17);
-    c.fillStyle = '#0b0a09'; c.fillRect(16, 17, 16, 15);
-    // Stemple i oczep.
-    c.fillStyle = ink; c.fillRect(13, 14, 4, 19); c.fillRect(31, 14, 4, 19); c.fillRect(11, 12, 26, 4);
-    c.fillStyle = '#7a5530'; c.fillRect(14, 15, 2, 17); c.fillRect(32, 15, 2, 17); c.fillRect(12, 13, 24, 2);
-    c.fillStyle = '#9a7040'; c.fillRect(14, 15, 1, 17); c.fillRect(12, 13, 24, 1);
-    // Szyny wychodzące ze sztolni.
-    c.fillStyle = '#6e6258'; c.fillRect(19, 26, 1, 12); c.fillRect(28, 26, 1, 12);
-    c.fillStyle = '#5a3a20'; for (let y = 28; y < 38; y += 3) c.fillRect(17, y, 14, 1);
-    // Wózek z rudą.
-    c.fillStyle = ink; c.fillRect(36, 26, 11, 8);
-    c.fillStyle = '#5a5e66'; c.fillRect(37, 27, 9, 6);
-    c.fillStyle = '#b5683a'; c.fillRect(38, 25, 7, 3);
-    c.fillStyle = '#e09a5a'; c.fillRect(39, 25, 2, 1);
-    c.fillStyle = ink; c.fillRect(37, 33, 3, 3); c.fillRect(43, 33, 3, 3);
   });
   // Żyły rudy w licu ściany: bryła skały z błyszczącymi grudkami (żelazo – rdzawe, miedź – zielono-miedziane, węgiel – czarne).
   const ZYLA_KOLORY: Record<Surowiec, [string, string, string]> = {
@@ -430,31 +388,35 @@ export class LochyWejscia {
   private znane = new Map<string, WejscieLochu | null>();
   private obrazki = new Map<string, Phaser.GameObjects.GameObject[]>();
   private nastepne = 0;
-  /** Per shown entrance: next knock, last knock, doors open (1) and when they last changed. */
-  private stan = new Map<string, { nast: number; puk: number; otw: number; zmiana: number }>();
+  /** Standing entrances (src/loch/wejscia.ts) and, for crypts and catacombs, the time of the next knock. */
+  private widoki = new Map<string, WidokWejscia>();
+  private stan = new Map<string, { nast: number }>();
   readonly lista: WejscieLochu[] = [];
   /** Zajęte dziś budynki (MapRenderer.przejecia) i dzień – ich drzwi są wejściami (GameScene ustawia). */
   zajete: () => { b: Building; frakcja: Frakcja }[] = () => [];
   dzien = '';
 
-  constructor(private scene: Phaser.Scene, private city: CityMap) {
+  constructor(private scene: Phaser.Scene, private city: CityMap, private mapa: MapRenderer, private noc: () => number = () => 0) {
     tekstury(scene);
+    usunWejscia(city);
   }
 
   private cmentarz(a: { id: number; rings: number[][]; x0: number; y0: number; x1: number; y1: number }): WejscieLochu | null {
     if (poleRing(a.rings[0]) / (M * M) < LOCH.cmentarzOdM2) return null;
     const cx = (a.x0 + a.x1) / 2, cy = (a.y0 + a.y1) / 2;
     const ok = (x: number, y: number) => this.city.areaKindsAt(x, y).includes('cemetery') && this.miejsce(x, y);
+    let zapas: WejscieLochu | null = null;
     const id = `${wlasciciel(this.city, cx, cy).id}:krypta:${a.id}`, seed = hashLochu(id);
     for (let r = 0; r < 200; r += 6) {
       for (let k = 0; k < 12; k++) {
         const t = (k / 12) * Math.PI * 2 + (seed % 7);
         const x = cx + Math.cos(t) * r, y = cy + Math.sin(t) * r;
-        if (ok(x, y)) return { id, rodzaj: 'krypta', x, y, seed };
+        if (ok(x, y)) { const w: WejscieLochu = { id, rodzaj: 'krypta', x, y, seed }; if (this.odsloniete(x, y)) return w; zapas ??= w; }
         if (!r) break;
       }
+      if (zapas && r > 120) return zapas;
     }
-    return null;
+    return zapas;
   }
 
   private swiatynia(p: { id: string; name: string; door: { x: number; y: number }; building: { x0: number; y0: number; x1: number; y1: number; rings: number[][] } | null }): WejscieLochu | null {
@@ -465,6 +427,7 @@ export class LochyWejscia {
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1 - 20) / 2;
     const a0 = Math.atan2(cy - p.door.y, cx - p.door.x);
     const wejscie = (x: number, y: number): WejscieLochu => ({ id, rodzaj: 'podziemia', x, y, seed, przy: p.name });
+    let zapas: WejscieLochu | null = null;
     // Najpierw za świątynią (strona przeciwna drzwiom), potem coraz bardziej z boku – aż do frontu; każda duża świątynia
     // ma katakumby (właściciel), więc szukamy miejsca dookoła, a w ostateczności obok drzwi.
     const katy = [0];
@@ -476,9 +439,10 @@ export class LochyWejscia {
       while (d < 400 && this.city.buildingAt(cx + dx * d, cy + dy * d)) d += 2;
       for (let e = 3 * M; e < 40 * M; e += 2 * M) {
         const x = cx + dx * (d + e), y = cy + dy * (d + e);
-        if (this.miejsce(x, y)) return wejscie(x, y);
+        if (this.miejsce(x, y)) { if (this.odsloniete(x, y)) return wejscie(x, y); zapas ??= wejscie(x, y); }
       }
     }
+    if (zapas) return zapas;
     for (let r = 4 * M; r < 30 * M; r += 3 * M) for (let k = 0; k < 12; k++) {
       const x = p.door.x + Math.cos((k / 12) * Math.PI * 2) * r, y = p.door.y + Math.sin((k / 12) * Math.PI * 2) * r;
       if (this.miejsce(x, y)) return wejscie(x, y);
@@ -486,12 +450,20 @@ export class LochyWejscia {
     return null;
   }
 
+  /** Żaden budynek nie zasłania progu od południa ani nie stoi w miejscu samej bryły (ściany rosną ku górze ekranu). */
+  private odsloniete(x: number, y: number) {
+    for (let dy = -30; dy <= 62; dy += 8) for (let dx = -22; dx <= 30; dx += 8) if (this.city.buildingAt(x + dx, y + dy)) return false;
+    return true;
+  }
+
   /** Room for the entrance and for the hero standing by it (owner's test: a hatch squeezed between the cathedral and its
    * neighbour left no room for him – the game pushed him back onto the street). */
   private miejsce(x: number, y: number) {
     const c = this.city;
-    for (let dy = -18; dy <= 22; dy += 4) for (let dx = -16; dx <= 16; dx += 4) if (c.isBlocked(x + dx, y + dy)) return false;
-    return true;
+    return bezWejsc(c, () => {
+      for (let dy = -18; dy <= 22; dy += 4) for (let dx = -16; dx <= 16; dx += 4) if (c.isBlocked(x + dx, y + dy)) return false;
+      return true;
+    });
   }
 
   update(px: number, py: number, now: number) {
@@ -523,9 +495,7 @@ export class LochyWejscia {
       const ma = this.obrazki.has(w.id);
       if (blisko && !ma) this.pokaz(w);
       else if (!blisko && ma) {
-        for (const o of this.obrazki.get(w.id)!) o.destroy();
-        this.obrazki.delete(w.id);
-        this.stan.delete(w.id);
+        this.schowaj(w.id);
       }
     }
   }
@@ -630,8 +600,15 @@ export class LochyWejscia {
   usun(id: string) {
     const i = this.lista.findIndex((q) => q.id === id);
     if (i >= 0) this.lista.splice(i, 1);
+    this.schowaj(id);
+    usunWejscie(this.city, id);
+  }
+
+  private schowaj(id: string) {
     for (const o of this.obrazki.get(id) ?? []) o.destroy();
     this.obrazki.delete(id);
+    this.widoki.get(id)?.destroy();
+    this.widoki.delete(id);
     this.stan.delete(id);
   }
 
@@ -660,36 +637,21 @@ export class LochyWejscia {
       this.obrazki.set(w.id, [blask]);
       return;
     }
-    if (jaskiniowy(w.rodzaj)) {
-      // Skalny otwór jaskini / sztolnia kopalni – bez klapy i bez pukania.
-      const kop = w.rodzaj === 'kopalnia';
-      const wielka = w.skala === 'wielki' || w.skala === 'duzy' ? 1.25 : w.skala === 'maly' ? 0.85 : 1;
-      let img: Phaser.GameObjects.Image;
-      if (kop) img = s.add.image(w.x, w.y, 'loch-wej-kopalnia').setOrigin(0.5, 0.82).setScale(0.75 * wielka).setDepth(w.y + 2);
-      else {
-        // Rumowisko głazów z cieniowanym otworem w głąb (src/loch/jaskiniaObraz.ts), w pikselach świata.
-        const kier = Math.floor(w.seed / 7) % 5, key = `loch-jaskinia-${w.seed % 6}-${kier}-${wielka}`;
-        let o = OBRAZY_JASKIN.get(key);
-        if (!o) { o = obrazJaskini(w.seed % 6 + 1, wielka, kier); OBRAZY_JASKIN.set(key, o); }
-        if (!s.textures.exists(key)) s.textures.addCanvas(key, o.canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
-        img = s.add.image(w.x, w.y, key).setOrigin(o.ox / o.w, o.oy / o.h).setScale(SKALA_ZEJSCIA).setDepth(w.y + 2);
-      }
-      const blask = s.add.image(w.x, w.y - 3, 'loch-swiatlo').setBlendMode(Phaser.BlendModes.ADD).setTint(0x8ab8ff).setDisplaySize(16, 12).setDepth(w.y + 2.5).setAlpha(0.12);
-      s.tweens.add({ targets: blask, alpha: { from: 0.06, to: 0.18 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      this.obrazki.set(w.id, [img, blask]);
-      return;
+    // Bryła 3D osadzona w terenie: skały albo portal, ziemia i cień pod nią w kawałku mapy (src/loch/wejscieBryla.ts).
+    const skalne = jaskiniowy(w.rodzaj), typ = skalne ? (w.rodzaj === 'kopalnia' ? 'kopalnia' as const : 'jaskinia' as const) : w.rodzaj === 'krypta' ? 'krypta' as const : 'podziemia' as const;
+    let q = this.city.wejscia.find((e) => e.id === w.id);
+    if (!q) {
+      if (!skalne && w.kat === undefined) this.ustaw(w);
+      const a = (KATY_PIKSELOWE[w.kat ?? 0] * Math.PI) / 180, p = w.przod ?? 1;
+      const skala = skalne ? (w.skala === 'wielki' || w.skala === 'duzy' ? 0.9 : w.skala === 'maly' ? 0.7 : 0.78) : 0.8;
+      q = bezWejsc(this.city, () => dopasujWejscie(this.city, typ, w.id, w.x, w.y, w.seed, skala, skalne ? undefined : katFrontu(-Math.sin(a) * p, Math.cos(a) * p)));
+      osadzWejscie(this.city, q);
     }
-    if (w.kat === undefined) this.ustaw(w);
-    const { key, o } = teksturaZejscia(s, w.rodzaj, w.kat!, w.przod!);
-    const img = s.add.image(w.x, w.y, key, 0).setOrigin(o.srX / o.w, o.srY / o.h).setScale(SKALA_ZEJSCIA).setDepth(w.y);
-    // Zimna poświata w pikselach (twarde pasma) nad szczeliną klapy – oddycha powoli.
-    const [sx, sy] = this.szczelina(w);
-    const blask = s.add.image(sx, sy, 'loch-poswiata').setScale(SKALA_ZEJSCIA * 0.4).setBlendMode(Phaser.BlendModes.ADD)
-      .setTint(0x8ab8ff).setDepth(w.y + 0.5).setAlpha(0.12);
-    s.tweens.add({ targets: blask, alpha: { from: 0.06, to: 0.18 }, duration: 1800 + (w.seed % 900), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.obrazki.set(w.id, [img, blask]);
-    // Pierwsze pukanie wkrótce po pojawieniu się, potem każde zejście w swoim rytmie.
-    this.stan.set(w.id, { nast: s.time.now + 1500 + (w.seed % 2500), puk: -1e9, otw: 0, zmiana: 0 });
+    w.x = q.x / D; w.y = q.y / D;
+    this.widoki.set(w.id, new WidokWejscia(s, q, this.mapa, () => (s.cameras.main as Phaser.Cameras.Scene2D.Camera & { quarter?: number }).quarter ?? 0));
+    this.obrazki.set(w.id, []);
+    // Pierwsze pukanie wkrótce po pojawieniu się, potem każde zejście w swoim rytmie. Jaskinie nie pukają.
+    if (!skalne) this.stan.set(w.id, { nast: s.time.now + 1500 + (w.seed % 2500) });
   }
 
   /**
@@ -730,54 +692,31 @@ export class LochyWejscia {
     w.przod = przod;
   }
 
-  /** Środek szczeliny między skrzydłami klapy (piksele mapy). */
-  private szczelina(w: WejscieLochu): [number, number] {
-    const { o } = teksturaZejscia(this.scene, w.rodzaj, w.kat ?? 0, w.przod ?? 1);
-    return [w.x + (o.szczX - o.srX) * SKALA_ZEJSCIA, w.y + (o.szczY - o.srY) * SKALA_ZEJSCIA];
-  }
-
-  /** Klapy otwierają się przy bohaterze; z dala zejście co kilka sekund puka (drgnięcie, błysk, kurz, dźwięk). */
+  /** Bryły (obrót kamery, prześwit nad bohaterem, latarnie) i pukanie z krypt: dźwięk i kurz w progu, nic się nie rusza. */
   private zywe(px: number, py: number, now: number) {
-    const cam = this.scene.cameras.main.worldView;
-    const blisko = PUKANIE.otwartaM * M;
+    const cam = this.scene.cameras.main.worldView, noc = this.noc();
+    for (const v of this.widoki.values()) v.update(px, py, now, noc);
     for (const w of this.lista) {
-      const ob = this.obrazki.get(w.id);
-      const st = this.stan.get(w.id);
-      if (!ob || !st) continue;
-      const img = ob[0] as Phaser.GameObjects.Image;
+      const st = this.stan.get(w.id), widok = this.widoki.get(w.id);
+      if (!st || !widok || now < st.nast) continue;
       const d = Math.hypot(w.x - px, w.y - py);
-      // Otwieranie/zamykanie przez klatkę „uchylone”.
-      const cel = d < blisko ? 1 : 0;
-      if (cel !== st.otw) { st.otw = cel; st.zmiana = now; }
-      const przejscie = now - st.zmiana < 130;
-      let klatka = st.otw ? (przejscie ? 2 : 3) : (przejscie && st.zmiana ? 2 : 0);
-      const t = now - st.puk;
-      // No jump any more (owner, 7 Dec 2026: „ruszają się kilka pikseli, wydają się pływać”) – only sound and dust.
-      if (!st.otw && t >= 0 && t < 320) klatka = 1;
-      if (String(img.frame.name) !== String(klatka)) img.setFrame(klatka);
-      img.y = w.y;
-      if (st.otw || now < st.nast) continue;
+      if (d < PUKANIE.otwartaM * M) continue;
       st.nast = now + (PUKANIE.coOdS + Math.random() * (PUKANIE.coDoS - PUKANIE.coOdS)) * 1000;
-      const naEkranie = w.x > cam.x - 20 && w.x < cam.right + 20 && w.y > cam.y - 20 && w.y < cam.bottom + 30;
-      const slychac = d < PUKANIE.slychacM * M && !document.hidden;
-      if (!naEkranie && !slychac) continue;
-      st.puk = now;
-      if (slychac) {
-        const glos = PUKANIE.glosnosc * Math.pow(1 - d / (PUKANIE.slychacM * M), 1.5);
-        pukanie(glos, (w.x - px) / (15 * M));
-      }
-      if (naEkranie) this.kurz(w);
+      if (d < PUKANIE.slychacM * M && !document.hidden) pukanie(PUKANIE.glosnosc * Math.pow(1 - d / (PUKANIE.slychacM * M), 1.5), (w.x - px) / (15 * M));
+      if (w.x > cam.x - 20 && w.x < cam.right + 20 && w.y > cam.y - 20 && w.y < cam.bottom + 30) this.kurz(widok);
     }
   }
 
-  /** Dwa obłoczki kurzu ze szczeliny, unoszą się i znikają. */
-  private kurz(w: WejscieLochu) {
-    const s = this.scene;
-    const [sx, sy] = this.szczelina(w);
+  /** Zapalone latarnie przy wejściach (warstwa nocy). */
+  swiatla() { return [...this.widoki.values()].flatMap((v) => v.zrodlo() ?? []); }
+
+  /** Dwa obłoczki kurzu z progu, unoszą się i znikają. */
+  private kurz(widok: WidokWejscia) {
+    const s = this.scene, { x, y } = widok.otwor();
     for (const [ox, op] of [[-4, 0], [3, 170]] as const) {
-      const c = s.add.image(sx + ox, sy, 'loch-kurz', 0).setScale(SKALA_ZEJSCIA).setDepth(w.y + 1).setAlpha(0);
+      const c = s.add.image(x + ox, y, 'loch-kurz', 0).setScale(1 / D).setDepth(widok.img.depth + 0.5).setAlpha(0);
       s.tweens.add({
-        targets: c, delay: op, y: sy - 7, x: sx + ox * 1.6, alpha: { from: 0.85, to: 0 }, duration: 750, ease: 'Sine.easeOut',
+        targets: c, delay: op, y: y - 7, x: x + ox * 1.6, alpha: { from: 0.7, to: 0 }, duration: 750, ease: 'Sine.easeOut',
         onUpdate: (tw) => { if (tw.progress > 0.5 && String(c.frame.name) !== '1') c.setFrame(1); },
         onComplete: () => c.destroy(),
       });
@@ -796,9 +735,8 @@ export class LochyWejscia {
   }
 
   destroy() {
-    for (const l of this.obrazki.values()) for (const o of l) o.destroy();
-    this.obrazki.clear();
-    this.stan.clear();
+    for (const id of [...this.obrazki.keys()]) this.schowaj(id);
+    usunWejscia(this.city);
   }
 }
 

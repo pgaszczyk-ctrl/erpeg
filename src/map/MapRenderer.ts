@@ -51,6 +51,8 @@ import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
 import { MOZAIKI } from '../content/mozaiki';
 import { doGeneratora } from '../siedliska/ziemia';
+import { dekoracjeW } from '../dekoracje/plan';
+import { zasiegWejscia, type WejscieMapy } from '../loch/wejscieBryla';
 import type { Mozaika09 } from './mozaika09';
 import type { Peron09 } from './dworzec09';
 import { ruryPrzyUlicy, type Rura09 } from './rury09';
@@ -726,9 +728,11 @@ export class MapRenderer {
           if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
     };
     map.siedliskaSluchacze.add(naSiedlisko);
+    map.wejsciaSluchacze.add(naSiedlisko);
     if (!architectureOnly && !map.loch && !mapyPortow.get(map.id)?.virtual) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
     scene.events.once('shutdown', () => {
       map.siedliskaSluchacze.delete(naSiedlisko);
+      map.wejsciaSluchacze.delete(naSiedlisko);
       off();
       this.destroy();
     });
@@ -1365,8 +1369,27 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), wejscia: [...m.wejscia, ...dekoracjeW(m, { x0: x0 - 90, y0: y0 - 90, x1: x0 + CHUNK + 90, y1: y0 + CHUNK + 90 })].filter((w) => { const r = zasiegWejscia(w) + 160; return w.x + r > x0 * G && w.x - r < (x0 + CHUNK) * G && w.y + r > y0 * G && w.y - r < (y0 + CHUNK) * G; }), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
+
+  /** Bryła wejścia do jaskini/katakumb: trawa na niej ma kolory ziemi z tego miejsca (pora roku, śnieg, pola). */
+  wejscie(w: WejscieMapy, cwierc: number) {
+    const m = this.map, G = GEN_DOTS, R = Math.ceil(zasiegWejscia(w) / G) + 4;
+    const x0 = Math.floor(w.x / G) - R, y0 = Math.floor(w.y / G) - R, N = 2 * R;
+    const { areas, lines } = m.query({ x0: x0 - 24, y0: y0 - 24, x1: x0 + N + 24, y1: y0 + N + 24 });
+    areas.sort((a, b) => a.id - b.id);
+    const kinds = mapaRodzajow(areas, m.crossings ? lines.filter((l) => !l.elevated) : lines, trackWidth, null, x0, y0, N);
+    const ll = m.toLatLon(w.x / G, w.y / G), snieg = this.sniegW(w.x / G, w.y / G);
+    const podloze: Zlecenie = {
+      ...kinds, tylkoZiemia: true, budynki: [], noc: false, miasto: this.miasto, sciete: [], tory: [], perony: [], zebrane: [], miesiac: miesiacUpraw(), dojrzale: 0,
+      klimat: Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany', pora: this.poraW(w.x / G, w.y / G), snieg: snieg > 0 ? { p: snieg } : undefined, szron: this.szronTeraz() || undefined,
+      strefy: m.terrain ? strefyGor(m.terrain, kinds, x0, y0) : undefined,
+      pola: areas.filter((a) => (a.kind === 'farmland' && !a.orchard) || a.kind === 'allotments').map((a) => ({ r: a.rings[0].map((v) => v * G), seed: a.id, dz: a.kind === 'allotments' })),
+    };
+    return ziemiaWTle().wejscie({ wejscie: w, podloze, cwierc, snieg: Math.round(snieg * 10) / 10 });
+  }
+  /** Zmiana wyglądu ziemi (pora roku, śnieg), po której bryły wejść trzeba policzyć od nowa. */
+  wygladWejscia(w: WejscieMapy) { return `${this.poraW(w.x / GEN_DOTS, w.y / GEN_DOTS)}|${Math.round(this.sniegW(w.x / GEN_DOTS, w.y / GEN_DOTS) * 10)}|${this.szronTeraz()}`; }
 
   /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */
   private sektoryKawalka(x0: number, y0: number): SektorDrzew[] | undefined {

@@ -3,13 +3,14 @@ import type { Okno } from '../gen/budynki';
 import type { Rodzaj } from '../gen';
 import type { Area, Line } from './CityMap';
 import { nawierzchniaDrogi } from './nawierzchnia';
-import { GEN_DOTS, MARGINES, RODZAJE, ziemia, ustawRysunkiUpraw, obrazBudynku, type Zlecenie, type Rodzaj09, type Budynek09 } from './ziemia09';
+import { GEN_DOTS, MARGINES, RODZAJE, ziemia, ustawRysunkiUpraw, obrazBudynku, brylaWejscia, type ZlecenieWejscia, type Zlecenie, type Rodzaj09, type Budynek09 } from './ziemia09';
 import type { Sprite, DoZebrania, ZrodloPary, WielkoscMiasta } from '../gen';
 
 /** Obraz wysokiego budynku z Web Workera (px generatora) i jego wyloty pary. */
 export interface ObrazBudynku { obraz: HTMLCanvasElement; x0: number; y0: number; okna: Okno[]; wyrzuty: ZrodloPary[] }
 import type { Drzewo09 } from './drzewa09';
 import type { Siedlisko } from '../siedliska/typy';
+import type { RysunekWejscia } from '../loch/wejscieBryla';
 import { obrysPlamy } from '../siedliska/kolizje';
 import { ustawOzdoby } from '../gen/budynki';
 
@@ -330,7 +331,9 @@ export interface OpcjeZlecenia {
   waga?: () => number;
 }
 
-type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; x0?: number; y0?: number; computeMs?: number };
+type WynikMapy = { nr: number; px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; okna: Okno[]; wyrzuty: ZrodloPary[]; cien?: Uint32Array; S?: number; bud?: boolean; wej?: Omit<RysunekWejscia, 'px'>; x0?: number; y0?: number; computeMs?: number };
+export type ObrazWejscia = Omit<RysunekWejscia, 'px'> & { obraz: HTMLCanvasElement };
+
 class ZiemiaWTle {
   private workery: WorkerGrafiki<WynikMapy>[] = [];
   private czeka = new Map<number, (g: Gotowe) => void>();
@@ -347,6 +350,12 @@ class ZiemiaWTle {
       for (let i = 0; i < ile; i++) {
         const w = new WorkerGrafiki<WynikMapy>(() => new Worker(new URL('./ziemia09.worker.ts', import.meta.url), { type: 'module' }), data => {
           const e = { data };
+          if (e.data.wej) {
+            const ok = this.wejscia.get(e.data.nr);
+            this.wejscia.delete(e.data.nr);
+            ok?.({ ...e.data.wej, obraz: naPlotno(e.data.px, e.data.S!) });
+            return;
+          }
           if (e.data.bud) {
             const ok = this.budynki.get(e.data.nr);
             this.budynki.delete(e.data.nr);
@@ -379,6 +388,21 @@ class ZiemiaWTle {
   private pojazdy = new Map<number, (k: { obraz: HTMLCanvasElement; cien: HTMLCanvasElement }) => void>();
   private budynki = new Map<number, (k: ObrazBudynku) => void>();
   private fasady = new Set<number>();
+  private wejscia = new Map<number, (k: ObrazWejscia) => void>();
+
+  /** Wejście do jaskini, kopalni, krypty albo katakumb (src/loch/wejscieBryla.ts), liczone w tle. */
+  wejscie(z: Omit<ZlecenieWejscia, 'nr'>): Promise<ObrazWejscia> {
+    const tu = () => { const o = brylaWejscia(z); return { ...o, obraz: naPlotno(o.px, o.w) }; };
+    if (!this.workery.length) return Promise.resolve(tu());
+    const nr = ++this.nr;
+    return new Promise((ok, nie) => {
+      this.wejscia.set(nr, ok);
+      this.workery[this.kolej++ % this.workery.length].zlec(nr, { nr, ...z }, () => {
+        this.wejscia.delete(nr);
+        try { ok(tu()); } catch (e) { nie(e); }
+      });
+    });
+  }
 
   /** Optional relief renders may use spare workers only. Never queue a
    * trail of obsolete heights or fall back to generation on the UI thread. */
