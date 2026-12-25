@@ -66,8 +66,9 @@ export const NA_MAPIE: Record<string, () => Model> = {
   piramida3: () => piramida((b) => b.pole > 9000 && b.pole < 11000, 62, 66),
   mastabyE: () => mastaby((b) => b.cx > 400 && b.cx < 590 && b.cz > -290 && b.cz < 90),
   mastabyW: () => mastaby((b) => b.cx > -300 && b.cx < 45 && b.cz > -430 && b.cz < -80),
+  mastabyS: () => mastaby((b) => (b.cx >= 45 && b.cx <= 400 && b.cz > -88 && b.cz < 70 && b.h !== 29.6) || (b.cx > 285 && b.cx <= 400 && b.cz >= -290 && b.cz <= -88 && b.pole < 1700)),
   sfinks: () => {
-    const B = budynki('piramidy'), s = B.find((b) => blisko(b, 491, 225, 6) && !b.czesc)!, t = B.filter((b) => b !== s && blisko(b, 545, 285, 45) && b.pole > 60), k = m('#cfa964', (x, y, z) => (szum3(x / 8, y / 1.5, z / 8) - 0.5) * 0.5), tw = m('#c89f5a', (_x, y) => (floor(y / 1) & 1 ? -0.12 : 0.05));
+    const B = budynki('piramidy'), s = B.find((b) => blisko(b, 491, 225, 6) && !b.czesc)!, t = B.filter((b) => b !== s && blisko(b, 548, 268, 66) && b.pole > 40), k = m('#cfa964', (x, y, z) => (szum3(x / 8, y / 1.5, z / 8) - 0.5) * 0.5), tw = m('#c89f5a', (_x, y) => (floor(y / 1) & 1 ? -0.12 : 0.05));
     // Leży wzdłuż osi wschód–zachód, twarzą na wschód: 73 m długości, 20 m wysokości.
     const c = [C(skalne(zlane(4, klocek(-12, 0, 0, 24, 11, 6, 3), klocek(18, 0, -6, 18, 4.5, 2.4, 1.2), klocek(18, 0, 6, 18, 4.5, 2.4, 1.2), klocek(-30, 0, 0, 8, 8, 9, 3), kapsula(8, 6, 0, 11, 13, 0, 4.5)), 0.5, 4), k, [-40, 0, -11, 38, 15, 11]),
       C(zlane(0.8, elipsa(14.6, 15.6, 0, 4.6, 4.8, 4.6), klocek(11, 9, 0, 4, 11, 6.6, 3.4)), tw, [4, 8, -9, 20, 25, 9]), C(suma(kula(18.2, 17, -1.9, 0.8), kula(18.2, 17, 1.9, 0.8), klocek(18.3, 13.4, 0, 0.7, 0.7, 1.7)), m('#5a4224'), [16, 14, -4, 20, 21, 4])];

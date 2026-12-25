@@ -28,6 +28,18 @@ export class CudaWTerenie {
   constructor(private scene: Phaser.Scene, private city: CityMap, view: MapRenderer) {
     view.cudCovers = (b) => this.zakrywa(b);
     scene.events.once('shutdown', () => this.destroy());
+    // Pomiary wysokości widzą same piramidy jako góry: pod budowlami teren jest wygładzony.
+    const t = city.terrain, ll = city.toLatLon(0, 0);
+    if (t && Number.isFinite(ll.lat + ll.lon)) {
+      const W = new Map<string, [number, number, number, number]>(), D = 110;
+      for (const [id, q] of Object.entries(TEREN_MIEJSCA)) {
+        if (!q.strefa.length || Math.abs(q.ll[0] - ll.lat) > 1.5 || Math.abs(q.ll[1] - ll.lon) > 1.5) continue;
+        // Kilka brył jednego cudu (Giza) to jeden płaskowyż.
+        const p = city.fromLatLon(q.ll[0], q.ll[1]), k = q.cud ?? id, r = [p.x + q.r[0] - D, p.y + q.r[1] - D, p.x + q.r[2] + D, p.y + q.r[3] + D] as [number, number, number, number], w = W.get(k);
+        W.set(k, w ? [Math.min(w[0], r[0]), Math.min(w[1], r[1]), Math.max(w[2], r[2]), Math.max(w[3], r[3])] : r);
+      }
+      t.plaskie = [...W.values()];
+    }
   }
 
   /** Cuda, których podstawa jest bliżej niż r px od punktu. */

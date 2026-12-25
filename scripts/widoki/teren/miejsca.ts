@@ -32,5 +32,5 @@ const M: Record<string, [number, number]> = {
   titicaca: [-15.833944, -70.017],
 };
 /** Kilka brył jednego cudu. */
-export const CUD: Record<string, string> = { piramida2: 'piramidy', piramida3: 'piramidy', mastabyE: 'piramidy', mastabyW: 'piramidy', sfinks: 'piramidy', persepolis2: 'persepolis' };
+export const CUD: Record<string, string> = { piramida2: 'piramidy', piramida3: 'piramidy', mastabyE: 'piramidy', mastabyW: 'piramidy', mastabyS: 'piramidy', sfinks: 'piramidy', persepolis2: 'persepolis' };
 export const srodek = (id: string) => M[id] ?? M[CUD[id]];
