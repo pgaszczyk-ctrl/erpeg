@@ -8,7 +8,7 @@ const Pbf = PbfM.PbfReader ?? PbfM.Pbf ?? PbfM.default, pm = new PMTiles('https:
 const zr = readFileSync('scripts/widoki/teren/miejsca.ts', 'utf8'), tylko = process.argv[2]?.split(','), O = existsSync('.cache/osm.json') ? JSON.parse(readFileSync('.cache/osm.json', 'utf8')) : {};
 const L = [...zr.matchAll(/^ {2}(\w+): \[([-\d.]+), ([-\d.]+)\]/gm)].map((m) => [m[1], +m[2], +m[3]]).filter(([i]) => !tylko || tylko.includes(i));
 const jeden = async ([id, la, lo]) => {
-  const R0 = id === 'piramidy' ? 640 : 260, n = 2 ** 15, X = (lo + 180) / 360 * n, s = Math.sin(la * Math.PI / 180), Y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n, mpt = 40075016 * Math.cos(la * Math.PI / 180) / n, R = R0 / mpt, out = [];
+  const R0 = id === 'piramidy' ? 820 : 260, n = 2 ** 15, X = (lo + 180) / 360 * n, s = Math.sin(la * Math.PI / 180), Y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n, mpt = 40075016 * Math.cos(la * Math.PI / 180) / n, R = R0 / mpt, out = [];
   for (let y = Math.floor(Y - R); y <= Math.floor(Y + R); y++) for (let x = Math.floor(X - R); x <= Math.floor(X + R); x++) {
     const t = await pm.getZxy(15, x, y); if (!t) continue;
     for (const [w, l] of Object.entries(new VectorTile(new Pbf(new Uint8Array(t.data))).layers)) if (/building|landuse|roads|water|pois/.test(w)) for (let i = 0; i < l.length; i++) {

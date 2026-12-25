@@ -126,12 +126,15 @@ export const SKALY: Record<string, () => Model> = {
     for (const [x, h, b] of [[-5, 19, 6], [6, 24, 7.4], [15, 15, 4.6]] as const) cz.push(C((a, y, z) => { const t = (y - 5) / h; return max(abs(z - sin((a - x) / b) * 0.8) - 0.2, 5 - y, y - 5 - h, a - x - b * (0.5 + 0.1 * t), x - a - b * (0.9 - t * 0.55)) * 0.7; }, m('#c4512f', (_a, y) => (abs(y % 3) < 0.4 ? -0.4 : 0)), [x, 5 + h / 2, 0, h * 0.7]));
     return { cz, k: { x0: -122, x1: 122, y0: -3, y1: 100, gora: 0.07, zas: 210, dal: 220, mgla: { c: '#cfe0e0', od: 20, do: 210, ile: 0.6 } } };
   },
-  zatoka: () => { // Navágio: białe klify wokół plaży z wrakiem
-    const w = m('#e9e1cf', (x, y, z) => pasy(9, 0.2)(x, y, z) + (szum3(x / 7, y / 30, z / 7) - 0.5) * 0.5, (x, y, z, _a, ny) => (ny > 0.66 && y > 60 ? hex('#6d9a4a') : szum3(x / 12, y / 30, z / 12) > 0.63 ? hex('#cdb48c') : 0));
-    const cz: Czesc[] = [C(skalne((x, y, z) => max(-(hypot(x / 74, (z - 34) / 78) - 1) * 60 + (z - 30) * 0.2 + (y - 40) * -0.12, y - 104 - szum(x / 20 + 60, z / 20 + 60) * 16 + max(0, z) * 0.7, -y - 4) * 0.6, 4, 15, 1.6), w), grunt(0, -6, 66, 36, '#f7efd8', 0.8)];
-    const rdza = m('#8a4a30', (x, y) => (szum(x / 3 + 40, y / 2) - 0.5) * 0.5), X = -2, Z = 6;
-    cz.push(C(bez((x, y, z) => { const t = (x - X + 24) / 48, b = 4.6 * max(0.02, sin(PI * min(1, max(0, t * 0.86 + 0.1)))) ** 0.5 * (0.55 + 0.45 * min(1, y / 6)); return max(abs(z - Z) - b, y - 7 - (x - X > 14 ? (x - X - 14) * 0.3 : 0), -y, abs(x - X) - 24) * 0.8; }, klocek(X - 2, 4.6, Z, 14, 9, 3.4)), rdza), C(suma(klocek(X - 17, 7, Z, 4, 6, 3), klocek(X - 17, 13, Z, 3, 2.4, 2.4), kapsula(X + 2, 6, Z, X + 2, 20, Z, 0.4), kapsula(X + 12, 6, Z, X + 12, 17, Z, 0.4)), m('#9a5a3c')));
-    return { cz, k: { x0: -92, x1: 92, y0: -4, y1: 112, gora: 0.24, zas: 150 } };
+  zatoka: () => { // Navágio: białe klify wokół plaży z wrakiem, przed nią turkusowa woda
+    const w = m('#f4eee0', (x, y, z) => pasy(7, 0.16)(x, y, z) + (szum3(x / 7, y / 26, z / 7) - 0.5) * 0.4, (x, y, z, _a, ny) => (ny > 0.72 && y > 52 ? hex('#6d9a4a') : szum3(x / 12, y / 24, z / 12) > 0.68 ? hex('#e0cba4') : 0));
+    const cz: Czesc[] = [C(skalne((x, y, z) => max(-(hypot(x / 70, (z - 40) / 66) - 1) * 56 + (y - 30) * -0.1, y - 74 - szum(x / 20 + 60, z / 20 + 60) * 13 + max(0, z) * 0.5, -y - 4, z - 34 - szum(y / 9 + 40, x / 30 + 40) * 12) * 0.6, 3, 13, 1.4), w), grunt(0, 0, 70, 34, '#fbf3dc', 0.8)];
+    cz.push(C((_x, y, z) => max(y + 0.6, 24 - z, -y - 3), m('#2fb8d2', (x, _y, z) => (szum(x / 9 + 50, z / 2.2 + 50) - 0.5) * 0.3, (x, _y, z) => (z < 34 + szum(x / 8 + 59, 3) * 5 ? hex('#8fe0dc') : 0))));
+    // Wrak: większy niż w naturze względem klifów, żeby było go widać zza bohatera.
+    const S = 1.5, X0 = -26, Z0 = 8, r = (f: D): D => (x, y, z) => f((x - X0) / S, y / S, (z - Z0) / S) * S;
+    const rdza = m('#96502f', (x, y) => (szum(x / 3 + 60, y / 2) - 0.5) * 0.55);
+    cz.push(C(r(bez((x, y, z) => { const t = (x + 24) / 48, b = 4.6 * max(0.02, sin(PI * min(1, max(0, t * 0.86 + 0.1)))) ** 0.5 * (0.55 + 0.45 * min(1, y / 6)); return max(abs(z) - b, y - 7 - (x > 14 ? (x - 14) * 0.3 : 0), -y, abs(x) - 24) * 0.8; }, klocek(-2, 4.6, 0, 14, 9, 3.4))), rdza), C(r(suma(klocek(-17, 7, 0, 4, 6, 3), klocek(-17, 13, 0, 3, 2.4, 2.4), kapsula(2, 6, 0, 2, 20, 0, 0.5), kapsula(12, 6, 0, 12, 17, 0, 0.5))), m('#a8643f')));
+    return { cz, k: { x0: -92, x1: 92, y0: -14, y1: 88, gora: 0.2, zas: 170 } };
   },
 };
 

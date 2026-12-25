@@ -5,7 +5,7 @@ Właściciel, 24.12.2026: „Wygląda rewelacyjnie. Zrób podobne dla pozostały
 Gałąź `claude/confident-archimedes-3fjlok`, **bez publikacji** (test i produkcja nietknięte, scala później GPT). Baza tylko do odczytu; żadnego SQL bez zgody właściciela. Każdy etap: sprawdzony, osobny commit i push, więc można przerwać w dowolnym miejscu.
 
 ## Stan 25.12.2026: etapy 1–6 zrobione na gałęzi
-252 z 252 miejsc ma widok (30 wodospadów, 222 pozostałe), Księga wspomnień działa, 29 cudów stoi też w świecie gry. Nic nie jest opublikowane.
+252 z 252 miejsc ma widok (30 wodospadów, 222 pozostałe), Księga wspomnień działa, 30 cudów stoi też w świecie gry (budowle na prawdziwych obrysach OSM). Nic nie jest opublikowane.
 
 Miejsca, które wyglądają dobrze, ale trudno je poznać bez podpisu (warto dać im kiedyś własny rysunek): Giewont, Rysy, Olimp, Ben Nevis, Džabal Tubkal, Hua Shan, Roraima, Głowa Cukru, Fitz Roy, Torres del Paine, Aconcagua, Triglav, Hverfjall, Teide, Aso, Kilauea, Tongariro, Verdon, Tara, Vikos, Samaria, Colca, Wadi Mudżib, Kings Canyon, przełom Dunajca, Zion, Spitzkoppe, Dolina Księżycowa, Nā Pali, Cabo da Roca, Beppu, lodowiec Franciszka Józefa.
 
@@ -73,8 +73,11 @@ Najpierw próba: Matterhorn, Wielki Kanion, Fudżi, Morskie Oko lub inne jezioro
 ## Etap 4. Miejsca z własnym rysunkiem (88 + to, co odpadnie z etapu 3)
 Skały 24, jaskinie 12, gejzery 10, lasy i drzewa 12, dzieła ludzi 30. Rodziny kształtów z parametrami (łuk skalny, iglica, kolumny bazaltowe, sala jaskini, słup wody, olbrzymie drzewo, piramida, wieża, świątynia…), a najbardziej znane dostają własną sylwetkę. Miejsca święte: tylko widok z zewnątrz.
 
-## Etap 5. Dettifoss i duże obiekty w samym świecie
-Tam, gdzie mapa nie pokazuje nic (skały, drzewa, gejzery, budowle), duży rysunek w terenie jak przy wodospadach. Dopiero po animacjach.
+## Etap 5. Duże cuda w samym świecie (zrobione)
+Budowle stoją na swoich prawdziwych obrysach z OSM, w rzucie gry i w skali mapy (1 m = 1,92 px), razem z kolizją i cieniem. Pod wieżą Eiffla i między kolumnami da się chodzić, najwyższe giną w chmurach. Przy pierwszym podejściu kamera odjeżdża od bohatera, a potem otwiera się „Popatrz” od tej strony, z której przyszedł.
+Kolejność po zmianie modelu: `osm-obrysy.mjs` → `teren.mjs <id>` → `strony.mjs <id>` (wszystkie w scripts/widoki).
+Bez obrysu w OSM, więc w skali do postaci: Chrystus w Rio, Stonehenge, moai, Delicate Arch, baobaby, Old Man of Storr, Szamanka na Bajkale, wrak Navagio, wyspy Uros, żółwie, Dłoń Pustyni, góry lodowe.
+Znane braki: miasteczko pod Mont-Saint-Michel to zwykłe domy z gry; tło w „Popatrz” jest zawsze z jednego punktu, obraca się tylko budowla.
 
 ## Etap 6. Sprawdzenie i raport
 Plansza wszystkich 252 kadrów do obejrzenia przez właściciela, test w przeglądarce (komputer, telefon, PL/EN, odtwarzanie z Księgi, ograniczony ruch), tsc, pełna budowa, dotychczasowe testy, CLAUDE.md i docs/PRZEKAZANIE_chatgpt.md. Uczciwa lista miejsc, które jeszcze nie są rozpoznawalne.

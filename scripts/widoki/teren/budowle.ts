@@ -63,7 +63,7 @@ export const NA_MAPIE: Record<string, () => Model> = {
   // Giza: trzy piramidy i Sfinks to osobne bryły, każda na swoim obrysie; grobowce dookoła to kamienne mastaby.
   piramidy: () => piramida((b) => b.pole > 50000, 138.8, 146, (b) => b.cx > 320 && b.cx < 400 && b.cz < -40 && b.cz > -200 && b.pole > 1800),
   piramida2: () => piramida((b) => b.pole > 40000 && b.pole < 50000, 136, 143),
-  piramida3: () => piramida((b) => b.pole > 9000 && b.pole < 11000, 62, 66),
+  piramida3: () => piramida((b) => b.pole > 9000 && b.pole < 11000, 62, 66, (b) => b.h === 21.2),
   mastabyE: () => mastaby((b) => b.cx > 400 && b.cx < 590 && b.cz > -290 && b.cz < 90),
   mastabyW: () => mastaby((b) => b.cx > -300 && b.cx < 45 && b.cz > -430 && b.cz < -80),
   mastabyS: () => mastaby((b) => (b.cx >= 45 && b.cx <= 400 && b.cz > -88 && b.cz < 70 && b.h !== 29.6) || (b.cx > 285 && b.cx <= 400 && b.cz >= -290 && b.cz <= -88 && b.pole < 1700)),
@@ -261,7 +261,7 @@ function piramida(ktora: (b: Obiekt) => boolean, h: number, H: number, krolowe?:
   const jedna = (q: Obiekt, wys: number, st: number) => { const O = wOsiach(q.g), a = min(O.a, O.b), s = a / wys, n = 1 / sqrt(1 + s * s), cz_ = h === 136, kam = m('#dcbb7c', razem(plamy(7, 0.2), (x, y, z, nx, _n, nz) => { const w = floor(y / st), u = ((abs(nz) > abs(nx) ? x : z) / (st * 1.7) + (w & 1) * 0.5) % 1; return (hash(w + 50, floor((abs(nz) > abs(nx) ? x : z) / (st * 1.7) + (w & 1) * 0.5) + 900, 3) - 0.5) * 0.16 + (abs(u) < 0.1 ? -0.1 : 0); }), (x, y, z) => (cz_ && y > wys * 0.78 - szum(x / 9 + 50, z / 9 + 50) * 7 ? hex('#efe3c4') : 0));
     // Stopnie z bloków: krawędź każdej warstwy łapie światło.
     c.push(...postaw([C((x, y, z) => { const g = cz_ && y > wys * 0.78 ? y : floor(y / st) * st + st * 0.35 * ((y / st) % 1); return max((max(abs(x), abs(z)) - a + g * s) * n, -y, y - wys + 1) * 0.86; }, kam, [-a, 0, -a, a, wys, a])], O.x, O.z, O.k)); };
-  jedna(b, H, 2.9); for (const q of K) jedna(q, 28, 2.4);
+  jedna(b, H, 2.9); for (const q of K) jedna(q, q.h === 21.2 ? 24 : 28, 2.4);
   return { cz: c, strefa: [b, ...K].map((q) => q.g[0]) };
 }
 function mastaby(f: (b: Obiekt) => boolean): Model { const B = budynki('piramidy').filter((b) => f(b) && b.pole > 25 && b.pole < 6000), k = m('#cdaa6c', razem(plamy(5, 0.26), spoiny(3, 1.5, 0.08, 0.12))); return { cz: B.map((b, i) => blok(b, 3.5 + hash(i, 7) * 2.5, k, 0.7)), strefa: B.map((b) => b.g[0]) }; }

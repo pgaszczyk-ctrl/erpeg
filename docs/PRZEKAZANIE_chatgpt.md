@@ -1,7 +1,7 @@
 ## 23.12.2026 · Noski i szerokość kobiecych twarzy
 
 ## 25.12.2026: gałąź claude/confident-archimedes-3fjlok (do scalenia, nieopublikowana)
-Cuda świata: widoki „Popatrz” dla 252 miejsc, Księga wspomnień, 29 dużych obiektów w świecie, podłoże całego świata z satelity. Skrót zasad i poleceń: pierwsza notatka z 25 Dec w CLAUDE.md, stan i braki: docs/cuda-animacje-plan.md. Przed publikacją za zgodą właściciela: docs/sql/cuda_dzungla_156.sql.
+Cuda świata: widoki „Popatrz” dla 252 miejsc, Księga wspomnień, 30 dużych obiektów w świecie (budowle na obrysach OSM), podłoże całego świata z satelity. Skrót zasad i poleceń: pierwsza notatka z 25 Dec w CLAUDE.md, stan i braki: docs/cuda-animacje-plan.md. Przed publikacją za zgodą właściciela: docs/sql/cuda_dzungla_156.sql.
 
 - Względem wersji z wąsami zmieniły się tylko noski oraz szerokości policzków w src/chibi/twarze.ts i src/chibi/rysownik.ts. Wycofano ostatni eksperyment z rysami twarzy. Przywrócono dokładnie poprzednie portrety dialogowe i HUD.
 - Lokalnie porównano piksele oczu z wersją 2c64128 dla 24 kombinacji twarzy, kąta i rozmiaru. Wyniki zgodne, kod portretów identyczny. Bez publikacji.

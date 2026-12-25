@@ -40,6 +40,8 @@ const jeden = async (id) => {
     const q = g.city.siedliska.find((k) => k.id.startsWith(`cud:${i}:`)).bloki, zle = []; for (let k = 0; k < q.length; k += 4) if (!g.city.isBlocked((q[k] + q[k + 2]) / 2, (q[k + 1] + q[k + 3]) / 2)) zle.push(k);
     return { s, wolnyBohater: !g.city.isBlocked(g.player.x, g.player.y), dziury: zle.length, blokow: q.length / 4 }; }, id);
   await page.waitForTimeout(3500);
+  // Gra sama zdejmuje bohatera ze skraju urwiska: sprawdzamy, czy zdążyła.
+  w.wolnyBohater = await page.evaluate(() => { const g = window.__game.scene.getScene('game'); return g.city.heroFree(g.player.x, g.player.y + 5, 2, 1.5); });
   const zrzut = (n) => page.screenshot({ path: `work/cuda-teren/${id}${n}${mobile ? '-tel' : ''}.png` });
   await zrzut('');
   // Pod spodem albo tuż przy ścianie: POD=x,y (px mapy od środka) stawia tam bohatera.
