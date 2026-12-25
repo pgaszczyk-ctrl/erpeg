@@ -82,9 +82,9 @@ export const BUDOWLE: Record<string, () => Model> = {
     for (let i = 0; i < 30; i++) { const a = i / 30 * 2 * PI + 0.05; if (brak.includes(i)) continue; glaz(a, 15, 4.1, 1, 0.5, i); if (!brak.includes((i + 1) % 30) && i % 7 !== 5) nad(a + PI / 30, 15, 4.05, 1.62, 0.5); }
     for (const [i, h] of [[0.2, 5.1], [1.1, 5.6], [2.1, 6.4], [3.15, 5.6], [4.05, 5.1]] as const) { const a = PI + i * 0.72 - 0.2; glaz(a - 0.17, 6.6, h, 1.05, 0.55, i * 9 + 50); glaz(a + 0.17, 6.6, h, 1.05, 0.55, i * 9 + 60); nad(a, 6.6, h - 0.05, 2.1, 0.62); }
     for (let i = 0; i < 9; i++) glaz(i * 0.7 + 0.3, 11, 1.6 + hash(i, 5) * 0.6, 0.45, 0.35, i + 90);
-    cz.push(grunt(0, 0, 25, 25, '#7f9f4a'));
+    cz.push(grunt(0, 0, 20, 19.5, '#6a8a42'));
     cz.push(C(skalne(klocek(5, -0.2, 12, 1.6, 0.9, 0.8, 0.3), 0.2, 1), k), C(skalne(klocek(-9, -0.2, 14, 1.9, 0.8, 0.7, 0.3), 0.2, 1), k));
-    return { cz, k: { x0: -21, x1: 21, y0: -7, y1: 9.5, gora: 0.36, bok: 0.5, zas: 34 } };
+    return { cz, k: { x0: -23, x1: 23, y0: -8.4, y1: 11.4, gora: 0.36, bok: 0.5, zas: 34 } };
   },
   moai: () => {
     const cz: Czesc[] = [], k = m('#8b7d68', (x, y, z) => (szum3(x, y * 0.8, z) - 0.5) * 0.44, (x, y, z) => (szum3(x * 1.3 + 5, y * 1.3, z * 1.3) > 0.64 ? hex('#a39a86') : 0));
@@ -209,7 +209,7 @@ export const BUDOWLE: Record<string, () => Model> = {
   fushimi: () => {
     const cz: Czesc[] = [], c = m('#e0502c', (_x, y) => (y < 0.5 ? -0.5 : 0)), cz2 = m('#2a2430');
     for (let i = 0; i < 26; i++) { const z = -i * 1.1, x = sin(i * 0.17) * 1.2 * (i / 8), y = i * 0.1; cz.push(C(suma(walec(x - 1.5, z, 0.17, y, y + 3.4), walec(x + 1.5, z, 0.17, y, y + 3.4), klocek(x, y + 2.7, z, 1.8, 0.22, 0.1)), c, [x, y + 1.8, z, 2.6]), C(klocek(x, y + 3.25, z, 2.15, 0.2, 0.2), c), C(klocek(x, y + 3.45, z, 2.3, 0.14, 0.26), cz2), C(suma(walec(x - 1.5, z, 0.2, y, y + 0.4), walec(x + 1.5, z, 0.2, y, y + 0.4)), cz2)); }
-    cz.push(C((x, y, z) => (y - max(0, -z) * 0.091 + 0.02) * 0.9 + max(0, abs(x - sin(-z / 1.1 * 0.17) * 1.2 * (-z / 8.8)) - 2) * 0.0 + (z > 5 ? z - 5 : 0), m('#b8a88c', (x, _y, z) => (abs((z * 1.2 + 90) % 1) < 0.12 || abs((x + 90) % 1.1) < 0.1 ? -0.2 : 0), (x, _y, z) => (abs(x - sin(-z / 1.1 * 0.17) * 1.2 * (-z / 8.8)) > 1.35 ? hex('#4a7038') : 0))));
+    cz.push(C((x, y, z) => (y - max(0, -z) * 0.091 + 0.02) * 0.9 + max(0, abs(x - sin(-z / 1.1 * 0.17) * 1.2 * (-z / 8.8)) - 2) * 0.0 + (z > 5 ? z - 5 : 0), m('#b8a88c', (x, _y, z) => (abs(x - sin(-z / 1.1 * 0.17) * 1.2 * (-z / 8.8)) > 1.35 ? (szum(x * 1.4 + 60, z * 1.1 + 90) - 0.5) * 0.9 : abs((z * 1.2 + 90) % 1) < 0.12 || abs((x + 90) % 1.1) < 0.1 ? -0.2 : 0), (x, _y, z) => (abs(x - sin(-z / 1.1 * 0.17) * 1.2 * (-z / 8.8)) > 1.35 ? hex('#4a7038') : 0))));
     return { cz, k: { x0: -7.5, x1: 7.5, y0: -0.4, y1: 5.2, gora: 0.05, zas: 20, persp: 1.1 } };
   },
   borobudur: () => {

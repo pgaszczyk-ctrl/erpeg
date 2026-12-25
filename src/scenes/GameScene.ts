@@ -7362,6 +7362,7 @@ export class GameScene extends Phaser.Scene {
   private jaskiniaSiedliska(sd: Siedlisko) {
     if (!this.lochy) return;
     const ll = this.city.toLatLon(sd.x, sd.y);
+    if (/^(cud|wodospad):/.test(sd.id)) return; // podstawa cudu świata to nie obóz
     const reg = regionZloz(ll.lat, ll.lon);
     const skala = reg ? 'duzy' : 'zwykly';
     if (sd.jaskinia) {

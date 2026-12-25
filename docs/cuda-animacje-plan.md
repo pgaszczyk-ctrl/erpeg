@@ -4,6 +4,13 @@ Właściciel, 24.12.2026: „Wygląda rewelacyjnie. Zrób podobne dla pozostały
 
 Gałąź `claude/confident-archimedes-3fjlok`, **bez publikacji** (test i produkcja nietknięte, scala później GPT). Baza tylko do odczytu; żadnego SQL bez zgody właściciela. Każdy etap: sprawdzony, osobny commit i push, więc można przerwać w dowolnym miejscu.
 
+## Stan 25.12.2026: etapy 1–6 zrobione na gałęzi
+252 z 252 miejsc ma widok (30 wodospadów, 222 pozostałe), Księga wspomnień działa, 29 cudów stoi też w świecie gry. Nic nie jest opublikowane.
+
+Miejsca, które wyglądają dobrze, ale trudno je poznać bez podpisu (warto dać im kiedyś własny rysunek): Giewont, Rysy, Olimp, Ben Nevis, Džabal Tubkal, Hua Shan, Roraima, Głowa Cukru, Fitz Roy, Torres del Paine, Aconcagua, Triglav, Hverfjall, Teide, Aso, Kilauea, Tongariro, Verdon, Tara, Vikos, Samaria, Colca, Wadi Mudżib, Kings Canyon, przełom Dunajca, Zion, Spitzkoppe, Dolina Księżycowa, Nā Pali, Cabo da Roca, Beppu, lodowiec Franciszka Józefa.
+
+Czego nie sprawdzono: prawdziwy telefon; w świecie gry obejrzano na zrzutach 20 z 29 dużych obiektów.
+
 ## Stan wyjściowy
 - 252 cuda, 13 rodzajów. Animację „Popatrz w górę” ma 29 wodospadów (bez Dettifoss). Zostają 223 miejsca.
 - Dziś „już widziane” pamięta tylko urządzenie (localStorage `exp-widok:<id>`), a Księga nie umie odtworzyć widoku.

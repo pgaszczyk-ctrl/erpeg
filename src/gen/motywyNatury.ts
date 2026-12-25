@@ -112,7 +112,7 @@ export const NATURA: Record<string, () => Model> = {
     const jeden = (X: number, Z: number, s: number, o: number): Czesc[] => { const T = (d: D): D => { const q = obroc((x, y, z) => d(x / s, y / s, z / s) * s, o); return przesun(q, X, 0, Z); }; return [C(T(wspolne(elipsa(0, 0.85, 0, 1.5, 1.15, 1.15), klocek(0, 0.62, 0, 3, 3, 3))), sk, [X, 1.1 * s, Z, 2 * s]), C(T(suma(zlane(0.2, kapsula(1.2, 0.8, 0, 1.9, 1.45, 0, 0.24), elipsa(2.15, 1.55, 0, 0.4, 0.26, 0.24)), ...[[0.9, 0.8], [-0.9, 0.8], [0.9, -0.8], [-0.9, -0.8]].map(([a, b]) => kapsula(a, 0.7, b, a * 1.12, 0.12, b * 1.1, 0.34, 0.3)), klocek(0, 0.5, 0, 1.35, 0.3, 1, 0.12))), sr, [X, s, Z, 2.8 * s]), C(T(suma(kula(2.32, 1.62, 0.2, 0.06), kula(2.32, 1.62, -0.2, 0.06))), m('#1a1618'))]; };
     const cz = [...jeden(0, 0, 1, -0.5), ...jeden(-4.4, -3, 0.8, 0.4), ...jeden(4.6, -4, 0.66, 3.4), grunt(0, -1, 9, 6, '#8d9a4e')];
     for (const [x, z] of [[-6.6, -5], [6.8, -6], [2.2, -7]] as const) { cz.push(C(suma(kapsula(x, 0, z, x, 4.2, z, 0.34), kapsula(x, 2.6, z, x + 1.1, 4, z, 0.3), kapsula(x, 3, z, x - 1, 4.4, z, 0.3), elipsa(x, 4.8, z, 0.6, 0.8, 0.3), elipsa(x + 1.2, 4.6, z, 0.6, 0.7, 0.3), elipsa(x - 1.1, 5, z, 0.6, 0.7, 0.3)), m('#5f8a48', (a, b, c) => (szum3(a * 6, b * 6, c * 6) > 0.62 ? 0.25 : -0.05)), [x, 2.8, z, 4])); }
-    return { cz, k: { x0: -8, x1: 8, y0: -1.2, y1: 6, gora: 0.2, zas: 14 } };
+    return { cz, k: { x0: -8, x1: 8, y0: -1.2, y1: 7.7, gora: 0.2, zas: 14 } };
   },
   ansesource: () => {
     const w = m('#b89a86', (x, y, z) => (szum(x / 1.4 + 50, y / 9) - 0.5) * 0.5, (x, y, z) => (szum3(x / 4, y / 4, z / 4) > 0.6 ? hex('#8d7a72') : 0)), cz: Czesc[] = [{ ...grunt(0, 6, 40, 22, '#f6ecd4') }];

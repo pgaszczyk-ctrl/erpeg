@@ -125,6 +125,7 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
           // World maps: relief starts softly (a hard threshold showed as squares on a salt flat) and pale sand is not burnt out.
           const o1=f-1;
           f=o1>0?1+Math.max(0,o1-.035)*clamp((246-Math.max(c&255,c>>>8&255))/70):1+Math.min(0,o1+.035);
+          f=Math.min(f,Math.max(1,236/Math.max(1,c&255,c>>>8&255)));
         }
         const snowy=(c&255)>155 && (c>>>16&255)>=(c&255);
         if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'&&r!=='gola'&&r!=='lod'){
