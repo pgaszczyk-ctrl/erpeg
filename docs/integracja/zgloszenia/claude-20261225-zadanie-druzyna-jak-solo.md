@@ -34,7 +34,7 @@
 ## Kolejność wydania
 
 1. Kopia trzech żywych funkcji (`pg_get_functiondef`): `combat_roll`, `combat_special`, `party_combat_d04`.
-2. `party_zywioly.sql`, potem `party_jak_solo.sql`.
+2. `party_zywioly.sql`, potem `party_jak_solo.sql`, potem `party_ataki.sql` (`claude-20261225-zadanie-druzyna-ataki.md`).
 3. Od razu publikacja gry. Między krokiem 2 a 3 obecna gra różni się od drużyny tylko dla czterech magicznych broni i broni zepsutej.
 
 Drugi skrypt porównuje te trzy funkcje co do znaku z oczekiwanymi i przy każdej różnicy przerywa bez zmian. 25 XII żywe wersje były identyczne z lokalną kopią, na której go sprawdzono.
@@ -55,7 +55,7 @@ Jeśli ktoś je do tego czasu zmieni, trzeba przenieść jego zmianę do skryptu
 
 ## Czego to nie wyrównuje
 
-- Ataki specjalne, spowolnienie mrozem, ogłuszenie mocnym ciosem i zachwianie młotem: w drużynie wrogami rusza serwer i zna tylko cios zwykły, mocny (× 2,2), szeroki, krwawienie i podpalenie.
+- Ataki specjalne, spowolnienie i ogłuszenia: osobna migracja z tego samego wydania, `claude-20261225-zadanie-druzyna-ataki.md`.
 - Poza grupami solo liczy obie bronie żywiołem głównej ręki; serwer zawsze osobno, tak jak solo w grupach.
 - Zasięgu ciosu nie porównywano.
 

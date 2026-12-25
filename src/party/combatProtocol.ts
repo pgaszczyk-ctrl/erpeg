@@ -5,11 +5,15 @@ export type CombatPoint = { lat: number; lon: number };
 export type CombatSpawn = CombatPoint & { slot: string; kind: string };
 export type CombatScope = { partyId: string; groupKey: string };
 export type CombatWave = 1 | 2 | 3 | 4 | 5;
-export type Effect = 'normal'|'heavy'|'sweep'|'bleed'|'burn';
+export type Effect = 'normal'|'heavy'|'sweep'|'bleed'|'burn'|'special';
+/** A special attack the server counts itself: `cast` = one use, shared by everyone it strikes; `part` see TrafienieFx.specjal. */
+export type Special = { skill: string; cast: string; part?: number };
+/** What holds the enemy now, ends in the server's clock (docs/sql/party_ataki.sql). */
+export type FoeEffects = { held?: number; daze?: number; mark?: string | null; root?: number; slow?: number; slowBy?: number; shock?: number; shockBy?: number };
 export type CombatCommand = CombatScope & (
   | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[]; cave?: PlanPoziomu } & CombatPoint)
   | { op: 'read' | 'reset' }
-  | { op: 'hit'; effect?:Effect; lifeId: string; actionId: string; at: number }
+  | ({ op: 'hit'; effect?:Effect; power?: number; lifeId: string; actionId: string; at: number } & Partial<Special>)
 );
 export type CombatEnemy = CombatSpawn & {
   role: string; enemyKey: string; lifeId: string; hp: number; maxHp: number; phase: number;
@@ -17,6 +21,8 @@ export type CombatEnemy = CombatSpawn & {
   target: number | null; attackAt: number | null; resistance: string | null;
   strike: { seq: number; seat: number; at: number; damage: number } | null;
   deathId: string | null; eligible: boolean;
+  /** Missing = a server without party_ataki.sql. */
+  fx?: FoeEffects;
 };
 export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;
@@ -29,7 +35,7 @@ export type CombatSnapshot = CombatScope & {
     special?: 'crit' | 'crush' | null;
     /** The oak essence stunned the target: it lost its blow and cannot strike for a moment. */
     stun?: true };
-  error?: 'late' | 'dead' | 'range' | 'cooldown' | 'conflict' | 'wave' | 'nearby';
+  error?: 'gear' | 'late' | 'dead' | 'range' | 'cooldown' | 'conflict' | 'wave' | 'nearby';
 };
 export type CombatResult = CombatSnapshot | { error: 'denied' | 'invalid' | 'missing' | 'limit' };
 export const COMBAT_RPC = 'party_combat_d04';
@@ -40,8 +46,8 @@ export function combatGroupKey(source: 'ulica' | 'scenka' | 'spawn', site: strin
   if (!/^[a-zA-Z0-9._:,/|+-]{1,140}$/.test(site)) throw Error('Invalid combat site');
   return source + ':' + site;
 }
-export function combatHit(s: CombatSnapshot, lifeId: string, actionId = crypto.randomUUID(),effect:Effect='normal'): CombatCommand {
-  return { op:'hit', effect, partyId:s.partyId, groupKey:s.groupKey, lifeId, actionId, at:s.now };
+export function combatHit(s: CombatSnapshot, lifeId: string, actionId = crypto.randomUUID(),effect:Effect='normal',extra:Partial<Special>&{power?:number}={}): CombatCommand {
+  return { op:'hit', effect, ...extra, partyId:s.partyId, groupKey:s.groupKey, lifeId, actionId, at:s.now };
 }
 
 // Poll only active groups. No background timer, writes, or dependencies for solo.

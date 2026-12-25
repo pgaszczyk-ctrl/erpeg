@@ -28,8 +28,16 @@ export interface TrafienieFx {
   /** A crushing blow (WALKA.miazdzacy): this share of the life left after the blow goes too. */
   miazdzenie?: number;
   rana?: boolean;
+  /** Which special attack this hit belongs to: the party's server counts it itself (docs/sql/party_ataki.sql).
+   *  `rzut` = one use of it, `czesc` = the fireball's burst (1) or the jump of chain lightning (1…3). */
+  specjal?: { id: IdSpecjalu; rzut: string; czesc?: number };
+  /** A weaker ordinary shot (a tired archer): this share of the full one. */
+  udzial?: number;
 }
+/** A blow with the bow or wand itself and chain lightning are not on the special button, but the server knows them by name too. */
+export type IdSpecjalu = IdUmiejetnosci | 'kolba' | 'lancuch';
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
+import type { IdUmiejetnosci } from '../content/umiejetnosci';
 import { live } from '../walka/live';
 import { bezPajakow } from '../ustawieniaGracza';
 import { TEX, HERO_DIRS } from '../art';
@@ -243,6 +251,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
   atakMnoz = 1;
   unieruchomionyDo = 0;
   ochronaDo = 0;
+  /** In a party the server decides who is slowed, held or stunned (party/surface.ts); own hits only light fires. */
+  skutkiSerwera = false;
   /** Walking speed share now (1 = normal, 0 = held in ice). */
   mnoznikRuchu(now: number) {
     if (now < this.unieruchomionyDo) return 0;

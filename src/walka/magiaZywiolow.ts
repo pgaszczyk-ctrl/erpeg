@@ -73,6 +73,8 @@ export class MagiaZywiolow {
   /** `sila` below 1 (a weapon's small added element): only a gentler slow, never a freeze or a stun. */
   efekt(s: Slime, z: Zywiol, mocny: boolean, ile: number, now: number, sila = 1) {
     if (s.isDead || !s.active) return;
+    // In a party the server slows, holds and stuns (surface.ts skutki); only the fire is lit here, its ticks go to the server.
+    if (s.skutkiSerwera && z !== 'ogien') return;
     if (sila < 1) mocny = false;
     const slabiej = (mnoz: number) => 1 - (1 - mnoz) * sila;
     const chroniony = now < s.ochronaDo;
@@ -100,6 +102,13 @@ export class MagiaZywiolow {
       this.historia.push({ start: s, cele: [s], lancuch });
       this.podpal(s, now, czas, Math.max(0.05, ile * M.ogien.tikCzesc), lancuch);
     }
+  }
+
+  /** A strong frost or lightning effect the party's server has just reported. */
+  blysk(s: Slime, co: 'mroz' | 'piorun') {
+    if (co === 'mroz') { this.wybuchSzronu(s); return; }
+    this.pradDo.set(s, this.scene.time.now + M.prad.ogluszenieMs);
+    this.wyladowanie(s);
   }
 
   /** Lights `s` (a direct hit refreshes its burn with a fresh chain; a passed flame never reaches a burning one). */

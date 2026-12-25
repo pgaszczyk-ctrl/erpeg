@@ -107,7 +107,7 @@ import { loadingGame, loadingMapError } from '../ui/loadingMap';
 import { pokazPorazke, type RescueView } from '../ui/porazka';
 import { letGo } from '../guard';
 import { Player, PLAYER } from '../objects/Player';
-import { Slime, type Trafienie, ENEMY_KINDS, PREDKOSC_WROGOW } from '../objects/Slime';
+import { Slime, type Trafienie, type TrafienieFx, type IdSpecjalu, ENEMY_KINDS, PREDKOSC_WROGOW } from '../objects/Slime';
 import { Odkrycia, nazwaOdkrycia, zadanie as zadanieOdkrycia } from './Odkrycia';
 import { CityMap, PX_PER_M, type Odkrycie } from '../map/CityMap';
 import { GoryFiltr } from '../map/GoryFiltr';
@@ -540,6 +540,9 @@ interface Shot {
   arkan?: boolean;
   /** Bełt ogłuszający: stuns the struck enemy for this long (ms). */
   ogluszaMs?: number;
+  /** For the party's server: which special this shot is, or how much weaker an ordinary one is. */
+  specjal?: TrafienieFx['specjal'];
+  udzial?: number;
 }
 
 type Challenge =
@@ -4089,6 +4092,7 @@ export class GameScene extends Phaser.Scene {
         this.practiced('miecz');
       }
     };
+    const specjal = seria ? this.nowySpecjal('seria') : undefined;
     const rzut = (cel?: Enemy) => {
       const kat = cel ? Math.atan2(cel.y - gracz.y - 2, cel.x - gracz.x) : Math.atan2(gracz.facing.y, gracz.facing.x);
       const ux = Math.cos(kat), uy = Math.sin(kat);
@@ -4113,7 +4117,7 @@ export class GameScene extends Phaser.Scene {
             const hp = cel.hp;
             trafiono = true;
             if (cel.hit(new Phaser.Math.Vector2(gracz.x, gracz.y), this.time.now, dmg,
-              { zrodla, rodzaj: rodzajCiosu(), mocny: seria, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
+              { zrodla, specjal, rodzaj: rodzajCiosu(), mocny: seria, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() })) this.onEnemyKilled(cel);
             else if (cel.hp < hp) this.essenceHit(imb, cel, this.time.now);
           }
         }
@@ -4153,7 +4157,7 @@ export class GameScene extends Phaser.Scene {
         const W = WALKA_SPECJALNE.wir, r = this.swingReach(W.zasieg);
         this.drawSweep(0, 2 * Math.PI, r);
         const trafiono = this.obszar(now, r, aim, 2 * Math.PI, () => this.rzut(W.mnoznik),
-          { rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() }, undefined, true);
+          { specjal: this.nowySpecjal('wir'), rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing: this.leechSwing(), zywiol: zywiolBroni() }, undefined, true);
         if (trafiono) { this.wearWeapon(bron.id); this.practiced('miecz'); }
       } else {
         const hit = new Phaser.Math.Vector2(this.player.x + Math.cos(aim) * PLAYER.attackReach,
@@ -5153,6 +5157,7 @@ export class GameScene extends Phaser.Scene {
       this.wilki.delete(s as Enemy);
       },
       wygrana:()=>this.game.events.emit('victory'),
+      blysk:(s,co)=>this.magia?.blysk(s,co),
       rozstaw:(m,ile)=>rozstawWyjscie(this.wejscieM(m),ile,punktSpotkania(m),this.wolnePrzyWejsciu,this.player),
       przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
       wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),
@@ -10451,6 +10456,7 @@ export class GameScene extends Phaser.Scene {
       this.emitHud();
     }
     this.rodzajSpecjalu = u.id;
+    this.specjalStrzalu = this.nowySpecjal(u.id);
     this.pokazanoSpecjal = false;
     this.bezKosztuStrzalu = true; // the skill was paid as a whole above
     this.przebicieStrzalu = u.id === 'przebicie' ? WALKA_SPECJALNE.przebicie : 0;
@@ -10465,11 +10471,16 @@ export class GameScene extends Phaser.Scene {
     this.przebicieStrzalu = 0;
     this.zywiolStrzalu = undefined;
     this.kulaOgniaStrzalu = 0;
-    this.rodzajSpecjalu = undefined;
+    this.rodzajSpecjalu = this.specjalStrzalu = undefined;
   }
 
   /** Which special fired the current shot (fireShot dresses it: streak, arcane orb, stunning bolt). */
   private rodzajSpecjalu?: string;
+  private specjalStrzalu?: TrafienieFx['specjal'];
+  /** One use of a special attack: all its hits carry the same mark, so the party's server can count it (docs/sql/party_ataki.sql). */
+  private nowySpecjal(id: IdSpecjalu): NonNullable<TrafienieFx['specjal']> {
+    return { id, rzut: this.surface?.wDruzynie ? crypto.randomUUID() : '' };
+  }
   private pokazanoSpecjal = false;
 
   /** Miażdżący cios ciężkiej broni (WALKA.miazdzacy): jaką część życia zabierze ten cios (najczęściej 0). */
@@ -10514,7 +10525,7 @@ export class GameScene extends Phaser.Scene {
     efekty.pekniecia(this, this.player.x, this.player.y + 3, reach);
     this.oprawa?.wstrzas('mocny');
     const landed = this.obszar(now, reach, aim, Math.PI * 2, () => this.rzut(Z.mnoznik, 'fizyczny'),
-      { rodzaj: 'tepe', mocny: true, bohater: true }, (e) => e.daze(now, Z.ogluszenieMs));
+      { specjal: this.nowySpecjal('ziemia'), rodzaj: 'tepe', mocny: true, bohater: true }, (e) => e.daze(now, Z.ogluszenieMs));
     if (landed) { this.wearWeapon(gear.equip.bron); this.practiced('miecz'); }
   }
 
@@ -10529,7 +10540,7 @@ export class GameScene extends Phaser.Scene {
     this.ludzik3d?.atakuj(aim, undefined, 0, { strzal: 'magia' });
     efekty.lodowaFala(this, this.player.x, this.player.y + 2, aim, arc, reach);
     const landed = this.obszar(now, reach, aim, arc, () => shotDamage(weapon, Math.random) * L.mnoznik,
-      { rodzaj: 'magia', mocny: true, bohater: true, zywiol: 'mroz' }, (e) => e.daze(now, L.zamrozenieMs, '❄', 0xbfe8ff));
+      { specjal: this.nowySpecjal('lodowa_fala'), rodzaj: 'magia', mocny: true, bohater: true, zywiol: 'mroz' }, (e) => e.daze(now, L.zamrozenieMs, '❄', 0xbfe8ff));
     if (landed) this.practiced('magia');
   }
 
@@ -10551,7 +10562,7 @@ export class GameScene extends Phaser.Scene {
       const zrodla = losujAtak(weapon);
       return { ile: zrodla.razem * P.mnoznik, zrodla };
     },
-      { rodzaj: 'strzala', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) }, (e) => e.daze(now, P.oszolomienieMs, '💨', 0xe8ecef));
+      { specjal: this.nowySpecjal('parowy'), rodzaj: 'strzala', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) }, (e) => e.daze(now, P.oszolomienieMs, '💨', 0xe8ecef));
     if (landed) this.practiced('luk');
   }
 
@@ -10568,7 +10579,7 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(aim, true);
     this.swingWeapon(aim, true);
     let landed = false;
-    const leechSwing = this.leechSwing();
+    const leechSwing = this.leechSwing(), specjal = this.nowySpecjal('mocny');
     for (const e of [...this.enemies]) {
       if (e.isDead || e.inAir || e.peaceful) continue;
       const dx = e.x - this.player.x, dy = e.y - (this.player.y + 2);
@@ -10578,7 +10589,7 @@ export class GameScene extends Phaser.Scene {
       landed = true;
       const hpPrzed = e.hp;
       const zrodla = losujAtak(undefined);
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * WALKA.mocnyMnoznikLive, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * WALKA.mocnyMnoznikLive, { zrodla, specjal, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, WALKA.miecz.ogluszenieMs);
     }
     if (landed) {
@@ -10594,6 +10605,7 @@ export class GameScene extends Phaser.Scene {
     const aim = Math.atan2(this.player.facing.y, this.player.facing.x);
     const reach = this.swingReach(T.zasieg);
     const arc = (T.katStopnie * Math.PI) / 180;
+    const specjal = this.nowySpecjal('tarcza');
     efekty.falaTarczy(this, this.player.x, this.player.y + 2, aim, arc, reach);
     this.animateMelee(aim, true);
     let landed = false;
@@ -10604,7 +10616,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - aim)) > arc / 2 && Math.hypot(dx, dy) > e.size + 4) continue;
       landed = true;
       const hpPrzed = e.hp;
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * T.mnoznik, { rodzaj: 'tepe', mocny: true, bohater: true })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, meleeDamage(Math.random) * T.mnoznik, { specjal, rodzaj: 'tepe', mocny: true, bohater: true })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, T.ogluszenieMs);
     }
     if (landed) this.practiced('miecz');
@@ -10616,6 +10628,7 @@ export class GameScene extends Phaser.Scene {
     if (!weapon) return;
     const K = WALKA_SPECJALNE.krag;
     const reach = this.swingReach(K.zasieg);
+    const specjal = this.nowySpecjal('krag');
     efekty.falaMagii(this, this.player.x, this.player.y + 2, reach);
     this.animateMelee(Math.atan2(this.player.facing.y, this.player.facing.x), true, true);
     let landed = false;
@@ -10624,7 +10637,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
       const zrodla = losujAtak(weapon);
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * K.mnoznik, { zrodla, rodzaj: 'magia', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) ?? 'magia' })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * K.mnoznik, { zrodla, specjal, rodzaj: 'magia', mocny: true, bohater: true, zywiol: zywiolBroni(weapon.id) ?? 'magia' })) this.onEnemyKilled(e);
     }
     if (landed) this.practiced('magia');
   }
@@ -10637,6 +10650,7 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(aim, true, true);
     this.swingWeapon(aim, true);
     this.falaSwiatla(reach);
+    const specjal = this.nowySpecjal('blask');
     let landed = false;
     for (const e of [...this.enemies]) {
       if (e.isDead || e.inAir || e.peaceful) continue;
@@ -10644,7 +10658,7 @@ export class GameScene extends Phaser.Scene {
       landed = true;
       const hpPrzed = e.hp;
       const rzut = this.rzut(B.mnoznik, 'swiatlo');
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, rzut.ile, { zrodla: rzut.zrodla, rodzaj: 'ostrze', mocny: true, bohater: true, zywiol: 'swiatlo' })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, rzut.ile, { zrodla: rzut.zrodla, specjal, rodzaj: 'ostrze', mocny: true, bohater: true, zywiol: 'swiatlo' })) this.onEnemyKilled(e);
       else if (e.hp < hpPrzed && !e.heavy) e.daze(now, B.oslepienieMs, '☀', 0xfff3c4);
     }
     if (landed) {
@@ -10675,6 +10689,7 @@ export class GameScene extends Phaser.Scene {
   private lancuchPiorunow(from: Enemy, cios: number, L: { skoki: number; mnoznik: number; zasiegW: number }, now: number) {
     const trafieni = new Set<Enemy>([from]);
     let x = from.x, y = from.y - 6, dmg = cios;
+    const { id, rzut } = this.nowySpecjal('lancuch');
     for (let i = 0; i < L.skoki; i++) {
       dmg *= L.mnoznik;
       const zasieg = L.zasiegW * W;
@@ -10683,7 +10698,7 @@ export class GameScene extends Phaser.Scene {
       if (!nast) break;
       trafieni.add(nast);
       this.drawArc(x, y, nast.x, nast.y - 6);
-      if (nast.hit(new Phaser.Math.Vector2(x, y), now, dmg, { rodzaj: 'magia', bohater: true, zywiol: 'piorun' })) this.onEnemyKilled(nast);
+      if (nast.hit(new Phaser.Math.Vector2(x, y), now, dmg, { specjal: { id, rzut, czesc: i + 1 }, rodzaj: 'magia', bohater: true, zywiol: 'piorun' })) this.onEnemyKilled(nast);
       x = nast.x; y = nast.y - 6;
     }
     if (trafieni.size > 1) this.practiced('magia');
@@ -10727,13 +10742,13 @@ export class GameScene extends Phaser.Scene {
     this.animateMelee(Math.atan2(this.player.facing.y, this.player.facing.x), true, true);
     this.swingWeapon(Math.atan2(this.player.facing.y, this.player.facing.x), true);
     let landed = false;
-    const leechSwing = this.leechSwing();
+    const leechSwing = this.leechSwing(), specjal = this.nowySpecjal('zamach');
     for (const e of [...this.enemies]) {
       if (e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - this.player.x, e.y - (this.player.y + 2)) > reach + e.size) continue;
       landed = true;
       const zrodla = losujAtak(undefined);
-      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * Z.mnoznik, { zrodla, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, zrodla.razem * Z.mnoznik, { zrodla, specjal, rodzaj: rodzajCiosu(), mocny: true, bohater: true, leechSwing, zywiol: zywiolBroni() })) this.onEnemyKilled(e);
     }
     if (landed) {
       this.wearWeapon(gear.equip.bron);
@@ -10785,7 +10800,7 @@ export class GameScene extends Phaser.Scene {
     this.practiced(skill);
     if (Math.random() >= hitChance(skill, false, session.level.celnosc + gearAimBonus() - this.pechKlatwy())) { this.missText(foe.x, foe.y, foe.kind.scale); return; }
     const dmg = shotDamage(weapon, Math.random) * WALKA.bliskiMnoznik;
-    if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
+    if (foe.hit(new Phaser.Math.Vector2(this.player.x, this.player.y), now, dmg, { specjal: this.nowySpecjal('kolba'), rodzaj: 'tepe', bohater: true })) this.onEnemyKilled(foe);
   }
 
   /**
@@ -10905,6 +10920,7 @@ export class GameScene extends Phaser.Scene {
     this.shots.push({ zrodla, sprite, naciag, szybkiLuk, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
       vx: dir.x * speed, vy: dir.y * speed, left: range, damage: zrodla.razem * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
+      specjal: this.specjalStrzalu, udzial: this.specjalStrzalu ? undefined : sila * (this.bliskiZasieg ? WALKA.bliskiMnoznik : 1),
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
       smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined,
       strzala: ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne) ? ammo : undefined });
@@ -10921,7 +10937,7 @@ export class GameScene extends Phaser.Scene {
       if (e === bezposredni || e.isDead || e.inAir || e.peaceful) continue;
       if (Math.hypot(e.x - shot.x, (e.y - shot.y) * 1.4) > r + e.size) continue;
       landed = true;
-      if (e.hit(new Phaser.Math.Vector2(shot.x, shot.y), now, shot.damage * K.obszar, { rodzaj: 'magia', mocny: true, bohater: true, zywiol: 'ogien' })) this.onEnemyKilled(e);
+      if (e.hit(new Phaser.Math.Vector2(shot.x, shot.y), now, shot.damage * K.obszar, { specjal: shot.specjal && { ...shot.specjal, czesc: 1 }, rodzaj: 'magia', mocny: true, bohater: true, zywiol: 'ogien' })) this.onEnemyKilled(e);
     }
     if (landed) this.practiced('magia');
   }
@@ -10966,7 +10982,7 @@ export class GameScene extends Phaser.Scene {
           const imb = imbueOf(shot.weapon)?.e;
           // In a party fight the server rolls its own critical (docs/sql/party_krytyki_153.sql).
           const krytyk = shot.skill === 'luk' && !foe.cwiczebny && !foe.partyHit && Math.random() < szansaKrytyku(shot.weapon);
-          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla };
+          const fx = { rodzaj: shot.skill === 'magia' ? 'magia' as const : 'strzala' as const, mocny: shot.strong, krytyk, bohater: true, zywiol: shot.zywiol, zrodla: shot.zrodla, specjal: shot.specjal, udzial: shot.udzial };
           const hpPrzed = foe.hp;
           const dmg = shot.wybuch ? shot.damage * WALKA_SPECJALNE.kulaOgnia.bezposrednio : shot.damage * this.essenceBoost(imb, foe) * (krytyk ? WALKA.luk.krytyk.mnoznik : 1);
           if (foe.hit(new Phaser.Math.Vector2(shot.originX, shot.originY), now, dmg, fx)) this.onEnemyKilled(foe);
