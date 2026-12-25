@@ -2,7 +2,7 @@
 
 - **Zlecił:** właściciel, 25 XII 2026: „Walki drużynowe jak najbardziej mają uwzględniać te same statystyki”; „Niech bije jak kijek, 4–6, dopisz to i możesz zrobić lokalnie ale bez scalania. To scalenie i deploy czeka na gpt”.
 - **Autor:** Claude. **Gałąź:** `claude/great-archimedes-kais5l`, ta sama co `claude-20261224-zywioly-broni.md`; scal razem.
-- **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono, na wspólnej bazie nic nie uruchomiono (tylko odczyt).
+- **Status:** GOTOWE DO SCALENIA, ale tylko razem z całą gałęzią. Całość (cztery części, jedno wydanie) i kolejność skryptów: `claude-20261225-zadanie-druzyna-wrogowie.md`. Nic nie wdrożono, na wspólnej bazie nic nie uruchomiono (tylko odczyt).
 
 ## Dla gracza
 
@@ -34,7 +34,7 @@
 ## Kolejność wydania
 
 1. Kopia trzech żywych funkcji (`pg_get_functiondef`): `combat_roll`, `combat_special`, `party_combat_d04`.
-2. `party_zywioly.sql`, potem `party_jak_solo.sql`, potem `party_ataki.sql` (`claude-20261225-zadanie-druzyna-ataki.md`).
+2. `party_zywioly.sql`, potem `party_jak_solo.sql`, potem `party_ataki.sql` (`claude-20261225-zadanie-druzyna-ataki.md`), na końcu `party_wrogowie.sql` (`claude-20261225-zadanie-druzyna-wrogowie.md`).
 3. Od razu publikacja gry. Między krokiem 2 a 3 obecna gra różni się od drużyny tylko dla czterech magicznych broni i broni zepsutej.
 
 Drugi skrypt porównuje te trzy funkcje co do znaku z oczekiwanymi i przy każdej różnicy przerywa bez zmian. 25 XII żywe wersje były identyczne z lokalną kopią, na której go sprawdzono.

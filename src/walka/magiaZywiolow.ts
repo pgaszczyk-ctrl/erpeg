@@ -63,7 +63,11 @@ export class MagiaZywiolow {
     this.skoki = [];
   }
 
-  pali(s: Slime) { return this.plomienie.has(s); }
+  pali(s: Slime) { return this.plomienie.has(s) || this.scene.time.now < (this.obce.get(s) ?? 0); }
+
+  /** Lit by a friend in the party: only the picture, the server counts his flame. */
+  private obce = new WeakMap<Slime, number>();
+  obcyPlomien(s: Slime, do_: number) { if (!NIEPALNE.includes(s.kindId)) this.obce.set(s, do_); }
 
   private zwolnij(s: Slime, now: number, ms: number, mnoz: number) {
     s.ruchMnoz = now < s.ruchDo ? Math.min(s.ruchMnoz, mnoz) : mnoz;
@@ -276,7 +280,7 @@ export class MagiaZywiolow {
       if (s.isDead || !s.active || !s.visible) continue;
       const c = this.cialo(s), seed = (s.x * 0.37 + s.y * 0.61) | 0;
       const lodNa = now < s.unieruchomionyDo, szronNa = !lodNa && now < s.ruchDo && s.ruchMnoz <= M.lod.zwolnienieRuch + 0.01 && !(now < s.atakDo);
-      const pali = this.plomienie.has(s), stun = now < (this.pradDo.get(s) ?? 0), iskrzy = now < s.atakDo || stun;
+      const pali = this.pali(s), stun = now < (this.pradDo.get(s) ?? 0), iskrzy = now < s.atakDo || stun;
       if (lodNa || szronNa || pali || iskrzy) zywe.add(s);
       const n = this.nakladki.get(s) ?? {};
       this.nakladki.set(s, n);
@@ -291,8 +295,8 @@ export class MagiaZywiolow {
       }
       if (pali) {
         n.blask = this.kopia(s, n.blask, 1.07, -0.01, 0xff8a2e, 0.18 + 0.08 * Math.sin(now / 70 + seed), true); // warm rim just round its outline
-        const p = this.plomienie.get(s)!;
-        this.plomienNaCiele(g, c, now, (p.do - now) / p.czas, seed, s.flipX);
+        const p = this.plomienie.get(s) ?? { do: this.obce.get(s)!, czas: M.ogien.paliMs };
+        this.plomienNaCiele(g, c, now, Math.min(1, (p.do - now) / p.czas), seed, s.flipX);
         this.swiatlo(c.x, c.feet - c.h * 0.3, 26, 0xff9a40, ciemno, now, seed);
       } else this.zdejmij(s, 'blask');
       if (iskrzy) {

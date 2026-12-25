@@ -59,16 +59,22 @@ await db.exec("alter table party_d02_private.combat_credit add column if not exi
 await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
 for(const file of ['party_combat_przed_153','party_krytyki_153'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
-if(process.env.PARTY_PODZIEMIA||process.env.PARTY_ATAKI)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
+// The four migrations of this release: with PARTY_ATAKI, PARTY_WROGOWIE, or NOWY=1 for any other run. PRZED=1 = without the last two, PRZED=2 = without the last.
+const nowy=!!(process.env.NOWY||process.env.PARTY_ATAKI||process.env.PARTY_WROGOWIE), przed=process.env.PRZED;
+if(process.env.PARTY_PODZIEMIA||nowy)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
 const zapisy={};
-// PARTY_ATAKI=1: special attacks (docs/sql/party_ataki.sql); PRZED=1 = the new game on a server without that migration.
-const jakSolo=!!(process.env.PARTY_JAK_SOLO||process.env.PARTY_ATAKI);
+const jakSolo=!!(process.env.PARTY_JAK_SOLO||nowy);
 if(jakSolo){
   // This fixture lacks healing.sql, so the migration's check of exact versions is skipped here (party-jak-solo.mjs covers it).
   await db.exec('create table public.game_settings(k text primary key,v numeric)');
   await db.exec(fs.readFileSync('docs/sql/party_zywioly.sql','utf8'));
   await db.exec(fs.readFileSync('docs/sql/party_jak_solo.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
-  if(process.env.PARTY_ATAKI&&!process.env.PRZED)await db.exec(fs.readFileSync('docs/sql/party_ataki.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
+  const bezKontroli=f=>db.exec(fs.readFileSync('docs/sql/'+f+'.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
+  if(nowy && przed!=='1')await bezKontroli('party_ataki');
+  if(nowy && !przed){
+    await db.exec('create unlogged table party_d02_private.aid_strike(life uuid references party_d02_private.combat_foe(life) on delete cascade,seq bigint,seat bigint,amount numeric,at_time timestamptz,primary key(life,seq))');
+    await bezKontroli('party_wrogowie');
+  }
   await db.exec('create view public.party_save_view as select name,save from public.players; grant select on public.party_save_view to anon');
 }
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
@@ -191,7 +197,7 @@ async function login(name,url,mobile) {
     if (['heartbeat','logout','log_error','save_game_v2'].includes(fn)) json=true;
     if(jakSolo&&fn==='save_game_v2'){
       const q=r.request().postDataJSON();zapisy[name]=(zapisy[name]??0)+1;
-      await db.exec('reset role');await db.query('update public.players set save=$2,exp=$3 where token=$1',[q.p_token,JSON.stringify(q.p_save),process.env.PARTY_ATAKI?String(q.p_exp):'0']);await db.exec('set role anon');
+      await db.exec('reset role');await db.query('update public.players set save=$2,exp=$3 where token=$1',[q.p_token,JSON.stringify(q.p_save),nowy&&!process.env.PARTY_JAK_SOLO?String(q.p_exp):'0']);await db.exec('set role anon');
     }
     if(astral&&fn==='save_game_v2'){
       const q=r.request().postDataJSON();
@@ -345,7 +351,12 @@ async function check() {
       return;
     }
     if(process.env.PARTY_ATAKI){
-      await (await import('./party-ataki-browser.mjs')).ataki(a,b,shot,db,!!process.env.PRZED);
+      await (await import('./party-ataki-browser.mjs')).ataki(a,b,shot,db,przed==='1');
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.PARTY_WROGOWIE){
+      await (await import('./party-wrogowie-browser.mjs')).wrogowie(a,b,shot,db,przed);
       assert.deepEqual(errors,[]);
       return;
     }

@@ -2,7 +2,7 @@
 
 - **Zlecił:** właściciel, 25 XII 2026: „No to serwer też musi poznać tę ataki. Przygotuj zmiany lokalnie na gałęzi w taki sposób, żeby potem GPT scalił i wdrożył”.
 - **Autor:** Claude. **Gałąź:** `claude/great-archimedes-kais5l`, ta sama co `claude-20261224-zywioly-broni.md` i `claude-20261225-zadanie-druzyna-jak-solo.md`. Scal razem, to jedno wydanie.
-- **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono, na wspólnej bazie nic nie uruchomiono (tylko odczyt: wersje funkcji są takie same jak w lokalnej kopii).
+- **Status:** GOTOWE DO SCALENIA, ale tylko razem z całą gałęzią. Całość (cztery części, jedno wydanie) i kolejność skryptów: `claude-20261225-zadanie-druzyna-wrogowie.md`. Nic nie wdrożono, na wspólnej bazie nic nie uruchomiono (tylko odczyt: wersje funkcji są takie same jak w lokalnej kopii).
 
 ## Dla gracza
 
@@ -34,7 +34,7 @@ W drużynie atak specjalny, spowolnienie i ogłuszenie działają tak jak solo.
 ## Kolejność wydania
 
 1. Kopia żywych funkcji (`pg_get_functiondef`): `combat_roll`, `combat_special`, `combat_tick`, `party_combat_d04`.
-2. `party_zywioly.sql`, `party_jak_solo.sql`, `party_ataki.sql`, w tej kolejności.
+2. `party_zywioly.sql`, `party_jak_solo.sql`, `party_ataki.sql`, `party_wrogowie.sql`, w tej kolejności.
 3. Od razu publikacja gry.
 
 - Skrypt porównuje funkcje co do znaku i przy każdej różnicy przerywa bez zmian. Jeśli ktoś je zmienił, przenieś jego zmianę do skryptu, nie wyłączaj kontroli.
@@ -53,9 +53,7 @@ W drużynie atak specjalny, spowolnienie i ogłuszenie działają tak jak solo.
 
 ## Co zostaje inaczej
 
-- Na ulicy serwer nie zna budynków, więc odrzucony wróg może na chwilę stanąć w ścianie; zaraz wraca do gracza. Tak samo chodził już wcześniej.
-- Płomieni na wrogu podpalonym przez kolegę nie widać, obrażenia się liczą.
-- Zachowania wrogów (pancerz, kopiec, odsłonięcie po szarży) w drużynie nie ma, bo wrogami rusza serwer. Ta zmiana ich nie dodaje.
+- Budynki na ulicy, płomienie kolegi i zachowania wrogów dodaje `claude-20261225-zadanie-druzyna-wrogowie.md`.
 - Poza grupami solo liczy obie bronie żywiołem głównej ręki; serwer zawsze osobno.
 
 Nie sprawdzono: prawdziwego telefonu i żywej bazy.

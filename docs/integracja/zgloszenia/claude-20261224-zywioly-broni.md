@@ -4,7 +4,7 @@
 - **Gałąź:** `claude/great-archimedes-kais5l`
 - **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced`, `e1af6a0d3b1e74ac982d1ad67b608e59ba4aa13c` (razem; dalsze commity: opisy i łatka oraz osobna zmiana z `claude-20261225-zadanie-druzyna-jak-solo.md`; scal całą gałąź; próbna nazwa „Tesli” została wycofana)
 - **Baza i wspólny przodek:** `claude/bold-gauss-peehzd` @ `4cecadda98cf103095ddd2cbb55b11352e4b8f75`
-- **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono. `PRODUKCJA`, `produkcja/` i `src/version.ts` bez zmian.
+- **Status:** GOTOWE DO SCALENIA, ale tylko razem z całą gałęzią. Całość (cztery części, jedno wydanie) i kolejność skryptów: `claude-20261225-zadanie-druzyna-wrogowie.md`. Nic nie wdrożono. `PRODUKCJA`, `produkcja/` i `src/version.ts` bez zmian.
 
 ## Dla gracza
 

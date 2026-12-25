@@ -6,7 +6,8 @@ import path from 'node:path';
 const root = path.resolve('work/ataki-modules'), seen = new Set();
 function compile(file) {
   if (seen.has(file)) return; seen.add(file);
-  const js = stripTypeScriptTypes(readFileSync(file, 'utf8'), { mode: 'transform' }).replaceAll('import.meta.env.VITE_TEST', "'1'")
+  // content/lowiska.ts asks whether the live fight is on; that one line would pull in the whole game.
+  const js = stripTypeScriptTypes(readFileSync(file, 'utf8').replace("import { live } from '../walka/live';", 'const live = () => true;'), { mode: 'transform' }).replaceAll('import.meta.env.VITE_TEST', "'1'")
     .replace(/((?:from|import)\s*['"])(\.[^'"]+)(['"])/g, (_, a, b, c) => {
       const p = path.resolve(path.dirname(file), b), index = existsSync(path.join(p, 'index.ts'));
       compile(index ? path.join(p, 'index.ts') : p + '.ts'); return a + b + (index ? '/index.js' : '.js') + c;

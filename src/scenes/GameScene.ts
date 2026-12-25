@@ -5158,6 +5158,18 @@ export class GameScene extends Phaser.Scene {
       },
       wygrana:()=>this.game.events.emit('victory'),
       blysk:(s,co)=>this.magia?.blysk(s,co),
+      plonie:(s,doMs)=>this.magia?.obcyPlomien(s,doMs),
+      sciana:(x,y)=>this.city.isBlocked(x,y)||this.landmarks.blocked(x,y),
+      umysl:(s,profil,oslab,cios)=>{
+        // Ta sama walka co solo: trafienie, pancerz bohatera, sieci i kałuże liczy gra tego gracza. Pomocników przysyła serwer, łupu nikt nie kradnie.
+        const h=this.wilkHost(()=>cios().pow);
+        return new StworAI({...h,oderwij:undefined,lupy:undefined,rezerwuj:()=>true,zwolnij:()=>{},hurt:(from,obrazenie,fizyczne)=>{
+          if(s.wychodzi || this.player.level || this.przyStalym(this.player.x,this.player.y) || (profil.rodzinnyUcieka && session.level.wiek<=6))return;
+          const before=this.player.hp,{life,seq}=cios();
+          h.hurt(from,obrazenie,fizyczne);
+          if(this.player.hp<before)this.events.emit('aid-wound',life,seq,before-this.player.hp);
+        }},s,{x:s.x,y:s.y,r:1e9},profil,{oslab});
+      },
       rozstaw:(m,ile)=>rozstawWyjscie(this.wejscieM(m),ile,punktSpotkania(m),this.wolnePrzyWejsciu,this.player),
       przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
       wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),

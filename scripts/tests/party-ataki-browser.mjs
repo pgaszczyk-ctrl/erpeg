@@ -21,7 +21,7 @@ export async function ataki(a, b, shot, db, przed) {
     setInterval(() => foes.forEach((f) => { const t = s.time.now; if (f.unieruchomionyDo > t) widziane.add('root'); if (f.ruchDo > t) widziane.add('slow'); }), 30);
   })));
   for (let i = 0; i < 100 && !(await a.evaluate(() => foes.every((f) => __game.scene.getScene('game').surface.bodies.get(f)?.life))); i++) await a.waitForTimeout(200);
-  const nowe = async () => { await db.exec("reset role; update party_d02_private.combat_foe set hp=9000,maximum=9000,mode='idle',pos=origin where death is null; delete from party_d02_private.combat_hit; update party_d02_private.combat_clock set ready=0; set role anon"); if (!przed) await sql('update party_d02_private.combat_clock set special_ready=0'); };
+  const nowe = async (ms) => { /* they stand still until the attack: here only the hero's attacks matter */ await db.exec(`reset role; update party_d02_private.combat_foe set hp=9000,maximum=9000,mode='idle',pos=origin${przed ? '' : ',act=null,stun=extract(epoch from clock_timestamp())*1000+' + ms} where death is null; delete from party_d02_private.combat_hit; update party_d02_private.combat_clock set ready=0; set role anon`); if (!przed) await sql('update party_d02_private.combat_clock set special_ready=0'); };
   const bledy = [];
   for (const c of PROBY) {
     // A new weapon must reach the server by itself, right before the attack.
@@ -29,11 +29,11 @@ export async function ataki(a, b, shot, db, przed) {
     if (!c.odRazu) await a.evaluate((c) => zaloz(c), c);
     let traf = [], widac;
     for (let proba = 0; proba < 4 && traf.length < c.ilu; proba++) {
-      await nowe(); await a.waitForTimeout(700);
+      await nowe(c.odRazu ? 1800 : 900); await a.waitForTimeout(700);
       await Promise.all([a, b].map((p) => p.evaluate(() => { ciosy.length = 0; widziane.clear(); })));
       if (c.odRazu) { await a.evaluate(() => zaloz({ bron: 'kijek' })); await a.waitForTimeout(900); }
       const gra = await a.evaluate((c) => { if (c.odRazu) zaloz(c); const s = __game.scene.getScene('game'); s.player.setPosition(13311, 4925); s.player.facing.set(1, 0); s.player.zadyszkaDo = 0; s.atakOburacz = false; const u = s.umiejetnosc().id; __zasoby.s = __zasoby.m = 200; __zasoby.mocnyAt = -99; s.specjalny(s.time.now); return u; }, c);
-      assert.equal(gra, c.id); await a.waitForTimeout(2300);
+      assert.equal(gra, c.id); await a.waitForTimeout(2300); await a.waitForFunction(() => ciosy.length, null, { timeout: 3000 }).catch(() => {});
       traf = await sql(`select ${przed ? "hit_type as skill,'' as c" : 'skill,cast_id::text c'},life::text,amount::float from party_d02_private.combat_hit where hit_type not in ('burn','bleed') order by ms`);
       widac = await Promise.all([a, b].map((p) => p.evaluate(() => ({ ciosy: ciosy.slice(), widziane: [...widziane] }))));
     }

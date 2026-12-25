@@ -9,6 +9,8 @@ export async function fight(a,b,shot,network,db) {
     s.player.setPosition(x-5,y);
     s.player.ochronaM=0;
     s.player.heal(100);
+    // The boss fights back (party_wrogowie.sql); this test is about hits and credit, so nobody may end up in the hospital.
+    if(!window.zdrowy){window.zdrowy=true;const h=s.player.hurt.bind(s.player);s.player.hurt=(...r)=>{s.player.heal(1000);return h(...r)}}
     const e=s.spawnEnemy(x,y,undefined,kind,true);
     e.grupaUliczna=true;
     e.setData('worldSlot',['fixture',id]);
@@ -30,6 +32,7 @@ export async function fight(a,b,shot,network,db) {
       kills:(__session.stats.kills[e.kindId]??0)-kills,fps:Math.round(__game.loop.actualFps)};
   });
   const pair=()=>Promise.all([a,b].map(state));
+  await Promise.all([a,b].map(p=>p.evaluate(()=>{window.S0=()=>__game.scene.getScene('game')})));
   const until=async (check,label)=>{
     let v;
     for(let i=0;i<80;i++){
@@ -37,6 +40,8 @@ export async function fight(a,b,shot,network,db) {
       if(check(...v)) return v;
       await a.waitForTimeout(150);
     }
+    console.log('stan',await Promise.all([a,b].map(p=>p.evaluate(()=>({paused:__game.scene.isPaused('game'),loop:__game.loop.running,hidden:document.hidden,hp:S0().player.hp,due:[...S0().surface.groups.values()].map(g=>Math.round(g.due-performance.now())),busy:S0().surface.busy,retry:Math.round(S0().surface.retry-performance.now()),okna:[...document.body.children].filter(e=>e.offsetParent!==null||getComputedStyle(e).position==='fixed').map(e=>e.id+'|'+(e.innerText||'').slice(0,90)).join(' ; ')})))));
+    await shot(a,'blad-PC').catch(()=>{});await shot(b,'blad-phone').catch(()=>{});
     throw Error(label+' '+JSON.stringify(v.map(({life,...rest})=>rest)));
   };
   await Promise.all([a,b].map(p=>spawn(p)));

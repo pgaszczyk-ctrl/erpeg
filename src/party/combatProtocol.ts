@@ -9,9 +9,15 @@ export type Effect = 'normal'|'heavy'|'sweep'|'bleed'|'burn'|'special';
 /** A special attack the server counts itself: `cast` = one use, shared by everyone it strikes; `part` see TrafienieFx.specjal. */
 export type Special = { skill: string; cast: string; part?: number };
 /** What holds the enemy now, ends in the server's clock (docs/sql/party_ataki.sql). */
-export type FoeEffects = { held?: number; daze?: number; mark?: string | null; root?: number; slow?: number; slowBy?: number; shock?: number; shockBy?: number };
+export type FoeEffects = { held?: number; daze?: number; mark?: string | null; root?: number; slow?: number; slowBy?: number; shock?: number; shockBy?: number;
+  /** docs/sql/party_wrogowie.sql: armour (until, the side it faces), exposed, in flames, under ground, still a mound. */
+  shell?: number; shellAt?: number; open?: number; burn?: number; under?: true; mimic?: true };
+/** The attack the server chose: `at` its start, `hit` the blow; from where, at what point (`lock` = fixed now), where a run ends; `cut` = stunned out of it. */
+export type EnemyAct = { seq: number; a: string; at: number; hit: number; lat: number; lon: number; aLat: number; aLon: number; tLat?: number; tLon?: number; pow: number; lock?: true; cut?: true };
+/** The street round a fight, 80 × 80 cells of 2 m, north-west corner first: 1 = free. */
+export type PlanUlicy = { w: number; h: number; lat: number; lon: number; dlat: number; dlon: number; bits: string };
 export type CombatCommand = CombatScope & (
-  | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[]; cave?: PlanPoziomu } & CombatPoint)
+  | ({ op: 'start'; wave: CombatWave; grate?:true; enemies: CombatSpawn[]; cave?: PlanPoziomu; walls?: PlanUlicy } & CombatPoint)
   | { op: 'read' | 'reset' }
   | ({ op: 'hit'; effect?:Effect; power?: number; lifeId: string; actionId: string; at: number } & Partial<Special>)
 );
@@ -23,6 +29,8 @@ export type CombatEnemy = CombatSpawn & {
   deathId: string | null; eligible: boolean;
   /** Missing = a server without party_ataki.sql. */
   fx?: FoeEffects;
+  /** Missing = a server without party_wrogowie.sql; null = it has not attacked yet. */
+  act?: EnemyAct | null;
 };
 export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;
