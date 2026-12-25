@@ -2,10 +2,11 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { CUDA } from '../../src/content/cudaSwiata';
 import { WIELKIE_WODOSPADY } from '../../src/content/wielkieWodospady';
-import { WIDOKI, WIDOKI_TERENU, maTeren, rysunkiWidoku } from '../../src/content/widoki';
+import { kadrZeStrony, WIDOKI_TERENU, maTeren, rysunkiWidoku } from '../../src/content/widoki';
 import { czytajRysunek } from '../../src/gen/rysunekBin';
 import { nowy } from '../../src/gen/wspolne';
 import { PANORAMA_MS, PUSTY_TEREN, czytajWidok, kameraTerenu, przygotujTeren, rysujTeren } from '../../src/gen/widokTerenu';
+const STR = Number(process.env.STRONA ?? 0);
 const [cz, n] = [Number(process.argv[2] ?? 0), Number(process.argv[3] ?? 1)], ids = Object.keys(WIDOKI);
 const zle: string[] = []; let sprawdzone = 0;
 const wodospady = new Set(Object.keys(WIELKIE_WODOSPADY));
@@ -15,7 +16,7 @@ const lista = CUDA.map((c) => c.id).filter((i) => WIDOKI_TERENU.has(i)).filter((
 const plik = (p: string) => { if (!existsSync(p)) throw new Error(`brak ${p}`); return new Uint8Array(readFileSync(p)); };
 const boh = nowy(8, 8);
 for (const id of lista) try {
-  const k = WIDOKI[id] ?? {}, rys = Object.fromEntries(rysunkiWidoku(k).map((r) => [r, czytajRysunek(plik(`public/widoki/rys/${r}.bin`))]));
+  const k = kadrZeStrony(id, STR), rys = Object.fromEntries(rysunkiWidoku(k).map((r) => [r, czytajRysunek(plik(`public/widoki/rys/${r}.bin`))]));
   const s = przygotujTeren(maTeren(id) ? czytajWidok(plik(`public/widoki/${id}.bin`)) : PUSTY_TEREN, k, boh, 1, undefined, 'zwykla', 5, [], [], rys);
   for (const [w, h, t] of [[320, 180, PANORAMA_MS], [627, 290, 5200]] as const) {
     const o = nowy(w, h); rysujTeren(o, s, kameraTerenu(s, t), t);

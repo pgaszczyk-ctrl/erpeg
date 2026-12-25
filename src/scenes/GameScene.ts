@@ -2493,17 +2493,20 @@ export class GameScene extends Phaser.Scene {
   private wPanoramie = false;
   private panoramaWzrok = 0;
   private panorama(ms: number, walka: boolean) {
-    const cam = this.cameras.main, w = walka || hold.active || this.witam ? null : this.wielkieWodospady?.panorama;
+    const cam = this.cameras.main, wolne = !(walka || hold.active || this.witam), k = wolne ? this.kadrCudu : undefined, w = wolne ? this.wielkieWodospady?.panorama : null;
     const relief = this.kameraTerenu?.relief;
     if (relief) {
       const ll = this.city.toLatLon(this.player.x, this.player.y);
       relief.moc = w ? 0.25 : Math.abs(ll.lat) < 23.5 ? 0.45 : maFlore(this.city) ? 0.6 : 1;
     }
-    if (!w && !this.wPanoramie) return false;
+    if (!w && !k && !this.wPanoramie) return false;
     const siatka = WYGLAD_09 ? GEN_DOTS : 1, short = Math.min(this.scale.width, this.scale.height) / OSTROSC;
     const zwykly = zoomZPrzyblizeniem(Math.max(2, Math.floor(short / 176)) * OSTROSC, siatka);
-    const cel = w ? Math.min(zwykly, Math.max(siatka, Math.round(cam.height / (w.wys + 70) / siatka) * siatka)) : zwykly;
-    this.wPanoramie = !!w || Math.abs(cam.zoomX - cel) > 0.02;
+    // Duży cud z daleka: cała bryła i bohater, ale najwyżej tyle mapy, ile zdąży się namalować.
+    const cel = k ? Math.min(zwykly, Math.max(siatka, Math.ceil(Math.max(cam.width / 940, cam.height / 660) / siatka) * siatka, Math.floor(Math.min(cam.width / (k.x1 - k.x0 + 30), cam.height / (k.y1 - k.y0 + 40)) / siatka) * siatka))
+      : w ? Math.min(zwykly, Math.max(siatka, Math.round(cam.height / (w.wys + 70) / siatka) * siatka)) : zwykly;
+    this.kadrZoom = cel;
+    this.wPanoramie = !!w || !!k || Math.abs(cam.zoomX - cel) > 0.02;
     if (!this.wPanoramie) { this.fitZoom(); this.wzrokOdNowa(); return true; }
     if (Math.abs(cam.zoomX - cel) > 0.02) {
       const z = cam.zoomX + (cel - cam.zoomX) * (1 - Math.exp(-Math.min(60, ms) / 420)), g = Math.abs(z - cel) < 0.03 ? cel : z;
@@ -2511,6 +2514,17 @@ export class GameScene extends Phaser.Scene {
       if (g === cel || this.time.now - this.panoramaWzrok > 260) { this.panoramaWzrok = this.time.now; this.wzrokOdNowa(); }
     }
     return true;
+  }
+
+  /** Kadr dużego cudu przy pierwszym dojściu (px mapy); bohater zostaje na ekranie. */
+  private kadrCudu?: { x0: number; y0: number; x1: number; y1: number };
+  private kadrZoom = 0;
+  private kadrujCud() {
+    const r = this.ruch!, k = this.kadrCudu, cam = this.cameras.main, p = this.player;
+    r.podnies = this.wielkieWodospady?.podnies ?? 0; r.naBok = 0;
+    if (!k) return;
+    const w = cam.width / cam.zoomX / 2 - 46, h = cam.height / cam.zoomY / 2 - 52, blisko = (c: number, m: number, d: number) => Math.max(m - d, Math.min(m + d, c));
+    r.naBok = p.x - blisko((k.x0 + k.x1) / 2, p.x, Math.max(0, w)); r.podnies = p.y - blisko((k.y0 + k.y1) / 2, p.y, Math.max(0, h));
   }
 
   private wzrokOdNowa() {
@@ -2851,7 +2865,7 @@ export class GameScene extends Phaser.Scene {
     if (protectedBeforeMove && !this.player.ochronaM) this.hudTimer = 0;
     if (this.pojazd && this.player.x===bx && this.player.y===by) this.naped.stop();
     this.krokAtaku = { x: this.player.x - bx, y: this.player.y - by };
-    if (this.wielkieWodospady && this.ruch) this.ruch.podnies = this.wielkieWodospady.podnies;
+    if (this.ruch) this.kadrujCud();
     this.ruch?.kamera(this.player, dt, this.krokAtaku);
     session.stats.m += Math.hypot(this.player.x - bx, this.player.y - by) / PX_PER_M;
     const podZiemia = !!this.loch;
@@ -8279,9 +8293,18 @@ export class GameScene extends Phaser.Scene {
   /** Pierwsze dojście: chwila spokoju i kamera sama pokazuje całe miejsce. Potem AKCJA „Popatrz” albo Księga wspomnień. */
   private pierwszyWidok(now: number) {
     const w = this.wielkieWodospady?.panorama?.id, id = w ?? (this.nowyCud === this.cudTu && this.nowyCud && !stopaWodospadu(this.nowyCud) ? this.nowyCud : undefined);
-    if (!id || this.widokWToku || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; return; }
+    if (this.widokWToku) { this.widokOd = 0; return; }
+    if (!id || this.inCombat() || this.player.vel.lengthSq() > 1 || this.travelling || this.witam || this.nocleg) { this.widokOd = 0; this.kadrCudu = undefined; return; }
     if (!this.widokOd) { this.widokOd = now; return; }
-    if (now - this.widokOd < 1600) return;
+    if (now - this.widokOd < 900) return;
+    // Najpierw sam świat: kamera odjeżdża z miejsca, w którym stoi bohater, i pokazuje całą budowlę. Potem widok od jego strony.
+    if (!w && now - this.widokOd < 12000 && this.cudaWTerenie?.wczytuje(this.player.x, this.player.y, id)) return;
+    const stoi = w ? null : this.cudaWTerenie?.przyBohaterze(this.player.x, this.player.y, id);
+    if (stoi) {
+      const [a, b, c, d] = stoi.kadr, p = this.player;
+      this.kadrCudu = { x0: Math.min(a, p.x - 20), y0: Math.min(b, p.y - 40), x1: Math.max(a + c, p.x + 20), y1: Math.max(b + d, p.y + 20) };
+      if (now - this.widokOd < 5200 || (Math.abs(this.cameras.main.zoomX - this.kadrZoom) > 0.12 && now - this.widokOd < 11000)) return;
+    } else if (now - this.widokOd < 1600) return;
     this.widokOd = Infinity;
     if (w) try { if (localStorage.getItem(`exp-widok:${w}`)) return; localStorage.setItem(`exp-widok:${w}`, '1'); } catch { return; }
     this.nowyCud = undefined;
@@ -8291,9 +8314,12 @@ export class GameScene extends Phaser.Scene {
   /** „Popatrz” na cud świata (src/ui/widokCudu.ts): świat zasypia, kamera odjeżdża na cały widok. */
   popatrz(id: string) {
     if (this.widokWToku || this.inCombat() || this.player.isDead) return;
+    // Od której strony patrzy (0 = z południa, dalej co 45° ku wschodowi): zostaje w Księdze wspomnień.
+    const s = this.cudaWTerenie?.przyBohaterze(this.player.x, this.player.y, id);
+    if (s) { const k = ((Math.round(Math.atan2(this.player.x - s.x, this.player.y - s.y) / (Math.PI / 4)) % 8) + 8) % 8; if (session.flagi[`cud-strona:${id}`] !== k) { session.flagi[`cud-strona:${id}`] = k; this.zapiszWkrotce(); } }
     const p = this.player;
     p.vel.set(0, 0); p.facing.set(0, -1);
-    const koniec = () => { this.widokWToku = undefined; };
+    const koniec = () => { this.widokWToku = undefined; this.kadrCudu = undefined; };
     let porzuc = () => {};
     this.widokWToku = () => { porzuc(); koniec(); };
     this.events.once('shutdown', () => this.widokWToku?.());
@@ -8302,7 +8328,7 @@ export class GameScene extends Phaser.Scene {
       if (!this.widokWToku) return;
       void import('../ui/widokCudu').then(({ przygotujWidokCudu }) => {
         if (!this.widokWToku) return;
-        porzuc = przygotujWidokCudu(id, strojPostaci(session.look, session.name, gear.equip), Math.max(0.2, this.fogView.daylight), (w) => {
+        porzuc = przygotujWidokCudu(id, strojPostaci(session.look, session.name, gear.equip), Math.max(0.2, this.fogView.daylight), session.flagi[`cud-strona:${id}`] ?? 0, (w) => {
           if (!w) return koniec();
           if (!this.widokWToku || this.inCombat() || p.isDead || !this.scene.isActive()) { w.porzuc(); return koniec(); }
           (this.scene.get('ui') as import('./UIScene').UIScene).openWidok(w);

@@ -43,6 +43,8 @@ try {
   await page.getByRole('button', { name: /▶ Jam/ }).first().click();
   await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 90000 });
   await page.waitForFunction((c) => !c || window.__session.flagi[`cud:${c}`], cud, { timeout: 30000 });
+  // Duża budowla: najpierw kamera w świecie odjeżdża z miejsca bohatera (Z_DALEKA=1 = zrzut).
+  if (process.env.Z_DALEKA) { await page.waitForFunction(() => !!window.__game.scene.getScene('game').kadrCudu, null, { timeout: 60000, polling: 300 }); await page.waitForTimeout(5200); await page.screenshot({ path: `work/widoki/${nazwa}-z-daleka.png` }); }
   // Pierwsze dojście: widok otwiera się sam.
   const okno = page.locator('#widok');
   await okno.waitFor({ timeout: 45000 });

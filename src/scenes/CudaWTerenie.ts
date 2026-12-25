@@ -1,33 +1,24 @@
-// Cuda świata stojące w samym świecie gry (content/cudaWTerenie.ts): jeden duży rysunek sortowany z postaciami po podstawie,
-// jak zabytki i wielkie wodospady. Budowla z mapy znika pod nim (rysunek ją zastępuje), a blokuje tylko sama podstawa.
-// Bohater za rysunkiem = rysunek prześwituje.
+// Cuda świata stojące w samym świecie gry (content/cudaWTerenie.ts): bryły na prawdziwych obrysach z OSM, w rzucie gry.
+// Rysunek dzieli się na pasy głębokości, więc bohater przechodzi między nogami wieży Eiffla czy kolumnami, a to, co wisi mu nad
+// głową, zasłania go i dostaje dookoła niego prześwit – jak wysokie budynki. Budynki z mapy pod spodem znikają.
 import Phaser from 'phaser';
-import { TEREN_MIEJSCA, glebokoscWTerenie } from '../content/cudaWTerenie';
-import { czytajRysunek } from '../gen/rysunekBin';
-import { doCanvas } from '../gen/wspolne';
+import { PRZESWIT_BUDYNKU, POZIOMY } from '../content/budynki';
+import { TEREN_MIEJSCA, wWielokacieP } from '../content/cudaWTerenie';
+import { PAS, czytajCud, type CudNaMapie } from '../gen/cudBin';
+import { hash } from '../gen/wspolne';
 import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import type { MapRenderer } from '../map/MapRenderer';
 import { GEN_DOTS } from '../map/ziemia09';
 import { dodajSiedlisko } from '../siedliska/rejestr';
+import { SKALA_POSTACI } from '../skala';
 
-const ZASIEG_M = 420;
-/** Raz odczytane rysunki (tekstury żyją dłużej niż scena). */
-const RYSUNKI = new Map<string, ReturnType<typeof czytajRysunek>>();
-interface Stoi { id: string; x: number; y: number; szer: number; gl: number; /** Zabudowa zastąpiona rysunkiem: głębokość i szerokość. */ bud?: [number, number]; im?: Phaser.GameObjects.Image; cien?: Phaser.GameObjects.Image; wys: number }
-
-/** Duże cuda na tej mapie bliżej niż r px od punktu. */
-export function cudaWTereniePrzy(city: CityMap, x: number, y: number, r: number): { id: string; x: number; y: number }[] {
-  if (city.loch) return [];
-  const ll = city.toLatLon(x, y), out: { id: string; x: number; y: number }[] = [];
-  if (!Number.isFinite(ll.lat + ll.lon)) return out;
-  for (const id in TEREN_MIEJSCA) {
-    const [la, lo] = TEREN_MIEJSCA[id];
-    if (Math.abs(la - ll.lat) > 0.1 || Math.abs(lo - ll.lon) > 0.25) continue;
-    const p = city.fromLatLon(la, lo);
-    if (Math.hypot(p.x - x, p.y - y) < r) out.push({ id, x: Math.round(p.x), y: Math.round(p.y) });
-  }
-  return out;
-}
+const ZASIEG_M = 330;
+const K = (56 * 0.36 * SKALA_POSTACI * GEN_DOTS) / POZIOMY.wzorBohatera, RO = PRZESWIT_BUDYNKU.promien * K, BR = PRZESWIT_BUDYNKU.brzeg * K, ROZ = PRZESWIT_BUDYNKU.rozciag;
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+/** Raz odczytane rysunki: powrót w to samo miejsce nie czyta ich od nowa (najwyżej trzy ostatnie). */
+const ODCZYTANE = new Map<string, CudNaMapie>();
+interface Pas { im: Phaser.GameObjects.Image; tex: Phaser.Textures.CanvasTexture; px: Uint32Array; w: number; h: number; /** Róg na mapie w px rysunku od środka. */ x: number; y: number; dziura?: [number, number, number, number] }
+interface Stoi { id: string; cud: string; x: number; y: number; r: [number, number, number, number]; strefa: number[][]; pasy: Pas[]; cien?: Phaser.GameObjects.Image; chmury: Phaser.GameObjects.Image[]; wys: number; znak: string; gotowy: boolean; /** Róg i rozmiar całego rysunku (px mapy). */ kadr?: [number, number, number, number]; chmura?: [number, number, number] }
 
 export class CudaWTerenie {
   private stoja = new Map<string, Stoi>();
@@ -39,80 +30,160 @@ export class CudaWTerenie {
     scene.events.once('shutdown', () => this.destroy());
   }
 
-  private zakrywa(b: Building) {
-    const x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2;
-    for (const s of this.przy(x, y, 700)) if (s.bud && Math.abs(x - s.x) < s.bud[1] / 2 + 3 && y < s.y + 3 && y > s.y - s.bud[0] - 3) return true;
-    return false;
-  }
-
-  private przy(x: number, y: number, r: number): Stoi[] {
-    return cudaWTereniePrzy(this.city, x, y, r).map((q) => { const [, , szer, a, b] = TEREN_MIEJSCA[q.id]; return { ...q, szer, bud: a && b ? [a, b] : undefined, gl: glebokoscWTerenie(q.id, szer), wys: 0 }; });
-  }
-
-  /** Podstawa blokuje, a mapa pod nią maluje się bez drzew – jak plac bez konstrukcji. Podstawę wyznacza sam rysunek:
-   * w każdym słupku od najniższego punktu w górę, najwyżej na głębokość `gl` – między baobabami można przejść. */
-  private teren(s: Stoi, o: { w: number; h: number; px: Uint32Array }) {
-    const { x, y, gl } = s, a = s.szer * 0.46, id = `cud:${s.id}:${x}:${y}`, bloki: number[] = [], KR = 8;
-    for (let i = 0; i < o.w; i += KR) {
-      const c = Math.min(o.w - 1, i + (KR >> 1)); let d = o.h - 1; while (d >= 0 && !(o.px[d * o.w + c] >>> 24)) d--;
-      if (d < o.h - gl * GEN_DOTS * 1.4 - 4) continue;
-      let g = d; while (g > 0 && d - g < gl * GEN_DOTS && o.px[(g - 1) * o.w + c] >>> 24) g--;
-      const X = x + (i - o.w / 2) / GEN_DOTS, Y = y - (o.h - d) / GEN_DOTS, wys = Math.min((d - g) / GEN_DOTS, gl), y0 = Y - Math.max(4, wys - 2), n = bloki.length;
-      // Sąsiednie słupki o prawie tej samej podstawie to jeden prostokąt.
-      if (n && bloki[n - 2] === X && Math.abs(bloki[n - 1] - (Y - 2)) < 1.5 && Math.abs(bloki[n - 3] - y0) < 3) bloki[n - 2] = X + KR / GEN_DOTS;
-      else bloki.push(X, y0, X + KR / GEN_DOTS, Y - 2);
+  /** Cuda, których podstawa jest bliżej niż r px od punktu. */
+  private przy(x: number, y: number, r: number) {
+    const out: Stoi[] = []; if (this.city.loch) return out;
+    const ll = this.city.toLatLon(x, y); if (!Number.isFinite(ll.lat + ll.lon)) return out;
+    for (const id in TEREN_MIEJSCA) {
+      const q = TEREN_MIEJSCA[id]; if (Math.abs(q.ll[0] - ll.lat) > 0.05 || Math.abs(q.ll[1] - ll.lon) > 0.12) continue;
+      const p = this.city.fromLatLon(q.ll[0], q.ll[1]), X = Math.round(p.x), Y = Math.round(p.y), dx = Math.max(X + q.r[0] - x, x - X - q.r[2], 0), dy = Math.max(Y + q.r[1] - y, y - Y - q.r[3], 0);
+      if (Math.hypot(dx, dy) < r) out.push({ id, cud: q.cud ?? id, x: X, y: Y, r: q.r, strefa: q.strefa, pasy: [], chmury: [], wys: 0, znak: '', gotowy: false });
     }
-    if (s.bud) for (const b of this.city.buildingsIn({ x0: x - s.bud[1], y0: y - s.bud[0] - 60, x1: x + s.bud[1], y1: y + 10 })) if (this.zakrywa(b)) b.open = true;
+    return out;
+  }
+
+  /** Czy budynek z mapy leży (w większości) pod bryłą: punkty samego obrysu, nie jego prostokąta (podstawa wieży Eiffla to krzyż). */
+  private wynik = new WeakMap<Building, boolean>();
+  private zakrywa(b: Building) {
+    const zn = this.wynik.get(b); if (zn !== undefined) return zn;
+    const L = this.przy((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 140); let w = 0, n = 0;
+    if (L.length && b.rings?.[0]) for (let j = 1; j < 10; j++) for (let i = 1; i < 10; i++) {
+      const x = b.x0 + (b.x1 - b.x0) * i / 10, y = b.y0 + (b.y1 - b.y0) * j / 10; if (!wWielokacieP(b.rings[0] as unknown as number[], x, y)) continue;
+      n++; if (L.some((s) => s.strefa.some((P) => wWielokacieP(P, x - s.x, y - s.y)))) w++;
+    }
+    const t = w * 2 > n; if (b.rings?.[0]) this.wynik.set(b, t); return t;
+  }
+
+  /** Blokuje tylko to, co naprawdę stoi na ziemi; na całej otoczce mapa maluje się bez drzew. */
+  private teren(s: Stoi, c: CudNaMapie) {
+    const { x, y } = s, O = c.opis.otoczka, X = O.filter((_, i) => !(i & 1)), Y = O.filter((_, i) => i & 1);
+    for (const b of this.city.buildingsIn({ x0: x + s.r[0] - 20, y0: y + s.r[1] - 20, x1: x + s.r[2] + 20, y1: y + s.r[3] + 20 })) if (this.zakrywa(b)) b.open = true;
     dodajSiedlisko(this.city, {
-      id, typ: 'oboz', wersja: 1, seed: 1, rozmiar: 'czujka', x, y, obrys: [x - a - 8, y - gl - 8, x + a + 8, y - gl - 8, x + a + 8, y + 26, x - a - 8, y + 26], podstawa: 'brak', drzewa: 0, oczka: [],
-      ramka: { x0: x - a - 20, y0: y - gl - 20, x1: x + a + 20, y1: y + 40 },
-      bramy: [], pale: [], sciany: [], bloki, namioty: [], ognisko: { x, y }, ogniska: [], wieze: [], rekwizyty: [], sciezki: [], spawny: [],
+      id: `cud:${s.id}:${x}:${y}`, typ: 'oboz', wersja: 1, seed: 1, rozmiar: 'czujka', x, y, obrys: O.map((v, i) => v + (i & 1 ? y : x)), podstawa: 'brak', drzewa: 0, oczka: [],
+      ramka: { x0: x + Math.min(...X) - 12, y0: y + Math.min(...Y) - 12, x1: x + Math.max(...X) + 12, y1: y + Math.max(...Y) + 12 },
+      bramy: [], pale: [], sciany: [], bloki: c.opis.bloki.map((v, i) => v + (i & 1 ? y : x)), namioty: [], ognisko: { x, y }, ogniska: [], wieze: [], rekwizyty: [], sciezki: [], spawny: [],
       stwory: { czlonkowie: [], berserk: [], moc: 1, szef: 'wilk', obstawa: 'wilk', ileObstawy: 0 }, jaskinia: null, trudnosc: 0,
     });
   }
 
-  private async postaw(s: Stoi) {
-    const k = `cud-teren:${s.id}`;
-    if (!this.scene.textures.exists(k)) {
-      const r = await fetch(`widoki/teren/${s.id}.bin`).catch(() => null), b = r?.ok ? new Uint8Array(await r.arrayBuffer()) : null;
-      if (!b || b[0] !== 0x78 || this.zniszczone) return;
-      const o = czytajRysunek(b);
-      RYSUNKI.set(s.id, o);
-      if (!this.scene.textures.exists(k)) this.scene.textures.addCanvas(k, doCanvas(o))!.setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
-    if (this.zniszczone || !this.stoja.has(s.id)) return;
-    this.teren(s, RYSUNKI.get(s.id)!);
-    const h = this.scene.textures.get(k).source[0].height;
-    s.wys = h / GEN_DOTS;
-    // Cień na ziemi jak u budynków: ten sam kształt położony na prawo w dół.
-    // Rozstawione szeroko (Stonehenge) cienia pod sobą nie mają: wyszedłby jeden wspólny, oderwany pas.
-    if (s.bud || s.gl < s.szer * 0.4) s.cien = this.scene.add.image(s.x + s.szer * 0.04, s.y - 1, k).setOrigin(0.5, 1).setScale(1 / GEN_DOTS, 0.3 / GEN_DOTS).setTint(0x1e1a24).setTintMode(Phaser.TintModes.FILL).setAlpha(0.34).setFlipY(true).setOrigin(0.5, 0).setDepth(-1e7 + 1);
-    s.im = this.scene.add.image(s.x, s.y, k).setOrigin(0.5, 1).setScale(1 / GEN_DOTS).setDepth(s.y - 3);
+  private plotno(k: string, w: number, h: number, px: Uint32Array) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(new Uint8ClampedArray(px.buffer as ArrayBuffer, px.byteOffset, px.byteLength), w, h), 0, 0);
+    if (this.scene.textures.exists(k)) this.scene.textures.remove(k);
+    const t = this.scene.textures.addCanvas(k, c)!; t.setFilter(Phaser.Textures.FilterMode.NEAREST); return t;
   }
 
-  private zdejmij(s: Stoi) { s.im?.destroy(); s.cien?.destroy(); this.stoja.delete(s.id); }
+  private async postaw(s: Stoi) {
+    let c = ODCZYTANE.get(s.id);
+    if (!c) {
+      const r = await fetch(`widoki/teren/${s.id}.bin`).catch(() => null), q = r?.ok ? czytajCud(new Uint8Array(await r.arrayBuffer())) : null;
+      if (!q) return;
+      ODCZYTANE.set(s.id, c = q); if (ODCZYTANE.size > 3) ODCZYTANE.delete(ODCZYTANE.keys().next().value!);
+    }
+    if (this.zniszczone || this.stoja.get(s.id) !== s) return;
+    this.teren(s, c);
+    const { opis: d, o } = c, n = 256, B = Array.from({ length: n }, () => [1e9, 1e9, -1, -1]);
+    for (let j = 0; j < o.h; j++) for (let i = 0, q = j * o.w; i < o.w; i++, q++) { const p = c.pasy[q]; if (!p) continue; const b = B[p]; if (i < b[0]) b[0] = i; if (i > b[2]) b[2] = i; if (j < b[1]) b[1] = j; if (j > b[3]) b[3] = j; }
+    for (let p = 1; p < n; p++) {
+      const b = B[p]; if (b[2] < 0) continue;
+      const w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, px = new Uint32Array(w * h);
+      for (let j = 0; j < h; j++) for (let i = 0, q = (j + b[1]) * o.w + b[0]; i < w; i++, q++) if (c.pasy[q] === p) px[j * w + i] = o.px[q];
+      const k = `cud-teren:${s.id}:${p}`, tex = this.plotno(k, w, h, px), x = Math.round(d.x0 * GEN_DOTS) + b[0], y = Math.round(d.y0 * GEN_DOTS) + b[1];
+      const im = this.scene.add.image(s.x + x / GEN_DOTS, s.y + y / GEN_DOTS, k).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(s.y + (d.pas0 + p - 1) * PAS + PAS * 0.6);
+      s.pasy.push({ im, tex, px, w, h, x, y });
+    }
+    const cp = new Uint32Array(d.cw * d.ch); for (let i = 0; i < cp.length; i++) if (c.cien[i]) cp[i] = 0xff241a1e;
+    this.plotno(`cud-teren:${s.id}:cien`, d.cw, d.ch, cp);
+    s.cien = this.scene.add.image(s.x + d.cx0, s.y + d.cy0, `cud-teren:${s.id}:cien`).setOrigin(0).setAlpha(0.32).setDepth(-1e7 + 1);
+    s.wys = d.wys; s.kadr = [s.x + d.x0, s.y + d.y0, o.w / GEN_DOTS, o.h / GEN_DOTS]; s.chmura = d.chmura;
+    if (d.chmura) this.chmury(s, d.chmura);
+    s.gotowy = true;
+  }
+
+  /** Szczyt ginie w chmurach: kilka kłębów w pikselach mapy, sunących powoli z wiatrem. */
+  private chmury(s: Stoi, [cx, cy, sz]: [number, number, number]) {
+    for (let v = 0; v < 3; v++) {
+      const k = `cud-chmura:${v}`; if (this.scene.textures.exists(k)) continue;
+      const w = 176 + v * 24, h = 84, px = new Uint32Array(w * h), L = Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [20 + t * (w - 40), 52 - Math.sin(t * Math.PI) * (14 + hash(i, v, 5) * 12), 13 + Math.sin(t * Math.PI) * 13 + hash(i, v, 9) * 5]; });
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        let g = -9, gora = 1e9; for (const [a, b, r] of L) { const e = r - Math.hypot(i - a, (j - b) * 1.15); if (e > g) g = e; if (e > 0) gora = Math.min(gora, b - Math.sqrt(Math.max(0, r * r - (i - a) ** 2)) / 1.15); }
+        if (g <= 0 && !(g > -4 && BAYER[((j & 3) << 2) | (i & 3)] < (g + 4) / 6)) continue;
+        const t = (j - gora) / 34 + (BAYER[((j & 3) << 2) | (i & 3)] - 0.5) * 0.22, q = g <= 0 ? 1 : t < 0.42 ? 0 : t < 0.8 ? 1 : 2, C = [0xfff9ffff, 0xfff2f0e6, 0xffdfd4c6][q];
+        px[j * w + i] = C >>> 0;
+      }
+      this.plotno(k, w, h, px);
+    }
+    for (let i = 0; i < 8; i++) {
+      const im = this.scene.add.image(s.x + cx, s.y + cy, `cud-chmura:${i % 3}`).setScale((1 / GEN_DOTS) * (sz > 60 ? 1.5 : 1)).setDepth(990000 + i).setAlpha(0.94).setFlipX(!!(i & 1));
+      im.setData('q', [cx + (hash(i, 1, 3) - 0.5) * (sz * 1.1 + 30), cy - 10 - (i % 4) * 11 + hash(i, 2, 3) * 8, hash(i, 3, 3) * 6.28]); s.chmury.push(im);
+    }
+  }
+
+  private zdejmij(s: Stoi) {
+    for (const p of s.pasy) { const k = p.im.texture.key; p.im.destroy(); this.scene.textures.remove(k); }
+    if (s.cien) { s.cien.destroy(); this.scene.textures.remove(`cud-teren:${s.id}:cien`); }
+    for (const c of s.chmury) c.destroy();
+    this.stoja.delete(s.id);
+  }
+
+  /** Dziura dookoła bohatera we wszystkim, co stoi albo wisi przed nim. */
+  private przeswit(s: Stoi, px: number, py: number) {
+    const cx = (px - s.x) * GEN_DOTS, cy = (py - 4 - s.y) * GEN_DOTS, znak = `${Math.round(cx / 2)}|${Math.round(cy / 2)}`;
+    if (znak === s.znak) return; s.znak = znak;
+    const przed = s.pasy.filter((p) => p.im.depth > py);
+    const zakryty = przed.some((p) => { let n = 0; for (const [a, b] of [[0, 0], [0, -14], [0, 12], [-9, 0], [9, 0]]) { const i = Math.round(cx + a) - p.x, j = Math.round(cy + b) - p.y; if (i >= 0 && j >= 0 && i < p.w && j < p.h && p.px[j * p.w + i] >>> 24) n++; } return n > 0; });
+    const rx = (RO + BR) * ROZ, ry = RO + BR;
+    for (const p of s.pasy) {
+      const nowa: [number, number, number, number] | undefined = zakryty && p.im.depth > py ? [Math.max(0, Math.floor(cx - rx) - p.x), Math.max(0, Math.floor(cy - ry) - p.y), Math.min(p.w, Math.ceil(cx + rx) - p.x), Math.min(p.h, Math.ceil(cy + ry) - p.y)] : undefined;
+      const jest = nowa && nowa[2] > nowa[0] && nowa[3] > nowa[1] ? nowa : undefined; if (!p.dziura && !jest) continue;
+      if (p.dziura) this.wstaw(p, p.dziura);
+      if (jest) this.wstaw(p, jest, cx - p.x, cy - p.y);
+      p.dziura = jest; p.tex.refresh();
+    }
+  }
+  private wstaw(p: Pas, [a, b, c, d]: [number, number, number, number], lx?: number, ly = 0) {
+    const w = c - a, h = d - b, q = new Uint32Array(w * h);
+    for (let j = 0; j < h; j++) q.set(p.px.subarray((b + j) * p.w + a, (b + j) * p.w + c), j * w);
+    if (lx !== undefined) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const v = q[j * w + i]; if (!(v >>> 24)) continue;
+      const e = Math.hypot((i + a - lx) / ROZ, j + b - ly); if (e < RO || (e < RO + BR && BAYER[((j + b + p.y & 3) << 2) | (i + a + p.x & 3)] < (RO + BR - e) / BR)) q[j * w + i] = (v & 0xffffff | 0x24000000) >>> 0;
+    }
+    p.tex.getContext().putImageData(new ImageData(new Uint8ClampedArray(q.buffer), w, h), a, b);
+  }
 
   update(px: number, py: number, now: number, widok: Phaser.Geom.Rectangle) {
     if (now >= this.szukajOd) {
       this.szukajOd = now + 700;
-      for (const s of this.przy(px, py, ZASIEG_M * PX_PER_M + 200)) {
-        if (this.stoja.has(s.id) || !this.city.ready({ x0: s.x - s.szer / 2, y0: s.y - 200, x1: s.x + s.szer / 2, y1: s.y + 30 })) continue;
-        this.stoja.set(s.id, s);
-        void this.postaw(s);
+      for (const s of this.przy(px, py, ZASIEG_M * PX_PER_M)) {
+        if (this.stoja.has(s.id) || !this.city.ready({ x0: s.x + s.r[0], y0: s.y + s.r[1], x1: s.x + s.r[2], y1: s.y + s.r[3] })) continue;
+        this.stoja.set(s.id, s); void this.postaw(s);
       }
-      for (const s of [...this.stoja.values()]) if (Math.hypot(s.x - px, s.y - py) > ZASIEG_M * PX_PER_M * 1.4 + 400) this.zdejmij(s);
+      for (const s of [...this.stoja.values()]) { const dx = Math.max(s.x + s.r[0] - px, px - s.x - s.r[2], 0), dy = Math.max(s.y + s.r[1] - py, py - s.y - s.r[3], 0); if (Math.hypot(dx, dy) > ZASIEG_M * PX_PER_M * 1.5) this.zdejmij(s); }
     }
     for (const s of this.stoja.values()) {
-      if (!s.im) continue;
-      const widac = widok.x < s.x + s.szer && widok.right > s.x - s.szer && widok.y < s.y + s.wys * 0.4 && widok.bottom > s.y - s.wys;
-      const za = py < s.y - s.gl && py > s.y - s.wys * 0.97 && Math.abs(px - s.x) < s.szer / 2;
-      s.im.setVisible(widac).setAlpha(s.im.alpha + ((za ? 0.34 : 1) - s.im.alpha) * 0.14);
-      s.cien?.setVisible(widac);
+      if (!s.gotowy) continue;
+      for (const p of s.pasy) p.im.setVisible(p.im.x < widok.right && p.im.x + p.w / GEN_DOTS > widok.x && p.im.y < widok.bottom && p.im.y + p.h / GEN_DOTS > widok.y);
+      const k = s.kadr!; if (px > k[0] - 40 && px < k[0] + k[2] + 40 && py > k[1] - 40 && py < k[1] + k[3] + 40) this.przeswit(s, px, py); else if (s.znak) { for (const p of s.pasy) if (p.dziura) { this.wstaw(p, p.dziura); p.dziura = undefined; p.tex.refresh(); } s.znak = ''; }
+      for (const c of s.chmury) { const [a, b, f] = c.getData('q') as number[]; c.setPosition(Math.round((s.x + a + Math.sin(now / 9000 + f) * 14) * GEN_DOTS) / GEN_DOTS, Math.round((s.y + b + Math.sin(now / 5000 + f * 2) * 2) * GEN_DOTS) / GEN_DOTS); }
     }
   }
 
+  /** Czy bryła tego cudu jest tuż obok, ale jeszcze się wczytuje. */
+  wczytuje(px: number, py: number, cud: string) { return this.przy(px, py, 170).some((q) => q.cud === cud && !q.id.startsWith('mastaby') && !this.stoja.get(q.id)?.gotowy); }
+
+  /** Cud, przy którym stoi bohater: środek jego brył i wspólny kadr [x, y, w, h] (px mapy); piramidy to kilka brył, liczy się najbliższa. */
+  przyBohaterze(px: number, py: number, cud: string) {
+    let naj: { x: number; y: number; kadr: [number, number, number, number] } | null = null, od = 170;
+    for (const s of this.stoja.values()) {
+      if (s.cud !== cud || !s.gotowy || s.id.startsWith('mastaby')) continue;
+      const d = Math.hypot(Math.max(s.x + s.r[0] - px, px - s.x - s.r[2], 0), Math.max(s.y + s.r[1] - py, py - s.y - s.r[3], 0));
+      if (d < od) { od = d; naj = { x: s.x + (s.r[0] + s.r[2]) / 2, y: s.y + (s.r[1] + s.r[3]) / 2, kadr: s.kadr! }; }
+    }
+    return naj;
+  }
+
   /** Dla testów. */
-  stan() { return [...this.stoja.values()].map(({ id, x, y, szer, gl, wys, im }) => ({ id, x, y, szer, gl, wys, gotowy: !!im })); }
+  stan() { return [...this.stoja.values()].map(({ id, x, y, r, wys, gotowy, pasy, kadr }) => ({ id, x, y, r, wys, gotowy, pasow: pasy.length, kadr })); }
 
   destroy() { if (this.zniszczone) return; this.zniszczone = true; for (const s of [...this.stoja.values()]) this.zdejmij(s); }
 }

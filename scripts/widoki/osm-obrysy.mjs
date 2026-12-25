@@ -5,15 +5,15 @@ import { VectorTile } from '@mapbox/vector-tile';
 import * as PbfM from 'pbf';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 const Pbf = PbfM.PbfReader ?? PbfM.Pbf ?? PbfM.default, pm = new PMTiles('https://pub-e885d1b5314941a1bc22df18bed8e25d.r2.dev/world-20261103.pmtiles');
-const zr = readFileSync('src/content/cudaWTerenie.ts', 'utf8'), tylko = process.argv[2]?.split(','), O = existsSync('.cache/osm.json') ? JSON.parse(readFileSync('.cache/osm.json', 'utf8')) : {};
-const L = [...zr.matchAll(/(\w+): \{ ([^}]*?)cel: \[([-\d.]+), ([-\d.]+)\]/g)].map((m) => [m[1], +m[3], +m[4]]).filter(([i]) => !tylko || tylko.includes(i));
+const zr = readFileSync('scripts/widoki/teren/miejsca.ts', 'utf8'), tylko = process.argv[2]?.split(','), O = existsSync('.cache/osm.json') ? JSON.parse(readFileSync('.cache/osm.json', 'utf8')) : {};
+const L = [...zr.matchAll(/^ {2}(\w+): \[([-\d.]+), ([-\d.]+)\]/gm)].map((m) => [m[1], +m[2], +m[3]]).filter(([i]) => !tylko || tylko.includes(i));
 const jeden = async ([id, la, lo]) => {
-  const n = 2 ** 15, X = (lo + 180) / 360 * n, s = Math.sin(la * Math.PI / 180), Y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n, mpt = 40075016 * Math.cos(la * Math.PI / 180) / n, R = 260 / mpt, out = [];
+  const R0 = id === 'piramidy' ? 640 : 260, n = 2 ** 15, X = (lo + 180) / 360 * n, s = Math.sin(la * Math.PI / 180), Y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n, mpt = 40075016 * Math.cos(la * Math.PI / 180) / n, R = R0 / mpt, out = [];
   for (let y = Math.floor(Y - R); y <= Math.floor(Y + R); y++) for (let x = Math.floor(X - R); x <= Math.floor(X + R); x++) {
     const t = await pm.getZxy(15, x, y); if (!t) continue;
     for (const [w, l] of Object.entries(new VectorTile(new Pbf(new Uint8Array(t.data))).layers)) if (/building|landuse|roads|water|pois/.test(w)) for (let i = 0; i < l.length; i++) {
       const f = l.feature(i), g = f.loadGeometry().map((r) => r.map((p) => [+((x + p.x / l.extent - X) * mpt).toFixed(1), +((y + p.y / l.extent - Y) * mpt).toFixed(1)]));
-      if (g.some((r) => r.some(([a, b]) => Math.hypot(a, b) < 230))) out.push({ w, id: f.id, t: f.type, p: f.properties, g });
+      if (g.some((r) => r.some(([a, b]) => Math.hypot(a, b) < R0 - 30))) out.push({ w, id: f.id, t: f.type, p: f.properties, g });
     }
   }
   O[id] = out;

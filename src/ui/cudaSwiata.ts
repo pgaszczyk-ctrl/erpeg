@@ -22,7 +22,7 @@ const rozwiniete = new Set<RodzajCudu>();
 function odtworz(id: string, przycisk: HTMLElement) {
   if (przycisk.classList.contains('laduje')) return;
   przycisk.classList.add('laduje');
-  przygotujWidokCudu(id, strojPostaci(session.look, session.name, gear.equip), 1, (w) => {
+  przygotujWidokCudu(id, strojPostaci(session.look, session.name, gear.equip), 1, session.flagi[`cud-strona:${id}`] ?? 0, (w) => {
     przycisk.classList.remove('laduje');
     if (!w) { przycisk.classList.add('brak'); return; }
     if (!przycisk.isConnected) return w.porzuc();
@@ -41,7 +41,7 @@ export function ksiegaWspomnien() {
   s.append(el('div', 'k-sub', tx('Dotknij obrazka, żeby zobaczyć to miejsce jeszcze raz.', 'Tap a picture to see the place again.')));
   const g = el('div', 'k-wsp'), kraje = new Intl.DisplayNames([lang], { type: 'region' }), dzien = new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', { timeZone: 'UTC' }), stroj = strojPostaci(session.look, session.name, gear.equip);
   // Miniatury liczą się dopiero, gdy obrazek wchodzi na ekran.
-  const widac = new IntersectionObserver((w) => { for (const e of w) if (e.isIntersecting) { widac.unobserve(e.target); const b = e.target as HTMLElement; void miniaturaCudu(b.dataset.cud!, stroj).then((u) => { if (u) (b.querySelector('.k-wsp-ob') as HTMLElement).style.backgroundImage = `url(${u})`; else b.classList.add('brak'); }); } }, { rootMargin: '120px' });
+  const widac = new IntersectionObserver((w) => { for (const e of w) if (e.isIntersecting) { widac.unobserve(e.target); const b = e.target as HTMLElement; void miniaturaCudu(b.dataset.cud!, stroj, session.flagi[`cud-strona:${b.dataset.cud!}`] ?? 0).then((u) => { if (u) (b.querySelector('.k-wsp-ob') as HTMLElement).style.backgroundImage = `url(${u})`; else b.classList.add('brak'); }); } }, { rootMargin: '120px' });
   let ile = 0;
   const wiecej = el('button', 'c-btn') as HTMLButtonElement;
   const dodaj = () => {

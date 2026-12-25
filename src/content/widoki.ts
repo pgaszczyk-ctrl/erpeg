@@ -45,7 +45,7 @@ export const WIDOKI: Record<string, KadrWidoku> = {
   tatio: { gejzery: [{ h: 0.42 }, { h: 0.26, a: -19, faza: 0.4, dol: 0.14 }, { h: 0.24, a: 17, faza: 0.7, dol: 0.16 }, { h: 0.12, a: -33, dol: 0.12, faza: 0.2 }], grunt: 'gola' }, beppu: { gejzery: [{ h: 0.24, dol: 0.16 }, { h: 0.18, a: -16, faza: 0.4, dol: 0.14 }, { h: 0.2, a: 18, faza: 0.6, dol: 0.14 }], woda: '#d8603a' },
   dallol: plasko('dallol', { gejzery: [{ h: 0.08, dol: 0.04, a: 14 }] }), dolinagejzerow: { gejzery: [{ h: 0.4 }, { h: 0.22, a: -18, faza: 0.5 }, { h: 0.2, a: 20, faza: 0.3 }] }, rotorua: { gejzery: [{ h: 0.56, a: 4 }, { h: 0.26, a: -8, faza: 0.1 }], grunt: 'gola' },
   // Jeziora i mokradła
-  morskieoko: { zalane: true, woda: '#1f6f78', rosliny: ['swierk', 'swierk', 'jalowiec'], gesto: 9 }, moraine: { zalane: true, woda: '#27a9c9', snieg: 2900 }, louise: { woda: '#4fb7c4', snieg: 2700 }, bled: { woda: '#2c8fa6', motywy: [{ id: 'kosciolBled', dol: 0.12, odbicie: true }] }, uyuni: { zalane: true, woda: '#8fb9d8', grunt: 'lod' },
+  morskieoko: { zalane: true, woda: '#1f6f78', rosliny: ['swierk', 'swierk', 'jalowiec'], gesto: 9 }, moraine: { zalane: true, woda: '#27a9c9', snieg: 2900 }, louise: { woda: '#4fb7c4', snieg: 2700 }, bled: { zalane: true, woda: '#2c8fa6', motywy: [{ id: 'kosciolBled', dol: 0.12, odbicie: true }] }, uyuni: { zalane: true, woda: '#8fb9d8', grunt: 'lod' },
   hallstatt: { motywy: [{ id: 'wioskaHallstatt', a: -5, dol: 0.14, odbicie: true }] }, bajkal: { motywy: [{ id: 'szamanka', dol: 0.18, odbicie: true }], zalane: true, woda: '#2a7aa0' }, titicaca: { motywy: [{ id: 'uros', dol: 0.2, odbicie: true }], zalane: true, woda: '#2f6fae' }, kaindy: { motywy: [{ id: 'pnie', dol: 0.22, odbicie: true }], zalane: true, woda: '#2fa59a' },
   natron: { woda: '#b8504e', zalane: true }, hillier: { woda: '#e88fae' }, jiuzhaigou: { woda: '#1fa0b8', zalane: true, motywy: [{ id: 'pnie', dol: 0.2, odbicie: true, s: 0.45, x: -0.3 }] }, martwe: { woda: '#2f8fa8', zalane: true, grunt: 'gola', ziemia: '#e4dccd', rosliny: [] }, biebrza: plasko('biebrza', { grunt: 'trawa', rosliny: ['wierzba', 'olcha', 'brzoza'], gesto: 5 }),
   // Lód i północ
@@ -77,6 +77,15 @@ function wnetrzeZBryly(id: string): KadrWidoku { return { motywy: [{ id, dol: 0.
 /** Miejsca, w których prawdziwa rzeźba jest tłem; wnętrza i las jej nie potrzebują. */
 export const maTeren = (id: string) => id in MIEJSCA && !(WIDOKI[id]?.tlo && !WIDOKI[id].plaskie);
 /** Rysunki potrzebne do kadru (public/widoki/rys/<nazwa>.bin). */
+/** Budowle z prawdziwym obrysem (scripts/widoki/teren/budowle.ts): osobny rysunek z ośmiu stron, `<id>@<strona>`; 0 = z południa, dalej co 45° ku
+ * wschodowi. Lista = strony, z których przed budowlą jest woda (odbicie), a nie ziemia. */
+export const ZE_STRON: Record<string, number[]> = { eiffel: [], piramidy: [], tajmahal: [0], opera: [2, 3, 4, 5, 6], koloseum: [], akropol: [], tikal: [], chichenitza: [], angkor: [6], hagiasophia: [], teotihuacan: [], sagrada: [], neuschwanstein: [], montsaintmichel: [0, 1, 2, 3, 4, 5, 6, 7], malbork: [5, 6, 7], bled: [0, 1, 2, 3, 4, 5, 6, 7], borobudur: [], persepolis: [] };
+/** Kadr widoku od strony, z której bohater podszedł pierwszy raz. */
+export function kadrZeStrony(id: string, strona = 0): KadrWidoku {
+  const k = WIDOKI[id] ?? {}, m = ZE_STRON[id]; if (!m) return k;
+  const mokro = m.includes(strona);
+  return { ...k, zalane: k.zalane && mokro, motywy: (k.motywy ?? []).map((q) => ({ ...q, id: `${q.id === 'kosciolBled' ? 'bled' : q.id}@${strona}`, odbicie: mokro })) };
+}
 export const rysunkiWidoku = (k: KadrWidoku) => [...new Set([...(k.tlo ? [k.tlo] : []), ...(k.motywy ?? []).map((m) => m.id)])];
 /** Wszystkie miejsca z widokiem poza wielkimi wodospadami (te rysuje gen/widokWodospadu.ts). */
 export const WIDOKI_TERENU: ReadonlySet<string> = new Set([...Object.keys(MIEJSCA), ...Object.keys(WIDOKI)]);

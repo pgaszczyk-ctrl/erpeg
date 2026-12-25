@@ -1,0 +1,36 @@
+// Środki dużych cudów na mapie (0, 0 bryły). Budowle z obrysem: środek, od którego liczone są metry w .cache/osm.json; wolno stojące: wolne miejsce na mapie.
+const M: Record<string, [number, number]> = {
+  akropol: [37.97153, 23.72664],
+  angkor: [13.41247, 103.86699],
+  atakama: [-24.158444, -70.1565],
+  bajkal: [53.203632, 107.344609],
+  baobaby: [-20.250849, 44.41827],
+  bled: [46.3633, 14.0901],
+  borobudur: [-7.60787, 110.20375],
+  chichenitza: [20.68297, -88.56865],
+  chrystusrio: [-22.95192, -43.21049],
+  delicatearch: [38.743656, -109.4993],
+  eiffel: [48.85826, 2.2945],
+  galapagos: [-0.742951, -90.303972],
+  hagiasophia: [41.00853, 28.97995],
+  jokulsarlon: [64.048, -16.18192],
+  koloseum: [41.89021, 12.49223],
+  malbork: [54.03985, 19.02815],
+  moai: [-27.1258, -109.2769],
+  montsaintmichel: [48.63605, -1.51144],
+  navagio: [37.85945, 20.62485],
+  neuschwanstein: [47.5576, 10.7498],
+  oldmanstorr: [57.507256, -6.183],
+  opera: [-33.85678, 151.2153],
+  persepolis: [29.9355, 52.8905],
+  piramidy: [29.9773, 31.1325],
+  sagrada: [41.40363, 2.17435],
+  stonehenge: [51.17888, -1.82622],
+  tajmahal: [27.17502, 78.04214],
+  teotihuacan: [19.69247, -98.84351],
+  tikal: [17.22204, -89.62363],
+  titicaca: [-15.833944, -70.017],
+};
+/** Kilka brył jednego cudu. */
+export const CUD: Record<string, string> = { piramida2: 'piramidy', piramida3: 'piramidy', mastabyE: 'piramidy', mastabyW: 'piramidy', sfinks: 'piramidy', persepolis2: 'persepolis' };
+export const srodek = (id: string) => M[id] ?? M[CUD[id]];

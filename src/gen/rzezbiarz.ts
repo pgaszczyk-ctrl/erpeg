@@ -56,7 +56,7 @@ export const pasy = (h: number, moc = 0.2, s = 0) => (x: number, y: number, z: n
 /** Ciemne okna w siatce. */
 export const okna = (w: number, h: number, sw = 0.45, sh = 0.55, moc = 0.75) => (x: number, y: number, z: number, nx: number, ny: number, nz: number) => { if (ny > 0.4) return 0; const u = (abs(nz) > abs(nx) ? x : z) / w, v = y / h; return abs(u - Math.floor(u) - 0.5) < sw / 2 && abs(v - Math.floor(v) - 0.5) < sh / 2 ? -moc : 0; };
 
-export interface KadrBryly { x0: number; x1: number; y0: number; y1: number; /** Z góry (rad) i z boku (rad). */ gora?: number; bok?: number; /** Głębokość sceny (promień). */ zas?: number; /** Zbieżność: 0 = rzut równoległy, 0,3 = szeroki obiektyw. */ persp?: number;
+export interface KadrBryly { /** Kadr liczony od rzutu punktu (0, 0, 0), a nie od środka kadru: do brył oglądanych z różnych stron. */ srodek?: boolean; x0: number; x1: number; y0: number; y1: number; /** Z góry (rad) i z boku (rad). */ gora?: number; bok?: number; /** Głębokość sceny (promień). */ zas?: number; /** Zbieżność: 0 = rzut równoległy, 0,3 = szeroki obiektyw. */ persp?: number;
   /** Barwa i odległości mgły (od środka sceny w głąb). */
   mgla?: { c: string; od: number; do: number; ile?: number };
   /** Zamiast słońca lampy i szczeliny światła (jaskinie): [x, y, z, barwa, moc, zasięg]; `mrok` = jasność poza nimi. */
@@ -86,13 +86,13 @@ export function wyrzezb(cz: Czesc[], k: KadrBryly, H: number, seed = 1): Obraz {
     const u = k.x0 + (i + 0.5) / sk - mx, v = k.y1 - (j + 0.5) / sk - my;
     // Start daleko przed sceną; przy zbieżności promień idzie lekko na zewnątrz.
     let dx = -e3[0] + (e1[0] * u + e2[0] * v) * P / Z, dy = -e3[1] + (e1[1] * u + e2[1] * v) * P / Z, dz = -e3[2] + (e1[2] * u + e2[2] * v) * P / Z; const L = hypot(dx, dy, dz); dx /= L; dy /= L; dz /= L;
-    const ox = mx * 1 + e1[0] * u + e2[0] * v + e3[0] * 0, oy = my + e1[1] * u + e2[1] * v, oz = e1[2] * u + e2[2] * v;
+    const U = k.srodek ? u + mx : u, V = k.srodek ? v + my : v, ox = (k.srodek ? 0 : mx) + e1[0] * U + e2[0] * V, oy = (k.srodek ? 0 : my) + e1[1] * U + e2[1] * V, oz = e1[2] * U + e2[2] * V;
     let t = P ? Math.max(-Z * 1.6, -Z / P * 0.97) : -Z * 1.6, traf = false;
     naPromieniu(ox, oy, oz, dx, dy, dz, t);
     for (let q = 0; q < KR; q++) { const d = licz(ox + dx * t, oy + dy * t, oz + dz * t); if (d < eps) { traf = true; break; } t += max(eps, d * 0.86); if (t > DAL) break; }
     if (!traf) { if (PU) { o.px[j * W + i] = PU; gl[j * W + i] = Z * 1.6; } continue; }
     const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t, w = ost, c = cz[w];
-    if (y < k.y0 - 0.01) continue;
+    if (y < (k.srodek ? -0.5 : k.y0 - 0.01)) continue;
     const h = eps * 1.2, f = c.d; let nx = f(x + h, y, z) - f(x - h, y, z), ny = f(x, y + h, z) - f(x, y - h, z), nz = f(x, y, z + h) - f(x, y, z - h); const N = hypot(nx, ny, nz) || 1; nx /= N; ny /= N; nz /= N;
     const q = j * W + i; gl[q] = t; kto[q] = w;
     let S = max(0, nx * lig[0] + ny * lig[1] + nz * lig[2]);
@@ -129,7 +129,7 @@ export function wyrzezb(cz: Czesc[], k: KadrBryly, H: number, seed = 1): Obraz {
   return { w: W, h: H, px: wyn };
 }
 const pamiecRamp = new Map<number, Uint32Array>();
-function rampa(c: number, R: number[]) {
+export function rampa(c: number, R: number[]) {
   let t = pamiecRamp.get(c);
   if (!t) {
     t = new Uint32Array(6); const r = c & 255, g = c >>> 8 & 255, b = c >>> 16 & 255;
