@@ -278,6 +278,9 @@ const LANDUSE: Record<string, string> = {
   bare_rock: 'rock', scree: 'rock', shingle: 'rock', glacier: 'glacier', sand: 'sand', beach: 'sand', dune: 'sand',
 };
 
+/** National parks and nature reserves: not drawn, only kept for CityMap.wChronionym (no vehicle rentals there). */
+const CHRONIONE = new Set(['national_park', 'nature_reserve']);
+
 const WATER_LINE: Record<string, string> = { river: 'river', stream: 'stream', canal: 'stream', ditch: 'ditch', drain: 'ditch' };
 
 /** Ferry landings of the world map become ports with a captain (porty.ts sets it on the test server). */
@@ -469,6 +472,8 @@ function worldLoader(map: CityMap): WorldLoader {
     };
 
     each('landuse', (f, i, pr) => {
+      if (f.type === 3 && CHRONIONE.has(String(f.properties.kind)))
+        polygons(f).forEach((poly, j) => (out.n ??= []).push([idOf(0, i * 8 + (j & 7)), ...poly.map((r) => flat(r.map(pr)))]));
       const kind = LANDUSE[String(f.properties.kind)];
       if (!kind || f.type !== 3) return;
       polygons(f).forEach((poly, j) => out.a.push([idOf(0, i * 8 + (j & 7)), kind, ...poly.map((r) => flat(r.map(pr)))]));
@@ -706,6 +711,7 @@ function worldLoader(map: CityMap): WorldLoader {
       k: all.flatMap((t) => t.k!),
       q: all.flatMap((t) => t.q!.filter(([x, y]) => inBox(x, y))),
       m: all.flatMap((t) => t.m ?? []),
+      n: all.flatMap((t) => t.n ?? []),
       // Odd places (ruins, towers, mills…) feed the city boards' scouting notes.
       o: all.flatMap((t) => (t.o ?? []).filter(([, , x, y]) => inBox(x, y))),
     };

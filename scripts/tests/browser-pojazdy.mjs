@@ -117,7 +117,7 @@ async function stojak(p){
    window.ui=g.scene.get('ui');
    window.start=pos();
    window.s=g.stacje.lista.filter(s=>!g.enemies.some(e=>!e.isDead&&!e.peaceful&&Math.hypot(s.x-e.x,s.y-e.y)<145)).sort((a,b)=>Math.hypot(pl.x-a.x,pl.y-a.y)-Math.hypot(pl.x-b.x,pl.y-b.y))[0];
-   pl.setPosition(s.x,s.y-5);g.cameras.main.centerOn(pl.x,pl.y);
+   pl.setPosition(s.x-Math.sin(s.os)*14,s.y+Math.cos(s.os)*14-5);g.cameras.main.centerOn(pl.x,pl.y);
    window.menu=()=>g.interactionCandidates().find(t=>t.id===s.id).run();
  });
  await p.waitForTimeout(1600);
@@ -238,7 +238,7 @@ async function test(p){
    assert.deepEqual(await stan(p),['-','rower',120]);
    await p.evaluate(()=>{
      window.ui=g.scene.get('ui');
-     window.s=g.stacje.lista.find(t=>Math.hypot(pl.x-t.x,pl.y-t.y)<25);
+     window.s=g.stacje.lista.find(t=>Math.hypot(pl.x-t.x,pl.y-t.y)<40);
      window.menu=()=>g.interactionCandidates().find(t=>t.id===s.id).run();
    });
    await hud(p);

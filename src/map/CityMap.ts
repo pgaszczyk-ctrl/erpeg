@@ -196,6 +196,8 @@ export type RawTile = {
   o?: [string, string, number, number][];
   /** World maps: ids of the `a` areas that are open sea (Protomaps water kind 'ocean') – atlas 3c, coastal creatures. */
   m?: number[];
+  /** World maps: national parks and nature reserves [id, ...rings] (like `a`, without a kind). */
+  n?: [number, ...number[][]][];
 };
 
 /** Loads the features of one tile of a world map (see map/world.ts). */
@@ -628,6 +630,12 @@ export class CityMap {
   private areaGrid: Grid<Area>;
   /** Ids of open-sea areas (world maps). */
   readonly morze = new Set<number>();
+  /** National parks and nature reserves (world maps): not a ground kind, only where some things must not stand. */
+  readonly chronione = new Map<number, Box & { rings: number[][] }>();
+  wChronionym(x: number, y: number) {
+    for (const a of this.chronione.values()) if (x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInRings(a.rings, x, y)) return true;
+    return false;
+  }
   private lineGrid: Grid<Line>;
   private buildingGrid: Grid<Building>;
   private boundaryCells = new Map<number, 0 | 1 | 2>(); // 0 out, 1 in, 2 edge
@@ -1109,6 +1117,7 @@ export class CityMap {
     zostaw(this.posts, punkt);
     zostaw(this.rentals, punkt);
     zostaw(this.serviceSites, punkt);
+    for (const [id, a] of this.chronione) if (daleko(a)) this.chronione.delete(id);
     this.banks = undefined;
     this.surfaces.clear();
     this.zabudowaWezly.clear();
@@ -1122,6 +1131,10 @@ export class CityMap {
     if (t.townM !== undefined) this.townDistance.set(cx * 100000 + cy, t.townM);
     for (const [aid, kind, ...rings] of t.a) this.addArea(aid, kind, rings);
     for (const id of t.m ?? []) this.morze.add(id);
+    for (const [id, ...deltas] of t.n ?? []) {
+      const rings = deltas.map((r) => decode(r, this.k));
+      if (rings.length) this.chronione.set(id, { rings, ...bbox(rings[0]) });
+    }
     for (const [lid, kind, flags, pts, name] of t.l) this.addLine(lid, kind, flags, pts, name);
     for (const [bid, rings, addr, name, levels, open, architecture] of t.b) {
       const b = this.addBuilding(bid, rings, addr, name, levels, open, architecture);

@@ -11,15 +11,16 @@ const vite=await createServer({configFile:false,server:{middlewareMode:true,hmr:
 try{
   const {Stacje}=await vite.ssrLoadModule('/src/pojazdy/stacje.ts');
   for(const path of ['public/lotniska/port-1.json',process.env.LUBLIN_MAP || '.cache/lublin-full.json']){
-    const city=new CityMap(JSON.parse(readFileSync(path)),path),cell=180*m;
+    const city=new CityMap(JSON.parse(readFileSync(path)),path),cell=1000*m;
     const points=Array.from(new Map(city.places.map(t=>[Math.floor(t.door.x/cell)+':'+Math.floor(t.door.y/cell),t.door])).values()).slice(0,320);
     if(points.length<40)for(let i=2;i<12;i++)for(let j=2;j<10;j++)points.push({x:i*cell+5,y:j*cell+5});
     function run(){
       const racks=new Stacje();
       const start=performance.now();
-      for(let i=0;i<points.length;i++)racks.krok(city,points[i],i*200);
+      // Planowanie idzie po kawałku na klatkę: przy każdym punkcie tyle kroków, ile trzeba na jego okolicę.
+      for(let i=0,t=0;i<points.length;i++)for(let k=0;k<200;k++){racks.krok(city,points[i],t+=200);if(!racks.praca&&k>2&&racks.gotowe.size===racks.ostatnio)break;racks.ostatnio=racks.gotowe.size;}
       const ms=performance.now()-start;
-      return {ms,n:racks.lista.length,digest:createHash('sha256').update(JSON.stringify(racks.lista)).digest('hex')};
+      return {ms,n:racks.lista.length,digest:createHash('sha256').update(JSON.stringify(racks.lista.sort((a,b)=>a.id<b.id?-1:1))).digest('hex')};
     }
     const baseline=run();
     const times=[];

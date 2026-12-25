@@ -86,7 +86,9 @@ import { wynajem, ceny, type Postoj } from '../pojazdy/wynajem';
 import type { RodzajP01 } from '../chibi/pojazd';
 import { Rowerzysci } from '../pojazdy/rowerzysci';
 import { Obrazy } from '../pojazdy/obrazy';
-import { Stacje, odleglosc as dystansP, bok, type Stacja } from '../pojazdy/stacje';
+import { Stacje, odleglosc as dystansP, miejsceWiaty, wWiacie, type Stacja } from '../pojazdy/stacje';
+import { WidokWypozyczalni } from '../pojazdy/widok';
+import { rozmowaWypozyczalni } from '../content/wypozyczalnie';
 import { Naped } from '../pojazdy/naped';
 import { nowyBohater, type Bohater } from '../chibi/bohater';
 import { rewards } from '../party/rewardClient';
@@ -670,6 +672,7 @@ export class GameScene extends Phaser.Scene {
   stacje=new Stacje();
   private rowerzysci=new Rowerzysci();
   private obrazy!:Obrazy;
+  private widokStacji!:WidokWypozyczalni;
   get parking() {
     const u=wynajem.aktywny;
     return !this.pojazd && !this.city.loch && u?.mapa===this.city.id ? u : undefined;
@@ -707,7 +710,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if(walka || p.isDead || p.unikDo || this.travelling || this.nocleg) return;
-    if(this.inCombat()) return this.toast(tx('Najpierw oddal się od przeciwnika.', 'Move away from enemies first.'));
+    if(this.inCombat() && !this.przyStalym(p.x,p.y)) return this.toast(tx('Najpierw oddal się od przeciwnika.', 'Move away from enemies first.'));
     const u=this.parking;
     if(u && this.doWsiadania) {
       p.setPosition(u.x,u.y);
@@ -716,18 +719,22 @@ export class GameScene extends Phaser.Scene {
       else r.pieszo=false;
       return;
     }
-    const s=this.stacje.lista.find(t=>dystansP(t,p)<32);
+    const s=this.stacje.lista.find(t=>dystansP(t,p)<40);
     if(s) this.wypozyczalnia(s);
-    else this.toast(tx('Podejdź do stojaka W lub pojazdu P na mapie.','Walk to a rack (W) or your parked vehicle (P) on the map.'));
+    else this.toast(tx('Podejdź do wypożyczalni (słup z zegarem i kołem od roweru) albo do swojego pojazdu.','Walk up to a rental (the clock post with a bicycle wheel) or to your parked vehicle.'));
   }
   private wypozyczalnia(s:Stacja) {
     const stary=wynajem.aktywny?.id;
     const mozna=()=>this.ludzik3d && !this.player.level && !this.player.isDead && !this.player.unikDo &&
-      !this.nocleg && !this.wHali && !this.travelling && !this.inCombat() && !this.city.loch &&
-      this.stacje.lista.includes(s) && dystansP(s,this.player)<=36 && stary===wynajem.aktywny?.id;
+      // Bez inCombat(): przy obsłudze potwory nie atakują (przyStalym), a stado 60 m dalej nie zamyka wypożyczalni.
+      !this.nocleg && !this.wHali && !this.travelling && !this.city.loch &&
+      this.stacje.lista.includes(s) && dystansP(s,this.player)<=48 && stary===wynajem.aktywny?.id;
     if(!mozna()) return this.toast(tx('Wynajem chwilowo niedostępny.', 'Rental temporarily unavailable.'));
     this.ludzik3d?.przygotujPojazdy(this.pozycja().kat,true);
-    const title=tx('Wypożyczalnia','Vehicle rental');
+    // Obsługa zza lady: jej głowa w okienku i imię w tytule.
+    const osoba=this.widokStacji.obsluga(s);
+    this.zapamietajRozmowce(osoba.x,osoba.y,true);
+    const title=this.widokStacji.kto(s).imie+tx(' · wypożyczalnia',' · vehicle rental');
     const moj=this.pojazd??this.doWsiadania;
     const oddaj=()=>{piec.zwroc();this.ludzik3d?.p01.wybierz();this.naped.stop();wynajem.zwrot();this.save(true);};
     const wybierz=(typ:RodzajP01)=>{
@@ -740,8 +747,7 @@ export class GameScene extends Phaser.Scene {
       this.emitHud();
       this.save(true);
     };
-    this.dialog({title,text:tx('Płacisz raz na sesję. Hulajnoga wymaga opału. Stuknij ikonę pieca.',
-      'Pay once per session. The scooter needs fuel. Tap the stove icon.'),
+    this.dialog({title,text:rozmowaWypozyczalni(s.wariant.klimat,!!stary),
       buttons:[moj==='rower'?tx('Twój rower · bez opłaty','Your bicycle · free'):tx(`Rower · ${ceny.rower} monet`,`Bicycle · ${ceny.rower} coins`),
         moj==='hulajnoga'?tx('Twoja hulajnoga · bez opłaty','Your scooter · free'):tx(`Hulajnoga parowa · ${ceny.hulajnoga} monet`,`Steam scooter · ${ceny.hulajnoga} coins`),
         ...(stary?[tx('Oddaj pojazd','Return vehicle')]:[]),tx('Wyjdź','Leave')],
@@ -779,10 +785,10 @@ export class GameScene extends Phaser.Scene {
       const off=obrotOsi(.27*lift,-lift,-q);
       this.obrazy.pokaz('parking',{x:u.x+off.x,y:u.y+off.y},u.typ,u.kat,q,undefined,0,p.level?970000:u.y);
     }
-    for(const s of this.stacje.lista) if(!p.level && dystansP(p,s)<380 && pointInPolygon(this.vision,s.x,s.y)){
+    this.widokStacji.update(p.level?[]:this.stacje.lista,p,now,q,(x,y)=>pointInPolygon(this.vision,x,y));
+    for(const s of this.stacje.lista) if(!p.level && dystansP(p,s)<520 && pointInPolygon(this.vision,s.x,s.y)){
       for(const typ of ['rower','hulajnoga'] as const){
-        const t=bok(s,s.kat,typ==='rower'?-8:8);
-        this.obrazy.pokaz(s.id+typ,{x:t.x,y:t.y-FEET.dy},typ,s.kat+Math.PI/4,q);
+        this.obrazy.pokaz(s.id+typ,this.widokStacji.nadStopami(miejsceWiaty(s,typ)),typ,s.kat+.75,q);
       }
     }
     if(!p.level && !this.prolog?.protectingStart && !this.nabor?.trwa) {
@@ -1169,6 +1175,7 @@ export class GameScene extends Phaser.Scene {
         ...(this.fixed?.positions() ?? []), ...(this.npcs?.list ?? []), ...ludzie.filter(f => f.waiting || f.role === 'gazeciarz'),
         ...(this.training?.visibleNpcs() ?? []), ...(mag ? [mag] : []), ...(robot ? [robot] : []),
         ...(this.etapy?.ludzie() ?? []),
+        ...(this.stacje?.lista ?? []).filter(s => Math.hypot(s.x - this.player.x, s.y - this.player.y) < 600).map(s => this.widokStacji.obsluga(s)),
         ...[...(this.prolog?.interactionTargets() ?? []),
           ...(this.nabor?.interactionTargets() ?? []), ...(this.sprawa?.interactionTargets() ?? [])].filter(t => t.kind === 'talk'),
       ];
@@ -1431,6 +1438,7 @@ export class GameScene extends Phaser.Scene {
     this.stacje=new Stacje();
     this.rowerzysci=new Rowerzysci();
     this.obrazy=new Obrazy(this);
+    this.widokStacji=new WidokWypozyczalni(this,this.city,(x,y)=>this.mapView.sniegW(x,y));
     this.stworyChibi = stworyChibi() ? new StworyChibi(this) : undefined;
     if (this.stworyChibi) { const sc = this.stworyChibi; this.events.once('shutdown', () => { sc.destroy(); if (this.stworyChibi === sc) this.stworyChibi = undefined; }); }
     this.ludzieChibi = ludzieChibi() ? new LudzieChibi(this, () => [this.player, ...((this.ludzik3d as { obrazy?: () => Phaser.GameObjects.GameObject[] } | undefined)?.obrazy?.() ?? [])]) : undefined;
@@ -1631,6 +1639,7 @@ export class GameScene extends Phaser.Scene {
     this.folk = new Townsfolk(this, this.city);
     this.slonceAt = 0;
     this.noc = this.city.loch || makieta || demo.on ? undefined : new Noc(this, this.city, this.mapView);
+    if (this.noc) this.noc.wiaty = this.widokStacji;
     this.poraDnia();
     this.folk.wet = isWet;
     // A newsboy always stands on the square in front of Targi Lublin, where new characters start after the demo
@@ -2634,7 +2643,9 @@ export class GameScene extends Phaser.Scene {
       for (const w of this.wlazy) if (w.wejscie.typ !== 'drzwi') punkty.push({ x: w.x, y: w.y });
       this.mapView.korony.polany = this.wlazy.filter(w => (w.wejscie.typ === 'norka' || w.wejscie.typ === 'jama') &&
         Math.hypot(w.x - this.player.x, w.y - this.player.y) < WEJSCIA.mgielkaM * PX_PER_M)
-        .map(w => ({ x: w.x, y: w.y + 8, r: 26 * PX_PER_M }));
+        .map(w => ({ x: w.x, y: w.y + 8, r: 26 * PX_PER_M }))
+        // Drzewo nad wypożyczalnią też blednie, żeby jej nie zasłaniało.
+        .concat(this.stacje.lista.filter(s => dystansP(s, this.player) < 520).map(s => ({ x: s.x, y: s.y, r: 32 })));
       for (const e of this.enemies) if (e.udzial && !e.isDead) punkty.push({ x: e.x, y: e.y });
       this.mapView.updateTrees(now, dt, this.cameras.main, punkty, this.kameraTerenu?.relief);
     }
@@ -3311,7 +3322,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private freeFeet(x: number, y: number, hero=false) {
-    return (hero ? this.city.heroFree(x,y,FEET.hw,FEET.hh) : this.city.isFree(x, y, FEET.hw, FEET.hh)) && !this.orchards.blocked(x, y) && !this.forest.blocked(x, y) && !this.mapView.korony.blocked(x, y) && !this.training.blocked(x, y) && !this.landmarks.blocked(x, y);
+    return (hero ? this.city.heroFree(x,y,FEET.hw,FEET.hh) : this.city.isFree(x, y, FEET.hw, FEET.hh)) && !this.orchards.blocked(x, y) && !this.forest.blocked(x, y) && !this.mapView.korony.blocked(x, y) && !this.training.blocked(x, y) && !this.landmarks.blocked(x, y) && !this.wiataBlokuje(x, y, hero);
+  }
+  /** Wypożyczalnia to bryła; bohater, którego zastała w środku (wczytana mapa), może z niej wyjść. */
+  private wiataBlokuje(x: number, y: number, hero: boolean) {
+    return this.stacje.lista.some((s) => wWiacie(s, x, y) && !(hero && wWiacie(s, this.player.x, this.player.y + FEET.dy)));
   }
 
   private currentStructure(){
@@ -3615,7 +3630,8 @@ export class GameScene extends Phaser.Scene {
     }
     for(const a of this.artillery?.interactionStops()??[])add(`artillery:${a.stop.id}`,a,a.metro?'enter':'use',a.stop.name,()=>this.otworzStacje(a.stop));
     if(!this.loch && this.ludzik3d) {
-      for(const s of this.stacje.lista) add(s.id,s,'use',tx('Wypożyczalnia','Vehicle rental'),()=>this.wypozyczalnia(s));
+      for(const s of this.stacje.lista) if(dystansP(s,this.player)<INTERAKCJA_PX+30)
+        add(s.id,this.widokStacji.obsluga(s),'talk',tx('Wypożyczalnia','Vehicle rental'),()=>this.wypozyczalnia(s),40);
       if(this.doWsiadania && this.parking) add('parking',this.parking,'use',tx('Wsiądź','Mount'),()=>this.akcjaPojazdu(),16);
     }
     for(const b of this.city.tablice)add(`board:${b.x}:${b.y}`,b,'use',tx('Tablica','Noticeboard'),()=>this.otworzTablice(b));
