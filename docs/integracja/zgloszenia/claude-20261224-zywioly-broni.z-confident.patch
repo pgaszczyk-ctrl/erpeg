@@ -1,8 +1,35 @@
 diff --git a/scripts/tests/afiksy.ts b/scripts/tests/afiksy.ts
-index 391f087a..2017fd2f 100644
+index 391f087a..764c5563 100644
 --- a/scripts/tests/afiksy.ts
 +++ b/scripts/tests/afiksy.ts
-@@ -55,7 +55,7 @@ for(const j of ['pl','en'] as const){
+@@ -27,14 +27,15 @@ const st = [1, 2, 3] as const, zbior = new Set<string>();
+ const tytuly = {pl:new Set<string>(),en:new Set<string>()};
+ const podpisane = {pl:new Set<string>(),en:new Set<string>()};
+ const licz = { bron: [0, 0, 0, 0], pancerz: [0, 0, 0, 0] };
+-for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROSTKI_PANCERZA]] as const) {
++const paraZ = (id?: string) => !!id && id in A.PARY_ZYWIOLOW;
++for (const [g, przyr] of [['bron', { ...A.PRZYROSTKI_ZYWIOLU, ...A.PARY_ZYWIOLOW }], ['pancerz', A.PRZYROSTKI_PANCERZA]] as const) {
+   const S = [undefined, ...Object.keys(przyr).flatMap((id) => st.map((stopien) => ({ id, stopien })))];
+   const P = [undefined, ...Object.keys(A.PRZEDROSTKI).filter((k) => A.PRZEDROSTKI[k].grupa === g).flatMap((id) => st.map((stopien) => ({ id, stopien })))];
+   for (const przyrostek of S) for (const przedrostek of P) for (const moc of [undefined, ...Object.keys(A.MOCE)]) {
+     const c: A.Cechy = { ...(przyrostek && { przyrostek }), ...(przedrostek && { przedrostek }), ...(moc && { moc }) };
+     const id = A.kodujId('stalowy', c), z = A.odczytajId(id);
+     const zyw = przedrostek && A.PRZEDROSTKI[przedrostek.id].zywiol;
+-    const wolno = (!zyw || zyw === przyrostek?.id) && (!moc || (g === 'bron' && przyrostek && przedrostek));
++    const wolno = (!zyw || A.zywiolyPrzyrostka(przyrostek?.id).includes(zyw)) && (!paraZ(przyrostek?.id) || przyrostek!.stopien === 1) && (!moc || (g === 'bron' && przyrostek && przedrostek));
+     ok(!!z === !!wolno, `poprawność ${id}`);
+     if (!z) continue;
+     zbior.add(id);
+@@ -47,7 +48,7 @@ for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROST
+         podpisane[j].add(n.nazwa+' '+n.podpis);
+       }
+       ok(!/undefined|null|—/.test(n.nazwa + (n.podpis ?? '')), `nazwa ${id}: ${n.nazwa}`);
+-      ok(A.opisCech(c, Z, j).length === A.KOLORY[A.kolorCech(c)].cech, `opis ${id}`);
++      ok(A.opisCech(c, Z, j).length === A.KOLORY[A.kolorCech(c)].cech + (paraZ(przyrostek?.id) ? 1 : 0), `opis ${id}`);
+     }
+   }
+ }
+@@ -55,7 +56,7 @@ for(const j of ['pl','en'] as const){
    console.log(j, 'fioletowe miecze, tytuły, z podpisem', licz.bron[3],tytuly[j].size,podpisane[j].size);
    ok(podpisane[j].size===licz.bron[3], 'powtarzający się podpis '+j);
  }
@@ -11,7 +38,25 @@ index 391f087a..2017fd2f 100644
  for (const zle of ['stalowy~', 'stalowy~mroz4', 'stalowy~mroz1.mroz2', 'stalowy~xyz1', 'stalowy~lancuch', 'stalowy~wampir1.mroz1', 'stalowy~mroz1~mroz1', 'stalowy~constructor1', 'stalowy~pocalunek1', 'stalowy~mroz1.twardy1', '~mroz1'])
    ok(A.odczytajId(zle) === null, `złe id przyjęte: ${zle}`);
  ok(A.odczytajId('stalowy_jakosc2')?.baza === 'stalowy_jakosc2', 'zwykłe id bez zmian');
-@@ -87,13 +87,16 @@ for (const p of magiczne.filter((x) => !x.baza)) {
+@@ -69,8 +70,16 @@ ok(n('Krótki miecz', 'x~mroz2.wampir3') === 'Wampirzy krótki miecz mrozu', 'wa
+ ok(n('Szabla hartowana', 'x~ogien3.wampir3') === 'Wampirza szabla hartowana pożogi', 'rodzaj żeński');
+ ok(n('Krótki miecz', 'x~wampir1') === 'Spragniony krótki miecz' && n('Krótki miecz', 'x~wampir2') === 'Żarłoczny krótki miecz', 'stopnie przedrostka');
+ ok(n('Kolczuga', 'x~zycie3.kolczasty1') === 'Szorstka kolczuga żubra' && n('Skórzane buty', 'x~kolczasty1') === 'Szorstkie skórzane buty', 'odmiana -ki');
++// Dwa żywioły to też przyrostek: stoi po nazwie, przymiotnik odmienia się z bronią, przedrostek może być obok.
++ok(n('Krótki miecz', 'x~wulkaniczny1') === 'Krótki miecz wulkaniczny' && n('Szabla hartowana', 'x~islandzki1') === 'Szabla hartowana islandzka', 'wulkaniczny, islandzka');
++ok(n('Kusza', 'x~sztorm1') === 'Kusza sztormu' && n('Krótki miecz', 'x~islandzki1.wampir3') === 'Wampirzy krótki miecz islandzki', 'sztormu, z przedrostkiem');
++ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~eter1') === 'Długi łuk eteru', 'pary z magią');
++ok(n('Krótki miecz', 'x~islandzki1.wampir1.echo') === 'Islandzkie Echo' && n('Krótki miecz', 'x~sztorm1.wampir1.fala') === 'Sztormowa Fala', 'własna nazwa fioletu');
++for (const [id, zyw] of [['wulkaniczny', 'ogien,piorun'], ['sztorm', 'mroz,piorun'], ['islandzki', 'mroz,ogien']]) ok(A.PARY_ZYWIOLOW[id].zywioly.join() === zyw, `właściciel: ${id}`);
++ok(new Set(Object.values(A.PARY_ZYWIOLOW).map((x) => [...x.zywioly].sort().join())).size === 6, 'każda para raz');
++ok(A.odczytajId('stalowy~sztorm2') === null && !!A.odczytajId('stalowy~sztorm1.pocalunek1') && A.odczytajId('stalowy~wulkaniczny1.pocalunek1') === null, 'para bez stopni; Pocałunek mrozu tylko z mrozem');
+ for (const j of ['pl', 'en'] as const) {
+-  const wszystkie = [...Object.values(A.PRZEDROSTKI), ...Object.values(A.PRZYROSTKI_PANCERZA)].flatMap((x) => x.nazwy.map((t) => t[j])).concat(Object.values(A.PRZYROSTKI_ZYWIOLU).flatMap((t) => t.map((x) => x[j])));
++  const wszystkie = [...Object.values(A.PRZEDROSTKI), ...Object.values(A.PRZYROSTKI_PANCERZA)].flatMap((x) => x.nazwy.map((t) => t[j])).concat(Object.values(A.PRZYROSTKI_ZYWIOLU).flatMap((t) => t.map((x) => x[j])), Object.values(A.PARY_ZYWIOLOW).map((x) => x.nazwa[j]));
+   ok(new Set(wszystkie).size === wszystkie.length, `każdy stopień ma osobną nazwę (${j})`);
+   const teksty = JSON.stringify([A.PRZEDROSTKI, A.MOCE, A.IMIENNE]) + wszystkie.join() + (['zadrapanie', 'wysysanie'] as const).map((e) => A.opisEfektu(e, 1, j)).join();
+   ok(!/krw[ai]|okrut|śmier|zabi|blood|bleed|slain|kill|cruel|doom/i.test(teksty), `łagodne słownictwo (${j})`);
+@@ -87,13 +96,16 @@ for (const p of magiczne.filter((x) => !x.baza)) {
  console.log('Przedmioty bez wersji jakości dziś:', bezRodziny, '· rodziny z jakością:', new Set(magiczne.filter((x) => x.baza).map((x) => x.baza)).size);
  ok(n('Żelazne buty', 'x~wiatr2.twardy1') === 'Twarde żelazne buty wiatru', 'liczba mnoga');
  
@@ -33,15 +78,18 @@ index 391f087a..2017fd2f 100644
  for (const [stopien, procent] of [[1,10],[2,15],[3,20]] as const) {
    const cecha = c('x~wampir' + stopien);
    let hp = 0;
-@@ -106,9 +109,14 @@ for (const [stopien, procent] of [[1,10],[2,15],[3,20]] as const) {
+@@ -104,11 +116,16 @@ for (const [stopien, procent] of [[1,10],[2,15],[3,20]] as const) {
+ 
+ 
  // 6. Siła: kolor daje przewagę, ale nie przepaść.
- const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || x.id in A.PRZYROSTKI_ZYWIOLU; });
+-const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || x.id in A.PRZYROSTKI_ZYWIOLU; });
++const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || !(x.id in A.PRZYROSTKI_PANCERZA); });
  const naj: Record<string, number> = {};
 -for (const id of wszystkieBroni) { const x = c(id), k = A.kolorCech(x); naj[k] = Math.max(naj[k] ?? 0, A.szacunekSily(x)); }
 +// Na każdej broni, na której dany stopień w ogóle może wypaść (STOPIEN_OD_CIOSU).
 +const ciosy = magiczne.filter((p) => p.miejsce === 'bron').map((p) => { const [a, b] = bazaBroni(p); return (a + b) / 2; });
 +for (const id of wszystkieBroni) {
-+  const x = c(id), k = A.kolorCech(x), od = x.przyrostek ? A.STOPIEN_OD_CIOSU[x.przyrostek.stopien - 1] : 0;
++  const x = c(id), k = A.kolorCech(x), od = x.przyrostek ? A.przyrostekOdCiosu(x.przyrostek) : 0;
 +  naj[k] = Math.max(naj[k] ?? 0, A.szacunekSily(x, Math.min(...ciosy.filter((v) => v >= od))));
 +}
  console.log('Najsilniejsze cechy przeciw zwykłemu wrogowi:', Object.entries(naj).map(([k, v]) => `${k} +${Math.round((v - 1) * 100)}%`).join(' · '));
@@ -50,7 +98,7 @@ index 391f087a..2017fd2f 100644
  for (const p of magiczne.filter((x) => x.miejsce === 'bron' && (!x.baza || x.baza === x.id))) {
    const w = A.wersjeJakosci(p, bazaBroni(p)).map((x) => (x.obrazenia![0] + x.obrazenia![1]) / 2);
    ok(w[4] > w[0] && w[4] / w[1] <= 1.25, `5★ do 2★: ${p.id} ${(w[4] / w[1]).toFixed(2)}`);
-@@ -138,6 +146,11 @@ for (const [wrog, maks] of [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [6,
+@@ -138,6 +155,16 @@ for (const [wrog, maks] of [[0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 3], [6,
    for (let i = 0; i < 3000; i++) { const x = A.cechyO('bron', 2, wrog, los); n3 = Math.max(n3, x.przyrostek!.stopien, x.przedrostek!.stopien); }
    ok(n3 === maks, `wróg ${wrog}: najwyższy stopień ${n3}`);
  }
@@ -59,10 +107,15 @@ index 391f087a..2017fd2f 100644
 +  for (let i = 0; i < 3000; i++) n3 = Math.max(n3, A.cechyO('bron', 2, 6, los, cios).przyrostek!.stopien);
 +  ok(n3 === maks, `broń o ciosie ${cios}: najwyższy stopień żywiołu ${n3}`);
 +}
++for (const [wrog, cios, wolno] of [[6, 7, false], [2, 25, false], [3, 12, true], [6, 25, true]] as const) {
++  const ile: Record<string, number> = {};
++  for (let i = 0; i < 6000; i++) { const x = A.cechyO('bron', 2, wrog, los, cios).przyrostek!; ile[x.id] = (ile[x.id] ?? 0) + 1; ok(!paraZ(x.id) || x.stopien === 1, 'para ma stopień 1'); }
++  ok(Object.keys(A.PARY_ZYWIOLOW).every((k) => !!ile[k] === wolno), `pary: wróg ${wrog}, cios ${cios}: ${JSON.stringify(ile)}`);
++}
  for (let i = 0; i < 20000; i++) {
    const x = A.losujCechy(item(i % 2 ? 'kolczuga' : 'stalowy'), 'ukryta', 6, 25, los);
    ok(x === null || (A.odczytajId(A.kodujId('x', x)) && !(i % 2 && x.moc)), 'poprawny los');
-@@ -154,14 +167,13 @@ for(const j of ['pl','en'] as const){
+@@ -154,14 +181,13 @@ for(const j of ['pl','en'] as const){
  for (const zle of ['stalowy#', 'stalowy#abc', 'stalowy#abcdef#abcdef', 'stalowy#abcdef~mroz1']) ok(A.odczytajId(zle) === null, `zły numer: ${zle}`);
  const zak = (z: string, stopien: 1 | 2 | 3, ms: number = K.KOWAL.czasMs): K.Zaklety => ({ z, stopien, ms });
  ok(Object.values(K.ZAKLECIA).every((z) => OWOCE[z.trofeum]), 'trofea istnieją w grze');
@@ -81,7 +134,7 @@ index 391f087a..2017fd2f 100644
  ok(K.uplywWalki(zak('mroz', 1, 5000), 500, false, true)!.ms === 5000 && K.uplywWalki(zak('mroz', 1, 5000), 500, true, false)!.ms === 5000, 'poza walką i w plecaku czas stoi');
  ok(K.uplywWalki(zak('mroz', 1, 5000), 500, true, true)!.ms === 4500 && K.uplywWalki(zak('mroz', 1, 5000), 600000, true, true)!.ms === 4000 && K.uplywWalki(zak('mroz', 1, 300), 500, true, true) === null, 'upływ w walce');
  ok(K.silniejsza('wysysanie', 20, 15) === 20 && K.silniejsza('tempo', 3, 5) === 5 && K.silniejsza('wysysanie', 0, 9) === 9, 'nie sumuje się');
-@@ -184,7 +196,7 @@ console.log('Kombinacje cech [0,1,2,3]:', JSON.stringify(licz), '· baz:', magic
+@@ -184,7 +210,7 @@ console.log('Kombinacje cech [0,1,2,3]:', JSON.stringify(licz), '· baz:', magic
  const wrogowie = Object.entries(ODPORNOSCI);
  for (const [z, nazwy] of Object.entries(A.PRZYROSTKI_ZYWIOLU)) {
    const o = wrogowie.map(([, r]) => r![z as Zywiol] ?? 1);
@@ -90,8 +143,25 @@ index 391f087a..2017fd2f 100644
    console.log(z.padEnd(8), `słabych ${o.filter((m) => m > 1).length}, odpornych ${o.filter((m) => m < 1).length} z ${o.length};`, x.join(' · '));
  }
  console.log(bledy ? `BŁĘDY: ${bledy} z ${ile}` : `OK: ${ile} sprawdzeń, ${zbior.size} poprawnych id`);
+diff --git a/scripts/tests/browser-opisy-mocy.mjs b/scripts/tests/browser-opisy-mocy.mjs
+index 047028b4..2c28544d 100644
+--- a/scripts/tests/browser-opisy-mocy.mjs
++++ b/scripts/tests/browser-opisy-mocy.mjs
+@@ -43,9 +43,9 @@ try {
+   };
+   const grom = await karta('gromowladny'), mroz = await karta('esencja_mroz');
+   const wytnij = (t, od, ile) => t.slice(Math.max(0, t.search(od)), Math.max(0, t.search(od)) + ile);
+-  console.log(nazwa, wytnij(grom, /⚡ (Piorun|Lightning)/, 260), '\n', wytnij(mroz, /❄ (Mróz|Frost)/, 160));
+-  assert.match(grom, /⚡ (Łańcuch piorunów|Chain lightning)[^|]*\| *\d+–\d+/, 'łańcuch piorunów z zakresem');
+-  assert.match(mroz, /❄ (Mróz|Frost) \d+–\d+/, 'mróz z zakresem');
++  console.log(nazwa, wytnij(grom, /(Piorun|Lightning)/, 260), '\n', wytnij(mroz, /(Mróz|Frost)/, 160));
++  assert.match(grom, /(Łańcuch piorunów|Chain lightning)[^|]*\| *\d+–\d+/, 'łańcuch piorunów z zakresem');
++  assert.match(mroz, /(Mróz|Frost) \d+–\d+/, 'mróz z zakresem');
+   assert.doesNotMatch(grom, /25 ?% (ciosów|of blows)/, 'bez tłumaczenia, jak często strzela');
+   assert.deepEqual(errors, []);
+   console.log('OK', nazwa);
 diff --git a/scripts/tests/opisy-mocy.ts b/scripts/tests/opisy-mocy.ts
-index ceb4a16d..e25e6d80 100644
+index ceb4a16d..08b9dfb8 100644
 --- a/scripts/tests/opisy-mocy.ts
 +++ b/scripts/tests/opisy-mocy.ts
 @@ -6,7 +6,7 @@ import { ESENCJE } from '../../src/content/esencje';
@@ -108,7 +178,7 @@ index ceb4a16d..e25e6d80 100644
  assert.equal(wiersz('gromowladny', /Pioruny/)![1], String(PIORUNY.obrazenia));
  assert.equal(wiersz('gromowladny', /Łańcuch/)![1], zakres([meleeDamage(min) * L.mnoznik ** L.skoki, meleeDamage(maks) * L.mnoznik]));
 -assert.equal(wiersz('gromowladny', /Piorun( |$)/)![1], zakres([meleeDamage(min), meleeDamage(maks)]));
-+assert.deepEqual(dodatkiRows(item('gromowladny')!), [['⚡ Piorun', '+1–9', 'zyw-piorun']]);
++assert.deepEqual(dodatkiRows(item('gromowladny')!), [['Piorun', '+1–9', 'zyw-piorun']]);
 +assert.equal(wiersz('gromowladny', /Piorun( |$)/), undefined, 'żywioł raz, jako dodatek');
  assert.equal(wiersz('gromowladny', /Łańcuch/)!.length, 2);
  console.log('Gromowładny:', moceBroni(item('gromowladny')!));
@@ -138,7 +208,7 @@ index ceb4a16d..e25e6d80 100644
  // Żadna karta w katalogu nie ma pustej, zerowej ani zepsutej liczby.
  for (const poziom of [1, 20]) for (const p of PRZEDMIOTY) {
 diff --git a/src/content/afiksy.ts b/src/content/afiksy.ts
-index 4e094930..c0ae0e1b 100644
+index 4e094930..6ef71867 100644
 --- a/src/content/afiksy.ts
 +++ b/src/content/afiksy.ts
 @@ -10,7 +10,9 @@
@@ -160,7 +230,7 @@ index 4e094930..c0ae0e1b 100644
 -export const UDZIALY: readonly (readonly [number, number])[] = [[0.8, 0.2], [0.75, 0.3], [0.7, 0.4]];
 +/**
 + * Obrażenia DODANE do ciosu na stopniach 1–3, zawsze zakresem (właściciel, 24.12.2026): cios broni zostaje fizyczny,
-+ * pod nim „❄ Mróz +1–2”. Piorun ma większy rozrzut. Poziom i krzepa ich nie podnoszą.
++ * pod nim „Mróz +1–2”. Piorun ma większy rozrzut. Poziom i krzepa ich nie podnoszą.
 + */
 +const ZAKRESY = [[1, 2], [2, 4], [3, 6]] as const, ZAKRESY_PIORUNA = [[1, 3], [1, 6], [1, 9]] as const;
 +export const zakresDodatku = (z: ZywiolMagiczny, stopien: 1 | 2 | 3) => (z === 'piorun' ? ZAKRESY_PIORUNA : ZAKRESY)[stopien - 1];
@@ -174,7 +244,74 @@ index 4e094930..c0ae0e1b 100644
  export const PRZYROSTKI_ZYWIOLU: Record<ZywiolMagiczny, readonly [Txt, Txt, Txt]> = {
    mroz: [{ pl: 'chłodu', en: 'of Chill' }, { pl: 'mrozu', en: 'of Frost' }, { pl: 'zamieci', en: 'of the Blizzard' }],
    ogien: [{ pl: 'żaru', en: 'of Embers' }, { pl: 'ognia', en: 'of Fire' }, { pl: 'pożogi', en: 'of the Inferno' }],
-@@ -176,7 +184,7 @@ export function kolorCech(c: Cechy): Kolor {
+@@ -54,6 +62,30 @@ export const PRZYROSTKI_ZYWIOLU: Record<ZywiolMagiczny, readonly [Txt, Txt, Txt]
+   magia: [{ pl: 'szeptów', en: 'of Whispers' }, { pl: 'zaklęć', en: 'of Spells' }, { pl: 'tajemnic', en: 'of Mysteries' }],
+ };
+ 
++/**
++ * Przyrostek z DWOMA żywiołami (właściciel, 24.12.2026: wulkaniczny, sztormu, islandzki; połączenia z magią są propozycją Claude'a).
++ * Też przyrostek, też jedna cecha: stoi po nazwie, więc przedrostek może być obok („Wampirzy krótki miecz islandzki”).
++ * Każdy z żywiołów daje tyle co na 1. stopniu, razem mniej więcej tyle co 2. stopień jednego żywiołu, i wypada na tych samych
++ * broniach co 2. stopień. W id zawsze ze stopniem 1: `stalowy~islandzki1`. `przymiotnik` = odmienia się z bronią.
++ */
++export const PARY_ZYWIOLOW: Record<string, { zywioly: readonly [ZywiolMagiczny, ZywiolMagiczny]; nazwa: Txt; przymiotnik?: true; przydomek: Txt }> = {
++  wulkaniczny: { zywioly: ['ogien', 'piorun'], nazwa: { pl: 'wulkaniczny', en: 'of the Volcano' }, przymiotnik: true, przydomek: { pl: 'Wulkaniczny', en: 'Volcanic' } },
++  sztorm: { zywioly: ['mroz', 'piorun'], nazwa: { pl: 'sztormu', en: 'of the Tempest' }, przydomek: { pl: 'Sztormowy', en: 'Tempestuous' } },
++  islandzki: { zywioly: ['mroz', 'ogien'], nazwa: { pl: 'islandzki', en: 'of Iceland' }, przymiotnik: true, przydomek: { pl: 'Islandzki', en: 'Icelandic' } },
++  zorza: { zywioly: ['mroz', 'magia'], nazwa: { pl: 'zorzy', en: 'of the Aurora' }, przydomek: { pl: 'Polarny', en: 'Polar' } },
++  feniks: { zywioly: ['ogien', 'magia'], nazwa: { pl: 'feniksa', en: 'of the Phoenix' }, przydomek: { pl: 'Odrodzony', en: 'Reborn' } },
++  eter: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'eteru', en: 'of the Aether' }, przydomek: { pl: 'Eteryczny', en: 'Aetheric' } },
++};
++/** Jaka część przyrostków 2. stopnia wypada jako para żywiołów. */
++export const SZANSA_PARY = 0.35;
++/** Żywioły, które niesie przyrostek broni: jeden albo dwa; pusta lista = przyrostek pancerza. */
++export function zywiolyPrzyrostka(id?: string): readonly ZywiolMagiczny[] {
++  if (id === undefined) return [];
++  return ma(PRZYROSTKI_ZYWIOLU, id) ? [id as ZywiolMagiczny] : ma(PARY_ZYWIOLOW, id) ? PARY_ZYWIOLOW[id].zywioly : [];
++}
++/** Od jakiego średniego ciosu broni może wypaść ten przyrostek. */
++export const przyrostekOdCiosu = (s: { id: string; stopien: 1 | 2 | 3 }) => STOPIEN_OD_CIOSU[ma(PARY_ZYWIOLOW, s.id) ? 1 : s.stopien - 1];
++
+ // ---------------------------------------------------------------- pozostałe cechy
+ 
+ export type Grupa = 'bron' | 'pancerz';
+@@ -66,7 +98,7 @@ interface Cecha {
+   readonly efekt: Efekt;
+   /** Wartość na stopniach 1–3; jednostka zależy od efektu (patrz opisEfektu). */
+   readonly wartosci: readonly [number, number, number];
+-  /** Tylko razem z przyrostkiem tego żywiołu (Pocałunek mrozu na mroźnej broni). */
++  /** Tylko z przyrostkiem, który niesie ten żywioł, także w parze (Pocałunek mrozu na mroźnej broni). */
+   readonly zywiol?: ZywiolMagiczny;
+ }
+ 
+@@ -114,14 +146,14 @@ const PRZYDOMKI: Record<ZywiolMagiczny, Formy & { en: string }> = {
+ // ---------------------------------------------------------------- zapis w id
+ 
+ export interface Cechy {
+-  /** Klucz PRZYROSTKI_ZYWIOLU (broń) albo PRZYROSTKI_PANCERZA. */
++  /** Klucz PRZYROSTKI_ZYWIOLU albo PARY_ZYWIOLOW (broń), albo PRZYROSTKI_PANCERZA. */
+   przyrostek?: { id: string; stopien: 1 | 2 | 3 };
+   przedrostek?: { id: string; stopien: 1 | 2 | 3 };
+   moc?: string;
+ }
+ const ma = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+ const grupaPrzyrostka = (id: string): Grupa | null =>
+-  ma(PRZYROSTKI_ZYWIOLU, id) ? 'bron' : ma(PRZYROSTKI_PANCERZA, id) ? 'pancerz' : null;
++  zywiolyPrzyrostka(id).length ? 'bron' : ma(PRZYROSTKI_PANCERZA, id) ? 'pancerz' : null;
+ 
+ /** Jedna kolejność zapisu, żeby te same cechy zawsze dawały to samo id. */
+ export function kodujId(baza: string, c: Cechy, nr = '') {
+@@ -163,7 +195,8 @@ function cechyPoprawne({ przyrostek, przedrostek, moc }: Cechy) {
+   const p = przedrostek && PRZEDROSTKI[przedrostek.id];
+   const g = przyrostek && grupaPrzyrostka(przyrostek.id);
+   if (p && g && p.grupa !== g) return false;
+-  if (p?.zywiol && p.zywiol !== przyrostek?.id) return false;
++  if (p?.zywiol && !zywiolyPrzyrostka(przyrostek?.id).includes(p.zywiol)) return false;
++  if (przyrostek && ma(PARY_ZYWIOLOW, przyrostek.id) && przyrostek.stopien !== 1) return false;
+   return !moc || (!!p && g === 'bron');
+ }
+ 
+@@ -176,7 +209,7 @@ export function kolorCech(c: Cechy): Kolor {
  
  export function grupaPrzedmiotu(p: Przedmiot): Grupa | null {
    // Nagrody (cena 0), narzędzia, szkło i rzeczy z własną mocą zostają, jakie są.
@@ -183,20 +320,40 @@ index 4e094930..c0ae0e1b 100644
    if (p.miejsce === 'bron') return 'bron';
    if (p.miejsce === 'zbroja' || p.miejsce === 'helm' || p.miejsce === 'buty') return 'pancerz';
    return p.miejsce === 'dystans' && !p.rodzaj ? 'pancerz' : null; // tarcze
-@@ -245,27 +253,25 @@ export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): {
+@@ -233,39 +266,41 @@ export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): {
+   const baza = jezyk === 'pl' && nazwa === 'Rope Dart' ? 'Grot na linie' : nazwa;
+   const rodzaj = rodzajNazwy(baza) ?? 'm';
+   const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id].nazwy[c.przedrostek.stopien - 1];
+-  const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
++  const para = c.przyrostek && ma(PARY_ZYWIOLOW, c.przyrostek.id) ? PARY_ZYWIOLOW[c.przyrostek.id] : undefined;
++  const s = para ? { ...para.nazwa, pl: para.przymiotnik ? odmien(para.nazwa.pl, rodzaj) : para.nazwa.pl }
++    : c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
+   const opisowa = [
+     p ? `${jezyk === 'pl' ? odmien(p.pl, rodzaj) : p.en} ${zMalej(baza)}` : baza,
+     s?.[jezyk],
+   ].filter(Boolean).join(' ');
+   if (!c.moc) return { nazwa: opisowa };
+-  const m = MOCE[c.moc], z = PRZYDOMKI[c.przyrostek!.id as ZywiolMagiczny];
+-  return { nazwa: `${jezyk === 'pl' ? z[m.rodzaj] : z.en} ${m.nazwa[jezyk]}`, podpis: opisowa };
++  const m = MOCE[c.moc];
++  const przydomek = para ? (jezyk === 'pl' ? odmien(para.przydomek.pl, m.rodzaj) : para.przydomek.en)
++    : PRZYDOMKI[c.przyrostek!.id as ZywiolMagiczny][jezyk === 'pl' ? m.rodzaj : 'en'];
++  return { nazwa: `${przydomek} ${m.nazwa[jezyk]}`, podpis: opisowa };
+ }
  
  // ---------------------------------------------------------------- działanie
  
 -/** Wkłady jednego trafienia jako ułamki rzutu. Bez przyrostka całość należy do żywiołu własnego broni. */
 -export function wklady(c: Cechy, wlasny: Zywiol = 'fizyczny'): { zywiol: Zywiol; czesc: number }[] {
-+/** Żywioł z przyrostka jako dodatek do ciosu (Przedmiot.dodatki). */
-+export function dodatkiCech(c: Cechy): Dodatki | undefined {
-   const s = c.przyrostek;
+-  const s = c.przyrostek;
 -  if (!s || !ma(PRZYROSTKI_ZYWIOLU, s.id)) return [{ zywiol: wlasny, czesc: 1 }];
 -  const [baza, dodatek] = UDZIALY[s.stopien - 1];
 -  if (s.id === wlasny) return [{ zywiol: wlasny, czesc: baza + dodatek }];
 -  return [{ zywiol: wlasny, czesc: baza }, { zywiol: s.id as Zywiol, czesc: dodatek }];
-+  return s && ma(PRZYROSTKI_ZYWIOLU, s.id) ? { [s.id]: zakresDodatku(s.id as ZywiolMagiczny, s.stopien) } : undefined;
++/** Żywioł albo dwa żywioły z przyrostka jako dodatek do ciosu (Przedmiot.dodatki). */
++export function dodatkiCech(c: Cechy): Dodatki | undefined {
++  const s = c.przyrostek, zywioly = zywiolyPrzyrostka(s?.id);
++  return zywioly.length ? Object.fromEntries(zywioly.map((z) => [z, zakresDodatku(z, s!.stopien)])) : undefined;
  }
 +const sredniDodatek = (z: readonly [number, number]) => (z[0] + z[1]) / 2;
  
@@ -220,7 +377,7 @@ index 4e094930..c0ae0e1b 100644
  }
  
  export const ODSTEP_WYSYSANIA_MS = 2000;
-@@ -320,15 +326,15 @@ const OBRAZENIA_MOCY: Record<string, number> = { lancuch: 0.4, echo: 0.5, fala:
+@@ -320,15 +355,15 @@ const OBRAZENIA_MOCY: Record<string, number> = { lancuch: 0.4, echo: 0.5, fala:
   * Wiersze na kartę przedmiotu. `cios` = zakres jednego trafienia tej postaci: wtedy zamiast samych procentów widać
   * obrażenia (właściciel, 24.12.2026: sama nazwa mocy ani procent nie daje poczucia skali).
   */
@@ -239,7 +396,7 @@ index 4e094930..c0ae0e1b 100644
    else if (s) out.push(opisEfektu(PRZYROSTKI_PANCERZA[s.id].efekt, PRZYROSTKI_PANCERZA[s.id].wartosci[s.stopien - 1], jezyk));
    if (p) out.push(opisEfektu(PRZEDROSTKI[p.id].efekt, PRZEDROSTKI[p.id].wartosci[p.stopien - 1], jezyk));
    if (c.moc) out.push(MOCE[c.moc].opis[jezyk] + (cios && OBRAZENIA_MOCY[c.moc] ? ` (${ile(OBRAZENIA_MOCY[c.moc])})` : ''));
-@@ -345,8 +351,10 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl',
+@@ -345,8 +380,10 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl',
      return (p && PRZEDROSTKI[p.id].efekt === e ? PRZEDROSTKI[p.id].wartosci[p.stopien - 1] : 0)
        + (s && PRZYROSTKI_PANCERZA[s.id]?.efekt === e ? PRZYROSTKI_PANCERZA[s.id].wartosci[s.stopien - 1] : 0);
    };
@@ -250,7 +407,7 @@ index 4e094930..c0ae0e1b 100644
      id: kodujId(bazowy.id, c),
      baza: bazowy.baza ?? bazowy.id, // obrazek i wygląd na postaci
      nazwa: label.nazwa,
-@@ -408,11 +416,11 @@ export function losujCechy(p: Przedmiot, zrodlo: ZrodloLupu, wrog: number, posta
+@@ -408,11 +445,11 @@ export function losujCechy(p: Przedmiot, zrodlo: ZrodloLupu, wrog: number, posta
    if (!grupa) return {};
    const kolor = losujKolor(zrodlo, wrog, postac, los);
    if (kolor === 'zloty') return null;
@@ -265,16 +422,46 @@ index 4e094930..c0ae0e1b 100644
    const wybierz = <T>(t: readonly T[]) => t[Math.min(t.length - 1, Math.floor(los() * t.length))];
    const maks = Math.max(1, STOPIEN_OD_POZIOMU.filter((od) => poziomLupu(wrog) >= od).length);
    const stopien = () => {
-@@ -425,6 +433,7 @@ export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => numbe
+@@ -425,8 +462,10 @@ export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => numbe
    if (ile <= 0) return c;
    const samPrzedrostek = ile === 1 && los() < 0.5;
    if (!samPrzedrostek) c.przyrostek = { id: wybierz(Object.keys(grupa === 'bron' ? PRZYROSTKI_ZYWIOLU : PRZYROSTKI_PANCERZA)), stopien: stopien() };
 +  if (c.przyrostek && grupa === 'bron') c.przyrostek.stopien = Math.min(c.przyrostek.stopien, STOPIEN_OD_CIOSU.filter((od) => cios >= od).length) as 1 | 2 | 3;
++  if (c.przyrostek?.stopien === 2 && grupa === 'bron' && los() < SZANSA_PARY) c.przyrostek = { id: wybierz(Object.keys(PARY_ZYWIOLOW)), stopien: 1 };
    if (samPrzedrostek || ile >= 2) {
-     const pula = Object.keys(PRZEDROSTKI).filter((k) => PRZEDROSTKI[k].grupa === grupa && (!PRZEDROSTKI[k].zywiol || PRZEDROSTKI[k].zywiol === c.przyrostek?.id));
+-    const pula = Object.keys(PRZEDROSTKI).filter((k) => PRZEDROSTKI[k].grupa === grupa && (!PRZEDROSTKI[k].zywiol || PRZEDROSTKI[k].zywiol === c.przyrostek?.id));
++    const pula = Object.keys(PRZEDROSTKI).filter((k) => PRZEDROSTKI[k].grupa === grupa && (!PRZEDROSTKI[k].zywiol || zywiolyPrzyrostka(c.przyrostek?.id).includes(PRZEDROSTKI[k].zywiol!)));
      c.przedrostek = { id: wybierz(pula), stopien: stopien() };
+   }
+   if (ile >= 3 && grupa === 'bron') c.moc = wybierz(Object.keys(MOCE));
+diff --git a/src/ui/character.ts b/src/ui/character.ts
+index 2e7e8074..08314a1f 100644
+--- a/src/ui/character.ts
++++ b/src/ui/character.ts
+@@ -1185,11 +1185,6 @@ function statRows(id: string, offHand: boolean): StatRow[] {
+   // A quiver or an orb: how much damage it really adds to a shot (its bare `moc` is multiplied on the way).
+   const ile = (p: NonNullable<typeof it>) => (rodzaj ? premiaWsparcia(p) : p.moc);
+   const out: StatRow[] = [[nazwaWsparcia(it), rodzaj ? `+${ile(it)}` : String(ile(it))]];
+-  const worn = item(gear.equip[it.miejsce]);
+-  if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
+-    const d = ile(it) - ile(worn);
+-    out.push([tx('Masz założone', 'Equipped'), `${rodzaj ? '+' : ''}${ile(worn)}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : tx(', tyle samo', ', same')}`]);
+-  }
+   if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
+   out.push(...pancerzRows(it));
+   return out;
+@@ -1229,7 +1224,8 @@ function itemCard(id: string, offHand: boolean) {
+   card.append(head);
+   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
+   const k = skillOfItem(id);
+-  if (it && it.miejsce !== 'bron') list.push(...requirementRows(it));
++  // Right under the main number, as on weapons.
++  if (it && it.miejsce !== 'bron') list.splice(1, 0, ...requirementRows(it));
+   // The special attack comes from the equipment (owner, 24 Nov 2026): what this item gives, or – for the weapon in
+   // hand – what the hand + second hand give together right now.
+   if (it?.miejsce === 'bron' && k) {
 diff --git a/src/ui/efektyBroni.ts b/src/ui/efektyBroni.ts
-index 92e5bbec..69a9f3b1 100644
+index 92e5bbec..83e5bada 100644
 --- a/src/ui/efektyBroni.ts
 +++ b/src/ui/efektyBroni.ts
 @@ -5,7 +5,7 @@ import { PIORUNY, SWIATLO, UMIEJETNOSCI, type Przedmiot } from '../content/przed
@@ -303,11 +490,48 @@ index 92e5bbec..69a9f3b1 100644
    return { glowna, wsparcie, razem: [glowna[0] + wsparcie[0], glowna[1] + wsparcie[1]] as ZakresTrafienia };
  }
  
+@@ -73,12 +77,12 @@ const PODPALENIE = M.ogien.tikCzesc * Math.floor(M.ogien.paliMs / M.ogien.tikMs)
+ /** Co niesie żywioł: obrażenia i skutek uboczny. */
+ function wierszeZywiolu(z: Zywiol, cios: ZakresTrafienia, dopisek = '', spi = false): StatRow[] {
+   const wiersz = (label: string, value: string): StatRow => (spi ? [label + dopisek, value, 'brak'] : [label + dopisek, value]);
+-  const { ikona, nazwa } = ZYWIOLY[z];
+-  const out = [wiersz(`${ikona} ${nazwa}`, zakres(cios))];
+-  if (z === 'ogien') out.push(wiersz(tx('🔥 Podpalenie', '🔥 Burning'), `+${zakres(razy(cios, PODPALENIE))}`));
++  const { nazwa } = ZYWIOLY[z];
++  const out = [wiersz(nazwa, zakres(cios))];
++  if (z === 'ogien') out.push(wiersz(tx('Podpalenie', 'Burning'), `+${zakres(razy(cios, PODPALENIE))}`));
+   const wolniej = (k: number, ms: number) => tx(`−${Math.round((1 - k) * 100)}% ruchu, ${sek(ms)}`, `−${Math.round((1 - k) * 100)}% speed, ${sek(ms)}`);
+-  if (z === 'mroz') out.push(wiersz(tx('❄ Spowolnienie', '❄ Slow'), wolniej(M.lod.zwolnienieRuch, M.lod.zwolnienieMs)));
+-  if (z === 'piorun') out.push(wiersz(tx('⚡ Porażenie', '⚡ Shock'), wolniej(M.prad.zwolnienieRuch, M.prad.zwolnienieMs)));
++  if (z === 'mroz') out.push(wiersz(tx('Spowolnienie', 'Slow'), wolniej(M.lod.zwolnienieRuch, M.lod.zwolnienieMs)));
++  if (z === 'piorun') out.push(wiersz(tx('Porażenie', 'Shock'), wolniej(M.prad.zwolnienieRuch, M.prad.zwolnienieMs)));
+   return out;
+ }
+ 
+@@ -95,15 +99,15 @@ export function moceBroni(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned')
+   if (esencja) out.push(...wierszeZywiolu(esencja, cios));
+   else if (p.zywiol) out.push(...wierszeZywiolu(p.zywiol, cios, dopisek, spi));
+   const moc = (label: string, value: string) => out.push(spi ? [label + dopisek, value, 'brak'] : [label + dopisek, value]);
+-  if (p.efekt === 'pioruny') moc(tx('⚡ Pioruny z nieba', '⚡ Lightning strikes'), String(PIORUNY.obrazenia));
++  if (p.efekt === 'pioruny') moc(tx('Pioruny z nieba', 'Lightning strikes'), String(PIORUNY.obrazenia));
+   if (p.lancuch) {
+     const { mnoznik, skoki, magia } = p.lancuch;
+     const [min, max] = calosc.razem;
+-    const label = tx('⚡ Łańcuch piorunów', '⚡ Chain lightning') + (lancuchWymaga(p.id) ? od('magia', magia) : '');
++    const label = tx('Łańcuch piorunów', 'Chain lightning') + (lancuchWymaga(p.id) ? od('magia', magia) : '');
+     const value = zakres([min * mnoznik ** skoki, max * mnoznik]);
+     out.push(lancuchWymaga(p.id) || spi ? [label, value, 'brak'] : [label, value]);
+   }
+-  if (p.efekt === 'swiatlo') moc(tx('☀ Świeci', '☀ Glows'), tx(`+${Math.round((SWIATLO - 1) * 100)}% widoczności`, `+${Math.round((SWIATLO - 1) * 100)}% sight`));
++  if (p.efekt === 'swiatlo') moc(tx('Świeci', 'Glows'), tx(`+${Math.round((SWIATLO - 1) * 100)}% widoczności`, `+${Math.round((SWIATLO - 1) * 100)}% sight`));
+   if (p.oburacz === 'miecz') out.push([tx('Drugi cel', 'Second target'), zakres(razy(calosc.razem, TECHNIKI.ciecie))]);
+   if (p.oburacz === 'topor') out.push([tx('Zadrapanie', 'Scratch'), `+${zakres(razy(calosc.razem, TECHNIKI.krwawienie * TECHNIKI.tiki.length))}`]);
+   return out;
 diff --git a/src/ui/weaponStats.ts b/src/ui/weaponStats.ts
-index 4a4de8cc..a761ced2 100644
+index 4a4de8cc..135b5db5 100644
 --- a/src/ui/weaponStats.ts
 +++ b/src/ui/weaponStats.ts
-@@ -2,15 +2,17 @@ import { styl } from '../balans/style';
+@@ -2,27 +2,31 @@ import { styl } from '../balans/style';
  import { CIEZAR } from '../content/pancerz';
  import { WALKA } from '../content/walka';
  import { UMIEJETNOSCI, nazwaBezJakosci, type Przedmiot } from '../content/przedmioty';
@@ -327,8 +551,10 @@ index 4a4de8cc..a761ced2 100644
 +  return min === max ? String(min) : `${min}–${max}`;
  }
  
- /** Compare complete ordinary hits, including only the support available to each weapon.
-@@ -19,10 +21,12 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
+-/** Compare complete ordinary hits, including only the support available to each weapon.
++/** One weapon's own numbers, never a comparison with the one in hand (owner, 25 Dec 2026).
+  * Selecting the equipped off hand shows its part of the current pair, never a second copy. */
+ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'): StatRow[] {
    const worn = item(gear.equip.bron);
    const main = mode === 'off' && worn ? worn : p;
    const hit = podgladTrafienia(main, mode === 'buy');
@@ -345,7 +571,7 @@ index 4a4de8cc..a761ced2 100644
    if (p.pomoc) {
      const { hp, mana, sekundy, obieRece } = p.pomoc;
      rows.push([tx('Na osobę', 'Per player'), '+' + hp + ' HP · 50 m'],
-@@ -30,22 +34,18 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
+@@ -30,23 +34,14 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
        [tx('Chwyt', 'Grip'), obieRece ? tx('Oburącz', 'Two hands') : tx('Jedna ręka', 'One hand')]);
    }
    rows.push(...requirementRows(p));
@@ -365,24 +591,22 @@ index 4a4de8cc..a761ced2 100644
    }
    if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}% · ${zakres([hit.razem[0] * WALKA.luk.krytyk.mnoznik, hit.razem[1] * WALKA.luk.krytyk.mnoznik])}`]);
    rows.push(...moceBroni(p, mode));
-   if (mode !== 'off' && worn && worn.id !== p.id) {
+-  if (mode !== 'off' && worn && worn.id !== p.id) {
 -    rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem)]);
-+    const plus = dodatkiBroni(worn).filter(() => !powerRequirement(worn.id));
-+    const suma = plus.reduce<ZakresTrafienia>(([a, b], d) => [a + d.zakres[0], b + d.zakres[1]], [0, 0]);
-+    rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem) + (plus.length ? ` (+${format(suma)})` : '')]);
-   }
+-  }
    if (p.oburacz && p.oburacz !== 'lina') {
      const s = styl(p);
-@@ -63,6 +63,14 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
+     rows.push([tx('Zasięg','Reach'), '+'+Math.round((s.zasieg-1)*100)+'%'],
+@@ -63,6 +58,14 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
    return rows;
  }
  
-+/** „❄ Mróz +1–2”: every element the weapon adds, its own row and colour; red with the needed skill while asleep. */
++/** „Mróz +1–2”: every element the weapon adds, its own row and quiet colour, no icon (owner, 25 Dec 2026); red with the needed skill while asleep. */
 +export function dodatkiRows(p: Przedmiot, udzial = 1): StatRow[] {
 +  const spi = !!powerRequirement(p.id), skill = powerSkill(p.id);
 +  const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
 +  const od = spi ? tx(` od ${UMIEJETNOSCI[skill].dopelniacz} ${p.mocWymaga}`, ` from ${en} ${p.mocWymaga}`) : '';
-+  return dodatkiBroni(p).map(({ zywiol, zakres }) => [`${ZYWIOLY[zywiol].ikona} ${ZYWIOLY[zywiol].nazwa}${od}`,
++  return dodatkiBroni(p).map(({ zywiol, zakres }) => [`${ZYWIOLY[zywiol].nazwa}${od}`,
 +    `+${format([Math.round(zakres[0] * udzial), Math.max(1, Math.round(zakres[1] * udzial))])}`, spi ? 'brak' : `zyw-${zywiol}`]);
 +}
  /** What the first row of armour, a shield, a quiver or an orb counts. */
