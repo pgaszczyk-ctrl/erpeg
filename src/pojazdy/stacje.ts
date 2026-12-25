@@ -2,11 +2,14 @@
 // miastami raz na 2 kilometry, przy drogach, nie ścieżkach. Na pewno nie w parkach narodowych i w górach”).
 // Kratka mówi tylko ILE: miejsce w niej jest losowane spośród wszystkich dróg dla aut, więc wiaty nie układają się
 // w siatkę. Nic nie jest zapisane – to samo miejsce wychodzi na każdej mapie i przy każdym wejściu.
-import { PX_PER_M as M, type CityMap } from '../map/CityMap';
+import { PX_PER_M as M, distToPolyline, szerokoscJezdni, type CityMap } from '../map/CityMap';
+import type { Polana } from '../map/polana';
 import { LATARNIE } from '../content/swiat';
 import { hash } from '../gen/wspolne';
 import { punktPamieci } from '../content/miejscaPamieci';
+import { DROGI_Z_RURA, stronaRury } from '../map/rury09';
 import { kluczKratki, kratki, sektorW, wlasciciel, type Kratka } from '../map/sektory';
+import { SKOS } from '../gen/bryly';
 import { MIEJSCA_WIATY, PA, PB, wariantWypozyczalni, WARIANTY, type Wariant } from './wiata';
 import type { Punkt } from './wynajem';
 
@@ -24,6 +27,10 @@ export const ROZSTAW = {
   drogi: ['major', 'medium', 'minor'],
   /** Pas przy krawędzi kratki zostaje pusty (część boku), żeby dwie wiaty nie stanęły obok siebie. */
   brzeg: 0.12,
+  /** Od krawędzi jezdni do podłogi wiaty (m, w najbliższym rogu): kolejne próby. Dalej niż to wiata nie staje. */
+  odJezdni: [1.5, 2.5, 4],
+  /** Kara w losowaniu 0..1 za drogę, przy której dach zakryłby ladę (front w bok ekranu): wiata staje tak dopiero, gdy nie ma innej. */
+  karaBokiem: 1,
   /** Góry: różnica wysokości (m) w promieniu 600 m, od której nie ma wypożyczalni. */
   goryMiastoM: 150, goryPozaM: 90,
   /** Tyle miejsc sprawdzamy dokładnie, zanim uznamy kratkę za pustą. */
@@ -37,12 +44,17 @@ const ZLY_GRUNT = new Set(['forest', 'scrub', 'park', 'cemetery', 'wetland', 'ro
 
 const NIE_W_CENTRUM = new Set([...ZLY_GRUNT].filter((g) => g !== 'plaza' && g !== 'parking'));
 
+/** Wokół wiaty, słupa i podjazdu nie rosną drzewa ani nie stoją latarnie, hydranty i ławki (px mapy). */
+export const polanaWiaty=(s:Stacja):Polana=>({x:s.x,y:s.y,os:s.os,a:PA/2+20,b0:-PB/2-5,b1:Math.max(PB,s.jezdnia[0]+Math.abs(s.jezdnia[1])*PA)/2+2});
+
 export type Stacja = Punkt & {
   id: string; zrodlo: string; miasto: boolean;
   /** Kierunek frontu wiaty jak kąty pojazdów (atan2(x, y); 0 = na południe). */
   kat: number;
   /** Obrót osi wiaty na mapie (radiany) i strona słupa z zegarem. */
   os: number; slup: 1 | -1;
+  /** Krawędź jezdni przed frontem: v (px świata) na środku wiaty i jej spadek wzdłuż u. */
+  jezdnia: [number, number];
   wariant: Wariant; z: [number, number];
 };
 
@@ -80,7 +92,7 @@ export function wGorach(city: CityMap, x: number, y: number, maks: number) {
   return hi - lo > maks;
 }
 
-type Kandydat = Punkt & { th: number; w: number; score: number; zrodlo: string; z: [number, number] };
+type Kandydat = Punkt & { th: number; w: number; pts: number[]; rura: number; score: number; zrodlo: string; z: [number, number] };
 
 function latarnie(l: { id: number; width: number; pts: number[] }, near: (p: Punkt) => boolean, out: Punkt[]) {
   // Reserve lamp sockets before their decorative chunk is painted (MapRenderer.paintLamps).
@@ -114,7 +126,7 @@ function* wKratce(city: CityMap, q: Kratka, miasto: boolean): Generator<void, St
     yield;
     if(LATARNIE.ulice.includes(l.kind)) latarnie(l,near,lampy);
     if(!ROZSTAW.drogi.includes(l.kind)||l.elevated||l.bridge) continue;
-    const a=l.pts;
+    const a=l.pts, szer=szerokoscJezdni(l), rura=DROGI_Z_RURA.includes(l.kind)?stronaRury(l.id):0;
     for(let n=2;n<a.length;n+=2){
       const dx=a[n]-a[n-2],dy=a[n+1]-a[n-1],len=Math.hypot(dx,dy);
       if(len<8*M) continue;
@@ -126,7 +138,9 @@ function* wKratce(city: CityMap, q: Kratka, miasto: boolean): Generator<void, St
         const g=wlasciciel(city,p.x,p.y), z:[number,number]=[Math.round(g.x),Math.round(g.y)];
         let score=hash(z[0],z[1],991), zrodlo=l.kind;
         for(const c of cele) if(odleglosc(p,c)<70*M&&score>-c.o){ score-=c.o; zrodlo=c.zrodlo; }
-        kand.push({...p,th:Math.atan2(dy,dx),w:l.width,score,zrodlo,z});
+        const widac=Math.abs(wnetrze(dy/len,-dx/len));
+        if(widac<.7) score+=ROZSTAW.karaBokiem*(1.7-widac);
+        kand.push({...p,th:Math.atan2(dy,dx),w:szer,pts:a,rura,score,zrodlo,z});
       }
     }
   }
@@ -144,23 +158,28 @@ function* wKratce(city: CityMap, q: Kratka, miasto: boolean): Generator<void, St
   }
 }
 
-const KATY=[0,Math.atan(.5),-Math.atan(.5)];
-/** Front zawsze ku dołowi ekranu; oś wzdłuż drogi albo w poprzek, zależnie od tego, jak biegnie. */
+/** Ile wnętrza widać spod dachu, gdy front patrzy w (x, y): ściany i dach pochylają się w lewo w górę (SKOS). */
+const wnetrze=(x:number,y:number)=>y+SKOS*x;
+const KATY=[0,Math.atan(.5),-Math.atan(.5),Math.PI/4,-Math.PI/4];
+/** Wiata stoi tuż przy jezdni, wzdłuż niej, frontem do niej (właściciel, 25.12.2026: „ma być przy drodze”). */
 function postaw(city:CityMap,c:Kandydat,drzwi:{door:Punkt}[],tablice:Punkt[],lampy:Punkt[],q:Kratka,grunt:Set<string>):Omit<Stacja,'miasto'>|undefined {
-  const cwierc=Math.PI/2, mod=c.th-cwierc*Math.round(c.th/cwierc);
-  const os=KATY.reduce((a,b)=>Math.abs(b-mod)<Math.abs(a-mod)?b:a);
-  const u={x:Math.cos(os),y:Math.sin(os)}, v={x:-u.y,y:u.x};
-  const wzdluz=Math.abs(Math.cos(c.th)*u.x+Math.sin(c.th)*u.y)>.7;
-  const n0={x:-Math.sin(c.th),y:Math.cos(c.th)}, los=hash(c.z[0],c.z[1],993)<.5?1:-1;
-  for(const odM of [3,6,10,15]) for(const strona of [los,-los]){
-    const n={x:n0.x*strona,y:n0.y*strona};
-    // Wzdłuż drogi tylko po tej stronie, z której front patrzy na jezdnię.
-    if(wzdluz&&n.x*v.x+n.y*v.y>-.3) continue;
-    const zasieg=(Math.abs(n.x*u.x+n.y*u.y)*(PA+2)+Math.abs(n.x*v.x+n.y*v.y)*(PB+2))/2;
-    const od=c.w/2+odM*M+zasieg, x=c.x+n.x*od, y=c.y+n.y*od;
-    // Słup po stronie drogi (wzdłuż drogi – z losu), a przy skośnej wiacie na bliższym końcu, żeby dach go nie zakrył.
-    const slup=(os?Math.sign(os):wzdluz?los:-(n.x*u.x+n.y*u.y)>0?1:-1) as 1|-1, s={x,y,os};
+  const cwierc=Math.PI/2, n0={x:-Math.sin(c.th),y:Math.cos(c.th)}, lepsza=wnetrze(-n0.x,-n0.y)>0?1:-1;
+  // Najpierw strona, z której front patrzy ku dołowi ekranu; tyłem do ekranu wiata nie staje nigdy.
+  const strony=(Math.abs(n0.y)<.3?[lepsza,-lepsza]:[-Math.sign(n0.y)]) as (1|-1)[];
+  for(const odM of ROZSTAW.odJezdni) for(const strona of strony){
+    // Rura parowa idzie poboczem: wiata stoi po drugiej stronie.
+    if(c.rura===strona) continue;
+    const n={x:n0.x*strona,y:n0.y*strona}, k0=Math.atan2(n.x,-n.y), mod=k0-cwierc*Math.round(k0/cwierc);
+    const os=cwierc*Math.round(k0/cwierc)+KATY.reduce((a,b)=>Math.abs(b-mod)<Math.abs(a-mod)?b:a);
+    if(Math.cos(os)<-.01) continue;
+    const u={x:Math.cos(os),y:Math.sin(os)}, v={x:-u.y,y:u.x}, nu=n.x*u.x+n.y*u.y, nv=n.x*v.x+n.y*v.y;
+    const od=c.w/2+odM*M+(Math.abs(nu)*(PA+16)+Math.abs(nv)*(PB+2))/2, x=c.x+n.x*od, y=c.y+n.y*od;
+    // Słup po lewej: w tym rzucie pochyla się od wiaty i nie zasłania lady ani obsługi. Tylko przy wiacie bokiem,
+    // gdzie lewy koniec chowa się za dachem, stoi na dolnym końcu.
+    const slup:1|-1=os>.9?1:-1, s={x,y,os};
     if(!wolne(city,s,slup,grunt)) continue;
+    // Droga naprawdę biegnie wzdłuż całego frontu (nie skręca i nie kończy się przed wiatą).
+    if([-PA,0,PA].some(a=>{const p=naMapie(s,a,PB),d=distToPolyline(c.pts,p.x,p.y)-c.w/2;return d<0||d>9*M;})) continue;
     if(drzwi.some(t=>odleglosc(t.door,s)<38)||tablice.some(t=>odleglosc(t,s)<48)) continue;
     // Dalszy koniec wiaty i słup mają zapas od latarni.
     if(lampy.some(t=>{const dx=t.x-x,dy=t.y-y;return Math.abs(dx*u.x+dy*u.y)<PA/2+12&&Math.abs(dx*v.x+dy*v.y)<PB/2+8;})) continue;
@@ -169,7 +188,8 @@ function postaw(city:CityMap,c:Kandydat,drzwi:{door:Punkt}[],tablice:Punkt[],lam
     if([[-m,-m],[m,-m],[-m,m],[m,m]].some(([a,b])=>{const g=sektorW(city,x+a,y+b);return g&&g.id!==q.id;})) continue;
     const ll=city.toLatLon(x,y);
     const wariant=Number.isFinite(ll.lat)?wariantWypozyczalni(ll.lat,ll.lon,c.z[0],c.z[1]):WARIANTY[0];
-    return {x,y,os,slup,kat:Math.atan2(v.x,v.y),wariant,z:c.z,zrodlo:c.zrodlo,id:'rental:'+kluczKratki(city,q,':')};
+    return {x,y,os,slup,kat:Math.atan2(v.x,v.y),wariant,z:c.z,zrodlo:c.zrodlo,id:'rental:'+kluczKratki(city,q,':'),
+      jezdnia:[-2*(od-c.w/2)/nv,-nu/nv]};
   }
 }
 
@@ -185,7 +205,8 @@ function wolne(city:CityMap,s:Pick<Stacja,'x'|'y'|'os'>,slup:number,grunt:Set<st
     for(const v of [-PB-3,-5,5,PB+1]) if(!punkt(u,v,true)) return false;
     if(!punkt(u,PB+12,false)) return false;
   }
-  return punkt((PA+13)*slup,8,true)&&punkt((PA+13)*slup,PB+12,false);
+  const [su,sv]=MIEJSCA_WIATY.slup;
+  return punkt(su*slup,sv-4,true)&&punkt((su+9)*slup,sv-4,true)&&punkt(su*slup,sv+12,false);
 }
 
 /** Podłoga wiaty i słup zatrzymują chodzących (punkt stóp). */
@@ -193,7 +214,7 @@ export function wWiacie(s: Stacja, x: number, y: number) {
   const dx=x-s.x, dy=y-s.y;
   if(dx*dx+dy*dy>1200) return false;
   const c=Math.cos(s.os), d=Math.sin(s.os), u=2*(dx*c+dy*d), v=2*(dy*c-dx*d);
-  return (Math.abs(u)<PA+3&&v>-PB-2&&v<PB+3)||(Math.abs(u-MIEJSCA_WIATY.slup[0]*s.slup)<6&&Math.abs(v-MIEJSCA_WIATY.slup[1])<4);
+  return (Math.abs(u)<PA+3&&v>-PB-2&&v<PB+3)||(Math.abs(u-MIEJSCA_WIATY.slup[0]*s.slup)<8&&Math.abs(v-MIEJSCA_WIATY.slup[1])<4);
 }
 
 // Jedna kratka naraz, po kawałku na klatkę. Nowe kafle tylko dokładają wiaty, nigdy nie przesuwają stojących.
@@ -213,6 +234,10 @@ export class Stacje {
     const koniec=performance.now()+ROZSTAW.msNaKlatke;
     while(performance.now()<koniec) if(this.praca.next().done){this.praca=undefined;return;}
   }
+  private dodaj(city:CityMap,s:Stacja){
+    this.lista.push(s);
+    city.dodajPolane?.(s.id,polanaWiaty(s));
+  }
   private *wybierz(city:CityMap,p:Punkt):Generator<void,void> {
     const D=ROZSTAW.pozaKratek, r=.75*K;
     for(const blok of kratki(city,K*D,p.x-r,p.y-r,p.x+r,p.y+r)){
@@ -229,7 +254,7 @@ export class Stacje {
           m=yield* miejska(city,q);
           const s=m?yield* wKratce(city,q,true):undefined;
           this.miasta.set(kl,m);
-          if(s) this.lista.push(s);
+          if(s) this.dodaj(city,s);
         }
         miasto||=m;
       }
@@ -238,7 +263,7 @@ export class Stacje {
       if(miasto) continue;
       // Ani jednej miejskiej kratki: jedna wiata na cały blok, kolejność kratek z losu.
       pod.sort((a,b)=>hash(a.kx,a.ky,995)-hash(b.kx,b.ky,995));
-      for(const q of pod){const s=yield* wKratce(city,q,false);if(s){this.lista.push(s);break;}}
+      for(const q of pod){const s=yield* wKratce(city,q,false);if(s){this.dodaj(city,s);break;}}
     }
   }
 }

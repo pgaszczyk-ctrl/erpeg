@@ -14,31 +14,33 @@ type Dach = 'dwuspadowy' | 'jednospadowy' | 'luk' | 'czterospadowy' | 'daszek';
 type Pokrycie = 'gont' | 'filc' | 'lupek' | 'falista' | 'nity' | 'patyna' | 'plotno' | 'pasy' | 'listwy' | 'strzecha' | 'rdza' | 'turkus';
 type Sciana = 'bale' | 'filc' | 'deski' | 'cegla' | 'blacha' | 'plot' | 'plotno' | 'tynk' | 'krata' | 'bambus' | 'mata' | 'listewki';
 type Slup = 'drewno' | 'zelazo' | 'biale' | 'bambus' | 'tynk';
+/** Napęd znaku na słupie: goły trzpień, zębatki z obciążnikami albo kociołek z tłokiem. */
+type Naped = 'prosty' | 'zebatki' | 'para';
 type Dodatek = 'kominek' | 'kola' | 'beczka' | 'amfora' | 'skrzynki';
 
 export interface Wariant {
-  id: string; klimat: Klimat; dach: Dach; pokrycie: Pokrycie; sciana: Sciana; slup: Slup; dodatek: Dodatek;
+  id: string; klimat: Klimat; dach: Dach; pokrycie: Pokrycie; sciana: Sciana; slup: Slup; dodatek: Dodatek; naped: Naped;
   /** Wysokość okapu i kalenicy, wysokość tylnej ściany (px świata; bohater ma 24). */
   okap: number; szczyt: number; mur: number;
 }
 
 /** Po trzy na klimat. Mróz = zawsze miedziany kominek, słońce = biały daszek, umiarkowany = blacha, tropiki = strzecha i blacha. */
 export const WARIANTY: Wariant[] = [
-  { id: 'chata', klimat: 'mrozny', dach: 'dwuspadowy', pokrycie: 'gont', sciana: 'bale', slup: 'drewno', dodatek: 'kominek', okap: 37, szczyt: 53, mur: 33 },
-  { id: 'namiot', klimat: 'mrozny', dach: 'dwuspadowy', pokrycie: 'filc', sciana: 'filc', slup: 'drewno', dodatek: 'kominek', okap: 38, szczyt: 58, mur: 33 },
-  { id: 'szopa', klimat: 'mrozny', dach: 'jednospadowy', pokrycie: 'lupek', sciana: 'deski', slup: 'drewno', dodatek: 'kominek', okap: 40, szczyt: 49, mur: 36 },
+  { id: 'chata', klimat: 'mrozny', dach: 'dwuspadowy', pokrycie: 'gont', sciana: 'bale', slup: 'drewno', dodatek: 'kominek', naped: 'zebatki', okap: 37, szczyt: 53, mur: 33 },
+  { id: 'namiot', klimat: 'mrozny', dach: 'dwuspadowy', pokrycie: 'filc', sciana: 'filc', slup: 'drewno', dodatek: 'kominek', naped: 'prosty', okap: 38, szczyt: 58, mur: 33 },
+  { id: 'szopa', klimat: 'mrozny', dach: 'jednospadowy', pokrycie: 'lupek', sciana: 'deski', slup: 'drewno', dodatek: 'kominek', naped: 'para', okap: 40, szczyt: 49, mur: 36 },
 
-  { id: 'falista', klimat: 'umiarkowany', dach: 'jednospadowy', pokrycie: 'falista', sciana: 'cegla', slup: 'zelazo', dodatek: 'kola', okap: 39, szczyt: 47, mur: 14 },
-  { id: 'luk', klimat: 'umiarkowany', dach: 'luk', pokrycie: 'nity', sciana: 'blacha', slup: 'zelazo', dodatek: 'beczka', okap: 37, szczyt: 50, mur: 33 },
-  { id: 'patyna', klimat: 'umiarkowany', dach: 'dwuspadowy', pokrycie: 'patyna', sciana: 'plot', slup: 'zelazo', dodatek: 'kola', okap: 38, szczyt: 50, mur: 20 },
+  { id: 'falista', klimat: 'umiarkowany', dach: 'jednospadowy', pokrycie: 'falista', sciana: 'cegla', slup: 'zelazo', dodatek: 'kola', naped: 'zebatki', okap: 39, szczyt: 47, mur: 14 },
+  { id: 'luk', klimat: 'umiarkowany', dach: 'luk', pokrycie: 'nity', sciana: 'blacha', slup: 'zelazo', dodatek: 'beczka', naped: 'para', okap: 37, szczyt: 50, mur: 33 },
+  { id: 'patyna', klimat: 'umiarkowany', dach: 'dwuspadowy', pokrycie: 'patyna', sciana: 'plot', slup: 'zelazo', dodatek: 'kola', naped: 'prosty', okap: 38, szczyt: 50, mur: 20 },
 
-  { id: 'pawilon', klimat: 'sloneczny', dach: 'czterospadowy', pokrycie: 'plotno', sciana: 'plotno', slup: 'biale', dodatek: 'amfora', okap: 37, szczyt: 57, mur: 33 },
-  { id: 'markiza', klimat: 'sloneczny', dach: 'jednospadowy', pokrycie: 'pasy', sciana: 'tynk', slup: 'tynk', dodatek: 'amfora', okap: 38, szczyt: 46, mur: 26 },
-  { id: 'pergola', klimat: 'sloneczny', dach: 'daszek', pokrycie: 'listwy', sciana: 'krata', slup: 'biale', dodatek: 'skrzynki', okap: 40, szczyt: 40, mur: 22 },
+  { id: 'pawilon', klimat: 'sloneczny', dach: 'czterospadowy', pokrycie: 'plotno', sciana: 'plotno', slup: 'biale', dodatek: 'amfora', naped: 'prosty', okap: 37, szczyt: 57, mur: 33 },
+  { id: 'markiza', klimat: 'sloneczny', dach: 'jednospadowy', pokrycie: 'pasy', sciana: 'tynk', slup: 'tynk', dodatek: 'amfora', naped: 'zebatki', okap: 38, szczyt: 46, mur: 26 },
+  { id: 'pergola', klimat: 'sloneczny', dach: 'daszek', pokrycie: 'listwy', sciana: 'krata', slup: 'biale', dodatek: 'skrzynki', naped: 'para', okap: 40, szczyt: 40, mur: 22 },
 
-  { id: 'strzecha', klimat: 'tropikalny', dach: 'czterospadowy', pokrycie: 'strzecha', sciana: 'bambus', slup: 'bambus', dodatek: 'skrzynki', okap: 36, szczyt: 56, mur: 16 },
-  { id: 'rdza', klimat: 'tropikalny', dach: 'dwuspadowy', pokrycie: 'rdza', sciana: 'mata', slup: 'bambus', dodatek: 'beczka', okap: 38, szczyt: 48, mur: 30 },
-  { id: 'turkus', klimat: 'tropikalny', dach: 'jednospadowy', pokrycie: 'turkus', sciana: 'listewki', slup: 'drewno', dodatek: 'skrzynki', okap: 40, szczyt: 49, mur: 24 },
+  { id: 'strzecha', klimat: 'tropikalny', dach: 'czterospadowy', pokrycie: 'strzecha', sciana: 'bambus', slup: 'bambus', dodatek: 'skrzynki', naped: 'zebatki', okap: 36, szczyt: 56, mur: 16 },
+  { id: 'rdza', klimat: 'tropikalny', dach: 'dwuspadowy', pokrycie: 'rdza', sciana: 'mata', slup: 'bambus', dodatek: 'beczka', naped: 'para', okap: 38, szczyt: 48, mur: 30 },
+  { id: 'turkus', klimat: 'tropikalny', dach: 'jednospadowy', pokrycie: 'turkus', sciana: 'listewki', slup: 'drewno', dodatek: 'skrzynki', naped: 'prosty', okap: 40, szczyt: 49, mur: 24 },
 ];
 
 /** Klimat z miejsca na Ziemi: te same regiony co styl budynków, dalej szerokość geograficzna. */
@@ -64,7 +66,7 @@ export function wariantWypozyczalni(lat: number, lon: number, zx: number, zy: nu
 export const PA = 47, PB = 15;
 /** Gdzie co stoi pod dachem i gdzie słup z zegarem (strona ±1 dobierana przy stawianiu). */
 export const MIEJSCA_WIATY = {
-  rower: [-33, 5], hulajnoga: [-10, 5], obsluga: [15, 3], lada: [15, 12], dodatek: [36, 5], slup: [PA + 12, 10],
+  rower: [-33, 5], hulajnoga: [-10, 5], obsluga: [15, 3], lada: [15, 12], dodatek: [36, 5], slup: [PA + 13, 14],
 } as const;
 export const PLOTNO = { w: 184, h: 176, ox: 100, oy: 118 };
 
@@ -377,44 +379,146 @@ export function cienWiaty(w: Wariant, kat: number): WarstwaObrazu {
   return { img, ox: P.ox, oy: P.oy };
 }
 
-// ---------------------------------------------------------------- słup z zegarem i znakiem (zawsze przodem do ekranu)
-export const SLUP = { w: 31, h: 74, ox: 15, oy: 71 };
-/** Słup: żeliwo z mosiądzem, u góry zegar z prawdziwą godziną, pod nim czerwono-niebieski znak z białym kołem roweru. */
-export function obrazSlupa(godz: number, min: number): ImageData {
-  const { w, h, ox, oy } = SLUP, img = new ImageData(w, h);
-  const px = (x: number, y: number, c: number) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const o = (y * w + x) * 4; img.data[o] = c >> 16; img.data[o + 1] = (c >> 8) & 255; img.data[o + 2] = c & 255; img.data[o + 3] = 255; };
-  const kolko = (cx: number, cy: number, r: number, f: (x: number, y: number, d: number) => number | null) => {
-    for (let y = Math.ceil(cy - r); y <= cy + r; y++) for (let x = Math.ceil(cx - r); x <= cx + r; x++) {
-      const d = Math.hypot(x - cx, y - cy);
-      if (d <= r) { const c = f(x - cx, y - cy, d); if (c !== null) px(x, y, c); }
+/** Podjazd z płyt od podłogi wiaty do krawędzi jezdni: `v` (px świata) krawędzi drogi na środku i jej spadek wzdłuż u. */
+export function obrazPodjazdu(w: Wariant, kat: number, [v0, spadek]: readonly [number, number], snieg = 0): WarstwaObrazu {
+  const P = PLOTNO, img = new ImageData(P.w, P.h), c = Math.cos(kat), s = Math.sin(kat), p = w.klimat === 'sloneczny' ? PIASEK : KAMIEN;
+  for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
+    const X = x + 0.5 - P.ox, Y = y + 0.5 - P.oy, u = X * c + Y * s, v = Y * c - X * s;
+    if (v < PB - 2 || v > v0 + spadek * u + 1) continue;
+    // Boki wykruszone: brakujące płyty przy krawędzi.
+    const r = Math.floor((v - PB) / 7), q = u + (r % 2 ? 5 : 0), n = Math.floor(q / 11), plyta = szum(n, r, 97);
+    if (Math.abs(u) > PA - 3 || (Math.abs(u) > PA - 14 && plyta < 0.45)) continue;
+    const fuga = ((v - PB) % 7 + 7) % 7 < 1 || ((q % 11) + 11) % 11 < 1;
+    let kol = p[k5(fuga ? 1 : plyta < 0.3 ? 2 : 3) - (w.klimat === 'sloneczny' ? 0 : fuga ? 0 : 1)];
+    // Śnieg odgarnięty na boki, między płytami i w plamach zostaje.
+    if (snieg > 0 && (fuga || szum(x / 3, y / 2, 101) < 0.3 + 0.35 * snieg + Math.abs(u) / PA / 3)) kol = SNIEG[szum(x / 4, y / 3, 103) < 0.4 ? 2 : 3];
+    const o = (y * P.w + x) * 4; img.data[o] = kol >> 16; img.data[o + 1] = (kol >> 8) & 255; img.data[o + 2] = kol & 255; img.data[o + 3] = 255;
+  }
+  return { img, ox: P.ox, oy: P.oy };
+}
+
+// ---------------------------------------------------------------- słup z zegarem i obracającym się znakiem
+// (właściciel, 25.12.2026: „ustaw słup pod kątem jak budynek… zębatki albo napęd parowy i obracaj tym znakiem
+// z kołem wokół własnej osi”). Bryła w rzucie wiaty; zegar ma cztery tarcze, więc widać go przy każdym obrocie kamery.
+export const SLUP = { w: 73, h: 114, ox: 50, oy: 100 };
+/** Klatek na pół obrotu znaku (obie strony tarczy są takie same) i czas tego półobrotu. */
+export const KLATEK_SLUPA = 18, POL_OBROTU_MS = 3000;
+/** Wylot komina kociołka przy słupie: u (na zewnątrz wiaty), v, wysokość (px świata). */
+export const KOMIN_SLUPA = [10, -1, 31] as const;
+const CZERWIEN = pal('#7d211c', '#a32c25', '#c8392f', '#dd5140', '#ea7058'), BLEKIT = pal('#1a3566', '#24498a', '#2f5fae', '#4a7cc6', '#6f9bd8');
+
+/** Koło zębate w płaszczyźnie frontu: `obrot` w zębach. */
+function zebatka(st: Uklad, u: number, v: number, z: number, r: number, zebow: number, obrot: number, p: number[]) {
+  for (const [dv, ton] of [[-0.9, -2], [0.9, 0]] as const) st.plat(st.p(u - r, v + dv, z - r), st.p(u + r, v + dv, z - r), st.p(u - r, v + dv, z + r), (s, t, k) => {
+    const x = s - r, y = t - r, d = Math.hypot(x, y), a = (((Math.atan2(y, x) / (2 * Math.PI)) * zebow + obrot) % 1 + 1) % 1;
+    if (d > (a < 0.5 ? r : r - 2)) return null;
+    if (d < 1.3) return ZELAZO[1];
+    if (r > 6 && d < r - 3.6 && d > 2.2) {
+      // Cztery ramiona obracające się razem z zębami.
+      const q = Math.atan2(y, x) + (obrot / zebow) * 2 * Math.PI, m = Math.min(Math.abs(Math.sin(q)), Math.abs(Math.cos(q))) * d;
+      return m > 1.3 ? p[0] : p[k5(k + ton)];
     }
-  };
-  // Trzon ze światłem z lewej i stopa.
-  for (let y = 14; y <= oy - 3; y++) for (let i = -2; i <= 2; i++) px(ox + i, y, Math.abs(i) === 2 ? INK : y % 19 < 2 ? MOSIADZ[3 - (i + 1)] : ZELAZO[3 - (i + 1)]);
-  for (let y = oy - 5; y <= oy; y++) { const s = y > oy - 3 ? 5 : 4; for (let i = -s; i <= s; i++) px(ox + i, y, Math.abs(i) === s || y === oy ? INK : MOSIADZ[i < 0 ? 3 : i < 2 ? 2 : 1]); }
-  // Znak: tarcza ø 27, po skosie czerwień i błękit, białe koło ze szprychami i mosiężną piastą.
-  const zy = 37, R = 13.3;
-  kolko(ox, zy, R, (x, y, d) => {
-    if (d > R - 1) return INK;
-    if (d > R - 2.2) return BIEL[x + y < 0 ? 4 : 2];
-    if (d < 1.7) return MOSIADZ[3];
-    if (d > 6.7 && d < 9.1) return BIEL[x + y < 3 ? 4 : 3];
-    if (d < 6.7 && (x === 0 || y === 0 || Math.abs(x) === Math.abs(y))) return BIEL[3];
-    const czerwony = y < x * 0.35;
-    return czerwony ? hex(x + y < -8 ? '#dd5140' : '#c8392f') : hex(x + y > 9 ? '#24498a' : '#2f5fae');
+    return p[k5(k + ton + (d > r - 3.2 ? 1 : 0))];
   });
-  // Zegar: mosiężna obręcz, biała tarcza, kreski co kwadrans, wskazówki.
-  const cy = 12, r = 11.3;
-  kolko(ox, cy, r, (x, y, d) => {
-    if (d > r - 1) return INK;
-    if (d > r - 3) return MOSIADZ[x + y < -4 ? 4 : x + y < 6 ? 3 : 1];
-    if (d > 6.6 && (x === 0 || y === 0)) return INK;
-    return BIEL[4];
+}
+/** Cienki drążek między dwoma punktami. */
+const drazek = (st: Uklad, a: V, b: V, r: number, p: number[]) => st.b.walec(a, sub(b, a), r, r, 6, gladki(p), null, null);
+
+function brylaSlupa(w: Wariant, kat: number, faza: number, godz: number, min: number, strona: number, snieg: number) {
+  const st = new Uklad(kat), trzon = SLUPY[w.slup === 'tynk' ? 'biale' : w.slup], obr = faza * Math.PI;
+  // Stopa z kamienia i mosiądzu, trzon jak słupy wiaty, z mosiężnymi obręczami.
+  st.box(-6, -5, 0, 6, 5, 2.5, () => gladki(KAMIEN));
+  st.walec(0, 0, 2.5, 7, 4.2, 3, gladki(MOSIADZ), gladki(MOSIADZ), 12);
+  st.walec(0, 0, 7, 43, 2.2, 2.2, (_s, t, k) => (t % 14 < 1.6 ? MOSIADZ[k5(k + 1)] : w.slup === 'bambus' && t % 7 < 1 ? trzon[k5(k - 1)] : trzon[k5(k)]), null, 10);
+  // Zegar: mosiężna kostka z czterema białymi tarczami i daszkiem.
+  const Z = 9, z0 = 43;
+  st.walec(0, 0, z0 - 3, z0, 2.4, 6, gladki(MOSIADZ), null, 12);
+  const mm = (min / 60) * Math.PI * 2, hh = (((godz % 12) + min / 60) / 12) * Math.PI * 2;
+  st.box(-Z, -Z, z0, Z, Z, z0 + 2 * Z, (bok) => {
+    if (bok === 'z1' || bok === 'z0') return gladki(MOSIADZ);
+    const lustro = bok === 'y0' || bok === 'x1';
+    return (s, t, k) => {
+      const x = (lustro ? 2 * Z - s : s) - Z, y = t - Z, d = Math.hypot(x, y);
+      if (d > 8.2) return MOSIADZ[k5(k + (Math.max(Math.abs(x), Math.abs(y)) > Z - 1.1 ? 1 : 0))];
+      if (d > 7.2) return INK;
+      const reka = (a: number, dl: number, gr: number) => { const q = x * Math.sin(a) + y * Math.cos(a), b = Math.abs(x * Math.cos(a) - y * Math.sin(a)); return q > -1 && q < dl && b < gr; };
+      if (reka(hh, 3.8, 0.8)) return CZERWIEN[2];
+      if (reka(mm, 6, 0.62)) return INK;
+      if (d > 5.6 && Math.min(Math.abs(x), Math.abs(y)) < 0.6) return INK;
+      return BIEL[k5(k + 1)];
+    };
   });
-  const reka = (a: number, dl: number, c: number) => { for (let t = 0; t <= dl; t += 0.5) px(Math.round(ox + Math.sin(a) * t), Math.round(cy - Math.cos(a) * t), c); };
-  reka((min / 60) * Math.PI * 2, 6.4, INK);
-  reka((((godz % 12) + min / 60) / 12) * Math.PI * 2, 4, hex('#c8392f'));
-  px(ox, cy, INK);
-  // Mosiężna kulka na czubku.
-  return img;
+  const z1 = z0 + 2 * Z, R = Z + 1.5, polacW = wzorDachu(w.pokrycie, Math.hypot(R, 5), snieg);
+  // Daszek zegara kryty tym samym co wiata, z mosiężnym brzegiem.
+  const polac: Wzor = (_s, _t, k, p) => { const [pu, pv] = [p[0] * Math.cos(kat) + p[1] * Math.sin(kat), p[1] * Math.cos(kat) - p[0] * Math.sin(kat)], m = Math.max(Math.abs(pu), Math.abs(pv)); return m > R - 1.6 && snieg <= 0 ? MOSIADZ[k5(k)] : polacW((Math.abs(pu) > Math.abs(pv) ? pv : pu) + 60, m, k, p) ?? DREWNO[k5(k)]; };
+  for (const [a, b] of [[[-R, R], [R, R]], [[R, -R], [-R, -R]], [[R, R], [R, -R]], [[-R, -R], [-R, R]]]) st.plat(st.p(0, 0, z1 + 5), st.p(a[0], a[1], z1), st.p(b[0], b[1], z1), polac, true);
+
+  // Znak na trzpieniu: tarcza o średnicy 25 obraca się wokół pionowej osi słupa.
+  const RZ = 12.5, zz = z1 + 7 + RZ, zn = new Uklad(kat + obr);
+  st.walec(0, 0, z1 + 3, z1 + 8, 1.7, 1.4, gladki(MOSIADZ), null, 8);
+  for (const z of [1, -1]) zn.plat(zn.p(-z * RZ, z, zz - RZ), zn.p(z * RZ, z, zz - RZ), zn.p(-z * RZ, z, zz + RZ), (s, t, k) => {
+    const x = s - RZ, y = t - RZ, d = Math.hypot(x, y);
+    if (d > RZ) return null;
+    if (d > RZ - 1.5) return BIEL[k5(k + 1)];
+    if (d < 1.9) return MOSIADZ[k5(k + 1)];
+    if (d > 7.2 && d < 9.4) return BIEL[k5(k + 1)];
+    if (d < 7 && Math.min(Math.abs(x), Math.abs(y)) < 0.8) return BIEL[k5(k + 1)];
+    return (y > -x * 0.35 ? CZERWIEN : BLEKIT)[k5(k)];
+  });
+  zn.b.walec(zn.p(0, -1, zz), zn.p(0, 2, 0), RZ, RZ, 24, gladki(MOSIADZ), null, null);
+  zn.walec(0, 0, zz + RZ - 0.5, zz + RZ + 2.5, 1.6, 0.8, gladki(MOSIADZ), gladki(MOSIADZ), 6);
+
+  if (w.naped !== 'prosty') {
+    // Koronka pod znakiem i wał wzdłuż słupa: widać, skąd idzie ruch.
+    const zebow = 12;
+    st.walec(0, 0, z1 + 4.6, z1 + 6.6, 6, 6, (s, _t, k) => ((s / (2 * Math.PI * 6)) * zebow + faza * zebow / 2 + zebow) % 1 < 0.5 ? MOSIADZ[k5(k + 1)] : MOSIADZ[0], (_s, _t, k, p) => (Math.hypot(p[0], p[1]) > 4.4 ? MOSIADZ[k5(k)] : MOSIADZ[k5(k - 1)]), 18);
+    const wu = -strona * (Z + 2.2);
+    drazek(st, st.p(wu, 0, 29), st.p(wu, 0, z1 + 5), 1, ZELAZO);
+    drazek(st, st.p(wu, 0, 29), st.p(0, 0, 29), 1, ZELAZO);
+    zebatka(st, wu, 0, z1 + 5, 3.4, 6, -faza * 6, MIEDZ);
+    st.walec(wu, 0, 27.5, 30.5, 2, 2, gladki(MOSIADZ), gladki(MOSIADZ), 8);
+  }
+  if (w.naped === 'zebatki') {
+    for (const v of [4, -4]) {
+      zebatka(st, 0, v, 29, 9, 10, faza * 2, MOSIADZ);
+      zebatka(st, strona * 9, v + Math.sign(v) * 0.4, 18, 5, 6, -faza * 2 + 0.3, MIEDZ);
+    }
+    // Obciążniki na łańcuchu, jak w starym zegarze: jeden w górę, drugi w dół.
+    for (const [u, f] of [[-4.5, faza], [4.5, 1 - faza]] as const) {
+      const z = 9 + 5 * (0.5 - 0.5 * Math.cos(f * 2 * Math.PI + (u > 0 ? Math.PI : 0)));
+      drazek(st, st.p(u, 2.5, z), st.p(u, 2.5, 29), 0.5, ZELAZO);
+      st.walec(u, 2.5, z - 4, z, 1.7, 1.7, gladki(MIEDZ), gladki(MIEDZ), 8);
+    }
+  } else if (w.naped === 'para') {
+    // Miedziany kociołek z kominkiem, tłok i koło zamachowe na wale.
+    const [ku, kv, kh] = KOMIN_SLUPA, bu = strona * ku;
+    st.walec(bu, kv, 1, 4, 4.6, 5.4, gladki(ZELAZO), null, 14);
+    st.walec(bu, kv, 4, 15, 5.4, 5.4, (_s, t, k) => (t < 1.4 || t > 9.4 ? MOSIADZ[k5(k + 1)] : MIEDZ[k5(k + 1)]), null, 14);
+    st.walec(bu, kv, 15, 19, 5.4, 1.8, gladki(MIEDZ), null, 14);
+    st.walec(bu, kv, 18, kh, 1.7, 1.7, (_s, t, k) => (t > 9 ? MOSIADZ[k5(k + 1)] : MIEDZ[k5(k)]), (_s, _t, k) => ZELAZO[k5(k - 2)], 8);
+    st.plat(st.p(bu - 2.5, kv + 5.6, 5), st.p(bu + 2.5, kv + 5.6, 5), st.p(bu - 2.5, kv + 5.6, 9), (s, t) => (s < 0.8 || s > 4.2 ? ZELAZO[1] : ZAR[Math.floor(szum(s + faza * 18, t, 79) * 3)]));
+    drazek(st, st.p(bu, kv, 12), st.p(0, 3, 12), 1.1, MIEDZ);
+    const a = faza * 2 * Math.PI, KZ = 31, pu = -strona * 3.4 * Math.cos(a), pz = KZ + 3.4 * Math.sin(a), tz = pz - 14;
+    for (const v of [4, -4]) {
+      const s = Math.sign(v);
+      st.plat(st.p(-8, v, KZ - 8), st.p(8, v, KZ - 8), st.p(-8, v, KZ + 8), (x0, y0, k) => {
+        const x = x0 - 8, y = y0 - 8, d = Math.hypot(x, y);
+        if (d > 8) return null;
+        if (d > 5.8) return CZERWIEN[k5(k + (d > 7 ? 1 : 0))];
+        if (d < 1.8) return MOSIADZ[k5(k + 1)];
+        const q = (((Math.atan2(y, x) + a) / Math.PI) * 2.5 + 10) % 1, g = 0.9 / d;
+        return q < g || q > 1 - g ? CZERWIEN[k5(k)] : null;
+      });
+      st.walec(0, v, 8, 14, 2.4, 2.4, (_s, t, k) => (t < 1 || t > 5 ? MOSIADZ[k5(k + 1)] : ZELAZO[k5(k + 1)]), gladki(MOSIADZ), 10);
+      drazek(st, st.p(0, v + s * 0.6, 12), st.p(0, v + s * 0.6, tz), 0.8, BLACHA);
+      drazek(st, st.p(0, v + s * 0.8, tz), st.p(pu, v + s * 0.8, pz), 0.9, BLACHA);
+    }
+  }
+  return [...st.b.sciany, ...zn.b.sciany];
+}
+/** Słup w rzucie wiaty: `faza` 0..1 = pół obrotu znaku, `strona` ±1 = po której stronie wiaty stoi (kociołek na zewnątrz). */
+export function obrazSlupa(w: Wariant, kat: number, faza: number, godz: number, min: number, strona: 1 | -1 = 1, snieg = 0): WarstwaObrazu {
+  const img = new ImageData(SLUP.w, SLUP.h);
+  wpisz(img, 0, SLUP.w, SLUP.h, rasteruj(brylaSlupa(w, kat, faza, godz, min, strona, snieg), SLUP.w, SLUP.h, SLUP.ox, SLUP.oy));
+  return { img, ox: SLUP.ox, oy: SLUP.oy };
 }

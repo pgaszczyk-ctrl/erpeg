@@ -4,7 +4,7 @@
 // ten sam wynik przy innej kolejności chodzenia. Uruchom: node scripts/tests/wypozyczalnie.mjs [lublin|zakopane|…]
 import { existsSync, openSync, readFileSync, readSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { CityMap, PX_PER_M as M, distToPolyline } from '../../src/map/CityMap';
+import { CityMap, PX_PER_M as M, distToPolyline, szerokoscJezdni } from '../../src/map/CityMap';
 import { useWorldSource, worldMap } from '../../src/map/world';
 import { Terrain } from '../../src/map/terrain';
 import { Stacje, ROZSTAW, naMapie, wGorach, miejska, type Stacja } from '../../src/pojazdy/stacje';
@@ -71,16 +71,20 @@ function sprawdz(nazwa: string, city: CityMap, R: { x0: number; y0: number; x1: 
   const id = (s: Stacja) => `${s.id}|${s.x.toFixed(2)}|${s.y.toFixed(2)}|${s.wariant.id}`;
   const drugi = przejdz(city, R, true).st.lista.map(id).sort().join('\n');
   if (drugi !== l.map(id).sort().join('\n')) blad('inny wynik przy innej kolejności');
-  let najblizej = Infinity;
+  let najblizej = Infinity, naFroncie = 0, bokiem = 0;
   const wn: number[] = [];
   for (const s of l) {
     for (const t of l) if (t !== s) najblizej = Math.min(najblizej, Math.hypot(s.x - t.x, s.y - t.y));
     const p = { lat: city.toLatLon(s.x, s.y).lat.toFixed(5), lon: city.toLatLon(s.x, s.y).lon.toFixed(5) };
     if (city.wChronionym(s.x, s.y)) blad('w parku narodowym', p);
     if (wGorach(city, s.x, s.y, s.miasto ? ROZSTAW.goryMiastoM : ROZSTAW.goryPozaM)) blad('w górach', p);
-    let d = Infinity;
-    for (const q of city.query({ x0: s.x - 120, y0: s.y - 120, x1: s.x + 120, y1: s.y + 120 }).lines) if (ROZSTAW.drogi.includes(q.kind)) d = Math.min(d, distToPolyline(q.pts, s.x, s.y) - q.width / 2);
-    if (d > 60) blad('daleko od drogi', p, d);
+    // Przy drodze: jezdnia (z poboczem) zaczyna się najwyżej 9 m przed całym frontem i front patrzy na nią.
+    const drogi = city.query({ x0: s.x - 120, y0: s.y - 120, x1: s.x + 120, y1: s.y + 120 }).lines.filter((q) => ROZSTAW.drogi.includes(q.kind));
+    const do_ = (u: number, v: number) => { const p = naMapie(s, u, v); return Math.min(...drogi.map((q) => distToPolyline(q.pts, p.x, p.y) - szerokoscJezdni(q) / 2)); };
+    for (const u of [-PA, 0, PA]) { const d = do_(u, PB); if (d > 9.01 * M || d < -0.01) blad('front nie przy jezdni', p, u, (d / M).toFixed(1)); naFroncie = Math.max(naFroncie, d / M); }
+    if (do_(0, PB) >= do_(0, -PB)) blad('tyłem do drogi', p);
+    if (Math.cos(s.os) < -0.01) blad('tyłem do ekranu', p);
+    if (Math.cos(s.os) - 0.35 * Math.sin(s.os) < 0.6) bokiem++;
     for (let u = -PA; u <= PA; u += 6) for (let v = -PB; v <= PB; v += 6) { const q = naMapie(s, u, v); if (city.isBlocked(q.x, q.y) || city.roadAt(q.x, q.y)) { blad('wiata na przeszkodzie albo drodze', p, city.roadAt(q.x, q.y)?.kind); u = 99; break; } }
     wn.push(((s.x / K) % 1 + 1) % 1, ((s.y / K) % 1 + 1) % 1);
   }
@@ -92,7 +96,7 @@ function sprawdz(nazwa: string, city: CityMap, R: { x0: number; y0: number; x1: 
   if (wm.length > miast * 1.3 + 1) blad('więcej niż jedna na kratkę miejską');
   const war: Record<string, number> = {};
   for (const s of l) war[s.wariant.id] = (war[s.wariant.id] ?? 0) + 1;
-  console.log(`${nazwa}: ${km2.toFixed(0)} km², kratek miejskich ${miast} → ${wm.length} wiat, poza miastem ${poza.length} (stara siatka co 180 m: do ${Math.round(km2 * 30.9)}); najbliżej ${Math.round(najblizej / M)} m, rozrzut ${od.toFixed(2)}, najdłuższy krok ${naj.toFixed(0)} ms, razem ${ms.toFixed(0)} ms`, JSON.stringify(war));
+  console.log(`${nazwa}: ${km2.toFixed(0)} km², kratek miejskich ${miast} → ${wm.length} wiat, poza miastem ${poza.length} (stara siatka co 180 m: do ${Math.round(km2 * 30.9)}); najbliżej ${Math.round(najblizej / M)} m, rozrzut ${od.toFixed(2)}, front do ${naFroncie.toFixed(1)} m od jezdni, lada pod dachem ${bokiem}, najdłuższy krok ${naj.toFixed(0)} ms, razem ${ms.toFixed(0)} ms`, JSON.stringify(war));
   return l;
 }
 

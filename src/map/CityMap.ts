@@ -29,6 +29,7 @@ function obrocRzut(e: number, s: number, kat: number) {
 }
 import type { PlanLochu } from '../loch/plan';
 import type { Siedlisko } from '../siedliska/typy';
+import type { Polana } from './polana';
 
 // World pixels per metre. Characters store the scale their start point was
 // saved in (map_scale on the server), so changing this is safe.
@@ -553,6 +554,9 @@ export function pointInRings(rings: number[][], x: number, y: number) {
   return inside;
 }
 
+/** Narysowana szerokość drogi razem z poboczem (px mapy). */
+export const szerokoscJezdni = (l: { width: number }) => Math.max(l.width, 3 * PX_PER_M) + 3 * PX_PER_M;
+
 export function distToPolyline(pts: number[], x: number, y: number) {
   let best = Infinity;
   for (let i = 0; i < pts.length - 2; i += 2) {
@@ -793,6 +797,14 @@ export class CityMap {
   przeszkoda: ((x: number, y: number) => boolean) | null = null;
   /** Podłoże siedliska w punkcie (bagno: błoto/bród), null = zwykłe – ustawia src/siedliska/rejestr.ts. */
   podlozeSiedliska: ((x: number, y: number) => Surface | null) | null = null;
+  /** Miejsca bez drzew i ozdób ulicy (wypożyczalnie pojazdów); MapRenderer przemalowuje kawałki pod nową polaną. */
+  readonly polany = new Map<string, Polana>();
+  readonly polanySluchacze = new Set<(p: Polana) => void>();
+  dodajPolane(id: string, p: Polana) {
+    if (this.polany.has(id)) return;
+    this.polany.set(id, p);
+    for (const f of this.polanySluchacze) f(p);
+  }
   /** Słuchacze nowych siedlisk (MapRenderer odświeża kawałki pod nimi). */
   readonly siedliskaSluchacze = new Set<(s: Siedlisko) => void>();
 

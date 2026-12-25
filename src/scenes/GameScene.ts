@@ -86,7 +86,7 @@ import { wynajem, ceny, type Postoj } from '../pojazdy/wynajem';
 import type { RodzajP01 } from '../chibi/pojazd';
 import { Rowerzysci } from '../pojazdy/rowerzysci';
 import { Obrazy } from '../pojazdy/obrazy';
-import { Stacje, odleglosc as dystansP, miejsceWiaty, wWiacie, type Stacja } from '../pojazdy/stacje';
+import { Stacje, odleglosc as dystansP, miejsceWiaty, naMapie, wWiacie, type Stacja } from '../pojazdy/stacje';
 import { WidokWypozyczalni } from '../pojazdy/widok';
 import { rozmowaWypozyczalni } from '../content/wypozyczalnie';
 import { Naped } from '../pojazdy/naped';
@@ -2645,7 +2645,7 @@ export class GameScene extends Phaser.Scene {
         Math.hypot(w.x - this.player.x, w.y - this.player.y) < WEJSCIA.mgielkaM * PX_PER_M)
         .map(w => ({ x: w.x, y: w.y + 8, r: 26 * PX_PER_M }))
         // Drzewo nad wypożyczalnią też blednie, żeby jej nie zasłaniało.
-        .concat(this.stacje.lista.filter(s => dystansP(s, this.player) < 520).map(s => ({ x: s.x, y: s.y, r: 32 })));
+        .concat(this.stacje.lista.filter(s => dystansP(s, this.player) < 520).flatMap(s => [{ x: s.x, y: s.y, r: 32 }, { ...naMapie(s, 0, 55), r: 30 }]));
       for (const e of this.enemies) if (e.udzial && !e.isDead) punkty.push({ x: e.x, y: e.y });
       this.mapView.updateTrees(now, dt, this.cameras.main, punkty, this.kameraTerenu?.relief);
     }

@@ -20,6 +20,7 @@ import { malujGroby } from './groby09';
 import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
+import { wPolanie, type Polana } from './polana';
 import { stylPoId } from '../content/styleRegionow';
 import { brudWokol, type Zaniedbanie } from '../gen/przejete';
 import { PRZEJETE } from '../content/przejete';
@@ -125,6 +126,8 @@ export interface Zlecenie {
   pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
   siedliska?: Siedlisko[];
+  /** Miejsca bez drzew (wypożyczalnie; px generatora). */
+  polany?: Polana[];
   /**
    * Built-up land (CityMap.zabudowa) on a grid of `b` gen px, w × h corners from (x0, y0) gen px, 0..255: low = between
    * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
@@ -582,7 +585,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
   const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
-    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
+    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && !z.polany?.some((p) => wPolanie(p, x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
     (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
   const profile=z.profil;
   const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const))) : wszystkieDrzewa;

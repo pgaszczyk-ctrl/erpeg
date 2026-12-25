@@ -9,11 +9,11 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 await mkdir('work/wypozyczalnie', { recursive: true });
 const mobile = process.env.TELEFON === '1', PROBKA = process.env.PROBKA || '', PORT = process.env.PORT || 4173;
-const tag = (PROBKA || 'lublin') + (mobile ? '-tel' : '-pc') + (process.env.SNIEG ? '-snieg' : '') + (process.env.NOC ? '-noc' : '');
+const tag = (PROBKA || 'lublin') + (mobile ? '-tel' : '-pc') + (process.env.SNIEG ? '-snieg' : '') + (process.env.NOC ? '-noc' : '') + (process.env.TAG ? '-' + process.env.TAG : '');
 const [LAT, LON] = (process.env.LL || '51.2370,22.5300').split(',').map(Number);
 const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'], chromiumSandbox: false });
 const errors = [];
-const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 800 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, locale: 'pl-PL', timezoneId: process.env.TZ_GRY || 'Europe/Warsaw' });
+const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: process.env.TYLKO_ZDJECIE ? 1040 : 800 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, locale: 'pl-PL', timezoneId: process.env.TZ_GRY || 'Europe/Warsaw' });
 if (PROBKA) {
   const pm = await readFile(`data/world-sample/${PROBKA}.pmtiles`);
   await context.route((u) => u.pathname.endsWith('/probka.pmtiles'), async (route) => {

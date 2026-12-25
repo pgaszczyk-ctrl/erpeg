@@ -11,7 +11,7 @@ import { imieLokalne } from '../content/imionaLokalne';
 import { krajWPunkcie } from '../kraj';
 import { weather } from '../weather';
 import type { CityMap } from '../map/CityMap';
-import { cienWiaty, obrazSlupa, obrazyWiaty, wysokoscKomina, PLOTNO, SLUP, type WarstwaObrazu } from './wiata';
+import { cienWiaty, KLATEK_SLUPA, KOMIN_SLUPA, obrazPodjazdu, obrazSlupa, MIEJSCA_WIATY, obrazyWiaty, POL_OBROTU_MS, wysokoscKomina, PLOTNO, SLUP, type WarstwaObrazu } from './wiata';
 import { miejsceWiaty, naMapie, type Stacja } from './stacje';
 import type { Punkt } from './wynajem';
 
@@ -22,15 +22,17 @@ const PALI_OD = 12;
 const DYMKOW = 5, DYM_MS = 3600;
 
 type Widok = {
-  cien: Phaser.GameObjects.Image; tyl: Phaser.GameObjects.Image; przod: Phaser.GameObjects.Image; slup: Phaser.GameObjects.Image;
-  obsluga: Phaser.GameObjects.Sprite; dym: Phaser.GameObjects.Image[]; klucz: string;
+  podjazd: Phaser.GameObjects.Image; cien: Phaser.GameObjects.Image; tyl: Phaser.GameObjects.Image; przod: Phaser.GameObjects.Image; slup: Phaser.GameObjects.Image;
+  obsluga: Phaser.GameObjects.Sprite; dym: Phaser.GameObjects.Image[]; para: Phaser.GameObjects.Image[]; klucz: string;
   s: Stacja; dach?: ImageData;
 };
 
 export class WidokWypozyczalni {
   private widoki = new Map<string, Widok>();
   private imiona = new Map<string, { imie: string; tex: string | null }>();
-  private minuta = -1;
+  /** Klatki słupów (wspólne dla takich samych wiat): liczone, gdy są potrzebne, od nowa co minutę zegara. */
+  private slupy = new Map<string, { minuta: number; klatka: number; obrazy: (ImageData | undefined)[] }>();
+  private bezRuchu = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(private scena: Phaser.Scene, private city: CityMap, private sniegW: (x: number, y: number) => number) {
     scena.events.once('shutdown', () => this.widoki.clear());
   }
@@ -80,15 +82,21 @@ export class WidokWypozyczalni {
     t.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
-  /** Jeden zegar na wszystkich słupach: prawdziwa godzina gracza, przerysowany co minutę. */
-  private zegar() {
-    const d = new Date(), m = d.getHours() * 60 + d.getMinutes(), tx = this.scena.textures;
-    if (m === this.minuta && tx.exists('wyp-slup')) return;
-    this.minuta = m;
-    const t = (tx.exists('wyp-slup') ? tx.get('wyp-slup') : tx.createCanvas('wyp-slup', SLUP.w, SLUP.h)) as Phaser.Textures.CanvasTexture;
-    t.context.putImageData(obrazSlupa(d.getHours(), d.getMinutes()), 0, 0);
+  /** Słup z prawdziwą godziną gracza i znakiem w tej chwili obrotu; zwraca klucz tekstury. */
+  private slup(s: Stacja, os: number, q: number, sn: number, now: number) {
+    const klucz = `wyp-slup-${s.wariant.id}-${os}-${q}-${s.slup}-${sn > 0 ? 1 : 0}`, tx = this.scena.textures;
+    const d = new Date(), minuta = d.getHours() * 60 + d.getMinutes();
+    const klatka = this.bezRuchu ? 0 : Math.floor((now % POL_OBROTU_MS) / POL_OBROTU_MS * KLATEK_SLUPA);
+    let k = this.slupy.get(klucz);
+    if (!k || k.minuta !== minuta) this.slupy.set(klucz, k = { minuta, klatka: -1, obrazy: [] });
+    if (k.klatka === klatka) return klucz;
+    k.klatka = klatka;
+    const img = (k.obrazy[klatka] ??= obrazSlupa(s.wariant, s.os + (q * Math.PI) / 2, klatka / KLATEK_SLUPA, d.getHours(), d.getMinutes(), s.slup, sn).img);
+    const nowa = !tx.exists(klucz), t = (nowa ? tx.createCanvas(klucz, SLUP.w, SLUP.h) : tx.get(klucz)) as Phaser.Textures.CanvasTexture;
+    t.context.putImageData(img, 0, 0);
     t.refresh();
-    t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    if (nowa) t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    return klucz;
   }
 
   private zrob(s: Stacja): Widok {
@@ -104,9 +112,10 @@ export class WidokWypozyczalni {
     ob.setDepth(p.y).setData('chibiPatrz', naMapie(s, 15, 200));
     const sl = miejsceWiaty(s, 'slup');
     return {
+      podjazd: im('__DEFAULT').setDepth(-1e7 + 0.4),
       cien: im('__DEFAULT').setDepth(-1e7 + 1).setAlpha(0.38), tyl: im('__DEFAULT'), przod: im('__DEFAULT'),
-      slup: im('wyp-slup').setPosition(sl.x, sl.y).setOrigin((SLUP.ox + 0.5) / SLUP.w, SLUP.oy / SLUP.h).setDepth(sl.y - STOPY),
-      obsluga: ob, dym: [], klucz: '', s,
+      slup: im('__DEFAULT').setPosition(sl.x, sl.y).setOrigin((SLUP.ox + 0.5) / SLUP.w, SLUP.oy / SLUP.h).setDepth(sl.y - STOPY),
+      obsluga: ob, dym: [], para: [], klucz: '', s,
     };
   }
 
@@ -114,14 +123,13 @@ export class WidokWypozyczalni {
   update(lista: readonly Stacja[], p: Punkt, now: number, q: number, widac: (x: number, y: number) => boolean) {
     this.q = q;
     const blisko = lista.filter((s) => Math.abs(s.x - p.x) < 520 && Math.abs(s.y - p.y) < 520);
-    if (blisko.length) this.zegar();
     for (const s of blisko) {
       let w = this.widoki.get(s.id);
       if (!w) this.widoki.set(s.id, w = this.zrob(s));
       const vis = widac(s.x, s.y) || widac(naMapie(s, 0, 26).x, naMapie(s, 0, 26).y);
-      for (const o of [w.cien, w.tyl, w.przod, w.slup, w.obsluga]) o.setVisible(vis);
+      for (const o of [w.podjazd, w.cien, w.tyl, w.przod, w.slup, w.obsluga]) o.setVisible(vis);
       const pali = vis && s.wariant.dodatek === 'kominek' && (weather.temp === null || weather.temp <= PALI_OD);
-      if (!vis) { for (const d of w.dym) d.setVisible(false); continue; }
+      if (!vis) { for (const d of [...w.dym, ...w.para]) d.setVisible(false); continue; }
       const sn = Math.round(Math.min(1, this.sniegW(s.x, s.y)) * 2) / 2, os = Math.round((s.os * 180) / Math.PI);
       const baza = `wyp-${s.wariant.id}-${os}-${q}`, klucz = `${baza}-${sn}`;
       if (w.klucz !== klucz) {
@@ -141,24 +149,38 @@ export class WidokWypozyczalni {
         const ys = (['rower', 'hulajnoga', 'obsluga'] as const).map((c) => { const m = miejsceWiaty(s, c); return obrotOsi(m.x - s.x, m.y - s.y, q).y - STOPY; });
         w.tyl.setDepth(s.y + Math.min(...ys) - 0.6);
         w.przod.setDepth(s.y + Math.max(...ys) + 0.9);
+        // Podjazd jest inny przy każdej wiacie (odległość i kąt jezdni).
+        const pj = `wyp-podjazd-${s.id}`;
+        if (this.scena.textures.exists(pj)) this.scena.textures.remove(pj);
+        this.tekstura(pj, () => obrazPodjazdu(s.wariant, kat, s.jezdnia, sn));
+        w.podjazd.setTexture(pj).setOrigin(ox / pw, oy / ph);
+        // Słup przy końcu wiaty: rysowany przed dachem, gdy stoi na ekranie niżej niż jej środek.
+        const sl = miejsceWiaty(s, 'slup'), sy = obrotOsi(sl.x - s.x, sl.y - s.y, q).y;
+        w.slup.setDepth(s.y + (sy >= 0 ? Math.max(sy - STOPY, Math.max(...ys) + 1) : Math.min(sy - STOPY, Math.min(...ys) - 0.7)));
       }
-      this.dym(s, w, pali, now, q);
+      w.slup.setTexture(this.slup(s, os, q, sn, now));
+      this.dym(w.dym, s, pali, now, q, miejsceWiaty(s, 'dodatek'), wysokoscKomina(s.wariant) / 2, 1);
+      // Para z kociołka, który obraca znak: częste małe obłoczki.
+      const [ku, kv, kh] = KOMIN_SLUPA;
+      this.dym(w.para, s, s.wariant.naped === 'para' && !this.bezRuchu, now * 1.5, q, naMapie(s, (MIEJSCA_WIATY.slup[0] + ku) * s.slup, MIEJSCA_WIATY.slup[1] + kv), kh / 2, 0.6);
     }
     for (const [id, w] of this.widoki) if (!blisko.some((s) => s.id === id)) {
-      for (const o of [w.cien, w.tyl, w.przod, w.slup, w.obsluga, ...w.dym]) o.destroy();
+      for (const o of [w.podjazd, w.cien, w.tyl, w.przod, w.slup, w.obsluga, ...w.dym, ...w.para]) o.destroy();
+      if (this.scena.textures.exists(`wyp-podjazd-${id}`)) this.scena.textures.remove(`wyp-podjazd-${id}`);
       this.widoki.delete(id);
     }
   }
 
-  private dym(s: Stacja, w: Widok, pali: boolean, now: number, q: number) {
-    if (!pali) { for (const d of w.dym) d.setVisible(false); return; }
-    const m = miejsceWiaty(s, 'dodatek'), z = wysokoscKomina(s.wariant) / 2, wiatr = Math.max(-1, Math.min(1, weather.wind / 6)) || 0.2;
-    while (w.dym.length < DYMKOW) w.dym.push(this.scena.add.image(s.x, s.y, 'wyp-dym').setOrigin(0.5, 0.501));
-    w.dym.forEach((d, i) => {
+  /** Obłoczki znad punktu `m` na wysokości `z` (px mapy); `sk` = wielkość. */
+  private dym(lista: Phaser.GameObjects.Image[], s: Stacja, pali: boolean, now: number, q: number, m: Punkt, z: number, sk: number) {
+    if (!pali) { for (const d of lista) d.setVisible(false); return; }
+    const wiatr = Math.max(-1, Math.min(1, weather.wind / 6)) || 0.2;
+    while (lista.length < DYMKOW) lista.push(this.scena.add.image(s.x, s.y, 'wyp-dym').setOrigin(0.5, 0.501));
+    lista.forEach((d, i) => {
       const f = ((now + (i * DYM_MS) / DYMKOW) % DYM_MS) / DYM_MS;
       // Przesunięcia na ekranie (komin w górę, dym z wiatrem) przeliczone na osie mapy.
-      const o = obrotOsi(-0.35 * z + f * (3 + 9 * wiatr) + Math.sin(f * 7 + i) * 0.8, -z - f * 17, -q);
-      d.setPosition(m.x + o.x, m.y + o.y).setScale(0.35 + 0.5 * f).setAlpha(0.62 * (1 - f) * Math.min(1, f * 8)).setDepth(s.y + (d.y - s.y) + 60).setVisible(true);
+      const o = obrotOsi(-0.35 * z + sk * (f * (3 + 9 * wiatr) + Math.sin(f * 7 + i) * 0.8), -z - f * 17 * sk, -q);
+      d.setPosition(m.x + o.x, m.y + o.y).setScale(sk * (0.35 + 0.5 * f)).setAlpha(0.62 * (1 - f) * Math.min(1, f * 8)).setDepth(s.y + (d.y - s.y) + 60).setVisible(true);
     });
   }
 }

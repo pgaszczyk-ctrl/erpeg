@@ -16,7 +16,7 @@ import { krajWPunkcie } from '../kraj';
 const KRAJE_PRAWOSLAWNE = new Set(['BG', 'RO', 'RS', 'MK', 'ME', 'GR', 'CY', 'UA', 'BY', 'RU', 'MD', 'GE']);
 import Phaser from 'phaser';
 import { SKALA_SWIATA } from '../skala';
-import { CityMap, PX_PER_M, distToPolyline, type Area, type Line, type Building } from './CityMap';
+import { CityMap, PX_PER_M, szerokoscJezdni, distToPolyline, type Area, type Line, type Building } from './CityMap';
 import { AREA_FILL, ROAD_FILL } from './drawCity';
 import { nawierzchniaDrogi } from './nawierzchnia';
 import { GORY } from '../content/gory';
@@ -50,10 +50,11 @@ import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
 import { MOZAIKI } from '../content/mozaiki';
+import { wPolanie, type Polana } from './polana';
 import { doGeneratora } from '../siedliska/ziemia';
 import type { Mozaika09 } from './mozaika09';
 import type { Peron09 } from './dworzec09';
-import { ruryPrzyUlicy, type Rura09 } from './rury09';
+import { DROGI_Z_RURA, ruryPrzyUlicy, type Rura09 } from './rury09';
 import { srodowiskoTest2 } from '../test2/mode';
 
 export { AREA_FILL, ROAD_FILL };
@@ -119,9 +120,7 @@ const EDGE = { dach: 0.7, podstawa: 1, sciany: 0.6, droga: 0.8, obszar: 0.7 };
 const TRACK_FILL = '#d9ab72';
 const TRACK_EDGE = '#8f6034';
 /** Drawn width: a bit wider than the real road so near-parallel paths merge. */
-function trackWidth(l: Line) {
-  return Math.max(l.width, 3 * PX_PER_M) + 3 * PX_PER_M;
-}
+const trackWidth = szerokoscJezdni;
 const ROOFS = ['#c75b4a', '#b5553c', '#a9644a', '#8d6e63', '#a1887f', '#7b8794', '#9c6b4e', '#6d7b8a', '#b0714f'];
 
 function patternCanvas(size: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -726,9 +725,12 @@ export class MapRenderer {
           if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
     };
     map.siedliskaSluchacze.add(naSiedlisko);
+    const naPolane = (p: Polana) => { const r = Math.hypot(p.a, Math.max(-p.b0, p.b1)); naSiedlisko({ ramka: { x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r } }); };
+    map.polanySluchacze.add(naPolane);
     if (!architectureOnly && !map.loch && !mapyPortow.get(map.id)?.virtual) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
     scene.events.once('shutdown', () => {
       map.siedliskaSluchacze.delete(naSiedlisko);
+      map.polanySluchacze.delete(naPolane);
       off();
       this.destroy();
     });
@@ -1319,7 +1321,7 @@ export class MapRenderer {
     const rury: Rura09[] = [];
     const pipeRoads = new Map<string, Line[]>();
     for (const l of m.query({x0:x0-80,y0:y0-80,x1:x0+CHUNK+80,y1:y0+CHUNK+80}).lines) {
-      if (!['minor', 'medium', 'service'].includes(l.kind) || l.bridge) continue;
+      if (!DROGI_Z_RURA.includes(l.kind) || l.bridge) continue;
       const paths = ruryPrzyUlicy(l.pts, l.id, trackWidth(l), (x, y, radius = 4) => {
         if (!m.isFree(x, y, radius, radius)) return false;
         // Leave roads, sidewalks, rails and their crossings open. Query includes adjacent tiles.
@@ -1365,7 +1367,7 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), polany: [...m.polany.values()].filter((p) => p.x > x0 - 90 && p.x < x0 + CHUNK + 90 && p.y > y0 - 90 && p.y < y0 + CHUNK + 90).map((p) => ({ x: p.x * GEN_DOTS, y: p.y * GEN_DOTS, os: p.os, a: p.a * GEN_DOTS, b0: p.b0 * GEN_DOTS, b1: p.b1 * GEN_DOTS })), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
 
   /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */
@@ -2056,9 +2058,13 @@ export class MapRenderer {
   }
 
   /** One frame of a decoration sheet standing with its bottom middle at (x, y). */
+  private naPolanie(x: number, y: number) {
+    for (const p of this.map.polany.values()) if (wPolanie(p, x, y)) return true;
+    return false;
+  }
   private stand(ctx: CanvasRenderingContext2D, key: keyof typeof DEKORACJE, x: number, y: number, frame = 0) {
     const c = this.deco[key];
-    if (!c) return;
+    if (!c || this.naPolanie(x, y)) return;
     const n = ('klatki' in DEKORACJE[key] ? (DEKORACJE[key] as { klatki: number }).klatki : 1);
     const fw = c.width / n;
     if(this.capture(key,c,n,frame%n,x,y))return;
@@ -2200,7 +2206,7 @@ export class MapRenderer {
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
           // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
-          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
+          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !this.naPolanie(x, y) && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
             const h = c.height / DOTS, left = snap(x - fw / 2 / DOTS), top = snap(y - h);
             const bx=left+fw/2/DOTS, by=top+h;
             if(!this.capture('lampa',c,LATARNIE.klatki,0,bx,by))ctx.drawImage(c,0,0,fw,c.height,left,top,fw/DOTS,h);
