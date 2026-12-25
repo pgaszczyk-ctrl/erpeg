@@ -26,7 +26,9 @@ export type CombatSnapshot = CombatScope & {
   cave?: { map: string; level: number };
   ack: null | { actionId: string; lifeId: string; damage: number; duplicate: boolean;
     /** The server rolled a bow critical or a crushing blow (1.153). */
-    special?: 'crit' | 'crush' | null };
+    special?: 'crit' | 'crush' | null;
+    /** The oak essence stunned the target: it lost its blow and cannot strike for a moment. */
+    stun?: true };
   error?: 'late' | 'dead' | 'range' | 'cooldown' | 'conflict' | 'wave' | 'nearby';
 };
 export type CombatResult = CombatSnapshot | { error: 'denied' | 'invalid' | 'missing' | 'limit' };

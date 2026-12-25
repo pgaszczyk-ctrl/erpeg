@@ -301,6 +301,12 @@ export function szansaKrytyku(bron = gear.equip.bron) {
 /** Two-handed hammer, mace or axe: may land a crushing blow (WALKA.miazdzacy). */
 export const miazdzaca = (p: Przedmiot | undefined) => (p?.oburacz === 'mlot' || p?.oburacz === 'topor') && !isBroken(p.id);
 
+/** What the party's server needs from the save to roll this hero's blow (docs/sql/party_jak_solo.sql). A change must be saved at once. */
+export function sprzetDoWalki() {
+  const { bron, dystans, zbroja, helm, buty } = gear.equip;
+  return JSON.stringify([bron, dystans, zbroja, helm, buty, ...[bron, dystans].map((id) => [isBroken(id), imbueOf(id)?.until ?? 0, imbueOf(id)?.e.id ?? ''])]);
+}
+
 /** Skills the character can use (shown on the character sheet). */
 export function availableSkills(): Umiejetnosc[] {
   const out: Umiejetnosc[] = ['miecz'];
@@ -520,8 +526,10 @@ function parametryBroni(p: Przedmiot | undefined, strzal: boolean, nowa: boolean
   const stopien = Math.max(skillLevel(skill), p?.wymaganySkill ?? 1);
   const poziom = Math.max(poziomBroni(), p?.wymaganyPoziom ?? 1);
   const premia = premiaBroni(poziom, stopien);
-  const sprawna = p && (strzal || !p.rodzaj) && (nowa || !isBroken(p.id));
-  const baza = bazaBroni(sprawna ? p : undefined);
+  const zepsuta = !nowa && isBroken(p?.id);
+  const sprawna = p && (strzal || !p.rodzaj) && !zepsuta;
+  // A broken weapon hits like the stick (owner, 25 Dec 2026), with the training of its own kind.
+  const baza = bazaBroni(sprawna ? p : zepsuta ? item('kijek') : undefined);
   const mnoznik = premia.mnoznik * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : skill === 'magia' ? WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii() : 1);
   return { baza, mnoznik, skill, stopien, premia, sprawna } as const;
 }

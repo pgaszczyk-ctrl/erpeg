@@ -12,6 +12,7 @@ import {localPose} from './world';
 import {PX_PER_M as M, type CityMap} from '../map/CityMap';
 import {tenSamSwiat,wlasciciel} from '../map/sektory';
 import {session} from '../quests';
+import {esencja} from '../content/esencje';
 import {RPC} from '../api';
 import {TEST} from '../version';
 import {planPoziomu,type Zejscie} from './jama';
@@ -92,6 +93,9 @@ export class SurfaceCombat {
   /** Ostatnia zgodna odpowiedź o wspólnym podziemiu. */
   private jamaOk=performance.now();
   constructor(private h:Host) {}
+
+  /** Walka idzie na serwerze: cios liczy się z ostatniego zapisu postaci. */
+  get wDruzynie(){return !!this.room && !openCombat(session.token)}
 
   close() {
     this.closed=true;
@@ -348,6 +352,7 @@ export class SurfaceCombat {
       if(s.chasing||e.hp<e.maxHp)s.walkaDo=time+5000;
       if(cmd.op==='hit' && cmd.lifeId===e.lifeId && (r.error||r.ack?.actionId===cmd.actionId)){
         b.strikes.shift()?.confirm(r.ack?.damage??0,!!r.ack?.special);
+        if(r.ack?.stun && !r.ack.duplicate){s.modelAttack=undefined;s.daze(time,esencja('dab')!.ms)}
       }
       if(b.strikes.length) this.next=0;
       const target=e.target===seat;

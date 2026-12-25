@@ -60,6 +60,14 @@ await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{gl
 for(const file of ['party_combat_przed_153','party_krytyki_153'])
   await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
 if(process.env.PARTY_PODZIEMIA)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
+const zapisy={};
+if(process.env.PARTY_JAK_SOLO){
+  // This fixture lacks healing.sql, so the migration's check of exact versions is skipped here (party-jak-solo.mjs covers it).
+  await db.exec('create table public.game_settings(k text primary key,v numeric)');
+  await db.exec(fs.readFileSync('docs/sql/party_zywioly.sql','utf8'));
+  await db.exec(fs.readFileSync('docs/sql/party_jak_solo.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
+  await db.exec('create view public.party_save_view as select name,save from public.players; grant select on public.party_save_view to anon');
+}
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
 if(astral) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
@@ -102,7 +110,8 @@ async function login(name,url,mobile) {
   const player = {name,idik:crypto.randomUUID().slice(0,8).toUpperCase(),start_place:'Lublin',start_x:9476,start_y:12185,map_scale:1.92,
     exp:mobile?500:1500,age:12,dead:false,konto:true,
     save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,...(astral?{swordSkill:2}:{}),tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
-      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
+      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'},
+      ...(process.env.PARTY_JAK_SOLO?{skills:{miecz:114020}}:{})}};
   // The full-map spawn falls outside most --bbox extracts. Only adjust
   // the two initial test saves, never reposition a connected character.
   if((attackMode===2 || (astral && !walk)) && process.env.PARTY_SPAWN){
@@ -177,6 +186,10 @@ async function login(name,url,mobile) {
     if (fn==='game_settings') json={};
     if (fn==='server_now') json=new Date().toISOString();
     if (['heartbeat','logout','log_error','save_game_v2'].includes(fn)) json=true;
+    if(process.env.PARTY_JAK_SOLO&&fn==='save_game_v2'){
+      const q=r.request().postDataJSON();zapisy[name]=(zapisy[name]??0)+1;
+      await db.exec('reset role');await db.query('update public.players set save=$2,exp=$3 where token=$1',[q.p_token,JSON.stringify(q.p_save),'0']);await db.exec('set role anon');
+    }
     if(astral&&fn==='save_game_v2'){
       const q=r.request().postDataJSON();
       if(q.p_save?.flagi?.gryzelOstatni){
@@ -325,6 +338,11 @@ async function check() {
     await shot(a,'world-PC'); await shot(b,'world-phone');
     if(process.env.PARTY_PODZIEMIA){
       await (await import('./party-podziemia-browser.mjs')).podziemia(a,b,shot,network,db);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.PARTY_JAK_SOLO){
+      await (await import('./party-jak-solo-browser.mjs')).jakSolo(a,b,shot,db,zapisy);
       assert.deepEqual(errors,[]);
       return;
     }

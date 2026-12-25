@@ -2,7 +2,7 @@
 
 - **Autor:** Claude, na polecenie właściciela („obrażenia podawaj zawsze fizyczne, a plusy od żywiołów niżej… nie wdrażaj, przygotuj do scalenia dla gpt”; 25 XII: „bez ikonek, kolory mniej intensywne”, trzy nazwy par żywiołów)
 - **Gałąź:** `claude/great-archimedes-kais5l`
-- **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced`, `e1af6a0d3b1e74ac982d1ad67b608e59ba4aa13c` (razem; późniejsze commity gałęzi zmieniają tylko opisy, komentarz w SQL i łatkę; próbna nazwa „Tesli” została wycofana)
+- **Commity z kodem:** `a068e859`, `1ff5ed54`, `14304ced`, `e1af6a0d3b1e74ac982d1ad67b608e59ba4aa13c` (razem; dalsze commity: opisy i łatka oraz osobna zmiana z `claude-20261225-zadanie-druzyna-jak-solo.md`; scal całą gałąź; próbna nazwa „Tesli” została wycofana)
 - **Baza i wspólny przodek:** `claude/bold-gauss-peehzd` @ `4cecadda98cf103095ddd2cbb55b11352e4b8f75`
 - **Status:** GOTOWE DO SCALENIA. Nic nie wdrożono. `PRODUKCJA`, `produkcja/` i `src/version.ts` bez zmian.
 
@@ -59,7 +59,7 @@ i dopisek w `combat_roll`. Bez niego gra działa, a w walkach drużynowych te cz
 Jeśli ktoś ją do wydania zmieni, skrypt się przerwie i niczego nie zapisze.
 
 Inne różnice drużyna/solo, które były już wcześniej i których ten skrypt NIE usuwa: serwer nie wie o zepsutej broni (bije dalej pełną siłą),
-a z esencji na broni liczy tylko mróz przeciw chochlikom od III fali. To osobne zadanie: `claude-20261225-zadanie-druzyna-jak-solo.md`.
+a z esencji na broni liczy tylko mróz przeciw chochlikom od III fali. Wyrównuje to `party_jak_solo.sql`, opis w `claude-20261225-zadanie-druzyna-jak-solo.md`.
 Wycofanie jest opisane w komentarzu pliku.
 
 ## Wpływ

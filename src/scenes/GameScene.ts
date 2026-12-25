@@ -186,7 +186,7 @@ import { mieczZeSkrzyni, PRZEDMIOTY, NAUKA_MAGII, UMIEJETNOSCI, SWIATLO, MAKS_PO
 import {
   gear, bagFull, bagUsed, storeSlot, item, addItem, addFruit, addPotion, takePotion, potionCount, fruitCount, practice, cooldown, skillLevel, skillProgress,
   weaponRequirement, stroj, kosztStroju, rycerskiStroj, rodzajCiosu, meleeDamage, shotDamage, zywiolBroni, niesieZywiol, specjalnyBroni, lancuchBroni, hitChance, strongFactor, szansaKrytyku, miazdzaca, rangedWeapon, efektBroni, eatFruit as eatInventoryFruit, blockChance, owns, takeFruit, takeGroup, totalFruit, groupCount, luckyCoins, imbueOf, addEssence,
-  condition, isBroken, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
+  condition, isBroken, sprzetDoWalki, useWeapon, repairCost, repair, repairable, ammoOf, takeAmmo, ammoRoom, addAmmo, ownedAmmo, axe, ownsAxe, pickaxe,
   type Slot, goodsByKind, takeItem, gearLifeBonus, gearSpeedBonus, gearAimBonus, foodCount, nextFood,
 } from '../inventory';
 import { updateGameCursor, mountGameCursor } from '../ui/gameCursor';
@@ -340,6 +340,8 @@ const HEARTBEAT_MS = 12000;
 let beatOwner = 0;
 /** Quiet save outside a fight (report #17). */
 const ZAPIS_CO_MS = 3 * 60_000;
+/** The gear the party's server already knows (GameScene.zapiszSprzetDruzyny); outlives scene restarts. */
+let sprzetZapisany = '';
 /** How often the heartbeat carries the newspaper's daily numbers (kurier_dni). */
 const KURIER_CO_MS = 60_000;
 const HIDE_IN = new Set(['forest', 'scrub', 'wetland']);
@@ -2572,6 +2574,7 @@ export class GameScene extends Phaser.Scene {
     this.spotkania?.update(now, noc ? this.nocId : null, this.player.x, this.player.y,
       () => [...this.streets.grupy.filter(g => !g.wstrzymany), ...(this.lowiska?.pakiety ?? [])], this.cameras.main.worldView);
     this.surface?.tick(this.enemies,s=>this.sharedEnemy(s));
+    this.zapiszSprzetDruzyny(now);
     this.widokSiedlisk?.update(this.player.x, this.player.y, now, this.cameras.main.worldView);
     this.drogowskazy?.update(this.player.x, this.player.y, now);
     this.kamienie?.update(this.player.x, this.player.y, now);
@@ -2868,7 +2871,7 @@ export class GameScene extends Phaser.Scene {
     // Underground: none of the surface's life (people, gangs, trees, hunting grounds, training).
     let ruch:RuchUliczny|undefined;
     if(this.city.loch?.kanal){
-      if(lochSesja.druzyna)this.surface?.tick(this.enemies,()=>false);
+      if(lochSesja.druzyna){this.surface?.tick(this.enemies,()=>false);this.zapiszSprzetDruzyny(now)}
       else this.posilki?.krok(this.player,dt*1000);
     }
     if (!podZiemia) {
@@ -7889,6 +7892,23 @@ export class GameScene extends Phaser.Scene {
       }
     }
   }
+
+  /**
+   * In a party the server rolls the blow from the last save. A new essence, another weapon, a repair or a weapon that has
+   * just broken must reach it at once, also in a fight and underground, where the quiet save never comes.
+   */
+  private zapiszSprzetDruzyny(now: number) {
+    if (!this.surface?.wDruzynie || demo.on || this.travelling || this.player.isDead || now < this.sprzetOd) return;
+    const teraz = session.token + sprzetDoWalki();
+    if (teraz === sprzetZapisany) return;
+    sprzetZapisany = teraz;
+    this.sprzetOd = now + 1000;
+    this.keepFog();
+    if (live()) session.tu = this.miejsceZapisu();
+    saveNow(this.player.hp).then((ok) => { if (!ok) throw new Error('save'); })
+      .catch(() => { sprzetZapisany = ''; this.sprzetOd = this.time.now + 5000; });
+  }
+  private sprzetOd = 0;
 
   private save(quiet = false) {
     if (this.nocleg?.settled) return;
