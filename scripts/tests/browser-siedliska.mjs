@@ -23,19 +23,22 @@ async function otworz(extra = '') {
   await context.route('**/*.supabase.co/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     let body = null;
-    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save: { coins: 500, story: { st: 'koniec', walked: 0 }, daily: {} }, exp: 4000, dead: false, died_at: null, age: 12, immortal: true } };
+    if (path.endsWith('/login')) body = { token: 't', player: { name: 'Jam', idik: 'ANGELIKA', start_place: 'Lublin', start_x: 3000, start_y: 3000, map_scale: 1.92, save: { wersjaExp: 2, coins: 500, story: { st: 'koniec', walked: 0 }, daily: {} }, exp: 4000, dead: false, died_at: null, age: 12, trudnosc_wybrana: true, konto: true, immortal: true } };
     if (path.endsWith('/game_settings') || path.endsWith('/game_stwory')) body = {};
-    if (path.endsWith('/game_content') || path.endsWith('/school_quizzes')) body = [];
+    if (/game_content|school_quizzes|game_ports|kurier_wiesci|my_characters/.test(path)) body = [];
     if (path.endsWith('/server_now')) body = new Date().toISOString();
     if (path.endsWith('/weather')) body = { cell: 'test', at: new Date().toISOString(), h: [] };
     if (path.endsWith('/settings')) body = { external: { google: false } };
-    if (path.endsWith('/save_game') || path.endsWith('/heartbeat')) body = true;
+    if (/save_game(_v2)?$/.test(path) || path.endsWith('/heartbeat')) body = true;
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
+  // Logowanie zapamiętaną postacią (link z kodem już nie loguje).
+  await context.addInitScript(() => { for (const k of ['exp-postac', 'exp-postac-test']) localStorage.setItem(k, JSON.stringify({ name: 'Jam', code: 'ANGELIKA' })); localStorage.setItem('exp-instalacja-proponowana', '1'); });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|WebGL|GL_|404/.test(m.text()) && errors.push(m.text()));
-  await page.goto(`http://127.0.0.1:${PORT}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&stwory3d=0&mieszkancy3d=0&dzwieki=0${extra}#postac=Jam&kod=ANGELIKA`);
+  await page.goto(`http://127.0.0.1:${PORT}/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&stwory3d=0&mieszkancy3d=0&dzwieki=0${extra}`);
+  await page.getByRole('button', { name: /▶ Jam/ }).first().click();
   await page.waitForFunction(() => window.__game?.scene.isActive('game') && window.__game.scene.getScene('game').firstViewReady?.(), null, { timeout: 240000 });
   await page.waitForFunction(() => !document.querySelector('.lm-on'), null, { timeout: 60000 }).catch(() => {});
   await page.waitForTimeout(1500);
