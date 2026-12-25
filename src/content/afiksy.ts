@@ -74,7 +74,7 @@ export const PARY_ZYWIOLOW: Record<string, { zywioly: readonly [ZywiolMagiczny, 
   islandzki: { zywioly: ['mroz', 'ogien'], nazwa: { pl: 'islandzki', en: 'of Iceland' }, przymiotnik: true, przydomek: { pl: 'Islandzki', en: 'Icelandic' } },
   zorza: { zywioly: ['mroz', 'magia'], nazwa: { pl: 'zorzy', en: 'of the Aurora' }, przydomek: { pl: 'Polarny', en: 'Polar' } },
   feniks: { zywioly: ['ogien', 'magia'], nazwa: { pl: 'feniksa', en: 'of the Phoenix' }, przydomek: { pl: 'Odrodzony', en: 'Reborn' } },
-  tesla: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'Tesli', en: 'of Tesla' }, przydomek: { pl: 'Naelektryzowany', en: 'Electrified' } },
+  eter: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'eteru', en: 'of the Aether' }, przydomek: { pl: 'Eteryczny', en: 'Aetheric' } },
 };
 /** Jaka część przyrostków 2. stopnia wypada jako para żywiołów. */
 export const SZANSA_PARY = 0.35;

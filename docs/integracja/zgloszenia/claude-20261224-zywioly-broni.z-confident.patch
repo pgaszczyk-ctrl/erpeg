@@ -45,7 +45,7 @@ index 391f087a..764c5563 100644
 +// Dwa żywioły to też przyrostek: stoi po nazwie, przymiotnik odmienia się z bronią, przedrostek może być obok.
 +ok(n('Krótki miecz', 'x~wulkaniczny1') === 'Krótki miecz wulkaniczny' && n('Szabla hartowana', 'x~islandzki1') === 'Szabla hartowana islandzka', 'wulkaniczny, islandzka');
 +ok(n('Kusza', 'x~sztorm1') === 'Kusza sztormu' && n('Krótki miecz', 'x~islandzki1.wampir3') === 'Wampirzy krótki miecz islandzki', 'sztormu, z przedrostkiem');
-+ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~tesla1') === 'Długi łuk Tesli', 'pary z magią');
++ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~eter1') === 'Długi łuk eteru', 'pary z magią');
 +ok(n('Krótki miecz', 'x~islandzki1.wampir1.echo') === 'Islandzkie Echo' && n('Krótki miecz', 'x~sztorm1.wampir1.fala') === 'Sztormowa Fala', 'własna nazwa fioletu');
 +for (const [id, zyw] of [['wulkaniczny', 'ogien,piorun'], ['sztorm', 'mroz,piorun'], ['islandzki', 'mroz,ogien']]) ok(A.PARY_ZYWIOLOW[id].zywioly.join() === zyw, `właściciel: ${id}`);
 +ok(new Set(Object.values(A.PARY_ZYWIOLOW).map((x) => [...x.zywioly].sort().join())).size === 6, 'każda para raz');
@@ -260,7 +260,7 @@ index 4e094930..6ef71867 100644
 +  islandzki: { zywioly: ['mroz', 'ogien'], nazwa: { pl: 'islandzki', en: 'of Iceland' }, przymiotnik: true, przydomek: { pl: 'Islandzki', en: 'Icelandic' } },
 +  zorza: { zywioly: ['mroz', 'magia'], nazwa: { pl: 'zorzy', en: 'of the Aurora' }, przydomek: { pl: 'Polarny', en: 'Polar' } },
 +  feniks: { zywioly: ['ogien', 'magia'], nazwa: { pl: 'feniksa', en: 'of the Phoenix' }, przydomek: { pl: 'Odrodzony', en: 'Reborn' } },
-+  tesla: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'Tesli', en: 'of Tesla' }, przydomek: { pl: 'Naelektryzowany', en: 'Electrified' } },
++  eter: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'eteru', en: 'of the Aether' }, przydomek: { pl: 'Eteryczny', en: 'Aetheric' } },
 +};
 +/** Jaka część przyrostków 2. stopnia wypada jako para żywiołów. */
 +export const SZANSA_PARY = 0.35;

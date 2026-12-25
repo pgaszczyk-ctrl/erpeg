@@ -31,7 +31,7 @@ Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
   | mróz + ogień | islandzki | Islandzkie Echo | właściciel |
   | mróz + magia | zorzy | Polarne Echo | zatwierdził właściciel |
   | ogień + magia | feniksa | Odrodzone Echo | zatwierdził właściciel |
-  | piorun + magia | Tesli | Naelektryzowane Echo | propozycja (zamiast „eteru”) |
+  | piorun + magia | eteru | Eteryczne Echo | zatwierdził właściciel |
 
   Każdy żywioł daje tyle co na 1. stopniu (+1–2, piorun +1–3), razem średnio 3–3,5, czyli jak 2. stopień jednego żywiołu.
   Wypada zamiast niego w `SZANSA_PARY` (35%) przypadków, od wroga z 3 gwiazdkami i na broni o średnim ciosie od 12. Bez stopni: jedna nazwa, jedne liczby.
@@ -65,7 +65,7 @@ zużycie i esencje już trzymają id jako tekst, więc układ zapisu się nie zm
    `stalowy~mroz2#k7f3a2` (`nowyNumer`). Dostaje go każda rzecz magiczna przy wypadnięciu, a biała przy pierwszym zaklęciu
    (zamiana id w tym samym miejscu plecaka lub na postaci). Numer musi być wolny we wszystkich rzeczach postaci, także w skrzyni.
    Porównania z katalogiem (misje, `takeItem`, `owns`, obrazek, wygląd, serwer) idą przez `bazaId`.
-6. **Esencje w drużynie nie działają**: `combat_roll` nie czyta `nasycenia`. Zaklęcia i esencje dodać w tej samej migracji.
+6. **Esencje w drużynie prawie nie działają** (tylko mróz na chochliki od III fali): zadanie w `docs/integracja/zgloszenia/claude-20261225-zadanie-druzyna-jak-solo.md`. Zaklęcia i esencje dodać w tej samej migracji.
 
 ## Siła (cel: magia pomaga, nie wygrywa)
 
