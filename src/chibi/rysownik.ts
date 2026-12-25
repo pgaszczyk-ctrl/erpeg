@@ -420,6 +420,16 @@ function model(o, faza) {
   if (zb?.ksztalt === 'kolczuga') {
     for (const sx of [-1, 1]) add(elip([sx * 2.95, ty + 1.55, .35], [1.45, 1.1, 1.56]), 'eqZ2', { fasety: true });
   }
+  if (zb?.ksztalt === 'plyta') {
+    // Zbroja płytowa: napierśnik z granią i złotą lamówką, dwustopniowe naramienniki, fartuch z płyt.
+    add(elip([0, ty + .35, .5], [2.75, 2.25, 2.05]), 'eqZ', { fasety: true });
+    add(kaps([0, ty + 1.9, 2.25], [0, ty - .9, 2.6], .3), 'eqZ2');
+    for (const sx of [-1, 1]) {
+      add(elip([sx * 3.15, ty + 1.75, .1], [1.85, 1.3, 1.9]), 'eqZ', { fasety: true });
+      add(elip([sx * 3.45, ty + .85, .1], [1.5, .75, 1.65]), 'eqZ2', { fasety: true });
+      add(rbox([sx * 1.6, ty - 2.35, .75], [1.2, 1.05, 1.5], .35), 'eqZ', { fasety: true });
+    }
+  }
   if (zb?.ksztalt === 'szata') add(A ? elip([0, ty - 2.2, 0], [3.3, 1.8, 2.5]) : rbox([0, ty - 2.2, 0], [3.2, 1.4, 2.3], 0.4), 'eqZ', { wzor: 'pola' });
   if (o.dol) add(A ? elip([0, ty - 1.9, 0], [3.4, 1.4, 2.4]) : rbox([0, ty - 1.9, 0], [3.3, 1.1, 2.2], 0.4), o.plaszcz ? 'plaszcz' : 'mundur', { wzor: 'pola' });
   // ręce
@@ -683,7 +693,7 @@ function model(o, faza) {
     add(sph([-2.71,ty-.73,1.58],.29),'mosiadz');
   }
   if (o.szal) add(A ? elip([0, ty + 2.4, 0.1], [2.8, 0.9, 2.4]) : rbox([0, ty + 2.4, 0.1], [2.7, 0.7, 2.3], 0.35), 'szal');
-  if (zb?.ksztalt === 'plaszcz') plaszczEq(add, ty, A, opoznienieDodatkow);
+  if (zb?.ksztalt === 'plaszcz' || zb?.ksztalt === 'plyta') plaszczEq(add, ty, o, faza);
   if (o.naramiennik || zb?.naramiennik) add(A ? elip([3.3, ty + 2.0, 0], [1.6, 1.0, 1.6]) : rbox([3.3, ty + 1.9, 0], [1.5, 0.8, 1.5], 0.3), 'mosiadz', { fasety: !A });
   if (o.kaptur) add(A ? elip([0, hy - 2.2, -hr * 0.8], [hr * 0.9, 2.0, 1.6]) : rbox([0, hy - 2.2, -hr * 0.8], [hr * 0.85, 1.7, 1.4], 0.5), o.kaptur);
   const startDrugiej = czesci.length;
@@ -793,7 +803,7 @@ function koloryEkwipunku(eq) {
   if (d?.typ === 'bron') { kd.eqL = d.kolor; kd.eqL2 = d.kolor2 || '#7b4a2b'; kd.eqLz = d.zdobienie || kd.eqL2; kd.eqLk = d.krysztal || '#9fd0ff'; }
   else if (d) { kd.eqD = d.kolor; kd.eqD2 = d.kolor2 || ciemniej(d.kolor); kd.eqDz = d.zdobienie || kd.eqD2; kd.eqDc = ciemniej(d.kolor, -0.1); kd.eqStrz = d.strzaly || '#efe3c8'; }
   const z = eq.zbroja;
-  if (z) { kd.eqZ = z.ksztalt === 'plaszcz' ? (z.kolor2 || '#3a2a3a') : z.kolor; kd.eqZ2 = z.kolor2 || ciemniej(z.kolor); kd.eqP = z.kolor; kd.eqPz = z.zdobienie || '#d0a548'; }
+  if (z) { kd.eqZ = z.ksztalt === 'plaszcz' ? (z.kolor2 || '#3a2a3a') : z.kolor; kd.eqZ2 = z.ksztalt === 'plyta' ? z.zdobienie || ZLOTO_LAMOWKI : z.kolor2 || ciemniej(z.kolor); kd.eqP = z.ksztalt === 'plyta' ? z.kolor2 || '#a82430' : z.kolor; kd.eqPz = z.zdobienie || '#d0a548'; }
   const u = eq.buty;
   if (u) { kd.buty = u.kolor; kd.eqBuz = u.skrzydelka || '#efe3c8'; }
   return kd;
@@ -1030,11 +1040,43 @@ function drugaEq(add, dd, o, ty, uchwyt) {
   }
 }
 
-function plaszczEq(add, ty, A, kolysanie = 0) {
-  const top = ty + 3.2, dol = 1.0, box = rbox([0, (top + dol) / 2, -2.55], [3.0, (top - dol) / 2, 0.45], 0.45);
-  add(p => { const g = Math.max(0, top - p[1]), hw = 3.0 + g * 0.14; return box([(p[0] - kolysanie * g * 0.15) * 3.0 / hw, p[1], p[2] + g * 0.05]); }, 'eqP', { wzor: 'plaszczEq', dol });
-  add(A ? elip([0, ty + 2.5, -0.5], [3.3, 1.0, 2.4]) : rbox([0, ty + 2.4, -0.5], [3.2, 0.8, 2.3], 0.35), 'eqP');
-  add(sph([0, ty + 2.6, 1.7], 0.5), 'eqPz');
+const ZLOTO_LAMOWKI = '#d6a93c';
+// Peleryna (właściciel, 25.12.2026: „pelerynę trzeba dodać jako zbroję, z falowaniem”): płat materiału zaczepiony na
+// karku. `opor` odchyla go w tył (chód, bieg, jazda), a fala biegnie od karku do rąbka, z najmocniejszym wahaniem przy
+// samym dole. Fazę bierze z kroku albo oddechu, więc nie dokłada ani jednej klatki do marszu, biegu i postoju.
+function ruchPeleryny(o, faza) {
+  if (o.portret && !o.poza) return { opor: .1, fala: .55, faza: .15 };
+  if (o.biwak || o.przewrot) return { opor: .12, fala: .3, faza: 0 };
+  if (o.jazda) return { opor: .14 + .82 * (1 - o.jazda.zejscie) * (1 - (o.jazda.podpora || 0)), fala: 1, faza };
+  if (o.opad !== undefined) return { opor: o.opad, fala: .7, faza: o.opad };
+  if (o.bieg) return { opor: .86, fala: 1.5, faza };
+  if (o.chod) return { opor: o.krokTyl ? .05 : .5, fala: 1.2, faza };
+  // Cios, strzał i czar: materiał idzie za ruchem ręki, bez osobnych klatek.
+  if (o.poza) return { opor: .26 + .1 * Math.max(0, o.wypad || 0), fala: .8, faza: (o.poza.a ?? 0) * .31 + (faza || 0) + (o.unos || 0) * .16 };
+  return { opor: .13 + .03 * (o.unos || 0), fala: .62, faza: faza + (o.unos || 0) * .16 };
+}
+
+function plaszczEq(add, ty, o, faza) {
+  const r = ruchPeleryny(o, faza), dl = ty + 2.15, gora = [0, ty + 3.05, -2.3];
+  const cs = Math.cos(r.opor), sn = Math.sin(r.opor), f = 2 * Math.PI * r.faza;
+  const plat = rbox([0, -dl / 2, 0], [3.35, dl / 2, .42], .4);
+  // Punkt w układzie materiału: t = 0 przy karku, 1 przy rąbku.
+  const naPlat = p => {
+    const y0 = p[1] - gora[1], z0 = p[2] - gora[2];
+    const y = cs * y0 + sn * z0, z = cs * z0 - sn * y0;
+    const t = Math.max(0, Math.min(1.15, -y / dl)), a = r.fala * t * (.35 + .65 * t);
+    const wzdluz = Math.sin(f - 5.2 * t) * 1.15, faldy = Math.sin(p[0] * 1.25 + f * 1 + t * 1.6) * .42;
+    const bok = Math.sin(f - 3.4 * t + .9) * .75 * a;
+    return [(p[0] - bok) / (1 + .72 * t), y, z + a * (wzdluz + faldy + .75) + (r.opor < .3 ? .9 : .3) * t, t];
+  };
+  // Daleko od materiału wystarcza odległość od kuli, która go obejmuje (promień nie liczy wtedy fali).
+  const kula = [0, gora[1] - cs * dl / 2, gora[2] - sn * dl / 2 - .6], R = dl / 2 + 4.6;
+  add(p => {
+    const d = Math.hypot(p[0] - kula[0], p[1] - kula[1], p[2] - kula[2]) - R;
+    return d > .5 ? d : plat(naPlat(p)) * .92;
+  }, 'eqP', { wzor: 'plaszczEq', naPlat });
+  add(elip([0, ty + 2.45, -.45], [3.45, 1.05, 2.5]), 'eqP');
+  add(sph([0, ty + 2.5, 1.95], .52), 'eqPz');
 }
 
 const KOLOR_MAT = k => ({
@@ -1431,7 +1473,7 @@ function material(h, m) {
   if (cz.wzor === 'kolczanEq') { const a = cz.a, b = cz.b, ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const t = ((p[0] - a[0]) * ba[0] + (p[1] - a[1]) * ba[1] + (p[2] - a[2]) * ba[2]) / (ba[0] * ba[0] + ba[1] * ba[1] + ba[2] * ba[2]);
     if (t > 0.84 || t < 0.1 || Math.abs(t - 0.5) < 0.06) return 'eqD2'; }
-  if (cz.wzor === 'plaszczEq' && p[1] < cz.dol + 0.8) return 'eqPz';
+  if (cz.wzor === 'plaszczEq' && cz.naPlat(p)[3] > .9) return 'eqPz';
   if (cz.wzor === 'zapinka' && Math.abs(p[0]) < 0.6 && p[2] > 1.5) return 'mosiadz';
   if (cz.wzor === 'szachy') { const x = p[0] - cz.cc[0], y = p[1] - cz.cc[1]; if ((x < 0) !== (y > 0)) return 'stalCiemna'; }
   if (cz.wzor === 'liscie') { const a = Math.atan2(p[0], p[2]); if (Math.sin(a * 7) > 0.5 && p[1] < m.ty + 1.6) return 'lisc'; }

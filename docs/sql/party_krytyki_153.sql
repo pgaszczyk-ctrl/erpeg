@@ -94,6 +94,7 @@ insert into party_d02_private.combat_gear values
   ('zelazne_buty_jakosc2',0,true),
   ('zelazne_buty_jakosc3',0,true),
   ('zelazne_buty_jakosc4',0,true),
+  ('zbroja_mistrza',0,true),
   ('zelazny_helm',0,true),
   ('zelazny_helm_jakosc0',0,true),
   ('zelazny_helm_jakosc2',0,true),

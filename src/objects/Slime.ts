@@ -486,10 +486,12 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private pasek?: Phaser.GameObjects.Graphics;
   private updatePasek(time: number) {
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
-    const show = time < this.walkaDo && !this.isDead && this.udzialZycia > 0 && this.visible && !this.inAir && this.alpha > 0.3;
+    // Untouched creatures show no bar: the HUD's target plate has it.
+    const trening = this.segmentyTreningu !== undefined;
+    const show = time < this.walkaDo && !this.isDead && this.udzialZycia > 0 && (trening || this.udzialZycia < 1) && this.visible && !this.inAir && this.alpha > 0.3;
     if (!show) { this.podpis?.setVisible(false); return; }
     if (!this.pasek) {
-      this.pasek = this.scene.add.graphics().setAlpha(0.5);
+      this.pasek = this.scene.add.graphics().setAlpha(0.7);
       this.podpis = this.scene.add.container(this.x, this.y, [this.pasek]).setDepth(1_000_100);
       this.podpis.setData('nadGlowa', this);
       this.once(Phaser.GameObjects.Events.DESTROY, () => this.podpis?.destroy());
@@ -498,9 +500,9 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const top = -Math.max(10, this.wysokoscChibi ? this.wysokoscChibi * .62 * POWIEKSZENIE_3D : this.displayHeight * (this.hd ? .62 : .7));
     // Keep the anchor above the head, even when the camera zooms in.
     const zoom = this.scene.cameras.main.zoomX / OSTROSC;
-    const w = Math.max(22, Math.min(42, (this.wysokoscChibi || this.displayWidth) * zoom * .48));
+    const w = Math.max(20, Math.min(36, (this.wysokoscChibi || this.displayWidth) * zoom * .42));
     const g = this.pasek.clear().setPosition(0, Math.round(top)).setScale(1 / zoom);
-    rysujPasekHp(g, 0, 0, Math.round(w), this.udzialZycia, this.kolorZycia, 0, this.segmentyTreningu !== undefined, true);
+    rysujPasekHp(g, 0, 0, Math.round(w), this.udzialZycia, this.kolorZycia, 0, trening, true, !trening);
   }
 
   private updateShadow() {

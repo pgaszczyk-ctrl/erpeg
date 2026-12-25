@@ -3,7 +3,7 @@ import { rotate } from '../map/obrot';
 import { tx } from '../i18n';
 
 // Bounded, short-lived world effects. Screen size stays readable at every map zoom.
-// 'hit' = damage the hero deals (a comic star, gold for a strong blow, orange and bigger for a critical);
+// 'hit' = damage the hero deals (a small quiet number, golden for a strong blow; the comic star only for a critical);
 // 'miss' = the grey PUDŁO bubble; 'rana' = damage the hero takes (plain red numbers sinking from him, no star),
 // so the two can never be mistaken for each other (owner, 20 Nov 2026).
 const bursts = new WeakMap<Phaser.Scene, Phaser.GameObjects.Container[]>();
@@ -26,12 +26,16 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
   if (!list) { list = []; bursts.set(scene, list); }
   if (list.length >= MAKS) { const old = list.shift()!; scene.tweens.killTweensOf(old); old.destroy(); }
   const krytyk = kind === 'hit' && !!o.krytyk, mocny = kind === 'hit' && !krytyk && !!o.mocny;
-  const size = krytyk ? 1.7 : mocny ? 1.4 : kind === 'hit' ? (damage > 20 ? 1.3 : damage > 10 ? 1.15 : 1) : kind === 'rana' ? 0.95 : 1;
+  // Only a critical keeps the comic star (owner, 25 Dec 2026: other damage „może być, ale mniej widoczne”): an ordinary
+  // blow is a small half-transparent number, a strong one a little bigger and golden, a miss a small grey word.
+  const chybienie = kind === 'miss' && !o.dopisek;
+  const cichy = (kind === 'hit' && !krytyk) || chybienie;
+  const size = krytyk ? 1.7 : mocny ? 0.85 : kind === 'hit' ? (o.dopisek ? 0.85 : 0.62) : kind === 'rana' ? 0.95 : chybienie ? 0.8 : 1;
   const zoom = Math.max(1, scene.cameras.main.zoom);
   const rounded = Math.round(damage);
-  const plain = (kind === 'hit' && damage < 10 && !mocny && !krytyk) || kind === 'rana';
+  const plain = cichy || kind === 'rana';
   const text = kind === 'miss' ? (o.dopisek ?? tx('PUDŁO', 'MISS')) : kind === 'rana' ? `-${liczba(damage)}` : `${rounded}${plain ? '' : '!'}`;
-  const kolor = kind === 'miss' ? '#373a45' : kind === 'rana' ? '#ff4a3d' : krytyk ? '#7a1d0e' : plain ? '#fff1c9' : '#a4291f';
+  const kolor = chybienie ? '#d9dbe2' : kind === 'miss' ? '#373a45' : mocny ? '#ffd76a' : kind === 'rana' ? '#ff4a3d' : krytyk ? '#7a1d0e' : plain ? '#fff1c9' : '#a4291f';
   const label = scene.add.text(0, 0, text, {
     fontFamily: '"Comic Neue", "Trebuchet MS", sans-serif', fontStyle: 'bold',
     fontSize: kind === 'miss' ? '16px' : kind === 'rana' ? '19px' : '23px', color: kolor,
@@ -76,6 +80,8 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
   }
   const b = scene.add.container(left, top, parts).setScale(.82 * size / zoom);
   const anchor = scene.add.container(x, y, [b]).setDepth(1_060_000 + (krytyk ? 2 : mocny ? 1 : 0)).setData('dymek', true);
+  // „SŁABOŚĆ!” / „ODPORNY” must stay readable.
+  if (cichy) b.setAlpha(mocny || o.dopisek ? .85 : .6);
   b.setData({ comicWidth: w * size, comicHeight: h * size });
   anchor.setName(`comic-${kind}:${text}`); list.push(anchor);
   anchor.once('destroy', () => { scene.tweens.killTweensOf(b); const i = list!.indexOf(anchor); if (i >= 0) list!.splice(i, 1); });
@@ -89,7 +95,7 @@ export function comicBurst(scene: Phaser.Scene, x: number, y: number, kind: 'hit
     if (krytyk) scene.tweens.add({ targets: b, angle: { from: -9, to: 0 }, duration: 260, ease: 'Elastic.Out' });
   } else scene.tweens.add({ targets: b, scale: size / zoom, duration: 105, ease: 'Back.Out' });
   // The hero's wounds sink and drift aside; the hero's blows rise.
-  const dy = reduced ? 0 : (kind === 'rana' ? 16 : -(krytyk ? 32 : 25)) / zoom;
+  const dy = reduced ? 0 : (kind === 'rana' ? 16 : -(krytyk ? 32 : cichy ? 15 : 25)) / zoom;
   const dx = reduced || kind !== 'rana' ? 0 : 6 / zoom;
-  scene.tweens.add({ targets: b, y: b.y + dy, x: b.x + dx, alpha: 0, delay: krytyk ? 420 : mocny ? 340 : 280, duration: 460, ease: 'Sine.In', onComplete: () => anchor.destroy() });
+  scene.tweens.add({ targets: b, y: b.y + dy, x: b.x + dx, alpha: 0, delay: krytyk ? 420 : mocny ? 260 : cichy ? 160 : 280, duration: cichy ? 340 : 460, ease: 'Sine.In', onComplete: () => anchor.destroy() });
 }

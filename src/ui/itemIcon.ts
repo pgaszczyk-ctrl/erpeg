@@ -29,6 +29,8 @@ export const ITEM_PICTURES = [
   'latarenka_blon', 'naszyjnik_swietlikow', 'serce_arkionu', 'szczurzy_naszyjnik', 'kocie_oko', 'zebaty_bieg', 'rdzawy_napiersnik', 'zawor_golema',
   // Robes with a trick (22 Dec 2026): code-drawn icons (scripts/ikony-strojow.py) until the artist's.
   'plaszcz_iskier', 'plaszcz_kopuly', 'plaszcz_mgly', 'kaftan_lowcy',
+  // Capes (25 Dec 2026): code-drawn too, artist order 56-P001.
+  'peleryna_tropiciela', 'zbroja_mistrza',
   // The testers' teleport stone (scripts/ikona-kamienia.py), to be removed with it.
   'kamien_teleportacji',
 ];

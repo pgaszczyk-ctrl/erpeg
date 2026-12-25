@@ -277,7 +277,8 @@ import { kolorGracza, rysujPasekHp } from '../ui/paskiHp';
 import { ustawZasobyHud, ustawInterakcjeHud } from '../ui/hudLive';
 import { comicHud } from '../ui/comicHud';
 import { comicBurst } from '../ui/comicBurst';
-import { OprawaWalki, kolorySmugi } from '../walka/oprawa';
+import { SladyStrzal } from '../walka/sladyStrzal';
+import { OprawaWalki, kolorySmugi, slabeUrzadzenie } from '../walka/oprawa';
 import { ProwadzenieSciezka } from '../prowadzenieSciezka';
 import { DynamikaRuchu } from '../ruch';
 
@@ -522,6 +523,10 @@ interface Shot {
   weapon: string;
   /** Held long enough (WALKA.mocnyPoMs): its own hit chance. */
   strong: boolean;
+  /** An aimed shot that will miss flies past this enemy instead of through it (rolled at launch); `d` = the last distance. */
+  pudlo?: { foe: Enemy; d: number };
+  /** The enemy this shot's launch roll already hits: no second roll on contact. */
+  celny?: Enemy;
   /** Enemies it already flew past (missed). */
   missed: Set<Enemy>;
   /** New controls test: a tired archer aims worse (hit-chance points off). */
@@ -1487,6 +1492,7 @@ export class GameScene extends Phaser.Scene {
     this.player.structure = this.city.crossings?.at(at.level,at.x,at.y+FEET.dy,at.crossing);
     this.player.level = this.player.structure?.level ?? 0;
     this.ludzik3d?.ukryjNaStart(this.player);
+    this.sladyStrzal = new SladyStrzal(this, slabeUrzadzenie());
     this.oprawa = new OprawaWalki(this, {
       rodzinny: () => trudnoscZWieku(session.age) === 0,
       smuga: () => this.ludzik3d?.smuga ?? [],
@@ -3032,6 +3038,7 @@ export class GameScene extends Phaser.Scene {
     this.ulica(now,dt,ruch);
     this.aktualizujZoom(delta, walczy);
     this.oprawa?.update();
+    this.sladyStrzal?.update(live() && !this.player.level ? this.celPaska() : undefined);
     this.magia?.update(now);
     const covered = this.mapView.sniegW(this.player.x, this.player.y) >= PELNY_SNIEG;
     this.slady?.update(this.player.x, this.player.y, this.player.depth, covered);
@@ -10183,6 +10190,7 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ ranged
 
+  private sladyStrzal?: SladyStrzal;
   private celLuku?: Enemy;
   private ostatnioTrafiony?: Slime;
   private celPaska() {
@@ -10818,7 +10826,8 @@ export class GameScene extends Phaser.Scene {
     const szybkiLuk = ammo === 'strzaly' && !kierowany && !strong && !this.rodzajSpecjalu;
     const range = szybkiLuk ? WALKA.szybkiStrzalM * PX_PER_M
       : this.bliskiZasieg || (naciag === undefined ? max : zasiegNaciagu(max, naciag));
-    if (assist) dir = this.analizaCelu(dir, skill, strong, stopnie, najblizszy, range, naciag !== undefined).kierunek;
+    let celStrzalu: Enemy | undefined;
+    if (assist) { const a = this.analizaCelu(dir, skill, strong, stopnie, najblizszy, range, naciag !== undefined); dir = a.kierunek; celStrzalu = a.cel?.e; }
     this.lastShot = now;
     // A bow needs arrows (a crossbow bolts, the steam pistol bullets), and every shot wears it.
     // „Nabór do straży”: practice arrows on the training square (the quiver must be on, nothing is spent).
@@ -10843,6 +10852,16 @@ export class GameScene extends Phaser.Scene {
         celnoscMinus = ZASOBY.lukCelnoscMinus * (1 - f);
       }
       this.zaplacAtak(skill, skill === 'luk' ? ZASOBY.koszt.strzal : ZASOBY.koszt.czar);
+    }
+    // The same chance as on contact, rolled now: a missing arrow is seen flying past the body, not through it.
+    let pudlo: Shot['pudlo'], celny: Enemy | undefined;
+    if (celStrzalu && skill === 'luk' && !this.przebicieStrzalu && this.moznaTrafic(celStrzalu)) {
+      const dx = celStrzalu.x - this.player.x, dy = celStrzalu.y - this.player.y, d = Math.hypot(dx, dy), bok = celStrzalu.size + 5;
+      if (d > bok * 2 && Math.random() >= this.szansaStrzalu(skill, strong, celStrzalu, celnoscMinus, naciag, szybkiLuk)) {
+        const k = Math.atan2(dy, dx) + Math.asin(bok / d) * (Math.random() < 0.5 ? -1 : 1);
+        dir = { x: Math.cos(k), y: Math.sin(k) };
+        pudlo = { foe: celStrzalu, d };
+      } else if (d > bok * 2) celny = celStrzalu;
     }
     this.playerAttacks();
     this.player.facing.set(dir.x, dir.y);
@@ -10874,13 +10893,19 @@ export class GameScene extends Phaser.Scene {
     if (kula) { sprite.setScale(0.6); this.oprawa?.sledzOgien(sprite); }
     else this.oprawa?.sledz(sprite, skill === 'magia', strong);
     const zrodla = losujAtak(weapon, kula ? 'ogien' : this.zywiolStrzalu ?? undefined);
-    this.shots.push({ zrodla, sprite, naciag, szybkiLuk, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
+    this.shots.push({ zrodla, sprite, naciag, szybkiLuk, pudlo, celny, x: this.player.x, y: this.player.y, originX: this.player.x, originY: this.player.y, range,
       arc: kula ? 3 : live() && !strong && skillLevel(skill) <= 3 ? WALKA.dystans.lukLotuPx : 0,
-      vx: dir.x * speed, vy: dir.y * speed, left: range, damage: zrodla.razem * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(), celnoscMinus, przebija: this.przebicieStrzalu,
+      vx: dir.x * speed, vy: dir.y * speed, left: range, damage: zrodla.razem * mnoznikStrzalu * sila, skill, weapon: weapon.id, strong, missed: new Set(pudlo ? [pudlo.foe] : []), celnoscMinus, przebija: this.przebicieStrzalu,
       zywiol: this.zywiolStrzalu ?? zywiolBroni(weapon.id) ?? (skill === 'magia' ? 'magia' : undefined), wybuch: kula || undefined,
       smuga: spec === 'przebicie' || undefined, arkan: arkan || undefined, ogluszaMs: belt ? WALKA_SPECJALNE.belt.ogluszenieMs : undefined,
       strzala: ammo && !(ammo === 'strzaly' && this.nabor?.cwiczebne) ? ammo : undefined });
     if (this.bliskiZasieg) { const q = this.shots[this.shots.length - 1]; q.damage *= WALKA.bliskiMnoznik; q.arc = 0; }
+  }
+
+  /** The hit chance of a shot at this enemy (0–1): one formula for the roll at launch and the one on contact. */
+  private szansaStrzalu(skill: Shot['skill'], strong: boolean, foe: Enemy, celnoscMinus: number, naciag: number | undefined, szybkiLuk: boolean) {
+    const baza = hitChance(skill, strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - celnoscMinus);
+    return szansaZLuku(baza, naciag ?? 0, !!foe.cwiczebny, szybkiLuk);
   }
 
   /** Kula ognia bursts: everyone within its radius burns (the struck one already took the direct hit). */
@@ -10909,7 +10934,7 @@ export class GameScene extends Phaser.Scene {
       const speed = Math.hypot(shot.vx, shot.vy);
       const step = Math.min(shot.left, speed * dt);
       const sp = shot.sprite;
-      let done = false, wTeren = false, trafiony: Enemy | null = null;
+      let done = false, wTeren = false, sciana = false, trafiony: Enemy | null = null;
       // Small ordered steps: the first wall / creature stops the shot, even during a slow frame.
       const n = Math.max(1, Math.ceil(step / 2));
       for (let i = 0; i < n && !done; i++) {
@@ -10917,14 +10942,22 @@ export class GameScene extends Phaser.Scene {
         shot.x += shot.vx / speed * step / n;
         shot.y += shot.vy / speed * step / n;
         shot.left = Math.max(0, shot.left - step / n);
-        if (this.city.buildingAt(shot.x, shot.y) !== undefined) { done = true; wTeren = true; break; }
+        if (shot.pudlo) {
+          // The word appears as the arrow passes its target.
+          const { foe, d } = shot.pudlo, teraz = Math.hypot(foe.x - shot.x, foe.y - shot.y);
+          if (teraz > d || foe.isDead) {
+            shot.pudlo = undefined;
+            this.practiced(shot.skill);
+            if (!foe.isDead) this.missText(foe.x, foe.y, foe.kind.scale);
+          } else shot.pudlo.d = teraz;
+        }
+        if (this.city.buildingAt(shot.x, shot.y) !== undefined) { done = true; wTeren = sciana = true; break; }
         const foe = this.enemies.filter(e => this.moznaTrafic(e) && !shot.missed.has(e)
           // The body / falling animation must never extend the shot's actual range.
           && Math.hypot(e.x - shot.originX, e.y - shot.originY) <= shot.range + 1e-7
           && distToSegment(e.x, e.y, ox, oy, shot.x, shot.y) < e.size + 3)
           .sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
-        const baza = foe ? hitChance(shot.skill, shot.strong, session.level.celnosc + gearAimBonus() - this.pechKlatwy() - (shot.celnoscMinus ?? 0)) : 0;
-        if (foe && !shot.wybuch && Math.random() >= szansaZLuku(baza, shot.naciag ?? 0, !!foe.cwiczebny, shot.szybkiLuk)) {
+        if (foe && foe !== shot.celny && !shot.wybuch && Math.random() >= this.szansaStrzalu(shot.skill, shot.strong, foe, shot.celnoscMinus ?? 0, shot.naciag, shot.szybkiLuk)) {
           shot.missed.add(foe);
           this.practiced(shot.skill);
           this.missText(foe.x, foe.y, foe.kind.scale);
@@ -10934,6 +10967,7 @@ export class GameScene extends Phaser.Scene {
           trafiony = foe;
           this.practiced(shot.skill);
           // The arrow sticks in the first creature it hits (a piercing one only in the first); it may come back as loot.
+          if (shot.skill === 'luk' && ammoOf(item(shot.weapon)) !== 'naboje' && !shot.missed.has(foe)) this.sladyStrzal?.wCel(foe, Math.atan2(shot.vy, shot.vx));
           if (shot.strzala) { this.wbijStrzale(foe, shot.strzala); shot.strzala = undefined; }
           const imb = imbueOf(shot.weapon)?.e;
           // In a party fight the server rolls its own critical (docs/sql/party_krytyki_153.sql).
@@ -10964,10 +10998,13 @@ export class GameScene extends Phaser.Scene {
       if (done && shot.arkan && !trafiony) efekty.wybuchArkanu(this, shot.x, shot.y);
       if (done && shot.wybuch) this.wybuchKuli(shot, trafiony);
       else if (done && wTeren) this.oprawa?.uderzenieWTeren(shot.x, shot.y, Math.atan2(shot.vy, shot.vx), shot.skill === 'magia');
+      const zostaje = done && wTeren && !trafiony && shot.skill === 'luk' && ammoOf(item(shot.weapon)) !== 'naboje';
+      if (zostaje) this.sladyStrzal?.wTeren(shot.x, shot.y, Math.atan2(shot.vy, shot.vx), sciana);
       if (done) {
         this.shots = this.shots.filter(x => x !== shot);
         // A spent shot falls and fades only; there are no more collision checks.
-        this.tweens.add({ targets: sp, y: sp.y + (shot.arc ? 3 : 0), alpha: 0, duration: 120, onComplete: () => sp.destroy() });
+        if (zostaje) sp.destroy();
+        else this.tweens.add({ targets: sp, y: sp.y + (shot.arc ? 3 : 0), alpha: 0, duration: 120, onComplete: () => sp.destroy() });
       }
     }
   }

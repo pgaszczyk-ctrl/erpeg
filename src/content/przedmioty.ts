@@ -36,7 +36,7 @@ export interface Przedmiot {
   /** Armour of metal or bone: this much krzepa to put it on (content/pancerz.ts CIEZAR). */
   wymaganaKrzepa?: number;
   /** A robe or coat with its own trick (content/pancerz.ts STROJE). */
-  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca';
+  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca' | 'tropiciel';
   /** Bow, quiver, light gear: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
   krytyk?: number;
   /** Cena w sklepie (0 = nie do kupienia). */
@@ -210,6 +210,13 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'kaftan_lowcy', miejsce: 'zbroja', moc: 2, cena: 6000, stroj: 'lowca',
     get nazwa() { return tx('Kaftan łowcy', 'Hunter’s jerkin'); },
     get opis() { return tx('Lekki i cichy. Twoje strzały częściej trafiają krytycznie.', 'Light and quiet. Your shots land critical hits more often.'); } },
+  // Peleryny (właściciel, 25.12.2026: „pelerynę trzeba dodać jako zbroję, z falowaniem… mistrzowską zbroję rycerza”). Liczby tymczasowe.
+  { id: 'peleryna_tropiciela', miejsce: 'zbroja', moc: 4, cena: 5500, stroj: 'tropiciel', bieg: 0.05,
+    get nazwa() { return tx('Peleryna tropiciela', 'Tracker’s cape'); },
+    get opis() { return tx('Lekki kaftan i peleryna, która łopocze w biegu. Chodzisz trochę szybciej.', 'A light jerkin and a cape that streams behind you. You walk a little faster.'); } },
+  { id: 'zbroja_mistrza', miejsce: 'zbroja', moc: 16, cena: 48000,
+    get nazwa() { return tx('Mistrzowska zbroja rycerza', 'Master knight’s armour'); },
+    get opis() { return tx('Polerowana stal ze złotą lamówką i szkarłatna peleryna na ramionach.', 'Polished steel with gold trim and a scarlet cape on the shoulders.'); } },
   { id: 'skorzany_helm', nazwa: 'Skórzany hełm', miejsce: 'helm', moc: 1, cena: 800 },
   { id: 'zelazny_helm', nazwa: 'Żelazny hełm', miejsce: 'helm', moc: 2, cena: 5200 },
   { id: 'helm_rogaty', nazwa: 'Złoty rogaty hełm', miejsce: 'helm', moc: 6, cena: 15000, opis: 'Złocisty, z nosalem i dwoma białymi rogami.' },
@@ -366,7 +373,7 @@ for (const p of PRZEDMIOTY) {
 /** Krzepa do metalowych i kościanych części (właściciel, 22.12.2026: „od 5, a mocniejsze nawet wyżej”): rodzina,
  *  a świetna i doskonała jakość o 1 i 2 więcej. */
 const KRZEPA_PANCERZA: Record<string, number> = {
-  kolczuga: 5, zelazny_helm: 5, zelazne_buty: 5, kosciany_helm: 5, kosciana_zbroja: 6, helm_rogaty: 8,
+  kolczuga: 5, zelazny_helm: 5, zelazne_buty: 5, kosciany_helm: 5, kosciana_zbroja: 6, helm_rogaty: 8, zbroja_mistrza: 8,
 };
 for (const p of PRZEDMIOTY) {
   const k = KRZEPA_PANCERZA[p.baza ?? p.id];

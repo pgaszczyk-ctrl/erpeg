@@ -1288,3 +1288,15 @@ Opis skradzionego smoka: „Osiem kilo. Przytwierdzony na dwie śruby do ciężk
 Pliki: `src/scenes/UIScene.ts`, `src/kampania/teksty/index.ts`, `src/version.ts`, `scripts/tests/browser-dialog-staly.mjs`. Produkcja: osobna poprawka `produkcja/1.140-staly-dialog.patch` na dotychczasowym pinie `4b8d21c0330d1af0fa8d38d195920735c4079543`; prace nad atlasem postaci z TEST nie wchodzą do tego wydania. Brak zmian serwera i zapisów graczy.
 
 Sprawdzenie: pełne kompilacje obu wariantów i przeglądarkowy test stałości ramki, stron portretu, pisania, przewijania i wyboru przycisku na PC oraz telefonie w pionie/poziomie; dodatkowo zmiana rozmiaru do 844×340. Test używa syntetycznej mapy i przechwytuje wszystkie RPC; nie loguje prawdziwych postaci. Zrzuty są materiałami lokalnymi w `work/dialog-staly/`. Fizyczny iPhone nie był dostępny.
+
+## 25.12.2026 · Falujące peleryny, spokojniejsze liczby, strzały w celu (do scalenia i wydania)
+
+Gałąź `claude/festive-mendel-lkkyso`, od `4cecadda` (1.155). Właściciel: „Nie wdrażaj, do scalenia i wrzuci gpt”. Nie ruszano `WERSJA`, `PRODUKCJA`, `produkcja/` ani bazy.
+
+- **Peleryny.** `src/chibi/rysownik.ts` (`plaszczEq`, `ruchPeleryny`, kształt `plyta`), `src/chibi/LudzikChibi.ts` (3 klatki opadania po zatrzymaniu, tylko gdy gotowe). Falują też wszystkie płaszcze maga i płaszcz cechmistrza. Marsz i postój nie mają dodatkowych klatek.
+- **Przedmioty.** `peleryna_tropiciela`, `zbroja_mistrza` w `przedmioty.ts`, `naPostaci.ts`, `itemIcon.ts`, `shopData.ts`, `party/world.ts`. Liczby tymczasowe. Ikony rysowane kodem (`scripts/ikony-strojow.py`), zamówienie 56-P001. Celowo nie ma ich w łupie stworów, bo serwer sprawdza łup z walki.
+- **Trafienia.** `src/ui/comicBurst.ts`, `src/ui/paskiHp.ts`, `src/objects/Slime.ts`, `src/walka/oprawa.ts`, nowy `src/walka/sladyStrzal.ts`, `GameScene.fireShot/updateShots`. Szansa trafienia celowanego strzału z łuku jest losowana przy wystrzale zamiast przy zetknięciu. Odsetek trafień bez zmian (test na 1500 strzałach).
+- **Serwer.** `docs/sql/zbroja_mistrza_156.sql` PRZYGOTOWANE, NIE WGRANE. Wgrać przy wydaniu za zgodą właściciela. Bez niego gra działa, tylko w walce drużynowej zbroja nie liczy się jako metal.
+- **Sprawdzone.** `npm run build` (VITE_TEST=1) i zwykły `vite build`; `browser-peleryna-trafienia.mjs` na komputerze i telefonie (emulacja), `browser-zadyszka.mjs` (bez botów), `krytyk`, `krytyk-serwer`, `pancerz`, `chibi-garda`, `chibi-twarze`, `chibi-kufer-ruch`, `choreografia`, `chibi-atlas`.
+- **Nie przechodzi także bez tych zmian.** `browser-pancerz.mjs` (ochrona w lochach) oraz `browser-zasiegi.mjs` (stary sposób logowania, brak premii ×1,1 łuku). `browser-comic-hud.mjs` też loguje się po staremu; poprawiono w nim tylko oczekiwaną nazwę liczby, bez uruchomienia.
+- **Nie sprawdzono.** Prawdziwy telefon, płynność na słabym urządzeniu, dwoje graczy w drużynie w nowych zbrojach.

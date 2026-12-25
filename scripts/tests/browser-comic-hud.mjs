@@ -84,7 +84,7 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  assert(burst.bubbles.includes('comic-hit:3'));assert(burst.bubbles.includes('comic-miss:PUDŁO'));
  await page.screenshot({path:`work/comic-hud/${name}-combat.png`});
  await g(()=>{const s=window.__game.scene.getScene('game');window.__comicVictim.hit(s.player,s.time.now,10000);});
- assert(await page.evaluate(hp=>window.__game.scene.getScene('game').children.list.some(o=>o.name==='comic-hit:'+Math.round(hp)+(hp>=10?'!':'')),burst.remaining),'overkill shows actual remaining HP');
+ assert(await page.evaluate(hp=>window.__game.scene.getScene('game').children.list.some(o=>o.name==='comic-hit:'+Math.round(hp)),burst.remaining),'overkill shows actual remaining HP');
  await page.waitForTimeout(1300);
  assert.equal(await g(()=>window.__game.scene.getScene('game').children.list.filter(o=>o.name?.startsWith('comic-hit:')||o.name?.startsWith('comic-miss:')).length),0,'effects removed');
  if(mobile)assert(await g(()=>window.__game.scene.getScene('ui').joyBase.texture.key==='comic-joystick'));

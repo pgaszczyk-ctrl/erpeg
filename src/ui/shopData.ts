@@ -158,6 +158,7 @@ const equipmentEN: Record<string, string> = {
   kolczuga: 'Chain mail', skorzany_helm: 'Leather helmet', zelazny_helm: 'Iron helmet', helm_rogaty: 'Golden horned helmet',
   kapelusz: 'Robin Hood’s hat', czapka_maga: 'Mage’s hat', korona: 'Crown', skorzane_buty: 'Leather boots',
   zelazne_buty: 'Iron boots', kula: 'Glass orb', ksiega: 'Spellbook', ksiega_grimuar: 'Purple grimoire',
+  peleryna_tropiciela: 'Tracker’s cape', zbroja_mistrza: 'Master knight’s armour',
   kamien_teleportacji: 'Teleport stone', paczek: 'Doughnut', hamburger: 'Veggie burger', podkowa_szczescia: 'Lucky horseshoe',
 };
 export function shopName(p: Przedmiot) {

@@ -58,7 +58,7 @@ export function slabeUrzadzenie(): boolean {
 
 type Rodzaj = 'ostrze' | 'tepe' | 'strzala' | 'magia' | 'inne';
 interface Efekt {
-  typ: 'iskry' | 'blysk' | 'pyl' | 'smierc' | 'dlon' | 'wybuch';
+  typ: 'iskry' | 'odlamki' | 'blysk' | 'pyl' | 'smierc' | 'dlon' | 'wybuch';
   x: number; y: number; kat: number; od: number; ms: number;
   kolor: number; kolor2: number; n: number; r: number; ziarno: number; mocny: boolean;
 }
@@ -130,6 +130,9 @@ export class OprawaWalki {
     const ile = (krytyk ? 9 : mocny ? 7 : 5) - (this.lekko ? 2 : 0);
     this.dodaj({ typ: 'iskry', x: cx, y: cy, kat, ms: krytyk ? 230 : mocny ? 200 : 140, kolor, kolor2, n: ile, r: krytyk ? 12 : mocny ? 10 : 7, mocny: mocny || krytyk });
     this.dodaj({ typ: 'blysk', x: cx, y: cy, kat, ms: krytyk ? 150 : mocny ? 120 : 70, kolor: rodzaj === 'magia' ? k.magia2 : 0xfff6d8, kolor2: krytyk ? 0xff8a2a : kolor2, n: 0, r: krytyk ? 11 : mocny ? 8 : 4.5, mocny: mocny || krytyk });
+
+    // Chips of what was hit fly away from the blow and drop to the ground (the numbers got quieter, the hit louder).
+    if (!this.lekko || mocny || krytyk) this.dodaj({ typ: 'odlamki', x: cx, y: cy, kat, ms: krytyk ? 460 : 360, kolor: kolor2, kolor2: grupa === 'kosci' ? 0x6f6a5e : grupa === 'metal' ? 0x5a4630 : grupa === 'magia' ? 0x5b3a86 : 0x5a3f2c, n: krytyk ? 9 : mocny ? 6 : 4, r: krytyk ? 15 : mocny ? 12 : 9, mocny: krytyk });
 
     const odBohatera = this.host.odBohatera(t);
     if (odBohatera) {
@@ -225,6 +228,7 @@ export class OprawaWalki {
       switch (e.typ) {
         case 'iskry': this.iskry(e, u); break;
         case 'blysk': this.blysk(e, u); break;
+        case 'odlamki': this.odlamki(e, u); break;
         case 'pyl': this.pyl(e, u); break;
         case 'smierc': this.smiercRysuj(e, u); break;
         case 'wybuch': this.wybuchRysuj(e, u); break;
@@ -366,6 +370,16 @@ export class OprawaWalki {
       if(i%2===0 && !this.lekko)g.fillStyle(e.kolor2,a).fillRect(x1,y1,1.2,e.mocny?1.8:1);
     }
     if (e.mocny) { l.lineStyle(1.6 * a + 0.4, e.kolor2, 0.7 * a); l.strokeCircle(e.x, e.y, e.r * (0.3 + 0.9 * u)); }
+  }
+
+  private odlamki(e: Efekt, u: number) {
+    const g = this.gora;
+    for (let i = 0; i < e.n; i++) {
+      const k = e.kat + (los(e.ziarno, i) - 0.5) * 1.9, d = e.r * (0.45 + 0.75 * los(e.ziarno, i + 4)) * Math.sqrt(u);
+      const h = 7 * (0.4 + los(e.ziarno, i + 8)) * 4 * u * (1 - u) - 5 * u * u, s = i % 3 === 0 ? 1.5 : 1;
+      g.fillStyle(i % 2 ? e.kolor : e.kolor2, u < 0.7 ? 1 : (1 - u) / 0.3)
+        .fillRect(Math.round((e.x + Math.cos(k) * d) * 2) / 2 - s / 2, Math.round((e.y + Math.sin(k) * d * 0.6 - h) * 2) / 2 - s / 2, s, s);
+    }
   }
 
   /** The contact flash: a four-pointed comic star that pops and shrinks. */
