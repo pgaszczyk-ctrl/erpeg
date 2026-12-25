@@ -1181,11 +1181,6 @@ function statRows(id: string, offHand: boolean): StatRow[] {
   const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
   const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
   const out: StatRow[] = [[what, rodzaj ? `+${it.moc}` : String(it.moc)]];
-  const worn = item(gear.equip[it.miejsce]);
-  if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
-    const d = it.moc - worn.moc;
-    out.push([tx('Masz założone', 'Equipped'), `${rodzaj ? '+' : ''}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : tx(', tyle samo', ', same')}`]);
-  }
   if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
   out.push(...pancerzRows(it));
   return out;
@@ -1243,7 +1238,7 @@ function itemCard(id: string, offHand: boolean) {
   // The item's own power (glow, lightning, the blows' element, its own special): from skill N (red until then).
   const moce = [
     ...(it?.efekt && MOCE[it.efekt] ? [MOCE[it.efekt]] : []),
-    ...(it?.zywiol ? [`ciosy: ${ZYWIOLY[it.zywiol].ikona} ${ZYWIOLY[it.zywiol].nazwa.toLowerCase()}`] : []),
+    ...(it?.zywiol ? [`ciosy: ${ZYWIOLY[it.zywiol].nazwa.toLowerCase()}`] : []),
     ...(it?.specjalny ? [umiejetnoscOId(it.specjalny).nazwa] : []),
   ];
   if (it && moce.length && it.miejsce !== 'talizman' && (it.mocWymaga || it.zywiol || it.efekt === 'pioruny' || it.efekt === 'swiatlo')) {
@@ -1253,8 +1248,8 @@ function itemCard(id: string, offHand: boolean) {
   if (it?.lancuch) list.push([`Łańcuch piorunów od ${UMIEJETNOSCI.magia.dopelniacz} ${it.lancuch.magia}`, `${Math.round(it.lancuch.szansa * 100)}% ciosów`, ...(lancuchWymaga(id) ? ['brak'] : [])] as [string, string, string] | [string, string]);
   const w = wearRow(id);
   if (w) list.push(w);
-  // What the blows carry right now (essence, else the weapon's own power), for the weapon in hand.
-  if (it?.miejsce === 'bron' && (gear.equip.bron === id || offHand)) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push([tx('Żywioł ciosów', 'Element'), `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
+  // An essence (or a whole-element weapon) turns the blow into its element; an ordinary blow has nothing to say.
+  if (it?.miejsce === 'bron' && (gear.equip.bron === id || offHand)) { const z = zywiolBroni(id); if (z) list.push([tx('Żywioł ciosów', 'Element'), ZYWIOLY[z].nazwa]); }
   if (list.length) card.append(rows(list));
   if (it?.opis) card.append(el('div', 'c-card-desc', it.opis));
   if (it?.leczenie) card.append(el('div', 'c-card-desc', `Leczy: +${it.leczenie} ${it.leczenie === 1 ? 'serce' : it.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.`));

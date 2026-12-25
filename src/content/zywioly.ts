@@ -24,9 +24,9 @@ export const ZYWIOLY: Record<Zywiol, { readonly nazwa: string; ikona: string; ko
 };
 
 export type ZywiolMagiczny = Exclude<Zywiol, 'fizyczny'>;
-/** Obrażenia od żywiołów dodane do fizycznych: „❄ Mróz +1–2”. */
+/** Obrażenia od żywiołów dodane do fizycznych: „Mróz +1–2”. */
 export type Dodatki = Partial<Record<ZywiolMagiczny, readonly [number, number]>>;
-/** Kolejność wierszy na karcie. Kolory: index.html `--zyw-*` (te same co ZYWIOLY.kolor). */
+/** Kolejność wierszy na karcie. Kolory na karcie: index.html `--zyw` (stonowane); ZYWIOLY.kolor jest do walki. */
 export const KOLEJNOSC_DODATKOW: readonly ZywiolMagiczny[] = ['mroz', 'ogien', 'piorun', 'magia', 'swiatlo'];
 
 export type Odpornosci = Partial<Record<Zywiol, number>>;

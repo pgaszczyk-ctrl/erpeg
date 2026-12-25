@@ -660,9 +660,9 @@
       #character .k-wrap .c-card-body .c-stat-v { color: #352319; text-align: right; }
       #character .k-wrap .c-card-desc { color: #62442c; font: 500 15px/1.3 var(--font-karty); }
       #character .k-wrap .c-actions .c-btn { font-family: var(--font-karty); font-weight: 700; }
-      /* Added elements on item cards (Kufer and shop): the colours of ZYWIOLY.kolor, inked so they read on parchment. */
-      .zyw-mroz { --zyw: #8fdcff; } .zyw-ogien { --zyw: #ff7a2e; } .zyw-piorun { --zyw: #fff06a; } .zyw-magia { --zyw: #c79bff; } .zyw-swiatlo { --zyw: #fff3c4; }
-      #character .k-wrap .c-card-body .c-stat[class*="zyw-"] > *, #shop .s26-stats [class*="zyw-"] { color: var(--zyw); font-weight: 700; letter-spacing: 1.5px; paint-order: stroke fill; -webkit-text-stroke: 2px #1e1a24; }
+      /* Added elements on item cards (Kufer and shop): quiet inks that read on parchment without an outline (owner, 25 Dec 2026). ZYWIOLY.kolor stays the bright one, for the fight. */
+      .zyw-mroz { --zyw: #2b6485; } .zyw-ogien { --zyw: #a34a18; } .zyw-piorun { --zyw: #7d5f00; } .zyw-magia { --zyw: #6b4b90; } .zyw-swiatlo { --zyw: #6f603c; }
+      #character .k-wrap .c-card-body .c-stat[class*="zyw-"] > *, #shop .s26-stats [class*="zyw-"] { color: var(--zyw); }
       #character .k-wrap .c-card-body .c-stat.brak, #character .k-wrap .c-card-body .c-stat.brak .c-stat-v { color: #b3261e; font-weight: 700; }
       @media (max-height: 500px), (max-width: 500px) and (orientation: portrait) {
         #character .k-wrap .c-card-body { padding: 7px; gap: 4px; }

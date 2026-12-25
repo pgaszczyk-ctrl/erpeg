@@ -31,12 +31,17 @@ const zwykly = podgladTrafienia(item('zelazny')).razem;
 const rows = weaponRows(item('test_czworka'));
 assert.deepEqual(rows[0], ['Obrażenia', zwykly.join('–')]);
 const plusy = rows.filter((r) => r[2]?.startsWith('zyw-'));
-assert.deepEqual(plusy, [['❄ Mróz', '+1–2', 'zyw-mroz'], ['🔥 Ogień', '+2–4', 'zyw-ogien'], ['⚡ Piorun', '+1–3', 'zyw-piorun'], ['✦ Magia', '+1–2', 'zyw-magia']]);
+assert.deepEqual(plusy, [['Mróz', '+1–2', 'zyw-mroz'], ['Ogień', '+2–4', 'zyw-ogien'], ['Piorun', '+1–3', 'zyw-piorun'], ['Magia', '+1–2', 'zyw-magia']]);
 assert.deepEqual(shopItem(item('test_czworka'), 0, 0).stats.filter((r) => r[2]?.startsWith('zyw-')), plusy);
 assert(!JSON.stringify(rows).includes('%'), 'no percentages');
 // Colours on the card = colours of the hit numbers.
 const html = readFileSync('index.html', 'utf8');
-for (const [z, v] of Object.entries(ZYWIOLY)) if (z !== 'fizyczny') assert(html.includes(`.zyw-${z} { --zyw: #${v.kolor.toString(16).padStart(6, '0')}; }`), z);
+// Quiet colours, still readable on the card's parchment (#eedab0).
+const jasnosc = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+for (const z of Object.keys(ZYWIOLY)) if (z !== 'fizyczny') {
+  const k = html.match(new RegExp(`\\.zyw-${z} \\{ --zyw: #([0-9a-f]{6}); \\}`))?.[1];
+  assert(k, z); assert((jasnosc('eedab0') + 0.05) / (jasnosc(k) + 0.05) > 4, `contrast ${z}`);
+}
 
 // The hit: exactly the printed amounts on top of the physical roll.
 for (const [los, k] of [[() => 0, 0], [() => 0.9999, 1]]) {
@@ -64,24 +69,28 @@ assert(!inv.niesieZywiol('swiatlo')); assert.equal(inv.zywiolBroni(), undefined)
 
 // An affix sword „chłodu”: the same blade, frost on top, only a gentle slow.
 const chlod = zlozPrzedmiot(item('zelazny'), { przyrostek: { id: 'mroz', stopien: 1 } });
-assert.deepEqual(weaponRows(chlod).filter((r) => r[2]?.startsWith('zyw-')), [['❄ Mróz', '+1–2', 'zyw-mroz']]);
+assert.deepEqual(weaponRows(chlod).filter((r) => r[2]?.startsWith('zyw-')), [['Mróz', '+1–2', 'zyw-mroz']]);
 assert.equal(chlod.silaDodatkow, SILA_EFEKTU[0]);
+// A pair suffix: two elements, two rows, both in the blow.
+const islandzki = zlozPrzedmiot(item('stalowy'), { przyrostek: { id: 'islandzki', stopien: 1 } });
+assert.equal(islandzki.nazwa, 'Stalowy miecz islandzki');
+assert.deepEqual(weaponRows(islandzki).filter((r) => r[2]?.startsWith('zyw-')), [['Mróz', '+1–2', 'zyw-mroz'], ['Ogień', '+1–2', 'zyw-ogien']]);
 
 // The four older elemental weapons follow the same rule; the power still sleeps below its skill.
-for (const [id, z, wiersz] of [['gromowladny', 'piorun', ['⚡ Piorun', '+1–9']], ['swietlisty', 'swiatlo', ['☀ Światło', '+4–6']], ['excalibur', 'swiatlo', ['☀ Światło', '+6–10']], ['mlot_burzowy', 'piorun', ['⚡ Piorun', '+1–12']]]) {
+for (const [id, z, wiersz] of [['gromowladny', 'piorun', ['Piorun', '+1–9']], ['swietlisty', 'swiatlo', ['Światło', '+4–6']], ['excalibur', 'swiatlo', ['Światło', '+6–10']], ['mlot_burzowy', 'piorun', ['Piorun', '+1–12']]]) {
   gear.equip.bron = id;
   assert.deepEqual(weaponRows(item(id)).find((r) => r[2] === `zyw-${z}`), [...wiersz, `zyw-${z}`], id);
   assert.equal(losujAtak().zywiol, 'fizyczny'); assert.equal(losujAtak().dodatki[0].zywiol, z);
 }
 gear.equip.bron = 'swietlisty'; gear.skills.miecz = pointsForLevel(4);
-assert.deepEqual(weaponRows(item('swietlisty')).find((r) => /Światło/.test(r[0])), ['☀ Światło od krzepy 5', '+4–6', 'brak']);
+assert.deepEqual(weaponRows(item('swietlisty')).find((r) => /Światło/.test(r[0])), ['Światło od krzepy 5', '+4–6', 'brak']);
 assert.equal(losujAtak().dodatki.length, 0); assert(!inv.niesieZywiol('swiatlo'));
 gear.skills.miecz = pointsForLevel(12);
-// Off hand: its share; broken: nothing; the equipped weapon's pluses stay in the comparison.
+// Off hand: its share; broken: nothing; a card never compares with the weapon in hand (owner, 25 Dec 2026).
 gear.equip.bron = 'rycerski'; gear.equip.dystans = 'gromowladny';
 blisko(losujAtak(undefined, undefined, () => 0.9999).dodatki[0].sila, 9 * 0.35, 'druga ręka');
-assert.deepEqual(weaponRows(item('gromowladny'), 'off').find((r) => r[2] === 'zyw-piorun'), ['⚡ Piorun', '+0–3', 'zyw-piorun']);
+assert.deepEqual(weaponRows(item('gromowladny'), 'off').find((r) => r[2] === 'zyw-piorun'), ['Piorun', '+0–3', 'zyw-piorun']);
 gear.equip.dystans = null; gear.equip.bron = 'mlot_burzowy';
-assert.match(weaponRows(item('zelazny')).find((r) => r[0] === 'Obecna broń')[1], /^\d+–\d+ \(\+1–12\)$/);
+assert(!weaponRows(item('zelazny')).some((r) => /Obecna|izyczn/.test(r.join())));
 gear.wear.mlot_burzowy = 1e9; assert.equal(losujAtak().dodatki.length, 0, 'broken');
 console.log('PASS: physical damage first, coloured element ranges, resistances, effects, powers asleep, off hand, broken');

@@ -17,11 +17,25 @@ Liczby są startowe. Test: `node scripts/tests/afiksy.mjs`.
 
 ### Obrażenia od żywiołów (właściciel, 24 XII 2026; zastępuje wcześniejszy podział 80/20)
 
-- **„Obrażenia” na karcie są zawsze fizyczne. Żywioły to dodatki pod spodem, każdy we własnym wierszu i zawsze zakresem: „❄ Mróz +1–2”.** Bez procentów.
-- Kolory: mróz niebieski, ogień pomarańczowy, piorun żółty, magia fioletowy, światło kremowe (`ZYWIOLY.kolor` = `--zyw-*` w `index.html`).
+- **„Obrażenia” na karcie są zawsze fizyczne. Żywioły to dodatki pod spodem, każdy we własnym wierszu i zawsze zakresem: „Mróz +1–2”.** Bez procentów, ikonek, słowa „fizyczny” i porównania z bronią w ręce (właściciel, 25 XII 2026).
+- Kolory: mróz niebieski, ogień pomarańczowy, piorun żółty, magia fioletowy, światło piaskowe. Na karcie stonowane, bez obwódki (`--zyw` w `index.html`); jaskrawe `ZYWIOLY.kolor` zostaje dla walki.
 - Jedna broń może mieć kilka żywiołów: `Przedmiot.dodatki`, np. `{ mroz: [1, 2], ogien: [2, 4] }`. Takiej broni jeszcze nie ma w katalogu, mechanizm jest gotowy.
 - Dodatek jest stały (poziom i krzepa go nie podnoszą), więc karta pokazuje dokładnie to, co dostaje wróg. Każdy żywioł ma własny opór celu.
 - Stopnie przyrostka: +1–2, +2–4, +3–6; piorun +1–3, +1–6, +1–9 (`zakresDodatku`). Stopień 2 wypada na broni o średnim ciosie od 12, stopień 3 od 20 (`STOPIEN_OD_CIOSU`).
+- **Dwa żywioły = też przyrostek** (`PARY_ZYWIOLOW`), jedna cecha, więc sam daje kolor niebieski. Stoi po nazwie; przymiotnik odmienia się z bronią („szabla islandzka”).
+
+  | Żywioły | Nazwa | Fioletowa nazwa własna | Skąd |
+  |---|---|---|---|
+  | ogień + piorun | wulkaniczny | Wulkaniczne Echo | właściciel |
+  | mróz + piorun | sztormu | Sztormowe Echo | właściciel |
+  | mróz + ogień | islandzki | Islandzkie Echo | właściciel |
+  | mróz + magia | zorzy | Polarne Echo | propozycja |
+  | ogień + magia | feniksa | Odrodzone Echo | propozycja |
+  | piorun + magia | eteru | Eteryczne Echo | propozycja |
+
+  Każdy żywioł daje tyle co na 1. stopniu (+1–2, piorun +1–3), razem średnio 3–3,5, czyli jak 2. stopień jednego żywiołu.
+  Wypada zamiast niego w `SZANSA_PARY` (35%) przypadków, od wroga z 3 gwiazdkami i na broni o średnim ciosie od 12. Bez stopni: jedna nazwa, jedne liczby.
+  Światło na razie nie łączy się w pary.
 - `silaDodatkow` poniżej 1 (przyrostki: `SILA_EFEKTU`) = tylko łagodniejsze spowolnienie, bez zamrożenia i ogłuszenia mocnym ciosem.
 - Gromowładny (+1–9), Młot burzowy (+1–12), Świetlisty (+4–6) i Excaliboo (+6–10) działają tak samo: ich cios jest teraz fizyczny. Drużyna: `docs/sql/party_zywioly.sql`.
 

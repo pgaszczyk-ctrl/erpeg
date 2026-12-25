@@ -38,14 +38,25 @@ try {
     await page.locator('#character .weapon-card').waitFor();
     const wiersze = () => page.locator('.weapon-card .c-stat').evaluateAll((l) => l.map((e) => [...e.children].map((c) => c.textContent).concat(getComputedStyle(e.lastElementChild).color)));
     const grom = await wiersze();
-    assert.equal(grom[0][0], 'Obrażenia'); assert(grom.some((r) => r[0] === '⚡ Piorun' && r[1] === '+1–9' && r[2] === 'rgb(255, 240, 106)'), JSON.stringify(grom));
+    assert.equal(grom[0][0], 'Obrażenia'); assert(grom.some((r) => r[0] === 'Piorun' && r[1] === '+1–9' && r[2] === 'rgb(125, 95, 0)'), JSON.stringify(grom));
     await page.screenshot({ path: `work/dodatki/${name}-gromowladny.png` });
     const slot = page.locator('.sl-cell[data-zone="bag"][data-key="0"]');
-    await slot.dispatchEvent('pointerdown', { pointerId: 1, clientX: 1, clientY: 1 });
-    await slot.dispatchEvent('pointerup', { pointerId: 1, clientX: 1, clientY: 1, bubbles: true });
+    const wybierz = async () => {
+      await slot.dispatchEvent('pointerdown', { pointerId: 1, clientX: 1, clientY: 1 });
+      await slot.dispatchEvent('pointerup', { pointerId: 1, clientX: 1, clientY: 1, bubbles: true });
+    };
+    await wybierz();
     const kilka = (await wiersze()).filter((r) => r[1].startsWith('+'));
-    assert.deepEqual(kilka, [['❄ Mróz', '+1–2', 'rgb(143, 220, 255)'], ['🔥 Ogień', '+2–4', 'rgb(255, 122, 46)'], ['⚡ Piorun', '+1–3', 'rgb(255, 240, 106)'], ['✦ Magia', '+1–2', 'rgb(199, 155, 255)']]);
+    assert.deepEqual(kilka, [['Mróz', '+1–2', 'rgb(43, 100, 133)'], ['Ogień', '+2–4', 'rgb(163, 74, 24)'], ['Piorun', '+1–3', 'rgb(125, 95, 0)'], ['Magia', '+1–2', 'rgb(107, 75, 144)']]);
+    // No comparison, no „physical”, no element icons (owner, 25 Dec 2026).
+    assert.doesNotMatch(await page.locator('.weapon-card').innerText(), /Obecna|Masz założone|izyczn|Żywioł ciosów|[❄🔥⚡☀✦]/u);
     await page.screenshot({ path: `work/dodatki/${name}-kilka.png` });
+    // How a pair suffix will look (names and ranges: content/afiksy.ts PARY_ZYWIOLOW; such ids don't drop yet).
+    await page.evaluate(() => { const p = window.__inv.item('stalowy'); window.__kopia = { nazwa: p.nazwa, dodatki: p.dodatki }; p.nazwa = 'Stalowy miecz islandzki'; p.dodatki = { mroz: [1, 2], ogien: [1, 2] }; });
+    await wybierz(); if (!(await page.locator('.c-card-name').innerText()).includes('islandzki')) await wybierz();
+    assert.equal(await page.locator('.c-card-name').innerText(), 'Stalowy miecz islandzki');
+    await page.screenshot({ path: `work/dodatki/${name}-islandzki.png` });
+    await page.evaluate(() => Object.assign(window.__inv.item('stalowy'), window.__kopia));
     // A real blow in the running game: every element reaches the enemy.
     const cios = await page.evaluate(() => { const ui = document.querySelector('#character .k-close, #character [aria-label="Zamknij"]'); ui?.click();
       const s = window.__game.scene.getScene('game'); window.__game.scene.resume('game'); window.__gear.equip.bron = 'stalowy';

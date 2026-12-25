@@ -27,14 +27,15 @@ const st = [1, 2, 3] as const, zbior = new Set<string>();
 const tytuly = {pl:new Set<string>(),en:new Set<string>()};
 const podpisane = {pl:new Set<string>(),en:new Set<string>()};
 const licz = { bron: [0, 0, 0, 0], pancerz: [0, 0, 0, 0] };
-for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROSTKI_PANCERZA]] as const) {
+const paraZ = (id?: string) => !!id && id in A.PARY_ZYWIOLOW;
+for (const [g, przyr] of [['bron', { ...A.PRZYROSTKI_ZYWIOLU, ...A.PARY_ZYWIOLOW }], ['pancerz', A.PRZYROSTKI_PANCERZA]] as const) {
   const S = [undefined, ...Object.keys(przyr).flatMap((id) => st.map((stopien) => ({ id, stopien })))];
   const P = [undefined, ...Object.keys(A.PRZEDROSTKI).filter((k) => A.PRZEDROSTKI[k].grupa === g).flatMap((id) => st.map((stopien) => ({ id, stopien })))];
   for (const przyrostek of S) for (const przedrostek of P) for (const moc of [undefined, ...Object.keys(A.MOCE)]) {
     const c: A.Cechy = { ...(przyrostek && { przyrostek }), ...(przedrostek && { przedrostek }), ...(moc && { moc }) };
     const id = A.kodujId('stalowy', c), z = A.odczytajId(id);
     const zyw = przedrostek && A.PRZEDROSTKI[przedrostek.id].zywiol;
-    const wolno = (!zyw || zyw === przyrostek?.id) && (!moc || (g === 'bron' && przyrostek && przedrostek));
+    const wolno = (!zyw || A.zywiolyPrzyrostka(przyrostek?.id).includes(zyw)) && (!paraZ(przyrostek?.id) || przyrostek!.stopien === 1) && (!moc || (g === 'bron' && przyrostek && przedrostek));
     ok(!!z === !!wolno, `poprawność ${id}`);
     if (!z) continue;
     zbior.add(id);
@@ -47,7 +48,7 @@ for (const [g, przyr] of [['bron', A.PRZYROSTKI_ZYWIOLU], ['pancerz', A.PRZYROST
         podpisane[j].add(n.nazwa+' '+n.podpis);
       }
       ok(!/undefined|null|—/.test(n.nazwa + (n.podpis ?? '')), `nazwa ${id}: ${n.nazwa}`);
-      ok(A.opisCech(c, Z, j).length === A.KOLORY[A.kolorCech(c)].cech, `opis ${id}`);
+      ok(A.opisCech(c, Z, j).length === A.KOLORY[A.kolorCech(c)].cech + (paraZ(przyrostek?.id) ? 1 : 0), `opis ${id}`);
     }
   }
 }
@@ -68,8 +69,16 @@ ok(n('Krótki miecz', 'x~mroz2.wampir3') === 'Wampirzy krótki miecz mrozu', 'wa
 ok(n('Szabla hartowana', 'x~ogien3.wampir3') === 'Wampirza szabla hartowana pożogi', 'rodzaj żeński');
 ok(n('Krótki miecz', 'x~wampir1') === 'Spragniony krótki miecz' && n('Krótki miecz', 'x~wampir2') === 'Żarłoczny krótki miecz', 'stopnie przedrostka');
 ok(n('Kolczuga', 'x~zycie3.kolczasty1') === 'Szorstka kolczuga żubra' && n('Skórzane buty', 'x~kolczasty1') === 'Szorstkie skórzane buty', 'odmiana -ki');
+// Dwa żywioły to też przyrostek: stoi po nazwie, przymiotnik odmienia się z bronią, przedrostek może być obok.
+ok(n('Krótki miecz', 'x~wulkaniczny1') === 'Krótki miecz wulkaniczny' && n('Szabla hartowana', 'x~islandzki1') === 'Szabla hartowana islandzka', 'wulkaniczny, islandzka');
+ok(n('Kusza', 'x~sztorm1') === 'Kusza sztormu' && n('Krótki miecz', 'x~islandzki1.wampir3') === 'Wampirzy krótki miecz islandzki', 'sztormu, z przedrostkiem');
+ok(n('Długi łuk', 'x~zorza1') === 'Długi łuk zorzy' && n('Długi łuk', 'x~feniks1') === 'Długi łuk feniksa' && n('Długi łuk', 'x~eter1') === 'Długi łuk eteru', 'pary z magią');
+ok(n('Krótki miecz', 'x~islandzki1.wampir1.echo') === 'Islandzkie Echo' && n('Krótki miecz', 'x~sztorm1.wampir1.fala') === 'Sztormowa Fala', 'własna nazwa fioletu');
+for (const [id, zyw] of [['wulkaniczny', 'ogien,piorun'], ['sztorm', 'mroz,piorun'], ['islandzki', 'mroz,ogien']]) ok(A.PARY_ZYWIOLOW[id].zywioly.join() === zyw, `właściciel: ${id}`);
+ok(new Set(Object.values(A.PARY_ZYWIOLOW).map((x) => [...x.zywioly].sort().join())).size === 6, 'każda para raz');
+ok(A.odczytajId('stalowy~sztorm2') === null && !!A.odczytajId('stalowy~sztorm1.pocalunek1') && A.odczytajId('stalowy~wulkaniczny1.pocalunek1') === null, 'para bez stopni; Pocałunek mrozu tylko z mrozem');
 for (const j of ['pl', 'en'] as const) {
-  const wszystkie = [...Object.values(A.PRZEDROSTKI), ...Object.values(A.PRZYROSTKI_PANCERZA)].flatMap((x) => x.nazwy.map((t) => t[j])).concat(Object.values(A.PRZYROSTKI_ZYWIOLU).flatMap((t) => t.map((x) => x[j])));
+  const wszystkie = [...Object.values(A.PRZEDROSTKI), ...Object.values(A.PRZYROSTKI_PANCERZA)].flatMap((x) => x.nazwy.map((t) => t[j])).concat(Object.values(A.PRZYROSTKI_ZYWIOLU).flatMap((t) => t.map((x) => x[j])), Object.values(A.PARY_ZYWIOLOW).map((x) => x.nazwa[j]));
   ok(new Set(wszystkie).size === wszystkie.length, `każdy stopień ma osobną nazwę (${j})`);
   const teksty = JSON.stringify([A.PRZEDROSTKI, A.MOCE, A.IMIENNE]) + wszystkie.join() + (['zadrapanie', 'wysysanie'] as const).map((e) => A.opisEfektu(e, 1, j)).join();
   ok(!/krw[ai]|okrut|śmier|zabi|blood|bleed|slain|kill|cruel|doom/i.test(teksty), `łagodne słownictwo (${j})`);
@@ -106,12 +115,12 @@ for (const [stopien, procent] of [[1,10],[2,15],[3,20]] as const) {
 
 
 // 6. Siła: kolor daje przewagę, ale nie przepaść.
-const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || x.id in A.PRZYROSTKI_ZYWIOLU; });
+const wszystkieBroni = [...zbior].filter((id) => { const x = A.odczytajId(id)!.cechy; return !x.przedrostek || A.PRZEDROSTKI[x.przedrostek.id].grupa === 'bron'; }).filter((id) => { const x = A.odczytajId(id)!.cechy.przyrostek; return !x || !(x.id in A.PRZYROSTKI_PANCERZA); });
 const naj: Record<string, number> = {};
 // Na każdej broni, na której dany stopień w ogóle może wypaść (STOPIEN_OD_CIOSU).
 const ciosy = magiczne.filter((p) => p.miejsce === 'bron').map((p) => { const [a, b] = bazaBroni(p); return (a + b) / 2; });
 for (const id of wszystkieBroni) {
-  const x = c(id), k = A.kolorCech(x), od = x.przyrostek ? A.STOPIEN_OD_CIOSU[x.przyrostek.stopien - 1] : 0;
+  const x = c(id), k = A.kolorCech(x), od = x.przyrostek ? A.przyrostekOdCiosu(x.przyrostek) : 0;
   naj[k] = Math.max(naj[k] ?? 0, A.szacunekSily(x, Math.min(...ciosy.filter((v) => v >= od))));
 }
 console.log('Najsilniejsze cechy przeciw zwykłemu wrogowi:', Object.entries(naj).map(([k, v]) => `${k} +${Math.round((v - 1) * 100)}%`).join(' · '));
@@ -149,6 +158,11 @@ for (const [cios, maks] of [[7, 1], [12, 2], [25, 3]]) {
   let n3 = 0;
   for (let i = 0; i < 3000; i++) n3 = Math.max(n3, A.cechyO('bron', 2, 6, los, cios).przyrostek!.stopien);
   ok(n3 === maks, `broń o ciosie ${cios}: najwyższy stopień żywiołu ${n3}`);
+}
+for (const [wrog, cios, wolno] of [[6, 7, false], [2, 25, false], [3, 12, true], [6, 25, true]] as const) {
+  const ile: Record<string, number> = {};
+  for (let i = 0; i < 6000; i++) { const x = A.cechyO('bron', 2, wrog, los, cios).przyrostek!; ile[x.id] = (ile[x.id] ?? 0) + 1; ok(!paraZ(x.id) || x.stopien === 1, 'para ma stopień 1'); }
+  ok(Object.keys(A.PARY_ZYWIOLOW).every((k) => !!ile[k] === wolno), `pary: wróg ${wrog}, cios ${cios}: ${JSON.stringify(ile)}`);
 }
 for (let i = 0; i < 20000; i++) {
   const x = A.losujCechy(item(i % 2 ? 'kolczuga' : 'stalowy'), 'ukryta', 6, 25, los);

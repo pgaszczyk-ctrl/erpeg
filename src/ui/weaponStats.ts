@@ -14,7 +14,7 @@ function format([min, max]: ZakresTrafienia) {
   return min === max ? String(min) : `${min}–${max}`;
 }
 
-/** Compare complete ordinary hits, including only the support available to each weapon.
+/** One weapon's own numbers, never a comparison with the one in hand (owner, 25 Dec 2026).
  * Selecting the equipped off hand shows its part of the current pair, never a second copy. */
 export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'): StatRow[] {
   const worn = item(gear.equip.bron);
@@ -40,11 +40,6 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
     rows.push([tx('W tym druga ręka', 'Off-hand share'), max ? share : tx('Nieaktywna', 'Inactive')]);
   }
   if (skill === 'luk' && mode !== 'off') rows.push([tx('Krytyk ×2,5', 'Critical ×2.5'), `${Math.round(szansaKrytyku(main.id) * 100)}%`]);
-  if (mode !== 'off' && worn && worn.id !== p.id) {
-    const plus = dodatkiBroni(worn).filter(() => !powerRequirement(worn.id));
-    const suma = plus.reduce<ZakresTrafienia>(([a, b], d) => [a + d.zakres[0], b + d.zakres[1]], [0, 0]);
-    rows.push([tx('Obecna broń', 'Equipped'), format(podgladTrafienia(worn).razem) + (plus.length ? ` (+${format(suma)})` : '')]);
-  }
   if (p.oburacz && p.oburacz !== 'lina') {
     const s = styl(p);
     rows.push([tx('Zasięg','Reach'), '+'+Math.round((s.zasieg-1)*100)+'%'],
@@ -61,12 +56,12 @@ export function weaponRows(p: Przedmiot, mode: 'owned' | 'buy' | 'off' = 'owned'
   return rows;
 }
 
-/** „❄ Mróz +1–2”: every element the weapon adds, its own row and colour; red with the needed skill while asleep. */
+/** „Mróz +1–2”: every element the weapon adds, its own row and quiet colour, no icon (owner, 25 Dec 2026); red with the needed skill while asleep. */
 export function dodatkiRows(p: Przedmiot, udzial = 1): StatRow[] {
   const spi = !!powerRequirement(p.id), skill = powerSkill(p.id);
   const en = { miecz: 'Strength', luk: 'Accuracy', magia: 'Focus' }[skill];
   const od = spi ? tx(` od ${UMIEJETNOSCI[skill].dopelniacz} ${p.mocWymaga}`, ` from ${en} ${p.mocWymaga}`) : '';
-  return dodatkiBroni(p).map(({ zywiol, zakres }) => [`${ZYWIOLY[zywiol].ikona} ${ZYWIOLY[zywiol].nazwa}${od}`,
+  return dodatkiBroni(p).map(({ zywiol, zakres }) => [`${ZYWIOLY[zywiol].nazwa}${od}`,
     `+${format([Math.round(zakres[0] * udzial), Math.max(1, Math.round(zakres[1] * udzial))])}`, spi ? 'brak' : `zyw-${zywiol}`]);
 }
 
