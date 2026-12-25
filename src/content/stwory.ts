@@ -208,6 +208,13 @@ export const DOMYSLNY_LUP: Record<string, WierszLupu[]> = {
 /** Zwierzęta: bez złota i bez ekwipunku (miecze, łuki, pancerze nosi tylko ktoś, kto ma ręce). */
 export const ZWIERZETA = new Set(['wilk', 'warg', 'koziol', 'szczur', 'szczurzy_krol', 'kopacz', 'stary_kopacz', 'pajak', 'tkaczka', 'rdzawiec', 'gacek', 'dachowiec', 'niedzwiedz', 'stary_niedzwiedz', 'bagniak', 'szeroki_bagniak', 'dzik', 'piaskowy_szczypiec', 'duzy_szczypiec', 'pniak', 'gekon_cierniowy', 'jezozwierz', 'kamiennik', 'kozica', 'szpon_stepowy', 'sep', 'sniezny_wilk', 'waz_pnaczowy', 'trzcinowy_lowca', 'krab_brzegowy']);
 
+/** Głębiej więcej złota, a ze zwierząt trofeów: dodatek do zwykłego łupu, poza dziennikiem (sam łup liczy też serwer). */
+export function dodatekZaGlebokosc(lup: readonly { co: string; ile: number }[], mnoznik: number, los: () => number = Math.random) {
+  if (mnoznik <= 1) return [];
+  return lup.filter((w) => w.co === 'zloto' || (w.co in OWOCE && OWOCE[w.co as Owoc].grupa === 'surowce'))
+    .map((w) => ({ co: w.co, ile: Math.floor(w.ile * (mnoznik - 1) + los()) })).filter((w) => w.ile > 0);
+}
+
 /** Czy to może wypaść z tego stworka (reguła zwierząt obowiązuje też wiersze z panelu admina). */
 export function wolnoUpuscic(rodzaj: string, co: string) {
   if (!ZWIERZETA.has(rodzaj)) return true;

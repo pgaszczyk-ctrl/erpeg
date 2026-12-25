@@ -32,7 +32,8 @@ type Host = {
   city:CityMap; player:{x:number;y:number}; time:{now:number};
   stopAI:(s:Slime)=>void; spawn:(x:number,y:number,kind:RodzajWroga)=>Slime & {grupaUliczna?:boolean};
   dead:(s:Slime,f:CombatEnemy)=>void; remove:(s:Slime)=>void;
-  hurt:(s:Slime,amount:number,life:string,seq:number)=>void; notify:(wave:number)=>void; wygrana?:()=>void;
+  hurt:(s:Slime,amount:number,life:string,seq:number)=>void; notify:(wave:number)=>void;
+  /** Łowca wziął na cel tego gracza. */ lowca?:(s:Slime)=>void; wygrana?:()=>void;
   rozstaw:(m:Miejsce,ile:number)=>{x:number;y:number}[]|null;
   przyWejsciu:(m:Miejsce)=>boolean;
   wychodz:(s:Slime,m:Miejsce,i:number,cel:{x:number;y:number})=>void;
@@ -360,6 +361,7 @@ export class SurfaceCombat {
       const target=e.target===seat;
       const m=nowaFala && !e.deathId ? this.miejsce(g) : undefined;
       if(m)this.h.wychodz(s,m,Number(e.slot.split('/')[1])||0,{x,y});
+      if(target && e.hunter && s.chasing && s.getData('partyTarget')!==e.target)this.h.lowca?.(s);
       s.setData('partyTarget',e.target);
       s.setData('partyPhase',e.phase);
       if(e.attackAt){

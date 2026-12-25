@@ -5,7 +5,7 @@ import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
 import { CIEZAR, STROJE, metalowy } from './content/pancerz';
 import { silaStrzalu } from './content/zasoby';
-import { bazaBroni, premiaBroni, losujTrafienie, type ZakresTrafienia } from './content/bron';
+import { bazaBroni, premiaBroni, losujTrafienie, udzialTreningu, wsparcieBroni, type ZakresTrafienia } from './content/bron';
 import { WALKA, WALKA_SPECJALNE, zTabeli } from './content/walka';
 import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
@@ -265,8 +265,16 @@ export function cooldown(skill: Umiejetnosc) {
   return Math.round(ms * styl(item(gear.equip.bron)).czas);
 }
 
+/** Trening działa w pełni od 10. poziomu postaci (content/bron.ts udzialTreningu): liczy się część przyrostu od poziomu 1. */
+const zTreningu = (skill: Umiejetnosc, wartosc: (lvl: number) => number) => {
+  const start = wartosc(1);
+  return start + (wartosc(skillLevel(skill)) - start) * udzialTreningu(poziomBroni());
+};
+
 function baseCooldown(skill: Umiejetnosc) {
-  const lvl = skillLevel(skill);
+  return zTreningu(skill, (lvl) => przerwaNaPoziomie(skill, lvl));
+}
+function przerwaNaPoziomie(skill: Umiejetnosc, lvl: number) {
   if (skill === 'miecz') return zTabeli(WALKA.miecz.przerwa, lvl);
   if (skill === 'luk') return Math.round(Math.max(WALKA.luk.najkrotszaPrzerwa, zTabeli(WALKA.luk.przerwa, lvl)));
   const u = UMIEJETNOSCI[skill];
@@ -275,17 +283,15 @@ function baseCooldown(skill: Umiejetnosc) {
 
 /** Chance (0–1) that an attack lands: the skill's table plus the difficulty's bonus. */
 export function hitChance(skill: Umiejetnosc, strong: boolean, bonus = 0) {
-  const lvl = skillLevel(skill);
   let pct = 100;
-  if (skill === 'miecz') pct = strong ? 100 : zTabeli(WALKA.miecz.trafienie, lvl);
-  else if (skill === 'luk') pct = zTabeli(strong ? WALKA.luk.mocnyTrafienie : WALKA.luk.trafienie, lvl);
+  if (skill === 'miecz') pct = strong ? 100 : zTreningu(skill, (lvl) => zTabeli(WALKA.miecz.trafienie, lvl));
+  else if (skill === 'luk') pct = zTreningu(skill, (lvl) => zTabeli(strong ? WALKA.luk.mocnyTrafienie : WALKA.luk.trafienie, lvl));
   return Math.min(100, pct + bonus) / 100;
 }
 
 /** How many times harder a strong attack of that kind hits. */
 export function strongFactor(skill: Umiejetnosc) {
-  if (skill === 'miecz' && item(gear.equip.bron)?.obrazenia) return WALKA.mocnyMnoznikLive;
-  if (skill === 'miecz') return zTabeli(WALKA.miecz.mocnyMnoznik, skillLevel('miecz'));
+  if (skill === 'miecz') return WALKA.mocnyMnoznikLive; // jak na serwerze drużyny; dawniej do ×5 dla najdroższych mieczy
   if (skill === 'luk') return WALKA.luk.mocnyMnoznik;
   return WALKA.mnoznikCzaru;
 }
@@ -514,7 +520,7 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   } else if (strzal && main && !obieRece(main) && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
     && (!main.obrazenia || !!main.pomoc || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.
-    const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
+    const extra = wsparcieBroni(off.moc) * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
     druga = { baza: [extra, extra], mnoznik: 1 };
   }
   return { pierwsza, druga };

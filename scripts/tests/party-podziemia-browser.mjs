@@ -107,7 +107,7 @@ export async function podziemia(a,b,shot,network,db) {
     await obok();await a.waitForTimeout(2500);
     let [x,y]=await Promise.all(oba.map(jama));console.log('poziom',n,JSON.stringify([x,y]));
     assert.deepEqual([x.sklad,y.sklad],[2,2]);
-    if(n===3)for(const [life,hp] of Object.entries(sam.maks))assert(Math.abs(x.maks[life]/hp-1.7)<.01,'dwie osoby: życie ×1,7 w trakcie walki');
+    if(n===3)for(const [life,hp] of Object.entries(sam.maks))assert(Math.abs(x.maks[life]/hp-1.3)<.01,'dwie osoby: życie ×1,3 w trakcie walki');
     assert.equal(x.mapa,y.mapa,'to samo podziemie');assert(x.wrogowie.length>=5);
     assert.deepEqual(x.wrogowie.map(w=>w[0]),y.wrogowie.map(w=>w[0]),'ci sami wrogowie');
     assert.deepEqual([x.kolega,y.kolega],[['Arceus'],['Jam']],'widzą się nawzajem');

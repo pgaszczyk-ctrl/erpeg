@@ -19,6 +19,8 @@ export type CombatEnemy = CombatSpawn & {
   deathId: string | null; eligible: boolean;
   /** Łup od 10% wkładu. Brak pola = starszy serwer, łup jak dotąd. */
   loot?: boolean | null;
+  /** Łowca: goni tego z drużyny, kto najmniej wytrzyma (docs/sql/party_sila_156.sql). */
+  hunter?: boolean;
 };
 export type CombatSnapshot = CombatScope & {
   family: string; now: number; version: number; wave: CombatWave; rank: CombatWave;

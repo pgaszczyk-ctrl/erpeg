@@ -31,7 +31,7 @@ import { LECZENIE_OWOCAMI, OWOCE, type Owoc } from '../content/sklepy';
 import { bagCells, slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, postepPostaci, szybkoscPostaci, zyciePostaci } from '../content/historia';
-import { premiaBroni } from '../content/bron';
+import { premiaBroni, udzialTreningu } from '../content/bron';
 import { maxStaminy, maxMany } from '../content/zasoby';
 import {
   gear, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, totalFruit, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, ownedAmmo, fruitCount, wyjmijZasob,
@@ -894,7 +894,7 @@ function show(host: CharacterHost) {
       const trafia = k === 'magia' ? '' : ` · ${tx('trafia', 'hit chance')} ${Math.round(hitChance(k, false, session.level.celnosc) * 100)}%`;
       row.append(
         el('div', 'k-skill-name', `${nazwa} – ${tx('poziom', 'level')} ${pr.level}${top ? tx(' (maks.)', ' (max)') : ''}`),
-        el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}`),
+        el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}${pr.level > 1 && udzialTreningu(lvl) < 1 ? tx(` · trening działa w ${Math.round(udzialTreningu(lvl) * 100)}% (pełny od 10. poziomu)`, ` · training works at ${Math.round(udzialTreningu(lvl) * 100)}% (full from level 10)`) : ''}`),
         tube(pr.into / pr.need, 'xp', `${nazwa}: ${Math.round((pr.into / pr.need) * 100)}%`),
       );
       umiejetnosci.append(row);

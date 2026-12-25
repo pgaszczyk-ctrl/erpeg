@@ -61,6 +61,20 @@ try {
     f.odloz();
     wynik.push({opis:zrodlo+' '+co+' '+proba,stary,kroki});nonce+=100;
   }
+  // Lochy: piętra 1–6 z premią za oczyszczenie, przywołany pomocnik w „extra”.
+  const {klucz}=await load('balans/rozliczenie'),{expZaWrogaWLochu,nagrodaFali=()=>1}=await load('content/lochy');
+  for(let p=1;p<=6;p++){
+    const swiat={czas:Date.now(),dane:{},generacja:'loch'+p,rew:0,nr:0,pozaWalka:0,ruchy:[],nrExtra:0,extra:[]};
+    pam.wczytajSwiat(structuredClone(swiat));
+    let exp=60000,exp0=exp;const stats={kills:{},gangs:0,scenki:0},stary={swiat,stats:structuredClone(stats),daily:{}},kroki=[];
+    const k=klucz('loch','loch:krypta:77:51.25000:22.56000'+(p>1?':p'+p:''),'pietro'),sklad=['szkielet','zombie','bandyta','upior'];
+    const padl=(kind,n)=>{exp+=n;stats.kills[kind]=(stats.kills[kind]??0)+1};
+    const zapisz=()=>{const s=structuredClone(pam.zapiszSwiat());kroki.push({nowy:{swiat:s,stats:structuredClone(stats),daily:{}},exp0,exp1:exp});pam.potwierdz(s);exp0=exp};
+    padl(sklad[0],pam.wyplata({k,kind:sklad[0],i:0,ile:4,pietro:p},exp,()=>bazaExp(sklad[0])).suma);
+    padl('szczur',pam.extraExp(expZaWrogaWLochu(bazaExp('szczur'),p),'wrog','szczur',p));zapisz();
+    for(let i=1;i<4;i++)padl(sklad[i],pam.wyplata({k,kind:sklad[i],i,ile:4,pietro:p,...(i===3&&{straznik:true})},exp,()=>bazaExp(sklad[i])).suma);
+    zapisz();wynik.push({opis:'loch poziom '+p,stary,kroki});
+  }
   // Drużyna: fala I w „ruchy”, wspólne fale II–V w „extra” (GameScene.sharedDeath), bez bloku `fale`. Udział może być niepełny.
   const {planGrupy}=await load('balans/grupy/index');
   for(const [i,gatunek] of ['glut','wilk','kopacz','szczur','bandyta'].entries())for(const udzial of [1,.5]){
@@ -76,7 +90,7 @@ try {
     if(udzial===1){exp+=pam.wyplata({k,kind:'!final',i:0,ile:1,scenka:typ},exp,()=>0).suma;stats.scenki++}
     zapisz();
     for(let fala=2;fala<=5;fala++){
-      for(const c of planGrupy({ziarno:'pokoj',gatunek,fala}).czlonkowie)if(bral()){exp+=pam.extraExp(bazaExp(c.kind),'wrog',c.kind);stats.kills[c.kind]=(stats.kills[c.kind]??0)+1}
+      for(const c of planGrupy({ziarno:'pokoj',gatunek,fala}).czlonkowie)if(bral()){exp+=pam.extraExp(bazaExp(c.kind)*nagrodaFali(fala),'wrog',c.kind,1,1,fala);stats.kills[c.kind]=(stats.kills[c.kind]??0)+1}
       zapisz();
     }
     wynik.push({opis:'drużyna '+gatunek+' udział '+udzial,stary,kroki});

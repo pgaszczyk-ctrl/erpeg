@@ -26,13 +26,15 @@ try {
   }
   await db.exec(sql('party_podziemia_155')); await db.exec(sql('leczenie_podziemia_155'));
   // Ta sama treść funkcji co na żywej bazie 25.12.2026 (odczyt md5). Inaczej próba niczego nie dowodzi.
-  const przed = await kod(); assert.equal(przed, '95cb5873e5fc6ca1644cfddd6f178a54', 'lokalna funkcja inna niż żywa');
+  const tick = async () => (await query("select md5(prosrc) m from pg_proc where proname='combat_tick'"))[0].m;
+  const przed = await kod(), tick0 = await tick(); assert.equal(tick0, '4d9a380f828c36f4d9506efda000c032', 'combat_tick inny niż żywy'); assert.equal(przed, '95cb5873e5fc6ca1644cfddd6f178a54', 'lokalna funkcja inna niż żywa');
   await db.exec(sql('party_sila_156'));
   const po = await kod(); assert.notEqual(po, przed);
   await assert.rejects(db.exec(sql('party_sila_156'))); await db.exec('rollback'); assert.equal(await kod(), po, 'drugie uruchomienie nic nie zmienia');
-  await db.exec(sql('party_sila_156_cofnij')); assert.equal(await kod(), przed, 'wycofanie odtwarza funkcję'); await db.exec(sql('party_sila_156'));
+  await db.exec(sql('party_sila_156_cofnij')); assert.deepEqual([await kod(), await tick()], [przed, tick0], 'wycofanie odtwarza funkcje'); await db.exec(sql('party_sila_156'));
   assert.equal((await query(`select bool_or(has_function_privilege('anon',p.oid,'execute')) a from pg_proc p where proname like 'crew_%'`))[0].a, false);
   const R = (await query(`select data from ${P}.combat_rule where name='DRUZYNA'`))[0].data;
+  assert.deepEqual(R.pancerz, Object.fromEntries(PRZEDMIOTY.filter((p) => p.moc && (['zbroja', 'helm', 'buty'].includes(p.miejsce) || (p.miejsce === 'dystans' && !p.rodzaj))).map((p) => [p.id, p.moc])), 'pancerz jak w grze');
   assert.deepEqual([...R.leczenie].sort(), PRZEDMIOTY.filter((p) => p.pomoc).map((p) => p.id).sort(), 'lista broni leczących jak w grze');
 
   const bron = ['rycerski', 'kostur_krysztalowy', 'dlugi_luk', 'kostur_jutrzenki'];
@@ -73,7 +75,7 @@ try {
   assert.equal(s.cave.crew, 4); blisko(suma(s), pelne, 'odejście niczego nie obniża');
   // Kto zagląda z ulicy, nie wzmacnia wrogów, a następny poziom liczy od nowa.
   s = await poziom(3, [0]); await pose(1, { level: 0 }); await cmd(1, { op: 'read' }); s = await cmd(0, { op: 'read' }); assert.equal(s.cave.crew, 1);
-  s = await poziom(4, [0, 1]); assert.equal(s.cave.crew, 2); blisko(suma(s), 1.7 * await baza(), 'nowy poziom od nowa');
+  s = await poziom(4, [0, 1]); assert.equal(s.cave.crew, 2); blisko(suma(s), R.hp[1] * await baza(), 'nowy poziom od nowa');
   console.log('PASS życie: solo', (await baza()).toFixed(0), 'HP, dołączanie, odejście, nowy poziom');
 
   // 2. EXP: ostatni cios przez prawdziwy RPC, odbiór przez party_rewards_d06 i dzisiejszy kod gry.
@@ -98,20 +100,48 @@ try {
   };
   const exp = async (...a) => (await zabij(...a)).map((x) => x.exp);
   assert.deepEqual(await exp(3, [0], [10]), [1000], 'solo bez zmian');
-  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [935, 935], 'dwie role');
-  assert.deepEqual(await exp(3, [0, 1, 2], [10, 10, 10]), [960, 960, 960], 'trzy role');
-  assert.deepEqual(await exp(5, [0, 1, 2, 3], [10, 10, 10, 10]), [1000, 1000, 1000, 1000], 'cztery role, najwyżej tyle co solo');
+  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [715, 715], 'dwie role');
+  assert.deepEqual(await exp(3, [0, 1, 2], [10, 10, 10]), [660, 660, 660], 'trzy role');
+  assert.deepEqual(await exp(5, [0, 1, 2, 3], [10, 10, 10, 10]), [650, 650, 650, 650], 'cztery role');
   assert.deepEqual(await exp(3, [0, 1], [20, 0]), [1000, 0], 'kto stoi z boku, nic nie dostaje i nic nie dodaje');
-  assert.deepEqual(await exp(3, [0, 1], [18, 2]), [1000, 187], 'nierówny udział');
+  assert.deepEqual(await exp(3, [0, 1], [18, 2]), [1000, 143], 'nierówny udział, najwyżej tyle co solo');
   bron[1] = 'rycerski'; await poziomy(['14400', '14400', '14400', '14400']);
-  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [850, 850], 'ta sama rola bez premii');
+  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [650, 650], 'ta sama rola bez premii');
   bron[1] = 'kostur_krysztalowy'; await poziomy(['14400', '2400', '14400', '14400']); // poziomy 10 i 6
-  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [850, 850], 'za duża różnica poziomów');
+  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [650, 650], 'za duża różnica poziomów');
   await poziomy(['14400', '3900', '14400', '14400']); // 10 i 7
-  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [935, 935], '2/3 poziomu wystarcza');
+  assert.deepEqual(await exp(3, [0, 1], [10, 10]), [715, 715], '2/3 poziomu wystarcza');
   console.log('PASS EXP: role, poziomy, limit solo, zgodność z obecną grą i zapisem');
 
-  // 3. Próg łupu.
+  // 3. Łowcy gonią najsłabszego, a cios towarzysza z bliska ich odciąga.
+  {
+    await poziomy(['14400', '14400', '14400', '14400']);
+    for (const [i, eq] of [[0, { bron: 'rycerski', dystans: 'tarcza_okuta', zbroja: 'kolczuga', helm: 'zelazny_helm', buty: 'zelazne_buty' }], [1, { bron: 'kostur_krysztalowy', zbroja: 'plaszcz_iskier' }]])
+      await query('update players set save=jsonb_set(save,$2,$3) where id=$1', ids[i], '{equip}', eq);
+    const z = await poziom(4, [0, 1]);
+    const lista = z.enemies.filter((e) => e.hunter);
+    assert(lista.length >= 1 && lista.length <= R.ilu[3] && lista.every((e) => R.lowcy.includes(e.role)), JSON.stringify(z.enemies.map((e) => [e.role, e.hunter])));
+    const [prey] = await query(`select prey from ${P}.combat_site`); assert.equal(+prey.prey, +seats[1], 'najsłabszy to mag');
+    const w = lista[0], zwykly = z.enemies.find((e) => !e.hunter && !['kusznik', 'miotacz'].includes(e.role));
+    // Tank stoi tuż obok obu, mag 5 m dalej.
+    const obok = (e, m) => ({ ...dol, lat: e.lat, lon: e.lon + m / 69000 });
+    const stan = async (e) => (await cmd(0, { op: 'read' })).enemies.find((x) => x.lifeId === e.lifeId);
+    const tik = async (e) => { await query(`update ${P}.combat_foe set mode='chase',target=null,ready=0,pos=$2 where life=$1`, e.lifeId, { lat: e.lat, lon: e.lon }); await query(`update ${P}.combat_site set tick=0`); return (await stan(e)).target; };
+    for (const e of [w, zwykly]) {
+      await pose(0, obok(e, 1)); await pose(1, obok(e, 5));
+      assert.equal(await tik(e), +seats[e === w ? 1 : 0], e === w ? 'łowca idzie po maga' : 'zwykły wróg bije najbliższego');
+    }
+    await pose(0, obok(w, 1)); await pose(1, obok(w, 5));
+    const teraz = +(await cmd(0, { op: 'read' })).now;
+    await query(`insert into ${P}.combat_hit(realm,life,player,action,amount,ms,hit_type) values('prod',$1,$2,$3,1,$4,'normal')`, w.lifeId, ids[0], id(), teraz);
+    assert.equal(await tik(w), +seats[0], 'cios z bliska odciąga łowcę');
+    await query(`update ${P}.combat_hit set ms=ms-3000`); assert.equal(await tik(w), +seats[1], 'po chwili wraca do maga');
+    await pose(1, null); await query(`update ${P}.combat_site set prey_at=0`); assert.equal(await tik(w), +seats[0], 'sam na sam: zwykły cel');
+    await poziomy(['14400', '14400', '14400', '14400']);
+    console.log('PASS łowcy: mag, odciąganie, sam na sam');
+  }
+
+  // 4. Próg łupu.
   assert.deepEqual((await zabij(3, [0, 1], [90, 10])).map((x) => x.loot), [true, true]);
   assert.deepEqual((await zabij(3, [0, 1], [91, 9])).map((x) => x.loot), [true, false]);
   assert.deepEqual((await zabij(3, [0, 1], [91, 0])).map((x) => x.loot), [true, null]);
@@ -122,7 +152,7 @@ try {
     await query(`update ${P}.combat_foe set hp=.001 where life=$1`, e.lifeId); for (const k of [0, 3]) await pose(k, { ...dol, lat: e.lat, lon: e.lon });
     await cmd(0, { op: 'hit', lifeId: e.lifeId, actionId: id(), at: (await cmd(0, { op: 'read' })).now });
     const f = (await cmd(3, { op: 'read' })).enemies.find((x) => x.lifeId === e.lifeId); assert.equal(f.loot, true, 'leczący ma łup');
-    const [q] = (await query("select public.party_rewards_d06($1,'prod',$2) r", tokens[3], f.deathId))[0].r; assert.equal(xpShare(q.split)(POOL), 374, 'H=0,5 → 20% × 1,7 × 1,1'); }
+    const [q] = (await query("select public.party_rewards_d06($1,'prod',$2) r", tokens[3], f.deathId))[0].r; assert.equal(xpShare(q.split)(POOL), 286, 'H=0,5 → 20% × 1,3 × 1,1'); }
   // Ulica: życie i EXP jak dotąd, sam próg łupu.
   await db.exec(`delete from ${P}.combat_site; delete from ${P}.combat_credit; delete from ${P}.combat_clock`);
   for (const i of ids.keys()) await pose(i, {});

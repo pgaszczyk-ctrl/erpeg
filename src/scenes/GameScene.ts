@@ -211,12 +211,12 @@ import { podloga, hashLochu } from '../loch/plan';
 import { animacjaUcieczki } from '../ui/ucieczkaZLochu';
 import { KSIEGA, SZTUCZKI_TEKSTY, kartaRodzaju, OBSADA, OKAZ } from '../content/bestiariusz';
 import { PRZEPISY_TALIZMANOW, type PrzepisTalizmanu } from '../content/talizmany';
-import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, OTWORY_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu } from '../content/lochy';
+import { GLEBIA_TEKSTY, DOM_FRAKCJE, LOCH, LOCHY, LOCH_TEKSTY, OTWORY_TEKSTY, POZIOMY_LOCHU, SKRZYNIA_LUP, SKRZYNIA_UKRYTA, balansPietra, expZaWrogaWLochu, nagrodaFali, MAKS_CIOS_POD_ZIEMIA } from '../content/lochy';
 import { lowiska, LOWISKA, profilStwora } from '../content/lowiska';
 import { StworAI, type StworHost } from '../objects/StworAI';
 import { poPancerzu, losujPancerz } from '../content/pancerz';
 import { defense } from '../inventory';
-import { stwory, losujLup, losujSprzet, losujJakosc, ZWIERZETA } from '../content/stwory';
+import { stwory, losujLup, losujSprzet, losujJakosc, dodatekZaGlebokosc, ZWIERZETA } from '../content/stwory';
 import { SPORT } from '../content/sport';
 import type { Place as CityPlace, Building } from '../map/CityMap';
 import {
@@ -879,7 +879,7 @@ export class GameScene extends Phaser.Scene {
     this.wSieci = null;
     this.spowolnienieDo = 0;
     this.stany = {};
-    this.damageCarry = this.smokCarry = this.wilkCarry = 0;
+    this.damageCarry = this.smokCarry = this.wilkCarry = this.lowcaPowiedziany = 0;
     // Discard telegraphs, missiles and ground effects. Never resume a suspended attack.
     for (const ai of this.wilki.values()) ai.destroy();
     this.wilki.clear();
@@ -4942,10 +4942,10 @@ export class GameScene extends Phaser.Scene {
       hurt: (from: Phaser.Math.Vector2, obrazenie: number, fizyczne = true) => {
         if (this.player.ochronaM || this.time.now < this.noHurtUntil || this.player.isDead) return;
         const pending = this.wilkCarry + poPancerzu(obrazenie * sila() * session.level.obrazenia * blokTarczy(gear.equip.dystans, fizyczne), defense(), fizyczne, ochronaEliksiru());
-        const dmg = Math.floor(pending);
+        const dmg = Math.min(Math.floor(pending), this.city.loch ? Math.max(1, Math.floor(PLAYER.maxHp * MAKS_CIOS_POD_ZIEMIA)) : Infinity);
         const ochrona = fala?.koordynacja.ochronaMs(session.level.wiek === 6);
         if (!this.player.hurt(from, this.time.now, dmg, 1, ochrona)) return;
-        this.wilkCarry = pending - dmg;
+        this.wilkCarry = Math.min(1, pending - dmg);
         this.emitHud();
         if (this.player.isDead) this.onPlayerDeath();
       },
@@ -5124,6 +5124,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Walka drużyny: na ulicy, a z `jama` na poziomie wspólnego podziemia. */
+  private lowcaPowiedziany=0;
   private uruchomWspolna(jama?:ConstructorParameters<typeof SurfaceCombat>[0]['jama']) {
     const surface=this.surface=new SurfaceCombat({
       znane:()=>[...this.streets.grupy.map(g=>g.grupa?.miejsce),...(this.scenki?.miejsca()??[])],
@@ -5153,6 +5154,12 @@ export class GameScene extends Phaser.Scene {
       przyWejsciu:m=>{const w=this.wejscieM(m);return Math.hypot(this.player.x-w.x,this.player.y-w.y)<=WEJSCIA.budziM*PX_PER_M},
       wychodz:(s,m,i,cel)=>this.wychodzenie?.dodaj(s,this.wejscieM(m),cel,i,punktSpotkania(m),m.gatunek==='kopacz'),
       dead:(s,f)=>this.sharedDeath(s as Enemy,f),
+      lowca:s=>{
+        this.events.emit('party-warning',s,true);
+        if(this.time.now<this.lowcaPowiedziany)return;
+        this.lowcaPowiedziany=this.time.now+20000;
+        this.toast(tx('🎯 Upatrzył sobie ciebie! Trzymaj się blisko towarzysza z mieczem – jego cios go odciągnie.','🎯 It has picked you out! Stay close to a sword-bearer – their blow will draw it away.'),3600);
+      },
       notify:n=>this.toast(n?tx('⚔ Nadchodzą ','⚔ Incoming ')+'★'.repeat(n):tx('Wznawiam wspólną walkę…','Reconnecting to combat…'),1600)
     });
     const warning=(s:Slime,target:boolean)=>{
@@ -5220,7 +5227,7 @@ export class GameScene extends Phaser.Scene {
     const cel=celAktora(s),token=session.token,scene=this.surface;
     const finish=(credit:boolean,share?:(xp:number)=>number)=>{
       this.processingShared=true;
-      try {this.onEnemyKilled(s,!credit,share,f.loot!==false)}
+      try {this.onEnemyKilled(s,!credit,share,f.loot!==false,Number(f.enemyKey.split('|')[1])||1)}
       finally {
         this.processingShared=false;
         s.awaitingCredit=false;
@@ -5254,7 +5261,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** `lup` = false: za mały wkład we wspólnej walce, zostaje EXP i licznik. */
-  private onEnemyKilled(s: Enemy, shared=false, share?:(xp:number)=>number, lup=true) {
+  private onEnemyKilled(s: Enemy, shared=false, share?:(xp:number)=>number, lup=true, falaDruzyny=1) {
     const cel=celAktora(s);
     if (s.ambient || s.scenka || cel) {
       if (this.rozliczeniGrup.has(s)) return;
@@ -5306,7 +5313,7 @@ export class GameScene extends Phaser.Scene {
       mnoznik:nagroda,straznik:!!s.getData('straznikSkarbu')},session.exp,()=>ustawione?.exp??s.kind.exp,share);
     if(wynik) this.zapisSpotkania();
     const zPanelu = wynik ? wynik.lup : live() ? losujLup(s.kindId) : null;
-    const zdobycz = zPanelu ?? [];
+    const zdobycz = [...zPanelu ?? []]; // kopia: dodatki nie mogą trafić do dziennika
     if (!zPanelu && lup) {
       this.dropLoot(s.x, s.y, s.kindId);
       if (live() && !ZWIERZETA.has(s.kindId)) {
@@ -5316,14 +5323,17 @@ export class GameScene extends Phaser.Scene {
     }
     const sprzet = live() && !wynik ? losujSprzet(s.kindId, !!s.getData('straznikSkarbu')) : null;
     if (sprzet) zdobycz.push({ co: sprzet, ile: 1 });
+    // Im głębiej, tym więcej złota. W drużynie dodatek dzieli się tak jak EXP.
+    const fala = s.udzial?.plan.fala ?? falaDruzyny;
+    if (lup) zdobycz.push(...dodatekZaGlebokosc(zdobycz, 1 + (balansPietra(s.poziomLochu || 1).zloto * nagrodaFali(fala) - 1) * (share ? share(1000) / 1000 : 1)));
     if (lup && (zPanelu || zdobycz.length)) this.lupZPanelu(s.x, s.y, zdobycz);
     this.enemies = this.enemies.filter((e) => e !== s);
     // Atlas, etap 3a: z dala od zabudowy łowisko płaci więcej (EXP i trochę złota).
     const expBaza = expZaWrogaWLochu(ustawione?.exp ?? s.kind.exp, s.poziomLochu);
     if(wynik) session.exp+=wynik.suma;
     else {
-      const pool=s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda);
-      session.exp+=extraExp(share?share(pool):pool,'wrog',s.kindId,s.poziomLochu||1,nagroda);
+      const pool=(s.udzial ? expCzlonka(s.udzial, expBaza) : Math.round(expBaza * nagroda))*nagrodaFali(falaDruzyny); // tu fala tylko z potwierdzenia drużyny
+      session.exp+=extraExp(share?share(pool):pool,'wrog',s.kindId,s.poziomLochu||1,nagroda,falaDruzyny);
     }
     if (nagroda > 1 && lup) {
       const zloto = Math.round(expBaza * (nagroda - 1) * OBSADA.lowiska.nagroda.zlotaZaExp);
@@ -7536,7 +7546,7 @@ export class GameScene extends Phaser.Scene {
     const fp = 1 + POZIOMY_LOCHU.nagrodaNaPoziom * (klasa - 1);
     const N0 = loch.opis.nagroda;
     const N = { ...N0, exp: Math.round(N0.exp * fp * (U?.exp ?? 1)), diament: N0.diament * (U?.diament ?? 1) };
-    const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(skarb.los() * (N0.monety[1] - N0.monety[0] + 1))) * fp * (U?.monety ?? 1)));
+    const monety = luckyCoins(Math.round((N0.monety[0] + Math.floor(skarb.los() * (N0.monety[1] - N0.monety[0] + 1))) * Math.max(fp, balansPietra(klasa).zloto) * (U?.monety ?? 1)));
     const LUP = U ?? SKRZYNIA_LUP;
     const profil = misja ? undefined : profilSkrzyni(klasa, Boolean(pl.ukrytyPoziom));
     session.exp += skarb.suma;
@@ -12025,6 +12035,7 @@ export class GameScene extends Phaser.Scene {
     const lvl = poziomPostaci(session.exp);
     const zycie = gearLifeBonus();
     const bieg = gearSpeedBonus();
+    this.player.attackCooldown = cooldown(this.handSkill()); // trening działa w pełni od 10. poziomu
     const key = `${lvl}|${zycie}|${bieg}`;
     if (key === this.appliedLevel && this.player.speed !== PLAYER.speed) return;
     this.appliedLevel = key;

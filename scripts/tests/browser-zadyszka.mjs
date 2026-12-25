@@ -194,6 +194,22 @@ try {
     }).catch(e => ({ blad: e.message }));
     await page.screenshot({ path: `${out}/arena.png` });
     console.log('arena', arena); assert.equal(arena.zadyszka, 2000);
+    // Depth (25 Dec 2026): more EXP and gold per floor, the journal says which reward table it used, one blow underground is capped.
+    const glebia = await page.evaluate(async () => {
+      const sc = window.sc, pl = sc.player; __game.scene.stop('arena'); odnow(); const wynik = {};
+      const los = Math.random; Math.random = () => 0.01; // every loot row falls, extras round down
+      for (const p of [1, 4]) {
+        const e = wrog(40, 0); e.poziomLochu = p; const exp = __session.exp; let zloto = 0; const stary = sc.lupZPanelu; sc.lupZPanelu = (x, y, l) => { zloto += l.filter(w => w.co === 'zloto').reduce((a, w) => a + w.ile, 0); };
+        sc.onEnemyKilled(e); sc.lupZPanelu = stary; wynik[p] = { exp: __session.exp - exp, zloto };
+      }
+      Math.random = los;
+      const ciosy = [], jest = sc.city.loch, hurt = pl.hurt; pl.hurt = (f, t, d) => { ciosy.push(d); return false; }; sc.noHurtUntil = 0; pl.ochronaM = 0;
+      const od = { x: pl.x + 5, y: pl.y }, host = sc.wilkHost(); host.hurt(od, 1e6, false); sc.city.loch = {}; host.hurt(od, 1e6, false); sc.city.loch = jest; pl.hurt = hurt;
+      return { wynik, ciosy, maks: pl.stats?.maxHp };
+    });
+    console.log('głębokość', JSON.stringify(glebia));
+    assert.ok(glebia.wynik[4].exp > 3 * glebia.wynik[1].exp && glebia.wynik[4].zloto >= 2.5 * glebia.wynik[1].zloto && glebia.wynik[1].zloto > 0, 'floor 4 pays more');
+    assert.ok(glebia.ciosy[0] > 1e4 && glebia.ciosy[1] >= 1 && glebia.ciosy[1] <= 20, 'a blow underground is capped');
     if (!process.env.BEZ_BOTOW) {
     for (const r of [...boty['krag-3'], ...boty['krag-5']]) assert.ok(r.zabici < r.ilu, 'circling must not beat a gang');
     assert.ok(boty['uczciwy-1'].some(r => r.zabici === 1), 'a fair duel with one bandit can be won');
