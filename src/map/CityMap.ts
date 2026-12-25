@@ -783,6 +783,10 @@ export class CityMap {
    */
   siedliska: Siedlisko[] = [];
   przeszkoda: ((x: number, y: number) => boolean) | null = null;
+  /** Chodnik na budowli stojącej w terenie (Wielki Mur): ani urwisko, ani woda pod spodem go nie zamyka. */
+  kladka: ((x: number, y: number) => boolean) | null = null;
+  /** Ściany tej budowli, znane od razu z całą mapą. */
+  podBudowla: ((x: number, y: number) => boolean) | null = null;
   /** Podłoże siedliska w punkcie (bagno: błoto/bród), null = zwykłe – ustawia src/siedliska/rejestr.ts. */
   podlozeSiedliska: ((x: number, y: number) => Surface | null) | null = null;
   /** Słuchacze nowych siedlisk (MapRenderer odświeża kawałki pod nimi). */
@@ -1282,6 +1286,8 @@ export class CityMap {
 
   /** Like freeNear, but a spot the hero can walk away from (the nearest road point that isn't a dead-end island). */
   reachableNear(x: number, y: number): { x: number; y: number } {
+    // Na Wielkim Murze stoi się dobrze: z chodnika schodzą schody.
+    if (this.kladka?.(x, y)) return { x, y };
     if (this.isFree(x, y, 4, 4) && this.reachesFar(x, y)) return { x, y };
     const cands: { x: number; y: number; d: number }[] = [];
     const r = 400 * PX_PER_M;
@@ -1767,6 +1773,8 @@ export class CityMap {
     // Not loaded yet: nobody walks there until it is.
     if (this.tileSet && !this.loadedTiles.has(this.tileKey(x, y)) && this.tileSet.has(this.tileKey(x, y))) return true;
     if (this.crossings?.pillar(x,y) || (heroDepth === undefined && this.atFall(x,y))) return true;
+    if (this.kladka?.(x, y)) return false;
+    if (this.podBudowla?.(x, y)) return true;
     if (this.przeszkoda && this.przeszkoda(x, y)) return true;
     const lines = this.lineGrid.at(x, y);
     let onBridge = false;
@@ -1809,6 +1817,7 @@ export class CityMap {
    * it drops from naStromym to naStromymMin at the cliff (urwisko), where roughOffPath blocks.
    */
   steepFactor(x: number, y: number) {
+    if (this.kladka?.(x, y)) return 1;
     const t = this.terrain;
     if (!t) return 1;
     const s = t.slopeAt(x, y), st = t.steep;

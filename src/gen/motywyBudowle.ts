@@ -245,15 +245,6 @@ export const BUDOWLE: Record<string, () => Model> = {
     cz.push(C(klocek(0, -7, -10, 64, 7, 26), m('#a99a80', spoiny(5, 2.3, 0.08, 0.2))), C((x, y, z) => max((y + 7 - max(0, 6.8 - max(0, abs(x) - 5) * 0.34)) * 0.9, 15.8 - z, z - 21, abs(x) - 26, -7 - y), m('#b8a98e', (x, y) => (abs((y + 20) % 0.8) < 0.35 ? -0.2 : 0.03) + (x > 90 ? 0 : 0))));
     return { cz, k: { x0: -62, x1: 62, y0: -8, y1: 24, gora: 0.12, bok: 0.22, zas: 80 } };
   },
-  wielkimur: () => {
-    // Grzbiet z murem wijącym się w dal i wieżami.
-    const os = (z: number) => sin(z / 34 + 0.5) * 22 * min(1, -z / 40 + 0.2) + sin(z / 13) * 4, wys = (z: number) => max(0, -z) * 0.2 + sin(z / 21) * 6 + sin(z / 9 + 2) * 2, kam = m('#b6a88e', (x, y, z, nx, ny, nz) => (ny > 0.7 ? (abs((z + 900) % 1.6) < 0.3 ? -0.18 : 0) : spoiny(1.6, 0.8, 0.14, 0.2)(x, y - wys(z), z, nx, ny, nz)));
-    const mur: D = (x, y, z) => { const a = x - os(z), h = y - wys(z), kr = ((z + 900) % 2 < 1.1 ? 1.5 : 0.7); return min(max(abs(a) - 3.2, h, -h - 14), max(abs(abs(a) - 2.9) - 0.35, h - kr, -h - 1)) * 0.52 + (z > 14 ? z - 14 : 0); };
-    const cz: Czesc[] = [C(mur, kam)];
-    for (const z of [-22, -66, -118, -176, -236]) { const x = os(z), y = wys(z); cz.push(C(bez(suma(klocek(x, y - 14, z, 4.4, 20, 4.4), rzad2(x, y + 6, z)), klocek(x, y, z, 1.2, 3.4, 9), klocek(x - 2.6, y + 3, z, 0.6, 1.6, 9), klocek(x + 2.6, y + 3, z, 0.6, 1.6, 9)), m('#a8997e', spoiny(1.8, 0.9, 0.12, 0.2)), [x, y, z, 14])); }
-    cz.push(C(skalne((x, y, z) => { const a = abs(x - os(z)); return (y - wys(z) + 3 + max(0, a - 3) * 0.62 + szum(x / 16 + 40, z / 16 + 90) * 7) * 0.5; }, 1.6, 4), m('#5c8a3e', (x, y, z) => (szum3(x / 2, y / 2, z / 2) - 0.5) * 0.7, (x, y, z) => (szum3(x / 7 + 9, y / 7, z / 7) > 0.56 ? hex('#7a9a44') : 0))));
-    return { cz, k: { x0: -52, x1: 52, y0: -4, y1: 60, gora: 0.16, bok: -0.24, zas: 270 } };
-  },
   wioskaHallstatt: () => {
     const cz: Czesc[] = [], d = m('#6e4f3c', (x, y) => ((x + y * 2) % 1.4 < 0.4 ? -0.14 : 0));
     for (let i = 0; i < 24; i++) { const r = Math.floor(i / 8), x = -44 + (i % 8) * 12 + hash(i, 1) * 5 + r * 3, z = -r * 11, y = r * 8, h = 9 + hash(i, 2) * 5; cz.push(C(klocek(x, y - 8, z, 4.4, h + 8, 4), m(['#efe6d0', '#e8c98f', '#d9a27c', '#c9d3c0', '#f2efe6', '#b98a62'][i % 6], (a, b, c, nx, ny, nz) => okna(2.9, 3.4, 0.36, 0.46, 0.6)(a, b, c, nx, ny, nz) + (b > y + h * 0.55 && i % 2 ? -0.2 : 0)), [x, y, z, 15]), C(dach(x, y + h, z, 5.3, 5.4, 4.8, 'z'), d, [x, y + h + 3, z, 9])); }
@@ -267,6 +258,4 @@ export const BUDOWLE: Record<string, () => Model> = {
     return { cz, k: { x0: -38, x1: 38, y0: 0, y1: 44, gora: 0.14, zas: 50 } };
   },
 };
-/** Blanki na wieży. */
-function rzad2(x: number, y: number, z: number): D { return (a, b, c) => { const p = a - x, q = c - z, u = abs(p) > abs(q) ? q : p; return max(abs(max(abs(p), abs(q)) - 4) - 0.4, b - y - ((u + 90) % 2.2 < 1.2 ? 1.5 : 0.6), y - b); }; }
 function skalaD(d: D, s: number): D { return (a, b, c) => d(a / s, b / s, c / s) * s; }

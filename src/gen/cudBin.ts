@@ -14,16 +14,17 @@ export interface OpisCudu {
   /** Otoczka strefy: tu nie rosną drzewa. */ otoczka: number[];
   /** Chmura na szczycie: x, y (na ekranie, px mapy od środka) i szerokość. */ chmura?: [number, number, number];
   /** Prawdziwa wysokość (px mapy). */ wys: number;
+  /** Budowla, po której się chodzi: chodniki [pół szerokości, x, y…] (px mapy od środka); pas 255 to jej podłoga i ściany w dół. */ kladki?: number[][];
 }
-export interface CudNaMapie { opis: OpisCudu; o: Obraz; /** Numer pasa każdego piksela + 1 (0 = nic). */ pasy: Uint8Array; cien: Uint8Array }
+export interface CudNaMapie { opis: OpisCudu; o: Obraz; /** Numer pasa każdego piksela + 1 (0 = nic). */ pasy: Uint8Array; cien: Uint8Array; /** Chodnik i ściany w dół bez tego, co na nich stoi (tak samo duży rysunek): widać je przez prześwit w wieży. */ podloga?: Obraz }
 
 export function zapiszCud(c: CudNaMapie): Uint8Array {
-  const s = [new TextEncoder().encode(JSON.stringify(c.opis)), zapiszRysunek(c.o), zlibSync(c.pasy, { level: 9 }), zlibSync(c.cien, { level: 9 })], b = new Uint8Array(4 + s.reduce((a, q) => a + q.length + 4, 0)), v = new DataView(b.buffer);
+  const s = [new TextEncoder().encode(JSON.stringify(c.opis)), zapiszRysunek(c.o), zlibSync(c.pasy, { level: 9 }), zlibSync(c.cien, { level: 9 }), ...(c.podloga ? [zapiszRysunek(c.podloga)] : [])], b = new Uint8Array(4 + s.reduce((a, q) => a + q.length + 4, 0)), v = new DataView(b.buffer);
   b.set([0x43, 0x55, 0x44, 2]); let i = 4; for (const q of s) { v.setUint32(i, q.length); b.set(q, i + 4); i += 4 + q.length; }
   return b;
 }
 export function czytajCud(b: Uint8Array): CudNaMapie | null {
   if (b[0] !== 0x43 || b[1] !== 0x55 || b[2] !== 0x44 || b[3] !== 2) return null;
   const v = new DataView(b.buffer, b.byteOffset), s: Uint8Array[] = []; for (let i = 4; i < b.length;) { const n = v.getUint32(i); s.push(b.subarray(i + 4, i + 4 + n)); i += 4 + n; }
-  return { opis: JSON.parse(new TextDecoder().decode(s[0])), o: czytajRysunek(s[1]), pasy: unzlibSync(s[2]), cien: unzlibSync(s[3]) };
+  return { opis: JSON.parse(new TextDecoder().decode(s[0])), o: czytajRysunek(s[1]), pasy: unzlibSync(s[2]), cien: unzlibSync(s[3]), podloga: s[4] && czytajRysunek(s[4]) };
 }

@@ -173,7 +173,7 @@
 "manaus": {"oko": [-3.133, -59.9], "kierunek": 90.0, "nad": 20},
 "arashiyama": {"oko": [35.017, 135.672], "kierunek": 0.0, "daleko": 5},
 "machupicchu": {"oko": [-13.166, -72.5455], "cel": [-13.156, -72.5455], "dokladnie": 1, "nad": 6},
-"wielkimur": {"oko": [40.4376, 116.5647], "kierunek": 300.0, "dokladnie": 1, "nad": 6},
+"wielkimur": {"oko": [40.43751, 116.56136], "kierunek": 3.6, "dokladnie": 1, "nad": 16},
 "stonehenge": {"oko": [51.178, -1.8275], "cel": [51.1789, -1.8262], "daleko": 20},
 "moai": {"oko": [-27.127, -109.279], "kierunek": 60.0, "daleko": 15},
 "petra": {"oko": [30.3221, 35.4516], "kierunek": 0.0, "daleko": 5},

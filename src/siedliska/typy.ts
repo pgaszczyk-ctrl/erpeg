@@ -66,6 +66,8 @@ export interface Siedlisko {
   pale: Pal[];
   /** Odcinki kolizji palisady (ax, ay, bx, by po kolei), bez przejść w bramach. */
   sciany: number[];
+  /** Chodnik na budowli (Wielki Mur): [pół szerokości, x, y, x, y…]; po nim idzie się jak po bruku, choćby pod spodem było urwisko. */
+  kladki?: number[][];
   /** Niewidoczne prostokąty, które tylko blokują: x0, y0, x1, y1… (podstawa dużego cudu świata). */
   bloki?: number[];
   namioty: Namiot[];

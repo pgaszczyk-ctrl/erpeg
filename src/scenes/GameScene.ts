@@ -1774,6 +1774,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.events.once('shutdown', () => offSigns());
     const showPlace = (p: CityPlace) => {
+      this.cudaWTerenie?.odsun(p.door);
       const look = PLACE_LOOK[p.kind];
       if ((p.kind === 'school' && !przedszkole(p)) || p.kind === 'university') {
         const at = this.signSpot(p);
@@ -8343,7 +8344,8 @@ export class GameScene extends Phaser.Scene {
     this.cudaAt = now + 1000;
     const tu = this.gdzieJestem();
     if (!tu || this.player.isDead || this.travelling) return;
-    const przy = cudaPrzy(tu.lat, tu.lon);
+    // Wielki Mur ciągnie się kilometrami: liczy się dojście do niego w dowolnym miejscu, nie do jednego punktu.
+    const przy = cudaPrzy(tu.lat, tu.lon).filter((c) => (this.cudaWTerenie?.doLinii(this.player.x, this.player.y, c.id) ?? 0) < 60 * PX_PER_M);
     this.cudTu = przy.filter((c) => !stopaWodospadu(c.id) && (c.id in WIELKIE_WODOSPADY || WIDOKI_TERENU.has(c.id))).map((c) => ({ c, m: odlegloscCudu(tu.lat, tu.lon, c.lat, c.lon) })).sort((a, b) => a.m - b.m)[0]?.c.id;
     if (this.nowyCud && this.nowyCud !== this.cudTu) this.nowyCud = undefined;
     for (const c of przy) {

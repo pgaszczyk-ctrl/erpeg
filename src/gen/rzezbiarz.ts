@@ -5,7 +5,7 @@ import { bayer, hash, hex, mieszaj, nowy, rgb, szum, OBRYS, type Obraz } from '.
 
 /** Odległość punktu od bryły (ujemna w środku). */
 export type D = (x: number, y: number, z: number) => number;
-export interface Mat { /** Barwa. */ c: string; /** Zmiana jasności w punkcie (wzory, spoiny, okna). */ w?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number; /** Inna barwa w punkcie (0 = zwykła). */ k?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number; /** Świeci sam z siebie. */ swieci?: boolean; /** Bez kreski na brzegu (grunt, woda, piana). */ bezTuszu?: boolean }
+export interface Mat { /** O ile bliżej patrzącego (m) liczy się ta część przy zasłanianiu bohatera. */ glab?: (x: number, z: number) => number; /** Ziemia pod nogami: chodnik i ściany w dół (rysowane osobno pod resztą). */ podloga?: boolean; /** Schody: po nich można wejść (scripts/widoki/teren/rzut.ts). */ schody?: boolean; /** Barwa. */ c: string; /** Zmiana jasności w punkcie (wzory, spoiny, okna). */ w?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number; /** Inna barwa w punkcie (0 = zwykła). */ k?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number; /** Świeci sam z siebie. */ swieci?: boolean; /** Bez kreski na brzegu (grunt, woda, piana). */ bezTuszu?: boolean }
 export interface Czesc { d: D; m: Mat; /** Kula ograniczająca [x, y, z, r]: dalej nie trzeba liczyć dokładnie. */ b?: [number, number, number, number]; /** Pień, wieża: walec ograniczający [x, z, promień] bez końca w górę i w dół. */ v?: [number, number, number] }
 
 const { abs, max, min, sqrt, cos, sin, PI } = Math;

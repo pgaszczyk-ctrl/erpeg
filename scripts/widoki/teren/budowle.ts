@@ -2,6 +2,7 @@
 import { hash, hex, szum } from '../../../src/gen/wspolne';
 import { MOTYWY } from '../../../src/gen/motywy';
 import { bez, dach, elipsa, graniak, hypot, kapsula, klocek, kula, obroc, okna, przesun, skalne, spoiny, suma, szum3, walec, wspolne, zlane, type D, type Mat } from '../../../src/gen/rzezbiarz';
+import ClipperLib from 'clipper-lib';
 import { C, bryla, budynki, dachObrysu, kat, kolo, obrys, postaw, prost, skarpa, surowe, wOsi, wOsiach, type Obiekt, type P2 } from './osm';
 import type { Cz, Model } from './rzut';
 const { abs, max, min, sin, cos, PI, exp, log, sqrt, floor, round } = Math;
@@ -278,4 +279,82 @@ function persepolis(f: (b: Obiekt) => boolean): Model {
   });
   return { cz: c, strefa: B.map((b) => b.g[0]), kolizja: [2, 4.5] };
 }
+// ─── Wielki Mur ─────────────────────────────────────────────────────────────
+// Prawdziwa linia chodnika na murze i prawdziwe wieże z mapy. Przekrój jest większy niż w naturze (bohater ma na mapie około 7 m), żeby mur był
+// Wielki: 10 m chodnika między blankami, 13 m ściany. Poziom 0 = chodnik; bohater wchodzi schodami i idzie górą przez wieże.
+const MUR = { pol: 5, gruby: 1.6, dno: -13, blanki: 3, wieza: 9.4, wys: 10.5, przejscie: 4.3, kawalek: 240 };
+interface LiniaMuru { p: P2[]; s: number[]; L: number; wieze: { b: Obiekt; x: number; z: number; s: number; k: number }[]; schody: number[] }
+let linia: LiniaMuru | undefined;
+const przyLinii = (p: P2[], s: number[], x: number, z: number, od = 0, do_ = p.length - 1) => { let d = 1e9, S = 0; for (let i = max(0, od); i < min(p.length - 1, do_); i++) { const ax = x - p[i][0], az = z - p[i][1], ex = p[i + 1][0] - p[i][0], ez = p[i + 1][1] - p[i][1], l = ex * ex + ez * ez || 1, t = max(0, min(1, (ax * ex + az * ez) / l)), q = hypot(ax - ex * t, az - ez * t); if (q < d) { d = q; S = s[i] + t * sqrt(l); } } return [d, S]; };
+function murLinia(): LiniaMuru {
+  if (linia) return linia;
+  // Kawałki ścieżki „长城” z kafli mapy składają się w jedną linię od północnego zachodu.
+  const K = surowe('wielkimur').filter((q) => q.w === 'roads' && String(q.p.name ?? '').includes('长城')).flatMap((q) => q.g).sort((a, b) => min(a[0][1], a[a.length - 1][1]) - min(b[0][1], b[b.length - 1][1])).map((g) => (g[0][1] > g[g.length - 1][1] ? [...g].reverse() : g));
+  let p: P2[] = []; for (const g of K) { if (hypot(g[0][0] - g[g.length - 1][0], g[0][1] - g[g.length - 1][1]) < 60 && abs(g[0][1] - g[g.length - 1][1]) < 12) continue; const n = p.length ? g.findIndex(([x, z]) => przyLinii(p, p.map(() => 0), x, z)[0] > 3 && z > p[p.length - 1][1] - 2) : 0; if (n >= 0) p.push(...g.slice(n)); }
+  for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(0, -1).flatMap((a, i): P2[] => { const b = p[i + 1]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p[p.length - 1]];
+  const s = [0]; for (let i = 1; i < p.length; i++) s.push(s[i - 1] + hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+  const L = s[s.length - 1], w: LiniaMuru['wieze'] = [];
+  for (const b of budynki('wielkimur')) { if (b.pole > 260 || b.pole < 50) continue; const [d, S] = przyLinii(p, s, b.cx, b.cz); if (d > 7 || w.some((q) => abs(q.s - S) < 40) || S < 12 || S > L - 12) continue; const a = naLinii(p, s, S - 7), c = naLinii(p, s, S + 7), q = naLinii(p, s, S); w.push({ b, x: q[0], z: q[1], s: S, k: Math.atan2(c[1] - a[1], c[0] - a[0]) }); }
+  // Schody tam, gdzie do muru dochodzą ścieżki, a poza tym co najwyżej co 230 m; nie w wieży.
+  const c: number[] = [], wolne = (S: number, r = 26) => S > 20 && S < L - 20 && w.every((q) => abs(q.s - S) > r) && c.every((q) => abs(q - S) > 90);
+  for (const q of surowe('wielkimur')) if (q.w === 'roads' && !String(q.p.name ?? '').includes('长城')) for (const g of q.g) for (const [x, z] of [g[0], g[g.length - 1]]) { const [d, S] = przyLinii(p, s, x, z); if (d < 14) for (const o of [0, 14, -14, 28, -28]) if (wolne(S + o)) { c.push(S + o); break; } }
+  for (let S = 60; S < L; S += 20) if (wolne(S, 40) && c.every((q) => abs(q - S) > 230)) c.push(S);
+  return linia = { p, s, L, wieze: w.sort((a, b) => a.s - b.s), schody: c.sort((a, b) => a - b) };
+}
+function naLinii(p: P2[], s: number[], S: number): P2 { let i = 0; while (i < s.length - 2 && s[i + 1] < S) i++; const t = (S - s[i]) / (s[i + 1] - s[i] || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]; }
+export const kawalkowMuru = () => round(murLinia().L / MUR.kawalek);
+function mur(n: number): Model {
+  const { p, s, L, wieze, schody } = murLinia(), N = kawalkowMuru(), A = n * L / N, B = (n + 1) * L / N, Z = 34, a0 = max(0, A - Z), b0 = min(L, B + Z), od = max(0, s.findIndex((q) => q > a0) - 1), k1 = s.findIndex((q) => q >= b0), do_ = k1 < 0 ? p.length - 1 : k1;
+  const { pol: W, gruby: G, dno } = MUR, R = W + G;
+  // Odległość od linii i miejsce na niej z siatki co pół metra: liczenie jej na nowo w każdym punkcie trwałoby godzinę.
+  const X = p.slice(od, do_ + 1).map((q) => q[0]), Y = p.slice(od, do_ + 1).map((q) => q[1]), gx = min(...X) - 30, gz = min(...Y) - 30, gw = Math.ceil((max(...X) + 30 - gx) * 2), gh = Math.ceil((max(...Y) + 30 - gz) * 2), FD = new Float32Array(gw * gh), FS = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const [d, S] = przyLinii(p, s, gx + i / 2, gz + j / 2, od, do_); FD[j * gw + i] = d; FS[j * gw + i] = S; }
+  const pr = (F: Float32Array, x: number, z: number) => { const u = max(0, min(gw - 1.01, (x - gx) * 2)), v = max(0, min(gh - 1.01, (z - gz) * 2)), i = floor(u), j = floor(v), q = j * gw + i, a = u - i, b = v - j; return (F[q] * (1 - a) + F[q + 1] * a) * (1 - b) + (F[q + gw] * (1 - a) + F[q + gw + 1] * a) * b; };
+  const D = (x: number, z: number) => pr(FD, x, z), S = (x: number, z: number) => { const i = max(0, min(gw - 1, round((x - gx) * 2))), j = max(0, min(gh - 1, round((z - gz) * 2))); return FS[j * gw + i]; };
+  const w = wieze.filter((q) => q.s > a0 - 5 && q.s < b0 + 5), sc = schody.filter((q) => q > a0 - 5 && q < b0 + 5);
+  const os = (q: number) => { const a = naLinii(p, s, q - 5), c = naLinii(p, s, q + 5), m0 = naLinii(p, s, q), l = hypot(c[0] - a[0], c[1] - a[1]), e: P2 = [(c[0] - a[0]) / l, (c[1] - a[1]) / l]; let nn: P2 = [-e[1], e[0]]; if (nn[0] * 0.35 + nn[1] < 0) nn = [-nn[0], -nn[1]]; return { m0, e, nn }; };
+  const wSchodach = (x: number, z: number, q: number) => abs(S(x, z) - q) - 4.4;
+  const przerwa = (x: number, z: number) => { let d = 1e9; for (const q of sc) d = min(d, wSchodach(x, z, q)); return d; };
+  // Cegła warstwami; ułożona wzdłuż linii muru, więc nie ma szwów na zakrętach ani między kawałkami.
+  const cegla = (c: string): Mat => m(c, (x, y, z) => { const t = S(x, z), r = floor((y + 60) / 1.3), u = (t / 2.6 + (r & 1 ? 0.5 : 0)) % 1; return ((y + 60) % 1.3 < 0.24 || u < 0.09 ? -0.13 : (hash(floor(t / 2.6 + (r & 1 ? 0.5 : 0)), r, 7) - 0.5) * 0.2) + (y < dno + 4 ? -0.05 : 0) + (szum3(x / 7, y / 4, z / 7) - 0.5) * 0.24; }, (x, y, z) => (y < -2 && szum3(x / 5 + 7, y / 3, z / 5) > 0.7 ? hex('#7d8a5c') : 0));
+  const plyty = m('#c9b795', (x, _y, z) => { const t = S(x, z), d = D(x, z), schodki = szum(t / 26 + 40, 3.5) > 0.56; return (schodki ? (t % 1.7 < 0.42 ? -0.24 : 0.05) : t % 2.6 < 0.24 || abs(d % 2.5 - 0.1) < 0.11 ? -0.12 : (hash(floor(t / 2.6), floor(d / 2.5), 3) - 0.5) * 0.13) + (szum(x / 6 + 90, z / 6 + 90) - 0.5) * 0.16; });
+  const bx: Cz['box'] = [min(...X) - 20, dno, min(...Y) - 20, max(...X) + 20, 0, max(...Y) + 20], cz: Cz[] = [];
+  // Mur w kawałkach po kilkadziesiąt metrów, żeby promień omijał dalekie części.
+  const cz2 = (d: D, mat: Mat, y0: number, y1: number, o: number) => { const kr = 24; for (let q = floor(a0 / kr) * kr; q < b0; q += kr) { const P = [0, 0.25, 0.5, 0.75, 1].map((t) => naLinii(p, s, max(a0, min(b0, q + t * kr)))), x = P.map((r) => r[0]), z = P.map((r) => r[1]); cz.push(C(d, mat, [min(...x) - o, y0, min(...z) - o, max(...x) + o, y1, max(...z) + o])); } };
+  cz2((x, y, z) => max((D(x, z) - R + y * 0.07) * 0.98, y + 0.25, dno - y), { ...cegla('#a8987c'), podloga: true }, dno, 0, R + 1.4);
+  cz2((x, y, z) => max(D(x, z) - W - 0.2, abs(y + 0.15) - 0.15), { ...plyty, podloga: true }, -0.3, 0, W + 0.4);
+  // Gzyms pod blankami i same blanki.
+  cz2((x, y, z) => max(abs(D(x, z) - W - G / 2) - G / 2 - 0.35, abs(y + 0.5) - 0.5, -przerwa(x, z)), m('#bdab8a'), -1, 0, R + 1);
+  cz2((x, y, z) => max(abs(D(x, z) - W - G / 2) - G / 2, -y, y - (S(x, z) % 4 < 2.3 ? MUR.blanki : 1.4), -przerwa(x, z)) * 0.8, { ...cegla('#b6a486'), glab: (x, z) => 3.4 * (D(x, z + 0.6) - D(x, z - 0.6)) / 1.2 }, 0, MUR.blanki, R + 0.4);
+  for (const q of sc) {
+    const { m0, e, nn } = os(q), h = -dno, dl = h / 0.86, ab = (x: number, z: number): P2 => [(x - m0[0]) * e[0] + (z - m0[1]) * e[1], (x - m0[0]) * nn[0] + (z - m0[1]) * nn[1]], P = [[-5, 0], [5, 0], [-5, R + dl + 1], [5, R + dl + 1]].map(([u, v]) => [m0[0] + e[0] * u + nn[0] * v, m0[1] + e[1] * u + nn[1] * v]), x = P.map((r) => r[0]), z = P.map((r) => r[1]), box: Cz['box'] = [min(...x), dno, min(...z), max(...x), 1.6, max(...z)];
+    const st: D = (x2, y, z2) => { const [u, v] = ab(x2, z2), t = v - W; return max(abs(u) - 3.7, y + max(0, floor(t / 1.4 + 0.5) * 1.4) * 0.86, dno - y, -t - 0.5, t - dl - 1.4) * 0.6; };
+    cz.push(C(st, { ...m('#c4b28f', (x2, _y, z2, _a, ny) => { const [u, v] = ab(x2, z2); void u; return ny > 0.6 ? ((v - W + 0.7) % 1.4 < 0.4 ? -0.2 : 0.05) : -0.08; }), schody: true }, box));
+    cz.push(C((x2, y, z2) => { const [u, v] = ab(x2, z2), t = v - W; return max(abs(abs(u) - 4.3) - 0.8, y + max(0, t) * 0.86 - 1.3, dno - y, 0.4 - t, t - dl - 1.6) * 0.7; }, { ...m('#b09e80'), podloga: true }, box));
+  }
+  w.forEach((t) => {
+    const c = cos(t.k), si = sin(t.k), u = (x: number, z: number) => (x - t.x) * c + (z - t.z) * si, v = (x: number, z: number) => (z - t.z) * c - (x - t.x) * si, h = MUR.wieza, H = MUR.wys, box = (r: number, y0: number, y1: number): Cz['box'] => [t.x - r, y0, t.z - r, t.x + r, y1, t.z + r], r2 = h * 1.5;
+    const ot = (a: number, y: number) => arkada(a, y - 3, 1.15, 4), sr = w.indexOf(t), pawilon = hash(round(t.s), 3, 5) < 0.4;
+    const kam = m('#b3a182', (x, y, z, nx, ny, nz) => { const a = abs(nx * c + nz * si) > abs(nz * c - nx * si) ? v(x, z) : u(x, z), q = floor((y + 60) / 1.3), k = (a + 60) / 2.6 + (q & 1 ? 0.5 : 0); return ny > 0.6 ? (abs((u(x, z) + 60) % 2.4) < 0.2 || abs((v(x, z) + 60) % 2.4) < 0.2 ? -0.14 : 0.02) : ((y + 60) % 1.3 < 0.24 || k % 1 < 0.09 ? -0.13 : (hash(floor(k), q, sr + 11) - 0.5) * 0.18) + (szum3(x / 6, y / 4, z / 6) - 0.5) * 0.2; });
+    // Przejście idzie dokładnie po linii muru; w ścianach po trzy łukowe okna.
+    cz.push(C((x, y, z) => { const a = u(x, z), b = v(x, z), d0 = max(abs(a), abs(b)) - h + y * 0.05; if (d0 > 3 || y > H + 2) return max(d0, y - H); let d = max(d0, y - H, dno - y); d = max(d, -max(arkada(D(x, z), y, MUR.przejscie, 7.6), -0.02 - y)); for (const [p2, q2] of [[a, b], [b, a]]) d = max(d, -max(min(ot(p2 - 5.4, y), ot(p2 + 5.4, y)), h - 1.6 - abs(q2), 3 - y)); return d * 0.9; }, kam, box(r2, dno, H)));
+    cz.push(C((x, y, z) => { const q = max(abs(u(x, z)), abs(v(x, z))); return max(q - h - 0.5, abs(y - H + 0.4) - 0.5); }, m('#c4b28f'), box(r2, H - 1, H + 0.2)));
+    cz.push(C((x, y, z) => { const a = u(x, z), b = v(x, z), q = max(abs(a), abs(b)), e = abs(a) > abs(b) ? b : a; return max(abs(q - h + 0.75) - 0.75, H - y, y - H - ((e + 60.6) % 3.6 < 2.1 ? 2.6 : 1.1)) * 0.8; }, kam, box(r2, H, H + 2.7)));
+    if (pawilon) cz.push(...postaw([C(klocek(0, H, 0, 5, 3.6, 4), m('#9c4a34', (x, y) => (y > H + 0.4 && abs((x + 60) % 2 - 1) < 0.5 ? -0.3 : 0)), [-5, H, -4, 5, H + 3.6, 4]), C(dach(0, H + 3.4, 0, 6.6, 3.6, 5.6, 'x'), m('#6f7672', (x) => ((x + 60) % 1.1 < 0.35 ? -0.18 : 0.04)), [-7, H + 3, -6.2, 7, H + 7.4, 6.2])], t.x, t.z, t.k));
+  });
+  void bx;
+  const lin: P2[] = [naLinii(p, s, A)]; for (let q = A + 4; q < B; q += 4) lin.push(naLinii(p, s, q)); lin.push(naLinii(p, s, B));
+  // Bez drzew na murze i w pasie, na który opada jego ściana.
+  const co = new ClipperLib.ClipperOffset(2, 40), wy = new ClipperLib.Paths(), cl = new ClipperLib.Clipper(), un = new ClipperLib.Paths(), T = (q: P2[]) => q.map(([x, z]) => ({ X: round(x * 100), Y: round(z * 100) }));
+  co.AddPath(T(lin), ClipperLib.JoinType.jtRound, ClipperLib.EndType.etOpenButt); co.Execute(wy, 1150);
+  for (const f of [0, 0.35, 0.7, 1, 1.35]) cl.AddPaths((wy as { X: number; Y: number }[][]).map((g) => g.map((q) => ({ X: q.X + round(f * 455), Y: q.Y + round(f * 1300) }))), ClipperLib.PolyType.ptSubject, true);
+  cl.Execute(ClipperLib.ClipType.ctUnion, un, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  const ot = (ClipperLib.Clipper.CleanPolygons(un, 60) as { X: number; Y: number }[][]).sort((a, b) => abs(ClipperLib.Clipper.Area(b)) - abs(ClipperLib.Clipper.Area(a)))[0].map((q) => [q.X / 100, q.Y / 100] as P2);
+  const kladki = [[W - 0.8, ...lin.flat()], ...sc.filter((q) => q >= A - 5 && q <= B + 5).map((q) => { const { m0, nn } = os(q), dl = -dno / 0.86, u = W + dl, t = (v: number): P2 => [m0[0] + nn[0] * v, m0[1] + nn[1] * v], a = t(u), c = t(u + 6); return [3, ...t(-R - 6), ...t(W), a[0] - 0.35 * dno, a[1] - dno, c[0] - 0.35 * dno, c[1] - dno]; })];
+  // Mapa zna odcinki muru, wieże i ich tarasy także jako budynki: znika każdy, którego obrys w większości leży przy linii.
+  const strefa = budynki('wielkimur').filter((b) => { let n = 0, tu = 0; const g = b.g[0]; for (const [x, z] of g) { const [d, q] = przyLinii(p, s, x, z); if (d < 15) { n++; if (q >= A - 12 && q <= B + 12) tu++; } } return n > g.length * 0.6 && tu; }).map((b) => b.g[0]);
+  return { cz, dno, odcinek: (x, z) => { const q = S(x, z); return (q >= A || n === 0) && (q < B || n === N - 1); }, otoczka: ot, linia: lin, kladki, strefa, kolizja: [0.9, 1.3] };
+}
+for (let i = 0; i < 14; i++) NA_MAPIE[i ? `wielkimur${i}` : 'wielkimur'] = () => mur(i);
 export { dach, obroc, przesun, wspolne, kolo, surowe };
+export { murLinia, naLinii, przyLinii, arkada };

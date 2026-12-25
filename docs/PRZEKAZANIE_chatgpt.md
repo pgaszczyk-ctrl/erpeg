@@ -1,5 +1,9 @@
 ## 23.12.2026 · Noski i szerokość kobiecych twarzy
 
+
+## Wielki Mur (25 XII 2026, gałąź claude/confident-archimedes-3fjlok)
+Mur w Mutianyu stoi na mapie na prawdziwej linii z OSM (3,3 km, 21 wież), da się po nim chodzić, wejść schodami i przejść przez wieże. Pliki: scripts/widoki/teren/budowle.ts `mur()`, scripts/widoki/teren/mur-widok.ts, src/scenes/CudaWTerenie.ts, `ustawKladki` w src/content/cudaWTerenie.ts. Test: scripts/tests/browser-wielki-mur.mjs.
+
 ## 25.12.2026: gałąź claude/confident-archimedes-3fjlok (do scalenia, nieopublikowana)
 Cuda świata: widoki „Popatrz” dla 252 miejsc, Księga wspomnień, 30 dużych obiektów w świecie (budowle na obrysach OSM), podłoże całego świata z satelity. Skrót zasad i poleceń: pierwsza notatka z 25 Dec w CLAUDE.md, stan i braki: docs/cuda-animacje-plan.md. Przed publikacją za zgodą właściciela: docs/sql/cuda_dzungla_156.sql.
 

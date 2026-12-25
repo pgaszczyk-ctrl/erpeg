@@ -304,7 +304,7 @@ const LISTA: Record<RodzajCudu, Wpis[]> = {
     ['machupicchu', 'PE', 'Machu Picchu', 'Machu Picchu', -13.1639, -72.5450, 'Miasto Inków w chmurach.', 'The Inca city in the clouds.', 900],
     ['petra', 'JO', 'Petra', 'Petra', 30.3221, 35.4516, 'Skarbiec wykuty w różowej skale.', 'A treasury carved in rose-red rock.', 900],
     ['tajmahal', 'IN', 'Tadż Mahal', 'Taj Mahal', 27.1735, 78.0421, 'Biały marmur z miłości.', 'White marble built for love.'],
-    ['wielkimur', 'CN', 'Wielki Mur w Mutianyu', 'Great Wall at Mutianyu', 40.4376, 116.5647, 'Smok z kamienia na grzbietach gór.', 'A stone dragon on the mountain ridges.', 1500],
+    ['wielkimur', 'CN', 'Wielki Mur w Mutianyu', 'Great Wall at Mutianyu', 40.43827, 116.56141, 'Smok z kamienia na grzbietach gór.', 'A stone dragon on the mountain ridges.', 2300],
     ['angkor', 'KH', 'Angkor Wat', 'Angkor Wat', 13.4125, 103.8640, 'Największa świątynia świata. Ogląda się z grobli.', 'The largest temple in the world, seen from the causeway.', 900],
     ['chichenitza', 'MX', 'Chichén Itzá', 'Chichén Itzá', 20.6830, -88.5686, 'Piramida, po której pełznie cień węża.', 'A pyramid where a serpent’s shadow crawls.', 900],
     ['tikal', 'GT', 'Tikal', 'Tikal', 17.2220, -89.6237, 'Piramidy Majów ponad dżunglą.', 'Maya pyramids above the jungle.', 900],

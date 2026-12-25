@@ -10,12 +10,13 @@ import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import type { MapRenderer } from '../map/MapRenderer';
 import { GEN_DOTS } from '../map/ziemia09';
 import { dodajSiedlisko } from '../siedliska/rejestr';
+import { odlOdcinka } from '../siedliska/kolizje';
 import { SKALA_POSTACI } from '../skala';
 
 const ZASIEG_M = 330;
 const K = (56 * 0.36 * SKALA_POSTACI * GEN_DOTS) / POZIOMY.wzorBohatera, RO = PRZESWIT_BUDYNKU.promien * K, BR = PRZESWIT_BUDYNKU.brzeg * K, ROZ = PRZESWIT_BUDYNKU.rozciag;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-/** Raz odczytane rysunki: powrót w to samo miejsce nie czyta ich od nowa (najwyżej trzy ostatnie). */
+/** Raz odczytane rysunki: powrót w to samo miejsce nie czyta ich od nowa (najwyżej osiem ostatnich). */
 const ODCZYTANE = new Map<string, CudNaMapie>();
 interface Pas { im: Phaser.GameObjects.Image; tex: Phaser.Textures.CanvasTexture; px: Uint32Array; w: number; h: number; /** Róg na mapie w px rysunku od środka. */ x: number; y: number; dziura?: [number, number, number, number] }
 interface Stoi { id: string; cud: string; x: number; y: number; r: [number, number, number, number]; strefa: number[][]; pasy: Pas[]; cien?: Phaser.GameObjects.Image; chmury: Phaser.GameObjects.Image[]; wys: number; znak: string; gotowy: boolean; /** Róg i rozmiar całego rysunku (px mapy). */ kadr?: [number, number, number, number]; chmura?: [number, number, number] }
@@ -33,7 +34,7 @@ export class CudaWTerenie {
     if (t && Number.isFinite(ll.lat + ll.lon)) {
       const W = new Map<string, [number, number, number, number]>(), D = 110;
       for (const [id, q] of Object.entries(TEREN_MIEJSCA)) {
-        if (!q.strefa.length || Math.abs(q.ll[0] - ll.lat) > 1.5 || Math.abs(q.ll[1] - ll.lon) > 1.5) continue;
+        if (!q.strefa.length || q.linia || Math.abs(q.ll[0] - ll.lat) > 1.5 || Math.abs(q.ll[1] - ll.lon) > 1.5) continue;
         // Kilka brył jednego cudu (Giza) to jeden płaskowyż.
         const p = city.fromLatLon(q.ll[0], q.ll[1]), k = q.cud ?? id, r = [p.x + q.r[0] - D, p.y + q.r[1] - D, p.x + q.r[2] + D, p.y + q.r[3] + D] as [number, number, number, number], w = W.get(k);
         W.set(k, w ? [Math.min(w[0], r[0]), Math.min(w[1], r[1]), Math.max(w[2], r[2]), Math.max(w[3], r[3])] : r);
@@ -74,6 +75,7 @@ export class CudaWTerenie {
       id: `cud:${s.id}:${x}:${y}`, typ: 'oboz', wersja: 1, seed: 1, rozmiar: 'czujka', x, y, obrys: O.map((v, i) => v + (i & 1 ? y : x)), podstawa: 'brak', drzewa: 0, oczka: [],
       ramka: { x0: x + Math.min(...X) - 12, y0: y + Math.min(...Y) - 12, x1: x + Math.max(...X) + 12, y1: y + Math.max(...Y) + 12 },
       bramy: [], pale: [], sciany: [], bloki: c.opis.bloki.map((v, i) => v + (i & 1 ? y : x)), namioty: [], ognisko: { x, y }, ogniska: [], wieze: [], rekwizyty: [], sciezki: [], spawny: [],
+      kladki: c.opis.kladki?.map((k) => k.map((v, i) => (i ? v + (i & 1 ? x : y) : v))),
       stwory: { czlonkowie: [], berserk: [], moc: 1, szef: 'wilk', obstawa: 'wilk', ileObstawy: 0 }, jaskinia: null, trudnosc: 0,
     });
   }
@@ -90,14 +92,19 @@ export class CudaWTerenie {
     if (!c) {
       const r = await fetch(`widoki/teren/${s.id}.bin`).catch(() => null), q = r?.ok ? czytajCud(new Uint8Array(await r.arrayBuffer())) : null;
       if (!q) return;
-      ODCZYTANE.set(s.id, c = q); if (ODCZYTANE.size > 3) ODCZYTANE.delete(ODCZYTANE.keys().next().value!);
+      ODCZYTANE.set(s.id, c = q); if (ODCZYTANE.size > 8) ODCZYTANE.delete(ODCZYTANE.keys().next().value!);
     }
     if (this.zniszczone || this.stoja.get(s.id) !== s) return;
     this.teren(s, c);
     const { opis: d, o } = c, n = 256, B = Array.from({ length: n }, () => [1e9, 1e9, -1, -1]);
     for (let j = 0; j < o.h; j++) for (let i = 0, q = j * o.w; i < o.w; i++, q++) { const p = c.pasy[q]; if (!p) continue; const b = B[p]; if (i < b[0]) b[0] = i; if (i > b[2]) b[2] = i; if (j < b[1]) b[1] = j; if (j > b[3]) b[3] = j; }
     for (let p = 1; p < n; p++) {
-      const b = B[p]; if (b[2] < 0) continue;
+      const b = B[p];
+      if (p === 255 && c.podloga) {
+        const f = c.podloga, tex = this.plotno(`cud-teren:${s.id}:255`, f.w, f.h, f.px), x = Math.round(d.x0 * GEN_DOTS), y = Math.round(d.y0 * GEN_DOTS);
+        s.pasy.push({ im: this.scene.add.image(s.x + x / GEN_DOTS, s.y + y / GEN_DOTS, tex.key).setOrigin(0).setScale(1 / GEN_DOTS).setDepth(-1e7 + 2), tex, px: f.px, w: f.w, h: f.h, x, y }); continue;
+      }
+      if (b[2] < 0) continue;
       const w = b[2] - b[0] + 1, h = b[3] - b[1] + 1, px = new Uint32Array(w * h);
       for (let j = 0; j < h; j++) for (let i = 0, q = (j + b[1]) * o.w + b[0]; i < w; i++, q++) if (c.pasy[q] === p) px[j * w + i] = o.px[q];
       const k = `cud-teren:${s.id}:${p}`, tex = this.plotno(k, w, h, px), x = Math.round(d.x0 * GEN_DOTS) + b[0], y = Math.round(d.y0 * GEN_DOTS) + b[1];
@@ -192,6 +199,29 @@ export class CudaWTerenie {
       if (d < od) { od = d; naj = { x: s.x + (s.r[0] + s.r[2]) / 2, y: s.y + (s.r[1] + s.r[3]) / 2, kadr: s.kadr! }; }
     }
     return naj;
+  }
+
+  /** Drzwi miejsca z mapy, które wypadają na murze albo na jego ścianie, przechodzą na ziemię obok (na południe od niej). */
+  odsun(p: { x: number; y: number }) {
+    for (const id in TEREN_MIEJSCA) {
+      const q = TEREN_MIEJSCA[id]; if (!q.linia) continue;
+      const s = this.city.fromLatLon(q.ll[0], q.ll[1]); if (Math.abs(p.x - s.x) > 4500 || Math.abs(p.y - s.y) > 4500) continue;
+      const L = q.linia, d = (x: number, y: number) => { let m = Infinity; for (let i = 0; i + 3 < L.length; i += 2) m = Math.min(m, odlOdcinka(x - s.x, y - s.y, L[i], L[i + 1], L[i + 2], L[i + 3])); return m; };
+      // Ściana spada na ekranie o 25 px w dół i 9 w prawo.
+      const zly = (x: number, y: number) => [0, 9, 18, 26].some((h) => d(x - h * 0.35, y - h) < 20);
+      for (let i = 0; i < 24 && zly(p.x, p.y); i++) { p.x += 1.4; p.y += 4; }
+    }
+  }
+
+  /** Jak daleko (px mapy) od budowli ciągnącej się kilometrami stoi bohater; undefined = to nie taka budowla. */
+  doLinii(px: number, py: number, cud: string): number | undefined {
+    let jest = false, d = Infinity;
+    for (const id in TEREN_MIEJSCA) {
+      const q = TEREN_MIEJSCA[id]; if (!q.linia || (q.cud ?? id) !== cud) continue; jest = true;
+      const p = this.city.fromLatLon(q.ll[0], q.ll[1]), L = q.linia;
+      for (let i = 0; i + 3 < L.length; i += 2) d = Math.min(d, odlOdcinka(px - p.x, py - p.y, L[i], L[i + 1], L[i + 2], L[i + 3]));
+    }
+    return jest ? d : undefined;
   }
 
   /** Dla testów. */

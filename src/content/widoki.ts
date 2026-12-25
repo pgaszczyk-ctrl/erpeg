@@ -8,7 +8,7 @@ import MIEJSCA from '../../scripts/widoki/miejsca.json';
 export const WYSOKOSCI: Record<string, number> = {
   piramidy: 0.52, tajmahal: 0.62, eiffel: 0.86, goldengate: 0.42, wolnosci: 0.74, chrystusrio: 0.66, opera: 0.44, stonehenge: 0.56, moai: 0.42, petra: 0.92, machupicchu: 0.78, koloseum: 0.52, akropol: 0.5,
   angkor: 0.5, chichenitza: 0.62, tikal: 0.66, teotihuacan: 0.44, hagiasophia: 0.6, sagrada: 0.84, neuschwanstein: 0.78, montsaintmichel: 0.6, malbork: 0.52, fushimi: 0.98, borobudur: 0.62, bagan: 0.62, lalibela: 0.78,
-  abusimbel: 0.8, persepolis: 0.56, wielkimur: 0.8, wioskaHallstatt: 0.36, kosciolBled: 0.24,
+  abusimbel: 0.8, persepolis: 0.56, wielkimur: 0.74, wioskaHallstatt: 0.36, kosciolBled: 0.24,
   delicatearch: 0.66, prebischtor: 0.72, bastei: 0.74, trolltunga: 0.74, preikestolen: 0.86, waverock: 0.62, grobla: 0.64, pamukkale: 0.8, oldmanstorr: 0.66, apostolowie: 0.6, etretat: 0.62, durdledoor: 0.52, reynisfjara: 0.46,
   kapadocja: 0.78, meteory: 0.84, zhangjiajie: 0.94, shilin: 0.72, tsingy: 0.76, szczeliniec: 0.66, sigiriya: 0.7, pinnacles: 0.56, vinicunca: 0.66, danxia: 0.56, huangshan: 0.86,
   sossusvlei: 0.6, ergchebbi: 0.6, huacachina: 0.6, bialewydmy: 0.5, lencois: 0.5, gobi: 0.6, pilat: 0.56, leba: 0.52, lodowiec: 0.44, klifMoher: 0.8, klifDover: 0.8, przyladek: 0.74, halong: 0.7, zatoka: 0.8,

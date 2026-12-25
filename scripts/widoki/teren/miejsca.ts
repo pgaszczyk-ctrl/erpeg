@@ -30,7 +30,8 @@ const M: Record<string, [number, number]> = {
   teotihuacan: [19.69247, -98.84351],
   tikal: [17.22204, -89.62363],
   titicaca: [-15.833944, -70.017],
+  wielkimur: [40.43827, 116.56141],
 };
 /** Kilka brył jednego cudu. */
-export const CUD: Record<string, string> = { piramida2: 'piramidy', piramida3: 'piramidy', mastabyE: 'piramidy', mastabyW: 'piramidy', mastabyS: 'piramidy', sfinks: 'piramidy', persepolis2: 'persepolis' };
+export const CUD: Record<string, string> = { piramida2: 'piramidy', piramida3: 'piramidy', mastabyE: 'piramidy', mastabyW: 'piramidy', mastabyS: 'piramidy', sfinks: 'piramidy', persepolis2: 'persepolis', ...Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`wielkimur${i + 1}`, 'wielkimur'])) };
 export const srodek = (id: string) => M[id] ?? M[CUD[id]];

@@ -15,6 +15,7 @@ import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { discoveryPlan } from './planOdkryc';
 import { punktPamieci } from '../content/miejscaPamieci';
+import { przyDuzymCudzie, ustawKladki } from '../content/cudaWTerenie';
 import { Crossings, type Span } from './poziomy';
 import { Terrain } from './terrain';
 import { WORLD_ARCHIVE } from './worldRules';
@@ -86,7 +87,8 @@ export function worldMap(lat: number, lon: number) {
   return CityMap.world(id, { lat, lon }, (map) => {
     installCrossings(map);
     map.terrain = new Terrain((x, y) => map.toLatLon(x, y), PX_PER_M);
-    map.onTile(discoveryPlan(map,PX_PER_M,punktPamieci));
+    ustawKladki(map);
+    map.onTile(discoveryPlan(map,PX_PER_M,(c,x,y)=>punktPamieci(c,x,y)||przyDuzymCudzie(c,x,y,14)));
     return worldLoader(map);
   });
 }
