@@ -124,7 +124,7 @@ const SZRON = ['#b9c8d8', '#d3dfea', '#ecf3f9'].map(hex);
 /** How readily frost settles on each ground (grass most, wet mud and sand some, swept streets little, water none). */
 const SZRON_NA: Partial<Record<Rodzaj, number>> = {
   trawa: 0.9, laka: 0.9, park: 0.85, cmentarz: 0.8, zarosla: 0.75, mokradlo: 0.7,
-  pole_orka: 0.6, pole_zboze: 0.65, bloto: 0.6, piasek: 0.5, klepisko: 0.5, skala: 0.5,
+  pole_orka: 0.6, pole_zboze: 0.65, bloto: 0.6, piasek: 0.5, gola: 0.5, klepisko: 0.5, skala: 0.5,
   chodnik: 0.45, plac: 0.4, parking: 0.4, tory: 0.4, trakt: 0.4, droga: 0.25, bruk: 0.3,
   las_lisciasty: 0.35, las_iglasty: 0.3, woda: 0, plycizna: 0,
 };

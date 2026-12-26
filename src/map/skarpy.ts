@@ -25,7 +25,7 @@ type Grid=NonNullable<ReturnType<typeof profil>>;
 
 // Discard only decoration, with the same decision on both sides of a chunk seam.
 // Keep trees on plateaus. Open up sight lines through hollows and across banks.
-export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:number){
+export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:number,sila=1){
   const {step,w,pad,z,scale}=p;
   const k=(pad+Math.round(y/(step*2)))*w+pad+Math.round(x/(step*2));
   if(!Number.isFinite(z[k]))return true;
@@ -36,7 +36,7 @@ export function zachowajDrzewo(p:Grid,x:number,y:number,worldX:number,worldY:num
   }
   const bank=clamp((slope-.065)/.17), valley=clamp((rise-2)/4.5);
   const gap=.94*bank+.65*valley*(1-bank);
-  return noise(worldX+321,worldY-47)>=gap;
+  return noise(worldX+321,worldY-47)>=gap*sila;
 }
 
 // Continuous piecewise planar noise. The intersections are straight edges, not circles.
@@ -67,7 +67,13 @@ function stone(x:number,y:number,t:number) {
 
 /** Ground and snow share the same light. Walls, tree trunks and shadows come later. */
 export function skarpy(p:Grid,px:Uint32Array,n:number,
-  x0:number,y0:number,kind:(x:number,y:number)=>string|null) {
+  x0:number,y0:number,kind:(x:number,y:number)=>string|null, dzungla=false, barwa?:number) {
+  // World maps: bare banks have the real colour of the place's soil (map/flora.ts), brown earth everywhere else.
+  const zr=barwa?(barwa&255)*1.12:174, zg=barwa?(barwa>>>8&255)*1.12:121, zb=barwa?(barwa>>>16&255)*1.12:75;
+  // Mountain rock takes half of its colour from the local soil there, and comes in gradually with the height (it used to start
+  // exactly at 1000 m, which drew a staircase of grid cells across Petra).
+  const hr=barwa?121*.45+zr*.5:121, hg=barwa?132*.45+zg*.5:132, hb=barwa?147*.45+zb*.5:147;
+  const wys=barwa?(h:number)=>clamp((h-820)/460):(h:number)=>h>1000?1:0, lac=(a:number,b:number,t:number)=>t===1?b:t===0?a:a+(b-a)*t;
   const {w,z,step,scale,pad}=p, d=step*2;
   const shade=new Float32Array(z.length).fill(1),cliff=new Float32Array(z.length);
   const altitude=new Float32Array(z.length);
@@ -76,7 +82,7 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
     const k=j*w+i,h=z[k],a=z[k-1],b=z[k+1],c=z[k-w],e=z[k+w];
     if(!Number.isFinite(h+a+b+c+e))continue;
     const gx=(b-a)*scale/(step*2), gy=(e-c)*scale/(step*2);
-    const slope=Math.hypot(gx,gy), high=h>1000;
+    const slope=Math.hypot(gx,gy), g=wys(h);
     let low=h,top=h,overhang=0;
     for(const delta of rays){
       const far=z[k+delta],near=z[k+delta/2];
@@ -85,17 +91,17 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
       if(near<low)low=near;
       if(near>top)top=near;
       const horizon=Math.max(Number.isFinite(far)?far-h:0,Number.isFinite(near)?(near-h)*2:0);
-      overhang+=clamp(horizon/(high?35:8));
+      overhang+=clamp(horizon/lac(8,35,g));
     }
     const relief=top-low;
     // Signed height relative to the surrounding land, with a continuous fade on level ground.
-    const level=(2*h-top-low)/Math.max(high?32:6,relief);
+    const level=(2*h-top-low)/Math.max(lac(6,32,g),relief);
     altitude[k]=level;
-    const curvature=((a+b+c+e)*.25-h)/(high?1.65:.49);
-    const sun=(gx*.84+gy*.53)/Math.hypot(high?.43:.19,slope);
+    const curvature=((a+b+c+e)*.25-h)/lac(.49,1.65,g);
+    const sun=(gx*.84+gy*.53)/Math.hypot(lac(.19,.43,g),slope);
     const ambient=1+level*.24-.58*overhang/8-.21*Math.max(-1,Math.min(1,curvature));
-    shade[k]=Math.max(.39,Math.min(1.46,ambient+sun*(high?.63:.54)));
-    cliff[k]=high?clamp((slope-.29)/.37):clamp((slope-.092)/.145)*clamp((relief-2.8)/3.2);
+    shade[k]=Math.max(.39,Math.min(1.46,ambient+sun*lac(.54,.63,g)));
+    cliff[k]=lac(g<1?clamp((slope-.092)/.145)*clamp((relief-2.8)/3.2):0,g>0?clamp((slope-.29)/.37):0,g);
   }
 
   for(let by=0;by<n;by+=d)for(let bx=0;bx<n;bx+=d){
@@ -103,7 +109,7 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
     const raw=shade[k], right=shade[k+1], down=shade[k+w], diag=shade[k+w+1];
     if(Math.max(Math.abs(raw-1),Math.abs(right-1),Math.abs(down-1),Math.abs(diag-1))<.035 &&
        !(cliff[k]+cliff[k+1]+cliff[k+w]+cliff[k+w+1]))continue;
-    const high=z[k]>1000;
+    const g0=wys(z[k]), g1=wys(z[k+1]), g2=wys(z[k+w]), g3=wys(z[k+w+1]);
     for(let j=0;j<d;j++){
       const v=j/d,f0=raw*(1-v)+down*v,df=(right*(1-v)+diag*v-f0)/d;
       const t0=cliff[k]*(1-v)+cliff[k+w]*v,dt=(cliff[k+1]*(1-v)+cliff[k+w+1]*v-t0)/d;
@@ -112,9 +118,17 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
       for(let i=0;i<d;i++){
         const x=x0+bx+i,o=(by+j)*n+bx+i,c=px[o],r=kind(x,y);
         if(!r||r==='woda'||r==='plycizna')continue;
+        const g=g0===g1&&g0===g2&&g0===g3?g0:(g0*(1-i/d)+g1*i/d)*(1-v)+(g2*(1-i/d)+g3*i/d)*v;
+        const high=barwa?g>.02&&g>fold(x/46+9,y/39)*.7+noise(x>>1,y>>1)*.3:g0===1;
         let f=f0+df*i, mix=t0+dt*i,br=0;
+        if(barwa){
+          // World maps: relief starts softly (a hard threshold showed as squares on a salt flat) and pale sand is not burnt out.
+          const o1=f-1;
+          f=o1>0?1+Math.max(0,o1-.035)*clamp((246-Math.max(c&255,c>>>8&255))/70):1+Math.min(0,o1+.035);
+          f=Math.min(f,Math.max(1,236/Math.max(1,c&255,c>>>8&255)));
+        }
         const snowy=(c&255)>155 && (c>>>16&255)>=(c&255);
-        if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'){
+        if(r!=='trawa'&&r!=='laka'&&r!=='park'&&r!=='las_lisciasty'&&r!=='las_iglasty'&&r!=='skala'&&r!=='zarosla'&&r!=='piasek'&&r!=='gola'&&r!=='lod'){
           // A packed snow track should read as a continuous route even at a switchback.
           mix=0;f=.62+.38*f;
           if(snowy && (r==='droga'||r==='trakt')){
@@ -148,15 +162,17 @@ export function skarpy(p:Grid,px:Uint32Array,n:number,
             if(grain<.15 && cut<.52)br*=.79;
             if(grain>.79 && cut>.45)br*=1.12;
             mix=face*strength*(snowy?.77:.95);
+            // Jungle banks (owner, 24 Dec 2026): roots and moss hold the earth, bare soil shows only in the gullies.
+            if(dzungla && r!=='skala' && r!=='piasek' && r!=='gola')mix*=grain>.62 || cut>.78 ? .5 : .16;
           }
         }else mix=0;
         // Preserve detail on lit snow instead of clipping the whole sun-facing slope to white.
         if(snowy)f=.93+.65*(Math.min(1,f)-1)+.14*Math.max(0,f-1);
         const a=f*(1-mix),b=br*mix;
         const cool=clamp(1-f)*(1-mix)*(snowy?1:.34);
-        const red=Math.min(255,(c&255)*a+b*(high?121:174));
-        const green=Math.min(255,((c>>>8)&255)*a+b*(high?132:121)+cool*19);
-        const blue=Math.min(255,((c>>>16)&255)*a+b*(high?147:75)+cool*46);
+        const red=Math.min(255,(c&255)*a+b*(high?hr:zr));
+        const green=Math.min(255,((c>>>8)&255)*a+b*(high?hg:zg)+cool*19);
+        const blue=Math.min(255,((c>>>16)&255)*a+b*(high?hb:zb)+cool*46);
         px[o]=(c&0xff000000)|(blue<<16)|(green<<8)|red;
       }
     }

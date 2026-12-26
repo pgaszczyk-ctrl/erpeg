@@ -9,15 +9,19 @@
 
 import { lang } from '../i18n';
 import { PMTiles, type Source, type RangeResponse } from 'pmtiles';
+import { DZUNGLA, pokrycieZSatelity, zarosnietaSkala } from './dzungla';
+import { PODKLAD, floraW, wczytajFlore } from './flora';
 import { VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 import { discoveryPlan } from './planOdkryc';
 import { punktPamieci } from '../content/miejscaPamieci';
+import { przyDuzymCudzie, ustawKladki } from '../content/cudaWTerenie';
 import { Crossings, type Span } from './poziomy';
 import { Terrain } from './terrain';
 import { WORLD_ARCHIVE } from './worldRules';
 import { sektorW, wlasciciel } from './sektory';
 import { SZOPY } from '../content/budynki';
+import { przejazdy, type Droga } from './przejazdy';
 import { CityMap, PX_PER_M, type Building, type Place, type SourceSpan, type RawTile, type WorldLoader } from './CityMap';
 
 /** The bucket holding the immutable world map archives (not stored in the repository). */
@@ -84,7 +88,8 @@ export function worldMap(lat: number, lon: number) {
   return CityMap.world(id, { lat, lon }, (map) => {
     installCrossings(map);
     map.terrain = new Terrain((x, y) => map.toLatLon(x, y), PX_PER_M);
-    map.onTile(discoveryPlan(map,PX_PER_M,punktPamieci));
+    ustawKladki(map);
+    map.onTile(discoveryPlan(map,PX_PER_M,(c,x,y)=>punktPamieci(c,x,y)||przyDuzymCudzie(c,x,y,14)));
     return worldLoader(map);
   });
 }
@@ -278,6 +283,9 @@ const LANDUSE: Record<string, string> = {
   bare_rock: 'rock', scree: 'rock', shingle: 'rock', glacier: 'glacier', sand: 'sand', beach: 'sand', dune: 'sand',
 };
 
+/** National parks and nature reserves: not drawn, only kept for CityMap.wChronionym (no vehicle rentals there). */
+const CHRONIONE = new Set(['national_park', 'nature_reserve']);
+
 const WATER_LINE: Record<string, string> = { river: 'river', stream: 'stream', canal: 'stream', ditch: 'ditch', drain: 'ditch' };
 
 /** Ferry landings of the world map become ports with a captain (porty.ts sets it on the test server). */
@@ -468,10 +476,48 @@ function worldLoader(map: CityMap): WorldLoader {
       for (let i = 0; i < l.length; i++) f(l.feature(i), i, pr);
     };
 
+    // The satellite first (dzungla.ts); in the tropics it also decides about one huge "bare rock" under forest.
+    // Without that tile (test samples, no network) the map stays as OSM has it.
+    const kd = 2 ** (Z - DZUNGLA.zoom);
+    const tropik = Math.abs(lat0) < DZUNGLA.zwrotnik, dziko = (layer('buildings')?.length ?? 0) <= DZUNGLA.maksBudynkow;
+    const [satelita] = await Promise.all([kafelSwiata(DZUNGLA.zoom, Math.floor(tx / kd), Math.floor(ty / kd)).catch(() => null), wczytajFlore((lat0 + lat1) / 2, (lon0 + lon1) / 2)]);
+    const zSatelity = (k: string) => pokrycieZSatelity(satelita, Z, tx, ty, k);
+    const lasSat = zSatelity('forest'), las = tropik ? lasSat : [];
+    {
+      // The whole world (owner, 24 Dec 2026: „najpierw satelita, potem osm”): what the satellite sees lies under every OSM
+      // area of this tile (areas are painted by id, so these ids are the lowest). Towns keep their lawns, not wild woods.
+      const pr = proj(1), id0 = idOf(0, 0) - 12, f = floraW((lat0 + lat1) / 2, (lon0 + lon1) / 2);
+      const dodaj = (k: number, kind: string, r: [number, number][][]) => { if (r.length) out.a.push([id0 + k, kind, ...r.map((q) => flat(q.map(([x, y]) => pr({ x, y }))))]); };
+      const golo = zSatelity('barren'), trawa = zSatelity('grassland'), krzaki = zSatelity('scrub');
+      const pusto = !lasSat.length && !golo.length && !trawa.length && !krzaki.length && !zSatelity('farmland').length;
+      const calosc: [number, number][][] = [[[0, 0], [1, 0], [1, 1], [0, 1]]];
+      if (f?.podklad === PODKLAD.gola) dodaj(0, 'bare', calosc);
+      else if (f?.podklad === PODKLAD.lod) dodaj(0, 'snow', calosc);
+      else if (pusto && dziko && f?.podklad === PODKLAD.las) dodaj(id0 % 3 ? 0 : 1, 'forest', calosc);
+      else if (pusto && dziko && f?.podklad === PODKLAD.krzewy) dodaj(0, 'scrub', calosc);
+      dodaj(2, 'grass', f?.podklad === PODKLAD.gola || f?.podklad === PODKLAD.lod ? [...trawa, ...zSatelity('farmland')] : []);
+      dodaj(3, 'bare', golo);
+      dodaj(4, 'snow', zSatelity('glacier'));
+      if (dziko) {
+        dodaj(5, 'scrub', krzaki);
+        // Never the id of a needle forest (Podloze09).
+        dodaj((id0 + 7) % 3 ? 7 : 8, 'forest', lasSat);
+      }
+    }
+    // Salt flats (Uyuni, Etosha) are tagged as wetland: white crust there, not reeds.
+    const sol = floraW((lat0 + lat1) / 2, (lon0 + lon1) / 2)?.profil.gola === 'sol';
     each('landuse', (f, i, pr) => {
-      const kind = LANDUSE[String(f.properties.kind)];
+      if (f.type === 3 && CHRONIONE.has(String(f.properties.kind)))
+        polygons(f).forEach((poly, j) => (out.n ??= []).push([idOf(0, i * 8 + (j & 7)), ...poly.map((r) => flat(r.map(pr)))]));
+      let kind = LANDUSE[String(f.properties.kind)];
+      if (sol && kind === 'wetland') kind = 'bare';
       if (!kind || f.type !== 3) return;
-      polygons(f).forEach((poly, j) => out.a.push([idOf(0, i * 8 + (j & 7)), kind, ...poly.map((r) => flat(r.map(pr)))]));
+      polygons(f).forEach((poly, j) => {
+        // A big unbuilt `park` is a national or nature park: its border says nothing about the ground.
+        if (kind === 'park' && dziko && Math.abs(areaOf(poly[0].map((q) => [q.x / f.extent, q.y / f.extent]))) > DZUNGLA.duzyPark) return;
+        const zarosnieta = kind === 'rock' && zarosnietaSkala(las, poly[0].map((q) => [q.x / f.extent, q.y / f.extent]));
+        out.a.push([idOf(0, i * 8 + (j & 7)), zarosnieta ? 'forest' : kind, ...poly.map((r) => flat(r.map(pr)))]);
+      });
     });
     each('water', (f, i, pr) => {
       if (f.type === 3) polygons(f).forEach((poly, j) => {
@@ -485,6 +531,7 @@ function worldLoader(map: CityMap): WorldLoader {
       }
     });
     const named: { pts: number[][]; name: string }[] = [];
+    const drogi: Droga[] = [];
     each('roads', (f, i, pr) => {
       if (f.type !== 2) return;
       const p = f.properties;
@@ -510,12 +557,13 @@ function worldLoader(map: CityMap): WorldLoader {
         }
         if(tunnel)return;
         const flags=bridge?1:0;
+        if (kind !== 'rail' && kind !== 'tram' && kind !== 'platform') drogi.push({ kind, bridge, pts });
         out.l.push([idOf(2, i * 8 + (j & 7)), kind, flags, flat(pts), (p.name as string) || 0]);
         if (p.name && kind !== 'rail' && kind !== 'tram') named.push({ pts, name: String(p.name) });
       });
     });
     // Buildings, then their house numbers (with the nearest named street).
-    const blds: { rings: number[][][]; box: number[]; addr: string[]; levels: number; id: number; architecture: Building['architecture'] }[] = [];
+    const blds: { rings: number[][][]; box: number[]; addr: string[]; levels: number; id: number; architecture: Building['architecture']; feature?: number; warstwa: number }[] = [];
     const nums: { x: number; y: number; n: string }[] = [];
     each('buildings', (f, i, pr) => {
       if (f.type === 1 && f.properties.addr_housenumber) {
@@ -532,7 +580,7 @@ function worldLoader(map: CityMap): WorldLoader {
           for (const key of ['building','building:architecture','building:material','building:levels','roof:shape','roof:material','start_date','historic','amenity']) if (f.properties[key] != null) tags[key] = String(f.properties[key]);
           if (!tags.building && f.properties.kind_detail) tags.building = String(f.properties.kind_detail);
           const sourceId = f.id != null ? `feature:${f.id}${j ? `:part:${j}` : ''}` : `tile:${tx}:${ty}:${i}:${j}`;
-          blds.push({ rings, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], addr: [], levels: h ? Math.max(1, Math.round(h / 3)) : SZOPY.domyslniePieter, id: idOf(3, i * 8 + (j & 7)), architecture: { sourceId, idSource:'feature', tags } });
+          blds.push({ rings, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], addr: [], levels: h ? Math.max(1, Math.round(h / 3)) : SZOPY.domyslniePieter, id: idOf(3, i * 8 + (j & 7)), architecture: { sourceId, idSource:'feature', tags }, feature: f.id, warstwa: Number(f.properties.layer) || 0 });
         });
       }
     });
@@ -631,13 +679,20 @@ function worldLoader(map: CityMap): WorldLoader {
     }
     const grid = roadGrid(roadSegs);
     for (const b of blds) {
+      // Before straightening: bridge pylons and toll gates standing over the road (map/przejazdy.ts).
+      const nad = przejazdy(b.rings, b.box, drogi, b.warstwa, !!b.addr.length);
+      if (nad.konstrukcja) {
+        // The building's other half may come with the next world tile, where no road touches it.
+        if (b.feature !== undefined) (out.nadDroga ??= []).push(b.feature);
+        continue;
+      }
       straighten(b.rings, grid);
       const m2 = Math.abs(areaOf(b.rings[0])) / 4; // half-metres²
       if (!b.addr.length && m2 < SZOPY.usunM2) continue;
       const open = !b.addr.length && m2 < SZOPY.przejscieM2 ? 1 : 0;
       const castle = castles.find((c) => c.x >= b.box[0] && c.x <= b.box[2] && c.y >= b.box[1] && c.y <= b.box[3] && inside(b.rings[0], c.x, c.y));
       if (castle && b.architecture) b.architecture.tags.historic = 'castle';
-      out.b.push([b.id, b.rings.map(flat), b.addr.join(' | ') || 0, castle?.name || 0, b.levels, open, b.architecture]);
+      out.b.push([b.id, b.rings.map(flat), b.addr.join(' | ') || 0, castle?.name || 0, b.levels, open, b.architecture, nad.lista.length ? nad.lista : undefined]);
     }
     return out;
   };
@@ -696,16 +751,18 @@ function worldLoader(map: CityMap): WorldLoader {
       Math.hypot((p.lat - lat) * 111320, (p.lon - lon) * 111320 * Math.cos(lat * Math.PI / 180)) - p.r));
     // Places belong to the game tile they stand in (each is added once).
     const inBox = (x: number, y: number) => x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1;
+    const nadDroga = new Set(all.flatMap((t) => t.nadDroga ?? []).map((id) => `feature:${id}`));
     return {
       townM,
       rentals: all.flatMap(t=>(t.rentals??[]).filter(([x,y])=>inBox(x,y))),
       a: all.flatMap((t) => t.a),
       l: all.flatMap((t) => t.l),
-      b: all.flatMap((t) => t.b),
+      b: all.flatMap((t) => (nadDroga.size ? t.b.filter((q) => !nadDroga.has(q[6]?.sourceId.split(':part:')[0] ?? '')) : t.b)),
       p: all.flatMap((t) => t.p!.filter(([, , x, y]) => inBox(x, y))),
       k: all.flatMap((t) => t.k!),
       q: all.flatMap((t) => t.q!.filter(([x, y]) => inBox(x, y))),
       m: all.flatMap((t) => t.m ?? []),
+      n: all.flatMap((t) => t.n ?? []),
       // Odd places (ruins, towers, mills…) feed the city boards' scouting notes.
       o: all.flatMap((t) => (t.o ?? []).filter(([, , x, y]) => inBox(x, y))),
     };

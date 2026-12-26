@@ -59,7 +59,7 @@ export interface StworHost {
   /** Sieć trafiła: bohater stoi `ms` albo do `ciosow` cięć; false = przepalona (broń ognia). */
   unieruchom?: (ms: number, ciosow: number) => boolean;
   /** Żywioł broni bohatera teraz (ogień/lód osuszają kałużę). */
-  zywiolBohatera?: () => string | undefined;
+  niesieZywiol?: (z: 'ogien' | 'mroz' | 'piorun') => boolean;
   /** Łup leżący na ziemi w promieniu (Kradzież – nigdy z plecaka). */
   lupy?: (x: number, y: number, r: number) => Phaser.GameObjects.Image[];
   zabierz?: (item: Phaser.GameObjects.Image) => void;
@@ -82,6 +82,15 @@ export interface StworHost {
   odrzuc?: (from: { x: number; y: number }, metry: number, ms: number) => void;
   /** Etap 4: Klątwa legendy – stan bohatera z ikoną przy portrecie (nie kumuluje się, odnawia czas). */
   klatwa?: (typ: 'udar' | 'pech', ms: number, sila: number) => void;
+}
+
+/** Atak wybrany przez serwer (walka drużyny, docs/sql/party_wrogowie.sql). Czasy w zegarze sceny, punkty na mapie. */
+export interface AktSerwera {
+  seq: number; a: string; od: number; cios: number;
+  x: number; y: number; cel: { x: number; y: number };
+  /** Dokąd dobiegnie (ściana po drodze już policzona). */
+  meta?: { x: number; y: number };
+  przerwany?: boolean;
 }
 
 type Stan = 'patrol' | 'podejscie' | 'czeka' | 'zapowiedz' | 'atak' | 'odpoczynek' | 'powrot' | 'podziemia' | 'kradnie' | 'ucieka';
@@ -173,6 +182,8 @@ export class StworAI {
     /** Środek i promień terytorium (px) – za nim przerywa i wraca. */
     private home: { x: number; y: number; r: number; krazy?: number; patrol?: {x:number;y:number} },
     profil: ProfilStwora,
+    /** Decyzje podejmuje serwer drużyny: tu tylko zapowiedź, ruch ataku, pociski, strefy i sprawdzenie, czy trafił TEGO bohatera. */
+    private zdalny?: { oslab: number },
   ) {
     if (h.fala && h.fala.udzial.plan.fala > 1) {
       this.taktyka = h.fala;
@@ -190,8 +201,9 @@ export class StworAI {
     this.gfxStrefy = h.scene.add.graphics().setDepth(-1e7 + 0.8);
     this.gfxChmury = h.scene.add.graphics().setDepth(999_500);
     this.hp0 = s.hp;
+    if (zdalny) { this.oslab = zdalny.oslab; this.oslabUstalone = true; }
     if (profil.rodzaj === 'boss') s.heavy = true;
-    if (profil.sztuczki?.mimikra) s.mimikra = true;
+    if (profil.sztuczki?.mimikra && !zdalny) s.mimikra = true;
     if (profil.rodzaj === 'zasadzka') s.setAlpha(profil.ukrycieAlfa);
   }
 
@@ -248,6 +260,102 @@ export class StworAI {
     this.taktyka?.koordynacja.usun(this.taktyka.udzial);
   }
 
+  // -------------------------------------------------------------- walka drużyny: decyzje serwera, pokaz i trafienia kodem solo
+
+  private akt?: AktSerwera;
+  private bylAkt = false;
+  /** Po biegu wróg czeka na końcu linii, aż dojdzie wiadomość, że serwer też go tam ma. */
+  private poBieguDo = 0;
+  /** Bohater, w którego celuje atak: solo zawsze ten na ekranie, w drużynie punkt podany przez serwer. */
+  private punktCelu(): { x: number; y: number } { return this.zdalny && this.akt ? this.akt.cel : this.h.player; }
+
+  /** Nowy stan z serwera. `walczy` = goni albo atakuje; `pod` = jest pod ziemią. */
+  serwer(a: AktSerwera | null, st: { walczy: boolean; pod: boolean; kopiec: boolean; pancerzDo: number; pancerzKat: number; hpMax: number }) {
+    const s = this.s, now = this.h.scene.time.now;
+    this.hp0 = st.hpMax;
+    s.mimikra = st.kopiec;
+    s.pancerzDo = st.pancerzDo; s.pancerzKat = st.pancerzKat; s.pancerzKolce = this.P.sztuczki?.pancerz?.kolce ?? 0;
+    if (this.stan === 'patrol' || this.stan === 'podejscie') this.stan = st.walczy ? 'podejscie' : 'patrol';
+    if (a && a.seq !== this.akt?.seq) {
+      const przedtem = this.akt;
+      this.akt = a;
+      // Spóźniony (dołączenie w połowie walki, długa cisza w sieci): ten atak już się skończył.
+      if (!a.przerwany && a.cios > now - 400) {
+        if (s.podZiemia && a.a !== 'wynurz') this.wynurzTu();
+        if (przedtem && this.stan === 'zapowiedz') this.gfx.clear();
+        this.bylAkt = true;
+        this.zacznij(a.od, a.a as Atak);
+        this.until = a.cios;
+        if (s.modelAttack) { s.modelAttack.end += a.cios - s.modelAttack.contact; s.modelAttack.contact = a.cios; }
+      }
+    } else if (a) {
+      this.akt = a;
+      if (a.przerwany && (this.stan === 'zapowiedz' || this.stan === 'atak')) {
+        this.silence(); this.gfx.clear(); s.modelAttack = undefined;
+        this.stan = 'odpoczynek';
+      } else if (this.stan === 'zapowiedz') {
+        // Kierunek śledzi cel, dopóki serwer go nie zablokuje; piorun mógł wydłużyć zamach.
+        this.cel.set(a.cel.x, a.cel.y);
+        this.kat = Math.atan2(a.cel.y - a.y, a.cel.x - a.x);
+        this.until = a.cios;
+        if (s.modelAttack) { s.modelAttack.end += a.cios - s.modelAttack.contact; s.modelAttack.contact = a.cios; s.modelAttack.aim = this.kat; }
+      }
+    }
+    // Zgubiona wiadomość nie może zostawić nikogo na zawsze pod ziemią ani na wierzchu.
+    const kopie = this.stan === 'zapowiedz' && (this.atak === 'kopanie' || this.atak === 'wynurz') || this.stan === 'podziemia' && !!this.akt && now < this.akt.cios + 1200;
+    const pod = st.pod && this.akt?.a !== 'wynurz';
+    if (!kopie && s.podZiemia !== pod) {
+      if (pod) { s.podZiemia = true; s.setAlpha(0); this.stan = 'podziemia'; } else { this.wynurzTu(); if (this.stan === 'podziemia') this.stan = 'odpoczynek'; }
+    }
+  }
+
+  get biegnie() { return this.stan === 'atak'; }
+
+  /** Miejsce wroga w trakcie ataku (bieg po zapowiedzianej linii); poza nim prowadzi go pozycja z serwera. */
+  miejsceAtaku(now: number): { x: number; y: number } | null {
+    const a = this.akt;
+    if (!a) return null;
+    if (this.stan === 'zapowiedz') return now > this.until - 120 || this.atak === 'wynurz' ? a : null;
+    if (this.stan !== 'atak') return now < this.poBieguDo && !a.przerwany && this.stan !== 'podziemia' ? a.meta ?? a : null;
+    const m = a.meta ?? a, f = Phaser.Math.Clamp((now - a.cios) / Math.max(1, this.until - a.cios), 0, 1);
+    return { x: a.x + (m.x - a.x) * f, y: a.y + (m.y - a.y) * f };
+  }
+
+  private zdalnie(now: number, dt: number) {
+    const s = this.s, p = this.h.player, P = this.P;
+    this.lotPociskow(dt);
+    this.strefyTick(now);
+    if (this.szal) {
+      if (!this.szalOgloszony) { this.szalOgloszony = true; this.h.toast?.(`${s.kind.name} ${SZTUCZKI_TEKSTY.szal}`, 1800); }
+      if (Math.floor(now / 160) % 2 === 0) s.setTint(0xff7a6a); else s.clearTint();
+    }
+    const dist = Phaser.Math.Distance.Between(s.x, s.y, p.x, p.y);
+    switch (this.stan) {
+      case 'patrol':
+      case 'podejscie':
+        if (P.rodzaj === 'zasadzka' && !s.podZiemia) { s.setAlpha(this.bylAkt || now - s.modelHitAt < 4000 ? 0.85 : P.ukrycieAlfa); if (!s.mimikra) this.szelest(now); }
+        return;
+      case 'zapowiedz':
+        // Gra stała (okno, wychodzenie z nory): cios sprzed chwili już nie spada na bohatera.
+        if (now > this.until + 500) { this.gfx.clear(); this.stan = 'odpoczynek'; if (this.atak === 'wynurz') this.wynurzTu(); return; }
+        this.rysujZapowiedz(now);
+        if (now >= this.until) this.uderz(this.until);
+        return;
+      case 'atak':
+        this.trwaAtak(now, dist);
+        return;
+      case 'podziemia': {
+        const g = this.gfx;
+        g.clear();
+        g.fillStyle(this.koloryTerenu()[2], 0.85);
+        for (let i = 0; i < 3; i++) g.fillCircle(s.x + Math.sin(now / 60 + i) * 1.2 * (i + 1), s.y, 2.2 - i * 0.5);
+        return;
+      }
+      default:
+        this.stan = 'podejscie';
+    }
+  }
+
   private zwolnijRezerwacje() {
     if (!this.rezerwacja) return;
     if (this.taktyka) this.taktyka.koordynacja.zwolnij(this.taktyka.udzial);
@@ -291,6 +399,7 @@ export class StworAI {
 
   /** Pociski lecą dalej także po śmierci rzucającego? Nie – znikają z nim (destroy). */
   update(now: number, dt: number) {
+    if (this.zdalny) return this.zdalnie(now, dt);
     const s = this.s, p = this.h.player, P = this.P;
     if (!this.oslabUstalone) {
       this.oslabUstalone = true;
@@ -599,7 +708,7 @@ export class StworAI {
 
   private zacznij(now: number, atak: Atak) {
     this.silence();
-    const s = this.s, p = this.h.player, P = this.P;
+    const s = this.s, p = this.punktCelu(), P = this.P;
     this.atak = atak;
     this.stan = 'zapowiedz';
     this.cel.set(p.x, p.y);
@@ -783,7 +892,7 @@ export class StworAI {
   // -------------------------------------------------------------- atak
 
   private uderz(now: number) {
-    const s = this.s, p = this.h.player, P = this.P;
+    const s = this.s, p = this.h.player, cel = this.punktCelu(), P = this.P;
     this.gfx.clear();
     this.trafil = false;
     const wolf = s.kindId === 'wilk' || s.kindId === 'warg';
@@ -851,7 +960,7 @@ export class StworAI {
         this.pyl(s.x, s.y, this.koloryTerenu()[1]);
         this.stan = 'podziemia';
         this.podDo = now + P.kopanie.maksPodMs;
-        this.celPod = P.kopanie.naprowadzany ? undefined : { x: p.x, y: p.y };
+        this.celPod = P.kopanie.naprowadzany ? undefined : { x: cel.x, y: cel.y };
         return;
       case 'wynurz':
         if (P.rodzaj !== 'wynurzenie') break;
@@ -866,7 +975,7 @@ export class StworAI {
         const sc = P.sztuczki?.siec;
         if (!sc) break;
         // Kłąb leci w miejsce, gdzie bohater stoi TERAZ (koniec zapowiedzi) – wystarczy zejść z linii.
-        const tx = p.x, ty = p.y, d = Math.max(1, Math.hypot(tx - s.x, ty - s.y)), v = sc.predkosc * M;
+        const tx = cel.x, ty = cel.y, d = Math.max(1, Math.hypot(tx - s.x, ty - s.y)), v = sc.predkosc * M;
         this.pociski.push({ x: s.x, y: s.y - 4, vx: ((tx - s.x) / d) * v, vy: ((ty - s.y) / d) * v, zostalo: d, obrazenie: 0, r: 3, siec: { x: tx, y: ty } });
         break;
       }
@@ -895,14 +1004,14 @@ export class StworAI {
       case 'zaslona': {
         const zs = P.sztuczki?.zaslona;
         if (!zs) break;
-        const x = zs.naSobie ? s.x : p.x, y = zs.naSobie ? s.y : p.y;
+        const x = zs.naSobie ? s.x : cel.x, y = zs.naSobie ? s.y : cel.y;
         this.strefy.push({ typ: 'zaslona', x, y, r: zs.promienM * M, od: now, do: now + zs.trwaMs, spowolnienie: 1, kolor: zs.kolor });
         this.pyl(x, y, zs.kolor === 'sadza' ? 0x2a262e : zs.kolor === 'para' ? 0xe8eef2 : 0x8a7a62);
         break;
       }
       case 'pancerz': {
         const pz = P.sztuczki?.pancerz;
-        if (!pz) break;
+        if (!pz || this.zdalny) break; // w drużynie pancerz podaje serwer
         s.pancerzDo = now + pz.trwaMs;
         s.pancerzKat = this.kat;
         s.pancerzKolce = pz.kolce;
@@ -927,10 +1036,11 @@ export class StworAI {
       case 'rzut':
         if (P.rodzaj === 'dystans') {
           const v = P.rzut.predkosc * M;
+          if (this.belty) this.h.sounds?.at('bow-quick', 0, this.audible, 0.6);
           const origin = this.h.origin?.(s, 'ThrowOrigin', now) ?? { x: s.x + dir.x * 4, y: s.y + dir.y * 4 };
           if (P.sztuczki?.kaluza?.typ === 'ogien') {
             // Dynamit: leci łukiem w miejsce, gdzie bohater stoi teraz (koniec zapowiedzi) – wystarczy odejść.
-            const tx = p.x, ty = p.y, d = Math.min(P.rzut.zasiegM * M, Math.max(1, Math.hypot(tx - origin.x, ty - origin.y)));
+            const tx = cel.x, ty = cel.y, d = Math.min(P.rzut.zasiegM * M, Math.max(1, Math.hypot(tx - origin.x, ty - origin.y)));
             const ux = (tx - origin.x) / Math.max(1, Math.hypot(tx - origin.x, ty - origin.y)), uy = (ty - origin.y) / Math.max(1, Math.hypot(tx - origin.x, ty - origin.y));
             this.pociski.push({ x: origin.x, y: origin.y, vx: ux * v, vy: uy * v, zostalo: d, obrazenie: P.rzut.obrazenie, r: P.rzut.promienM * M + 3, wybuch: { x: origin.x + ux * d, y: origin.y + uy * d } });
           } else this.pociski.push({ x: origin.x, y: origin.y, vx: dir.x * v, vy: dir.y * v, zostalo: P.rzut.zasiegM * M, obrazenie: P.rzut.obrazenie, r: P.rzut.promienM * M + 3 });
@@ -949,14 +1059,14 @@ export class StworAI {
     this.stan = 'odpoczynek';
     this.until = now + P.odpoczynekMs * (this.szal ? P.sztuczki!.szal!.odpoczynek : 1);
     // SZ: chybiona szarża odsłania bok – dłuższy odpoczynek, oszołomienie i ciosy ×1,5 (Slime.hit).
-    if (P.rodzaj === 'szarza' && this.atak === 'szarza' && !this.trafil) {
+    if (P.rodzaj === 'szarza' && this.atak === 'szarza' && !this.trafil && !this.zdalny) {
       this.until = now + P.odslonietyMs;
       this.s.odslonietyDo = now + P.odslonietyMs;
       this.s.daze(now, P.odslonietyMs, '💫');
     }
     const k0 = P.sztuczki?.kaluza;
     // TA: po zamachu długie okno na kontrę – ciosy ×1,5.
-    if (P.rodzaj === 'taran' && this.atak === 'zamach') { this.s.odslonietyDo = now + P.odslonietyMs; this.until = Math.max(this.until, now + P.odslonietyMs); }
+    if (P.rodzaj === 'taran' && this.atak === 'zamach' && !this.zdalny) { this.s.odslonietyDo = now + P.odslonietyMs; this.until = Math.max(this.until, now + P.odslonietyMs); }
     // Szadź (fala C): po stożku szronu zostaje przed stworem spowalniająca szadź; broń ognia ją topi.
     if (k0?.typ === 'szron' && this.atak === 'zamach' && P.rodzaj === 'taran') {
       const d = P.zamach.zasiegM * M * 0.55;
@@ -980,6 +1090,7 @@ export class StworAI {
       this.rana(new Phaser.Math.Vector2(s.x, s.y), ob);
       this.poTrafieniu(false);
     }
+    if (this.zdalny) { if (now >= this.until) { this.poBieguDo = now + 600; this.odpocznij(now); } return; }
     // Uderzył w ścianę (moveActor go zatrzymał): koniec szarży.
     const o = this.ostatnio;
     const stoi = now - o.od > 90 && Math.hypot(s.x - o.x, s.y - o.y) < 0.2;
@@ -1287,21 +1398,21 @@ export class StworAI {
     this.gfxChmury.clear();
     if (!this.strefy.length) return;
     const p = this.h.player;
-    const zyw = this.h.zywiolBohatera?.();
+    const niesie = (z: 'ogien' | 'mroz' | 'piorun') => this.h.niesieZywiol?.(z) ?? false;
     const wloczka = this.h.wloczka?.() ?? false;
     this.strefy = this.strefy.filter((z) => {
       if (now >= z.do) return false;
       const w = Math.hypot((p.x - z.x) / z.r, (p.y - z.y) / (z.r * 0.75)) <= 1;
       const zostalo = Math.min(1, (z.do - now) / 800);
       if (z.typ === 'zaslona') {
-        if (w && zyw === 'piorun') { this.h.toast?.(SZTUCZKI_TEKSTY.rozproszona, 1600); return false; }
+        if (w && niesie('piorun')) { this.h.toast?.(SZTUCZKI_TEKSTY.rozproszona, 1600); return false; }
         if (w) this.h.zaslona?.(z.kolor ?? 'sadza', 250);
         this.rysujChmure(this.gfxChmury, z, now, Math.min(zostalo, (now - z.od) / 300));
         return true;
       }
       if (z.typ === 'kaluza' && z.ogien) {
         // Płonąca plama po dynamicie: parzy co chwilę i spowalnia; broń lodu ją gasi.
-        if (w && zyw === 'mroz') { this.h.toast?.(SZTUCZKI_TEKSTY.ogienZgaszony, 1600); return false; }
+        if (w && niesie('mroz')) { this.h.toast?.(SZTUCZKI_TEKSTY.ogienZgaszony, 1600); return false; }
         if (w) {
           this.h.spowolnij(z.spowolnienie, 250);
           if (now >= (z.tik ?? 0)) {
@@ -1315,9 +1426,9 @@ export class StworAI {
       }
       if (z.typ === 'kaluza') {
         if (z.szron) {
-          if (w && zyw === 'ogien') { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
+          if (w && niesie('ogien')) { this.h.toast?.(SZTUCZKI_TEKSTY.szadzStopniala, 1600); return false; }
           if (w && !this.szadzPowiedziana) { this.szadzPowiedziana = true; this.h.toast?.(SZTUCZKI_TEKSTY.szadz, 1800); }
-        } else if (w && (zyw === 'ogien' || zyw === 'mroz')) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
+        } else if (w && (niesie('ogien') || niesie('mroz'))) { this.h.toast?.(z.rdza ? SZTUCZKI_TEKSTY.rdzaSucha : SZTUCZKI_TEKSTY.osuszone, 1600); return false; }
         if (w) this.h.spowolnij(z.spowolnienie, 250);
         if (w && z.rdza) this.h.rdza?.(300);
       } else if (w && z.trzymala) this.h.spowolnij(z.spowolnienie, 250);
@@ -1409,6 +1520,26 @@ export class StworAI {
     }
   }
 
+  /** Kusznicy i łucznicy strzelają bełtem, reszta rzuca żołędziem. */
+  private get belty() { return this.s.rolaKrypty === 'lucznik' || this.s.kindId === 'krasnolud_kusznik' || this.taktyka?.udzial.czlonek.rola === 'kusznik'; }
+
+  /**
+   * Cienki bełt (właściciel, 25.12.2026: „leci wielka gruba strzała, przerysuj, żeby była cieńszym bełtem”): drzewce na
+   * jeden piksel świata, stalowy grot i dwie krótkie lotki, za nim gasnąca smuga. Rysowany punktami na siatce świata
+   * (½ px mapy), więc pod każdym kątem ma tę samą grubość.
+   */
+  private belt(g: Phaser.GameObjects.Graphics, q: Pocisk) {
+    const v = Math.hypot(q.vx, q.vy) || 1, dx = q.vx / v, dy = q.vy / v, D = 0.5;
+    const pkt = (t: number, w: number, kolor: number, alfa = 1) => {
+      g.fillStyle(kolor, alfa).fillRect(Math.round((q.x + dx * t - dy * w) / D) * D, Math.round((q.y + dy * t + dx * w) / D) * D, D, D);
+    };
+    // Cień na ziemi pokazuje tor lotu, nie pogrubiając samego bełtu.
+    for (let t = 0; t < 5; t += D) g.fillStyle(0x1e1a24, 0.22).fillRect(Math.round((q.x - dx * t + 1) / D) * D, Math.round((q.y - dy * t + 4) / D) * D, D, D);
+    for (let t = 6; t < 15; t += D) pkt(-t, 0, 0xfff3d6, 0.34 * (1 - (t - 6) / 9));
+    for (let t = 0; t <= 5; t += D) pkt(-t, 0, t < 1 ? 0xf4fafc : t < 1.6 ? 0xa9b8c2 : t > 4.2 ? 0x4a2f1c : 0xe3bd80);
+    for (const w of [-0.5, 0.5]) { pkt(-4.5, w, 0xd8d2c4); pkt(-5, w, 0xb8483a); }
+  }
+
   // -------------------------------------------------------------- pociski (żołędzie)
 
   private lotPociskow(dt: number) {
@@ -1468,6 +1599,7 @@ export class StworAI {
         }
         if (Phaser.Math.Distance.Between(q.x, q.y, p.x, p.y - 4) <= q.r + 3) {
           if (this.s.kindId === 'glut' || this.s.kindId === 'wielki_glut') this.h.sounds?.at('chestnut-hit', 0, this.audible);
+          if (this.belty) this.h.sounds?.at('hit-arrow', 0, this.audible, 0.8);
           this.rana(new Phaser.Math.Vector2(q.x - q.vx * 0.05, q.y - q.vy * 0.05), q.obrazenie, this.s.kindId !== 'wodnik');
           if (q.obrazenie > 0) this.poTrafieniu(false);
           return false; // trafia najwyżej raz
@@ -1475,14 +1607,8 @@ export class StworAI {
       }
       q.zostalo -= krok;
       if (q.zostalo <= 0) return false;
+      if (this.belty) { this.belt(g, q); return true; }
       g.fillStyle(0x1e1a24, 1);
-      if (this.s.rolaKrypty === 'lucznik' || this.taktyka?.udzial.czlonek.rola === 'kusznik') {
-        const speed = Math.hypot(q.vx, q.vy) || 1;
-        const dx = q.vx / speed, dy = q.vy / speed;
-        g.lineStyle(1.5, 0xd4b277).lineBetween(q.x - dx * 7, q.y - dy * 7, q.x, q.y);
-        g.fillStyle(0xcbd6de).fillTriangle(q.x + dx * 2, q.y + dy * 2, q.x - dx * 2 - dy * 2, q.y - dy * 2 + dx * 2, q.x - dx * 2 + dy * 2, q.y - dy * 2 - dx * 2);
-        return true;
-      }
       g.fillCircle(q.x, q.y, 2.2);
       g.fillStyle(0x9a6a32, 1);
       g.fillCircle(q.x, q.y, 1.5);

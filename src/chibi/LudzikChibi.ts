@@ -171,6 +171,9 @@ const probkiCiecia = (ruch?: RuchOburacz): readonly number[] =>
 const PZ_KROK: Record<string, number[]> = { zamach: [-0.9, 0.6, 2.1, 3.3], cios: [-0.9, 0.6, 2.1] };
 const FAZY_KROKU = [0.25, 0.75];
 const najbl = <T extends number>(l: readonly T[], a: number) => l.reduce((b, x) => (Math.abs(x - a) < Math.abs(b - a) ? x : b), l[0]);
+/** Odchylenie peleryny zaraz po zatrzymaniu: materiał dogania bohatera, mija pion i wraca. */
+const OPAD_PELERYNY = [.44, .24, .04] as const;
+const OPAD_MS = 95;
 const HOP: [number, number][] = [[0, 0.9], [1.0, 1], [1.8, 1.04], [1.0, 1]];
 const sE = Math.sin(E), cE = Math.cos(E);
 const gladko = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -490,6 +493,8 @@ export class LudzikChibi {
   private ciecie?: { tekstura: Phaser.Textures.CanvasTexture; obraz: ImageData };
   /** The hero's own pictures (never outlined as an interactive object). */
   obrazy(): Phaser.GameObjects.GameObject[] { return this.image ? [this.image] : []; }
+  /** Obrócony tyłem do nas i pokazany w tym obrocie (widok spod wodospadu bierze stąd postać od tyłu). */
+  get tylem() { return Math.cos(this.kat) < -0.985; }
   private efektyG?: Phaser.GameObjects.Graphics;
   private ziemiaG?: Phaser.GameObjects.Graphics;
   private obloczkiPary?: Para;
@@ -524,6 +529,8 @@ export class LudzikChibi {
   private krokCelowania: 'przod' | 'bok' | 'tyl' = 'przod';
   private zatrzyma = 0;
   private startKroku = 0;
+  /** Od kiedy peleryna opada po zatrzymaniu (OPAD_PELERYNY). */
+  private opadOd = -Infinity;
   private ostatniZwrot = -Infinity;
   private biegKatem = 0;
   readonly smuga: PunktSmugi[] = [];
@@ -644,6 +651,19 @@ export class LudzikChibi {
   private pozaCelowania(rodzaj: PozaCelowania['rodzaj'], naciag: number) {
     return this.z({ poza: rodzaj === 'luk' ? { typ: 'luk', a: naciag, uniesienie: naciag }
       : { typ: 'cel-czar', a: naciag } });
+  }
+
+  private get maPeleryne() {
+    const zb = (this.strojO.eq as Stroj['eq'])?.zbroja as NaPostaci | undefined;
+    return zb?.ksztalt === 'plaszcz' || zb?.ksztalt === 'plyta';
+  }
+
+  /** The cape settling after a stop, only once its frame is ready (never a wait or an older pose instead). */
+  private opadPeleryny(now: number, k: number) {
+    const i = Math.floor((now - this.opadOd) / OPAD_MS);
+    if (i < 0 || i >= OPAD_PELERYNY.length || !this.maPeleryne) return undefined;
+    const o = this.z({ oddech: 1, opad: OPAD_PELERYNY[i] });
+    return pracownia!.ma(o, k, 0) ? o : undefined;
   }
 
   private pozaKroku(o: Record<string, unknown>, v: Kierunek, cel: number) {
@@ -924,6 +944,7 @@ export class LudzikChibi {
       this.ostatniZwrot = now;
     } else if (!idzie && this.idzie) {
       this.zatrzyma = now + 100;
+      this.opadOd = this.zatrzyma;
     }
     const bieg = idzie && v >= player.speed * (CHIBI.biegOd + (this.biegnie ? -0.07 : 0.05));
     this.idzie = idzie;
@@ -974,6 +995,8 @@ export class LudzikChibi {
     } else if (now < this.zatrzyma && !cc) {
       o = this.z({ chod: 1, przycup: 1 });
       faza = Math.floor(this.faza * 4) / 4;
+    } else if (this.opadPeleryny(now, this.katIdx(yaw - (this.kameraTerenu()?.quarter ?? 0) * Math.PI / 2))) {
+      o = this.opadPeleryny(now, this.katIdx(yaw - (this.kameraTerenu()?.quarter ?? 0) * Math.PI / 2))!;
     } else if (now < this.walkaDo) {
       // Combat stance: hopping on the spot (the mage floats), weapon ready.
       const i = Math.floor(now / 120) % 4;
@@ -1118,6 +1141,7 @@ export class LudzikChibi {
               if (n === 4 || j % 2) p.klatkaKroku(ruch, kier, j / n, n === 4 ? 42 : n === 8 ? 29 : 18);
             }
           }
+          if (this.maPeleryne) for (const opad of OPAD_PELERYNY) p.klatkaKroku(this.z({ oddech: 1, opad }), kier, 0, 17);
         }
       }
       if (this.biwak) kl = this.biwak;

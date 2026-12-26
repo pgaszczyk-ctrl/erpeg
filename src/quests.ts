@@ -1,3 +1,4 @@
+import { ileCudow } from './content/cudaSwiata';
 import { Piec } from './pojazdy/piec';
 import { addFruit, fruitCount, takeFruit } from './inventory';
 import { wynajem } from './pojazdy/wynajem';
@@ -428,6 +429,7 @@ export function stanOsiagniec(): StanDoOsiagniec {
   return {
     km: st.m / 1000, zabite: Object.values(st.kills).reduce((a, b) => a + b, 0), gangi: st.gangs ?? 0, pojedynki: st.duels ?? 0,
     misje: st.missions, owoce: st.fruit, zarobione: st.earned, poziom: poziomPostaci(session.exp), tytul: session.story.title ?? null, hasla: st.codes,
+    cuda: ileCudow(session.flagi),
   };
 }
 

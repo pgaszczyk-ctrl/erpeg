@@ -4,11 +4,14 @@ import { WOZ, naZiemi, obrysWozu, postoje, skrec } from '../chibi/zaprzeg';
 import { WOZY } from '../content/swiat';
 import { distToPolyline, pointInRings, type CityMap, type Line } from '../map/CityMap';
 import { rotate } from '../map/obrot';
+import { RUCH_ULICY } from '../content/ruchUlicy';
+import { zmglij } from '../ulica/mgielka';
 
 type Point = { x: number; y: number };
 type Road = { a: Point; b: Point; line: Line; length: number };
 type Pose = Point & { yaw: number; steer: number; step: number; wheels: number[] };
-type Route = { poses: Pose[]; width: number; seed: number };
+/** `path` = the roads under the poses; `end` = nothing leads on from here (until more of the map loads). */
+type Route = { poses: Pose[]; width: number; seed: number; path: Road[]; end?: boolean };
 type Workshop = ReturnType<typeof pracowniaChibi>;
 type Tests = {
   clear: (x: number, y: number) => boolean;
@@ -31,6 +34,8 @@ function project(e: Road, p: Point) {
 // of the encoded way. CityMap has no turn restrictions or one-way metadata.
 function network(lines: Line[], p: Point) {
   const incoming = new Map<string,Road[]>(), outgoing = new Map<string,Road[]>();
+  // The same roads against the way they are encoded, for going on where nothing else does.
+  const reversed = new Map<string,Road[]>(), edges: Road[] = [];
   const near: {edge:Road; d:number}[] = [];
   for (const line of lines) {
     if (!['major','medium','minor'].includes(line.kind) || line.width<12 ||
@@ -47,6 +52,10 @@ function network(lines: Line[], p: Point) {
         if (list) list.push(edge);
         else map.set(k,[edge]);
       }
+      edges.push(edge);
+      const list=reversed.get(key(b)), back={a:b,b:a,line,length};
+      if (list) list.push(back);
+      else reversed.set(key(b),[back]);
     }
   }
   near.sort((a,b)=>a.d-b.d || b.edge.line.width-a.edge.line.width);
@@ -71,7 +80,25 @@ function network(lines: Line[], p: Point) {
     }
     return path;
   }
-  return {near,chain};
+  // What a cart can turn into at the end of `e`, the straightest first. A road encoded the other way (there is no
+  // one-way metadata) counts for less and never when it is a main road. World tiles cut one road into pieces that
+  // overlap without a common vertex: then its next piece passes right under the end of this one.
+  function onward(e:Road){
+    const out:{n:Road;score:number}[]=[];
+    const add=(n:Road,less:number,min:number)=>{
+      const cos=((e.b.x-e.a.x)*(n.b.x-n.a.x)+(e.b.y-e.a.y)*(n.b.y-n.a.y))/(e.length*n.length);
+      if(cos>min)out.push({n,score:cos-less});
+    };
+    for(const n of outgoing.get(key(e.b))??[])add(n,0,-.1);
+    for(const n of reversed.get(key(e.b))??[])if(n.line.kind!=='major')add(n,.35,-.1);
+    if(!out.some(t=>t.score>.9))for(const n of edges){
+      if(n.line===e.line || n.line.kind!==e.line.kind)continue;
+      const a=project(n,e.b), length=dist(a,n.b);
+      if(dist(a,e.b)<1.5 && length>1)add({a,b:n.b,line:n.line,length},.1,.9);
+    }
+    return out.sort((a,b)=>b.score-a.score).slice(0,3).map(t=>t.n);
+  }
+  return {near,chain,onward,edges};
 }
 
 // Smooth the rear axle, not the centre of the sprite. Work before G04's
@@ -129,15 +156,51 @@ function onRoad(e:Road,x:number,y:number){
   return (q.x-x)**2+(q.y-y)**2<=half*half;
 }
 
+// Everything a wagon must keep clear of around p, collected once per search.
+function przeszkody({lines,areas}:Pick<ReturnType<CityMap['query']>,'lines'|'areas'>, p:Point, tests:Tests) {
+  return {
+    rivers:lines.filter(l=>l.kind==='river'||l.kind==='stream'),
+    wet:areas.filter(a=>a.kind==='water'),
+    fixed:(tests.fixed?.()??[]).filter(t=>dist(t,p)<260),
+    stops:(postoje.get(tests.stations)??[]).filter(arr=>arr.length&&dist(arr[0],p)<300),
+  };
+}
+
+// Does the whole wagon stand on these roads, on dry level ground, clear of
+// walls, people who don't move and other wagons? Reuse nearby probes shared
+// by successive silhouettes along the route.
+// `around` = other roads of the junctions on the way: a turning wagon cuts across them too.
+function miesciSie(city:CityMap, tests:Tests, path:Road[], {rivers,wet,fixed,stops}:ReturnType<typeof przeszkody>, around:Road[]=[]) {
+  const checked=new Set<string>();
+  return (v:Pose)=>{
+    if(!city.ready(box(v,26)) || !city.roadAt(v.x,v.y) || Math.abs(v.steer)>.52)return false;
+    for(const axis of city.crossings?.nearby(v.x,v.y,25)??[]){
+      const {s,d}=axis.project(v.x,v.y);
+      if(Math.abs(d)<axis.width+23 && s>=-23 && s<=axis.length+23)return false;
+    }
+    if(blocked(v,fixed))return false;
+    for(const delta of obrysWozu(v.yaw,v.steer,U)){
+      const x=v.x+delta.x,y=v.y+delta.y;
+      if(!path.some(e=>onRoad(e,x,y)) && !around.some(e=>onRoad(e,x,y)))return false;
+      if(wet.some(a=>x>=a.x0&&x<=a.x1&&y>=a.y0&&y<=a.y1&&pointInRings(a.rings,x,y)) ||
+         rivers.some(l=>distToPolyline(l.pts,x,y)<=l.width/2+1))return false;
+      if(stops.some(arr=>arr.some(t=>Math.abs(x-t.x)<4&&Math.abs(y-t.y)<4)))return false;
+      const ix=Math.round(x),iy=Math.round(y),id=ix+','+iy;
+      if(!checked.has(id)){
+        checked.add(id);
+        if(!tests.clear(ix,iy))return false;
+      }
+    }
+    return true;
+  };
+}
+
 // Yield between batches of footprint probes. Never plan against the whole city.
 // A grade-separated span has no independent cart occlusion mask. Stay on
 // unambiguous dry ground, including at the portals and the ends of ramps.
 export function* trasy(city:CityMap, p:Point, tests:Tests): Generator<void,Route[]> {
-  const {lines,areas}=city.query(box(p,450));
-  const rivers=lines.filter(l=>l.kind==='river'||l.kind==='stream');
-  const wet=areas.filter(a=>a.kind==='water');
+  const teren=city.query(box(p,450)), {lines}=teren, wokol=przeszkody(teren,p,tests);
   const {near,chain}=network(lines,p), routes:Route[]=[], used=new Set<Road>();
-  const fixed=(tests.fixed?.()??[]).filter(t=>dist(t,p)<260);
   let attempts=0;
   for(const {edge} of near){
     if(used.has(edge))continue;
@@ -159,42 +222,79 @@ export function* trasy(city:CityMap, p:Point, tests:Tests): Generator<void,Route
     while(start>0&&dist(poses[start],p)<205)start--;
     while(end<poses.length-1&&dist(poses[end],p)<205)end++;
     if(dist(poses[start],p)<95 || dist(poses[end],p)<95)continue;
-    const stops=(postoje.get(tests.stations)??[]).filter(arr=>arr.length&&dist(arr[0],p)<300);
-    const checked=new Set<string>();
-    const ok=(v:Pose)=>{
-      if(!city.ready(box(v,26)) || !city.roadAt(v.x,v.y) || Math.abs(v.steer)>.52)return false;
-      for(const axis of city.crossings?.nearby(v.x,v.y,25)??[]){
-        const {s,d}=axis.project(v.x,v.y);
-        if(Math.abs(d)<axis.width+23 && s>=-23 && s<=axis.length+23)return false;
-      }
-      if(blocked(v,fixed))return false;
-      for(const delta of obrysWozu(v.yaw,v.steer,U)){
-        const x=v.x+delta.x,y=v.y+delta.y;
-        if(!path.some(e=>onRoad(e,x,y)))return false;
-        if(wet.some(a=>x>=a.x0&&x<=a.x1&&y>=a.y0&&y<=a.y1&&pointInRings(a.rings,x,y)) ||
-           rivers.some(l=>distToPolyline(l.pts,x,y)<=l.width/2+1))return false;
-        if(stops.some(arr=>arr.some(t=>Math.abs(x-t.x)<4&&Math.abs(y-t.y)<4)))return false;
-        const ix=Math.round(x),iy=Math.round(y),id=ix+','+iy;
-        if(!checked.has(id)){
-          checked.add(id);
-          if(!tests.clear(ix,iy))return false;
-        }
-      }
-      return true;
-    };
-    // Sweep the road, checking the same feet box as a surface actor. Reuse
-    // nearby probes shared by successive silhouettes along the route.
+    const ok=miesciSie(city,tests,path,wokol);
+    // Sweep the road, checking the same feet box as a surface actor.
     let safe=true;
     for(let i=start;i<=end;i+=3){
       if((i-start)%9===0)yield;
       if(!ok(poses[i])){safe=false;break;}
     }
     if(!safe || !ok(poses[end]))continue;
-    routes.push({poses:poses.slice(start,end+1),width:Math.min(...path.map(e=>e.line.width)),
+    routes.push({path,poses:poses.slice(start,end+1),width:Math.min(...path.map(e=>e.line.width)),
       seed:Math.imul(Math.round(edge.a.x)*31+Math.round(edge.a.y),2654435761)>>>0});
     if(routes.length===2 || near.length<4)break;
   }
   return routes;
+}
+
+/**
+ * The way goes on: as long as the player watches, a wagon doesn't run out of road (owner, 24 Dec 2026). Lays the road
+ * again from pose `od` (a little ahead of the horse, so nothing already seen changes) as far as it leads, trying the
+ * turnings when the way straight on is closed by a viaduct, a building or a bend too tight for a wagon. Gives up when
+ * no way reaches further than the present one. The track is smoothed again from before that pose, so the joint is as
+ * even as the rest of it.
+ */
+export function* przedluz(city:CityMap, route:Route, tests:Tests, od:number): Generator<void,boolean> {
+  const at=Math.min(route.poses.length-1,Math.ceil(od)), last=route.poses[at], left=route.poses.length-1-at;
+  const teren=city.query(box(last,450)), wokol=przeszkody(teren,last,tests);
+  const {onward,edges}=network(teren.lines,last);
+  // The road under that pose, and enough before it for the smoothing.
+  let n=0;
+  for(let i=1;i<route.path.length;i++)if(dist(project(route.path[i],last),last)<=dist(project(route.path[n],last),last)+.01)n=i;
+  let from=n, behind=dist(route.path[n].a,project(route.path[n],last));
+  while(from>0 && behind<110)behind+=route.path[--from].length;
+  const known=route.path.slice(from,n+1), cel=RUCH_ULICY.woz.dalejPx;
+  let best:{path:Road[];poses:Pose[]}|undefined;
+  // Depth first over the turnings. `ahead` = px from the joint to the end of the path.
+  const tries=[{path:known,ahead:dist(project(route.path[n],last),route.path[n].b),fork:0}];
+  for(let count=0;tries.length && count<8;count++){
+    let {path,ahead}=tries.pop()!;
+    while(ahead<cel){
+      const seen=new Set(path.map(t=>key(t.a)));
+      const next=onward(path.at(-1)!).filter(t=>!seen.has(key(t.b)));
+      if(!next.length)break;
+      for(const t of next.slice(1).reverse())tries.push({path:[...path,t],ahead:ahead+t.length,fork:ahead});
+      path=[...path,next[0]];
+      ahead+=next[0].length;
+    }
+    yield;
+    const vertices=[path[0].a,...path.map(e=>e.b)];
+    // Only the tail matters: cut a long first road, and a long last one, before resampling.
+    if(from===n && behind>170){const e=path[0], q=project(e,last);vertices[0]={x:mix(q.x,e.a.x,170/behind),y:mix(q.y,e.a.y,170/behind)};}
+    if(ahead>cel+60){const e=path.at(-1)!, t=Math.min(1,(ahead-cel-60)/e.length);vertices[vertices.length-1]={x:mix(e.b.x,e.a.x,t),y:mix(e.b.y,e.a.y,t)};}
+    const poses=torWozu(vertices);
+    let j=-1,d0=1.2;
+    for(let i=0;i<poses.length;i++){const d=dist(poses[i],last);if(d<d0 && Math.abs(angle(poses[i].yaw-last.yaw))<.2){d0=d;j=i;}}
+    if(j<0)continue;
+    // The nearest one may lie a touch behind the joint.
+    if(Math.sin(last.yaw)*(poses[j].x-last.x)+Math.cos(last.yaw)*(poses[j].y-last.y)<.3)j++;
+    const ok=miesciSie(city,tests,path,wokol,edges);
+    let end=j-1;
+    for(let i=j;i<poses.length;i+=3){
+      if((i-j)%9===0)yield;
+      if(!ok(poses[i]))break;
+      end=i;
+    }
+    if(end-j>(best?.poses.length??left+60))best={path,poses:poses.slice(j,end+1)};
+    if(best && end>=poses.length-3)break;
+    // Closed: turnings beyond that spot are no use.
+    while(tries.length && tries.at(-1)!.fork>(end-j)*U-20)tries.pop();
+  }
+  if(!best)return false;
+  const base=best.poses[0], step=last.step+1-base.step, wheels=base.wheels.map((d,k)=>last.wheels[k]+1-d);
+  route.poses.splice(at+1,left,...best.poses.map(p=>({...p,step:p.step+step,wheels:p.wheels.map((d,k)=>d+wheels[k])})));
+  route.path=best.path;
+  return true;
 }
 
 export function zaprzeg(route:Route, s:number, variant:number){
@@ -277,6 +377,7 @@ export class Karawany {
   readonly active:Cart[]=[];
   private anchor?:Point;
   private search?:ReturnType<typeof trasy>;
+  private further?:{route:Route; work:ReturnType<typeof przedluz>};
   private routes:Route[]=[];
   private timer=0;
   private elapsed=0;
@@ -296,7 +397,30 @@ export class Karawany {
     });
   }
 
+  /** Keeps road ahead of the wagon under way, a slice of work per tick, and drops what lies far behind it. */
+  private goOn(){
+    const w=this.active[0];
+    if(!w){this.further=undefined;return;}
+    const {route}=w;
+    if(this.further){
+      const item=this.further.work.next();
+      if(!item.done)return;
+      if(!item.value)route.end=true;
+      this.further=undefined;
+      return;
+    }
+    if(this.dirty && route.end){route.end=false;this.dirty=false;}
+    if(!route.end && route.poses.length-w.s<RUCH_ULICY.woz.zapas)
+      this.further={route,work:przedluz(this.host.city,route,this.host,w.s+90)};
+    const done=Math.floor(Math.min(...this.active.map(c=>c.s)))-60;
+    if(done>240){
+      route.poses.splice(0,done);
+      for(const c of this.active)c.s-=done;
+    }
+  }
+
   private plan(p:Point){
+    if(this.active.length && !this.search){this.goOn();return;}
     if(this.search){
       const item=this.search.next();
       if(item.done){this.routes=item.value;this.search=undefined;}
@@ -310,7 +434,8 @@ export class Karawany {
 
   private spawn(p:Point,r:number){
     if(!this.routes.length || this.active.length || this.timer>0)return;
-    const route=this.routes[this.pass%this.routes.length];
+    // A copy: the wagon's own road grows ahead of it and is forgotten behind it.
+    const plan=this.routes[this.pass%this.routes.length], route={...plan,poses:plan.poses.slice()};
     const {poses,seed,width}=route;
     let s=0;
     while(s+1<poses.length && dist(poses[s+1],p)>r+31)s++;
@@ -378,7 +503,7 @@ export class Karawany {
     const inView=dist(w,p)<r*Math.SQRT2+32 && p.level!==-1;
     const nose=naZiemi(0,17,w.yaw,U,w.steer), rear=naZiemi(0,-14,w.yaw,U);
     const seen=inView && (visible(w.x,w.y)||visible(w.x+nose.x,w.y+nose.y)||visible(w.x+rear.x,w.y+rear.y));
-    w.alpha=Math.min(1,Math.max(0,w.alpha+(seen?1:-1)*dt*7));
+    w.alpha=zmglij(w.alpha,seen,dt);
     if(!inView || (!seen && !w.alpha && w.img && w.view===q)){
       w.img?.setVisible(false); w.shadow?.setVisible(false);return;
     }
@@ -451,6 +576,6 @@ export class Karawany {
     while(this.active.length)this.remove(0);
     this.trim(0);
 
-    this.routes=[];this.search=undefined;
+    this.routes=[];this.search=undefined;this.further=undefined;
   }
 }

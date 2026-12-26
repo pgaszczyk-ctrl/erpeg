@@ -3,6 +3,11 @@ import { dlugosc, hash, trasaPrzyDrodze } from '../gen';
 export interface Kociol09 { x: number; y: number; pipeX: number; pipeY: number }
 export interface Rura09 { pts: number[]; seed: number; matowa?: boolean; kotly?: Kociol09[] }
 
+/** Po której stronie drogi biegnie rura (±1 = normalna (−dy, dx) razy znak), 0 = ta ulica nie ma rury. */
+export const stronaRury = (id: number) => (hash(id, 0, 932) > 0.3 ? 0 : hash(id, 1, 932) < 0.5 ? -1 : 1);
+/** Rodzaje dróg, przy których biegną rury. */
+export const DROGI_Z_RURA = ['minor', 'medium', 'service'];
+
 /** Whole selected streets, with underground breaks only where clearance is lost.
  * Station cadence follows the original route, never resets at obstacles/chunk edges.
  * Map scale is supplied by the caller: 500 real metres, not 500 screen pixels.
@@ -10,10 +15,10 @@ export interface Rura09 { pts: number[]; seed: number; matowa?: boolean; kotly?:
 export function ruryPrzyUlicy(road: number[], id: number, width: number,
   free: (x: number, y: number, radius?: number) => boolean, interval = 500 * 1.92,
   box?: { x0: number; y0: number; x1: number; y1: number }): Rura09[] {
-  if (hash(id, 0, 932) > 0.3) return [];
+  const side = stronaRury(id);
+  if (!side) return [];
   const length = dlugosc(road);
   if (length < 35) return [];
-  const side = hash(id, 1, 932) < 0.5 ? -1 : 1;
   const path = trasaPrzyDrodze(road, 6, length - 6, side * (width / 2 + 7));
   const out: Rura09[] = [];
   let run: number[] = [], kotly: Kociol09[] = [];

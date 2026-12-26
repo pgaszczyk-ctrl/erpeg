@@ -52,7 +52,7 @@ assert.equal(inv.bronDrugiejReki(),undefined);
 // Powers of the second weapon work in full (thunder sword in the left hand).
 gear.equip.bron='stalowy';gear.equip.dystans='gromowladny';
 assert(inv.efektBroni('pioruny'));assert.equal(inv.weaponEffect(),'pioruny');
-assert.equal(inv.zywiolBroni(),'piorun');assert(inv.lancuchBroni());
+assert.equal(inv.zywiolBroni(),undefined,'the blow itself stays physical');assert(inv.niesieZywiol('piorun'));assert(inv.lancuchBroni());
 gear.equip.bron='swietlisty';
 assert(inv.efektBroni('swiatlo')&&inv.efektBroni('pioruny'),'both powers');
 // Dragging onto the second hand.

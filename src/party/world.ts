@@ -22,7 +22,7 @@ const colour = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v
 const between = (v: unknown, min: number, max: number) => typeof v === 'number' && v >= min && v <= max;
 const shapes = new Set(('czaszka kopula skorzany kaszkiet spiczasta kapelusz korona cylinder kowbojski ' +
   'buzdygan wielki_miecz mlot topor lina miecz szabla galaz rozdzka kostur siekiera kilof luk kusza pistolet karabin ' +
-  'tarcza_okragla tarcza_herbowa kula ksiega kolczan zebra skora kolczuga szata plaszcz').split(' '));
+  'tarcza_okragla tarcza_herbowa kula ksiega kolczan zebra skora kolczuga szata plaszcz plyta').split(' '));
 
 /** Rebuild the subset used by portraits and walking frames. Never pass arbitrary
  * drawing options, poses, assets or dimensions from another client to the renderer. */

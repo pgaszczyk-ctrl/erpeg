@@ -10,7 +10,9 @@
 // ============================================================================
 
 import type { Przedmiot } from './przedmioty';
-import type { Odpornosci, Zywiol } from './zywioly';
+import type { Dodatki, Odpornosci, Zywiol, ZywiolMagiczny } from './zywioly';
+
+export type { ZywiolMagiczny };
 
 type Jezyk = 'pl' | 'en';
 interface Txt { pl: string; en: string }
@@ -40,12 +42,18 @@ export const WAGI_STOPNI = [75, 20, 5] as const;
 
 // ---------------------------------------------------------------- przyrostki broni: żywioł
 
-/** Udział obrażeń bazowych: [własne broni, żywioł]. Razem 100 / 105 / 110%: przewagę daje dobry żywioł na danego wroga, nie sam kolor. */
-export const UDZIALY: readonly (readonly [number, number])[] = [[0.8, 0.2], [0.75, 0.3], [0.7, 0.4]];
+/**
+ * Obrażenia DODANE do ciosu na stopniach 1–3, zawsze zakresem (właściciel, 24.12.2026): cios broni zostaje fizyczny,
+ * pod nim „Mróz +1–2”. Piorun ma większy rozrzut. Poziom i krzepa ich nie podnoszą.
+ */
+const ZAKRESY = [[1, 2], [2, 4], [3, 6]] as const, ZAKRESY_PIORUNA = [[1, 3], [1, 6], [1, 9]] as const;
+export const zakresDodatku = (z: ZywiolMagiczny, stopien: 1 | 2 | 3) => (z === 'piorun' ? ZAKRESY_PIORUNA : ZAKRESY)[stopien - 1];
+/** Od jakiego średniego ciosu broni (bez premii postaci) może wypaść stopień 1–3: na słabym mieczu +3–6 to byłoby ponad 50%. */
+export const STOPIEN_OD_CIOSU = [0, 12, 20] as const;
+const sredniCios = (p: Przedmiot) => (p.obrazenia ? (p.obrazenia[0] + p.obrazenia[1]) / 2 : 1 + 1.5 * p.moc);
 /** Siła efektu żywiołu (spowolnienie, porażenie, podpalenie) względem dzisiejszej esencji. */
 export const SILA_EFEKTU = [0.25, 0.4, 0.55] as const;
 
-export type ZywiolMagiczny = Exclude<Zywiol, 'fizyczny'>;
 export const PRZYROSTKI_ZYWIOLU: Record<ZywiolMagiczny, readonly [Txt, Txt, Txt]> = {
   mroz: [{ pl: 'chłodu', en: 'of Chill' }, { pl: 'mrozu', en: 'of Frost' }, { pl: 'zamieci', en: 'of the Blizzard' }],
   ogien: [{ pl: 'żaru', en: 'of Embers' }, { pl: 'ognia', en: 'of Fire' }, { pl: 'pożogi', en: 'of the Inferno' }],
@@ -53,6 +61,30 @@ export const PRZYROSTKI_ZYWIOLU: Record<ZywiolMagiczny, readonly [Txt, Txt, Txt]
   swiatlo: [{ pl: 'brzasku', en: 'of Dawn' }, { pl: 'światła', en: 'of Light' }, { pl: 'zenitu', en: 'of the Zenith' }],
   magia: [{ pl: 'szeptów', en: 'of Whispers' }, { pl: 'zaklęć', en: 'of Spells' }, { pl: 'tajemnic', en: 'of Mysteries' }],
 };
+
+/**
+ * Przyrostek z DWOMA żywiołami (właściciel, 24.12.2026: wulkaniczny, sztormu, islandzki; połączenia z magią są propozycją Claude'a).
+ * Też przyrostek, też jedna cecha: stoi po nazwie, więc przedrostek może być obok („Wampirzy krótki miecz islandzki”).
+ * Każdy z żywiołów daje tyle co na 1. stopniu, razem mniej więcej tyle co 2. stopień jednego żywiołu, i wypada na tych samych
+ * broniach co 2. stopień. W id zawsze ze stopniem 1: `stalowy~islandzki1`. `przymiotnik` = odmienia się z bronią.
+ */
+export const PARY_ZYWIOLOW: Record<string, { zywioly: readonly [ZywiolMagiczny, ZywiolMagiczny]; nazwa: Txt; przymiotnik?: true; przydomek: Txt }> = {
+  wulkaniczny: { zywioly: ['ogien', 'piorun'], nazwa: { pl: 'wulkaniczny', en: 'of the Volcano' }, przymiotnik: true, przydomek: { pl: 'Wulkaniczny', en: 'Volcanic' } },
+  sztorm: { zywioly: ['mroz', 'piorun'], nazwa: { pl: 'sztormu', en: 'of the Tempest' }, przydomek: { pl: 'Sztormowy', en: 'Tempestuous' } },
+  islandzki: { zywioly: ['mroz', 'ogien'], nazwa: { pl: 'islandzki', en: 'of Iceland' }, przymiotnik: true, przydomek: { pl: 'Islandzki', en: 'Icelandic' } },
+  zorza: { zywioly: ['mroz', 'magia'], nazwa: { pl: 'zorzy', en: 'of the Aurora' }, przydomek: { pl: 'Polarny', en: 'Polar' } },
+  feniks: { zywioly: ['ogien', 'magia'], nazwa: { pl: 'feniksa', en: 'of the Phoenix' }, przydomek: { pl: 'Odrodzony', en: 'Reborn' } },
+  eter: { zywioly: ['piorun', 'magia'], nazwa: { pl: 'eteru', en: 'of the Aether' }, przydomek: { pl: 'Eteryczny', en: 'Aetheric' } },
+};
+/** Jaka część przyrostków 2. stopnia wypada jako para żywiołów. */
+export const SZANSA_PARY = 0.35;
+/** Żywioły, które niesie przyrostek broni: jeden albo dwa; pusta lista = przyrostek pancerza. */
+export function zywiolyPrzyrostka(id?: string): readonly ZywiolMagiczny[] {
+  if (id === undefined) return [];
+  return ma(PRZYROSTKI_ZYWIOLU, id) ? [id as ZywiolMagiczny] : ma(PARY_ZYWIOLOW, id) ? PARY_ZYWIOLOW[id].zywioly : [];
+}
+/** Od jakiego średniego ciosu broni może wypaść ten przyrostek. */
+export const przyrostekOdCiosu = (s: { id: string; stopien: 1 | 2 | 3 }) => STOPIEN_OD_CIOSU[ma(PARY_ZYWIOLOW, s.id) ? 1 : s.stopien - 1];
 
 // ---------------------------------------------------------------- pozostałe cechy
 
@@ -66,7 +98,7 @@ interface Cecha {
   readonly efekt: Efekt;
   /** Wartość na stopniach 1–3; jednostka zależy od efektu (patrz opisEfektu). */
   readonly wartosci: readonly [number, number, number];
-  /** Tylko razem z przyrostkiem tego żywiołu (Pocałunek mrozu na mroźnej broni). */
+  /** Tylko z przyrostkiem, który niesie ten żywioł, także w parze (Pocałunek mrozu na mroźnej broni). */
   readonly zywiol?: ZywiolMagiczny;
 }
 
@@ -114,14 +146,14 @@ const PRZYDOMKI: Record<ZywiolMagiczny, Formy & { en: string }> = {
 // ---------------------------------------------------------------- zapis w id
 
 export interface Cechy {
-  /** Klucz PRZYROSTKI_ZYWIOLU (broń) albo PRZYROSTKI_PANCERZA. */
+  /** Klucz PRZYROSTKI_ZYWIOLU albo PARY_ZYWIOLOW (broń), albo PRZYROSTKI_PANCERZA. */
   przyrostek?: { id: string; stopien: 1 | 2 | 3 };
   przedrostek?: { id: string; stopien: 1 | 2 | 3 };
   moc?: string;
 }
 const ma = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const grupaPrzyrostka = (id: string): Grupa | null =>
-  ma(PRZYROSTKI_ZYWIOLU, id) ? 'bron' : ma(PRZYROSTKI_PANCERZA, id) ? 'pancerz' : null;
+  zywiolyPrzyrostka(id).length ? 'bron' : ma(PRZYROSTKI_PANCERZA, id) ? 'pancerz' : null;
 
 /** Jedna kolejność zapisu, żeby te same cechy zawsze dawały to samo id. */
 export function kodujId(baza: string, c: Cechy, nr = '') {
@@ -163,7 +195,8 @@ function cechyPoprawne({ przyrostek, przedrostek, moc }: Cechy) {
   const p = przedrostek && PRZEDROSTKI[przedrostek.id];
   const g = przyrostek && grupaPrzyrostka(przyrostek.id);
   if (p && g && p.grupa !== g) return false;
-  if (p?.zywiol && p.zywiol !== przyrostek?.id) return false;
+  if (p?.zywiol && !zywiolyPrzyrostka(przyrostek?.id).includes(p.zywiol)) return false;
+  if (przyrostek && ma(PARY_ZYWIOLOW, przyrostek.id) && przyrostek.stopien !== 1) return false;
   return !moc || (!!p && g === 'bron');
 }
 
@@ -176,7 +209,7 @@ export function kolorCech(c: Cechy): Kolor {
 
 export function grupaPrzedmiotu(p: Przedmiot): Grupa | null {
   // Nagrody (cena 0), narzędzia, szkło i rzeczy z własną mocą zostają, jakie są.
-  if (p.cena <= 0 || p.cenaDiamenty || p.fabularny || p.pojazd || p.pomoc || p.leczenie || p.narzedzie || p.szklany || p.efekt || p.zywiol) return null;
+  if (p.cena <= 0 || p.cenaDiamenty || p.fabularny || p.pojazd || p.pomoc || p.leczenie || p.narzedzie || p.szklany || p.efekt || p.zywiol || p.dodatki) return null;
   if (p.miejsce === 'bron') return 'bron';
   if (p.miejsce === 'zbroja' || p.miejsce === 'helm' || p.miejsce === 'buty') return 'pancerz';
   return p.miejsce === 'dystans' && !p.rodzaj ? 'pancerz' : null; // tarcze
@@ -217,7 +250,7 @@ export const IMIENNE: Record<string, { nazwa: Txt; opis: Txt }> = {
 
 const RODZAJE: [RegExp, Rodzaj][] = [
   [/\bbuty\b/i, 'mn'],
-  [/(szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
+  [/(peleryna|szabla|karabela|kusza|różdżka|zbroja|kolczuga|tarcza|czapka)/i, 'f'],
   [/(miecz|kijek|łuk|topór|młot|buzdygan|kamień|pistolet|kostur|hełm|kapelusz|dart|grot|płaszcz|kaftan|cloak|jerkin)/i, 'm'],
 ];
 export function rodzajNazwy(nazwa: string): Rodzaj | null {
@@ -230,42 +263,44 @@ const zMalej = (s: string) => (s === 'Rope Dart' ? s : s[0].toLowerCase() + s.sl
 /** Pełna nazwa; przy fiolecie najpierw nazwa własna. `bazowa` musi być w tym samym języku co `jezyk` (odmiana tylko po polsku). */
 export function nazwaMagiczna(bazowa: string, c: Cechy, jezyk: Jezyk = 'pl'): { nazwa: string; podpis?: string } {
   const nazwa = nazwaBezJakosci(bazowa);
-  const baza = jezyk === 'pl' && nazwa === 'Rope Dart' ? 'Grot na linie' : nazwa;
+  const baza = nazwa;
   const rodzaj = rodzajNazwy(baza) ?? 'm';
   const p = c.przedrostek && PRZEDROSTKI[c.przedrostek.id].nazwy[c.przedrostek.stopien - 1];
-  const s = c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
+  const para = c.przyrostek && ma(PARY_ZYWIOLOW, c.przyrostek.id) ? PARY_ZYWIOLOW[c.przyrostek.id] : undefined;
+  const s = para ? { ...para.nazwa, pl: para.przymiotnik ? odmien(para.nazwa.pl, rodzaj) : para.nazwa.pl }
+    : c.przyrostek && (PRZYROSTKI_ZYWIOLU[c.przyrostek.id as ZywiolMagiczny]?? PRZYROSTKI_PANCERZA[c.przyrostek.id].nazwy)[c.przyrostek.stopien - 1];
   const opisowa = [
     p ? `${jezyk === 'pl' ? odmien(p.pl, rodzaj) : p.en} ${zMalej(baza)}` : baza,
     s?.[jezyk],
   ].filter(Boolean).join(' ');
   if (!c.moc) return { nazwa: opisowa };
-  const m = MOCE[c.moc], z = PRZYDOMKI[c.przyrostek!.id as ZywiolMagiczny];
-  return { nazwa: `${jezyk === 'pl' ? z[m.rodzaj] : z.en} ${m.nazwa[jezyk]}`, podpis: opisowa };
+  const m = MOCE[c.moc];
+  const przydomek = para ? (jezyk === 'pl' ? odmien(para.przydomek.pl, m.rodzaj) : para.przydomek.en)
+    : PRZYDOMKI[c.przyrostek!.id as ZywiolMagiczny][jezyk === 'pl' ? m.rodzaj : 'en'];
+  return { nazwa: `${przydomek} ${m.nazwa[jezyk]}`, podpis: opisowa };
 }
 
 // ---------------------------------------------------------------- działanie
 
-/** Wkłady jednego trafienia jako ułamki rzutu. Bez przyrostka całość należy do żywiołu własnego broni. */
-export function wklady(c: Cechy, wlasny: Zywiol = 'fizyczny'): { zywiol: Zywiol; czesc: number }[] {
-  const s = c.przyrostek;
-  if (!s || !ma(PRZYROSTKI_ZYWIOLU, s.id)) return [{ zywiol: wlasny, czesc: 1 }];
-  const [baza, dodatek] = UDZIALY[s.stopien - 1];
-  if (s.id === wlasny) return [{ zywiol: wlasny, czesc: baza + dodatek }];
-  return [{ zywiol: wlasny, czesc: baza }, { zywiol: s.id as Zywiol, czesc: dodatek }];
+/** Żywioł albo dwa żywioły z przyrostka jako dodatek do ciosu (Przedmiot.dodatki). */
+export function dodatkiCech(c: Cechy): Dodatki | undefined {
+  const s = c.przyrostek, zywioly = zywiolyPrzyrostka(s?.id);
+  return zywioly.length ? Object.fromEntries(zywioly.map((z) => [z, zakresDodatku(z, s!.stopien)])) : undefined;
 }
+const sredniDodatek = (z: readonly [number, number]) => (z[0] + z[1]) / 2;
 
-/** Przybliżona siła przeciw jednemu zwykłemu wrogowi (1 = ten sam przedmiot bez cech). Do balansu, nie do gry. */
-export function szacunekSily(c: Cechy) {
+/** Przybliżona siła przeciw jednemu zwykłemu wrogowi (1 = ten sam przedmiot bez cech); `cios` = średni cios broni. Do balansu, nie do gry. */
+export function szacunekSily(c: Cechy, cios: number) {
   const p = c.przedrostek, v = p ? PRZEDROSTKI[p.id].wartosci[p.stopien - 1] / 100 : 0;
   const e = p && PRZEDROSTKI[p.id].efekt;
   const zPrzedrostka = e === 'tempo' ? v : e === 'mocnyCios' ? v * 0.35 : e === 'zadrapanie' ? v * 0.18 : e === 'celnosc' ? v * 0.5 : 0;
   const zMocy = { lancuch: 0.08, echo: 0.05, fala: 0.05, tchnienie: 0, taniec: 0.06, final: 0.05 }[c.moc ?? ''] ?? 0;
-  return wklady(c).reduce((s, w) => s + w.czesc, 0) * (1 + zPrzedrostka) * (1 + zMocy);
+  return poOporach(cios, c) / cios * (1 + zPrzedrostka) * (1 + zMocy);
 }
 
-/** Obrażenia po oporach celu. Każdy wkład mnoży się przez opór na swój własny żywioł. */
+/** Średnie obrażenia po oporach celu. Każdy dodatek mnoży się przez opór na swój własny żywioł. */
 export function poOporach(rzut: number, c: Cechy, opor?: Odpornosci, wlasny: Zywiol = 'fizyczny') {
-  return wklady(c, wlasny).reduce((suma, w) => suma + rzut * w.czesc * (opor?.[w.zywiol] ?? 1), 0);
+  return Object.entries(dodatkiCech(c) ?? {}).reduce((suma, [z, zakres]) => suma + sredniDodatek(zakres) * (opor?.[z as Zywiol] ?? 1), rzut * (opor?.[wlasny] ?? 1));
 }
 
 export const ODSTEP_WYSYSANIA_MS = 2000;
@@ -313,15 +348,25 @@ export function opisEfektu(efekt: Efekt, n: number, jezyk: Jezyk = 'pl'): string
   return t[efekt][jezyk];
 }
 
-/** Wiersze na kartę przedmiotu. */
-export function opisCech(c: Cechy, zywioly: Record<Zywiol, { nazwa: string }>, jezyk: Jezyk = 'pl', wlasny: Zywiol = 'fizyczny'): string[] {
+/** Część trafienia, którą zadaje sama moc (reszta mocy nie rani). */
+const OBRAZENIA_MOCY: Record<string, number> = { lancuch: 0.4, echo: 0.5, fala: 0.25, taniec: 0.5 };
+
+/**
+ * Wiersze na kartę przedmiotu. `cios` = zakres jednego trafienia tej postaci: wtedy zamiast samych procentów widać
+ * obrażenia (właściciel, 24.12.2026: sama nazwa mocy ani procent nie daje poczucia skali).
+ */
+export function opisCech(c: Cechy, zywioly: Record<Zywiol, { nazwa: string }>, jezyk: Jezyk = 'pl', cios?: readonly [number, number]): string[] {
   const out: string[] = [];
+  const ile = (czesc: number) => {
+    const [a, b] = cios!.map((v) => Math.round(v * czesc));
+    return a === b ? String(Math.max(1, a)) : `${a}–${b}`;
+  };
   const s = c.przyrostek, p = c.przedrostek;
-  if (s && ma(PRZYROSTKI_ZYWIOLU, s.id))
-    out.push(wklady(c, wlasny).map((w) => `${zywioly[w.zywiol].nazwa} ${Math.round(w.czesc * 100)}%`).join(' + '));
+  const plus = dodatkiCech(c);
+  if (plus) out.push(...Object.entries(plus).map(([z, [min, max]]) => `${zywioly[z as Zywiol].nazwa} +${min}–${max}`));
   else if (s) out.push(opisEfektu(PRZYROSTKI_PANCERZA[s.id].efekt, PRZYROSTKI_PANCERZA[s.id].wartosci[s.stopien - 1], jezyk));
   if (p) out.push(opisEfektu(PRZEDROSTKI[p.id].efekt, PRZEDROSTKI[p.id].wartosci[p.stopien - 1], jezyk));
-  if (c.moc) out.push(MOCE[c.moc].opis[jezyk]);
+  if (c.moc) out.push(MOCE[c.moc].opis[jezyk] + (cios && OBRAZENIA_MOCY[c.moc] ? ` (${ile(OBRAZENIA_MOCY[c.moc])})` : ''));
   return out;
 }
 
@@ -335,8 +380,10 @@ export function zlozPrzedmiot(bazowy: Przedmiot, c: Cechy, jezyk: Jezyk = 'pl', 
     return (p && PRZEDROSTKI[p.id].efekt === e ? PRZEDROSTKI[p.id].wartosci[p.stopien - 1] : 0)
       + (s && PRZYROSTKI_PANCERZA[s.id]?.efekt === e ? PRZYROSTKI_PANCERZA[s.id].wartosci[s.stopien - 1] : 0);
   };
+  const dodatki = dodatkiCech(c);
   return {
     ...bazowy,
+    ...(dodatki ? { dodatki, silaDodatkow: SILA_EFEKTU[c.przyrostek!.stopien - 1] } : {}),
     id: kodujId(bazowy.id, c),
     baza: bazowy.baza ?? bazowy.id, // obrazek i wygląd na postaci
     nazwa: label.nazwa,
@@ -398,11 +445,11 @@ export function losujCechy(p: Przedmiot, zrodlo: ZrodloLupu, wrog: number, posta
   if (!grupa) return {};
   const kolor = losujKolor(zrodlo, wrog, postac, los);
   if (kolor === 'zloty') return null;
-  return cechyO(grupa, Math.min(KOLORY[kolor].cech, grupa === 'bron' ? 3 : 2), wrog, los); // fiolet na razie tylko na broni
+  return cechyO(grupa, Math.min(KOLORY[kolor].cech, grupa === 'bron' ? 3 : 2), wrog, los, sredniCios(p)); // fiolet na razie tylko na broni
 }
 
-/** Dokładnie `ile` cech. Osobno od szans koloru, żeby panel i misje mogły zamówić konkretny kolor. */
-export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => number = Math.random): Cechy {
+/** Dokładnie `ile` cech. Osobno od szans koloru, żeby panel i misje mogły zamówić konkretny kolor. `cios` = średni cios broni (STOPIEN_OD_CIOSU). */
+export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => number = Math.random, cios = Infinity): Cechy {
   const wybierz = <T>(t: readonly T[]) => t[Math.min(t.length - 1, Math.floor(los() * t.length))];
   const maks = Math.max(1, STOPIEN_OD_POZIOMU.filter((od) => poziomLupu(wrog) >= od).length);
   const stopien = () => {
@@ -415,8 +462,10 @@ export function cechyO(grupa: Grupa, ile: number, wrog: number, los: () => numbe
   if (ile <= 0) return c;
   const samPrzedrostek = ile === 1 && los() < 0.5;
   if (!samPrzedrostek) c.przyrostek = { id: wybierz(Object.keys(grupa === 'bron' ? PRZYROSTKI_ZYWIOLU : PRZYROSTKI_PANCERZA)), stopien: stopien() };
+  if (c.przyrostek && grupa === 'bron') c.przyrostek.stopien = Math.min(c.przyrostek.stopien, STOPIEN_OD_CIOSU.filter((od) => cios >= od).length) as 1 | 2 | 3;
+  if (c.przyrostek?.stopien === 2 && grupa === 'bron' && los() < SZANSA_PARY) c.przyrostek = { id: wybierz(Object.keys(PARY_ZYWIOLOW)), stopien: 1 };
   if (samPrzedrostek || ile >= 2) {
-    const pula = Object.keys(PRZEDROSTKI).filter((k) => PRZEDROSTKI[k].grupa === grupa && (!PRZEDROSTKI[k].zywiol || PRZEDROSTKI[k].zywiol === c.przyrostek?.id));
+    const pula = Object.keys(PRZEDROSTKI).filter((k) => PRZEDROSTKI[k].grupa === grupa && (!PRZEDROSTKI[k].zywiol || zywiolyPrzyrostka(c.przyrostek?.id).includes(PRZEDROSTKI[k].zywiol!)));
     c.przedrostek = { id: wybierz(pula), stopien: stopien() };
   }
   if (ile >= 3 && grupa === 'bron') c.moc = wybierz(Object.keys(MOCE));

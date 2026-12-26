@@ -1,6 +1,7 @@
 import { stan, oznacz, zaplacono } from './pamiec';
 import { punkt } from './rozliczenie';
 import { PX_PER_M as M, type CityMap } from '../map/CityMap';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { wZakazanym } from '../miejsca/profil';
 import { tenSamSwiat } from '../map/sektory';
@@ -87,7 +88,7 @@ function przechodnie(city: CityMap, x: number, y: number, wolne?: Otoczenie['wol
 export function stanowisko(city: CityMap, x: number, y: number, wolne?: Otoczenie['wolne']) {
   return city.ready({ x0:x-4, y0:y-4, x1:x+4, y1:y+4 }) &&
     city.isFree(x,y,4,4) && przechodnie(city,x,y,wolne) &&
-    !wZakazanym(city,x,y) && !punktPamieci(city,x,y) &&
+    !wZakazanym(city,x,y) && !punktPamieci(city,x,y) && !przyDuzymCudzie(city,x,y) &&
     !city.places.some(p => Math.abs(p.door.x-x)<5*M && Math.hypot(p.door.x-x,p.door.y-y)<5*M);
 }
 

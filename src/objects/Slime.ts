@@ -28,8 +28,16 @@ export interface TrafienieFx {
   /** A crushing blow (WALKA.miazdzacy): this share of the life left after the blow goes too. */
   miazdzenie?: number;
   rana?: boolean;
+  /** Which special attack this hit belongs to: the party's server counts it itself (docs/sql/party_ataki.sql).
+   *  `rzut` = one use of it, `czesc` = the fireball's burst (1) or the jump of chain lightning (1…3). */
+  specjal?: { id: IdSpecjalu; rzut: string; czesc?: number };
+  /** A weaker ordinary shot (a tired archer): this share of the full one. */
+  udzial?: number;
 }
+/** A blow with the bow or wand itself and chain lightning are not on the special button, but the server knows them by name too. */
+export type IdSpecjalu = IdUmiejetnosci | 'kolba' | 'lancuch';
 export interface Trafienie { cel: Slime; x: number; y: number; zX: number; zY: number; ile: number; zabity: boolean; fx: TrafienieFx }
+import type { IdUmiejetnosci } from '../content/umiejetnosci';
 import { live } from '../walka/live';
 import { bezPajakow } from '../ustawieniaGracza';
 import { TEX, HERO_DIRS } from '../art';
@@ -119,6 +127,11 @@ export const ENEMY_KINDS: Record<RodzajWroga, EnemyKind> = {
   sep: { get name() { return tx('Sęp szaropióry', 'Grey vulture'); }, hp: 16, wanderSpeed: 12, chaseSpeed: 34, sightRange: 110, loseRange: 190, scale: 1, damage: 3, exp: 16 },
   sniezny_wilk: { get name() { return tx('Śnieżny wilk', 'Snow wolf'); }, hp: 12, wanderSpeed: 12, chaseSpeed: 36, sightRange: 90, loseRange: 160, scale: 1, damage: 2, exp: 12 },
   waz_pnaczowy: { get name() { return tx('Wąż pnączowy', 'Vine snake'); }, hp: 18, wanderSpeed: 10, chaseSpeed: 32, sightRange: 80, loseRange: 140, scale: 0.95, damage: 3, exp: 20 },
+  malpolud: { get name() { return tx('Małpolud', 'Apefolk warrior'); }, hp: 28, wanderSpeed: 11, chaseSpeed: 32, sightRange: 90, loseRange: 160, scale: 1.15, damage: 3, exp: 24 },
+  malpolud_miotacz: { get name() { return tx('Miotacz kokosów', 'Coconut thrower'); }, hp: 20, wanderSpeed: 10, chaseSpeed: 28, sightRange: 100, loseRange: 180, scale: 1.05, damage: 2, exp: 22 },
+  stary_malpolud: { get name() { return tx('Srebrnogrzbiety wódz', 'Silverback chief'); }, hp: 120, wanderSpeed: 8, chaseSpeed: 26, sightRange: 120, loseRange: 210, scale: 1.8, damage: 6, exp: 100 },
+  chupacabra: { get name() { return tx('Chupacabra', 'Chupacabra'); }, hp: 22, wanderSpeed: 14, chaseSpeed: 42, sightRange: 90, loseRange: 170, scale: 1.05, damage: 3, exp: 24 },
+  stara_chupacabra: { get name() { return tx('Matka chupacabr', 'Chupacabra matriarch'); }, hp: 80, wanderSpeed: 12, chaseSpeed: 38, sightRange: 120, loseRange: 210, scale: 1.7, damage: 5, exp: 75 },
   trzcinowy_lowca: { get name() { return tx('Trzcinowy łowca', 'Reed stalker'); }, hp: 40, wanderSpeed: 8, chaseSpeed: 26, sightRange: 80, loseRange: 140, scale: 1.35, damage: 4, exp: 36 },
   krab_brzegowy: { get name() { return tx('Krab brzegowy', 'Shore crab'); }, hp: 22, wanderSpeed: 10, chaseSpeed: 26, sightRange: 70, loseRange: 130, scale: 1, damage: 3, exp: 18 },
   szronowy_upior: { get name() { return tx('Szronowy upiór', 'Frost wraith'); }, hp: 50, wanderSpeed: 6, chaseSpeed: 20, sightRange: 80, loseRange: 140, scale: 1.2, damage: 4, exp: 48 },
@@ -243,6 +256,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
   atakMnoz = 1;
   unieruchomionyDo = 0;
   ochronaDo = 0;
+  /** In a party the server decides who is slowed, held or stunned (party/surface.ts); own hits only light fires. */
+  skutkiSerwera = false;
   /** Walking speed share now (1 = normal, 0 = held in ice). */
   mnoznikRuchu(now: number) {
     if (now < this.unieruchomionyDo) return 0;
@@ -486,10 +501,12 @@ export class Slime extends Phaser.GameObjects.Sprite {
   private pasek?: Phaser.GameObjects.Graphics;
   private updatePasek(time: number) {
     if (!this.trafiony) this.hpMax = Math.max(1, this.hp);
-    const show = time < this.walkaDo && !this.isDead && this.udzialZycia > 0 && this.visible && !this.inAir && this.alpha > 0.3;
+    // Untouched creatures show no bar: the HUD's target plate has it.
+    const trening = this.segmentyTreningu !== undefined;
+    const show = time < this.walkaDo && !this.isDead && this.udzialZycia > 0 && (trening || this.udzialZycia < 1) && this.visible && !this.inAir && this.alpha > 0.3;
     if (!show) { this.podpis?.setVisible(false); return; }
     if (!this.pasek) {
-      this.pasek = this.scene.add.graphics().setAlpha(0.5);
+      this.pasek = this.scene.add.graphics().setAlpha(0.7);
       this.podpis = this.scene.add.container(this.x, this.y, [this.pasek]).setDepth(1_000_100);
       this.podpis.setData('nadGlowa', this);
       this.once(Phaser.GameObjects.Events.DESTROY, () => this.podpis?.destroy());
@@ -498,9 +515,9 @@ export class Slime extends Phaser.GameObjects.Sprite {
     const top = -Math.max(10, this.wysokoscChibi ? this.wysokoscChibi * .62 * POWIEKSZENIE_3D : this.displayHeight * (this.hd ? .62 : .7));
     // Keep the anchor above the head, even when the camera zooms in.
     const zoom = this.scene.cameras.main.zoomX / OSTROSC;
-    const w = Math.max(22, Math.min(42, (this.wysokoscChibi || this.displayWidth) * zoom * .48));
+    const w = Math.max(20, Math.min(36, (this.wysokoscChibi || this.displayWidth) * zoom * .42));
     const g = this.pasek.clear().setPosition(0, Math.round(top)).setScale(1 / zoom);
-    rysujPasekHp(g, 0, 0, Math.round(w), this.udzialZycia, this.kolorZycia, 0, this.segmentyTreningu !== undefined, true);
+    rysujPasekHp(g, 0, 0, Math.round(w), this.udzialZycia, this.kolorZycia, 0, trening, true, !trening);
   }
 
   private updateShadow() {
@@ -684,8 +701,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
       if (comicHud) comicBurst(this.scene,this.x,this.y,'hit',amount,{nad:14,mocny:f.mocny,krytyk:f.krytyk});
       if (!fx.podpalenie && !fx.rana) {
         this.scene.events.emit('trafienie', {cel:this,x:this.x,y:this.y,zX:from.x,zY:from.y,ile:amount,zabity:this.isDead,fx:f} satisfies Trafienie);
-        if (!this.isDead && fx.bohater) zastosujEfekty(wynik,amount,!!this.obronaFali,(zywiol,ile)=>
-          this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,now:this.scene.time.now}));
+        if (!this.isDead && fx.bohater) zastosujEfekty(wynik,amount,!!this.obronaFali,(zywiol,ile,sila)=>
+          this.scene.events.emit('efekt-zywiolu',{cel:this,zywiol,mocny:!!fx.mocny,ile,sila,now:this.scene.time.now}));
       }
     })) return false;
     if (leech && applied>0) events.emit('direct-leech',leech,applied);
@@ -716,8 +733,8 @@ export class Slime extends Phaser.GameObjects.Sprite {
     if (applied > 0 && !fx.podpalenie && !fx.rana) this.scene.events.emit('trafienie', { cel: this, x: this.x, y: this.y, zX: from.x, zY: from.y, ile: applied, zabity: this.isDead, fx } satisfies Trafienie);
     if (applied > 0 && !this.isDead) this.odchyl(from, !!(fx.mocny || fx.krytyk));
     if (!this.isDead && fx.bohater && !fx.podpalenie && !fx.rana)
-      zastosujEfekty(wynik, applied, !!this.obronaFali, (zywiol, ile) =>
-        this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile, now }));
+      zastosujEfekty(wynik, applied, !!this.obronaFali, (zywiol, ile, sila) =>
+        this.scene.events.emit('efekt-zywiolu', { cel: this, zywiol, mocny: !!fx.mocny, ile, sila, now }));
     if (!fx.podpalenie && !fx.rana) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL); // a burn tick doesn't flash
     if (!fx.podpalenie && !fx.rana) this.scene.time.delayedCall(90, () => {
       this.setTintMode(Phaser.TintModes.MULTIPLY).clearTint();

@@ -5,7 +5,7 @@ import { tx } from './i18n';
 // adds 0.001. The test server (exp-lore.app/test/) is built from the newest
 // code with VITE_TEST=1 and says so on screen.
 
-export const WERSJA = '1.155';
+export const WERSJA = '1.156';
 
 /** Built for the test server? */
 export const TEST = import.meta.env.VITE_TEST === '1';
@@ -14,8 +14,9 @@ declare const __BUILD__: string;
 /** Commit and build time (UTC), put in by vite.config.ts. */
 export const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : '';
 
-/** The test server runs what will become the next release: WERSJA + 0.001 (the number itself changes only on release). */
-export const WERSJA_TEST = (Number(WERSJA) + 0.001).toFixed(3);
+/** A simultaneous release shows the same version on both servers. Further test builds preview the next version. */
+declare const __WSPOLNE_WYDANIE__: boolean;
+export const WERSJA_TEST = typeof __WSPOLNE_WYDANIE__ !== 'undefined' && __WSPOLNE_WYDANIE__ ? WERSJA : (Number(WERSJA) + 0.001).toFixed(3);
 
 export const wersjaNapis = () => (TEST ? `🧪 ${tx('SERWER TESTOWY', 'TEST SERVER')} · ${tx('wersja', 'version')} ${WERSJA_TEST}-test (${BUILD})` : `${tx('wersja', 'version')} ${WERSJA}`);
 

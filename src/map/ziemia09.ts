@@ -1,3 +1,6 @@
+import { profilFlory, type ProfilFlory } from '../content/flora';
+import type { FloraZlecenia } from './flora';
+import type { Runo } from '../gen/runo';
 import { pobocza, okruchy } from '../gen/pobocza';
 import { skarpy, zachowajDrzewo, type profil } from './skarpy';
 import { rotate, ring } from './obrot';
@@ -16,10 +19,13 @@ import { wyposazPeron, type Peron09 } from './dworzec09';
 import { stragany } from './targ09';
 import { pasyPola, uprawaPasa, malujPas, type Sprite, type DoZebrania } from '../gen';
 import { malujMozaike, naMozaice, type Mozaika09 } from './mozaika09';
-import { malujGroby } from './groby09';
+import { grobyW, KROK_KATA } from './groby09';
+import { polozPlyte, rysujSprzet, sladSprzetu, type Sprzet } from './sprzetyZiemia';
 import { malujSiedlisko } from '../siedliska/ziemia';
 import { wWielokacie, odlegloscOdObrysu } from '../siedliska/kolizje';
 import type { Siedlisko } from '../siedliska/typy';
+import { malujTerenWejscia, przyWejsciu, rysujWejscie, type RysunekWejscia, type WejscieMapy } from '../loch/wejscieBryla';
+import { wPolanie, type Polana } from './polana';
 import { stylPoId } from '../content/styleRegionow';
 import { brudWokol, type Zaniedbanie } from '../gen/przejete';
 import { PRZEJETE } from '../content/przejete';
@@ -38,7 +44,7 @@ export const RODZAJE: Rodzaj09[] = [
   'trawa', 'laka', 'park', 'las_lisciasty', 'las_iglasty', 'bruk', 'chodnik', 'plac', 'droga', 'piasek', 'woda',
   'pole_orka', 'pole_zboze', 'zarosla', 'parking', 'cmentarz', 'mokradlo', 'skala', 'tory', 'peron', 'targ', 'klepisko', 'bloto', 'plycizna',
   // Not drawn on the kind canvas: cobbles outside built-up land become 'trakt' in the worker (zabudowa).
-  'trakt', 'sad',
+  'trakt', 'sad', 'gola', 'lod',
 ];
 const SAD_ID = RODZAJE.indexOf('sad');
 const BRUK_ID = RODZAJE.indexOf('bruk'), TRAKT_ID = RODZAJE.indexOf('trakt');
@@ -84,6 +90,10 @@ export interface Zlecenie {
   profil?: ReturnType<typeof profil>;
   /** Climate style id of the chunk's place (content/styleRegionow.ts): trees by climate. */
   klimat?: string;
+  /** Between the tropics (dzungla.ts): the trees are tropical whatever the building style. */
+  tropik?: boolean;
+  /** Region przyrodniczy (map/flora.ts); brak = mapy Lublina i miasteczek, wszystko jak dotąd. */
+  flora?: FloraZlecenia;
   /** World maps, only near a sector's line: which sectors plant here (drzewa09.ts SektorDrzew). */
   sektory?: SektorDrzew[];
   /** Keep old footprints for nature placement; omit only old building artwork/shadows. */
@@ -125,6 +135,12 @@ export interface Zlecenie {
   pora?: 'wiosna' | 'lato' | 'jesien' | 'zima';
   /** Siedliska sięgające kawałka (px generatora, siedliska/ziemia.ts doGeneratora): cienie, palenisko, bez drzew w obrysie. */
   siedliska?: Siedlisko[];
+  /** Wejścia do jaskiń i katakumb przy kawałku: ziemia, rumosz i cień pod bryłą, bez drzew i grobów w tym miejscu. */
+  wejscia?: WejscieMapy[];
+  /** Sama ziemia (z porą roku i śniegiem), bez grobów, drzew i budynków: barwi trawę na kopcu wejścia. */
+  tylkoZiemia?: boolean;
+  /** Miejsca bez drzew (wypożyczalnie; px generatora). */
+  polany?: Polana[];
   /**
    * Built-up land (CityMap.zabudowa) on a grid of `b` gen px, w × h corners from (x0, y0) gen px, 0..255: low = between
    * towns, where streets are 'trakt' (rutted cart road) instead of cobbles and grass grows tall. Missing = all town.
@@ -427,7 +443,7 @@ function malujPerony(o: Obraz, ids: Uint8Array, S: number, X0: number, Y0: numbe
  * `ids`: mapa rodzajów S×S (indeksy RODZAJE), lewy-górny róg = (X0 − MARGINES, Y0 − MARGINES) w px generatora.
  * Zwraca piksele N×N (RGBA w kolejności bajtów ImageData).
  */
-export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; okna: Okno[] } {
+export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para: [number, number][]; fale: [number, number][]; zbior: DoZebrania[]; wyrzuty: ZrodloPary[]; okna: Okno[]; sprzety: Sprzet[] } {
   const { ids, S, X0, Y0, N } = z;
   // Built-up land: streets outside towns become cart roads ('trakt'), grass there grows tall (owner, 29 Nov 2026).
   const zb = z.zabudowa;
@@ -461,15 +477,24 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     return r === 'sad' ? 'laka' : r === 'peron' ? 'chodnik' : r === 'targ' ? 'plac' : r;
   };
   const obraz = nowy(N, N);
-  const opPodloza = { klimat: z.klimat, odl, miasto };
+  const profilW = florystyka(z.flora);
+  const dzungla = profilW ? !!profilFlory(typeof z.flora!.ids === 'number' ? z.flora!.ids : z.flora!.ids.v[0]).dzungla : !!z.tropik && z.klimat !== 'suchy';
+  const opPodloza = { klimat: z.klimat, odl, miasto, dzungla, flora: profilW && { w: profilW, mech: z.flora!.mech, gola: z.flora!.gola, barwy: z.flora!.barwy } };
   malujPodloze(obraz, X0, Y0, rodzajW, undefined, opPodloza);
   okruchy(obraz, X0, Y0, rodzajW);
   if (droga) ozdobyBruku(obraz, X0, Y0, z.klimat, (x, y) => rodzajW(x, y) === 'bruk', odl);
-  const trzciny = malujWode(obraz, X0, Y0, rodzajW);
-  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto)) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0);
+  const trzciny = malujWode(obraz, X0, Y0, rodzajW, profilW && ((x, y) => profilW(x, y).plaza));
+  for (const k of posiejRuno(X0, Y0, N, N, rodzajW, miasto, profilW ? (x, y) => !!profilW(x, y).dzungla : dzungla, profilW && ((x, y) => profilW(x, y).runi), profilW && dodatekRegionu(profilW))) runo(obraz, k.x - X0, k.y - Y0, k.rodzaj, k.seed, 0, k.odm);
   for (const [x, y] of trzciny) runo(obraz, x - X0, y - Y0, 'trzcina', (hash(x, y, 77) * 1e6) | 0, 0);
   // Cmentarze: rzędy grobów (bez nich wyglądały jak park).
-  malujGroby(obraz, X0, Y0, N, rodzajW);
+  const wejscia = z.wejscia ?? [];
+  // Stojące kamienie i inne bryły odsyła jako listę (stawia je Sprzety.ts), w ziemi zostają płyty i cienie.
+  const sprzety: Sprzet[] = [], postaw = (s: Sprzet) => { sprzety.push(s); };
+  if (!z.tylkoZiemia) for (const g of grobyW(X0 - 20, Y0 - 20, X0 + N + 9, Y0 + N + 6, wejscia.length ? (x, y) => { const r = rodzajW(x, y); return r === 'cmentarz' && wejscia.some((w) => przyWejsciu(w, x, y, -4)) ? 'park' : r; } : rodzajW)) {
+    const kat = g.kat * KROK_KATA;
+    if (g.plyta) { const p: Sprzet = { x: g.x, y: g.y, typ: g.plyta, kat, seed: g.seed }; sladSprzetu(obraz, X0, Y0, p, z.slonce); polozPlyte(obraz, X0, Y0, p); }
+    if (g.kamien) postaw({ x: g.x, y: g.y, typ: g.kamien, kat, seed: g.seed });
+  }
   // Pora roku: trawa, łąki i runo wiosną świeże, jesienią żółkną, zimą przyschnięte (pola mają własny miesiąc).
   if (z.pora) poraNaZiemi(obraz, X0, Y0, rodzajW, z.pora);
   // Pola uprawne: całe obsiane pasami (uprawa wg pasa i miesiąca), część warzyw dojrzała do zebrania.
@@ -482,13 +507,14 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
       if (q.x >= X0 && q.y >= Y0 && q.x < X0 + N && q.y < Y0 + N) zbior.push(q);
   }
   // Roadside bits by cart roads (boulders, a bit of fence, a trough, a hay feeder), over grass and fields.
-  if (zb) ozdobyTraktu(obraz, X0, Y0, rodzajW, z.klimat);
+  if (zb) ozdobyTraktu(X0, Y0, N, rodzajW, postaw, z.klimat);
   // Tory: podsypka, podkłady, szyny (generator), potem perony na wierzchu (płyty z jasną krawędzią i żółtą linią).
   const wodaPod = (x: number, y: number) => {
     const i = x - X0 + MARGINES, j = y - Y0 + MARGINES;
     return i >= 0 && j >= 0 && i < S && j < S && RODZAJE[ids[j * S + i]] === 'woda';
   };
   for (const sd of z.siedliska ?? []) malujSiedlisko(obraz, X0, Y0, sd, rodzajW);
+  for (const w of wejscia) malujTerenWejscia(obraz, X0, Y0, w, z.slonce, rodzajW);
   for (const mz of z.mozaiki ?? []) malujMozaike(obraz, X0, Y0, N, mz);
   for (const t of z.tramwaje ?? []) koleiny(obraz, t, X0, Y0);
   for (const t of z.tory) tor(obraz, t, X0, Y0, wodaPod);
@@ -506,7 +532,7 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     }
     malujMost(obraz, m, X0, Y0, wodaPod);
   }
-  stragany(obraz, X0, Y0, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
+  if (!z.tylkoZiemia) stragany(obraz, X0, Y0, postaw, (x, y) => { const i = x - X0 + MARGINES, j = y - Y0 + MARGINES; return i >= 0 && j >= 0 && i < S && j < S && ids[j * S + i] === TARG_ID && !(z.mozaiki ?? []).some((m) => naMozaice(m, x, y, 30)); });
   // Zajęte budynki (właściciel 6.12.2026): błoto/popiół, gruz i śmieci dookoła (też na podwórkach), pod budynkami i drzewami.
   for (const b of z.budynki) {
     if (!b.przejety) continue;
@@ -535,15 +561,17 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   }
   if (z.szron) oszronPodloze(obraz, X0, Y0, rodzajW, z.szron);
   // Light the snow too. On steep faces snow stays on shelves and in cracks.
-  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW);
+  if (z.profil) skarpy(z.profil, obraz.px, N, X0, Y0, rodzajW, dzungla || !!profilW, z.flora?.barwy.j);
   const para: [number, number][] = [];
+  if (z.tylkoZiemia) return { px: obraz.px, drzewa: [], para, fale: [], zbior, wyrzuty: [], okna: [], sprzety: [] };
   for (const r of z.rury ?? []) {
     const steam = rurociagWzdluz(obraz, r.pts, X0, Y0, r.seed, 'ziemia', 'ziemia', true, r.matowa);
-    for (const k of r.kotly ?? []) steam.push(malujKociol(obraz, X0, Y0, k));
+    for (const k of r.kotly ?? []) steam.push(malujKociol(obraz, X0, Y0, k, postaw));
     for (const q of steam)
       if (q[0]>=X0 && q[1]>=Y0 && q[0]<X0+N && q[1]<Y0+N) para.push(q);
   }
-  for (const p of z.perony) for (const q of wyposazPeron(obraz, X0, Y0, p)) if (q[0] >= X0 && q[1] >= Y0 && q[0] < X0 + N && q[1] < Y0 + N) para.push(q);
+  for (const p of z.perony) for (const q of wyposazPeron(obraz, X0, Y0, p, postaw)) if (q[0] >= X0 && q[1] >= Y0 && q[0] < X0 + N && q[1] < Y0 + N) para.push(q);
+  for (const s of sprzety) sladSprzetu(obraz, X0, Y0, s, z.slonce);
   // Drzewa: pnie z okolicy kawałka (korona wysoka, więc też z pasa poniżej), w kawałku tylko te, których podstawa jest w nim.
   const ramki = z.budynki.map((b) => {
     let a = Infinity, c = Infinity, e = -Infinity, f = -Infinity;
@@ -581,11 +609,13 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
   // Wielkie obozy (placki): w środku zostaje co trzecie drzewo między wydeptanymi plackami (klepisko i tak go nie ma).
   const wSiedlisku = (x: number, y: number) => sdl.some((q) => x > q.ramka.x0 - 20 && x < q.ramka.x1 + 20 && y > q.ramka.y0 - 20 && y < q.ramka.y1 + 20 &&
     (odlegloscOdObrysu(q.obrys, x, y) < 16 || (wWielokacie(q.obrys, x, y) && hash(x >> 3, y >> 3, 4417) >= (q.placki ? 0.33 : q.drzewa ?? 0))));
-  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, z.klimat ?? 'umiarkowany', (x, y) =>
-    !wObrysie(x, y) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
-    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory);
+  // Tropiki mają własne gatunki (drzewa09.ts), poza pustynią i półpustynią.
+  const klimatDrzew = !dzungla ? z.klimat ?? 'umiarkowany' : z.klimat === 'afryka' ? 'tropik-afryka' : 'tropik';
+  const wszystkieDrzewa = rozstawDrzewa(X0 - 48, Y0 - 8, N + 96, N + 96, rodzajDrzew, klimatDrzew, (x, y) =>
+    !wObrysie(x, y) && !(wejscia.length && wejscia.some((w) => przyWejsciu(w, x, y))) && !z.polany?.some((p) => wPolanie(p, x, y)) && !(sdl.length && wSiedlisku(x, y)) && ![[OD_SCIAN, 0], [-OD_SCIAN, 0], [0, OD_SCIAN], [0, -OD_SCIAN], [0, -2 * OD_SCIAN], [OD_SCIAN, -OD_SCIAN], [-OD_SCIAN, -OD_SCIAN]].some(([dx, dy]) => wObrysie(x + dx, y + dy)),
+    (x, y) => ids2[(y - Y0 + MARGINES) * S + x - X0 + MARGINES] === SAD_ID, z.sektory, profilW);
   const profile=z.profil;
-  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const))) : wszystkieDrzewa;
+  const drzewa=profile ? wszystkieDrzewa.filter(t=>t.c || t.o==='sad' || zachowajDrzewo(profile,t.x-X0,t.y-Y0,...(t.z??[t.x,t.y] as const),dzungla?0.45:1)) : wszystkieDrzewa;
   const sciete = new Set(z.sciete);
   const wyrzuty: ZrodloPary[] = [], okna: Okno[] = [];
   if (z.budynki.length || drzewa.length) malujBudynki(obraz, X0, Y0, z.budynki, drzewa, z.noc, sciete, z.miasto ?? 'srednie', wyrzuty, okna, z.hideArchitecture, z.pora === 'zima', z.slonce, z.osobnePnie);
@@ -598,8 +628,33 @@ export function ziemia(z: Zlecenie): { px: Uint32Array; drzewa: Drzewo09[]; para
     if (hash(x, y, 903) > 0.32 || fx >= X0 + N || fy >= Y0 + N) continue;
     if ([[0, 0], [7, 0], [-7, 0], [0, 6], [0, -6]].every(([dx, dy]) => rodzajW(fx + dx, fy + dy) === 'woda')) fale.push([fx, fy]);
   }
-  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna };
+  return { px: obraz.px, drzewa: swoje, para, fale, zbior, wyrzuty, okna, sprzety: sprzety.filter((s) => s.x >= X0 && s.y >= Y0 && s.x < X0 + N && s.y < Y0 + N) };
 }
+
+/** Profil flory w px generatora: jeden na kawałek albo siatka z rozsypaną granicą regionów. */
+export function florystyka(f?: FloraZlecenia): ((x: number, y: number) => ProfilFlory) | undefined {
+  if (!f) return undefined;
+  if (typeof f.ids === 'number') { const p = profilFlory(f.ids); return () => p; }
+  const { x0, y0, b, w, h, v } = f.ids;
+  return (x, y) => {
+    const i = Math.max(0, Math.min(w - 1, Math.floor((x - x0) / b + hash(x, y, 41) * 1.6 - 0.3))), j = Math.max(0, Math.min(h - 1, Math.floor((y - y0) / b + hash(x, y, 42) * 1.6 - 0.3)));
+    return profilFlory(v[j * w + i]);
+  };
+}
+/** Rośliny, których nie daje zwykły siew: rozety wysokich gór, kępki na lawie, suche krzaczki na gołej ziemi, gęste paprocie. */
+export const dodatekRegionu = (profilW: (x: number, y: number) => ProfilFlory) => (x: number, y: number, k: string, los: number): Runo | null => {
+  if (k !== 'gola' && k !== 'trawa' && k !== 'las_lisciasty' && k !== 'las_iglasty') return null;
+  const f = profilW(x, y);
+  if (k === 'trawa') return f.id === 'paramo' && los > 0.991 ? 'rozeta' : null;
+  if (k === 'gola') {
+    if (f.gola === 'sol') return null;
+    if (f.id === 'islandia' || f.id === 'arktyka') return los > 0.9965 ? 'trawa_niska' : los > 0.995 ? 'kamyk' : los > 0.9942 ? 'kwiaty' : null;
+    return f.gola === 'piasek' ? (los > 0.9993 ? 'chrust' : null) : los > 0.997 ? 'chrust' : los > 0.995 ? 'kamyk' : los > 0.9935 ? 'trawa_niska' : null;
+  }
+  // Las: im więcej mchu, tym więcej paproci; na sucho kępki trawy i chrust.
+  if (f.sciolka === 'sucha') return los > 0.985 ? 'trawa_niska' : los > 0.981 ? 'chrust' : null;
+  return !f.dzungla && los > 1 - f.wLesie * 0.05 ? 'paproc' : null;
+};
 
 /**
  * The bands along mountain trails (owner, 11 Oct 2026: in the forest you couldn't see where to go): a coarse grid over
@@ -636,4 +691,15 @@ function pasySzlakow(sz: Zlecenie['szlaki'], X0: number, Y0: number, N: number) 
     const gx = Math.floor((x - ox) / C), gy = Math.floor((y - oy) / C);
     return gx < 0 || gy < 0 || gx >= W || gy >= H ? 0 : g[gy * W + gx];
   };
+}
+
+/** Bryła wejścia do jaskini/katakumb na gotowej ziemi z tego miejsca (`podloze` = zlecenie `tylkoZiemia`). */
+/** Sam obrazek nagrobka albo sprzętu (kąt, ćwiartka kamery, śnieg). */
+export interface ZlecenieSprzetu { nr: number; sprzet: Pick<Sprzet, 'typ' | 'kat' | 'seed' | 'skala'>; cwierc: number; snieg: number }
+export const brylaSprzetu = (z: Omit<ZlecenieSprzetu, 'nr'>) => rysujSprzet(z.sprzet, z.cwierc, z.snieg);
+
+export interface ZlecenieWejscia { nr: number; wejscie: WejscieMapy; podloze: Zlecenie; cwierc: number; snieg: number }
+export function brylaWejscia(z: Omit<ZlecenieWejscia, 'nr'>): RysunekWejscia {
+  const { px } = ziemia(z.podloze), N = z.podloze.N;
+  return rysujWejscie(z.wejscie, { x0: z.podloze.X0, y0: z.podloze.Y0, w: N, h: N, px }, z.cwierc, z.snieg);
 }

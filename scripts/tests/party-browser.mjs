@@ -9,19 +9,24 @@ import {wejdz,zapamietaj} from './wejscie.mjs';
 import {validCode} from '../../src/party/protocol.ts';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const {PGlite} = createRequire(import.meta.url)(process.env.PGLITE_MODULE || '@electric-sql/pglite');
-const db = new PGlite();
 const spacing = !!process.env.PARTY_SPACING;
+const update = process.env.UPDATE==='1', para = process.env.PARTY_PARA==='1';
+const db = update ? (await (await import('../near/healing-db.mjs')).setupHealing([])).db : new PGlite();
+assert(!para || update, 'PARTY_PARA wymaga UPDATE=1');
 const astral=!!process.env.GRYZEL;
 const walk=astral && !!process.env.GRYZEL_WALK;
 const record=astral && process.env.GRYZEL_RECORD;
 const network={lose:false,lost:false,calls:0,bytes:0,saves:0};
-await db.exec(`
+if(update)await db.exec("delete from party_d02_private.rooms;alter table public.players add column token text generated always as (token_hash) stored;alter table public.players alter column exp set default '0'");
+else await db.exec(`
 create role anon;
 create role authenticated;
 create table public.players(id uuid primary key default gen_random_uuid(),name text,token text,
   save jsonb,exp text default '0');
 create function public._player_by_token(p_token text) returns public.players language sql as
 $$select p.* from public.players p where p.token=p_token$$;
+`);
+await db.exec(`
 create schema exp1129;
 create function exp1129.zablokuj_token(t text) returns public.players language plpgsql as $$
 declare p public.players;
@@ -49,20 +54,53 @@ assert([0,2,4].includes(attackMode), 'real RPC admits at most 4');
 const attackNames = attackMode === 4 ? ['Jam','Arceus','D08A','D08B'] : ['Jam','Arceus'];
 for (const name of attackNames) {
   tokens.set(name,crypto.randomUUID());
-  await db.query('insert into public.players(name,token) values($1,$2)',[name,tokens.get(name)]);
+  await db.query(`insert into public.players(name,${update?'token_hash':'token'}) values($1,$2)`,[name,tokens.get(name)]);
 }
-await db.exec(fs.readFileSync('docs/sql/party_d02.sql','utf8'));
-for(const file of ['party_combat_d04','party_rewards_d06','party_d05','party_spacing_d07'])
-  await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
-// The server as deployed: shared EXP weights, the imp guard and 1.153's criticals, crushing blows and bosses' life.
-await db.exec("alter table party_d02_private.combat_credit add column if not exists xp_weights jsonb");
-await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
-for(const file of ['party_combat_przed_153','party_krytyki_153'])
-  await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
-if(process.env.PARTY_PODZIEMIA)await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
+if(update){
+  for(const f of ['party_rewards_d06','party_podziemia_155','leczenie_podziemia_155'])await db.exec(fs.readFileSync('docs/sql/'+f+'.sql','utf8'));
+  // D06 w wersji 1.155 dzieli nagrodę na PROD. Obie funkcje wczytujemy ze wspólnej migracji.
+  const exp=fs.readFileSync('docs/sql/shared_exp_147.sql','utf8');
+  await db.exec(`alter table party_d02_private.combat_receipt add column xp_split jsonb;
+    do $patch$
+    ${exp.slice(exp.indexOf('declare',exp.indexOf('do $migration$')),exp.indexOf('  validate regprocedure:'))}
+    body text;
+    begin
+    ${exp.slice(exp.indexOf('  body:=pg_get_functiondef(inbox)'),exp.indexOf('  body:=pg_get_functiondef(move)'))}
+    end $patch$;`);
+  await (await import('./update-wspolny.mjs')).wgrajCalosc(db);
+}else{
+  await db.exec(fs.readFileSync('docs/sql/party_d02.sql','utf8'));
+  for(const file of ['party_combat_d04','party_rewards_d06','party_d05','party_spacing_d07'])
+    await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+  // The server as deployed: shared EXP weights, the imp guard and 1.153's criticals, crushing blows and bosses' life.
+  await db.exec("alter table party_d02_private.combat_credit add column if not exists xp_weights jsonb");
+  await db.exec(`update party_d02_private.combat_rule set data=jsonb_set(data,'{glut,warta}','{"hp":{"3":94,"4":116,"5":150},"dobosz":{"3":0,"4":1,"5":1}}') where name='RODZINY'`);
+  for(const file of ['party_combat_przed_153','party_krytyki_153'])
+    await db.exec(fs.readFileSync('docs/sql/'+file+'.sql','utf8'));
+}
+// The four migrations of this release: with PARTY_ATAKI, PARTY_WROGOWIE, or NOWY=1 for any other run. PRZED=1 = without the last two, PRZED=2 = without the last.
+const nowy=!!(update||process.env.NOWY||process.env.PARTY_ATAKI||process.env.PARTY_WROGOWIE), przed=update ? undefined : process.env.PRZED;
+if(!update&&(process.env.PARTY_PODZIEMIA||nowy))await db.exec(fs.readFileSync('docs/sql/party_podziemia_155.sql','utf8'));
+if(process.env.PARTY_PODZIEMIA&&!nowy)await db.exec(fs.readFileSync('docs/sql/party_sila_156.sql','utf8'));
+const zapisy={};
+const jakSolo=!!(process.env.PARTY_JAK_SOLO||nowy);
+if(jakSolo&&!update){
+  // This fixture lacks healing.sql, so the migration's check of exact versions is skipped here (party-jak-solo.mjs covers it).
+  await db.exec('create table public.game_settings(k text primary key,v numeric)');
+  if(nowy)await (await import('./update-wspolny.mjs')).przygotujArene(db);
+  await db.exec(fs.readFileSync('docs/sql/party_zywioly.sql','utf8'));
+  await db.exec(fs.readFileSync('docs/sql/party_jak_solo.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
+  const bezKontroli=f=>db.exec(fs.readFileSync('docs/sql/'+f+'.sql','utf8').replace(/do \$check\$[\s\S]*?end \$check\$;/,''));
+  if(nowy && przed!=='1')await bezKontroli('party_ataki');
+  if(nowy && !przed){
+    await db.exec('create unlogged table party_d02_private.aid_strike(life uuid references party_d02_private.combat_foe(life) on delete cascade,seq bigint,seat bigint,amount numeric,at_time timestamptz,primary key(life,seq))');
+    await bezKontroli('party_wrogowie');
+  }
+}
+if(jakSolo)await db.exec('create view public.party_save_view as select name,save from public.players; grant select on public.party_save_view to anon');
 await db.exec("update public.players set save='{\"swiat\":{\"generacja\":\"browser\",\"rew\":0}}'::jsonb");
 if(astral)await db.exec('alter function public.save_game_v2(text,jsonb,text) security definer');
-if(astral) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
+if(astral&&!update) await db.exec(fs.readFileSync('docs/sql/party_d07.sql','utf8'));
 await db.exec('set role anon');
 const realm = process.env.PARTY_TEST ? 'test' : 'prod';
 const port = Number(process.env.PORT ?? 4301);
@@ -102,7 +140,8 @@ async function login(name,url,mobile) {
   const player = {name,idik:crypto.randomUUID().slice(0,8).toUpperCase(),start_place:'Lublin',start_x:9476,start_y:12185,map_scale:1.92,
     exp:mobile?500:1500,age:12,dead:false,konto:true,
     save:{swiat:{generacja:'browser',rew:0,czas:Date.now(),dane:{},nr:0,ruchy:[],pozaWalka:0},language,wersjaExp:2,...(astral?{swordSkill:2}:{}),tu:{m:'lublin',x:mobile?13330:13293,y:4925,s:1.92},coins:20,
-      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'}}};
+      story:{st:'koniec',walked:99},flagi:{samouczek:1,nabor:1},equip:mobile?(astral?{bron:'zelazny'}:{}):{bron:'zelazny',zbroja:'skorzana_zbroja'},
+      ...(jakSolo?{skills:{miecz:114020,luk:114020,magia:114020},magic:true}:{})}};
   // The full-map spawn falls outside most --bbox extracts. Only adjust
   // the two initial test saves, never reposition a connected character.
   if((attackMode===2 || (astral && !walk)) && process.env.PARTY_SPAWN){
@@ -144,6 +183,7 @@ async function login(name,url,mobile) {
       json=result.rows[0].snap;
       if(process.env.PARTY_PODZIEMIA && fn==='party_frame_d05')q.p_commands.forEach((c,i)=>{if(c.op==='start'||c.op==='reset')console.log(name,c.op,c.wave,c.groupKey,json?.[i]?.error??'ok',c.enemies?.length)});
       if(fn==='party_save_d06')network.saves++;
+      if(para && fn==='party_frame_d05')network.ramka?.(name,json);
       if(astral&&fn!=='party_frame_d05') console.log(fn,name);
       network.calls++;network.bytes+=JSON.stringify(json).length+JSON.stringify(q).length;
       if(network.lose && q.p_commands?.some(c=>c.op==='hit') && json?.some(s=>s.ack)){
@@ -177,6 +217,10 @@ async function login(name,url,mobile) {
     if (fn==='game_settings') json={};
     if (fn==='server_now') json=new Date().toISOString();
     if (['heartbeat','logout','log_error','save_game_v2'].includes(fn)) json=true;
+    if(jakSolo&&fn==='save_game_v2'){
+      const q=r.request().postDataJSON();zapisy[name]=(zapisy[name]??0)+1;
+      await db.exec('reset role');await db.query('update public.players set save=$2,exp=$3 where token=$1',[q.p_token,JSON.stringify(q.p_save),nowy&&!process.env.PARTY_JAK_SOLO?String(q.p_exp):'0']);await db.exec('set role anon');
+    }
     if(astral&&fn==='save_game_v2'){
       const q=r.request().postDataJSON();
       if(q.p_save?.flagi?.gryzelOstatni){
@@ -215,12 +259,18 @@ const board = async (p,i)=>{
   await p.locator('.d-pin').click({timeout:6000});
 };
 async function check() {
-  if(spacing){
+  if(spacing||para){
     const hero={level:5,outfit:{}};
     const team=(name,p_cmd)=>party({p_token:tokens.get(name),p_realm:realm,p_cmd,p_hero:hero});
     const {party:room}=await team('Jam',{op:'create',goal:'walk'});
     await team('Arceus',{op:'join',code:room.invite.code});
     const url=host+'/?lang=pl&wysokoscSlonca=40&pogoda=czysto&scenki=0&lowiska=0&ostrosc=1';
+    if(para){
+      const a=await login('Jam',url,false), b=await login('Arceus',url,true);
+      await (await import('./party-para-browser.mjs')).walkaPary(a,b,shot,network,db);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     const pair=await Promise.all([login('Jam',url,false),login('Arceus',url,true)]);
     await (await import('./party-spacing-browser.mjs')).checkSpacing(pair,shot);
     assert.deepEqual(errors,[]);
@@ -325,6 +375,21 @@ async function check() {
     await shot(a,'world-PC'); await shot(b,'world-phone');
     if(process.env.PARTY_PODZIEMIA){
       await (await import('./party-podziemia-browser.mjs')).podziemia(a,b,shot,network,db);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.PARTY_ATAKI){
+      await (await import('./party-ataki-browser.mjs')).ataki(a,b,shot,db,przed==='1');
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.PARTY_WROGOWIE){
+      await (await import('./party-wrogowie-browser.mjs')).wrogowie(a,b,shot,db,przed);
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if(process.env.PARTY_JAK_SOLO){
+      await (await import('./party-jak-solo-browser.mjs')).jakSolo(a,b,shot,db,zapisy);
       assert.deepEqual(errors,[]);
       return;
     }

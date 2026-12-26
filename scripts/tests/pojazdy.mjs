@@ -165,35 +165,48 @@ try{
  const c=b.zapisz();
  b.zwrot();b.start('test',c,1.92);assert.equal(b.aktywny,undefined);
  console.log('PASS one reservation, double click, old offer, insufficient funds, refresh, expiry, logout, map and level');
- const {nastepny}=await vite.ssrLoadModule('/src/pojazdy/rowerzysci.ts');
- const r={pas:{start:{x:0,y:0},kat:Math.PI/2,dl:100,szer:11},s:0,x:0,y:0,znak:1,bok:0};
- for(let i=0;i<85;i++){
-   const krok=nastepny(r,1,[{x:40,y:0}],()=>true);
-   assert.ok(krok);
-   Object.assign(r,krok);
-   assert.ok(Math.hypot(r.x-40,r.y)>=9);
-   assert.ok(Math.abs(r.y)<=11);
- }
- assert.equal(nastepny(r,1,[],()=>false),undefined);
- console.log('PASS NPC overtakes within a wide lane and stops at obstruction');
  const {Rowerzysci}=await vite.ssrLoadModule('/src/pojazdy/rowerzysci.ts');
- for(const znak of [-1,1]) for(const wolne of [true,false]){
-   const ulica=new Rowerzysci();
-   const s=znak>0?94:6;
-   const r={pas:{start:{x:0,y:0},kat:0,dl:100,szer:9,id:'rower'},
-     s,x:znak*4,y:s,bok:znak*4,znak,kat:znak>0?0:Math.PI,przebieg:0,styl:0,v:14,czeka:0};
-   ulica.lista.push(r);
-   let kat=r.kat,pochylony=false;
-   for(let i=0;i<120;i++){
-     ulica.krok({dlaPojazdu:()=>wolne},r,1/60,0,0,{pokaz(...args){if(args[8])pochylony=true}},[],()=>true,()=>true);
-     assert.ok(Math.abs(kat-r.kat)<=4/60+1e-8);
-     kat=r.kat;
-     assert.ok(Math.abs(r.bok)<=9 && r.y>=0 && r.y<=100);
-     if(!wolne)assert.equal(r.y,s);
+ const {Trasa}=await vite.ssrLoadModule('/src/ulica/trasa.ts');
+ const jezdzacy=(ulica,x,kier=1)=>{
+   const trasa=new Trasa(ulica,x/(ulica.pts[2]-ulica.pts[0]),kier);
+   return {id:'r',typ:'rower',styl:0,trasa,v:14,teraz:14,x,y:4*kier,kat:kier*Math.PI/2,bok:4,pas:4,
+     przebieg:0,czeka:0,nastPas:0,skret:0,luk:0,droga:0,odcinek:1e9,poza:0,alfa:1,slepa:0};
+ };
+ const kadr={x:200,y:0,hx:320,hy:180};
+ const jedz=(ulica,r,sek,ludzie,wolne,klatka)=>{
+   const u=new Rowerzysci();u.lista.push(r);u.kolejne=u.nastepny=Infinity;
+   for(let i=0;i<sek*60;i++){
+     const {x,y,kat}=r;
+     u.krok({queryLines:()=>[ulica],places:[],dlaPojazdu:()=>true},{x:200,y:0},1/60,i*1000/60,0,{pokaz(){}},ludzie,wolne,()=>true,undefined,kadr);
+     assert.ok(Math.hypot(r.x-x,r.y-y)<=14/60+1e-6,'jump');
+     assert.ok(Math.abs(Math.atan2(Math.sin(r.kat-kat),Math.cos(r.kat-kat)))<=4/60+1e-6,'spin');
+     klatka?.();
    }
-   assert.equal(r.znak,-znak);
-   assert.equal(pochylony,wolne);
-   if(wolne)assert.ok(r.bok*znak<0);
+ };
+ const prosta={kind:'medium',width:22,pts:[0,0,400,0]};
+ {
+   const r=jezdzacy(prosta,40),pieszy={x:120,y:4};
+   let blisko=99,skraj=0;
+   jedz(prosta,r,14,[pieszy],(x,y)=>Math.abs(y)<11,()=>{blisko=Math.min(blisko,Math.hypot(r.x-pieszy.x,r.y-pieszy.y));skraj=Math.max(skraj,Math.abs(r.y));});
+   assert.ok(r.x>200,'stuck behind a passer-by at '+r.x);
+   assert.ok(blisko>=9&&skraj<11,blisko+' '+skraj);
+   assert.ok(r.y>2,'back in the right-hand lane');
+   console.log('PASS NPC rides round a passer-by and returns to its lane');
  }
- console.log('PASS NPC semicircle at either end and gradual blocked turn, within lane');
+ {
+   const r=jezdzacy(prosta,340);
+   let luk=false;
+   jedz(prosta,r,12,[],(x,y)=>Math.abs(y)<11&&x<=400,()=>{luk||=!!r.luk;});
+   assert.ok(r.x<340&&r.y<-2&&luk,'turned back at a dead end in the other lane '+[r.x,r.y]);
+   console.log('PASS NPC turns round at a dead end in an arc and rides back on its right');
+ }
+ {
+   const r=jezdzacy(prosta,100);
+   let min=1e9;
+   jedz(prosta,r,2,[],x=>x<120,()=>{min=Math.min(min,r.teraz);});
+   assert.ok(r.x<120&&min===0);
+   jedz(prosta,r,8,[],x=>x<120);
+   assert.ok(r.x<90,'rode back from a closed road '+r.x);
+   console.log('PASS NPC brakes at a closed road, waits, and goes back');
+ }
 }finally{await vite.close()}

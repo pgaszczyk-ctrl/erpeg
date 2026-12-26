@@ -32,7 +32,15 @@ export function kolorGracza(f: number, czas?: number) {
 // Schodkowe narożniki i jasna krawędź pozostają widoczne na śniegu i po odbarwieniu.
 // Alfa należy do obiektu. Nie nakładamy ciemnego tła na kolorową część paska.
 export function rysujPasekHp(g: Phaser.GameObjects.Graphics, cx: number, y: number, w: number,
-  f: number, kolor: number, extra = 0, trening = false, jednaWarstwa = false) {
+  f: number, kolor: number, extra = 0, trening = false, jednaWarstwa = false, cienki = false) {
+  if (cienki) {
+    // Pasek przeciwnika (właściciel, 25.12.2026: „cieńszy niż obecnie”): kreska z ciemnym tłem, bez ramki i refleksu.
+    if (f <= 0) return;
+    const x = cx - w / 2;
+    g.fillStyle(0x100d1c, .85).fillRect(x - .5, y - .5, w + 1, 2.25);
+    g.fillStyle(kolor).fillRect(x, y, Math.max(1.5, w * Math.min(1, f)), 1.25);
+    return;
+  }
   if (f <= 0 && extra <= 0) return;
   const x = cx - w / 2, h = 2.5;
   const fill = f > 0 ? Math.min(w, Math.max(1.5, w * f)) : 0;

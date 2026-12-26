@@ -38,7 +38,7 @@ export function rzadkoscPrzedmiotu(id: string): Rzadkosc {
   if (!p) return 'zwykly';
   if (czescZestawu(id)) return 'zestaw';
   if (IMIENNE.has(p.id)) return 'unikat';
-  return !p.fabularny && (p.efekt || p.zywiol || p.bieg || p.pomoc || p.id.includes('~wampir')) ? 'niepospolity' : 'zwykly';
+  return !p.fabularny && (p.efekt || p.zywiol || p.dodatki || p.bieg || p.pomoc || p.id.includes('~wampir')) ? 'niepospolity' : 'zwykly';
 }
 
 /** 1–5 gwiazdek broni i pancerza; sprzęt bez wersji jakości to zwykłe 2 gwiazdki. null = rzecz bez gwiazdek (talizman, nagroda, narzędzie). */

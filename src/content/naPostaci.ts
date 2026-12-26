@@ -13,7 +13,8 @@
 export type KsztaltHelmu = 'czaszka' | 'kopula' | 'skorzany' | 'kaszkiet' | 'spiczasta' | 'kapelusz' | 'korona' | 'cylinder' | 'kowbojski';
 export type KsztaltBroni = 'buzdygan' | 'wielki_miecz' | 'mlot' | 'topor' | 'lina' | 'miecz' | 'szabla' | 'galaz' | 'rozdzka' | 'kostur' | 'siekiera' | 'kilof' | 'luk' | 'kusza' | 'pistolet' | 'karabin';
 export type KsztaltDrugiej = 'tarcza_okragla' | 'tarcza_herbowa' | 'kula' | 'ksiega' | 'kolczan';
-export type KsztaltZbroi = 'zebra' | 'skora' | 'kolczuga' | 'szata' | 'plaszcz';
+/** 'plaszcz' i 'plyta' mają falującą pelerynę: płaszcz w `kolor`, płyta w `kolor2` (serwer drużyn zna tylko te pola). */
+export type KsztaltZbroi = 'zebra' | 'skora' | 'kolczuga' | 'szata' | 'plaszcz' | 'plyta';
 
 /** Kolory jako '#rrggbb' (ton środkowy – rysownik sam dorabia cień i światło). */
 export interface NaPostaci {
@@ -111,6 +112,8 @@ export const NA_POSTACI: Record<string, NaPostaci> = {
   plaszcz_mgly: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#7f8798', kolor2: '#3a3f4c', zdobienie: '#d8deea' },
   kaftan_lowcy: { typ: 'zbroja', ksztalt: 'skora', kolor: '#4f6b35', kolor2: '#6b4527', zdobienie: MOSIADZ },
   plaszcz_cechmistrza: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#a02a2a', kolor2: '#3a2a3a', zdobienie: ZLOTO },
+  peleryna_tropiciela: { typ: 'zbroja', ksztalt: 'plaszcz', kolor: '#6d3aa6', kolor2: '#4c5a34', zdobienie: '#d8b25a' },
+  zbroja_mistrza: { typ: 'zbroja', ksztalt: 'plyta', kolor: '#a9b5c8', kolor2: '#a82430', zdobienie: ZLOTO },
   // ---- nakrycia głowy ----
   kapelusz_szkolny: { typ: 'helm', ksztalt: 'spiczasta', kolor: '#5a7ab8', zdobienie: '#5b3620' },
   skorzany_helm: { typ: 'helm', ksztalt: 'skorzany', kolor: SKORA, zdobienie: '#5b3620' },

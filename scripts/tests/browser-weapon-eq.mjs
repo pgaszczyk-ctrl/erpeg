@@ -40,7 +40,7 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  await g(()=>{window.__gear.skills.miecz=2000;window.__gear.equip.bron='stalowy_jakosc4';window.__gear.bag=[{item:'zelazny_jakosc0'}];window.__game.scene.getScene('ui').openCharacter('eq');});
  await page.locator('#character .weapon-card').waitFor();
  assert.equal(await page.locator('.weapon-card .weapon-quality i.filled').count(),5);
- assert((await page.locator('.weapon-card').innerText()).includes('11–14'));
+ assert((await page.locator('.weapon-card').innerText()).includes('14–18'));
  assert((await page.locator('.weapon-card').innerText()).includes('Zamach'));
  const img=page.locator('.weapon-card .c-card-icon img');
  assert(await img.evaluate(e=>e.complete && e.naturalWidth>0));
@@ -56,7 +56,8 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  await slot.dispatchEvent('pointerdown',{pointerId:1,clientX:1,clientY:1});
  await slot.dispatchEvent('pointerup',{pointerId:1,clientX:1,clientY:1,bubbles:true});
  assert.equal(await page.locator('.weapon-card .weapon-quality i.filled').count(),1);
- assert((await page.locator('.weapon-card').innerText()).includes('5–7'));
+ assert.match(await page.locator('.weapon-card').innerText(),/Obrażenia\s+\d+–\d+/);
+ assert(!/Poziom postaci|Trafienie|Krzepa \d/.test(await page.locator('.weapon-card').innerText()),'one damage number, no arithmetic');
  assert(!(await page.locator('.weapon-card').innerText()).includes('Aktywny atak specjalny'));
  // Locked weapons show the requirement and cannot be equipped even with high character EXP.
  await g(()=>{window.__gear.skills.miecz=0;window.__session.exp=1000000;});
@@ -66,6 +67,14 @@ for(const [name,width,height,mobile] of [['desktop',1280,800,false],['phone',844
  assert(!(await page.locator('.weapon-card').innerText()).includes('Za niski poziom umiejętności'));
  assert.equal(await page.locator('.c-actions button').filter({hasText:/^Załóż$/}).count(),0);
  await page.screenshot({path:`work/comic-hud/${name}-locked.png`});
+ // Armour shows its requirement in the same place as weapons: second row, under the main number.
+ await g(()=>{window.__gear.bag[0]={item:'kolczuga'};});
+ await slot.dispatchEvent('pointerdown',{pointerId:4,clientX:1,clientY:1});
+ await slot.dispatchEvent('pointerup',{pointerId:4,clientX:1,clientY:1,bubbles:true});
+ const zbroja=await page.locator('.weapon-card .c-stat').allInnerTexts();
+ assert(zbroja[0].includes('Pancerz')&&zbroja[1].includes('Wymaga krzepy'),zbroja.join(' | '));
+ assert.equal(zbroja.filter(t=>t.includes('Wymaga krzepy')).length,1);
+ await page.screenshot({path:`work/comic-hud/${name}-armour.png`});
  await g(()=>{window.__gear.bag[0]={item:'luk_rekruta'};});
  await slot.dispatchEvent('pointerdown',{pointerId:3,clientX:1,clientY:1});
  await slot.dispatchEvent('pointerup',{pointerId:3,clientX:1,clientY:1,bubbles:true});

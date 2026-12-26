@@ -1,4 +1,60 @@
+## 26.12.2026 · Wydanie 1.156 na TEST i PROD
+
+- Właściciel zlecił jedną publikację siedmiu gałęzi z połączoną migracją. Uwzględniono cztery pliki poprawki kopii S01 z 3dfeee2. Lista zmian i prób w sekcji poniżej.
+- Kod gry pochodzi z lokalnego kandydata 0b482d9. W src/version.ts podniesiono numer do 1.156. Przy wspólnym wydaniu vite.config.ts rozpoznaje plik PRODUKCJA wskazujący bezpośredniego rodzica, dzięki czemu obie wersje noszą numer 1.156. Kolejne robocze kompilacje TEST wracają do numeru następnego wydania.
+- Wspólny SQL dla Supabase generuje scripts/update-sql.mjs. Dla tej wersji należy go wykonać tylko raz przed udostępnieniem gry. Kopia definicji funkcji i reguł sprzed migracji znajduje się poza repozytorium.
+
+## 26.12.2026 · Wspólny kandydat po 1.155
+
+- Lokalna gałąź chatgpt/praca łączy trzy zakresy robocze 1.156, 1.157 i 1.158. Baza gry 4cecadd, końcówki Claude’a 5da1b3a, 8aafea0, 9532c6b, ff4d1b3, 8060eb2, ecd7827 i 5c2b444. Numer gry, PRODUKCJA i produkcja/ bez zmian. Nie wykonywano migracji na wspólnej bazie, nie wydano gry.
+- W GameScene zachowano rozliczenie pudła i ataków specjalnych, w inventory odświeżanie wyposażenia drużyny po awansie postaci i treningu. W karcie broni uwzględniono oba żywioły, zakresy, trening i drugą rękę. Łatka z-confident jest już uwzględniona. Nie stosować jej drugi raz.
+- Na przyszłe wydanie wygenerować z tej gałęzi `node scripts/update-sql.mjs > work/update.sql`. Po zgodzie na wspólną bazę, sprawdzeniu kopii i zachowaniu bieżących definicji funkcji uruchomić cały wygenerowany SQL przed klientem. Poprzednie instrukcje z pojedynczych gałęzi są nieaktualne. Osiem etapów w jednej transakcji. Połączenie zmienia też combat_tick i combat_blow, uwzględnia role, trening, pięć nowych rodzajów przeciwników i pancerze. W razie błędu przed COMMIT wycofać transakcję. Po zatwierdzeniu wycofywać najpierw grę. Nie uruchamiać plików *_przed_* ani ponownie migracji z 1.155.
+- Przeszły kompilacje TEST i PROD, lokalne testy update-serwer, party-wrogowie (74 rodzaje), UPDATE=1 party-sila-sql, glebokosc-sql (dziennik sprzed zmiany oraz nowy, 312 kombinacji, cofnięcie). W glebokosc-sql sprawdzamy oba krańce rzutów, bo losowe próby nie pokrywały wszystkich kombinacji dodatków do broni.
+- Dwie sesje Chromium w Lublinie, PC i emulowany telefon. Lokalna baza PGlite obsługuje wspólne ataki i odbiory nagród, konta i podstawowy zapis zastępują dane testowe. Skrypt tworzy drużynę i cel oraz wywołuje trafienia w grze, bez odbierania HP graczom. Test nie mierzy płynności rzeczywistego telefonu ani opóźnień sieci. Polecenie po VITE_TEST=1 npm run build to `OUT=dist PARTY_TEST=1 UPDATE=1 PARTY_PARA=1 node scripts/tests/party-browser.mjs`. Dla lokalnej kompilacji produkcyjnej pominąć PARTY_TEST.
+- Wielki chochlik w dwóch sesjach. Ten sam doskok, HP i efekt mrozu, jeden identyfikator śmierci, łup obu graczy. Lokalny klient produkcyjny otrzymał 21 i 19 EXP z 40, potwierdzono dwa wpisy combat_receipt i zgodność z part147. Wariant testowy według umowy D06 otrzymuje pełne EXP na gracza. Gra publiczna bez zmian.
+- S01 oddzielnie od gry. Eksport pomijał near37 i street146 (13 + 54 obiekty). Na gałęzi claude/admiring-rubin-fp45pf poprawiony eksport wybiera te same schematy co kontrola. 26.12 wykonanie 51911796916, odtworzenie archiwum przed wysyłką 625/625, archiwum i suma w R2. Ponowienie 51912044537 pominęło duplikat. Do harmonogramu potrzebny niezależny commit 3dfeee253ab7d9fcd3b11fde2a78b12a09c07620 na bazie 4cecadd. Przed wydaniem sprawdzić, czy został już włączony.
+- Znane braki z poprzednich prób opisano niżej. Dettifoss zalicza odkrycie bez dużej ściany. W Lublinie w teście ucieczki cywilów 23 z 24 osiągnęło 200 m jak na 1.155.
+
+## 25.12.2026 · Nagrobki i drobne sprzęty jako bryły pod kątami
+
+- Na prośbę właściciela, wyłącznie na gałęzi claude/festive-mendel-lkkyso. Bez TEST, PROD, SQL i zmiany numeru wersji.
+- src/dekoracje/sprzety.ts: modele nagrobków (bez krzyży), płyt, ławek, koszy, hydrantów, słupów ogłoszeniowych, donic, skrzyń, poczty, kotłów przy rurociągach, latarni, zegarów i wiat na peronach, płotków, poideł, paśników oraz sprzętów obozów i fortów.
+- Układ grobów: src/map/groby09.ts (kwatery z własnym kątem). Płyty i cienie maluje kawałek mapy (sprzetyZiemia.ts), rzeczy stojące odsyła worker w `sprzety`, pokazuje je src/map/Sprzety.ts: tylko w widoku, na jednej wspólnej teksturze, z głębią stopy i osobnym rysunkiem na ćwiartkę kamery. Bez kolizji.
+- Obozy i forty: src/map/obrazBryly.ts. Stare płaskie rysunki usunięto. Namioty, palisady, latarnie uliczne i zabytki grafika bez zmian.
+- Test: scripts/tests/browser-sprzety.mjs, komputer i emulowany telefon, dzień i noc.
+
+## 25.12.2026 · Wejścia osadzone w terenie, dekoracje, odgłosy świata, cienki bełt
+
+- Na prośbę właściciela, wyłącznie na gałęzi claude/festive-mendel-lkkyso. Bez TEST, PROD, SQL i zmiany numeru wersji. Do scalenia razem z poprzednim wpisem o pelerynach.
+- Wejścia do jaskiń, kopalni, krypt i katakumb to bryły 3D z src/loch/wejscieBryla.ts, liczone w workerze map. Ziemię, ścieżkę, rumosz i cień maluje kawałek mapy (ziemia09 `wejscia`), bryła stoi na pełnym pikselu świata. src/loch/wejscia.ts trzyma miejsce, kolizje (`CityMap.przeszkodaWejsc`) i obrazek. Drzewa i groby omijają to miejsce. Krypty i katakumby wolą miejsca niezasłonięte przez budynek. Usunięto zejscieObraz.ts, jaskiniaObraz.ts i browser-zejscia.mjs, klapa krypty już się nie uchyla, pukanie i kurz zostały.
+- Jama, norka i tunel fal (walka/wychodzenie.ts) korzystają z tego samego silnika. Krata, klapa i drzwi bez zmian.
+- Po uwadze właściciela wejścia zmniejszono (skala 0,78, duże 0,9, małe 0,7, krypty i katakumby 0,8). Pas bez drzew nie maleje razem z nimi.
+- Dekoracje: 10 zwykłych, 20 bajkowych i 20 steampunkowych. Modele w wejscieBryla.ts (pierwsze 20) i src/dekoracje/modele.ts (kolejne 30), obrazki i świetliki w Dekoracje.ts. src/dekoracje/plan.ts rozpoznaje miejsce (`miejscaW`: skraj lasu, alejka, dom, miedza, tory, widok…), a tabela `GDZIE` mówi, co gdzie wolno. Najwyżej jedna rzecz w kratce 64 px, ok. 30 niezwykłych na km². Bez dróg, budynków, cmentarzy, obozów i miejsc pamięci. Blokują ruch. Wyłącznik do porównań: `?dekoracje=0`. Test całego Lublina: scripts/tests/dekoracje-miejsca.mjs.
+- Odgłosy: src/audio/otoczenie.ts, wszystko syntezowane: wiatr, liście, woda, deszcz, jaskinia, ule, ptaki, wrony, dzięcioł, sowa, świerszcze, żaby, dzwoneczki przy bajkowych miejscach, sapanie pary i tykanie zegara. Zależą od gruntu, pogody i pory dnia. Przełącznik w oknie Muzyka i odgłosy (`exp-odglosy`).
+- Bełt wrogich kuszników i łuczników krypty (StworAI `belt`) ma grubość jednego piksela świata, dostał dźwięk strzału i trafienia. Rope Dart nazywa się po polsku Grot na linie, id rope_dart bez zmian.
+- Testy: scripts/tests/browser-wejscia.mjs (przesunięcie bryły i ziemi przy ułamkowym ruchu kamery) i browser-dekoracje-odglosy.mjs, komputer i emulowany telefon, oraz afiksy, lochy-plan, kopalnie-plan, siedliska, choreografia. Nie sprawdzono: brzmienia na słuch, prawdziwego telefonu, płynności na słabszych urządzeniach i miast spoza Lublina.
+
+## 26.12.2026 · Świat i dekoracje do wspólnej aktualizacji
+
+- Lokalnie połączono ff4d1b3, 8060eb2 i 94b7010. W src/map zachowano florę, przejazdy, przejścia po budowlach, światła i polany wiat. Zadania w tle obsługują wodospady, wejścia i sprzęty. W src/dekoracje/sprzety.ts dodano modele totemów, kokosów, kości i legowisk.
+- Testy pokazały, że wcześniej wczytana dekoracja potrafiła przesunąć wiatę, a później dodana polana pozostawiała ozdobę i przeszkodę. W src/pojazdy/stacje.ts planowanie pomija ozdoby terenu. W src/dekoracje/plan.ts zmiana polany usuwa równocześnie rysunek i kolizję. Pozostałe przeszkody działają jak wcześniej.
+- Przeszły tsc --noEmit i testy world-identity, world-platform, budynki-na-drodze, flora, dzungla, siedliska (cztery obroty), dekoracje-miejsca (Lublin), wypozyczalnie (Lublin, Bawaria i Singapur), cuda-swiata, wielkie-wodospady oraz cuda-dzungla-sql na lokalnej bazie PGlite. W katalogu jest 252 miejsc w 67 krajach. Dettifoss nadal nie ma miejsca na bryłę wodospadu.
+- Pełna kompilacja i sprawdzenie gry w przeglądarce przy wspólnej integracji. Bez publikacji, zmiany wersji i zmian na serwerze. Przed przyszłym wydaniem uwzględnić docs/sql/cuda_dzungla_156.sql i docs/sql/zbroja_mistrza_156.sql.
+
+## 26.12.2026 · Lokalna próba połączenia przejazdów, ruchu i wypożyczalni
+
+- Baza 4cecadda, gałęzie Claude’a 5da1b3a, 8aafea0 i 9532c6b. Obie notatki w CLAUDE.md zachowane. Bez publikacji, zmiany wersji i zmian w bazie.
+- src/pojazdy/stacje.ts sprawdza również szerokość pobocza sąsiedniej jezdni na skrzyżowaniu. W Bawarii (47.84695, 12.13704) narożnik wiaty zachodził na nie o 0,2 m. Błąd występował też na samym 9532c6b. Po poprawce wypozyczalnie.mjs przechodzi na 12 obszarach, w tym na całej mapie Lublina. Przeszły też stacje-koszt, budynki-na-drodze, brod, sektory, world-platform, pojazdy, road-surfaces i ruch-ulicy (Lublin, Berlin, Singapur).
+- ucieczka-chochliki.mjs w Lublinie na 4cecadda i w próbnym połączeniu daje ten sam wynik. Do 200 m dotarły 23 z 24 osób, wróciły 22. Do osobnego sprawdzenia.
+
 ## 23.12.2026 · Noski i szerokość kobiecych twarzy
+
+
+## Wielki Mur (25 XII 2026, gałąź claude/confident-archimedes-3fjlok)
+Mur w Mutianyu stoi na mapie na prawdziwej linii z OSM (3,3 km, 21 wież), da się po nim chodzić, wejść schodami i przejść przez wieże. Pliki: scripts/widoki/teren/budowle.ts `mur()`, scripts/widoki/teren/mur-widok.ts, src/scenes/CudaWTerenie.ts, `ustawKladki` w src/content/cudaWTerenie.ts. Test: scripts/tests/browser-wielki-mur.mjs.
+
+## 25.12.2026: gałąź claude/confident-archimedes-3fjlok (do scalenia, nieopublikowana)
+Cuda świata: widoki „Popatrz” dla 252 miejsc, Księga wspomnień, 30 dużych obiektów w świecie (budowle na obrysach OSM), podłoże całego świata z satelity. Skrót zasad i poleceń: pierwsza notatka z 25 Dec w CLAUDE.md, stan i braki: docs/cuda-animacje-plan.md. Przed publikacją za zgodą właściciela: docs/sql/cuda_dzungla_156.sql.
 
 - Względem wersji z wąsami zmieniły się tylko noski oraz szerokości policzków w src/chibi/twarze.ts i src/chibi/rysownik.ts. Wycofano ostatni eksperyment z rysami twarzy. Przywrócono dokładnie poprzednie portrety dialogowe i HUD.
 - Lokalnie porównano piksele oczu z wersją 2c64128 dla 24 kombinacji twarzy, kąta i rozmiaru. Wyniki zgodne, kod portretów identyczny. Bez publikacji.
@@ -1288,3 +1344,31 @@ Opis skradzionego smoka: „Osiem kilo. Przytwierdzony na dwie śruby do ciężk
 Pliki: `src/scenes/UIScene.ts`, `src/kampania/teksty/index.ts`, `src/version.ts`, `scripts/tests/browser-dialog-staly.mjs`. Produkcja: osobna poprawka `produkcja/1.140-staly-dialog.patch` na dotychczasowym pinie `4b8d21c0330d1af0fa8d38d195920735c4079543`; prace nad atlasem postaci z TEST nie wchodzą do tego wydania. Brak zmian serwera i zapisów graczy.
 
 Sprawdzenie: pełne kompilacje obu wariantów i przeglądarkowy test stałości ramki, stron portretu, pisania, przewijania i wyboru przycisku na PC oraz telefonie w pionie/poziomie; dodatkowo zmiana rozmiaru do 844×340. Test używa syntetycznej mapy i przechwytuje wszystkie RPC; nie loguje prawdziwych postaci. Zrzuty są materiałami lokalnymi w `work/dialog-staly/`. Fizyczny iPhone nie był dostępny.
+
+## 24.12.2026 · Dżungla, małpoludy, chupacabry i wielkie wodospady (ta sama gałąź, BEZ publikacji)
+
+- **Kolejność przy scalaniu:** najpierw, za zgodą właściciela, `docs/sql/cuda_dzungla_156.sql` na wspólnej bazie, dopiero potem gra. Bez tego serwer odrzuci cały zapis postaci po zdobyciu cudu (300 EXP) albo pokonaniu nowego stwora. Nic nie zostało wgrane; fragmenty żywych funkcji sprawdzono samym odczytem (każdy występuje dokładnie raz), skutek na lokalnej bazie: `PGLITE_MODULE=… node scripts/tests/cuda-dzungla-sql.mjs`. Po zmianie liczb stworów uruchomić ponownie `scripts/sql-cuda-dzungla.ts`.
+- **Potrzebna pełna budowa** (`npm run build`), bo doszły stwory w atlasie chibi.
+- Szczegóły i lista plików: pierwsza notatka w CLAUDE.md. Testy: browser-dzungla.mjs (oba tryby, komputer i telefon), browser-cuda.mjs, wielkie-wodospady.mjs, siedliska.mjs, dzungla.mjs.
+- Nie zrobione: Dettifoss nie ma miejsca na mapie na dużą ścianę (cud i tak się zalicza); nagrody inne niż doświadczenie czekają na decyzję właściciela; płynności dżungli i widoku nie sprawdzono na prawdziwym telefonie.
+
+## 24.12.2026 · Opisy mocy z obrażeniami, dżungla, cuda świata (gałąź claude/confident-archimedes-3fjlok, BEZ publikacji)
+
+Właściciel: „nic na testa i prod, do scalenia później przez GPT”. Bez zmian serwera, SQL, wersji i `produkcja/`. Trzy niezależne części:
+
+- **Opisy mocy.** `src/ui/efektyBroni.ts` liczy zakres obrażeń każdej mocy z tych samych funkcji co walka (`skladnikiCiosu` w inventory.ts ma nowy, czwarty, opcjonalny argument: druga ręka). Używają go weaponStats.ts, character.ts, flakony.ts, shopData.ts i nazwa towaru w GameScene. Nowa moc przedmiotu = nowy wiersz tam. Przygotowane cechy magiczne: `opisCech(…, cios)` w afiksy.ts. Testy: opisy-mocy.mjs, afiksy.mjs, browser-opisy-mocy.mjs.
+- **Dżungla** (zgłoszenie z Wenezueli). `src/map/dzungla.ts` + world.ts: między zwrotnikami warstwa `landcover` (z7) dosadza las pod obszarami OSM, a wielka „goła skała” porośnięta lasem to zarośla. Drzewa: `Zlecenie.tropik` → klimat 'tropik' w drzewa09.ts (dotyczy też tropikalnej Azji). Poza zwrotnikami bez zmian. Testy: dzungla.mjs (SWIAT=1 = prawdziwa mapa), browser-cuda.mjs z LL=.
+- **Cuda świata.** `src/content/cudaSwiata.ts` (252 miejsca, spis dla właściciela: docs/cuda-swiata.md), wykrywanie `GameScene.updateCuda`, zapis `session.flagi['cud:<id>']` = dzień, album `src/ui/cudaSwiata.ts` w Księdze, trzy zbiorcze pieczęcie (cud1, cuda10, cuda50; trafiają też do Kuriera). Nagroda: samo doświadczenie (zob. wyżej). Id nie zmieniać. Testy: cuda-swiata.mjs (SWIAT=1: 252 z 252 dostępnych, 24.12.2026).
+
+Znane: bronie.mjs nie przechodzi także na bazie bez tych zmian. browser-zywioly.mjs i browser-specjalne.mjs zatrzymują się przed wejściem do gry (stare logowanie kodem w adresie), mają tylko zaktualizowane oczekiwane napisy.
+## 25.12.2026 · Falujące peleryny, spokojniejsze liczby, strzały w celu (do scalenia i wydania)
+
+Gałąź `claude/festive-mendel-lkkyso`, od `4cecadda` (1.155). Właściciel: „Nie wdrażaj, do scalenia i wrzuci gpt”. Nie ruszano `WERSJA`, `PRODUKCJA`, `produkcja/` ani bazy.
+
+- **Peleryny.** `src/chibi/rysownik.ts` (`plaszczEq`, `ruchPeleryny`, kształt `plyta`), `src/chibi/LudzikChibi.ts` (3 klatki opadania po zatrzymaniu, tylko gdy gotowe). Falują też wszystkie płaszcze maga i płaszcz cechmistrza. Marsz i postój nie mają dodatkowych klatek.
+- **Przedmioty.** `peleryna_tropiciela`, `zbroja_mistrza` w `przedmioty.ts`, `naPostaci.ts`, `itemIcon.ts`, `shopData.ts`, `party/world.ts`. Liczby tymczasowe. Ikony rysowane kodem (`scripts/ikony-strojow.py`), zamówienie 56-P001. Celowo nie ma ich w łupie stworów, bo serwer sprawdza łup z walki.
+- **Trafienia.** `src/ui/comicBurst.ts`, `src/ui/paskiHp.ts`, `src/objects/Slime.ts`, `src/walka/oprawa.ts`, nowy `src/walka/sladyStrzal.ts`, `GameScene.fireShot/updateShots`. Szansa trafienia celowanego strzału z łuku jest losowana przy wystrzale zamiast przy zetknięciu. Odsetek trafień bez zmian (test na 1500 strzałach).
+- **Serwer.** `docs/sql/zbroja_mistrza_156.sql` PRZYGOTOWANE, NIE WGRANE. Wgrać przy wydaniu za zgodą właściciela. Bez niego gra działa, tylko w walce drużynowej zbroja nie liczy się jako metal.
+- **Sprawdzone.** `npm run build` (VITE_TEST=1) i zwykły `vite build`; `browser-peleryna-trafienia.mjs` na komputerze i telefonie (emulacja), `browser-zadyszka.mjs` (bez botów), `krytyk`, `krytyk-serwer`, `pancerz`, `chibi-garda`, `chibi-twarze`, `chibi-kufer-ruch`, `choreografia`, `chibi-atlas`.
+- **Nie przechodzi także bez tych zmian.** `browser-pancerz.mjs` (ochrona w lochach) oraz `browser-zasiegi.mjs` (stary sposób logowania, brak premii ×1,1 łuku). `browser-comic-hud.mjs` też loguje się po staremu; poprawiono w nim tylko oczekiwaną nazwę liczby, bez uruchomienia.
+- **Nie sprawdzono.** Prawdziwy telefon, płynność na słabym urządzeniu, dwoje graczy w drużynie w nowych zbrojach.

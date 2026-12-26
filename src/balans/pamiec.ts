@@ -1,10 +1,12 @@
-import { idCelu, rozlicz, type Dane, type Ruch, type Akcja, type Aktor } from './rozliczenie';
+import { BALANS_WALKI } from '../content/lochy';
+import { idCelu, rozlicz, zWersja, type Dane, type Ruch, type Akcja, type Aktor } from './rozliczenie';
 
 // Events outside persistent encounters. Pair the source with its position in
 // the combat journal so the server can calculate rewards and defeat penalties.
 export interface Extra {
   nr:number; po:number; inne:number;
   typ:'gang'|'scenka'|'smok'|'wrog'|'kara'|'zagadka'; kind:string; pietro:number; mnoznik:number;
+  /** Wersja nagród i fala wspólnego podziemia (serwer sprawdza ją w potwierdzeniu drużyny). */ bal?:number; fala?:number;
 }
 export interface Swiat {
   nrExtra?:number; extra?:Extra[];
@@ -35,13 +37,13 @@ export const zaplacono=(a:Aktor)=>Object.hasOwn(stan(a.k)?.wyplaty??{},idCelu(a)
 export function wyplata(a:Akcja,exp:number,baza:(id:string)=>number,share?:(xp:number)=>number) {
   const cykl=stan(a.k)?.cykl??generacja+'-'+(++licznik);
   const wynik=rozlicz(dane,a,cykl,czas(),exp,baza,share);
-  ruchy.push({nr:++nr,inne:pozaWalka,a,cykl,suma:wynik.suma,lup:JSON.stringify(wynik.lup)});
+  ruchy.push({nr:++nr,inne:pozaWalka,a:zWersja(a),cykl,suma:wynik.suma,lup:JSON.stringify(wynik.lup)});
   return wynik;
 }
 // Źródła inne niż proceduralne spotkania mają osobny bilans (misje, kary, prolog).
 export function inneExp(n:number) { pozaWalka+=n; return n; }
-export function extraExp(n:number, typ:Extra['typ'], kind='', pietro=1, mnoznik=1) {
-  extra.push({nr:++nrExtra,po:nr,inne:pozaWalka,typ,kind,pietro,mnoznik});
+export function extraExp(n:number, typ:Extra['typ'], kind='', pietro=1, mnoznik=1, fala=1) {
+  extra.push({nr:++nrExtra,po:nr,inne:pozaWalka,typ,kind,pietro,mnoznik,...(typ==='wrog'&&{bal:BALANS_WALKI,...(fala>2&&{fala})})});
   return inneExp(n);
 }
 export function miejsca() { return Object.entries(dane).filter(([,s])=>s.doMs>czas()); }

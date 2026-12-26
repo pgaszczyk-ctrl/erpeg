@@ -243,6 +243,43 @@ export const PROFILE_BESTII: Record<string, ProfilStwora> = {
     ugryz: { zasiegM: 2.5, polKata: 0.5, zapowiedzMs: 650, obrazenie: 2 },
     odslonietyMs: 1500,
   },
+  // ---- Dżungla (24.12.2026) ----
+  // DO + Odrzut: małpolud podbiega z maczugą (wypad), z bliska bije szeroko zza głowy.
+  malpolud: {
+    rodzaj: 'doskok', wzrokM: 40, gubiM: 72, predkosc: 10, odpoczynekMs: 1200,
+    doskok: { zasiegM: 6, trafienieM: 1, predkosc: 30, zapowiedzMs: 750, ms: 290, obrazenie: 3 },
+    klin: { zasiegM: 2.6, polKata: 1, zapowiedzMs: 750, obrazenie: 3 },
+    sztuczki: { odrzut: { mocM: 5, ms: 300 } },
+  },
+  // DY: miotacz unosi kokos nad głowę i ciska wolnym łukiem w miejsce, gdzie stoisz.
+  malpolud_miotacz: {
+    rodzaj: 'dystans', wzrokM: 42, gubiM: 74, predkosc: 9, odpoczynekMs: 1500, trzymaM: [8, 13], uciekaOdM: 5,
+    rzut: { zasiegM: 15, predkosc: 17, promienM: 1.1, zapowiedzMs: 1050, obrazenie: 2 },
+  },
+  // TA + Odrzut + Wezwanie + Szał: srebrnogrzbiety wódz bierze ogromny zamach, raz bije się w pierś i woła wojowników.
+  stary_malpolud: {
+    rodzaj: 'taran', wzrokM: 46, gubiM: 84, predkosc: 8, odpoczynekMs: 1600,
+    zamach: { zasiegM: 6, polKata: 1.25, zapowiedzMs: 1250, obrazenie: 6 },
+    odslonietyMs: 1700,
+    sztuczki: {
+      odrzut: { mocM: 8, ms: 400 },
+      wezwanie: { odM: 18, zapowiedzMs: 1400, ile: 2, rodzaj: 'malpolud', coMs: 16000, maks: 1 },
+      szal: { progHp: 0.3, predkosc: 1.3, odpoczynek: 0.7 },
+    },
+  },
+  // ZA: chupacabra skrada się półprzezroczysta w zaroślach i skacze z boku; kolce na grzbiecie zdradzają skok.
+  chupacabra: {
+    rodzaj: 'zasadzka', wzrokM: 44, gubiM: 80, predkosc: 14, odpoczynekMs: 1100, flankaM: 6, ukrycieAlfa: 0.55,
+    doskok: { zasiegM: 9, trafienieM: 1, predkosc: 36, zapowiedzMs: 750, ms: 310, obrazenie: 3 },
+  },
+  stara_chupacabra: {
+    rodzaj: 'zasadzka', wzrokM: 50, gubiM: 90, predkosc: 13, odpoczynekMs: 1200, flankaM: 7, ukrycieAlfa: 0.6,
+    doskok: { zasiegM: 10, trafienieM: 1.2, predkosc: 38, zapowiedzMs: 850, ms: 330, obrazenie: 5 },
+    sztuczki: {
+      wezwanie: { odM: 16, zapowiedzMs: 1200, ile: 2, rodzaj: 'chupacabra', coMs: 16000, maks: 1 },
+      szal: { progHp: 0.35, predkosc: 1.3, odpoczynek: 0.65 },
+    },
+  },
   // WY(woda) + Odrzut: trzcinowy łowca czeka w wodzie (zdradzają go fale), wychodzi na ląd i bije ogonem.
   trzcinowy_lowca: {
     rodzaj: 'wynurzenie', teren: 'woda', wzrokM: 40, gubiM: 70, predkosc: 7, odpoczynekMs: 1700,
@@ -445,6 +482,9 @@ export const OBSADA = {
     /** …i cały pas tropików (|szer. geogr.| poniżej tej wartości), poza suchym regionem. */
     tropikiDo: 23.5,
     wezeWLesie: 0.45, wezy: [2, 3] as [number, number],
+    /** Dżungla (24.12.2026): kto w niej żyje, wg części świata (GDZIE_MALPOLUDY / GDZIE_CHUPACABRY); reszta grup to węże. */
+    malpoludyWDzungli: 0.42, malpoludow: [2, 3] as [number, number], miotaczyWGlebi: [1, 2] as [number, number],
+    chupacabryWDzungli: 0.38, chupacabr: [2, 4] as [number, number],
     lowcyPrzyWodzie: 0.45, blobowZLowca: [1, 2] as [number, number],
     /** Morskie wybrzeże (woda „ocean” w promieniu `morzeM`): kraby, w głębi czasem z sępem. Śródlądowa woda – bez krabów. */
     morzeM: 60, krabyNaBrzegu: 0.6, krabow: [3, 4] as [number, number], sepNadKrabami: 0.4,
@@ -546,6 +586,10 @@ const SZTUCZKA = {
   kolce: { pl: 'Kolce – stroszy je przed atakiem (aura na grzbiecie); kolce kłują też tego, kto bije od przodu. Zajdź z boku albo poczekaj, aż odsłoni bok.', en: 'Quills – it raises them before attacking; quills also prick whoever strikes from the front. Go round its side or wait until it exposes its flank.' },
   pnacze: { pl: 'Wzdłuż linii – kołysze łbem jak gałęzią, a potem bije prosto przed siebie, wąsko i daleko. Zejdź z linii w bok; po chybieniu odsłania bok. Zrzucona skóra w krzakach zdradza, że jest blisko.', en: 'Along a line – sways its head like a branch, then strikes straight ahead, narrow and long. Step off the line; after a miss it is exposed. A shed skin in the bushes tells you it is near.' },
   trzcina: { pl: 'Z wody – fale na płyciźnie pokazują, gdzie wyjdzie; na brzegu bije ogonem szeroko i odrzuca. Zejdź z fal, po ciosie bij.', en: 'From the water – ripples in the shallows show where it comes out; on the bank its tail swings wide and knocks you back. Step off the ripples, strike after the blow.' },
+  maczuga: { pl: 'Maczuga – unosi ją nad głowę, potem bije szeroko i odrzuca o kilka kroków. Odsuń się przy zamachu, uderz zaraz po nim. Ogień pali futro.', en: 'Club – lifts it overhead, then swings wide and knocks you back a few steps. Step away from the swing and strike right after. Fire burns the fur.' },
+  kokos: { pl: 'Kokos – unosi go nad głowę i ciska w miejsce, gdzie stoisz. Zejdź z miejsca, gdy unosi ręce; z bliska ucieka.', en: 'Coconut – lifts it overhead and hurls it at the spot where you stand. Move when the arms go up; up close it backs off.' },
+  wodzMalp: { pl: 'Wódz – ogromny zamach, który odrzuca; raz bije się w pierś i woła dwóch wojowników, a ranny wpada w szał. Po zamachu jest odsłonięty: wtedy bij.', en: 'Chief – a huge swing that knocks you back; once he beats his chest and calls two warriors, and wounded he goes into a frenzy. After the swing he is open: strike then.' },
+  chupa: { pl: 'Skok z boku – skrada się półprzezroczysta w zaroślach, kolce stają dęba i skacze. Patrz na czerwone oczy, odsuń się i uderz, gdy wyląduje. Światło ją razi.', en: 'Side leap – creeps half-seen through the brush, its spines rise and it leaps. Watch for the red eyes, step away and strike as it lands. Light hurts it.' },
   krab: { pl: 'Skorupa – idzie bokiem i przystaje przed chwytem. Zamknięty w skorupie odbija ciosy od przodu; zajdź z boku, strzelaj albo uderz lodem. Dwa ślady szczypiec na piasku zdradzają, którędy szedł.', en: 'Shell – walks sideways and stops before it grabs. Shut in its shell it bounces blows from the front; go round, shoot or use frost. Two pincer marks in the sand show where it walked.' },
   szron: { pl: 'Stożek szronu – powoli unosi ręce (biała mgiełka na nim), potem dmucha wąsko przed siebie. Gdzie dmuchnie, zostaje szadź, która spowalnia; broń ognia ją topi. Szron wokół szczeliny zdradza wejście.', en: 'Frost cone – slowly raises its arms (a white haze on it), then breathes narrowly ahead. Hoarfrost stays where it breathes and slows you; a fire weapon melts it. Frost round a crack betrays the way in.' },
   borowy: { pl: 'Gospodarz lasu – unosi kostur, zanim korzenie oplotą twoje miejsce albo zanim uderzy szeroko; raz woła wilki. Idź jego ścieżką (znak z łyka), a porozmawia zamiast walczyć.', en: 'Keeper of the forest – raises his staff before roots grip your spot or before a wide blow; once he calls wolves. Follow his path (the bast knot) and he will talk instead of fighting.' },
@@ -716,6 +760,18 @@ export const KSIEGA: KartaKsiegi[] = [
     region: { pl: 'wilgotne, ciepłe lasy i zarośla', en: 'warm, humid forests and thickets' },
     trop: { pl: 'zrzucona skóra w krzakach', en: 'a shed skin in the bushes' },
     lup: () => tx('wężowa skóra', 'snake skin') },
+  { rodzaje: ['malpolud'], elity: ['stary_malpolud'], nazwa: () => tx('Małpolud', 'Apefolk warrior'), rola: 'DO', sztuczka: () => `${t(SZTUCZKA.maczuga)} ${t(SZTUCZKA.wodzMalp)}`, nowy: true,
+    region: { pl: 'dżungle Ameryki Południowej i Środkowej, Azji i Oceanii', en: 'jungles of South and Central America, Asia and Oceania' },
+    trop: { pl: 'chaty z liści, totem i stosy kokosów między drzewami', en: 'leaf huts, a totem and piles of coconuts among the trees' },
+    lup: () => tx('złoto, drewno · wódz: kły, czasem mikstura', 'gold, wood · chief: fangs, sometimes a potion') },
+  { rodzaje: ['malpolud_miotacz'], elity: [], nazwa: () => tx('Miotacz kokosów', 'Coconut thrower'), rola: 'DY', sztuczka: () => t(SZTUCZKA.kokos), nowy: true,
+    region: { pl: 'wioski małpoludów w dżungli', en: 'apefolk villages in the jungle' },
+    trop: { pl: 'rozłupane kokosy na ścieżce', en: 'split coconuts on the path' },
+    lup: () => tx('złoto, owoce', 'gold, fruit') },
+  { rodzaje: ['chupacabra'], elity: ['stara_chupacabra'], nazwa: () => tx('Chupacabra', 'Chupacabra'), rola: 'ZA', sztuczka: () => t(SZTUCZKA.chupa), nowy: true,
+    region: { pl: 'dżungle obu Ameryk', en: 'jungles of the Americas' },
+    trop: { pl: 'ogryzione kości i wygniecione legowisko', en: 'gnawed bones and a flattened den' },
+    lup: () => tx('kły · matka: pazur', 'fangs · matriarch: talon') },
   { rodzaje: ['trzcinowy_lowca'], elity: [], nazwa: () => tx('Trzcinowy łowca', 'Reed stalker'), rola: 'WY', sztuczka: () => t(SZTUCZKA.trzcina), nowy: true,
     region: { pl: 'brzegi rzek i ciepłe mokradła', en: 'river banks and warm wetlands' },
     trop: { pl: 'fale na spokojnej wodzie i połamana trzcina', en: 'ripples on still water and broken reeds' },
@@ -893,3 +949,6 @@ export const OKAZ_TEKSTY = {
   get cel() { return tx('Trop okazowy', 'Trophy trail'); },
   get prefiks() { return tx('Okaz · ', 'Trophy · '); },
 };
+
+/** Dżungla: część świata, w której żyją małpoludy (obie Ameryki, Azja, Oceania) i chupacabry (legenda obu Ameryk). W Afryce ani jednych, ani drugich. */
+export const mieszkancyDzungli = (lon: number) => ({ malpoludy: lon < -30 || lon > 60, chupacabry: lon < -30 && lon > -170 });

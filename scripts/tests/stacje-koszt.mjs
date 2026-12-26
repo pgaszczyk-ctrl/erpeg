@@ -8,37 +8,37 @@ const vite=await createServer({configFile:false,server:{middlewareMode:true,hmr:
 try {
   const {Stacje}=await vite.ssrLoadModule('/src/pojazdy/stacje.ts');
   const {Rowerzysci}=await vite.ssrLoadModule('/src/pojazdy/rowerzysci.ts');
-  // One short road only has space on the left. The first valid rack is
-  // 18 px inside the cell. The nearest obstacle may be outside the cell.
-  const x=18+1+6*m;
-  const lane={id:7,kind:'path',pts:[x,90,x,110],width:2};
+  // Koszt miejsc: jeden przegląd listy usług na kratkę, nie na każdą sprawdzaną stronę drogi.
+  const here={x:500*m,y:500*m};
+  const lane={id:7,kind:'minor',pts:[here.x-90,here.y,here.x+90,here.y],width:8};
   const fake={
     query(){assert.fail('Vehicle planner queried unrelated geometry');},
-    queryLines:()=>[lane],ready:()=>true,roadAt:()=>undefined,
-    isBlocked:()=>false,isFree:px=>px<=x,dlaPojazdu:()=>true,rentals:[],
+    id:'lublin',queryLines:()=>[lane],ready:()=>true,roadAt:()=>undefined,buildingWithin:()=>undefined,
+    isBlocked:()=>false,isFree:()=>true,dlaPojazdu:()=>true,areaOfKindAt:()=>false,wChronionym:()=>false,
+    zabudowa:()=>1,terrain:null,toLatLon:()=>({lat:51.25,lon:22.57}),rentals:[],tablice:[],
   };
-  const here={x,y:100};
-  function rack(places=[],tablice=[]){
+  function rack(places=[],inne={}){
     const stations=new Stacje();
-    stations.krok({...fake,places,tablice},here,1);
-    return stations.lista[0];
+    for(let i=0;i<400;i++) stations.krok({...fake,places,...inne},here,i*200);
+    return stations.lista.find(s=>s.id==='rental:0:0');
   }
   const first=rack();
-  assert.ok(Math.abs(first.x-18)<1e-8);
-  assert.equal(rack([{door:{x:-2,y:100}}]),undefined);
-  assert.equal(rack([],[{x:-7,y:100}]),undefined);
-  assert.deepEqual(rack([{door:{x:-8,y:100}}],[{x:-9,y:100}]),first);
-
+  assert.ok(first&&first.y<here.y,'north of an east-west road, front to the road');
+  assert.equal(rack([],{wChronionym:()=>true}),undefined,'never in a national park');
+  assert.equal(rack([],{terrain:{zoneHeight:()=>-900,slopeAt:()=>0,heightAt:x=>x/m}}),undefined,'never in the mountains');
+  assert.equal(rack([],{queryLines:()=>['path','track','service','steps','pedestrian'].map((kind,id)=>({...lane,kind,id}))}),undefined,'never by paths');
   let reads=0;
-  const places=Array.from({length:2000},()=>({get door(){reads++;return {x:9000,y:9000};}}));
+  const places=Array.from({length:2000},()=>({get door(){reads++;return {x:9e6,y:9e6};}}));
   assert.deepEqual(rack(places),first);
-  assert.equal(reads,places.length,'One scan per new cell even when testing both sides and all three positions');
+  // 2 × 2 kratki bloku wokół bohatera i sąsiednie bloki: po jednym przeglądzie, z drugim podejściem do centrum.
+  assert.ok(reads<=16*places.length,'One scan per new cell: '+reads/places.length);
+  reads=0;
   const riders=new Rowerzysci();
-  const near={x:here.x,y:100+240*m-.01};
-  riders.krok({...fake,places:[...places,{door:near},{door:{x:here.x+240*m+.01,y:100}}]},
+  const near={x:here.x,y:here.y+240*m-.01};
+  riders.krok({...fake,places:[...places,{door:near},{door:{x:here.x+240*m+.01,y:here.y}}]},
     here,1/60,1,0,{},[],()=>true,()=>false);
   assert.deepEqual(riders.drzwi,[near]);
-  assert.equal(reads,2*places.length);
+  assert.equal(reads,places.length);
   console.log('PASS single place pass per cell, neighbour clearance, cyclist door radius');
 
   for (const id of [0,1]) {

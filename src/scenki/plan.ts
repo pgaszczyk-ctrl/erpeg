@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { OPISY_SCENEK, SCENKI, type OpisScenki } from '../content/scenki';
 import { doTraktu, profilMiejsca, wZakazanym, type ProfilMiejsca } from '../miejsca/profil';
@@ -197,7 +198,7 @@ export class PlanerScenek {
       const x = p.x + ax * d, y = p.y + ay * d;
       if (!c.isFree(x, y, 6, 6) || this.naDrodze(x, y, 4 * M)) continue;
       if (doTraktu(c, x, y, S.odTraktuM * 1.5 * M) < S.odTraktuM * M) continue;
-      if (wZakazanym(c, x, y) || punktPamieci(c, x, y) || this.omijaj(x, y)) continue;
+      if (wZakazanym(c, x, y) || punktPamieci(c, x, y) || przyDuzymCudzie(c, x, y, 120) || this.omijaj(x, y)) continue;
       if (!this.pasuje(o, x, y)) continue;
       if (!this.przejscie(p.x, p.y, x, y)) continue;
       // Grupa: elitka przy rekwizycie, reszta w pierścieniu wokół – każde miejsce wolne i dostępne od rekwizytu.

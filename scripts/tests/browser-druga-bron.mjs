@@ -1,5 +1,6 @@
 // Dual wielding (owner, 25 Nov 2026): a one-handed weapon in the second hand – its powers work, +50 % of its damage.
 // Usage: npx vite build && node scripts/tests/browser-druga-bron.mjs
+import {wejdz,zapamietaj} from './wejscie.mjs';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -15,12 +16,14 @@ try{for(const mobile of [false,true]){
  await context.route('**/map/lublin.json',r=>r.fulfill({json:map}));
  await context.route('**/map/world.json',r=>r.fulfill({json:{lublin:[],towns:[],edges:[]}}));
  await context.route('**/*.supabase.co/**',r=>{const fn=new URL(r.request().url()).pathname.split('/').pop();let json=null;
-  if(fn==='login')json={token:'fixture',player:{name:'Jam',idik:'ANGELIKA',start_place:'Lublin',start_x:2880,start_y:2880,map_scale:1.92,exp:50*9*10,dead:false,age:12,konto:true,save:{coins:0,story:{st:'koniec',walked:99},flagi:{samouczek:1},equip:{bron:'stalowy'},bag:[{item:'gromowladny'},{item:'luk'}]}}};
+  if(fn==='login')json={token:'fixture',player:{name:'Jam',idik:'ANGELIKA',start_place:'Lublin',start_x:2880,start_y:2880,map_scale:1.92,exp:14400,dead:false,age:12,konto:true,save:{wersjaExp:2,coins:0,story:{st:'koniec',walked:99},flagi:{samouczek:1},equip:{bron:'stalowy'},bag:[{item:'gromowladny'},{item:'luk'}]}}};
   if(['heartbeat','logout','log_error','save_game'].includes(fn))json=true;
   if(['game_content','school_quizzes','game_ports','kurier_wiesci','my_characters','game_stwory'].includes(fn))json=[];
   if(fn==='game_settings')json={};if(fn==='server_now')json=new Date().toISOString();return r.fulfill({json});});
+ await zapamietaj(context);
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://127.0.0.1:4181/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&chibi=0&mieszkancy3d=0&stwory3d=0#postac=Jam&kod=ANGELIKA');
+ await page.goto('http://127.0.0.1:4181/?lang=pl&pogoda=czysto&ostrosc=1&live=1&ludzik3d=0&chibi=0&mieszkancy3d=0&stwory3d=0');
+ await wejdz(page);
  await page.waitForFunction(()=>window.__game?.scene.isActive('game')&&document.getElementById('loading-map')?.hidden!==false,null,{timeout:120000});
  // Skills high enough for the thunder sword, then drag it from the backpack onto „Druga ręka” in the Kufer.
  await page.evaluate(()=>{const g=window.__gear;const lv=(n)=>{let p=0;for(let l=2;l<=n;l++)p+=Math.round(100*1.5**(Math.min(l,10)-2)*1.25**Math.max(0,l-10));return p;};
@@ -44,7 +47,7 @@ try{for(const mobile of [false,true]){
  await page.screenshot({path:`work/druga-bron/${mobile?'telefon':'komputer'}-kufer.png`});
  assert.equal(eq.dystans,'gromowladny','dragged onto the second hand: '+JSON.stringify(eq));
  // The bow can't go there.
- const lukZostal=await page.evaluate(()=>window.__gear.bag.some(s=>s.item==='luk'));assert(lukZostal);
+ const lukZostal=await page.evaluate(()=>window.__gear.bag.some(s=>s?.item==='luk'));assert(lukZostal);
  // Close the Kufer, then: the thunder sword in the left hand strikes by itself, and the blow is stronger.
  await page.keyboard.press('Escape');await page.waitForTimeout(300);
  const fight=await page.evaluate(async()=>{
@@ -55,10 +58,10 @@ try{for(const mobile of [false,true]){
   const e=s.spawnEnemy(s.player.x+20,s.player.y,'fx','herszt');e.hp=10000;e.setVisible(true);e.brain=()=>{};e.chasing=false;
   s.lastBolt=0;await new Promise(r=>setTimeout(r,1500));
   const bolt=10000-e.hp;
-  return {bolt,inv:window.__inv.zywiolBroni()};});
+  return {bolt,inv:window.__inv.niesieZywiol('piorun')};});
  console.log(mobile?'phone':'desktop',JSON.stringify(eq),JSON.stringify(fight),errors);
  assert(fight.bolt>0,'lightning from the second-hand sword');
- assert.equal(fight.inv,'piorun');
+ assert.equal(fight.inv,true);
  assert.deepEqual(errors,[]);
  await context.close();
 }}finally{await browser.close();await server.close();}

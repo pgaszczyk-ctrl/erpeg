@@ -5,7 +5,8 @@ import {astralParty} from '../party/client';
 import { enabled as partyEnabled } from '../party/client';
 import { partyPanel } from './party';
 import { shopName } from './shopData';
-import { pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { nazwaWsparcia, pancerzRows, requirementRows, weaponRows, type StatRow } from './weaponStats';
+import { opisSpecjalnego, premiaWsparcia } from './efektyBroni';
 import { zakladkiPlecaka, kratkiZakladki, nazwaZasobu, obrazZasobu, pustaZakladka, type Widok } from './zakladkiPlecaka';
 import { ustawieniaKlawiszy } from '../skroty';
 import './kartaEkwipunku.css';
@@ -17,8 +18,7 @@ import { esencja } from '../content/esencje';
 import { stronaKsiegiStworow } from './ksiegaStworow';
 import { formatCzasKrotki } from '../czasPodrozy';
 import { PROFESJE, PROFESJA, profesja } from '../content/profesje';
-import { specjalnyZEkwipunku, umiejetnoscOId } from '../content/umiejetnosci';
-import { ZYWIOLY } from '../content/zywioly';
+import { specjalnyZEkwipunku } from '../content/umiejetnosci';
 import { przewijanieDotykiem, PROG_GESTU } from './przewijanie';
 import { naEkranie } from '../obrot';
 import { collectStoryItems } from '../prolog/rewards';
@@ -31,10 +31,10 @@ import { LECZENIE_OWOCAMI, OWOCE, type Owoc } from '../content/sklepy';
 import { bagCells, slotCell, slotDrag, slotLabel, slotIcon, qualityDots } from './slots';
 import { itemLargeUrl, itemAssetUrl } from './itemIcon';
 import { poziomPostaci, postepPostaci, szybkoscPostaci, zyciePostaci } from '../content/historia';
-import { premiaBroni } from '../content/bron';
+import { premiaBroni, udzialTreningu } from '../content/bron';
 import { maxStaminy, maxMany } from '../content/zasoby';
 import {
-  gear, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, zywiolBroni, lancuchWymaga, totalFruit, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, ownedAmmo, fruitCount, wyjmijZasob,
+  gear, firstFreeBagSlot, item, konfliktRak, weaponRequirement, powerRequirement, powerSkill, specjalnyBroni, totalFruit, availableSkills, skillProgress, skillLevel, cooldown, hitChance, defense, equipFromBag, unequip, wyjmijDoUpuszczenia, type Place, type Slot, zablokowany, moveThing, wypijEliksir, condition, ownedAmmo, fruitCount, wyjmijZasob,
 } from '../inventory';
 import { session, stanOsiagniec, saveNow, poczatekSesji } from '../quests';
 import { AMUNICJA, STRZALY } from '../content/zuzycie';
@@ -43,6 +43,7 @@ import { renderuj } from '../chibi/rysownik';
 import { strojPostaci } from '../chibi/LudzikChibi';
 import { ENEMY_KINDS } from '../objects/Slime';
 import { OSIAGNIECIA } from '../content/osiagniecia';
+import { albumCudow, ksiegaWspomnien } from './cudaSwiata';
 import { MISJE } from '../content/fabula';
 import { wygladGracza, losowyWyglad, fryzura as fryzuraWyg, type Wyglad } from './postacEdytor';
 import { FRYZURY, SKORY_51, WLOSY_51 } from '../content/wygladPostaci';
@@ -156,6 +157,8 @@ export interface CharacterHost {
   page?: 'eq' | 'gold' | 'party' | 'quests' | 'wyglad';
   /** Księga stworów: rysunek stwora (ui/ksiegaStworow.ts). */
   obrazStwora?: (rodzaj: string) => string | undefined;
+  /** Gdzie stoi bohater (album cudów świata pokazuje najbliższy). */
+  gdzie?: () => { lat: number; lon: number } | null;
   /** When the trunk closes. */
   onClose: (drops: Slot[]) => void;
 }
@@ -894,7 +897,7 @@ function show(host: CharacterHost) {
       const trafia = k === 'magia' ? '' : ` · ${tx('trafia', 'hit chance')} ${Math.round(hitChance(k, false, session.level.celnosc) * 100)}%`;
       row.append(
         el('div', 'k-skill-name', `${nazwa} – ${tx('poziom', 'level')} ${pr.level}${top ? tx(' (maks.)', ' (max)') : ''}`),
-        el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}`),
+        el('div', 'k-skill-info', `${postepy}${tx('przerwa', 'cooldown')} ${cooldown(k)} ms${trafia}${pr.level > 1 && udzialTreningu(lvl) < 1 ? tx(` · trening działa w ${Math.round(udzialTreningu(lvl) * 100)}% (pełny od 10. poziomu)`, ` · training works at ${Math.round(udzialTreningu(lvl) * 100)}% (full from level 10)`) : ''}`),
         tube(pr.into / pr.need, 'xp', `${nazwa}: ${Math.round((pr.into / pr.need) * 100)}%`),
       );
       umiejetnosci.append(row);
@@ -1058,7 +1061,7 @@ function show(host: CharacterHost) {
       seals.append(c);
     }
     s.append(el('div', 'k-sub', `Zdobyte pieczęcie: ${got} z ${OSIAGNIECIA.length + series.size}`), seals);
-    body.append(s);
+    body.append(ksiegaWspomnien(), s, albumCudow(host.gdzie?.()));
     const t = section('Kronika');
     const kills = (Object.entries(st.kills) as [string, number][]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
     t.append(rows([
@@ -1179,13 +1182,9 @@ function statRows(id: string, offHand: boolean): StatRow[] {
   if (!it || it.miejsce === 'talizman' || it.miejsce === 'amulet' || it.pojazd) return [];
   if (it.miejsce === 'bron') return weaponRows(it, offHand ? 'off' : 'owned');
   const rodzaj = it.miejsce === 'dystans' && it.rodzaj;
-  const what = rodzaj === 'magia' ? tx('Moc czarów', 'Spell power') : rodzaj === 'luk' ? tx('Moc strzał', 'Arrow power') : tx('Pancerz', 'Armour');
-  const out: StatRow[] = [[what, rodzaj ? `+${it.moc}` : String(it.moc)]];
-  const worn = item(gear.equip[it.miejsce]);
-  if (worn && worn.miejsce === it.miejsce && worn.id !== id && (worn.rodzaj ?? '') === (it.rodzaj ?? '')) {
-    const d = it.moc - worn.moc;
-    out.push([tx('Masz założone', 'Equipped'), `${rodzaj ? '+' : ''}${worn.moc}${d ? ` (${d > 0 ? '▲ +' : '▼ '}${d})` : tx(', tyle samo', ', same')}`]);
-  }
+  // A quiver or an orb: how much damage it really adds to a shot (its bare `moc` is multiplied on the way).
+  const ile = (p: NonNullable<typeof it>) => (rodzaj ? premiaWsparcia(p) : p.moc);
+  const out: StatRow[] = [[nazwaWsparcia(it), rodzaj ? `+${ile(it)}` : String(ile(it))]];
   if (it.miejsce === 'dystans' && it.rodzaj === 'luk') out.push(['W kołczanie', `${gear.ammo.strzaly} / ${STRZALY.kolczan} strzał`]);
   out.push(...pancerzRows(it));
   return out;
@@ -1225,43 +1224,32 @@ function itemCard(id: string, offHand: boolean) {
   card.append(head);
   const list: ([string, string] | [string, string, string])[] = statRows(id, offHand);
   const k = skillOfItem(id);
-  if (it && it.miejsce !== 'bron') list.push(...requirementRows(it));
+  // Right under the main number, as on weapons.
+  if (it && it.miejsce !== 'bron') list.splice(1, 0, ...requirementRows(it));
   // The special attack comes from the equipment (owner, 24 Nov 2026): what this item gives, or – for the weapon in
   // hand – what the hand + second hand give together right now.
   if (it?.miejsce === 'bron' && k) {
     const druga = gear.equip.bron === id ? gear.equip.dystans : null;
     if (it.oburacz) list.push([tx('Chwyt', 'Grip'), tx('Oburącz', 'Two-handed')]);
     if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
-    list.push([tx('Atak specjalny', 'Special attack'), umiejetnoscOId(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id)).nazwa]);
+    list.push([tx('Atak specjalny', 'Special attack'), opisSpecjalnego(specjalnyBroni(id) ?? specjalnyZEkwipunku(k, druga, id), it)]);
   } else if (it?.miejsce === 'dystans') {
     if (konfliktRak(id)) list.push(['Ekwipunek', konfliktRak(id), 'brak']);
     const reka = gear.equip.bron ? skillOfItem(gear.equip.bron) : null;
     const z = it.rodzaj === 'magia' ? 'magia' : it.rodzaj === 'luk' ? 'luk' : 'miecz';
-    if (z === 'miecz' || !reka || reka === z) list.push([tx('Atak specjalny', 'Special attack'), umiejetnoscOId(specjalnyZEkwipunku(z, id, gear.equip.bron)).nazwa]);
+    if (z === 'miecz' || !reka || reka === z) list.push([tx('Atak specjalny', 'Special attack'), opisSpecjalnego(specjalnyZEkwipunku(z, id, gear.equip.bron), item(gear.equip.bron), false, it)]);
   }
-  // The item's own power (glow, lightning, the blows' element, its own special): from skill N (red until then).
-  const moce = [
-    ...(it?.efekt && MOCE[it.efekt] ? [MOCE[it.efekt]] : []),
-    ...(it?.zywiol ? [`ciosy: ${ZYWIOLY[it.zywiol].ikona} ${ZYWIOLY[it.zywiol].nazwa.toLowerCase()}`] : []),
-    ...(it?.specjalny ? [umiejetnoscOId(it.specjalny).nazwa] : []),
-  ];
-  if (it && moce.length && it.miejsce !== 'talizman' && (it.mocWymaga || it.zywiol || it.efekt === 'pioruny' || it.efekt === 'swiatlo')) {
-    const ps = powerSkill(id);
-    list.push([it.mocWymaga ? `Moc od ${UMIEJETNOSCI[ps].dopelniacz} ${it.mocWymaga}` : 'Moc', moce.join(' · '), ...(powerRequirement(id) ? ['brak'] : [])] as [string, string, string] | [string, string]);
-  }
-  if (it?.lancuch) list.push([`Łańcuch piorunów od ${UMIEJETNOSCI.magia.dopelniacz} ${it.lancuch.magia}`, `${Math.round(it.lancuch.szansa * 100)}% ciosów`, ...(lancuchWymaga(id) ? ['brak'] : [])] as [string, string, string] | [string, string]);
+  // The item's own special while its skill is still too low (awake it is the special attack above).
+  // Elements, lightning and the rest, with their damage, come from weaponRows (efektyBroni.ts).
+  if (it?.specjalny && it.mocWymaga && powerRequirement(id))
+    list.push([tx(`Moc od ${UMIEJETNOSCI[powerSkill(id)].dopelniacz} ${it.mocWymaga}`, `Power from level ${it.mocWymaga}`), opisSpecjalnego(it.specjalny, it), 'brak']);
   const w = wearRow(id);
   if (w) list.push(w);
-  // What the blows carry right now (essence, else the weapon's own power), for the weapon in hand.
-  if (it?.miejsce === 'bron' && (gear.equip.bron === id || offHand)) { const z = zywiolBroni(id) ?? (it.rodzaj === 'magia' ? 'magia' : 'fizyczny'); list.push([tx('Żywioł ciosów', 'Element'), `${ZYWIOLY[z].ikona} ${ZYWIOLY[z].nazwa}`]); }
   if (list.length) card.append(rows(list));
   if (it?.opis) card.append(el('div', 'c-card-desc', it.opis));
   if (it?.leczenie) card.append(el('div', 'c-card-desc', `Leczy: +${it.leczenie} ${it.leczenie === 1 ? 'serce' : it.leczenie < 5 ? 'serca' : 'serc'}. Zużywane po miksturach i jadalnych zbiorach.`));
   return card;
 }
-
-/** Names of item powers on the item card. */
-const MOCE: Record<string, string> = { swiatlo: 'świeci (widać dalej)', pioruny: 'pioruny', szczescie: 'szczęście', szybkosc: 'szybkość', zycie: 'życie', celnosc: 'celność', obrona: 'obrona' };
 
 /**
  * A brass slider along the trunk's right edge (owner, 6 Oct 2026: on a phone, swiping the trunk

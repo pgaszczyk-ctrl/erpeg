@@ -1,4 +1,5 @@
 import { tx } from '../i18n';
+import { mocEsencji } from './efektyBroni';
 import { ALCHEMIK } from '../content/sklepy';
 import { OCHRONA, type Esencja } from '../content/esencje';
 
@@ -22,7 +23,8 @@ export function opisFlakonu(e?: Esencja) {
     return tx(`Każdy cios ma ${chance}% szans na ogłuszenie przeciwnika na ${String(seconds).replace('.', ',')} s.`,
       `Each hit has a ${chance}% chance to stun the enemy for ${seconds} s.`);
   }
-  return tx(e.opis, english[e.id]?.[1] ?? e.opis);
+  const moc = mocEsencji(e.zywiol);
+  return tx(e.opis, english[e.id]?.[1] ?? e.opis) + (moc ? ` ${moc}` : '');
 }
 
 export function celFlakonu(e: Esencja) {

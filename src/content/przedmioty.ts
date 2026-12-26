@@ -13,7 +13,7 @@ export type Miejsce = 'bron' | 'dystans' | 'zbroja' | 'helm' | 'buty' | 'amulet'
 /** Trzy miejsca na talizmany (przedmioty z miejsce: 'talizman' idą do pierwszego wolnego). */
 export const TALIZMANY: Miejsce[] = ['talizman', 'talizman2', 'talizman3'];
 import type { Amunicja } from './zuzycie';
-import type { Zywiol } from './zywioly';
+import type { Dodatki, Zywiol } from './zywioly';
 import type { IdUmiejetnosci } from './umiejetnosci';
 
 import { WYTWORCY } from './wytworcy';
@@ -36,7 +36,7 @@ export interface Przedmiot {
   /** Armour of metal or bone: this much krzepa to put it on (content/pancerz.ts CIEZAR). */
   wymaganaKrzepa?: number;
   /** A robe or coat with its own trick (content/pancerz.ts STROJE). */
-  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca';
+  stroj?: 'iskry' | 'kopula' | 'mgla' | 'lowca' | 'tropiciel';
   /** Bow, quiver, light gear: this many percentage points on a shot's critical chance (content/walka.ts WALKA.luk.krytyk). */
   krytyk?: number;
   /** Cena w sklepie (0 = nie do kupienia). */
@@ -71,6 +71,15 @@ export interface Przedmiot {
   wymaganyPoziom?: number;
   /** The weapon's element (content/zywioly.ts) – works only from `mocWymaga`, like its other powers. */
   zywiol?: Zywiol;
+  /**
+   * Elements ADDED to every hit, each its own range; the weapon's own damage stays physical (owner, 24 Dec 2026:
+   * „obrażenia podawaj zawsze fizyczne, a plusy od żywiołów niżej”). One weapon may carry several. The range is what
+   * the card prints: level and skill do not raise it. Asleep below `mocWymaga`. The party server keeps the same table
+   * (docs/sql/party_zywioly.sql).
+   */
+  dodatki?: Dodatki;
+  /** 0–1: how strongly the added elements slow (1 = like an essence, may also freeze or stun on a strong blow). */
+  silaDodatkow?: number;
   /** The weapon's own special attack (instead of the one from the second hand) – also from `mocWymaga`. */
   specjalny?: IdUmiejetnosci;
   pomoc?: { hp: number; mana: number; sekundy: number; obieRece: boolean };
@@ -146,11 +155,11 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'mlot_dwureczny', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 17000, wytrzymalosc: 1100,
     get nazwa() { return tx('Młot dwuręczny', 'Warhammer'); },
     get opis() { return tx('Zaczyna od uderzenia w ziemię. Wir trafia wszystkich dookoła.', 'Opens with a ground slam. Whirlwind hits everyone around you.'); } },
-  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, zywiol: 'piorun', gdzie: 'nagroda',
+  { id: 'mlot_burzowy', obrazenia: [21, 25], miejsce: 'bron', oburacz: 'mlot', moc: 12, cena: 19000, wytrzymalosc: 1100, dodatki: { piorun: [1, 12] }, gdzie: 'nagroda',
     get nazwa() { return tx('Młot burzowy', 'Storm hammer'); },
     get opis() { return tx('Błękitny kryształ jarzy się w ciemnej stali. Ciosy i Wir niosą obrażenia od pioruna.', 'A blue crystal glows in dark steel. Strikes and Whirlwind deal lightning damage.'); } },
   { id: 'rope_dart', miejsce: 'bron', oburacz: 'lina', moc: 7, cena: 6000, wytrzymalosc: 900,
-    nazwa: 'Rope Dart', get opis() { return tx('Ostrze na linie. Trafia najbliższego wroga i wraca. Potrójny błysk sięga do trzech różnych celów. Zajmuje obie ręce.', 'A dart on a cord. Hits the nearest foe and returns. Triple Flash hits up to three distinct targets. Uses both hands.'); } },
+    get nazwa() { return tx('Grot na linie', 'Rope Dart'); }, get opis() { return tx('Ostrze na linie. Trafia najbliższego wroga i wraca. Potrójny błysk sięga do trzech różnych celów. Zajmuje obie ręce.', 'A dart on a cord. Hits the nearest foe and returns. Triple Flash hits up to three distinct targets. Uses both hands.'); } },
   { id: 'stalowy', nazwa: 'Stalowy miecz', miejsce: 'bron', moc: 7, cena: 6000, wytrzymalosc: 900 },
   { id: 'szabla_hartowana', obrazenia: [11, 13], nazwa: 'Szabla hartowana', miejsce: 'bron', moc: 10, cena: 12000, wytrzymalosc: 1050, opis: 'Polska szabla; ostrze z tęczowym nalotem po hartowaniu.' },
   { id: 'rycerski', nazwa: 'Rycerski miecz', miejsce: 'bron', moc: 12, cena: 22500, wytrzymalosc: 1200 },
@@ -210,6 +219,13 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'kaftan_lowcy', miejsce: 'zbroja', moc: 2, cena: 6000, stroj: 'lowca',
     get nazwa() { return tx('Kaftan łowcy', 'Hunter’s jerkin'); },
     get opis() { return tx('Lekki i cichy. Twoje strzały częściej trafiają krytycznie.', 'Light and quiet. Your shots land critical hits more often.'); } },
+  // Peleryny (właściciel, 25.12.2026: „pelerynę trzeba dodać jako zbroję, z falowaniem… mistrzowską zbroję rycerza”). Liczby tymczasowe.
+  { id: 'peleryna_tropiciela', miejsce: 'zbroja', moc: 4, cena: 5500, stroj: 'tropiciel', bieg: 0.05,
+    get nazwa() { return tx('Peleryna tropiciela', 'Tracker’s cape'); },
+    get opis() { return tx('Lekki kaftan i peleryna, która łopocze w biegu. Chodzisz trochę szybciej.', 'A light jerkin and a cape that streams behind you. You walk a little faster.'); } },
+  { id: 'zbroja_mistrza', miejsce: 'zbroja', moc: 16, cena: 48000,
+    get nazwa() { return tx('Mistrzowska zbroja rycerza', 'Master knight’s armour'); },
+    get opis() { return tx('Polerowana stal ze złotą lamówką i szkarłatna peleryna na ramionach.', 'Polished steel with gold trim and a scarlet cape on the shoulders.'); } },
   { id: 'skorzany_helm', nazwa: 'Skórzany hełm', miejsce: 'helm', moc: 1, cena: 800 },
   { id: 'zelazny_helm', nazwa: 'Żelazny hełm', miejsce: 'helm', moc: 2, cena: 5200 },
   { id: 'helm_rogaty', nazwa: 'Złoty rogaty hełm', miejsce: 'helm', moc: 6, cena: 15000, opis: 'Złocisty, z nosalem i dwoma białymi rogami.' },
@@ -221,15 +237,15 @@ export const PRZEDMIOTY: Przedmiot[] = [
   { id: 'zelazne_buty', nazwa: 'Żelazne buty', miejsce: 'buty', moc: 2, cena: 4400 },
   // Mityczne: nie ma ich w sklepach, dostaje się je za tajne hasło (np. z ulotki
   // w prawdziwym miejscu). Hasła i nagrody ustawia się w panelu admina.
-  { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', zywiol: 'swiatlo', mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
+  { id: 'swietlisty', nazwa: 'Świetlisty miecz', miejsce: 'bron', moc: 9, cena: 0, efekt: 'swiatlo', dodatki: { swiatlo: [4, 6] }, mocWymaga: 5, opis: 'Świeci – widzisz o połowę dalej, a jego ciosy palą nieumarłych światłem.' },
   // Unique weapons are to be per country (owner: Excalibur only in England) – how it is found comes later.
-  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', zywiol: 'swiatlo', specjalny: 'blask', mocWymaga: 7,
+  { id: 'excalibur', nazwa: 'Excaliboo', miejsce: 'bron', moc: 17, cena: 0, wymaganyPoziom: 10, efekt: 'swiatlo', dodatki: { swiatlo: [6, 10] }, specjalny: 'blask', mocWymaga: 7,
     get opis() { return tx('Miecz legendarnego ducha. Udźwigniesz go od 10. poziomu i krzepy 5; od krzepy 7 budzi się jego światło i Blask Excaliboo.', 'The sword of a legendary ghost. Requires level 10 and Strength 5. Its light and Excaliboo’s Radiance awaken at Strength 7.'); } },
   // Talizmany (miejsce na szyi): tylko w nagrodę za misje.
   { id: 'podkowa_szczescia', nazwa: 'Podkowa Szczęścia', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szczescie', opis: 'Dopóki ją nosisz, każdy potwór i każda rozbita banda dają 10% więcej monet.' },
-  { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', zywiol: 'piorun',
+  { id: 'gromowladny', nazwa: 'Gromowładny miecz', miejsce: 'bron', moc: 10, cena: 0, wymaganyPoziom: 8, efekt: 'pioruny', dodatki: { piorun: [1, 9] },
     lancuch: { magia: 3, szansa: 0.25, skoki: 3, mnoznik: 0.6, zasiegW: 3 },
-    opis: 'Od 8. poziomu i krzepy 6: sam razi piorunami wrogów w pobliżu, a jego ciosy niosą piorun. Kto zna magię (3), temu cios czasem skacze łańcuchem po kilku wrogach.' },
+    opis: 'Od 8. poziomu i krzepy 6: sam razi piorunami wrogów w pobliżu, a jego ciosy niosą piorun. Kto zna magię (3), ten puszcza łańcuch po kilku wrogach.' },
   // „Serce Zębatka” (owner's quest chain, 6 Oct 2026): rewards of its missions, made in the admin panel.
   { id: 'gwizdek_maszynisty', nazwa: 'Gwizdek Maszynisty', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', opis: 'Mosiężny gwizdek z parowozu. Noszony jako talizman: chodzisz o 4% szybciej.' },
   { id: 'kluczyk_nakrecacz', nazwa: 'Kluczyk Nakręcacz', miejsce: 'talizman', moc: 0, cena: 0, efekt: 'szybkosc', opis: 'Kluczyk do nakręcania mechanizmów. Noszony jako talizman: chodzisz o 4% szybciej.' },
@@ -366,7 +382,7 @@ for (const p of PRZEDMIOTY) {
 /** Krzepa do metalowych i kościanych części (właściciel, 22.12.2026: „od 5, a mocniejsze nawet wyżej”): rodzina,
  *  a świetna i doskonała jakość o 1 i 2 więcej. */
 const KRZEPA_PANCERZA: Record<string, number> = {
-  kolczuga: 5, zelazny_helm: 5, zelazne_buty: 5, kosciany_helm: 5, kosciana_zbroja: 6, helm_rogaty: 8,
+  kolczuga: 5, zelazny_helm: 5, zelazne_buty: 5, kosciany_helm: 5, kosciana_zbroja: 6, helm_rogaty: 8, zbroja_mistrza: 8,
 };
 for (const p of PRZEDMIOTY) {
   const k = KRZEPA_PANCERZA[p.baza ?? p.id];

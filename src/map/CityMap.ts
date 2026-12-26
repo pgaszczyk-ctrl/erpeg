@@ -29,6 +29,7 @@ function obrocRzut(e: number, s: number, kat: number) {
 }
 import type { PlanLochu } from '../loch/plan';
 import type { Siedlisko } from '../siedliska/typy';
+import type { Polana } from './polana';
 
 // World pixels per metre. Characters store the scale their start point was
 // saved in (map_scale on the server), so changing this is safe.
@@ -95,6 +96,8 @@ export interface Building extends Box {
   door?: { x: number; y: number };
   /** A small shed or garage (world maps): drawn, but doesn't stop the hero or shots. */
   open?: boolean;
+  /** World maps: roads running through it (a gateway) – free to walk along [line, half width]. */
+  przejazdy?: { pts: number[]; pol: number }[];
   /** A stadium's gate cut through its stands from the south: its two outer corners. */
   brama?: { x0: number; x1: number; y0: number; y1: number };
   /** The stadium's bowl (its hole before the gate was cut). */
@@ -180,11 +183,13 @@ function skalujPlan(p: PlanMiasta, sp: number): PlanMiasta {
 export type RawTile = {
   spans?: import('./poziomy').Span[];
   neighbours?: [number,number][];
+  /** World tiles: features left out as parts of a bridge or gates over a road (map/przejazdy.ts). */
+  nadDroga?: number[];
   townM?: number;
   a: [number, string, ...number[][]][];
   l: [number, string, number, number[], string | 0][];
-  /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through)] */
-  b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?][];
+  /** [id, rings, addresses, name, levels, open (world maps: a shed you walk through), architecture, roads through it] */
+  b: [number, number[][], string | 0, string | 0, number, (0 | 1)?, Building['architecture']?, [string, number[]][]?][];
   /** World map tiles only: places [kind, name, x, y, detail?, sellerKey?, id?] (px; `id` = whole, with the owning sector). */
   p?: [Place['kind'], string, number, number, (string | undefined)?, (string | undefined)?, string?][];
   /** World map tiles only: mountain peaks [name, height m, x, y] (px). */
@@ -196,6 +201,8 @@ export type RawTile = {
   o?: [string, string, number, number][];
   /** World maps: ids of the `a` areas that are open sea (Protomaps water kind 'ocean') – atlas 3c, coastal creatures. */
   m?: number[];
+  /** World maps: national parks and nature reserves [id, ...rings] (like `a`, without a kind). */
+  n?: [number, ...number[][]][];
 };
 
 /** Loads the features of one tile of a world map (see map/world.ts). */
@@ -551,6 +558,9 @@ export function pointInRings(rings: number[][], x: number, y: number) {
   return inside;
 }
 
+/** Narysowana szerokość drogi razem z poboczem (px mapy). */
+export const szerokoscJezdni = (l: { width: number }) => Math.max(l.width, 3 * PX_PER_M) + 3 * PX_PER_M;
+
 export function distToPolyline(pts: number[], x: number, y: number) {
   let best = Infinity;
   for (let i = 0; i < pts.length - 2; i += 2) {
@@ -628,6 +638,12 @@ export class CityMap {
   private areaGrid: Grid<Area>;
   /** Ids of open-sea areas (world maps). */
   readonly morze = new Set<number>();
+  /** National parks and nature reserves (world maps): not a ground kind, only where some things must not stand. */
+  readonly chronione = new Map<number, Box & { rings: number[][] }>();
+  wChronionym(x: number, y: number) {
+    for (const a of this.chronione.values()) if (x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInRings(a.rings, x, y)) return true;
+    return false;
+  }
   private lineGrid: Grid<Line>;
   private buildingGrid: Grid<Building>;
   private boundaryCells = new Map<number, 0 | 1 | 2>(); // 0 out, 1 in, 2 edge
@@ -783,10 +799,29 @@ export class CityMap {
    */
   siedliska: Siedlisko[] = [];
   przeszkoda: ((x: number, y: number) => boolean) | null = null;
+  /** Chodnik na budowli stojącej w terenie (Wielki Mur): ani urwisko, ani woda pod spodem go nie zamyka. */
+  kladka: ((x: number, y: number) => boolean) | null = null;
+  /** Ściany tej budowli, znane od razu z całą mapą. */
+  podBudowla: ((x: number, y: number) => boolean) | null = null;
+  /** Wejścia do jaskiń, kopalni i katakumb osadzone w terenie (src/loch/wejscia.ts): ziemia pod nimi w kawałkach mapy, skały blokują. */
+  wejscia: import('../loch/wejscieBryla').WejscieMapy[] = [];
+  przeszkodaWejsc: ((x: number, y: number) => boolean) | null = null;
+  /** Stogi, studnie, kłody i inne dekoracje terenu (src/dekoracje/plan.ts). */
+  przeszkodaDekoracji: ((x: number, y: number) => boolean) | null = null;
   /** Podłoże siedliska w punkcie (bagno: błoto/bród), null = zwykłe – ustawia src/siedliska/rejestr.ts. */
   podlozeSiedliska: ((x: number, y: number) => Surface | null) | null = null;
+  /** Miejsca bez drzew i ozdób ulicy (wypożyczalnie pojazdów); MapRenderer przemalowuje kawałki pod nową polaną. */
+  readonly polany = new Map<string, Polana>();
+  readonly polanySluchacze = new Set<(p: Polana) => void>();
+  dodajPolane(id: string, p: Polana) {
+    if (this.polany.has(id)) return;
+    this.polany.set(id, p);
+    for (const f of this.polanySluchacze) f(p);
+  }
   /** Słuchacze nowych siedlisk (MapRenderer odświeża kawałki pod nimi). */
   readonly siedliskaSluchacze = new Set<(s: Siedlisko) => void>();
+  /** Nowe albo usunięte wejście: MapRenderer przemalowuje kawałki w ramce. */
+  readonly wejsciaSluchacze = new Set<(s: Pick<Siedlisko, 'ramka'>) => void>();
 
   private placeBuildings = new Map<Building, Place[]>();
   /** A place at (x, y) px: in the building there, or the nearest one close by. */
@@ -1109,6 +1144,7 @@ export class CityMap {
     zostaw(this.posts, punkt);
     zostaw(this.rentals, punkt);
     zostaw(this.serviceSites, punkt);
+    for (const [id, a] of this.chronione) if (daleko(a)) this.chronione.delete(id);
     this.banks = undefined;
     this.surfaces.clear();
     this.zabudowaWezly.clear();
@@ -1122,9 +1158,16 @@ export class CityMap {
     if (t.townM !== undefined) this.townDistance.set(cx * 100000 + cy, t.townM);
     for (const [aid, kind, ...rings] of t.a) this.addArea(aid, kind, rings);
     for (const id of t.m ?? []) this.morze.add(id);
+    for (const [id, ...deltas] of t.n ?? []) {
+      const rings = deltas.map((r) => decode(r, this.k));
+      if (rings.length) this.chronione.set(id, { rings, ...bbox(rings[0]) });
+    }
     for (const [lid, kind, flags, pts, name] of t.l) this.addLine(lid, kind, flags, pts, name);
-    for (const [bid, rings, addr, name, levels, open, architecture] of t.b) {
+    for (const [bid, rings, addr, name, levels, open, architecture, przez] of t.b) {
       const b = this.addBuilding(bid, rings, addr, name, levels, open, architecture);
+      if (przez) b.przejazdy = przez.map(([kind, pts]) => ({
+        pts: pts.map((v) => v * this.k), pol: Math.max((LINE_WIDTH_M[kind] ?? 3) / 2, PRZEJSCIE_M / 2) * PX_PER_M,
+      }));
       if (this.world && addr) {
         for (const a of b.addresses) {
           const key = normAddress(a), previous = this.byAddress.get(key);
@@ -1282,6 +1325,8 @@ export class CityMap {
 
   /** Like freeNear, but a spot the hero can walk away from (the nearest road point that isn't a dead-end island). */
   reachableNear(x: number, y: number): { x: number; y: number } {
+    // Na Wielkim Murze stoi się dobrze: z chodnika schodzą schody.
+    if (this.kladka?.(x, y)) return { x, y };
     if (this.isFree(x, y, 4, 4) && this.reachesFar(x, y)) return { x, y };
     const cands: { x: number; y: number; d: number }[] = [];
     const r = 400 * PX_PER_M;
@@ -1566,7 +1611,7 @@ export class CityMap {
     }
     if (path) return 'sciezka';
     if (top && (top.kind === 'forest' || top.kind === 'scrub')) return 'las';
-    if (top && top.kind === 'sand') return 'piasek';
+    if (top && (top.kind === 'sand' || top.kind === 'bare' || top.kind === 'snow')) return 'piasek';
     // Fields and allotments: soft tilled soil between the rows, not grass (owner, 29 Nov 2026).
     if (top && (top.kind === 'farmland' || top.kind === 'allotments')) return 'pole';
     return 'trawa';
@@ -1762,12 +1807,16 @@ export class CityMap {
   }
 
   // An omitted depth is the classic dry-ground test for NPCs, spawns and loot.
-  isBlocked(x: number, y: number, ignoreBuildings = false, heroDepth?: number): boolean {
+  isBlocked(x: number, y: number, ignoreBuildings = false, heroDepth?: number, ignoreDecorations = false): boolean {
     if (x < this.minX || y < this.minY || x > this.width || y > this.height || !this.insideCity(x, y)) return true;
     // Not loaded yet: nobody walks there until it is.
     if (this.tileSet && !this.loadedTiles.has(this.tileKey(x, y)) && this.tileSet.has(this.tileKey(x, y))) return true;
     if (this.crossings?.pillar(x,y) || (heroDepth === undefined && this.atFall(x,y))) return true;
+    if (this.kladka?.(x, y)) return false;
+    if (this.podBudowla?.(x, y)) return true;
     if (this.przeszkoda && this.przeszkoda(x, y)) return true;
+    if (this.przeszkodaWejsc && this.przeszkodaWejsc(x, y)) return true;
+    if (!ignoreDecorations && this.przeszkodaDekoracji && this.przeszkodaDekoracji(x, y)) return true;
     const lines = this.lineGrid.at(x, y);
     let onBridge = false;
     let onPassage = false;
@@ -1779,7 +1828,10 @@ export class CityMap {
       // fits (a footway's 2.5 m left a strip of under a pixel – the owner saw the arch but couldn't get through).
       if (l.pass && d <= Math.max(l.width / 2, (PRZEJSCIE_M / 2) * PX_PER_M)) onPassage = true;
     }
-    if (!ignoreBuildings && !onPassage && this.buildingAt(x, y)) return true;
+    if (!ignoreBuildings && !onPassage) {
+      const b = this.buildingAt(x, y);
+      if (b && !b.przejazdy?.some((p) => distToPolyline(p.pts, x, y) <= p.pol)) return true;
+    }
     if (onBridge) return false;
     if (this.terrain && this.roughOffPath(x, y, !!heroDepth)) return true;
     if (heroDepth !== undefined) return false;
@@ -1809,6 +1861,7 @@ export class CityMap {
    * it drops from naStromym to naStromymMin at the cliff (urwisko), where roughOffPath blocks.
    */
   steepFactor(x: number, y: number) {
+    if (this.kladka?.(x, y)) return 1;
     const t = this.terrain;
     if (!t) return 1;
     const s = t.slopeAt(x, y), st = t.steep;
@@ -1867,10 +1920,10 @@ export class CityMap {
   }
 
   /** Is a feet box of the given half size free at (x, y)? */
-  isFree(x: number, y: number, hw: number, hh: number, ignoreBuildings = false) {
+  isFree(x: number, y: number, hw: number, hh: number, ignoreBuildings = false, ignoreDecorations = false) {
     return !(
-      this.isBlocked(x - hw, y - hh, ignoreBuildings) || this.isBlocked(x + hw, y - hh, ignoreBuildings) ||
-      this.isBlocked(x - hw, y + hh, ignoreBuildings) || this.isBlocked(x + hw, y + hh, ignoreBuildings)
+      this.isBlocked(x - hw, y - hh, ignoreBuildings, undefined, ignoreDecorations) || this.isBlocked(x + hw, y - hh, ignoreBuildings, undefined, ignoreDecorations) ||
+      this.isBlocked(x - hw, y + hh, ignoreBuildings, undefined, ignoreDecorations) || this.isBlocked(x + hw, y + hh, ignoreBuildings, undefined, ignoreDecorations)
     );
   }
 

@@ -1,7 +1,7 @@
 import { hash, szum, hex, mieszaj, type Obraz } from './wspolne';
 import type { Rodzaj } from './podloze';
 
-const zielen = new Set(['trawa','laka','park','las_lisciasty','las_iglasty','zarosla','klepisko','piasek','bloto','skala','cmentarz']);
+const zielen = new Set(['trawa','laka','park','las_lisciasty','las_iglasty','zarosla','klepisko','piasek','bloto','skala','cmentarz','gola','lod']);
 const szlak = new Set(['droga','trakt','chodnik','bruk']);
 const otoczak = [hex('#614b3b'),hex('#dabb86'),hex('#918377')];
 

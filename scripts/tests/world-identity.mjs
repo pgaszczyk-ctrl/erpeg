@@ -22,6 +22,7 @@ const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, s
   PMTiles: class { async getZxy(z, x, y) { return z === fixture.z && x === fixture.x && y === fixture.y ? { data: new ArrayBuffer(0) } : null; } },
   Terrain: class { maxSlope = 1; slopeAt() { return 0; } async load() {} },
   SZOPY: { usunM2: 30, przejscieM2: 60, domyslniePieter: 2 }, session: state,
+  PODKLAD: {}, floraW: () => null, wczytajFlore: async () => {}, przyDuzymCudzie: () => false, ustawKladki: () => {},
   pickHotels() {}, addVillageCamps() {}, mapyPortow: new Map(), portyW: () => [], jestLochem: id => id.startsWith('loch:'), czytajIdLochu: () => null,
   fetch: async path => {
     if (rejectIndex && path === 'map/world.json') return { ok: false };
@@ -31,7 +32,7 @@ const ctx = vm.createContext({ lang:'pl', performance, console, Math, Promise, s
     return { ok: true, json: async () => raw };
   },
 });
-for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts', 'src/map/sektory.ts', 'src/map/world.ts', 'src/travel.ts'])
+for (const p of ['src/rng.ts', 'src/content/pociagi.ts', 'src/map/worldRules.ts', 'src/map/CityMap.ts', 'src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts', 'src/map/sektory.ts', 'src/map/dzungla.ts', 'src/map/przejazdy.ts', 'src/map/world.ts', 'src/travel.ts'])
   vm.runInContext(source(p), ctx, { filename: p });
 ctx.useWorldSource({});
 await ctx.loadWorld();

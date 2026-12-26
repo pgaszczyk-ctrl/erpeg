@@ -33,7 +33,7 @@ export interface ProfilMiejsca {
 
 const GRUNT: [string, Grunt][] = [
   ['water', 'woda'], ['cemetery', 'cmentarz'], ['allotments', 'dzialki'], ['park', 'park'], ['wetland', 'mokradlo'],
-  ['forest', 'las'], ['scrub', 'zarosla'], ['farmland', 'pole'], ['sand', 'piasek'], ['grass', 'trawa'],
+  ['forest', 'las'], ['scrub', 'zarosla'], ['farmland', 'pole'], ['sand', 'piasek'], ['bare', 'piasek'], ['grass', 'trawa'],
 ];
 
 /** Drzwi zakazanych miejsc (jak w przejete.ts), liczone od nowa, gdy przybędzie miejsc. */

@@ -68,11 +68,11 @@ export async function podziemia(a,b,shot,network,db) {
   const tak=async p=>{await p.waitForTimeout(900);await p.evaluate(()=>{const ui=__game.scene.getScene('ui');const r=ui.dialogChoose;ui.closeDialog();r(0)})};
   const naDole=(p,n)=>p.waitForFunction(n=>{const s=__game?.scene.getScene('game');return s?.city.loch?.poziom===n&&__game.scene.isActive('game')&&s.surface?.poziomJamy.wczytany},n,{timeout:60000,polling:300});
   const jama=p=>p.evaluate(()=>{const s=__game.scene.getScene('game');
-    return {mapa:s.city.id,...s.surface.poziomJamy,wrogowie:s.enemies.filter(e=>!e.isDead).map(e=>[s.surface.bodies.get(e)?.life,Math.round(e.hp)]).sort(),
+    return {mapa:s.city.id,...s.surface.poziomJamy,sklad:s.surface.sklad,maks:Object.fromEntries([...s.surface.bodies].map(([e,b])=>[b.life,e.stanZycia().hpMax])),wrogowie:s.enemies.filter(e=>!e.isDead).map(e=>[s.surface.bodies.get(e)?.life,Math.round(e.hp)]).sort(),
       kolega:s.children.list.filter(c=>c.name?.startsWith?.('party-hero:')&&c.visible).map(c=>c.name.slice(11)),exp:__session.exp,
       extra:__session.stats.kills,hud:s.activeQuests?.()[0]?.text}});
   console.log('Jam przy wejściu',await wejdz(a));await shot(a,'zejscie-okno');await tak(a);await naDole(a,3);
-  console.log('Jam na dole',await jama(a));
+  await a.waitForTimeout(1500);const sam=await jama(a);console.log('Jam na dole',sam);assert.equal(sam.sklad,1,'jedna osoba: siła solo');
   console.log('Arceus przy wejściu',await wejdz(b));await tak(b);await naDole(b,3);
   const obok=async()=>{ // Arceus staje koło Jama
     const q=await a.evaluate(()=>{const p=__game.scene.getScene('game').player;return [p.x,p.y]});
@@ -106,6 +106,8 @@ export async function podziemia(a,b,shot,network,db) {
   for(let n=3;n<=5;n++){
     await obok();await a.waitForTimeout(2500);
     let [x,y]=await Promise.all(oba.map(jama));console.log('poziom',n,JSON.stringify([x,y]));
+    assert.deepEqual([x.sklad,y.sklad],[2,2]);
+    if(n===3)for(const [life,hp] of Object.entries(sam.maks))assert(Math.abs(x.maks[life]/hp-1.3)<.01,'dwie osoby: życie ×1,3 w trakcie walki');
     assert.equal(x.mapa,y.mapa,'to samo podziemie');assert(x.wrogowie.length>=5);
     assert.deepEqual(x.wrogowie.map(w=>w[0]),y.wrogowie.map(w=>w[0]),'ci sami wrogowie');
     assert.deepEqual([x.kolega,y.kolega],[['Arceus'],['Jam']],'widzą się nawzajem');
@@ -138,4 +140,10 @@ export async function podziemia(a,b,shot,network,db) {
   const wejscie=await Promise.all(oba.map(p=>p.evaluate(m=>__game.scene.getScene('game').wlazy.filter(w=>Math.hypot(w.miejsce.x-m.x,w.miejsce.y-m.y)<40).length,m)));
   console.log('na górze, wejść:',wejscie);assert.deepEqual(wejscie,[0,0],'skończone wydarzenie znika');
   await shot(a,'po-wszystkim');
+  // Za mały wkład (loot=false z serwera): licznik zabójstw rośnie, na ziemię nic nie wypada.
+  const lup=await a.evaluate(()=>{const s=__game.scene.getScene('game');return [false,true].map(lup=>{
+    const n=s.pickups.length,k=__session.stats.kills.szkielet??0;
+    for(let i=0;i<30;i++){const e=s.spawnEnemy(s.player.x+60,s.player.y,undefined,'szkielet',true);e.temp=true;s.onEnemyKilled(e,false,undefined,lup);e.destroy()}
+    return [s.pickups.length-n,__session.stats.kills.szkielet-k]})});
+  console.log('łup bez udziału i z udziałem',lup);assert.deepEqual(lup[0],[0,30]);assert(lup[1][0]>0);assert.equal(lup[1][1],30);
 }

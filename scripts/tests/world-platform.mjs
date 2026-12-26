@@ -13,15 +13,15 @@ fixture.layers.pois = {
 class VectorTile {
  constructor() {
   this.layers = Object.fromEntries(Object.entries(fixture.layers).map(([name,l]) => [name, {
-   extent:l.extent, length:l.features.length, feature:i => ({ ...l.features[i], loadGeometry:() => l.features[i].geometry.map(r => r.map(([x,y])=>({x,y}))) })
+   extent:l.extent, length:l.features.length, feature:i => ({ ...l.features[i], extent:l.extent, loadGeometry:() => l.features[i].geometry.map(r => r.map(([x,y])=>({x,y}))) })
   }]));
  }
 }
-const context = vm.createContext({ performance, console, Math, Promise, setTimeout, AbortSignal, lang:'en', VectorTile, PbfReader: class {},
+const context = vm.createContext({ sektorW: () => null, wlasciciel: (_m, x, y) => ({ id: 'w', x, y }), PODKLAD: {}, floraW: () => null, wczytajFlore: async () => {}, przyDuzymCudzie: () => false, ustawKladki: () => {}, performance, console, Math, Promise, setTimeout, AbortSignal, lang:'en', VectorTile, PbfReader: class {},
  PMTiles: class { async getZxy(z,x,y) { return z===fixture.z && x===fixture.x && y===fixture.y ? {data:new ArrayBuffer(0)} : null; } },
  Terrain: class { maxSlope=1; slopeAt() { return 0; } async load() {} }, SZOPY:{usunM2:30,przejscieM2:60,domyslniePieter:2} });
 vm.runInContext(source('src/map/CityMap.ts'), context);
-for(const f of ['src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts'])vm.runInContext(source(f),context);
+for(const f of ['src/content/miejscaPamieci.ts','src/map/planOdkryc.ts','src/map/poziomy.ts','src/map/sektory.ts','src/map/dzungla.ts', 'src/map/przejazdy.ts'])vm.runInContext(source(f),context);
 vm.runInContext(source('src/map/world.ts'), context);
 context.useWorldSource({});
 const map = context.worldMap(52.2300,21.0000);

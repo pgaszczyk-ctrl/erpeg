@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { wersjaRysownika } from './scripts/chibi-atlas/wersja.mjs';
 
@@ -11,6 +12,15 @@ const commit = (() => {
   }
 })();
 
+// A full release points PRODUKCJA at its immediate parent. Read the raw commit even in shallow CI checkouts.
+const wspolneWydanie = (() => {
+  try {
+    const pin = readFileSync('PRODUKCJA', 'utf8').trim();
+    const head = execSync('git cat-file -p HEAD', { encoding: 'utf8' });
+    return head.split('\n')[1] === 'parent ' + pin;
+  } catch { return false; }
+})();
+
 const build = `${commit} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
 
 // base: './' so the built game works from any sub-path (e.g. GitHub Pages).
@@ -18,7 +28,7 @@ const build = `${commit} ${new Date().toISOString().slice(0, 16).replace('T', ' 
 export default defineConfig({
   base: './',
   // __WERSJA_RYSOWNIKA__: the chibi renderer's version – the game ignores frame atlases/cached frames of another one.
-  define: { __BUILD__: JSON.stringify(build), __WERSJA_RYSOWNIKA__: JSON.stringify(wersjaRysownika()) },
+  define: { __WSPOLNE_WYDANIE__: JSON.stringify(wspolneWydanie), __BUILD__: JSON.stringify(build), __WERSJA_RYSOWNIKA__: JSON.stringify(wersjaRysownika()) },
   // version.json next to the page: a running game checks it for a new version (src/update.ts).
   plugins: [{ name: 'version-json', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) }); } }],
   build: {

@@ -1,4 +1,8 @@
 import type {Slime} from '../objects/Slime';
+import type {StworAI} from '../objects/StworAI';
+import type {ProfilStwora} from '../content/lowiska';
+import {profilDruzyny} from './profil';
+import {planUlicy} from './ulica';
 import type {Zywiol} from '../content/zywioly';
 import type {RodzajWroga} from '../content/fabula';
 import {celAktora,miejsca} from '../balans/pamiec';
@@ -12,27 +16,40 @@ import {localPose} from './world';
 import {PX_PER_M as M, type CityMap} from '../map/CityMap';
 import {tenSamSwiat,wlasciciel} from '../map/sektory';
 import {session} from '../quests';
+import {esencja} from '../content/esencje';
 import {RPC} from '../api';
 import {TEST} from '../version';
 import {planPoziomu,type Zejscie} from './jama';
 import {idPoziomu} from '../loch/mapa';
-import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEnemy,type CombatResult,type Effect} from './combatProtocol';
+import {CombatReplica,combatGroupKey,combatHit,type CombatCommand,type CombatEnemy,type CombatResult,type Effect,type EnemyAct,type FoeEffects,type PlanUlicy,type Special} from './combatProtocol';
 
 type Body = {
   solo:ReturnType<Slime['stanZycia']>; enemy:Slime; slot:string; life:string; driver:number; version:number;
-  strikes:{effect:Effect;amount:number;ranged:boolean;cmd?:CombatCommand;confirm:(amount:number,krytyk?:boolean)=>void;sent:number}[];
+  /** Kiedy skończy się ogłuszenie, które już widać (zegar serwera). */
+  daze?:number;
+  /** Pokazuje ataki wybrane przez serwer (party_wrogowie.sql) i sprawdza, czy trafiły tego bohatera. */
+  ai?:StworAI; pow?:number; seq?:number;
+  strikes:{effect:Effect;special?:Special;power?:number;amount:number;ranged:boolean;cmd?:CombatCommand;confirm:(amount:number,krytyk?:boolean)=>void;sent:number}[];
   x:number; y:number;
 };
 type Group={
   replica:CombatReplica; slots:Map<string,Body>; x:number;y:number; due:number;
   /** Odszukana po powrocie na ulicę, zanim serwer potwierdził, że walka trwa. */
-  szukana?:boolean; reset:boolean; notified:number; odebrano?:number; wezwana?:number; odKiedy?:number; family?:RodzajWroga; miejsce?:Miejsce;
+  szukana?:boolean; reset:boolean; notified:number; odebrano?:number; wezwana?:number; odKiedy?:number; ulica?:Generator<undefined,PlanUlicy>; plan?:PlanUlicy; zegar?:number; family?:RodzajWroga; miejsce?:Miejsce;
 };
 type Host = {
   city:CityMap; player:{x:number;y:number}; time:{now:number};
   stopAI:(s:Slime)=>void; spawn:(x:number,y:number,kind:RodzajWroga)=>Slime & {grupaUliczna?:boolean};
   dead:(s:Slime,f:CombatEnemy)=>void; remove:(s:Slime)=>void;
   hurt:(s:Slime,amount:number,life:string,seq:number)=>void; notify:(wave:number)=>void; wygrana?:()=>void;
+  /** Mocny mróz albo piorun z serwera: pokaż wybuch szronu, wyładowanie. */
+  blysk?:(s:Slime,co:'mroz'|'piorun')=>void;
+  /** Płonie podpalony przez towarzysza: do kiedy (zegar sceny). */
+  plonie?:(s:Slime,doMs:number)=>void;
+  /** Ten sam mózg co solo, ale bez własnych decyzji. `cios` = siła i numer trwającego ataku. */
+  umysl?:(s:Slime,profil:ProfilStwora,oslab:number,cios:()=>{pow:number;life:string;seq:number})=>StworAI;
+  sciana?:(x:number,y:number)=>boolean;
+  /** Łowca wziął na cel tego gracza. */ lowca?:(s:Slime)=>void;
   rozstaw:(m:Miejsce,ile:number)=>{x:number;y:number}[]|null;
   przyWejsciu:(m:Miejsce)=>boolean;
   wychodz:(s:Slime,m:Miejsce,i:number,cel:{x:number;y:number})=>void;
@@ -43,9 +60,11 @@ type Host = {
     poziom:3|4|5;
     /** Rozstawienie fali w komnatach. */
     komnaty:(plan:ReturnType<typeof planGrupy>)=>{x:number;y:number}[];
-    pokonana:(plan:ReturnType<typeof planGrupy>)=>void;
+    pokonana:(plan:ReturnType<typeof planGrupy>,lup:boolean)=>void;
     /** Ktoś zszedł pierwszy innym wejściem: obowiązuje jego podziemie. */
     przejdz:(mapa:string)=>void;
+    /** Zeszło nas więcej: wrogowie właśnie dostali więcej życia. */
+    wzmocnieni:(ile:number)=>void;
     /** Nie ma już drużyny albo tego wydarzenia. */
     koniec:()=>void;
   };
@@ -91,12 +110,28 @@ export class SurfaceCombat {
   private lastContact=-Infinity;
   /** Ostatnia zgodna odpowiedź o wspólnym podziemiu. */
   private jamaOk=performance.now();
+  /** Serwer sprzed party_ataki.sql: ataki specjalne idą po staremu (heavy i sweep). */
+  private staraWersja=false;
+  /** Serwer sprzed party_wrogowie.sql nie zna planu ulicy. */
+  private bezUlicy=false;
+  /** Skład na tym poziomie podziemia, o którym gracz już wie. */
+  private sklad=1;
   constructor(private h:Host) {}
+
+  /** Walka idzie na serwerze: cios liczy się z ostatniego zapisu postaci. */
+  get wDruzynie(){return !!this.room && !openCombat(session.token)}
 
   close() {
     this.closed=true;
-    for(const s of this.bodies.keys()) s.partyHit=undefined;
+    for(const s of this.bodies.keys()){s.partyHit=undefined;s.skutkiSerwera=false;this.bezMozgu(s)}
     this.bodies.clear();this.groups.clear();
+  }
+
+  /** Koniec prowadzenia przez serwer: znikają zapowiedzi, pociski i strefy, a zakopany wychodzi. */
+  private bezMozgu(s:Slime){
+    const b=this.bodies.get(s);
+    b?.ai?.destroy();
+    if(b)b.ai=undefined;
   }
 
   private bind(g:Group,slot:string,s:Slime){
@@ -106,9 +141,12 @@ export class SurfaceCombat {
     s.partyHit=(amount,fx,confirm)=>{
       if(b.strikes.length<8){
         const time=this.h.time.now;
+        const tick=fx.rana||fx.podpalenie;
         const effect=fx.rana?'bleed':fx.podpalenie?'burn':time===this.lastContact?'sweep':fx.mocny?'heavy':'normal';
-        if(!fx.rana && !fx.podpalenie)this.lastContact=time;
-        b.strikes.push({confirm,sent:performance.now(),effect,amount,ranged:fx.rodzaj==='strzala'||fx.rodzaj==='magia'});
+        const special=!tick && fx.specjal?.rzut ? {skill:fx.specjal.id,cast:fx.specjal.rzut,...(fx.specjal.czesc?{part:fx.specjal.czesc}:{})} : undefined;
+        if(!tick)this.lastContact=time;
+        const power=effect==='normal'&&fx.udzial!==undefined&&fx.udzial<1?Math.max(.1,Math.round(fx.udzial*1e4)/1e4):undefined;
+        b.strikes.push({confirm,sent:performance.now(),effect,special,power,amount,ranged:fx.rodzaj==='strzala'||fx.rodzaj==='magia'});
         this.next=g.due=0;
       }
       return true;
@@ -135,7 +173,7 @@ export class SurfaceCombat {
     if(old && old.enemy.active && !old.enemy.isDead) {
       // The map streamer replaced an actor supplied by the replica.
       if(old.enemy.getData('partyOnly')){
-        this.bodies.delete(old.enemy);this.h.remove(old.enemy);
+        this.bezMozgu(old.enemy);this.bodies.delete(old.enemy);this.h.remove(old.enemy);
       }else return;
     }
     this.bind(g,slot,s);
@@ -146,6 +184,15 @@ export class SurfaceCombat {
     if(this.departed.has(s)){s.vel.set(0,0);s.setVisible(false);return true}
     const b=this.bodies.get(s);
     if(!b) return false;
+    const time=this.h.time.now;
+    b.ai?.update(time,dt);
+    const bieg=b.ai?.miejsceAtaku(time);
+    if(bieg){
+      if(b.ai!.biegnie)s.vel.set((bieg.x-s.x)/Math.max(dt,.001),(bieg.y-s.y)/Math.max(dt,.001));
+      else s.vel.set(0,0);
+      s.setPosition(bieg.x,bieg.y);s.updateLook();s.setDepth(s.y+s.depthOff);
+      return true;
+    }
     const dx=b.x-s.x,dy=b.y-s.y;
     const k=Math.hypot(dx,dy)>20*M?1:Math.min(1,dt*12);
     s.vel.set(dx,dy);
@@ -213,6 +260,23 @@ export class SurfaceCombat {
     return planGrupy({ziarno:this.room+key,gatunek,fala:poziom});
   }
 
+  /** Pierwsze czekające trafienie każdego wroga tej grupy, od najstarszego. Atak obszarowy idzie w jednej paczce. */
+  private hits(g:Group):CombatCommand[] {
+    const {current}=g.replica, lista:{cmd:CombatCommand;sent:number}[]=[], open=openCombat(session.token);
+    if(!current)return [];
+    for(const b of g.slots.values()){
+      while(b.strikes.length && performance.now()-b.strikes[0].sent>4000) b.strikes.shift();
+      const hit=b.strikes[0];
+      if(!b.life || !hit)continue;
+      const nowy=!open && !this.staraWersja;
+      const cmd=hit.cmd??=nowy && hit.special ? combatHit(current,b.life,crypto.randomUUID(),'special',hit.special)
+        : combatHit(current,b.life,crypto.randomUUID(),hit.effect,nowy && hit.power ? {power:hit.power} : {});
+      // Only the isolated simulator accepts a bounded local damage roll.
+      lista.push({sent:hit.sent,cmd:open?Object.assign({},cmd,{amount:hit.amount,ranged:hit.ranged,weapon:loanWeapon(hit.ranged)}):cmd});
+    }
+    return lista.sort((a,b)=>a.sent-b.sent).slice(0,open?1:6).map(x=>x.cmd);
+  }
+
   private command(g:Group):CombatCommand|undefined {
     const {scope,current}=g.replica;
     const {city,player}=this.h;
@@ -233,16 +297,14 @@ export class SurfaceCombat {
         const k=Math.min(1,58*M/Math.max(1,Math.hypot(dx,dy)));
         return {slot,kind:s.kindId,...city.toLatLon(g.x+k*dx,g.y+k*dy)};
       });
-      return {...scope,op:'start',wave:1,...center,enemies};
-    }
-    for(const b of [...g.slots.values()].sort((a,b)=>(a.strikes[0]?.sent??Infinity)-(b.strikes[0]?.sent??Infinity))){
-      while(b.strikes.length && performance.now()-b.strikes[0].sent>4000) b.strikes.shift();
-      const hit=b.strikes[0];
-      if(b.life && hit){
-        const cmd=hit.cmd??=combatHit(current,b.life,crypto.randomUUID(),hit.effect);
-        // Only the isolated simulator accepts a bounded local damage roll.
-        return openCombat(session.token)?Object.assign({},cmd,{amount:hit.amount,ranged:hit.ranged,weapon:loanWeapon(hit.ranged)}):cmd;
+      if(!openCombat(session.token) && !this.bezUlicy && this.h.sciana && !g.plan){
+        // Budynki wokół: serwer nie wpuści tam wrogów i nie pozwoli im bić przez ścianę. Liczone po kawałku, bez przycięcia.
+        g.ulica??=planUlicy(city,g.x,g.y,this.h.sciana);
+        const koniec=performance.now()+5;
+        while(performance.now()<koniec){const r=g.ulica.next();if(r.done){g.plan=r.value;break}}
+        if(!g.plan)return;
       }
+      return {...scope,op:'start',wave:1,...center,enemies,...(g.plan && !this.bezUlicy?{walls:g.plan}:{})};
     }
     if(this.h.jama)return this.rozkazJamy(g);
     if(d>175)return {...scope,op:'read'};
@@ -269,6 +331,12 @@ export class SurfaceCombat {
     const now=performance.now();
     g.due=now+450;
     if(!r||!('version' in r)){
+      if(r?.error==='invalid' && cmd.op==='start' && cmd.walls){this.bezUlicy=true;g.due=0;return}
+      if(r?.error==='invalid' && cmd.op==='hit' && (cmd.skill||cmd.power)){
+        if(!this.staraWersja)for(const b of this.bodies.values())for(const hit of b.strikes)hit.cmd=undefined;
+        this.staraWersja=true;g.due=0;
+        return;
+      }
       if(this.h.jama){this.wJamie(now);return}
       if(cmd.op==='start')g.wezwana=undefined;
       if(r?.error==='missing') {
@@ -288,6 +356,8 @@ export class SurfaceCombat {
       // Fala II w zamkniętym wydarzeniu: wszyscy odeszli, zanim ktokolwiek zszedł.
       if(r.wave<this.h.jama.poziom-1 || (r.closed && r.wave<this.h.jama.poziom)){this.wJamie(now);return}
       this.jamaOk=now;
+      const ile=r.wave===this.h.jama.poziom ? r.cave?.crew??1 : 1;
+      if(ile>this.sklad){this.sklad=ile;this.h.jama.wzmocnieni(ile)}
     }
     if(cmd.op==='reset'){
       g.reset=!r.error;
@@ -300,7 +370,8 @@ export class SurfaceCombat {
        r.enemies.every(e=>e.deathId) && r.enemies.some(e=>e.eligible) &&
        (r.wave>1 || !r.groupKey.startsWith('spawn:'))){
       this.h.wygrana?.();
-      if(this.h.jama && r.wave===this.h.jama.poziom)this.h.jama.pokonana(this.planJamy(r.groupKey));
+      if(this.h.jama && r.wave===this.h.jama.poziom)
+        this.h.jama.pokonana(this.planJamy(r.groupKey),r.enemies.some(e=>e.eligible && e.loot!==false));
     }
     if(g.szukana && r.closed){this.groups.delete(r.groupKey);return}
     g.szukana=false;
@@ -309,7 +380,7 @@ export class SurfaceCombat {
     const nowaFala=przed?.wave===1 && r.wave===2;
     for(const [slot,b] of g.slots){
       if(!r.enemies.some(e=>e.slot===slot && e.kind===b.enemy.kindId)){
-        this.h.remove(b.enemy);this.bodies.delete(b.enemy);g.slots.delete(slot);
+        this.bezMozgu(b.enemy);this.h.remove(b.enemy);this.bodies.delete(b.enemy);g.slots.delete(slot);
       }
     }
     let active=false;
@@ -339,33 +410,44 @@ export class SurfaceCombat {
       b.life=e.lifeId;b.version=r.version;b.driver=r.driver??0;
       b.x=x;b.y=y;
       s.chasing=e.state!=='idle'&&e.state!=='dead';
-      active ||= s.chasing;
+      active ||= s.chasing || !!e.fx?.mimic && Math.hypot(x-this.h.player.x,y-this.h.player.y)<15*M;
       if(e.hp<s.hp)s.modelHitAt=time;
       s.ustawZycieFali(e.hp,e.maxHp);
       if(openCombat(session.token) && r.wave>1 && s.getData('partyOnly')){
         s.obronaFali={chroniony:e.role==='dowodca'||!!e.resistance,profilOdpornosci:(e.resistance??undefined) as Zywiol|undefined};
       }
       if(s.chasing||e.hp<e.maxHp)s.walkaDo=time+5000;
-      if(cmd.op==='hit' && cmd.lifeId===e.lifeId && (r.error||r.ack?.actionId===cmd.actionId)){
+      const stare=cmd.op==='hit' && cmd.lifeId===e.lifeId && b.strikes[0];
+      // „gear”: zapis nowej broni jest jeszcze w drodze. Spróbuj znowu przez chwilę.
+      if(stare && stare.cmd?.op==='hit' && stare.cmd.actionId===cmd.actionId && (r.ack?.actionId===cmd.actionId ||
+         (r.error && !(r.error==='gear' && now-stare.sent<1500)))){
         b.strikes.shift()?.confirm(r.ack?.damage??0,!!r.ack?.special);
+        if(r.ack?.stun && !r.ack.duplicate && !e.fx){s.modelAttack=undefined;s.daze(time,esencja('dab')!.ms)}
       }
       if(b.strikes.length) this.next=0;
+      if(e.fx)this.skutki(b,e.fx,r.now,time);
+      if(e.act!==undefined && !e.deathId)this.prowadz(g,b,e,e.act,r,time);
       const target=e.target===seat;
       const m=nowaFala && !e.deathId ? this.miejsce(g) : undefined;
       if(m)this.h.wychodz(s,m,Number(e.slot.split('/')[1])||0,{x,y});
+      if(target && e.hunter && s.chasing && s.getData('partyTarget')!==e.target)this.h.lowca?.(s);
       s.setData('partyTarget',e.target);
       s.setData('partyPhase',e.phase);
-      if(e.attackAt){
+      if(b.ai){/* zapowiedź i cios pokazuje mózg */}
+      else if(e.attackAt){
         const contact=time+Math.max(0,e.attackAt-r.now);
         if(!s.modelAttack || s.modelAttack.end<time){
           s.modelAttack={clip:'attack',start:contact-700,contact,end:contact+250,
             aim:Math.atan2(this.h.player.y-y,this.h.player.x-x)};
           s.scene.events.emit('party-warning',s,target);
+        }else if(e.fx?.shock && Math.abs(s.modelAttack.contact-contact)>60 && contact>time){
+          // Porażony piorunem bierze zamach dłużej.
+          const o=contact-s.modelAttack.contact;s.modelAttack.contact+=o;s.modelAttack.end+=o;
         }
       } else if(s.modelAttack && time>s.modelAttack.end)s.modelAttack=undefined;
-      if(e.strike && events.includes(e.strike)) this.h.hurt(s,e.strike.damage,e.lifeId,e.strike.seq);
+      if(e.strike && !b.ai && events.includes(e.strike)) this.h.hurt(s,e.strike.damage,e.lifeId,e.strike.seq);
       if(e.hp===0 && e.deathId){
-        g.slots.delete(e.slot);this.bodies.delete(s);
+        this.bezMozgu(s);g.slots.delete(e.slot);this.bodies.delete(s);
         s.awaitingCredit=e.eligible;
         s.finishDeath(time);
         this.h.dead(s,e);
@@ -373,6 +455,42 @@ export class SurfaceCombat {
     }
     g.due=now+(active||(r.nextAt && g.wezwana===r.wave+1)?205:850);
     if([...g.slots.values()].some(b=>b.strikes.length))g.due=0;
+  }
+
+  /** Atak wybrany przez serwer pokazuje kod gry solo. Czas serwera przeliczamy przez najszybszą z ostatnich odpowiedzi. */
+  private prowadz(g:Group,b:Body,e:CombatEnemy,act:EnemyAct|null,r:{now:number;wave:number},time:number){
+    const s=b.enemy, fx=e.fx??{}, teraz=time-r.now;
+    g.zegar=g.zegar===undefined || Math.abs(teraz-g.zegar)>1500 ? teraz : Math.min(g.zegar+3,teraz);
+    if(!b.ai){
+      if(!this.h.umysl)return;
+      const {profil,oslab}=profilDruzyny(s.kindId,s.kind.damage,r.wave>1?e.role:undefined);
+      b.ai=this.h.umysl(s,profil,oslab,()=>({pow:b.pow??1,life:b.life,seq:b.seq??0}));
+      s.modelAttack=undefined;
+    }
+    const scena=(t:number)=>t+g.zegar!, na=(lat:number,lon:number)=>this.h.city.fromLatLon(lat,lon);
+    if(act){b.pow=act.pow;b.seq=act.seq}
+    b.ai.serwer(act && {seq:act.seq,a:act.a,od:scena(act.at),cios:scena(act.hit),...na(act.lat,act.lon),cel:na(act.aLat,act.aLon),
+      ...(act.tLat!==undefined?{meta:na(act.tLat,act.tLon!)}:{}),przerwany:!!act.cut},
+      {walczy:s.chasing,pod:!!fx.under,kopiec:!!fx.mimic,pancerzDo:fx.shell?scena(fx.shell):0,pancerzKat:fx.shellAt??0,hpMax:e.maxHp});
+    s.odslonietyDo=fx.open?scena(fx.open):0;
+    if(fx.burn)this.h.plonie?.(s,scena(fx.burn));
+  }
+
+  /** Spowolnienie, lód, porażenie i ogłuszenie widzą wszyscy w drużynie, nie tylko ten, kto trafił. */
+  private skutki(b:Body,fx:FoeEffects,serwer:number,time:number){
+    const s=b.enemy, za=(t?:number)=>t?time+Math.max(0,t-serwer):0;
+    s.skutkiSerwera=true;
+    const lod=!!fx.root && time>=s.unieruchomionyDo;
+    s.unieruchomionyDo=za(fx.root);
+    s.ruchDo=za(fx.slow);s.ruchMnoz=fx.slowBy??1;
+    s.atakDo=za(fx.shock);s.atakMnoz=fx.shockBy??1;
+    if(lod)this.h.blysk?.(s,'mroz');
+    if(fx.held)s.modelAttack=undefined;
+    if(fx.daze && fx.daze!==b.daze){
+      b.daze=fx.daze;
+      s.daze(time,fx.daze-serwer,fx.mark??undefined,fx.mark==='❄'?0xbfe8ff:fx.mark==='☀'?0xfff3c4:fx.mark==='💨'?0xe8ecef:undefined);
+      if(fx.mark==='⚡')this.h.blysk?.(s,'piorun');
+    }
   }
 
   /** Brak zgody serwera zaraz po zejściu jest zwykły: pozycja dopiero tam dociera. */
@@ -412,7 +530,7 @@ export class SurfaceCombat {
     if(!party&&!this.room)return;
     if((party?.room??'')!==this.room){
       for(const s of this.bodies.keys()){
-        s.partyHit=undefined;s.modelAttack=undefined;
+        s.partyHit=undefined;s.modelAttack=undefined;s.skutkiSerwera=false;s.mimikra=false;s.odslonietyDo=0;this.bezMozgu(s);
         if(!s.active)continue;
         if(s.getData('partyOnly'))this.h.remove(s);
         else {
@@ -459,6 +577,7 @@ export class SurfaceCombat {
       }).catch(()=>{this.searchAt=performance.now()+2400}).finally(()=>{this.searching=false});
     }
     for(const [s,b] of this.bodies) if(!s.active){
+      this.bezMozgu(s);
       this.bodies.delete(s);
       b.strikes.length=0;
     }
@@ -474,13 +593,18 @@ export class SurfaceCombat {
         this.groups.delete(g.replica.scope.groupKey);
         continue;
       }
+      // Trafienia tylko z miejsca, które ta postać już widzi; poza nim command() pyta serwer albo zamyka grupę.
+      const blisko=!!this.h.jama || Math.hypot(g.x-this.h.player.x,g.y-this.h.player.y)<=200*M;
+      const hits=blisko?this.hits(g):[];
+      if(hits.length){g.reset=false;batch.push(...hits.map(cmd=>({g,cmd})));continue}
       const cmd=this.command(g);
       if(cmd)batch.push({g,cmd});
+      else if(g.ulica && !g.plan)this.next=0; // plan ulicy liczy się dalej w następnej klatce
       else g.due=now+700;
 
     }
     if(!batch.length)return;
-    const priority=(c:CombatCommand)=>c.op==='hit'?(c.effect==='sweep'?1:0):2;
+    const priority=(c:CombatCommand)=>c.op==='hit'?(c.effect==='sweep'||c.skill==='lancuch'?1:0):2;
     batch.sort((a,b)=>priority(a.cmd)-priority(b.cmd)||a.g.due-b.g.due);
     batch.splice(12);
     const token=session.token;

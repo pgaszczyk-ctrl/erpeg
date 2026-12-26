@@ -35,7 +35,7 @@ for (let seed=0;seed<100;seed++) {
       assert.equal(guards.length,rank<3?0:1);
       if(rank>=3){
         assert.equal(guards[0].rola,'dobosz');
-        assert.equal(health(guards[0]),[0,0,0,376,464,600][rank]);
+        assert.equal(health(guards[0]),[0,0,0,376,508,640][rank]);
         assert.equal(hit(guards[0],100,'fizyczny'),5);
         assert.equal(target(guards[0]).obronaFali.chroniony,true);
       }else assert(!all.some(c=>c.profilOdpornosci));
@@ -94,7 +94,7 @@ for(const last of [3,4,5]){
     assert.equal(state.wave,wave);
     const guards=state.enemies.filter(e=>e.resistance==='fizyczny');
     assert.equal(guards.length,wave<3?0:1);
-    if(wave>=3)assert.equal(guards[0].maxHp,[0,0,0,376,464,600][wave]);
+    if(wave>=3)assert.equal(guards[0].maxHp,[0,0,0,376,508,640][wave]);
     if(wave===last)break;
     for(let i=0;!state.nextAt&&i<500;i++){
       const target=state.enemies.find(e=>e.hp);

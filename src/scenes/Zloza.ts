@@ -9,7 +9,7 @@ import { GORNICTWO } from '../content/sklepy';
 
 export interface Zloze { id: string; x: number; y: number; obraz: Phaser.GameObjects.Image; wariant: number; zima:boolean; blask?: Phaser.GameObjects.Image }
 const PULS = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TEREN = new Set(['forest', 'scrub', 'heath', 'grass', 'meadow', 'rock', 'bare_rock', 'quarry']);
+const TEREN = new Set(['forest', 'scrub', 'heath', 'grass', 'meadow', 'rock', 'bare_rock', 'bare', 'quarry']);
 
 /** Geographic cells keep deposits stable across reloads, streamed maps and scale changes. */
 export class Zloza {

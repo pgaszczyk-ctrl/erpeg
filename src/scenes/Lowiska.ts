@@ -1,3 +1,4 @@
+import { floraW, maFlore } from '../map/flora';
 import { czas as czasSwiata, stan, oznacz, zaplacono } from '../balans/pamiec';
 import { klucz } from '../balans/rozliczenie';
 // ============================================================================
@@ -28,16 +29,17 @@ import { klucz } from '../balans/rozliczenie';
 //  briefu: po nowym logowaniu grupy są pełne.
 // ============================================================================
 
-import { OBSADA, POGODA_TEKSTY, skladWgPogody } from '../content/bestiariusz';
+import { OBSADA, POGODA_TEKSTY, mieszkancyDzungli, skladWgPogody } from '../content/bestiariusz';
 import { weather } from '../weather';
 import { daylight } from '../map/Fog';
 import { profilMiejsca } from '../miejsca/profil';
 import Phaser from 'phaser';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import { PX_PER_M, ROAD_KINDS, distToPolyline, type CityMap, type Line } from '../map/CityMap';
-import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, TYPY_W_LESIE, type TypSiedliska } from '../content/siedliska';
+import { OBOZ, TEREN_SIEDLISK, WERSJA_SIEDLISK, ODNOWIENIE_SIEDLISK, TYPY_SIEDLISK, TYPY_W_LESIE, typyWDzungli, type TypSiedliska } from '../content/siedliska';
 import { planujOboz } from '../siedliska/plan';
-import { planujRumowisko, planujBagno, planujObozDriad } from '../siedliska/planTypy';
+import { planujRumowisko, planujBagno, planujGniazdoChupacabr, planujObozDriad, planujWioskeMalpoludow } from '../siedliska/planTypy';
 import { dodajSiedlisko } from '../siedliska/rejestr';
 import { wWielokacie } from '../siedliska/kolizje';
 import type { Siedlisko, TerenSiedliska } from '../siedliska/typy';
@@ -51,6 +53,7 @@ import type { RodzajWroga } from '../content/fabula';
 import { LOWISKA, LOWISKA_EPI } from '../content/lowiska';
 import { GANG_MGLA } from '../content/gangi';
 import { mgielkaTekstury } from './Ambient';
+import { wodospadyPrzy } from './WielkieWodospady';
 
 const M = PX_PER_M;
 
@@ -163,7 +166,7 @@ export class Lowiska {
     if (this.planned.has(key)) return;
     this.planned.add(key);
     // Miejsca pamięci (Majdanek, Auschwitz…): żadnych łowisk ani obozów potworów.
-    if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) return;
+    if (punktPamieci(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka) || przyDuzymCudzie(this.city, (cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka, 330)) return;
     // Najpierw fort okolicy (etap 6) – inaczej obóz albo łowisko mogłoby stanąć w jego obwodzie.
     if (this.forty && !this.forty.gotowe((cx + 0.5) * this.komorka, (cy + 0.5) * this.komorka)) { this.planned.delete(key); return; }
     const E = LOWISKA_EPI;
@@ -273,6 +276,16 @@ export class Lowiska {
     };
   }
 
+  /** Wilgotne tropiki, w których żyje ktoś z dżungli (małpoludy albo chupacabry). */
+  private wDzungli(ll: { lat: number; lon: number } | null) {
+    if (!ll || !Number.isFinite(ll.lat)) return false;
+    // Region przyrodniczy wie lepiej niż szerokość geograficzna (sawanna i suchy las to nie dżungla).
+    const f = maFlore(this.city) ? floraW(ll.lat, ll.lon) : null;
+    if (f ? !f.profil.dzungla : Math.abs(ll.lat) >= OBSADA.lowiska.tropikiDo || stylRegionu(ll.lat, ll.lon).id === 'suchy') return false;
+    const kto = mieszkancyDzungli(ll.lon);
+    return kto.malpoludy || kto.chupacabry;
+  }
+
   /** Obóz w komórce (stałe ziarno: mapa + komórka + wersja generatora); true = jest. */
   private planujObozW(q: Kratka) {
     const { cx, cy } = q, key = `${q.kx},${q.ky}`;
@@ -283,6 +296,8 @@ export class Lowiska {
       const x = (cx + 0.3 + r() * 0.4) * this.komorka, y = (cy + 0.3 + r() * 0.4) * this.komorka;
       if (this.nearAvoid(x, y, T.odMiejscM)) continue;
       if (this.forty?.blisko(x, y, 160)) continue;
+      // U stóp wielkiego wodospadu nikt nie obozuje: widok zostaje wolny.
+      if (wodospadyPrzy(this.city, x, y, 170 * M).length || przyDuzymCudzie(this.city, x, y)) continue;
       // Typ wg terenu: przy mokradłach i wodzie najczęściej bagno, gdzie indziej obóz albo rumowisko (stałe ziarno komórki).
       const mokro = this.city.areaKindsAt(x, y).includes('wetland') || [60, 120].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => {
         const a = (k / 8) * Math.PI * 2, q = this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M);
@@ -293,13 +308,19 @@ export class Lowiska {
         const a = (k / 8) * Math.PI * 2;
         return this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M).includes('forest');
       }));
-      const wagi: [TypSiedliska, number][] = mokro ? [['bagno', 0.6], ['oboz', 0.25], ['rumowisko', 0.15]] : las ? TYPY_W_LESIE : TYPY_SIEDLISK.filter(([k]) => k !== 'bagno');
+      // Dżungla (24.12.2026): wioski małpoludów i gniazda chupacabr zamiast driad i jurt; losowania w innych krajach bez zmian.
+      const gdzie = this.city.toLatLon(x, y);
+      const dzungla = this.wDzungli(gdzie) && (las || [0, 40, 80].some((d) => [0, 2, 4, 6].some((k) => {
+        const a = (k / 8) * Math.PI * 2;
+        return this.city.areaKindsAt(x + Math.cos(a) * d * M, y + Math.sin(a) * d * M).includes('forest');
+      })));
+      const wagi: [TypSiedliska, number][] = dzungla ? typyWDzungli(mieszkancyDzungli(gdzie.lon), mokro) : mokro ? [['bagno', 0.6], ['oboz', 0.25], ['rumowisko', 0.15]] : las ? TYPY_W_LESIE : TYPY_SIEDLISK.filter(([k]) => k !== 'bagno');
       let u = r() * wagi.reduce((a, [, w]) => a + w, 0), typ: TypSiedliska = wagi[0][0];
       for (const [k, w] of wagi) if ((u -= w) < 0) { typ = k; break; }
       const id = `${q.id}:${typ === 'oboz' ? 'oboz' : typ}:${key}`;
       const ll = this.city.toLatLon(x, y);
       const region = Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany';
-      const s = typ === 'bagno' ? planujBagno(id, x, y, teren, M) : typ === 'rumowisko' ? planujRumowisko(id, x, y, teren, M) : typ === 'driady' ? planujObozDriad(id, x, y, teren, M, region) : planujOboz(id, x, y, teren, M, region);
+      const s = typ === 'bagno' ? planujBagno(id, x, y, teren, M) : typ === 'rumowisko' ? planujRumowisko(id, x, y, teren, M) : typ === 'driady' ? planujObozDriad(id, x, y, teren, M, region) : typ === 'malpoludy' ? planujWioskeMalpoludow(id, x, y, teren, M) : typ === 'chupacabry' ? planujGniazdoChupacabr(id, x, y, teren, M) : planujOboz(id, x, y, teren, M, region);
       if (!s) continue;
       // Cały u jednego właściciela: obozy dwóch sektorów nigdy nie zajdą na siebie na szwie.
       if (!calyUWlasciciela(this.city, this.komorka, cx, cy, s.x, s.y, Math.max(...s.obrys.map((v, i) => Math.abs(v - (i % 2 ? s.y : s.x)))) + 6 * M)) continue;
@@ -437,7 +458,23 @@ export class Lowiska {
     let gawra = false;
     let slad: 'skora' | 'szczypce' | null = null;
     const park = p.id.includes(':park:');
-    if (p.warstwa === 'rdzen' && biom.suche) {
+    if (biom.dzungla && !park && !(p.warstwa !== 'rdzen' && biom.morze)) {
+      // Dżungla (24.12.2026): małpoludy (obie Ameryki, Azja, Oceania), chupacabry (Ameryki), a poza nimi węże pnączowe.
+      const D = biom.dzungla, u = r(), malpy = D.malpoludy && u < B.malpoludyWDzungli, chupa = !malpy && D.chupacabry && u < B.malpoludyWDzungli + B.chupacabryWDzungli;
+      if (p.warstwa === 'rdzen') {
+        const m = D.malpoludy && (!D.chupacabry || u < 0.5);
+        kinds.push(m ? 'stary_malpolud' : 'stara_chupacabra');
+        for (let i = 0; i < E.rdzen.obstawa; i++) kinds.push(m ? 'malpolud' : 'chupacabra');
+      } else if (malpy) {
+        for (let i = ile(B.malpoludow); i > 0; i--) kinds.push('malpolud');
+        if (p.warstwa === 'glebia') for (let i = ile(B.miotaczyWGlebi); i > 0; i--) kinds.push('malpolud_miotacz');
+      } else if (chupa) {
+        for (let i = ile(B.chupacabr); i > 0; i--) kinds.push('chupacabra');
+      } else {
+        for (let i = ile(B.wezy); i > 0; i--) kinds.push('waz_pnaczowy');
+        slad = 'skora';
+      }
+    } else if (p.warstwa === 'rdzen' && biom.suche) {
       kinds.push('duzy_szczypiec', 'piaskowy_szczypiec', 'piaskowy_szczypiec');
     } else if (p.warstwa === 'rdzen' && biom.las && biom.niedzwiedz && r() < B.gawra) {
       // Gawra: samotny niedźwiedź (rzadko stary) – czytelny przeciwnik, wolny bok zostaje.
@@ -591,6 +628,7 @@ export class Lowiska {
       region,
       // Fala C (etap 3c): ciepły wilgotny region i morskie wybrzeże (tylko mapy świata znają „ocean”).
       cieple: B.cieplRegiony.includes(region) || (!!ll && Number.isFinite(ll.lat) && Math.abs(ll.lat) < B.tropikiDo && region !== 'suchy'),
+      dzungla: pr.blisko.las && this.wDzungli(ll) ? mieszkancyDzungli(ll!.lon) : null,
       morze: this.city.seaNear(p.x, p.y, B.morzeM * M),
     };
   }
@@ -598,7 +636,7 @@ export class Lowiska {
   /** Trop okazowy (etap 3b): jaki stwór jest „największą sztuką” tego łowiska – wg biomu, jak zwykłe grupy. */
   okazDla(l: { x: number; y: number }): RodzajWroga {
     const b = this.biom(l);
-    return b.morze ? 'krab_brzegowy' : b.cieple && b.woda ? 'trzcinowy_lowca' : b.suche ? 'szpon_stepowy' : b.gory ? 'kozica' : b.las && b.niedzwiedz ? 'niedzwiedz' : b.pole ? 'dzik' : 'warg';
+    return b.morze ? 'krab_brzegowy' : b.dzungla ? (b.dzungla.chupacabry ? 'chupacabra' : 'malpolud') : b.cieple && b.woda ? 'trzcinowy_lowca' : b.suche ? 'szpon_stepowy' : b.gory ? 'kozica' : b.las && b.niedzwiedz ? 'niedzwiedz' : b.pole ? 'dzik' : 'warg';
   }
 
   /** Góry (etap 3b): rozrzut wysokości terenu wokół punktu ≥ OBSADA.lowiska.gory.rozrzutM. Bez danych terenu – nie. */
@@ -802,6 +840,8 @@ export class Lowiska {
     if ((sd?.id ?? null) !== this.ostatnieSiedlisko) {
       if (sd) this.powiedz(sd.typ === 'bagno' ? tx('🌫 Bagno – błoto spowalnia, a w głębokiej wodzie nie przejdziesz. W sercu mieszka wodnik.', '🌫 A swamp – mud slows you down and deep water blocks the way. A water spirit lives at its heart.')
         : sd.typ === 'driady' ? tx('🌿 Obóz driad – żywy płot z gałęzi. W mateczniku starsza driada; dębowce bronią przejść. Ogień je pali.', '🌿 A dryad camp – a living fence of branches. An elder dryad guards the heart; oakguards hold the paths. Fire burns them.')
+        : sd.typ === 'malpoludy' ? tx('🌴 Wioska małpoludów – totemy i chaty z liści. W środku srebrnogrzbiety wódz; uważaj na lecące kokosy.', '🌴 An apefolk village – totems and leaf huts. A silverback chief lives in the middle; mind the flying coconuts.')
+        : sd.typ === 'chupacabry' ? tx('🦴 Gniazdo chupacabr – ogryzione kości i legowiska. Patrz na czerwone oczy w zaroślach: skaczą z boku.', '🦴 A chupacabra den – gnawed bones and nests. Watch for red eyes in the brush: they leap from the side.')
         : sd.typ === 'rumowisko' ? tx('🪨 Rumowisko – między skałami czają się wargi, w środku coś stuka kopytami.', '🪨 A rubble field – wargs lurk between the rocks, and something clatters its hooves in the middle.')
         : tx('⛺ Obóz bandytów – herszt ma tu swój namiot. Uważaj!', '⛺ A bandit camp – the chieftain has his tent here. Careful!'));
       this.ostatnieSiedlisko = sd?.id ?? null;

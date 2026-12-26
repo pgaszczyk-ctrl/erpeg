@@ -1,5 +1,5 @@
 import { poziomPostaci } from '../content/progresja';
-import { expZaWrogaWLochu, LOCHY, POZIOMY_LOCHU, SKRZYNIA_UKRYTA, type RodzajLochu } from '../content/lochy';
+import { BALANS_WALKI, expZaWrogaWLochu, LOCHY, nagrodaFali, POZIOMY_LOCHU, SKRZYNIA_UKRYTA, type RodzajLochu } from '../content/lochy';
 import { FORT } from '../content/forty';
 import { LEGENDY } from '../content/legendy';
 import { GRUPKA_SLABA } from '../content/gangi';
@@ -14,7 +14,8 @@ export type Typ = keyof typeof CZASY;
 export const klucz = (typ:Typ,mapa:string,id:string) => JSON.stringify([typ,mapa,id]);
 export const punkt = (m: Pick<Miejsce,'mapa'|'id'|'zrodlo'>) => klucz(m.zrodlo,m.mapa,m.id);
 export type Aktor = { k:string; i:number; ile:number; fala?:number; ranga?:number };
-export type Akcja = Aktor & { kind:string; pietro?:number; mnoznik?:number; straznik?:boolean; ukryty?:boolean; scenka?:string };
+export type Akcja = Aktor & { kind:string; pietro?:number; mnoznik?:number; straznik?:boolean; ukryty?:boolean; scenka?:string;
+  /** Wersja nagród (content/lochy.ts BALANS_WALKI). Brak = starsza gra; serwer liczy ją po staremu. */ bal?:number };
 export type Stan = {
   premie?:Record<string,{co:string;ile:number}[]>;
   doMs:number; cykl:string; wyplaty:Record<string,number>; liczby:Record<string,number>;
@@ -42,6 +43,7 @@ export function losowanie(k:string,cykl:string,id:string) {
   for (const c of JSON.stringify([k,cykl,id])) n=Math.imul(n^c.charCodeAt(0),16777619);
   return rng(n>>>0);
 }
+export const zWersja = (a:Akcja):Akcja => ({...a,bal:BALANS_WALKI});
 export const idCelu = (a:Aktor) => (a.fala??1)+'/'+a.i;
 export function rozlicz(dane:Dane,a:Akcja,cykl:string,ms:number,exp:number,baza:(id:string)=>number,share?:(xp:number)=>number) {
   const t=typ(a.k), f=a.fala??1, r=a.ranga??f, p=a.pietro??1, mnoznik=a.mnoznik??1;
@@ -82,7 +84,7 @@ export function rozlicz(dane:Dane,a:Akcja,cykl:string,ms:number,exp:number,baza:
     const b=baza(a.kind);
     if (!Number.isSafeInteger(b) || b<0) throw Error('Nieznany przeciwnik');
     const trudnosc=grupa ? trudnoscFal[r] : t==='loch' ? 8+3*(p-1) : t==='lowisko' ? 7 : 18;
-    suma=expWalki(expZaWrogaWLochu(b,p)*mnoznik*r/f,poziom,trudnosc);
+    suma=expWalki(expZaWrogaWLochu(b,p)*mnoznik*nagrodaFali(f)*r/f,poziom,trudnosc);
     if(share)suma=share(suma);
     lup=losujLup(a.kind,los);
     const sprzet=losujSprzet(a.kind,!!a.straznik,los);

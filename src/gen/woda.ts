@@ -5,6 +5,7 @@
 // Wywołać PO malujPodloze (nadpisuje wodę i pas lądu przy wodzie). Liczy odległość od linii brzegu w oknie
 // powiększonym o margines M, czytając rodzajW także poza kawałkiem – dzięki temu sąsiednie kawałki łączą się bez szwów.
 // Zwraca miejsca trzcin (w kawałku), które gra rysuje jako runo 'trzcina' (z wiatrem) – albo od razu: runo(o, x, y, 'trzcina', seed).
+import { kolorPlazy, type StylPlazy } from './ziemie';
 import { Obraz, hex, hash, szum, bayer, ciemniej, mieszaj } from './wspolne';
 import { Rodzaj, rodzajPostrzepiony } from './podloze';
 
@@ -32,7 +33,7 @@ const DZIKIE: Rodzaj[] = ['mokradlo', 'zarosla', 'las_lisciasty', 'las_iglasty',
 
 /** Jaki brzeg w danym miejscu: z rodzaju lądu, a dla trawy/parku – z dużego szumu (odcinki plaży i szuwarów na zmianę). */
 export function rodzajBrzegu(lad: Rodzaj, x: number, y: number): Brzeg {
-  if (lad === 'piasek') return 'plaza';
+  if (lad === 'piasek' || lad === 'gola') return 'plaza';
   if (TWARDE.includes(lad)) return 'nabrzeze';
   if (DZIKIE.includes(lad)) return szum(x / 90 + 3, y / 90) > 0.8 ? 'plaza' : 'szuwary';
   return szum(x / 70 + 11, y / 70 + 5) > 0.5 ? 'plaza' : 'szuwary';
@@ -70,7 +71,7 @@ export function odlegloscBrzegu(x0: number, y0: number, w: number, h: number, ro
 }
 
 /** Maluje wodę ze stopniowaną głębią i brzegi. Zwraca punkty trzcin [x, y] (współrzędne świata). */
-export function malujWode(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null): [number, number][] {
+export function malujWode(o: Obraz, x0: number, y0: number, rodzajW: (x: number, y: number) => Rodzaj | null, plazaW?: (x: number, y: number) => StylPlazy): [number, number][] {
   const f = odlegloscBrzegu(x0, y0, o.w, o.h, rodzajW);
   const trzciny: [number, number][] = [];
   if (!f.jest || !f.dW || !f.dL) return trzciny;
@@ -114,7 +115,10 @@ export function malujWode(o: Obraz, x0: number, y0: number, rodzajW: (x: number,
       const r = rodzajPostrzepiony(rodzajW, x, y);
       if (!r) continue;
       const b = rodzajBrzegu(r, x, y), d = dl + (n1 - 0.5) * 3;
-      if (b === 'plaza') {
+      const pl = b === 'plaza' && plazaW ? plazaW(x, y) : 'zlota';
+      if (pl !== 'zlota') { // czarne plaże Islandii i Azorów, białe na koralowych wyspach
+        if (d < 8 && (d < 6 || bayer(x, y) < (8 - d) / 2)) o.px[j * o.w + i] = d < 2 ? ciemniej(kolorPlazy(pl, x, y)) : kolorPlazy(pl, x, y);
+      } else if (b === 'plaza') {
         if (d < 2) o.px[j * o.w + i] = pick(LAD.piasek_mokry, n2);
         else if (d < 6) o.px[j * o.w + i] = h < 0.01 ? LAD.kamien[2] : pick(LAD.piasek, n1 * 0.5 + n2 * 0.5 + Math.sin((x + y * 0.3) * 0.5 + n1 * 6) * 0.1);
         else if (d < 8 && bayer(x, y) < (8 - d) / 2) o.px[j * o.w + i] = pick(LAD.piasek, n2); // piasek wchodzi w trawę ditherem

@@ -6,7 +6,8 @@ import Phaser from 'phaser';
 import { PX_PER_M, type CityMap } from '../map/CityMap';
 import { GEN_DOTS } from '../map/ziemia09';
 import { doCanvas } from '../gen/wspolne';
-import { rysujOdcinek, rysujNamiot, rysujWieze, rysujRekwizyt, rysujOgien, rysujGlaz, rysujMartwe, rysujNadOgniem, type Rysunek } from './rysunki';
+import { postawBryle, pokazBryle, wczytajBryle } from '../map/obrazBryly';
+import { rysujOdcinek, rysujNamiot, rysujOgien, rysujMartwe, type Rysunek } from './rysunki';
 import { rysujMurStylu, type StylMuru } from './muryRegionow';
 import type { Pal, Siedlisko } from './typy';
 import { wWielokacie } from './kolizje';
@@ -91,13 +92,14 @@ export class WidokSiedlisk {
       const r = rysujNamiot({ ...n, x: 0, y: 0, w: n.w * G, d: n.d * G });
       wlasna(`siedl:${s.id}:n${i}`, r, n.x, n.y, n.y + n.d / 2);
     }
-    for (const w of s.wieze) obrazy.push(this.obraz('siedl:wieza', rysujWiezeRaz(), w.x, w.y, w.y + 1.9 * PX_PER_M));
+    // Strażnice i sprzęty to bryły pod różnymi kątami (src/dekoracje/sprzety.ts).
+    for (const w of s.wieze) obrazy.push(postawBryle(this.scene, { typ: 'o_wieza', kat: -0.3, seed: 0 }, w.x, w.y, w.y + 1.9 * PX_PER_M));
     for (const q of s.rekwizyty) {
-      const k = `siedl:rek:${q.rodzaj}:${q.seed % 3}`;
-      obrazy.push(this.obraz(k, rysujRekwizyt(q.rodzaj, q.seed % 3), q.x, q.y, q.y));
+      const n = Math.abs(q.seed) % 5;
+      obrazy.push(postawBryle(this.scene, { typ: `o_${q.rodzaj}`, kat: -0.75 + n * 0.25, seed: n % 2 }, q.x, q.y, q.y));
     }
     // Rumowisko: głazy (każdy swój rysunek – różne bryły); bagno: martwe drzewa.
-    for (const [i, g] of (s.glazy ?? []).entries()) wlasna(`siedl:${s.id}:g${i}`, rysujGlaz(g.r * G, g.seed), g.x, g.y, g.y + g.r * 0.5);
+    for (const [i, g] of (s.glazy ?? []).entries()) obrazy.push(postawBryle(this.scene, { typ: 'o_glaz', kat: ((i * 7) % 6) * 0.2 - 0.6, seed: Math.abs(g.seed) % 6, skala: Math.max(0.5, Math.round(g.r * G / 6 * 4) / 4) }, g.x, g.y, g.y + g.r * 0.5));
     for (const m of s.martwe ?? []) {
       const k = `siedl:martwe:${m.seed % 5}`;
       obrazy.push(this.obraz(k, rysujMartwe(m.seed % 5), m.x, m.y, m.y));
@@ -111,8 +113,8 @@ export class WidokSiedlisk {
     const nad = (s.typ === 'driady' ? [] : s.ogniska).map((o, i) => {
       const w = rodzajNad[i];
       if (!w) return null;
-      for (let f = 0; f < 3; f++) this.tekstura(`siedl:${w}${f}`, rysujNadOgniem(w, f));
-      const im = this.obraz(`siedl:${w}0`, rysujNadOgniem(w, 0), o.x, o.y, o.y + 2);
+      for (let f = 0; f < 3; f++) void wczytajBryle({ typ: `o_${w}`, kat: -0.3, seed: f }).catch(() => undefined);
+      const im = postawBryle(this.scene, { typ: `o_${w}`, kat: -0.3, seed: 0 }, o.x, o.y, o.y + 2);
       obrazy.push(im);
       return im;
     });
@@ -148,7 +150,7 @@ export class WidokSiedlisk {
         if (!o.visible) continue;
         o.setTexture(`siedl:ogien${(this.klatka + i) % 3}`);
         const n = p.nad[i];
-        if (n) n.setTexture(`siedl:${p.rodzajNad[i]}${(this.klatka + i) % 3}`);
+        if (n && p.rodzajNad[i]) pokazBryle(n, { typ: `o_${p.rodzajNad[i]!}`, kat: -0.3, seed: (this.klatka + i) % 3 });
         // Dym z ogniska, a znad garu biała para – rzadkie kłębki unoszące się i znikające.
         if (Math.random() < 0.06) this.klab(o.x + (Math.random() - 0.5) * 3, o.y - (n ? 14 : 8), p.rodzajNad[i] === 'gar' ? 0xf2f0e8 : 0x8a8580);
       }
@@ -173,5 +175,3 @@ export class WidokSiedlisk {
   }
 }
 
-let wieza: Rysunek | null = null;
-const rysujWiezeRaz = () => (wieza ??= rysujWieze());

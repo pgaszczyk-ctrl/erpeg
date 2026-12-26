@@ -1,3 +1,4 @@
+import { zMgla } from '../ulica/mgielka';
 import { formatCzasKrotki } from '../czasPodrozy';
 import { SKALA_POSTACI } from '../skala';
 import { bezPajakow } from '../ustawieniaGracza';
@@ -316,6 +317,7 @@ export class Npcs {
         } else {
           n.sprite = this.scene.add.sprite(n.x, n.y, TEX.hero, 'down-0').setTint(0xc9a0ff).setDepth(n.y).setScale(SKALA_POSTACI);
         }
+        zMgla(n.sprite);
         n.bubble = this.scene.add.image(n.x, n.y - (tex ? 16 : 13) * SKALA_POSTACI, TEX.bubble).setDepth(n.y + 1);
         this.scene.tweens.add({ targets: n.bubble, y: n.bubble.y - 2, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
         // It blinks, so a riddle waiting here catches the eye.

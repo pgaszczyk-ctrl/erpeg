@@ -3,7 +3,7 @@
 //
 // Broń się tępi od poziomu trudności Średni wzwyż (`zuzycie` w trudnosc.ts):
 // każdy cios, który kogoś trafi, i każdy strzał z łuku zabiera jeden punkt
-// wytrzymałości (Przedmiot.wytrzymalosc). Zepsuta broń bije jak kijek, dopóki
+// wytrzymałości (Przedmiot.wytrzymalosc). Zepsuta broń bije jak kijek (4–6), dopóki
 // się jej nie naprawi w sklepie (Kupuj → 🔧 Napraw). Kijek, różdżka i miecze
 // magiczne (Świetlisty, Gromowładny) się nie zużywają.
 // Szklany miecz (`szklany`) pęka na każdym poziomie trudności i znika.

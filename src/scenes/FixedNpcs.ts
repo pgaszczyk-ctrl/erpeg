@@ -12,6 +12,7 @@ import type { Place } from '../map/CityMap';
 import { today } from './Npcs';
 import { fixedSprite, isHd, walkHd, hdOn, ensureHd, fitHd } from '../sprites';
 import { STALE_HD } from '../content/wyglad';
+import { zMgla } from '../ulica/mgielka';
 
 // The fixed characters from content/postacie.ts: a dog on Guliwera/Cyda that
 // lost its piggy, Sister Margo on Orlanda and Grandpa Marek or Grandma Iwonka
@@ -55,6 +56,7 @@ export class Walker {
   dir = 1;
   pauseLeft = 0;
   nextPause = 4;
+  private zawrocil = false;
   x = 0;
   y = 0;
   constructor(private lines: number[][], private speed: number, private r: () => number) {
@@ -89,7 +91,11 @@ export class Walker {
       const n = this.lines[i].length / 2;
       this.seg = dir > 0 ? 0 : n - 2;
       this.t = dir > 0 ? 0 : 1;
-    } else this.dir = -this.dir;
+    } else {
+      // Stops and looks round before walking back.
+      this.dir = -this.dir;
+      this.zawrocil = true;
+    }
   }
   /** Keep the polyline cursor in sync when a street is closed. */
   stepSafe(dt: number, canWalk: (a: Pt, b: Pt) => boolean) {
@@ -136,6 +142,11 @@ export class Walker {
           this.seg--;
           this.t = 1;
         }
+      }
+      // Not for the long first step that only finds a newsboy his corner.
+      if (this.zawrocil) {
+        this.zawrocil = false;
+        if (dt < 1) { this.pauseLeft = 1.5 + this.r() * 2.5; break; }
       }
     }
     this.place();
@@ -198,7 +209,7 @@ export class FixedNpcs {
     if (martinLines.length && !has('martin')) {
       const w = new Walker(martinLines, MARTIN.predkosc * PX_PER_M, this.r);
       const sprite = fixedSprite(scene, w.x, w.y, 'martin', TEX.hero, 0xd08050);
-      this.list.push({ id: 'martin', walker: w, sprite, x: w.x, y: w.y });
+      this.list.push({ id: 'martin', walker: w, sprite: zMgla(sprite), x: w.x, y: w.y });
     }
 
     // The dog (unless it already got its piggy back).
@@ -208,7 +219,7 @@ export class FixedNpcs {
       const dogKey = hdOn ? ensureHd(scene, `hd-${STALE_HD.pies.id}`) : '';
       const sprite = hdOn && scene.textures.exists(dogKey) ? fitHd(scene.add.sprite(w.x, w.y, dogKey, 'down-0')) : scene.add.image(w.x, w.y, TEX.dog);
       const label = scene.add.text(w.x, w.y - 14, '', { fontFamily: 'Jersey Exp, sans-serif', fontSize: '8px', color: '#ffffff', stroke: '#1e1a24', strokeThickness: 3, resolution: 4 }).setOrigin(0.5, 1).setAlpha(0);
-      this.list.push({ id: 'pies', walker: w, sprite, label, x: w.x, y: w.y });
+      this.list.push({ id: 'pies', walker: w, sprite: zMgla(sprite), label, x: w.x, y: w.y });
       this.piggyAt = this.findPiggySpot(dogLines);
     }
 
@@ -217,7 +228,7 @@ export class FixedNpcs {
     if (nunLines.length && !has('margo')) {
       const w = new Walker(nunLines, MARGO.predkosc * PX_PER_M, this.r);
       const sprite = fixedSprite(scene, w.x, w.y, 'margo', TEX.hero, 0x9a9aa6);
-      this.list.push({ id: 'margo', walker: w, sprite, x: w.x, y: w.y });
+      this.list.push({ id: 'margo', walker: w, sprite: zMgla(sprite), x: w.x, y: w.y });
     }
 
     // Grandpa or grandma, by their block on Śnieżyńskiego.
@@ -240,7 +251,7 @@ export class FixedNpcs {
       const lines = near.length ? near : [[door.x, door.y, door.x + 1, door.y]];
       const w = new Walker(lines, DZIADKOWIE.predkosc * PX_PER_M, this.r);
       const sprite = fixedSprite(scene, w.x, w.y, this.grandIndex === 0 ? 'marek' : 'iwonka', TEX.hero, this.grandIndex === 0 ? 0xb8c8e0 : 0xf2b8d8);
-      this.list.push({ id: 'dziadkowie', walker: w, sprite, x: w.x, y: w.y });
+      this.list.push({ id: 'dziadkowie', walker: w, sprite: zMgla(sprite), x: w.x, y: w.y });
     }
   }
 
@@ -297,7 +308,7 @@ export class FixedNpcs {
     this.luigiHome = null;
     const w = new Walker(lines, LUIGI.predkosc * PX_PER_M, this.r);
     const sprite = fixedSprite(this.scene, w.x, w.y, 'luigi', TEX.hero, 0xd0463c);
-    this.list.push({ id: 'luigi', walker: w, sprite, x: w.x, y: w.y });
+    this.list.push({ id: 'luigi', walker: w, sprite: zMgla(sprite), x: w.x, y: w.y });
   }
 
   private state(id: string): MissionState {
@@ -358,7 +369,7 @@ export class FixedNpcs {
     this.grazynkaHome = null;
     const w = new Walker(lines, GRAZYNKA.predkosc * PX_PER_M, this.r);
     const sprite = fixedSprite(this.scene, w.x, w.y, 'grazynka', TEX.hero, 0xc8e6a0);
-    this.list.push({ id: 'grazynka', walker: w, sprite, x: w.x, y: w.y });
+    this.list.push({ id: 'grazynka', walker: w, sprite: zMgla(sprite), x: w.x, y: w.y });
   }
 
   update(dt: number, px: number, py: number, now: number, visible: (x: number, y: number) => boolean, canWalk: (a: Pt, b: Pt) => boolean) {

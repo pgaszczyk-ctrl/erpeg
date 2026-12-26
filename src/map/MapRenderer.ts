@@ -1,3 +1,5 @@
+import { DZUNGLA } from './dzungla';
+import { floraKawalka, maFlore } from './flora';
 import { Wyrobiska } from './lotniska/wyrobisko'
 import { mapyPortow } from '../porty/registry'
 import { CrossingView } from "./CrossingView";
@@ -16,7 +18,7 @@ import { krajWPunkcie } from '../kraj';
 const KRAJE_PRAWOSLAWNE = new Set(['BG', 'RO', 'RS', 'MK', 'ME', 'GR', 'CY', 'UA', 'BY', 'RU', 'MD', 'GE']);
 import Phaser from 'phaser';
 import { SKALA_SWIATA } from '../skala';
-import { CityMap, PX_PER_M, distToPolyline, type Area, type Line, type Building } from './CityMap';
+import { CityMap, PX_PER_M, szerokoscJezdni, distToPolyline, type Area, type Line, type Building } from './CityMap';
 import { AREA_FILL, ROAD_FILL } from './drawCity';
 import { nawierzchniaDrogi } from './nawierzchnia';
 import { GORY } from '../content/gory';
@@ -49,11 +51,16 @@ import { CIEN_SLONCA, CIEN_STALY, cienZeSlonca, wysokoscSlonca, type CienSlonca 
 import { poraRoku, sezonOwocow, type Pora } from '../content/poryRoku';
 import { Korony, type Korona } from './Korony';
 import { peronyWOkolicy } from './perony';
+import { Sprzety } from './Sprzety';
+import { paskiSladu, type Sprzet } from './sprzetyZiemia';
 import { MOZAIKI } from '../content/mozaiki';
+import { wPolanie, type Polana } from './polana';
 import { doGeneratora } from '../siedliska/ziemia';
+import { dekoracjeW } from '../dekoracje/plan';
+import { zasiegWejscia, type WejscieMapy } from '../loch/wejscieBryla';
 import type { Mozaika09 } from './mozaika09';
 import type { Peron09 } from './dworzec09';
-import { ruryPrzyUlicy, type Rura09 } from './rury09';
+import { DROGI_Z_RURA, ruryPrzyUlicy, type Rura09 } from './rury09';
 import { srodowiskoTest2 } from '../test2/mode';
 
 export { AREA_FILL, ROAD_FILL };
@@ -119,9 +126,7 @@ const EDGE = { dach: 0.7, podstawa: 1, sciany: 0.6, droga: 0.8, obszar: 0.7 };
 const TRACK_FILL = '#d9ab72';
 const TRACK_EDGE = '#8f6034';
 /** Drawn width: a bit wider than the real road so near-parallel paths merge. */
-function trackWidth(l: Line) {
-  return Math.max(l.width, 3 * PX_PER_M) + 3 * PX_PER_M;
-}
+const trackWidth = szerokoscJezdni;
 const ROOFS = ['#c75b4a', '#b5553c', '#a9644a', '#8d6e63', '#a1887f', '#7b8794', '#9c6b4e', '#6d7b8a', '#b0714f'];
 
 function patternCanvas(size: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -468,6 +473,8 @@ const czasyWorker: number[] = [];
 Object.assign(window, { __czasyKawalkow: czasyKawalkow, __czasyCalosci: czasyCalosci });
 
 export interface Latarnia { x: number; y: number; szczytX: number; szczyt: number }
+/** Obrazki z DEKORACJE, które na mapie stoją jako bryły: rodzaj, cofnięcie środka od przedniej krawędzi (px mapy). */
+const BRYLY: Record<string, [Sprzet['typ'], number]> = { lawka: ['lawka', 2], kosz: ['kosz', 2], hydrant: ['hydrant', 2], slup: ['slup', 3], studzienka: ['studzienka', 0], donica: ['donica', 2], skrzynie: ['skrzynki', 3], welocyped: ['bicykl', 1], poczta: ['poczta', 2] };
 type Stojacy={x:number;y:number;name:string;frame:number};
 interface Chunk {
   podworka?: Ozdoba[];
@@ -496,7 +503,7 @@ interface Chunk {
   dane?: DaneKawalka;
 }
 
-type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna'> & { podworka?: Podworko[]; stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
+type DaneKawalka = Pick<Gotowe, 'drzewa' | 'para' | 'fale' | 'zbior' | 'wyrzuty' | 'okna' | 'sprzety'> & { podworka?: Podworko[]; stojace?:Stojacy[]; reliefReady?: boolean; detail?:number; latarnie: Latarnia[]; budynki: Budynek09[]; noc: boolean; miasto: WielkoscMiasta };
 
 /**
  * Powrót z lochu (owner, 5 XII 2026: „nie usuwaj tego co już masz wczytane, gracz i tak wyjdzie z krypty”): the scene
@@ -662,7 +669,19 @@ export class MapRenderer {
   /** Chunks drawn before a map tile arrived: redrawn in place (kept visible meanwhile). */
   private direction = 0;
   private rotatable=false;
-  private collecting?: {x0:number;y0:number;list:Stojacy[]};
+  private collecting?: {x0:number;y0:number;list:Stojacy[];sprzety:Sprzet[]};
+  /** Płaskie obrazki od frontu zastąpione bryłami (src/dekoracje/sprzety.ts): rodzaj i cofnięcie środka od przedniej krawędzi. */
+  private bryla(ctx: CanvasRenderingContext2D, name:string, frame:number, x:number, y:number, kat?:number) {
+    const typ=BRYLY[name];
+    if(!typ || !this.collecting)return false;
+    const X=Math.round(x*GEN_DOTS),Y=Math.round((y-typ[1])*GEN_DOTS),h=(Math.imul(X,73856093)^Math.imul(Y,19349663))>>>0;
+    const s:Sprzet={x:X,y:Y,typ:typ[0],kat:Math.round((kat ?? -.42+(h%5)*.14)*20)/20,seed:(h>>>4)%6+frame%2};
+    const {x0,y0,list,sprzety}=this.collecting, S=GEN_DOTS;
+    ctx.fillStyle='rgba(29,26,34,.34)';
+    for(const [dx,dy,n] of paskiSladu(s,this.slonce.dl))ctx.fillRect((X+dx)/S,(Y+dy)/S,n/S,1/S);
+    if(x>=x0 && x<x0+CHUNK && s.y/S>=y0 && s.y/S<y0+CHUNK){sprzety.push(s);list.push({name,frame,x,y});}
+    return true;
+  }
   private capture(name:string, art:HTMLCanvasElement, frames:number, frame:number, x:number,y:number) {
     const dst=this.collecting;
     if(!dst)return false;
@@ -693,13 +712,14 @@ export class MapRenderer {
   constructor(private scene: Phaser.Scene, private map: CityMap, private architectureOnly = false) {
     if (map.crossings && !architectureOnly) this.crossingView = new CrossingView(scene,map.crossings);
     this.korony = new Korony(scene);
+    this.sprzety = new Sprzety(scene, (x, y) => this.sniegW(x, y));
     this.korony.snieg = (x, y) => this.sniegW(x, y);
     this.korony.pora = (x, y) => this.poraW(x, y);
     this.korony.sezon = (x, y) => sezonOwocow(this.latW(x, y));
     this.wysokie = new Wysokie(scene, this.korony, map.id);
     if (WYGLAD_09 && !architectureOnly && !map.loch && przejeteWlaczone()) {
       const p = new Przejecia(map);
-      p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.przejeteWyklucz(b);
+      p.wyklucz = (b) => this.highlight.has(b) || !!this.swiatyniaBudynku(b) || this.zabytekCovers(b) || this.cudCovers(b) || this.przejeteWyklucz(b);
       // Decyzja zapadła po dojechaniu kafelków sąsiednich kratek: przemaluj kawałki pod budynkiem (ze ścianami i brudem).
       p.onNowy = (b) => {
         for (let cx = Math.floor((b.x0 - 20) / CHUNK); cx <= Math.floor((b.x1 + 20) / CHUNK); cx++)
@@ -726,9 +746,14 @@ export class MapRenderer {
           if (this.chunks.has(`${cx},${cy}`)) this.stale.add(`${cx},${cy}`);
     };
     map.siedliskaSluchacze.add(naSiedlisko);
+    map.wejsciaSluchacze.add(naSiedlisko);
+    const naPolane = (p: Polana) => { const r = Math.hypot(p.a, Math.max(-p.b0, p.b1)); naSiedlisko({ ramka: { x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r } }); };
+    map.polanySluchacze.add(naPolane);
     if (!architectureOnly && !map.loch && !mapyPortow.get(map.id)?.virtual) this.wyrobiska = new Wyrobiska(map, scene, PX_PER_M, ramka => naSiedlisko({ramka}));
     scene.events.once('shutdown', () => {
       map.siedliskaSluchacze.delete(naSiedlisko);
+      map.polanySluchacze.delete(naPolane);
+      map.wejsciaSluchacze.delete(naSiedlisko);
       off();
       this.destroy();
     });
@@ -1061,11 +1086,11 @@ export class MapRenderer {
         }
         const latarnie: Latarnia[] = [];
         const stojace:Stojacy[]=[];
-        if(this.rotatable)this.collecting={x0,y0,list:stojace};
+        if(this.rotatable)this.collecting={x0,y0,list:stojace,sprzety:ready.sprzety};
         try{odcinek('kawalek-maluj', () => this.paint(ctx, x0, y0, ready.ziemia, latarnie));}
         finally{this.collecting=undefined;}
         const yards = this.architectureOnly ? [] : podworka(this.map,x0,y0,CHUNK,ready.drzewa,order.rury ?? [],GEN_DOTS,[...stojace,...latarnie]);
-        this.wykoncz(c, x0, y0, ver, { podworka: yards, stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
+        this.wykoncz(c, x0, y0, ver, { podworka: yards, stojace, detail:this.map.terrain?.detailCount, reliefReady:!!order.profil, latarnie, okna: ready.okna, drzewa: ready.drzewa, para: ready.para, fale: ready.fale, zbior: ready.zbior, wyrzuty: ready.wyrzuty, sprzety: ready.sprzety, budynki: order.budynki.filter((b) => b.osobno), noc: order.noc, miasto: order.miasto }, t0, t1);
       }).catch((error: unknown) => {
         if (error instanceof Error && error.message === ODRZUCONE) return; // kawałek odpadł z kolejki: nikt go już nie czeka
         if (!zywe()) return;
@@ -1088,6 +1113,8 @@ export class MapRenderer {
 
   /** Overhaul 09: tree crowns (wind, see-through), see src/map/Korony.ts. */
   readonly korony: Korony;
+  /** Nagrobki, ławki, kotły i inne drobne bryły (src/map/Sprzety.ts). */
+  readonly sprzety: Sprzety;
   /** Overhaul 09: tall buildings as sprites with a see-through cut-out (src/map/Wysokie.ts). */
   private readonly wysokie: Wysokie;
 
@@ -1105,7 +1132,8 @@ export class MapRenderer {
     c.wysokie = wysokieNowe;
     c.dane = d;
     c.podworka = d.podworka?.map(p => postaw(this.scene,p,this.direction,this.sniegW(p.x,p.y)>.25));
-    c.dodatki=d.stojace?.map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
+    this.sprzety.ustaw(c.key,d.sprzety);
+    c.dodatki=d.stojace?.filter(o=>!BRYLY[o.name]).map(o=>this.scene.add.image(o.x,o.y,o.name,'f'+o.frame).setScale(1/DOTS).setOrigin(.5,1).setDepth(o.y));
     const pit = this.wyrobiska;
     const trees = pit?.active ? d.drzewa.filter(t => !pit.cleared(t.x / GEN_DOTS, t.y / GEN_DOTS)) : d.drzewa;
     c.crowns = odcinek('kawalek-korony', () => trees.map((t) => this.korony.make(t)));
@@ -1134,6 +1162,7 @@ export class MapRenderer {
     c.podworka = undefined;
     for(const im of c.dodatki??[])im.destroy();
     c.dodatki=undefined;
+    this.sprzety.usun(c.key);
     c.zbior = undefined;
     if (c.ripe) for (const im of c.ripe) this.onRipeGone?.(im);
     c.ripe = undefined;
@@ -1184,6 +1213,8 @@ export class MapRenderer {
 
   /** Buildings under a landmark picture (G12, Zabytki.ts): painted as a shadow only. */
   zabytekCovers: (b: Building) => boolean = () => false;
+  /** Budynki zastąpione dużym cudem świata (scenes/CudaWTerenie.ts): nie zostaje po nich nawet cień. */
+  cudCovers: (b: Building) => boolean = () => false;
 
   /** Repaints the chunks around a map point (a felled tree's stump, overhaul 09); the old picture stays until then. */
   redrawAround(x: number, y: number) {
@@ -1204,6 +1235,7 @@ export class MapRenderer {
         for (const o of c.podworka) wiatr(o,now,this.direction,cam.worldView,weather.wind);
       }
       this.korony.update(now, dt, cam.worldView, punkty);
+      this.sprzety.update(cam.worldView, this.direction, now);
       this.wysokie.update(cam.worldView, punkty[0].x, punkty[0].y, relief);
     }
   }
@@ -1273,7 +1305,8 @@ export class MapRenderer {
       }
       g.fill('evenodd');
     } : null, x0, y0, CHUNK, perony.filter((p) => p.ring.length).map((p) => p.ring), siedl);
-    const strefy = m.terrain ? strefyGor(m.terrain, kinds, x0, y0) : undefined;
+    // World maps know what grows there from the satellite, so no treeline is guessed from the height.
+    const strefy = m.terrain && !maFlore(m) ? strefyGor(m.terrain, kinds, x0, y0) : undefined;
     const szlaki = m.terrain ? this.szlakiGor(wide.lines, x0, y0) : undefined;
     // Tracks (rail and tram) cut to the chunk with a margin, in generator pixels.
     const tory: number[][] = [];
@@ -1287,7 +1320,7 @@ export class MapRenderer {
     const { buildings } = m.query({ x0: x0 - pad - dalej, y0: y0 - pad - Math.ceil(dalej / 2), x1: x0 + CHUNK + pad, y1: y0 + CHUNK + Math.max(48,pad) });
     buildings.sort((a, b) => a.y1 - b.y1);
     const G = GEN_DOTS;
-    const budynki: Budynek09[] = buildings.map((b) => {
+    const budynki: Budynek09[] = buildings.filter((b) => !this.cudCovers(b)).map((b) => {
       const hl = this.highlight.get(b);
       const k = ksztalt09(b);
       const zabytek = this.zabytekCovers(b);
@@ -1319,7 +1352,7 @@ export class MapRenderer {
     const rury: Rura09[] = [];
     const pipeRoads = new Map<string, Line[]>();
     for (const l of m.query({x0:x0-80,y0:y0-80,x1:x0+CHUNK+80,y1:y0+CHUNK+80}).lines) {
-      if (!['minor', 'medium', 'service'].includes(l.kind) || l.bridge) continue;
+      if (!DROGI_Z_RURA.includes(l.kind) || l.bridge) continue;
       const paths = ruryPrzyUlicy(l.pts, l.id, trackWidth(l), (x, y, radius = 4) => {
         if (!m.isFree(x, y, radius, radius)) return false;
         // Leave roads, sidewalks, rails and their crossings open. Query includes adjacent tiles.
@@ -1365,8 +1398,29 @@ export class MapRenderer {
     const llKlimat = this.map.loch ? null : this.map.toLatLon(x0 + CHUNK / 2, y0 + CHUNK / 2);
     const klimat = llKlimat && Number.isFinite(llKlimat.lat) ? stylRegionu(llKlimat.lat, llKlimat.lon).id : 'umiarkowany';
     const mosty = this.mostyKawalka(wide.lines, x0, y0, klimat, llKlimat?.lat ?? 50);
-    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
+    return { ...kinds, osobnePnie:this.rotatable, profil:this.relief?profil(m.terrain!,x0,y0,CHUNK,PX_PER_M):undefined, mosty, budynki, hideArchitecture: this.architectureOnly, noc: false, miasto: this.miasto, klimat, flora: floraKawalka(m, x0 - 24, y0 - 24, x0 + CHUNK + 24, y0 + CHUNK + 24, GEN_DOTS), tropik: !!llKlimat && Math.abs(llKlimat.lat) < DZUNGLA.zwrotnik, sektory: this.sektoryKawalka(x0, y0), sciete: this.korony.sciete(), tory, perony: peronyGen, pola, miesiac: miesiacUpraw(), zebrane: [...STAN.zebrane], dojrzale: POLA.dojrzale, mozaiki, tramwaje, rury, strefy, szlaki, siedliska: siedl.map((sd) => doGeneratora(sd, GEN_DOTS)), wejscia: [...m.wejscia, ...dekoracjeW(m, { x0: x0 - 90, y0: y0 - 90, x1: x0 + CHUNK + 90, y1: y0 + CHUNK + 90 })].filter((w) => { const r = zasiegWejscia(w) + 160; return w.x + r > x0 * G && w.x - r < (x0 + CHUNK) * G && w.y + r > y0 * G && w.y - r < (y0 + CHUNK) * G; }),
+      polany: [...m.polany.values()].filter((p) => p.x > x0 - 90 && p.x < x0 + CHUNK + 90 && p.y > y0 - 90 && p.y < y0 + CHUNK + 90).map((p) => ({ x: p.x * GEN_DOTS, y: p.y * GEN_DOTS, os: p.os, a: p.a * GEN_DOTS, b0: p.b0 * GEN_DOTS, b1: p.b1 * GEN_DOTS })),
+      snieg: this.sniegKawalka(x0, y0, kinds.S), szron: szron || undefined, pora: this.poraW(x0 + CHUNK / 2, y0 + CHUNK / 2), zabudowa: this.zabudowaKawalka(x0, y0), slonce: this.slonce };
   }
+
+  /** Bryła wejścia do jaskini/katakumb: trawa na niej ma kolory ziemi z tego miejsca (pora roku, śnieg, pola). */
+  wejscie(w: WejscieMapy, cwierc: number) {
+    const m = this.map, G = GEN_DOTS, R = Math.ceil(zasiegWejscia(w) / G) + 4;
+    const x0 = Math.floor(w.x / G) - R, y0 = Math.floor(w.y / G) - R, N = 2 * R;
+    const { areas, lines } = m.query({ x0: x0 - 24, y0: y0 - 24, x1: x0 + N + 24, y1: y0 + N + 24 });
+    areas.sort((a, b) => a.id - b.id);
+    const kinds = mapaRodzajow(areas, m.crossings ? lines.filter((l) => !l.elevated) : lines, trackWidth, null, x0, y0, N);
+    const ll = m.toLatLon(w.x / G, w.y / G), snieg = this.sniegW(w.x / G, w.y / G);
+    const podloze: Zlecenie = {
+      ...kinds, tylkoZiemia: true, budynki: [], noc: false, miasto: this.miasto, sciete: [], tory: [], perony: [], zebrane: [], miesiac: miesiacUpraw(), dojrzale: 0,
+      klimat: Number.isFinite(ll.lat) ? stylRegionu(ll.lat, ll.lon).id : 'umiarkowany', pora: this.poraW(w.x / G, w.y / G), snieg: snieg > 0 ? { p: snieg } : undefined, szron: this.szronTeraz() || undefined,
+      strefy: m.terrain ? strefyGor(m.terrain, kinds, x0, y0) : undefined,
+      pola: areas.filter((a) => (a.kind === 'farmland' && !a.orchard) || a.kind === 'allotments').map((a) => ({ r: a.rings[0].map((v) => v * G), seed: a.id, dz: a.kind === 'allotments' })),
+    };
+    return ziemiaWTle().wejscie({ wejscie: w, podloze, cwierc, snieg: Math.round(snieg * 10) / 10 });
+  }
+  /** Zmiana wyglądu ziemi (pora roku, śnieg), po której bryły wejść trzeba policzyć od nowa. */
+  wygladWejscia(w: WejscieMapy) { return `${this.poraW(w.x / GEN_DOTS, w.y / GEN_DOTS)}|${Math.round(this.sniegW(w.x / GEN_DOTS, w.y / GEN_DOTS) * 10)}|${this.szronTeraz()}`; }
 
   /** Sectors of the world reaching this chunk's trees, in gen px; undefined = just the map's own (almost always). */
   private sektoryKawalka(x0: number, y0: number): SektorDrzew[] | undefined {
@@ -2056,7 +2110,13 @@ export class MapRenderer {
   }
 
   /** One frame of a decoration sheet standing with its bottom middle at (x, y). */
-  private stand(ctx: CanvasRenderingContext2D, key: keyof typeof DEKORACJE, x: number, y: number, frame = 0) {
+  private naPolanie(x: number, y: number) {
+    for (const p of this.map.polany.values()) if (wPolanie(p, x, y)) return true;
+    return false;
+  }
+  private stand(ctx: CanvasRenderingContext2D, key: keyof typeof DEKORACJE, x: number, y: number, frame = 0, kat?: number) {
+    if (this.naPolanie(x, y)) return;
+    if (this.bryla(ctx, key, frame, x, y, kat)) return;
     const c = this.deco[key];
     if (!c) return;
     const n = ('klatki' in DEKORACJE[key] ? (DEKORACJE[key] as { klatki: number }).klatki : 1);
@@ -2108,8 +2168,9 @@ export class MapRenderer {
           if (m.terrain && m.terrain.zoneAt(bx, by)) return; // no benches above the treeline (a national park, not a city one)
           // Avoid a grid of identical seats along every short OSM segment in the same park.
           if (Math.abs(hashSeed(Math.floor(bx*2),Math.floor(by*2))) > .20) return;
-          this.stand(ctx, 'lawka', bx, by);
-          if (n % 2 === 0) this.stand(ctx, 'kosz', bx + 11, by);
+          // Ławka stoi przodem do ścieżki.
+          this.stand(ctx, 'lawka', bx, by, 0, Math.atan2(-uy * side, -ux * side));
+          if (n % 2 === 0) this.stand(ctx, 'kosz', bx + ux * 10, by + uy * 10);
         });
       }
       if (l.kind === 'major' || l.kind === 'medium' || l.kind === 'minor') {
@@ -2200,7 +2261,7 @@ export class MapRenderer {
           const ox = x + (-dy / L) * 3 * PX_PER_M * side, oy = y + (dx / L) * 3 * PX_PER_M * side;
           const edge = m.buildingAt(ox, oy) || m.surfaceAt(ox, oy) !== 'asfalt';
           // No town gas lamps along cart roads between towns (owner, 29 Nov 2026).
-          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
+          if (edge && m.zabudowa(x, y) >= TYLKO_W_MIESCIE && !this.naPolanie(x, y) && !m.buildingAt(x, y) && !m.buildingAt(x, y - 6) && !onOtherRoad(m, l, x, y)) {
             const h = c.height / DOTS, left = snap(x - fw / 2 / DOTS), top = snap(y - h);
             const bx=left+fw/2/DOTS, by=top+h;
             if(!this.capture('lampa',c,LATARNIE.klatki,0,bx,by))ctx.drawImage(c,0,0,fw,c.height,left,top,fw/DOTS,h);

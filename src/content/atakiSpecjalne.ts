@@ -48,7 +48,7 @@ export const ATAKI_SPECJALNE: AtakSpecjalny[] = [
     animacja: 'Obrót całej postaci ze smugą broni.', gif: false,
   },
   {
-    id: 'seria', nazwa: 'Potrójny błysk', ikona: '⚡', skad: 'Rope Dart', status: 'test',
+    id: 'seria', nazwa: 'Potrójny błysk', ikona: '⚡', skad: 'Grot na linie', status: 'test',
     zasieg: blisko(S.seria.zasieg), szerokosc: 'Do trzech celów', sila: razy(S.seria.mnoznik), efekty: ['Raz na cel'],
     animacja: 'Ostrze wraca między kolejnymi trafieniami.', gif: false,
   },

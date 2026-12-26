@@ -3,6 +3,7 @@ import { PamiecMiejsc, PierwszaGrupa, stanowisko, type OpcjeMiejsca } from '../b
 import { grzybyWLesie } from '../content/poryRoku';
 import { zdejmijZListy, przywrocNaListe } from '../odlegle';
 import { SKALA_POSTACI } from '../skala';
+import { przyDuzymCudzie } from '../content/cudaWTerenie';
 import { punktPamieci } from '../content/miejscaPamieci';
 import Phaser from 'phaser';
 import { SKLAD_GANGOW } from '../content/pogoda';
@@ -556,7 +557,7 @@ export class StreetEnemies {
 
   private nearAvoid(x: number, y: number, m: number) {
     const d = m * PX_PER_M;
-    if (this.events.przyNpc?.(x, y) || punktPamieci(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
+    if (this.events.przyNpc?.(x, y) || punktPamieci(this.city, x, y) || przyDuzymCudzie(this.city, x, y)) return true; // miejsca pamięci (Majdanek…): żadnych gangów
     return this.avoid.some((p) => Math.abs(p.x - x) < d && Math.abs(p.y - y) < d && Math.hypot(p.x - x, p.y - y) < d);
   }
 

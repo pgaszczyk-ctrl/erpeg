@@ -74,7 +74,7 @@ export function showMenu(city: CityMap, reopen?: { name: string; code: string })
       watch?.abort();
       box.classList.remove('m-signed');
       box.parentElement!.scrollTop = 0;
-      box.replaceChildren(el('h1', {}, [logoTekst()]), el('p', { className: 'm-sub' }, [tx('Przygoda palcem po mapie', 'Finger-on-the-map adventure')]), ...children, el('p', { className: 'm-ver' }, [wersjaNapis()]), el('p', { className: 'm-ver' }, [tx('Mapy: © OpenStreetMap · Pogoda: MET Norway · Śnieg: Open-Meteo.com', "Maps: © OpenStreetMap · Weather: MET Norway · Snow: Open-Meteo.com")]));
+      box.replaceChildren(el('h1', {}, [logoTekst()]), el('p', { className: 'm-sub' }, [tx('Przygoda palcem po mapie', 'Finger-on-the-map adventure')]), ...children, el('p', { className: 'm-ver' }, [wersjaNapis()]), el('p', { className: 'm-ver' }, [tx('Mapy: © OpenStreetMap · Pogoda: MET Norway · Śnieg: Open-Meteo.com · Flora i ziemia: ESA WorldCover 2021, RESOLVE Ecoregions 2017, Sentinel-2 cloudless 2016 (EOX, Copernicus)', "Maps: © OpenStreetMap · Weather: MET Norway · Snow: Open-Meteo.com · Flora and soil: ESA WorldCover 2021, RESOLVE Ecoregions 2017, Sentinel-2 cloudless 2016 (EOX, Copernicus)")]));
       const languages = el('select', { 'ariaLabel': 'Language / Język' }, [el('option', {value:'pl'}, ['Polski']), el('option', {value:'en'}, ['English'])]);
       languages.value = lang;
       languages.onchange = () => {

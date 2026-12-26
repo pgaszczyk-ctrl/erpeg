@@ -13,7 +13,7 @@
 
 import type { RodzajWroga } from './fabula';
 
-export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno' | 'driady' | 'fort';
+export type TypSiedliska = 'oboz' | 'rumowisko' | 'bagno' | 'driady' | 'fort' | 'malpoludy' | 'chupacabry';
 export type RozmiarSiedliska = 'czujka' | 'maly' | 'sredni' | 'duzy' | 'warownia' | 'wielki' | 'twierdza';
 
 /**
@@ -28,7 +28,7 @@ export const TEREN_SIEDLISK = {
   // Dzicz, nie gospodarstwo: pole uprawne obok domu to nie miejsce na obóz (brief: lasy, polany, nieużytki).
   dozwolone: ['forest', 'grass', 'scrub', ''],
   /** Żadna próbka obrysu z marginesem nie może leżeć na tych obszarach (rzeczywiste jeziora, parki, cmentarze…). */
-  zakazane: ['farmland', 'water', 'wetland', 'park', 'cemetery', 'allotments', 'pitch', 'plaza', 'parking', 'playground', 'paved', 'platform', 'sand', 'rock', 'glacier'],
+  zakazane: ['farmland', 'water', 'wetland', 'park', 'cemetery', 'allotments', 'pitch', 'plaza', 'parking', 'playground', 'paved', 'platform', 'sand', 'rock', 'glacier', 'snow'],
   /** Margines (m) od palisady do najbliższego budynku i do każdej linii (droga, ścieżka, tor, rzeka). */
   odBudynkuM: 25,
   odLiniiM: 9,
@@ -146,6 +146,10 @@ export const MIESZKANCY_SIEDLISK: Record<TypSiedliska, { czlonkowie: [RodzajWrog
   // Obóz driad (etap 3a): driady-zwiadowczynie i dębowce, w mateczniku starsza driada z dębowcem; rzadko stary dębowiec.
   // Fort osadniczy (atlas, etap 6): obsadę układa planer fortu (src/forty/plan.ts, content/forty.ts ZALOGI) – to tylko domyślne.
   fort: { czlonkowie: [['krasnolud_wartownik', 1]], szef: 'krasnolud_wodz', obstawa: 'krasnolud_wartownik', ileObstawy: 2, trudnosc: 4 },
+  // Dżungla (24.12.2026): wioska małpoludów – chaty z liści, totemy, kokosy; w środku srebrnogrzbiety wódz.
+  malpoludy: { czlonkowie: [['malpolud', 0.62], ['malpolud_miotacz', 0.38]], szef: 'stary_malpolud', obstawa: 'malpolud', ileObstawy: 2, trudnosc: 3 },
+  // Gniazdo chupacabr: bez płotu i ognia – legowiska, kości i głazy w zaroślach.
+  chupacabry: { czlonkowie: [['chupacabra', 1]], szef: 'stara_chupacabra', obstawa: 'chupacabra', ileObstawy: 2, trudnosc: 3 },
   driady: { czlonkowie: [['driada', 0.45], ['pniak', 0.25], ['debowiec', 0.24], ['stary_debowiec', 0.06]], szef: 'starsza_driada', obstawa: 'debowiec', ileObstawy: 1, trudnosc: 2 },
 };
 
@@ -153,6 +157,15 @@ export const MIESZKANCY_SIEDLISK: Record<TypSiedliska, { czlonkowie: [RodzajWrog
 export const TYPY_SIEDLISK: [TypSiedliska, number][] = [['oboz', 0.5], ['rumowisko', 0.3], ['bagno', 0.2]];
 /** W lesie (atlas, etap 3a): obóz driad najczęściej, bo pilnują młodych drzew. */
 export const TYPY_W_LESIE: [TypSiedliska, number][] = [['driady', 0.55], ['oboz', 0.25], ['rumowisko', 0.2]];
+
+/** W dżungli (24.12.2026) zamiast driad i jurt: wioski małpoludów i gniazda chupacabr – tam, gdzie żyją (bestiariusz mieszkancyDzungli). */
+export function typyWDzungli(kto: { malpoludy: boolean; chupacabry: boolean }, mokro: boolean): [TypSiedliska, number][] {
+  const w: [TypSiedliska, number][] = [['oboz', 0.12], ['rumowisko', mokro ? 0 : 0.1]];
+  if (mokro) w.unshift(['bagno', 0.25]);
+  if (kto.malpoludy) w.unshift(['malpoludy', 0.45]);
+  if (kto.chupacabry) w.unshift(['chupacabry', 0.3]);
+  return w;
+}
 
 /** Rumowisko skalne (etap 3): skały różnej wielkości w skupiskach, kamienne przesmyki i otwarte place do walki. */
 export const RUMOWISKO = {

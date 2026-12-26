@@ -46,6 +46,25 @@ export function pudelka(s: Siedlisko, M: number) {
   return p;
 }
 
+/** Prostokąty blokujące w kratkach co 32 px: podstawy cudów mają ich setki, a pyta o nie każdy krok każdego stwora. */
+const KRATKI = new WeakMap<number[], Map<number, number[]>>();
+function wBlokach(b: number[], x: number, y: number) {
+  let m = KRATKI.get(b);
+  if (!m) {
+    m = new Map(); KRATKI.set(b, m);
+    for (let i = 0; i < b.length; i += 4) for (let v = b[i + 1] >> 5; v <= b[i + 3] >> 5; v++) for (let u = b[i] >> 5; u <= b[i + 2] >> 5; u++) { const k = v * 1e6 + u, l = m.get(k); if (l) l.push(i); else m.set(k, [i]); }
+  }
+  for (const i of m.get((Math.floor(y) >> 5) * 1e6 + (Math.floor(x) >> 5)) ?? []) if (x >= b[i] && x <= b[i + 2] && y >= b[i + 1] && y <= b[i + 3]) return true;
+  return false;
+}
+/** Czy (x, y) leży na chodniku budowli, po której się chodzi. */
+export function naKladce(s: Siedlisko, x: number, y: number) {
+  const R = s.ramka;
+  if (!s.kladki || x < R.x0 || x > R.x1 || y < R.y0 || y > R.y1) return false;
+  for (const k of s.kladki) for (let i = 1; i + 3 < k.length; i += 2) if (odlOdcinka(x, y, k[i], k[i + 1], k[i + 2], k[i + 3]) <= k[0]) return true;
+  return false;
+}
+
 /** Czy (x, y) jest w konstrukcji siedliska (palisada, namiot, wieża, rekwizyt, ognisko). */
 export function zablokowaneW(s: Siedlisko, x: number, y: number, M: number) {
   const R = s.ramka;
@@ -58,6 +77,7 @@ export function zablokowaneW(s: Siedlisko, x: number, y: number, M: number) {
     if (x < Math.min(ax, bx) - GRUBOSC || x > Math.max(ax, bx) + GRUBOSC || y < Math.min(ay, by) - GRUBOSC || y > Math.max(ay, by) + GRUBOSC) continue;
     if (odlOdcinka(x, y, ax, ay, bx, by) <= GRUBOSC) return true;
   }
+  if (s.bloki && wBlokach(s.bloki, x, y)) return true;
   for (const p of s.pale) if (p.brama && Math.abs(p.x - x) < 1.4 && Math.abs(p.y - y) < 1.2) return true;
   // Zamknięte wrota fortu: odcinek między słupami bramy.
   for (const b of s.bramy) {

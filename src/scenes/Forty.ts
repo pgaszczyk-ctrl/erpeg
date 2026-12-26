@@ -10,7 +10,8 @@ import { PX_PER_M, type Building, type CityMap } from '../map/CityMap';
 import { FORT, FORT_PILOTAZ, FORT_TEKSTY, ZALOGI } from '../content/forty';
 import { planujFort, type Fort, type GrupaFortu } from '../forty/plan';
 import { terenFortu } from '../forty/teren';
-import { rysujWoz, rysujMaszyne, rysujDrezyne, rysujSzopeLodzi, rysujWozownie, rysujSchody, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
+import { postawBryle, pokazBryle, wczytajBryle } from '../map/obrazBryly';
+import { rysujSzopeLodzi, rysujWozownie, rysujProporzec, rysujWrota, type Rysunek } from '../forty/rysunki';
 import { wymiaryMuru, wsunWartownikow } from '../siedliska/muryRegionow';
 import { pracowniaChibi, CHIBI } from '../chibi/LudzikChibi';
 import { strojKsiegi } from '../chibi/StworyChibi';
@@ -41,6 +42,9 @@ export interface HostFortu {
   /** Okno rozmowy (GameScene.dialog). */
   rozmowa(req: DialogRequest): void;
 }
+
+/** Klatka maszyny fortu: 0–3 praca, 4 = wygaszona. */
+const MASZYNA = (skarb: string, k: number) => ({ typ: skarb === 'drezyna' ? 'f_drezyna' as const : 'f_maszyna' as const, kat: skarb === 'drezyna' ? -0.2 : -0.35, seed: k, skala: skarb === 'drezyna' ? 1 : 0.7 });
 
 /** Stwór fortu, jak go widzi ten plik (Lowiska trzyma go jako unknown). */
 type Straznik = { x: number; y: number; active: boolean; isDead: boolean; peaceful?: boolean; lastProvokedAt: number; chasing: boolean; size: number; kindId: string };
@@ -285,22 +289,21 @@ export class Forty {
 
   private postaw(f: Fort): Postawione {
     const F = f.fort, obrazy: Phaser.GameObjects.Image[] = [];
-    obrazy.push(this.obraz('fort-woz', rysujWoz(), F.sklad.x, F.sklad.y));
+    obrazy.push(postawBryle(this.scene, { typ: 'f_woz', kat: -0.35, seed: 0 }, F.sklad.x, F.sklad.y, F.sklad.y));
     let maszyna: Phaser.GameObjects.Image | null = null;
     const skarb = ZALOGI[F.zaloga].skarb;
     if (skarb === 'wozownia' || skarb === 'szopa') obrazy.push(this.obraz(`fort-${skarb}`, skarb === 'szopa' ? rysujSzopeLodzi() : rysujWozownie(), F.maszyna.x, F.maszyna.y));
     else {
       // Ciepła maszyna albo drezyna parowa: 4 klatki pracy i jedna wygaszona.
-      const rys = skarb === 'drezyna' ? rysujDrezyne : rysujMaszyne;
-      for (let k = 0; k < 4; k++) this.tekstura(`fort-${skarb}${k}`, rys(k, false));
-      this.tekstura(`fort-${skarb}-stoi`, rys(0, true));
-      maszyna = this.obraz(`fort-${skarb}0`, rys(0, false), F.maszyna.x, F.maszyna.y);
+      const kl = (k: number) => MASZYNA(skarb, k);
+      for (let k = 1; k < 5; k++) void wczytajBryle(kl(k)).catch(() => undefined);
+      maszyna = postawBryle(this.scene, kl(0), F.maszyna.x, F.maszyna.y, F.maszyna.y);
       obrazy.push(maszyna);
     }
-    if (F.schody) obrazy.push(this.obraz('fort-schody', rysujSchody(), F.schody.x, F.schody.y + 2));
+    if (F.schody) obrazy.push(postawBryle(this.scene, { typ: 'f_schody', kat: -0.12, seed: 0 }, F.schody.x, F.schody.y, F.schody.y + 2));
     const kol = ZALOGI[F.zaloga].proporzec;
     for (let k = 0; k < 3; k++) this.tekstura(`fort-proporzec-${F.zaloga}-${k}`, rysujProporzec(kol, k));
-    for (const w of f.wieze) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), w.x + 3, w.y - 20).setDepth(w.y + 40));
+    for (const w of f.wieze) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), w.x - 8, w.y - 24).setDepth(w.y + 40));
     for (const b of f.bramy.slice(0, 2)) obrazy.push(this.obraz(`fort-proporzec-${F.zaloga}-0`, rysujProporzec(kol, 0), b.x - b.ny * (b.szer / 2 + 1.5), b.y + b.nx * (b.szer / 2 + 1.5) - 14).setDepth(b.y + 30));
     // Droga wartowników: korona muru (kamień – bliżej wewnętrznej krawędzi, za blankami) albo ganek za palisadą.
     const wsun = wsunWartownikow(F.mur ?? ZALOGI[F.zaloga].mur) / G;
@@ -427,10 +430,10 @@ export class Forty {
       const f = this.lista.find((q) => q.id === id)!;
       const stoi = this.wyzwolony(f) || !!stan(this.punkt(f,'fortMaszyna'));
       const skarb = ZALOGI[f.fort.zaloga].skarb, drezyna = skarb === 'drezyna';
-      if (stoi) { p.maszyna.setTexture(`fort-${skarb}-stoi`); continue; }
+      if (stoi) { pokazBryle(p.maszyna, MASZYNA(skarb, 4)); continue; }
       const k = Math.floor(now / 220) % 4;
-      if (k !== p.klatka) { p.klatka = k; p.maszyna.setTexture(`fort-${skarb}${k}`); }
-      if (now > p.dym) { p.dym = now + 700 + Math.random() * 600; this.klab(p.maszyna.x + (drezyna ? -15 : 2), p.maszyna.y - (drezyna ? 20 : 22)); }
+      if (k !== p.klatka) { p.klatka = k; pokazBryle(p.maszyna, MASZYNA(skarb, k)); }
+      if (now > p.dym) { p.dym = now + 700 + Math.random() * 600; this.klab(p.maszyna.x + (drezyna ? -10 : -4), p.maszyna.y - (drezyna ? 16 : 17)); }
     }
   }
 

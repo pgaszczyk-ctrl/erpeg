@@ -16,6 +16,7 @@ export function dodajSiedlisko(city: CityMap, s: Siedlisko) {
     return false;
   };
   city.podlozeSiedliska = (x, y) => {
+    if (city.kladka?.(x, y)) return 'asfalt';
     for (const q of city.siedliska) { const p = podlozeW(q, x, y); if (p) return p; }
     return null;
   };

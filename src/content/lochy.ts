@@ -240,14 +240,27 @@ export const PUKANIE = {
  */
 export const SKRZYNIA_LUP = { przedmiot: 0.75, drugi: 0.2, jakosci: [4, 16, 36, 30, 14] as const };
 
+/**
+ * Im niżej, tym groźniej i tym bardziej się opłaca (właściciel, 25.12.2026: „żeby był sens wchodzić niżej, a nie expić na
+ * powierzchni”). Życie i ciosy dobrane do postaci, która zwykle tam schodzi: −2 ok. 6. poziomu, −4 ok. 10–12., −6 ok. 20.
+ * EXP i złoto za minutę rosną z każdym poziomem (scripts/tests/balans-glebokosci.mjs). EXP liczy też serwer: zmiana kolumny
+ * `exp` tutaj = zmiana exp1129.baza_walki (docs/sql/glebokosc_157.sql) i nowy numer BALANS_WALKI.
+ */
 const BALANS_PIETER = [
-  { hp: 1, obrazenia: 1, poscig: 1, odpoczynek: 1, exp: 1 },
-  { hp: 1.4, obrazenia: 1.25, poscig: 1.15, odpoczynek: 0.9, exp: 4 / 3 },
-  { hp: 1.9, obrazenia: 1.5, poscig: 1.25, odpoczynek: 0.8, exp: 2 },
-  { hp: 2.25, obrazenia: 1.65, poscig: 1.3, odpoczynek: 0.76, exp: 2.25 },
-  { hp: 2.6, obrazenia: 1.8, poscig: 1.35, odpoczynek: 0.72, exp: 2.5 },
-  { hp: 2.95, obrazenia: 1.95, poscig: 1.4, odpoczynek: 0.7, exp: 2.75 },
+  { hp: 1, obrazenia: 1, poscig: 1, odpoczynek: 1, exp: 1, zloto: 1 },
+  { hp: 1.6, obrazenia: 1.4, poscig: 1.15, odpoczynek: 0.9, exp: 1.75, zloto: 1.4 },
+  { hp: 2.4, obrazenia: 1.9, poscig: 1.25, odpoczynek: 0.8, exp: 2.75, zloto: 2 },
+  { hp: 3.3, obrazenia: 2.4, poscig: 1.3, odpoczynek: 0.76, exp: 4, zloto: 2.75 },
+  { hp: 4.3, obrazenia: 3, poscig: 1.35, odpoczynek: 0.72, exp: 5.25, zloto: 3.5 },
+  { hp: 5.5, obrazenia: 3.7, poscig: 1.4, odpoczynek: 0.7, exp: 6.5, zloto: 4.5 },
 ] as const;
+/** Wersja nagród w dzienniku walk (pole `bal`). Serwer liczy starsze wpisy po staremu, więc otwarta starsza gra dalej zapisuje. */
+export const BALANS_WALKI = 2;
+/** Fale III–V (podziemia pod wejściem): tyle razy więcej EXP i złota za wroga. Serwer: glebokosc_157.sql. */
+const NAGRODA_FALI = [0, 1, 1, 2, 3, 5] as const;
+export const nagrodaFali = (fala = 1) => NAGRODA_FALI[fala] ?? 1;
+/** Jeden cios w podziemiu nie zabiera więcej niż tyle pełnego życia: groźnie, ale zawsze jest czas uskoczyć albo uciec. */
+export const MAKS_CIOS_POD_ZIEMIA = 0.4;
 
 export function balansPietra(poziom: number) {
   return BALANS_PIETER[Math.min(BALANS_PIETER.length - 1, Math.max(0, poziom - 1))];

@@ -23,6 +23,12 @@ export const ZYWIOLY: Record<Zywiol, { readonly nazwa: string; ikona: string; ko
   magia: { get nazwa() { return tx('Magia', 'Arcane'); }, ikona: '✦', kolor: 0xc79bff },
 };
 
+export type ZywiolMagiczny = Exclude<Zywiol, 'fizyczny'>;
+/** Obrażenia od żywiołów dodane do fizycznych: „Mróz +1–2”. */
+export type Dodatki = Partial<Record<ZywiolMagiczny, readonly [number, number]>>;
+/** Kolejność wierszy na karcie. Kolory na karcie: index.html `--zyw` (stonowane); ZYWIOLY.kolor jest do walki. */
+export const KOLEJNOSC_DODATKOW: readonly ZywiolMagiczny[] = ['mroz', 'ogien', 'piorun', 'magia', 'swiatlo'];
+
 export type Odpornosci = Partial<Record<Zywiol, number>>;
 
 /** Odporności zwykłych wrogów (rodzaj z ENEMY_KINDS). */
@@ -49,6 +55,12 @@ export const ODPORNOSCI: Partial<Record<RodzajWroga, Odpornosci>> = {
   sep: { piorun: 1.5 },
   sniezny_wilk: { mroz: 0.5, ogien: 1.5 },
   waz_pnaczowy: { mroz: 1.5 },
+  // Dżungla: futro małpoludów łatwo się pali; chupacabry są nocne – światło je razi, a z chłodem sobie nie radzą.
+  malpolud: { ogien: 1.4 },
+  malpolud_miotacz: { ogien: 1.4 },
+  stary_malpolud: { ogien: 1.3, fizyczny: 0.9 },
+  chupacabra: { swiatlo: 1.6, mroz: 1.25 },
+  stara_chupacabra: { swiatlo: 1.5, mroz: 1.25 },
   trzcinowy_lowca: { piorun: 1.5, mroz: 1.25 },
   krab_brzegowy: { piorun: 1.5 },
   szronowy_upior: { mroz: 0, ogien: 1.75, swiatlo: 1.5, fizyczny: 0.75 },

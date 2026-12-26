@@ -5,6 +5,7 @@ const vite = await createServer({configFile:false,server:{middlewareMode:true,hm
 try {
   const {RuchUliczny} = await vite.ssrLoadModule('/src/scenes/RuchUliczny.ts');
   const {Rowerzysci} = await vite.ssrLoadModule('/src/pojazdy/rowerzysci.ts');
+  const {Trasa} = await vite.ssrLoadModule('/src/ulica/trasa.ts');
   const {PX_PER_M:M} = await vite.ssrLoadModule('/src/map/CityMap.ts');
   const s = {x:0, y:0}, d = p => Math.hypot(p.x,p.y)/M, wolne = () => true;
   const ulica = (atak, ok = wolne) => {
@@ -44,8 +45,9 @@ try {
     const pos = {x:10*M,y:0}, f = {...pos};
     const ok = (x,y) => x < 42*M || x > 53*M || Math.abs(y)>26*M;
     const u = new Rowerzysci();
-    const r = {pas:{start:{x:0,y:0},kat:Math.PI/2,dl:40*M,szer:6,id:'rower'},
-      s:10*M,...pos,bok:0,znak:-1,kat:-Math.PI/2,przebieg:0,styl:0,v:14,czeka:0};
+    const trasa = new Trasa({pts:[0,0,40*M,0],width:16}, .25, -1);
+    const r = {id:'rower',typ:'rower',trasa,...pos,bok:0,pas:0,kat:-Math.PI/2,przebieg:0,styl:0,v:14,teraz:0,czeka:0,
+      nastPas:0,skret:0,luk:0,droga:0,odcinek:1e9,poza:0,alfa:1,slepa:0};
     u.lista.push(r);
     const city = {places:[],dlaPojazdu:ok,queryLines:()=>[]};
     let wrocil = false;
@@ -65,7 +67,7 @@ try {
       if (atak && now>16000) {
         assert(d(f)>=200,'pedestrian '+d(f));
         assert(d(r)>=200,'rider '+d(r));
-        assert.equal(r.s,10*M);
+        assert.equal(r.trasa.s,0);
       }
     }
     assert(wrocil && !r.ucieczka && !f.ucieczka);
@@ -73,7 +75,7 @@ try {
     console.log('PASS',fps,'Hz, reach 200m around a wall and retrace on foot and bicycle');
   }
   const bikes = new Rowerzysci();
-  const city = {places:[],dlaPojazdu:wolne,queryLines:()=>[{id:1,pts:[-100,0,100,0],kind:'major',width:16}]};
+  const city = {places:[],dlaPojazdu:wolne,queryLines:()=>[{id:1,pts:[-1000,0,1000,0],kind:'major',width:16}]};
   bikes.krok(city,s,.016,100,0,{pokaz(){}},[],wolne,wolne,ulica(true));
   assert.equal(bikes.lista.length,0);
   bikes.krok(city,s,.016,1500,0,{pokaz(){}},[],wolne,wolne,ulica(false));

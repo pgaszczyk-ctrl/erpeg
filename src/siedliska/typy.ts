@@ -43,7 +43,7 @@ export interface Namiot {
 }
 
 /** Rekwizyty: zapasy, siedziska przy ognisku i łupy (ukradzione zwoje miedzi, mosiężne rury, skrzynie z trybikami). */
-export type RodzajRekwizytu = 'skrzynia' | 'beczka' | 'drewno' | 'pienek' | 'zwoje' | 'rury' | 'lup';
+export type RodzajRekwizytu = 'skrzynia' | 'beczka' | 'drewno' | 'pienek' | 'zwoje' | 'rury' | 'lup' | 'totem' | 'kokosy' | 'kosci' | 'legowisko';
 
 export interface Rekwizyt { x: number; y: number; rodzaj: RodzajRekwizytu; seed: number }
 
@@ -66,6 +66,10 @@ export interface Siedlisko {
   pale: Pal[];
   /** Odcinki kolizji palisady (ax, ay, bx, by po kolei), bez przejść w bramach. */
   sciany: number[];
+  /** Chodnik na budowli (Wielki Mur): [pół szerokości, x, y, x, y…]; po nim idzie się jak po bruku, choćby pod spodem było urwisko. */
+  kladki?: number[][];
+  /** Niewidoczne prostokąty, które tylko blokują: x0, y0, x1, y1… (podstawa dużego cudu świata). */
+  bloki?: number[];
   namioty: Namiot[];
   ognisko: { x: number; y: number };
   /** Wszystkie ogniska (pierwsze = `ognisko`); wielkie obozy mają kilka „osiedli” namiotów, każde przy swoim. */

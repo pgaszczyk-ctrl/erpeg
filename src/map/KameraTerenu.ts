@@ -78,7 +78,7 @@ export class KameraTerenu {
           relief.attach(o as Phaser.GameObjects.Image);
           continue;
         }
-        const house=key.startsWith('bud09-'),tree=key.startsWith('drz09-');
+        const house=key.startsWith('bud09-')||key.startsWith('bryla-'),tree=key.startsWith('drz09-');
         const hd=key.startsWith('hd-');
         // LudzieChibi hides the source sprite with a zero crop and draws a separate image.
         const chibi=o.data && o.getData('chibiObraz');

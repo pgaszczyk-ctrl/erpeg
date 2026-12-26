@@ -70,6 +70,12 @@ export const STROJE_STWOROW: Partial<Record<RodzajWroga, Stroj>> = {
   krab_brzegowy: { o: C({ stwor: 'szczypiec', krab: 1 }), wys: 0.45, czworonog: true },
   szronowy_upior: { o: C({ stwor: 'upior', szron: 1 }), wys: 1 },
   goracznik: { o: C({ stwor: 'goracznik' }), wys: 0.6 },
+  // Dżungla (24.12.2026): małpoludy i chupacabry.
+  malpolud: { o: C({ stwor: 'malpa' }), wys: 0.95 },
+  malpolud_miotacz: { o: C({ stwor: 'malpa', miotacz: 1 }), wys: 0.9 },
+  stary_malpolud: { o: C({ stwor: 'malpa', stary: 1 }), wys: 1 },
+  chupacabra: { o: C({ stwor: 'chupacabra' }), wys: 1.12 },
+  stara_chupacabra: { o: C({ stwor: 'chupacabra', stary: 1 }), wys: 1 },
   // Legendy (etap 4): ludzkie sylwetki w strojach z opowieści, Licho – chude, jednookie.
   borowy: { o: C({ kolory: { skora: '#b89a74', wlosy: '#5a4a2a', mundur: '#3e5a2a', spodnie: '#3a2a1a', plaszcz: '#4a6a2e' }, kaptur: 'kaptur', plaszcz: 1, dol: 1, fryz: 'dlugie', bron: 'kostur', kolorOczu: '#c8e060', bezRumiencow: true }), wys: 1.3, bron: true },
   baba_wodna: { o: C({ plec: 'k', kolory: { skora: '#a8c8c0', wlosy: '#2e4a44', mundur: '#dcdcd0', spodnie: '#5a7a8a' }, fryz: 'dlugie', dol: 1, kolorOczu: '#2a6a7a', bezRumiencow: true }), wys: 1 },

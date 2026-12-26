@@ -5,7 +5,7 @@ import { bonusZestawu } from './content/katalog';
 import { mnoznikProfesji } from './content/profesje';
 import { CIEZAR, STROJE, metalowy } from './content/pancerz';
 import { silaStrzalu } from './content/zasoby';
-import { bazaBroni, premiaBroni, losujTrafienie, type ZakresTrafienia } from './content/bron';
+import { bazaBroni, premiaBroni, losujTrafienie, udzialTreningu, wsparcieBroni, type ZakresTrafienia } from './content/bron';
 import { WALKA, WALKA_SPECJALNE, zTabeli } from './content/walka';
 import {
   PRZEDMIOTY, PLECAK, UMIEJETNOSCI, kosztPoziomu, MAKS_POZIOM,
@@ -14,7 +14,7 @@ import {
 import { OWOCE, GRUPY, STOS_ZASOBU, type Grupa, type Owoc } from './content/sklepy';
 import { tx } from './i18n';
 import { esencja, OCHRONA, type Esencja } from './content/esencje';
-import type { Zywiol } from './content/zywioly';
+import { KOLEJNOSC_DODATKOW, type Zywiol } from './content/zywioly';
 import type { IdUmiejetnosci } from './content/umiejetnosci';
 import { ZUZYCIE, STRZALY, AMUNICJA, type Amunicja } from './content/zuzycie';
 
@@ -265,8 +265,16 @@ export function cooldown(skill: Umiejetnosc) {
   return Math.round(ms * styl(item(gear.equip.bron)).czas);
 }
 
+/** Trening działa w pełni od 10. poziomu postaci (content/bron.ts udzialTreningu): liczy się część przyrostu od poziomu 1. */
+const zTreningu = (skill: Umiejetnosc, wartosc: (lvl: number) => number) => {
+  const start = wartosc(1);
+  return start + (wartosc(skillLevel(skill)) - start) * udzialTreningu(poziomBroni());
+};
+
 function baseCooldown(skill: Umiejetnosc) {
-  const lvl = skillLevel(skill);
+  return zTreningu(skill, (lvl) => przerwaNaPoziomie(skill, lvl));
+}
+function przerwaNaPoziomie(skill: Umiejetnosc, lvl: number) {
   if (skill === 'miecz') return zTabeli(WALKA.miecz.przerwa, lvl);
   if (skill === 'luk') return Math.round(Math.max(WALKA.luk.najkrotszaPrzerwa, zTabeli(WALKA.luk.przerwa, lvl)));
   const u = UMIEJETNOSCI[skill];
@@ -275,17 +283,15 @@ function baseCooldown(skill: Umiejetnosc) {
 
 /** Chance (0–1) that an attack lands: the skill's table plus the difficulty's bonus. */
 export function hitChance(skill: Umiejetnosc, strong: boolean, bonus = 0) {
-  const lvl = skillLevel(skill);
   let pct = 100;
-  if (skill === 'miecz') pct = strong ? 100 : zTabeli(WALKA.miecz.trafienie, lvl);
-  else if (skill === 'luk') pct = zTabeli(strong ? WALKA.luk.mocnyTrafienie : WALKA.luk.trafienie, lvl);
+  if (skill === 'miecz') pct = strong ? 100 : zTreningu(skill, (lvl) => zTabeli(WALKA.miecz.trafienie, lvl));
+  else if (skill === 'luk') pct = zTreningu(skill, (lvl) => zTabeli(strong ? WALKA.luk.mocnyTrafienie : WALKA.luk.trafienie, lvl));
   return Math.min(100, pct + bonus) / 100;
 }
 
 /** How many times harder a strong attack of that kind hits. */
 export function strongFactor(skill: Umiejetnosc) {
-  if (skill === 'miecz' && item(gear.equip.bron)?.obrazenia) return WALKA.mocnyMnoznikLive;
-  if (skill === 'miecz') return zTabeli(WALKA.miecz.mocnyMnoznik, skillLevel('miecz'));
+  if (skill === 'miecz') return WALKA.mocnyMnoznikLive; // jak na serwerze drużyny; dawniej do ×5 dla najdroższych mieczy
   if (skill === 'luk') return WALKA.luk.mocnyMnoznik;
   return WALKA.mnoznikCzaru;
 }
@@ -300,6 +306,14 @@ export function szansaKrytyku(bron = gear.equip.bron) {
 
 /** Two-handed hammer, mace or axe: may land a crushing blow (WALKA.miazdzacy). */
 export const miazdzaca = (p: Przedmiot | undefined) => (p?.oburacz === 'mlot' || p?.oburacz === 'topor') && !isBroken(p.id);
+
+/** What the party's server needs from the save to roll this hero's blow (docs/sql/party_jak_solo.sql). A change must be saved at once. */
+export function sprzetDoWalki() {
+  const { bron, dystans, zbroja, helm, buty } = gear.equip;
+  // The server scales training with the hero's level. Save on a level-up, never for every practice point.
+  return JSON.stringify([poziomBroni(), skillLevel('miecz'), skillLevel('luk'), skillLevel('magia'),
+    bron, dystans, zbroja, helm, buty, ...[bron, dystans].map((id) => [isBroken(id), imbueOf(id)?.until ?? 0, imbueOf(id)?.e.id ?? ''])]);
+}
 
 /** Skills the character can use (shown on the character sheet). */
 export function availableSkills(): Umiejetnosc[] {
@@ -408,7 +422,7 @@ export function powerSkill(id: string | null | undefined): Umiejetnosc {
 /** Why an item's own power (efekt) is still asleep: its skill below `mocWymaga`. Null = it works. */
 export function powerRequirement(id: string | null | undefined): string | null {
   const p = item(id);
-  if (!p?.mocWymaga || !(p.efekt || p.zywiol || p.specjalny)) return null;
+  if (!p?.mocWymaga || !(p.efekt || p.zywiol || p.dodatki || p.specjalny)) return null;
   const skill = powerSkill(id);
   return skillLevel(skill) < p.mocWymaga ? `Moc przedmiotu – wymaga ${UMIEJETNOSCI[skill].dopelniacz}: ${p.mocWymaga}` : null;
 }
@@ -432,6 +446,40 @@ function zywiolJednej(id: string | null | undefined): Zywiol | undefined {
   if (!p?.zywiol || weaponRequirement(id) || mocUspiona(id)) return undefined;
   return p.zywiol;
 }
+
+/** Elements added to this weapon's hits, in the card's order, awake or not. */
+export function dodatkiBroni(p: Przedmiot | undefined) {
+  return KOLEJNOSC_DODATKOW.flatMap((zywiol) => {
+    const zakres = p?.dodatki?.[zywiol];
+    return zakres ? [{ zywiol, zakres }] : [];
+  });
+}
+
+/** Do the hero's blows carry this element at all (burns a web, clears smoke, melts frost)? */
+export function niesieZywiol(z: Zywiol) {
+  return zywiolBroni() === z || bronieWRekach().some((id) =>
+    !weaponRequirement(id) && !mocUspiona(id) && !isBroken(id) && dodatkiBroni(item(id)).some((d) => d.zywiol === z));
+}
+
+/**
+ * The elements one hit adds, already rolled; a second weapon gives its usual share. No `los` = the average.
+ * The level and skill bonus does not apply, so a card's „+1–2” is exactly what is added.
+ */
+export function dodatkiCiosu(main: Przedmiot | undefined, strzal: boolean, los?: () => number) {
+  const out: { zywiol: Zywiol; sila: number; efekt: number }[] = [];
+  const dodaj = (p: Przedmiot | undefined, udzial: number) => {
+    if (!p?.dodatki || isBroken(p.id) || mocUspiona(p.id)) return;
+    for (const { zywiol, zakres: [min, max] } of dodatkiBroni(p))
+      out.push({ zywiol, sila: losujTrafienie([min, max], los) * udzial, efekt: p.silaDodatkow ?? 1 });
+  };
+  if (strzal || !main?.rodzaj) dodaj(main, 1);
+  const druga = aktywnaDrugaBron(main, item(gear.equip.dystans));
+  if (druga && !(strzal && main?.id === druga.id && main.id !== gear.equip.bron)) dodaj(druga, udzialDrugiej(main, druga));
+  return out;
+}
+/** The share of its damage a second weapon adds. */
+export const udzialDrugiej = (main: Przedmiot | undefined, druga: Przedmiot) =>
+  !main?.rodzaj && !druga.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL;
 
 /** The weapon's own special attack (Excalibur's Blask), only while its power works. */
 export function specjalnyBroni(id?: string | null): IdUmiejetnosci | undefined {
@@ -486,8 +534,10 @@ function parametryBroni(p: Przedmiot | undefined, strzal: boolean, nowa: boolean
   const stopien = Math.max(skillLevel(skill), p?.wymaganySkill ?? 1);
   const poziom = Math.max(poziomBroni(), p?.wymaganyPoziom ?? 1);
   const premia = premiaBroni(poziom, stopien);
-  const sprawna = p && (strzal || !p.rodzaj) && (nowa || !isBroken(p.id));
-  const baza = bazaBroni(sprawna ? p : undefined);
+  const zepsuta = !nowa && isBroken(p?.id);
+  const sprawna = p && (strzal || !p.rodzaj) && !zepsuta;
+  // A broken weapon hits like the stick (owner, 25 Dec 2026), with the training of its own kind.
+  const baza = bazaBroni(sprawna ? p : zepsuta ? item('kijek') : undefined);
   const mnoznik = premia.mnoznik * (skill === 'luk' ? WALKA.luk.obrazeniaMnoznik : skill === 'magia' ? WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii() : 1);
   return { baza, mnoznik, skill, stopien, premia, sprawna } as const;
 }
@@ -497,12 +547,13 @@ function trafienie(main: Przedmiot | undefined, strzal: boolean, los?: () => num
   if (weaponRequirement(main?.id)) return 0;
   const { pierwsza, druga } = skladnikiCiosu(main, strzal, false);
   return losujTrafienie(pierwsza.baza, los) * pierwsza.mnoznik
-    + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0);
+    + (druga ? losujTrafienie(druga.baza, los) * druga.mnoznik : 0)
+    + dodatkiCiosu(main, strzal, los).reduce((suma, d) => suma + d.sila, 0);
 }
 
-export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean) {
+/** `off` = what the second hand holds; a card may ask about a quiver or orb that still lies in the backpack. */
+export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, nowa: boolean, off = item(gear.equip.dystans)) {
   const pierwsza = parametryBroni(main, strzal, nowa);
-  const off = item(gear.equip.dystans);
   const bron = aktywnaDrugaBron(main, off);
   let druga: { baza: ZakresTrafienia; mnoznik: number } | undefined;
   // The same catalogue id can occupy both hands. Exclude only the
@@ -510,11 +561,11 @@ export function skladnikiCiosu(main: Przedmiot | undefined, strzal: boolean, now
   const sameOffHand = strzal && main?.id === bron?.id && main?.id !== gear.equip.bron;
   if (bron && !sameOffHand) {
     const pomoc = parametryBroni(bron, !!bron.rodzaj, false);
-    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * (!main?.rodzaj && !bron.rodzaj ? DRUGIE_OSTRZE : DRUGA_REKA_UDZIAL) };
+    druga = { baza: pomoc.baza, mnoznik: pomoc.mnoznik * udzialDrugiej(main, bron) };
   } else if (strzal && main && !obieRece(main) && off?.miejsce === 'dystans' && off.rodzaj === main.rodzaj
     && (!main.obrazenia || !!main.pomoc || !pierwsza.sprawna)) {
     // Quivers/orbs add power, never another weapon roll.
-    const extra = off.moc * WALKA.zaMoc * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
+    const extra = wsparcieBroni(off.moc) * (main.rodzaj === 'luk' ? WALKA.luk.obrazeniaMnoznik : WALKA.magiaObrazeniaMnoznik * mnoznikStrojuMagii());
     druga = { baza: [extra, extra], mnoznik: 1 };
   }
   return { pierwsza, druga };

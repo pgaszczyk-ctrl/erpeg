@@ -1,3 +1,4 @@
+import type { GotowyWidok } from '../ui/widokWodospadu';
 import { zamontujPiec } from '../ui/piec';
 import { hasInvite } from '../party/client';
 import { partyHud } from '../ui/party';
@@ -1378,6 +1379,7 @@ export class UIScene extends Phaser.Scene {
         [tx('Menu i wyjście z gry', 'Menu and exit'), () => this.openGameMenu()],
       ],
       obrazStwora: (r) => (this.scene.get('game') as GameScene).obrazStwora(r),
+      gdzie: () => game.gdzieJestem(),
       onClose: (drops) => {
         try {
           if (drops.length) game.upuscZKufra(drops);
@@ -1416,6 +1418,14 @@ export class UIScene extends Phaser.Scene {
       this.wakeWorld();
     }, kt && rotate ? () => rotate.click() : undefined);
     kt?.cam.on('quarter-change', refresh);
+  }
+
+  /** The view up a great waterfall (src/ui/widokWodospadu.ts); the world sleeps under it. False = another window is open. */
+  openWidok(widok: GotowyWidok) {
+    if (this.overlay || this.hasDialog || isCharacterOpen() || isMinimapOpen() || tablicaOtwarta() || kamienOtwarty() || document.getElementById('prompt')) { widok.porzuc(); return false; }
+    this.sleepWorld();
+    widok.pokaz(() => this.wakeWorld());
+    return true;
   }
 
   openTablica(t: { x: number; y: number }) {

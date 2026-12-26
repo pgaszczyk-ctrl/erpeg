@@ -13,7 +13,7 @@
 //
 //  Stuknięcie (klik, spacja) = szybki atak. Przytrzymanie przez `mocnyPoMs`
 //  i puszczenie = mocny atak (wokół bohatera rośnie złote kółko):
-//    miecz: `mocnyMnoznik` razy mocniej, `zasiegMiecz` razy dalej, zawsze
+//    miecz: `mocnyMnoznikLive` razy mocniej, `zasiegMiecz` razy dalej, zawsze
 //           trafia i ogłusza na `ogluszenieMs`;
 //    łuk:   `mocnyMnoznik` razy mocniej, własna tabela trafienia.
 //  Strzał z łuku może trafić krytycznie (`krytyk`; szansa z łuku, wprawy i lekkiego stroju – przedmioty.ts KRYTYK)
@@ -41,7 +41,6 @@ export const WALKA = {
   miecz: {
     przerwa: [[1, 320], [2, 310], [3, 300], [5, 280], [10, 230], [15, 180], [20, 130]] as Tabela,
     trafienie: [[1, 85], [2, 90], [3, 93], [5, 96], [10, 99], [15, 100], [20, 100]] as Tabela,
-    mocnyMnoznik: [[1, 3], [20, 5]] as Tabela,
     ogluszenieMs: 800,
   },
   luk: {

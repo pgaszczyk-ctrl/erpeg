@@ -6,12 +6,13 @@ export type GatunekGrupy = 'glut' | 'bandyta' | 'kopacz' | 'wilk' | 'szczur';
 
 // Próby B19, stałe dla wszystkich zestawów. HP przed trudnością i lokalnymi modyfikatorami. Na I
 // (także po odwrocie z II) życie pochodzi wprost z ENEMY_KINDS.
+// IV i V bije wyraźnie mocniej niż III (właściciel, 25.12.2026). Te same liczby ma serwer drużyn: docs/sql/glebokosc_157.sql.
 export const RANGI = {
   1: { hp: null, cios: 1,    tempo: 1,    odpoczynek: 1,    opor: 0,     drugiOpor: 0 },
   2: { hp: 40,   cios: 1.18, tempo: 1.04, odpoczynek: 0.96, opor: 0,     drugiOpor: 0 },
   3: { hp: 74,   cios: 1.45, tempo: 1.09, odpoczynek: 0.90, opor: 1 / 3, drugiOpor: 0 },
-  4: { hp: 91,   cios: 1.50, tempo: 1.14, odpoczynek: 0.84, opor: 3 / 4, drugiOpor: 1 / 4 },
-  5: { hp: 140,   cios: 1.53, tempo: 1.18, odpoczynek: 0.80, opor: 1,     drugiOpor: 1 / 3 },
+  4: { hp: 100,  cios: 1.70, tempo: 1.14, odpoczynek: 0.84, opor: 3 / 4, drugiOpor: 1 / 4 },
+  5: { hp: 150,  cios: 1.95, tempo: 1.18, odpoczynek: 0.80, opor: 1,     drugiOpor: 1 / 3 },
 } as const;
 
 // Promień wejścia od środka miejsca. Pościg ogranicza też teren i bezpieczne
@@ -58,7 +59,7 @@ export const RODZINY: Record<GatunekGrupy, Rodzina> = {
   glut: {
     lider: 'wielki_glut', kontra: 'mroz', opory: ['ogien', 'fizyczny', 'magia'],
     // HP podąża za rangą. Po odwrocie role i kolejność ocalałych pozostają z oryginalnej fali.
-    warta: { hp: { 3: 94, 4: 116, 5: 150 }, dobosz: { 3: 0, 4: 1, 5: 1 } },
+    warta: { hp: { 3: 94, 4: 127, 5: 160 }, dobosz: { 3: 0, 4: 1, 5: 1 } },
     sklad: {
       2: ['psotnik', 'miotacz', 'psotnik', ['miotacz', 'psotnik']],
       3: ['dobosz', 'psotnik', 'flanka', 'miotacz', ['psotnik', 'miotacz']],

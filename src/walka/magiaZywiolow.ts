@@ -41,7 +41,7 @@ export class MagiaZywiolow {
   /** For tests: how many targets each started chain lit in the end. */
   readonly historia: { start: Slime; cele: Slime[]; lancuch: Lancuch }[] = [];
   private pradDo = new WeakMap<Slime, number>();
-  private onEfekt = (e: { cel: Slime; zywiol: Zywiol; mocny: boolean; ile: number; now: number }) => this.efekt(e.cel, e.zywiol, e.mocny, e.ile, e.now);
+  private onEfekt = (e: { cel: Slime; zywiol: Zywiol; mocny: boolean; ile: number; sila?: number; now: number }) => this.efekt(e.cel, e.zywiol, e.mocny, e.ile, e.now, e.sila);
 
   constructor(private scene: Phaser.Scene, private host: MagiaHost) {
     this.g = scene.add.graphics().setDepth(GLEBIA);
@@ -63,22 +63,31 @@ export class MagiaZywiolow {
     this.skoki = [];
   }
 
-  pali(s: Slime) { return this.plomienie.has(s); }
+  pali(s: Slime) { return this.plomienie.has(s) || this.scene.time.now < (this.obce.get(s) ?? 0); }
+
+  /** Lit by a friend in the party: only the picture, the server counts his flame. */
+  private obce = new WeakMap<Slime, number>();
+  obcyPlomien(s: Slime, do_: number) { if (!NIEPALNE.includes(s.kindId)) this.obce.set(s, do_); }
 
   private zwolnij(s: Slime, now: number, ms: number, mnoz: number) {
     s.ruchMnoz = now < s.ruchDo ? Math.min(s.ruchMnoz, mnoz) : mnoz;
     s.ruchDo = Math.max(s.ruchDo, now + ms);
   }
 
-  efekt(s: Slime, z: Zywiol, mocny: boolean, ile: number, now: number) {
+  /** `sila` below 1 (a weapon's small added element): only a gentler slow, never a freeze or a stun. */
+  efekt(s: Slime, z: Zywiol, mocny: boolean, ile: number, now: number, sila = 1) {
     if (s.isDead || !s.active) return;
+    // In a party the server slows, holds and stuns (surface.ts skutki); only the fire is lit here, its ticks go to the server.
+    if (s.skutkiSerwera && z !== 'ogien') return;
+    if (sila < 1) mocny = false;
+    const slabiej = (mnoz: number) => 1 - (1 - mnoz) * sila;
     const chroniony = now < s.ochronaDo;
     if (z === 'mroz') {
       if (mocny && !chroniony) {
         s.unieruchomionyDo = Math.max(s.unieruchomionyDo, now + M.lod.unieruchomienieMs);
         s.ochronaDo = now + M.lod.unieruchomienieMs + M.ochronaMs;
         this.wybuchSzronu(s);
-      } else this.zwolnij(s, now, M.lod.zwolnienieMs, M.lod.zwolnienieRuch);
+      } else this.zwolnij(s, now, M.lod.zwolnienieMs, slabiej(M.lod.zwolnienieRuch));
     } else if (z === 'piorun') {
       if (mocny && !chroniony && !s.heavy && s.kindId !== 'smok') {
         s.daze(now, M.prad.ogluszenieMs, '⚡'); // przerywa zapowiedź ataku (StworAI)
@@ -86,8 +95,8 @@ export class MagiaZywiolow {
         this.pradDo.set(s, now + M.prad.ogluszenieMs);
         this.wyladowanie(s);
       } else {
-        this.zwolnij(s, now, M.prad.zwolnienieMs, M.prad.zwolnienieRuch);
-        s.atakMnoz = M.prad.zwolnienieAtaku;
+        this.zwolnij(s, now, M.prad.zwolnienieMs, slabiej(M.prad.zwolnienieRuch));
+        s.atakMnoz = slabiej(M.prad.zwolnienieAtaku);
         s.atakDo = Math.max(s.atakDo, now + M.prad.zwolnienieMs);
       }
     } else if (z === 'ogien') {
@@ -97,6 +106,13 @@ export class MagiaZywiolow {
       this.historia.push({ start: s, cele: [s], lancuch });
       this.podpal(s, now, czas, Math.max(0.05, ile * M.ogien.tikCzesc), lancuch);
     }
+  }
+
+  /** A strong frost or lightning effect the party's server has just reported. */
+  blysk(s: Slime, co: 'mroz' | 'piorun') {
+    if (co === 'mroz') { this.wybuchSzronu(s); return; }
+    this.pradDo.set(s, this.scene.time.now + M.prad.ogluszenieMs);
+    this.wyladowanie(s);
   }
 
   /** Lights `s` (a direct hit refreshes its burn with a fresh chain; a passed flame never reaches a burning one). */
@@ -264,7 +280,7 @@ export class MagiaZywiolow {
       if (s.isDead || !s.active || !s.visible) continue;
       const c = this.cialo(s), seed = (s.x * 0.37 + s.y * 0.61) | 0;
       const lodNa = now < s.unieruchomionyDo, szronNa = !lodNa && now < s.ruchDo && s.ruchMnoz <= M.lod.zwolnienieRuch + 0.01 && !(now < s.atakDo);
-      const pali = this.plomienie.has(s), stun = now < (this.pradDo.get(s) ?? 0), iskrzy = now < s.atakDo || stun;
+      const pali = this.pali(s), stun = now < (this.pradDo.get(s) ?? 0), iskrzy = now < s.atakDo || stun;
       if (lodNa || szronNa || pali || iskrzy) zywe.add(s);
       const n = this.nakladki.get(s) ?? {};
       this.nakladki.set(s, n);
@@ -279,8 +295,8 @@ export class MagiaZywiolow {
       }
       if (pali) {
         n.blask = this.kopia(s, n.blask, 1.07, -0.01, 0xff8a2e, 0.18 + 0.08 * Math.sin(now / 70 + seed), true); // warm rim just round its outline
-        const p = this.plomienie.get(s)!;
-        this.plomienNaCiele(g, c, now, (p.do - now) / p.czas, seed, s.flipX);
+        const p = this.plomienie.get(s) ?? { do: this.obce.get(s)!, czas: M.ogien.paliMs };
+        this.plomienNaCiele(g, c, now, Math.min(1, (p.do - now) / p.czas), seed, s.flipX);
         this.swiatlo(c.x, c.feet - c.h * 0.3, 26, 0xff9a40, ciemno, now, seed);
       } else this.zdejmij(s, 'blask');
       if (iskrzy) {
