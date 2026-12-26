@@ -101,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail; umask 077; P=/usr/lib/postgresql/17/bin
           S=$(date +%s)
-          $P/pg_dump "$DB" -Fc -n public -n party_d02_private -n exp1129 -f gra.dump
+          PG_BIN="$P" bash scripts/kopie/zrzut-gry.sh gra.dump
           $P/pg_dump "$DB" -Fc -t auth.users -t auth.identities -f konta.dump
           $P/psql "$DB" -X -q -At -F' ' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk.sql > odcisk-zrodlo.txt
           $P/psql "$DB" -X -q -At -F$'\t' -v ON_ERROR_STOP=1 -f scripts/kopie/odcisk-szczegoly.sql > szczegoly-zrodlo.txt
