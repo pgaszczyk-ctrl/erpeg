@@ -3,3 +3,4 @@ Zmiana tego pliku na gałęzi claude/admiring-rubin-fp45pf uruchamia próbną ko
 próba: 2026-12-20T11:21:05Z
 próba: 2026-12-20T11:34:25Z
 2026-12-22 – S01: jednorazowa kopia z weryfikacją odtworzenia.
+2026-12-26 – S01: sprawdzenie obecności dzisiejszej kopii i sumy w R2, bez kolejnego eksportu.
