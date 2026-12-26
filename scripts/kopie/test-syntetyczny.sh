@@ -22,6 +22,15 @@ pg "$BIN/createdb" -h "$PRAC" -p 55431 gra
 sql 55431 -f "$TU/syntetyczna-baza.sql" >/dev/null
 sql 55431 -c "select pg_switch_wal()" >/dev/null   # unlogged: dane drużyn tylko w pamięci/plikach
 
+# Regresja S01: eksport gry ma objąć również nowy schemat, bez schematów Supabase.
+sql 55431 -c 'create schema nowy_s01; create table nowy_s01.proba(id int);'
+pg env PG_BIN="$BIN" DB="host=$PRAC port=55431 dbname=gra" bash "$TU/zrzut-gry.sh" "$PRAC/gra.dump"
+pg "$BIN/pg_restore" -l "$PRAC/gra.dump" > "$PRAC/lista.txt"
+grep -q ' TABLE DATA nowy_s01 proba ' "$PRAC/lista.txt"
+if grep -Eq ' SCHEMA - (auth|cron|extensions) ' "$PRAC/lista.txt"; then
+  echo "FAIL: zrzut gry zawiera schemat techniczny"; exit 1
+fi
+
 # Odcisk źródła (bez porządków) – do porównania schematu.
 sql 55431 -At -F' ' -f "$TU/odcisk.sql" > "$PRAC/odcisk-A.txt"
 
